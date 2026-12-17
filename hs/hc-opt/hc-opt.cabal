@@ -21,6 +21,10 @@ library
     HairyCairo.Opt.Cost
     HairyCairo.Opt.Driver
     HairyCairo.Opt.Loop
+    HairyCairo.Opt.O2.Casm
+    HairyCairo.Opt.O2.Certificate
+    HairyCairo.Opt.O2.Driver
+    HairyCairo.Opt.O2.Loop
     HairyCairo.Opt.Range
     HairyCairo.Opt.Sierra
   build-depends:
@@ -32,14 +36,24 @@ library
     , hc-core
     , hc-sierra
     , process
+    , scientific
     , text
     , transformers
+    , vector
 
 -- The O1 pilot optimiser: Sierra JSON -> Sierra JSON + UNCHECKED certificate (bench/o1/README.md).
 executable hc-opt
   import:         warnings
   hs-source-dirs: app
   main-is:        Main.hs
+  build-depends:  base, hc-opt
+
+-- The O2 pilot (path C): upstream CASM JSON -> O2 CASM JSON + UNCHECKED hc-cert/casm-o2/v0
+-- certificate (bench/o2/README.md).
+executable hc-o2
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        O2.hs
   build-depends:  base, hc-opt
 
 test-suite hc-opt-test

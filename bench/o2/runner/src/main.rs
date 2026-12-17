@@ -1,0 +1,250 @@
+//! `o2-run`: the O2 pilot's oracle driver (bench/o2/README.md).
+//!
+//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra with upstream cairo-lang 2.19.6
+//!   (no gas) and writes the CASM as JSON: one object per instruction, operands and hints in
+//!   `cairo-lang-casm`'s own serde shape, plus every Sierra function's entry offset. This is the
+//!   input of `hc-opt o2` (hs/hc-opt, `HairyCairo.Opt.O2`).
+//! * `run <program.sierra.json> [--casm <casm.json>] [--arg N]...` runs `::main`. Without
+//!   `--casm` it runs upstream's own lowering (as `o1-run run`). With `--casm` it runs the given
+//!   CASM instead, under the same upstream entry wrapper, hint processor and VM: the Sierra
+//!   program only supplies `main`'s signature (argument and return layout) and the entry code.
+//!   It prints status, values and resources as one JSON line.
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, anyhow, bail};
+use cairo_lang_casm::hints::Hint;
+use cairo_lang_casm::instructions::{
+    AddApInstruction, AssertEqInstruction, CallInstruction, Instruction, InstructionBody,
+    JnzInstruction, JumpInstruction, RetInstruction,
+};
+use cairo_lang_casm::operand::{CellRef, DerefOrImmediate, ResOperand};
+use cairo_lang_runnable_utils::builder::{
+    EntryCodeConfig, RunnableBuilder, create_code_footer, create_entry_code_from_params,
+};
+use cairo_lang_runner::{
+    Arg, PreparedStarknetContext, RunResultValue, SierraCasmRunner, StarknetState,
+    build_hints_dict,
+};
+use cairo_lang_sierra::program::{Program, VersionedProgram};
+use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
+use clap::{Parser, Subcommand};
+use serde_json::{Value, json};
+use starknet_types_core::felt::Felt;
+
+#[derive(Debug, Parser)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Lower a Sierra JSON program with upstream Sierra->CASM (no gas) and write it as JSON.
+    Casm {
+        path: PathBuf,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
+    /// Run `::main` of a Sierra JSON program, on upstream's CASM or on `--casm`.
+    Run {
+        path: PathBuf,
+        /// CASM JSON to run instead of upstream's lowering (`o2-run casm` shape).
+        #[arg(long)]
+        casm: Option<PathBuf>,
+        /// A runtime argument of `::main` (decimal felt252), in order.
+        #[arg(long = "arg")]
+        args: Vec<String>,
+        /// Label printed in the output.
+        #[arg(long, default_value = "")]
+        label: String,
+    },
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().command {
+        Command::Casm { path, out } => casm(path, out),
+        Command::Run { path, casm, args, label } => run(path, casm, args, label),
+    }
+}
+
+fn load(path: &PathBuf) -> Result<Program> {
+    let bytes = std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?;
+    let versioned: VersionedProgram = serde_json::from_str(&bytes)?;
+    Ok(versioned.into_v1()?.program)
+}
+
+fn function_name(f: &cairo_lang_sierra::program::Function) -> String {
+    f.id.debug_name.as_ref().map(ToString::to_string).unwrap_or_else(|| format!("F{}", f.id.id))
+}
+
+fn casm(path: PathBuf, out: PathBuf) -> Result<()> {
+    let program = load(&path)?;
+    let builder = RunnableBuilder::new(program.clone(), None)?;
+    let cairo = builder.casm_program();
+    if !cairo.consts_info.segments.is_empty() {
+        bail!("constant segments are not supported by the O2 pilot");
+    }
+    let mut pc = 0;
+    let mut instructions = vec![];
+    for instruction in &cairo.instructions {
+        let mut v = instruction_json(instruction)?;
+        v["pc"] = json!(pc);
+        v["text"] = json!(instruction.body.to_string() + if instruction.inc_ap { ", ap++" } else { "" });
+        pc += instruction.body.op_size();
+        instructions.push(v);
+    }
+    let info = &cairo.debug_info.sierra_statement_info;
+    let functions: Vec<Value> = program
+        .funcs
+        .iter()
+        .map(|f| {
+            let size = |tys| -> i64 {
+                builder.generic_id_and_size_from_concrete(tys).iter().map(|(_, s)| i64::from(*s)).sum()
+            };
+            json!({
+                "name": function_name(f),
+                "entry": info[f.entry_point.0].start_offset,
+                "params": size(&f.signature.param_types),
+                "returns": size(&f.signature.ret_types),
+            })
+        })
+        .collect();
+    let statements: Vec<usize> = info.iter().map(|s| s.start_offset).collect();
+    let doc = json!({
+        "format": "o2-casm/v0",
+        "producer": "cairo-lang 2.19.6 (o2-run casm, no gas)",
+        "code_size": pc,
+        "functions": functions,
+        "statements": statements,
+        "instructions": instructions,
+    });
+    std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
+    Ok(())
+}
+
+fn instruction_json(i: &Instruction) -> Result<Value> {
+    let body = match &i.body {
+        InstructionBody::AssertEq(x) => json!({ "AssertEq": { "a": x.a, "b": x.b } }),
+        InstructionBody::Jump(x) => json!({ "Jump": { "target": x.target, "relative": x.relative } }),
+        InstructionBody::Jnz(x) => {
+            json!({ "Jnz": { "jump_offset": x.jump_offset, "condition": x.condition } })
+        }
+        InstructionBody::Call(x) => json!({ "Call": { "target": x.target, "relative": x.relative } }),
+        InstructionBody::Ret(_) => json!({ "Ret": {} }),
+        InstructionBody::AddAp(x) => json!({ "AddAp": x.operand }),
+        other => bail!("unsupported instruction in the O2 pilot: {other}"),
+    };
+    Ok(json!({ "body": body, "inc_ap": i.inc_ap, "hints": i.hints }))
+}
+
+fn instruction_from_json(v: &Value) -> Result<Instruction> {
+    let body = &v["body"];
+    let de = |x: &Value| -> Result<Value> { Ok(x.clone()) };
+    let cell = |x: &Value| -> Result<CellRef> { Ok(serde_json::from_value(de(x)?)?) };
+    let res = |x: &Value| -> Result<ResOperand> { Ok(serde_json::from_value(de(x)?)?) };
+    let doi = |x: &Value| -> Result<DerefOrImmediate> { Ok(serde_json::from_value(de(x)?)?) };
+    let flag = |x: &Value| -> Result<bool> { x.as_bool().ok_or_else(|| anyhow!("bool expected")) };
+    let parsed = if let Some(x) = body.get("AssertEq") {
+        InstructionBody::AssertEq(AssertEqInstruction { a: cell(&x["a"])?, b: res(&x["b"])? })
+    } else if let Some(x) = body.get("Jump") {
+        InstructionBody::Jump(JumpInstruction { target: doi(&x["target"])?, relative: flag(&x["relative"])? })
+    } else if let Some(x) = body.get("Jnz") {
+        InstructionBody::Jnz(JnzInstruction {
+            jump_offset: doi(&x["jump_offset"])?,
+            condition: cell(&x["condition"])?,
+        })
+    } else if let Some(x) = body.get("Call") {
+        InstructionBody::Call(CallInstruction { target: doi(&x["target"])?, relative: flag(&x["relative"])? })
+    } else if body.get("Ret").is_some() {
+        InstructionBody::Ret(RetInstruction {})
+    } else if let Some(x) = body.get("AddAp") {
+        InstructionBody::AddAp(AddApInstruction { operand: res(x)? })
+    } else {
+        bail!("unknown instruction {body}");
+    };
+    let hints: Vec<Hint> = serde_json::from_value(v["hints"].clone())?;
+    Ok(Instruction { body: parsed, inc_ap: flag(&v["inc_ap"])?, hints })
+}
+
+fn run(path: PathBuf, casm: Option<PathBuf>, args: Vec<String>, label: String) -> Result<()> {
+    let program = load(&path)?;
+    let builder = RunnableBuilder::new(program.clone(), None)?;
+    let runner = SierraCasmRunner::new(program, None, OrderedHashMap::default(), None)?;
+    let function = runner.find_function("::main")?;
+    let args = args
+        .iter()
+        .map(|a| Felt::from_dec_str(a).map(Arg::Value).map_err(|e| anyhow!("argument {a}: {e:?}")))
+        .collect::<Result<Vec<_>>>()?;
+    let (mut hint_processor, ctx) =
+        runner.prepare_starknet_context(function, args, None, StarknetState::default())?;
+    let (ctx, bytecode_len) = match &casm {
+        None => {
+            let len = builder.casm_program().assemble().bytecode.len();
+            (ctx, len)
+        }
+        Some(casm) => {
+            let doc: Value = serde_json::from_str(&std::fs::read_to_string(casm)?)?;
+            let instructions = doc["instructions"]
+                .as_array()
+                .ok_or_else(|| anyhow!("no instructions"))?
+                .iter()
+                .map(instruction_from_json)
+                .collect::<Result<Vec<_>>>()?;
+            let main_name = function_name(function);
+            let entry = doc["functions"]
+                .as_array()
+                .and_then(|fs| fs.iter().find(|f| f["name"] == json!(main_name)))
+                .and_then(|f| f["entry"].as_u64())
+                .ok_or_else(|| anyhow!("{main_name} has no entry in {}", casm.display()))?;
+            let params = builder.generic_id_and_size_from_concrete(&function.signature.param_types);
+            let rets = builder.generic_id_and_size_from_concrete(&function.signature.ret_types);
+            let (header, builtins) =
+                create_entry_code_from_params(&params, &rets, entry as usize, EntryCodeConfig::testing())?;
+            let mut bytecode = vec![];
+            let mut hints = vec![];
+            for instruction in header.iter().chain(&instructions) {
+                if !instruction.hints.is_empty() {
+                    hints.push((bytecode.len(), instruction.hints.clone()));
+                }
+                bytecode.extend(instruction.assemble().encode());
+            }
+            let len = bytecode.len() - header.iter().map(|i| i.body.op_size()).sum::<usize>();
+            for instruction in create_code_footer() {
+                bytecode.extend(instruction.assemble().encode());
+            }
+            let (hints_dict, string_to_hint) = build_hints_dict(&hints);
+            hint_processor.string_to_hint = string_to_hint;
+            if builtins != ctx.builtins {
+                bail!("builtins differ: {builtins:?} != {:?}", ctx.builtins);
+            }
+            (PreparedStarknetContext { hints_dict, bytecode, builtins }, len)
+        }
+    };
+    let result = runner
+        .run_function_with_prepared_starknet_context(function, &mut hint_processor, ctx)
+        .context("run failed")?;
+    let basic = &result.used_resources.basic_resources;
+    let (status, values) = match &result.value {
+        RunResultValue::Success(values) => ("success", values),
+        RunResultValue::Panic(values) => ("panic", values),
+    };
+    let builtins: serde_json::Map<String, Value> = basic
+        .builtin_instance_counter
+        .iter()
+        .filter(|(_, count)| **count > 0)
+        .map(|(name, count)| (name.to_string(), Value::from(*count)))
+        .collect();
+    let out = json!({
+        "compiler": label,
+        "casm": casm.as_ref().map(|p| p.display().to_string()),
+        "status": status,
+        "values": values.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "steps": basic.n_steps,
+        "memory_holes": basic.n_memory_holes,
+        "builtins": builtins,
+        "bytecode_len": bytecode_len,
+    });
+    println!("{}", serde_json::to_string(&out)?);
+    Ok(())
+}
