@@ -57,6 +57,18 @@ pub enum Edit {
         /// New value.
         to: Value,
     },
+    /// Insert whole instructions before the instruction at `pc` (or at the end of the code when
+    /// `pc` is the code size): their words and texts (hints none). Every relative jump and call
+    /// across the insertion is re-aimed and every certificate pc at or after `pc` is shifted, so
+    /// the certificate stays consistent with the longer program except for the inserted code.
+    InsertCode {
+        /// Where.
+        pc: usize,
+        /// The inserted words (signed decimal, as in the artifact).
+        words: Vec<String>,
+        /// One rendering per inserted instruction, with its size: `(size, text)`.
+        instructions: Vec<(usize, String)>,
+    },
     /// Keep the certificate; take the Sierra and CASM of another corpus case.
     SwapPrograms {
         /// The other case.
@@ -81,6 +93,9 @@ pub fn apply(triple: &mut Triple, edits: &[Edit], corpus: &Path) -> Result<()> {
                 to.clone_into(hint);
             }
             Edit::RemoveInstruction { pc, size } => remove_instruction(triple, *pc, *size)?,
+            Edit::InsertCode { pc, words, instructions } => {
+                insert_code(triple, *pc, words, instructions)?;
+            }
             Edit::SetCert { pointer, from, to } => {
                 let slot = triple
                     .cert
@@ -164,6 +179,82 @@ fn remove_instruction(triple: &mut Triple, pc: usize, size: usize) -> Result<()>
     shift_pcs(&mut triple.cert, pc, size, &map)
 }
 
+fn insert_code(
+    triple: &mut Triple,
+    pc: usize,
+    words: &[String],
+    instructions: &[(usize, String)],
+) -> Result<()> {
+    let n = words.len();
+    ensure!(n > 0, "nothing to insert");
+    ensure!(
+        instructions.iter().map(|(size, _)| size).sum::<usize>() == n,
+        "inserted instruction sizes do not cover the inserted words"
+    );
+    let placed = view::decode(&triple.casm)?;
+    let code_end = placed.last().map_or(0, |p| p.pc + p.size());
+    let index = if pc == code_end {
+        placed.len()
+    } else {
+        placed.iter().position(|p| p.pc == pc).ok_or_else(|| anyhow!("no instruction at {pc}"))?
+    };
+    let map = |x: usize| if x < pc { x } else { x + n };
+    let mut immediates = BTreeMap::new();
+    for p in &placed {
+        if let Some(target) = p.relative_target() {
+            let offset = i128::try_from(map(target))? - i128::try_from(map(p.pc))?;
+            if Some(offset) != p.immediate {
+                immediates.insert(p.pc + 1, offset.to_string());
+            }
+        }
+    }
+    let mut bytecode = Vec::with_capacity(triple.casm.bytecode.len() + n);
+    for (i, word) in triple.casm.bytecode.iter().enumerate() {
+        if i == pc {
+            bytecode.extend(words.iter().cloned());
+        }
+        bytecode.push(immediates.get(&i).cloned().unwrap_or_else(|| word.clone()));
+    }
+    if pc >= triple.casm.bytecode.len() {
+        bytecode.extend(words.iter().cloned());
+    }
+    triple.casm.bytecode = bytecode;
+    for p in &mut triple.casm.instructions {
+        p.pc = map(p.pc);
+    }
+    let mut at = pc;
+    let inserted: Vec<_> = instructions
+        .iter()
+        .map(|(size, text)| {
+            let p = hc_oracle::casm::PlacedInstruction {
+                pc: at,
+                size: *size,
+                text: text.clone(),
+                hints: Vec::new(),
+            };
+            at += size;
+            p
+        })
+        .collect();
+    triple.casm.instructions.splice(index..index, inserted);
+
+    let code_size = triple.cert["code_size"].as_u64().ok_or_else(|| anyhow!("no code_size"))?;
+    triple.cert["code_size"] = Value::from(to_usize(code_size) + n);
+    let Some(statements) = triple.cert["statements"].as_array_mut() else { bail!("no statements") };
+    for statement in statements {
+        let shift = |v: &mut Value| -> Result<()> {
+            let x = v.as_u64().ok_or_else(|| anyhow!("pc field is not a number: {v}"))?;
+            *v = Value::from(map(usize::try_from(x)?));
+            Ok(())
+        };
+        shift(&mut statement["pc"])?;
+        for hint in statement["hints"].as_array_mut().into_iter().flatten() {
+            shift(&mut hint["pc"])?;
+        }
+    }
+    Ok(())
+}
+
 /// Moves every pc of a v1 certificate across the removed instruction: statement starts, hint
 /// addresses (a hint on the removed instruction goes with it) and the code size.
 fn shift_pcs(cert: &mut Value, pc: usize, size: usize, map: &dyn Fn(usize) -> usize) -> Result<()> {
@@ -205,6 +296,11 @@ mod tests {
             Edit::SetWord { pc: 3, from: "1".into(), to: "2".into() },
             Edit::SetHint { pc: 1, index: 0, from: "a".into(), to: "b".into() },
             Edit::RemoveInstruction { pc: 7, size: 2 },
+            Edit::InsertCode {
+                pc: 0,
+                words: vec!["1".into()],
+                instructions: vec![(1, "ret".into())],
+            },
             Edit::SetCert { pointer: "/a".into(), from: json!(1), to: json!(0) },
             Edit::SwapPrograms { with: "loop_sum".into() },
         ];

@@ -1,11 +1,17 @@
 //! Sierra programs, read independently of upstream.
 //!
-//! This is the skeleton of the production Sierra front end. Today it splits the textual Sierra
-//! format into its four sections and recovers declaration identifiers; type checking against the
-//! libfunc signatures in `libfuncs/` comes next (see `docs/spec/13-roadmap.md`).
+//! Two readers: [`text`] splits the textual Sierra format into its four sections, and [`json`]
+//! decodes upstream's versioned Sierra JSON into the full program model the production compiler
+//! (`hc-compile`) consumes.
 
+pub mod json;
 pub mod program;
 pub mod text;
 
+pub use json::{
+    BranchInfo, BranchTarget, Function, FunctionId, GenericArg, Invocation, JsonError,
+    LibfuncDeclaration, LibfuncId, LongId, SierraProgram, Statement, TypeDeclaration, TypeId,
+    TypeInfo, VarId, next_statement, parse_json,
+};
 pub use program::{FunctionDecl, LibfuncDecl, Program, TypeDecl};
 pub use text::{ParseError, parse};

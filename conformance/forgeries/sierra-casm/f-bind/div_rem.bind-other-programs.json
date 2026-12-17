@@ -21,5 +21,9 @@
     "sierra": "081dd433881346aef72993b7dbd70d0b9223942179af467eb64b166903db1456",
     "casm": "676efefcdfac6bf98ff7818a9eb5d098c92d40aa4c6666fb0c440f0a9ad34f98",
     "cert": "ce13b9896069cd18f4f8798ec3d8c1f6dc49614b9119ffcd37907f9bb5f844a9"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
   }
 }

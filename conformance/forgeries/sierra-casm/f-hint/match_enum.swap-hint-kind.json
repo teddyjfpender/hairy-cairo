@@ -24,5 +24,9 @@
     "sierra": "f22d97d0b20c4740c4408b66c6c39278079930ebcb670ae1827dbe499cda27c9",
     "casm": "ff6d4cf16d7a0292e44b3dcbde2d9c64dce7c9e2902d19c817394b55f7e547f2",
     "cert": "caab7ff6a14d7ce85fe9e24865e0be4f0ef2283f3e0601037f16f82cafacff21"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "runner-panic"
   }
 }

@@ -1,12 +1,14 @@
 [package]
 name = "hc-sierra"
-description = "Sierra program model and a reader for the textual Sierra format (independent of upstream)."
+description = "Sierra program model: a reader for the textual Sierra format and for upstream's versioned Sierra JSON (independent of upstream)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
+num-bigint.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -1517,6 +1517,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hc-compile",
  "hc-core",
  "hc-oracle",
  "serde",
@@ -1526,6 +1527,9 @@ dependencies = [
 [[package]]
 name = "hc-casm"
 version = "0.0.0"
+dependencies = [
+ "num-bigint",
+]
 
 [[package]]
 name = "hc-cli"
@@ -1534,7 +1538,21 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-casm",
+ "hc-compile",
+ "hc-core",
  "hc-sierra",
+ "serde_json",
+]
+
+[[package]]
+name = "hc-compile"
+version = "0.0.0"
+dependencies = [
+ "hc-casm",
+ "hc-core",
+ "hc-sierra",
+ "num-bigint",
+ "num-traits",
  "serde_json",
 ]
 
@@ -1545,8 +1563,10 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-casm",
+ "hc-compile",
  "hc-core",
  "hc-oracle",
+ "hc-sierra",
  "serde",
  "serde_json",
 ]
@@ -1574,6 +1594,7 @@ dependencies = [
  "cairo-lang-sierra-to-casm",
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
+ "cairo-vm",
  "clap",
  "hc-core",
  "num-bigint",
@@ -1585,6 +1606,10 @@ dependencies = [
 [[package]]
 name = "hc-sierra"
 version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "serde_json",
+]
 
 [[package]]
 name = "heapless"

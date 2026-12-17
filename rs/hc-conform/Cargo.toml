@@ -8,8 +8,10 @@ publish.workspace = true
 
 [dependencies]
 hc-casm.workspace = true
+hc-compile.workspace = true
 hc-core.workspace = true
 hc-oracle.workspace = true
+hc-sierra.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

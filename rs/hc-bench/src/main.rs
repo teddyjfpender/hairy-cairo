@@ -7,6 +7,7 @@
 //! table and is flagged UNCALIBRATED while any weight it uses is.
 
 mod cost_table;
+mod parity;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -42,6 +43,19 @@ struct Cli {
     /// Compilations per program; compile times are the median.
     #[arg(long, default_value_t = 5)]
     repeat: usize,
+    /// Cairo 0 parity workloads (`<w>/program.cairo` with `inputs.json`); with `--cairo0` and
+    /// `--parity-out`, also writes the parity scoreboard (ADR 0009).
+    #[arg(long, requires_all = ["cairo0", "parity_out"])]
+    parity: Option<PathBuf>,
+    /// Pinned Cairo 0 measurements (`bench/cairo0/results.json`).
+    #[arg(long)]
+    cairo0: Option<PathBuf>,
+    /// Parity scoreboard output path.
+    #[arg(long)]
+    parity_out: Option<PathBuf>,
+    /// `hc-check`, which must accept hairy-cairo's certificate before its row is scored.
+    #[arg(long)]
+    checker: Option<PathBuf>,
 }
 
 /// A median over `n` timed runs, in microseconds.
@@ -274,6 +288,21 @@ fn main() -> Result<()> {
     }
     std::fs::write(&cli.out, serde_json::to_string_pretty(&scoreboard)? + "\n")
         .with_context(|| format!("writing {}", cli.out.display()))?;
+    if let (Some(workloads), Some(cairo0), Some(out)) = (&cli.parity, &cli.cairo0, &cli.parity_out)
+    {
+        let parity = parity::build(&parity::Config {
+            workloads,
+            cairo0,
+            corelib: &corelib,
+            root: &root,
+            checker: cli.checker.as_deref(),
+            scratch: &root.join("build/bench/parity"),
+        })?;
+        parity::print(&parity);
+        std::fs::write(out, serde_json::to_string_pretty(&parity)? + "\n")
+            .with_context(|| format!("writing {}", out.display()))?;
+        println!("wrote {}", out.display());
+    }
     let all = scoreboard.totals.get("all").context("no programs")?;
     println!(
         "total {} programs: steps {}, holes {}, range checks {}, bytecode {}; wrote {}",

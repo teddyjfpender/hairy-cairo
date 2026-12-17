@@ -1,0 +1,18 @@
+[package]
+name = "hc-compile"
+description = "The production Sierra -> CASM compiler (M1 subset) and its hc-cert/sierra-casm/v1 certificate; never links upstream."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hc-core.workspace = true
+hc-sierra.workspace = true
+hc-casm.workspace = true
+num-bigint.workspace = true
+num-traits.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

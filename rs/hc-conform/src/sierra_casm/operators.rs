@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::Triple;
 use super::edits::Edit;
+use super::paired;
 use super::view::{self, Placed, Statement};
 
 /// Bit of the `assert_eq` opcode flag in an instruction word (flags start at bit 48).
@@ -71,7 +72,7 @@ pub struct Operator {
 /// Every operator, in recipe order. The v1 certificate carries no branch targets and no gas, so
 /// there is no certificate field to forge for those (targets are re-derived; gas is open,
 /// OBL-GLUE-GAS): F-BRANCH and F-GAS forgeries edit the CASM.
-pub const OPERATORS: [Operator; 16] = [
+pub const OPERATORS: [Operator; 18] = [
     Operator {
         name: "drop-hint-assert",
         class: "F-HINT",
@@ -161,6 +162,18 @@ pub const OPERATORS: [Operator; 16] = [
         class: "F-INSTANCE",
         reject: "OBL-GLUE-INSTANCE",
         candidates: truncate_body,
+    },
+    Operator {
+        name: "code-prefix",
+        class: "F-INSTANCE",
+        reject: "OBL-GLUE-INSTANCE",
+        candidates: paired::code_prefix,
+    },
+    Operator {
+        name: "paired-call-ap-change",
+        class: "F-AP",
+        reject: "OBL-GLUE-AP",
+        candidates: paired::paired_call_ap_change,
     },
     Operator {
         name: "bind-other-programs",

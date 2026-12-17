@@ -7,6 +7,7 @@ use cairo_lang_compiler::db::{RootDatabase, validate_corelib};
 use cairo_lang_compiler::diagnostics::DiagnosticsReporter;
 use cairo_lang_compiler::project::setup_project;
 use cairo_lang_compiler::{CompilerConfig, compile_prepared_db_program};
+use cairo_lang_filesystem::cfg::{Cfg, CfgSet};
 use cairo_lang_filesystem::db::{CrateConfiguration, FilesGroup, init_dev_corelib};
 use cairo_lang_filesystem::ids::{CrateId, CrateInput, Directory, FileLongId, SmolStrId};
 use cairo_lang_filesystem::{override_file_content, set_crate_config};
@@ -21,7 +22,18 @@ pub const VIRTUAL_ROOT: &str = "/hc-oracle";
 /// Compiles a single `.cairo` file (mounted at [`VIRTUAL_ROOT`]) or a directory with
 /// `cairo_project.toml` to Sierra with human-readable identifiers.
 pub fn cairo_to_sierra(path: &Path, corelib_src: &Path) -> Result<Program> {
-    let mut db = RootDatabase::builder().build()?;
+    cairo_to_sierra_with(path, corelib_src, true)
+}
+
+/// [`cairo_to_sierra`]; without `gas`, compiled as upstream `cairo-run` does without
+/// `--available-gas`: no automatic `withdraw_gas` and `cfg(gas: "disabled")`
+/// (`cairo-lang-compiler-2.19.6/src/db.rs` `skip_auto_withdraw_gas`).
+pub fn cairo_to_sierra_with(path: &Path, corelib_src: &Path, gas: bool) -> Result<Program> {
+    let mut builder = RootDatabase::builder();
+    if !gas {
+        builder.skip_auto_withdraw_gas().with_cfg(CfgSet::from_iter([Cfg::kv("gas", "disabled")]));
+    }
+    let mut db = builder.build()?;
     init_dev_corelib(&mut db, corelib_src.to_path_buf());
     validate_corelib(&db)?;
     let crates = if path.is_file() {

@@ -125,10 +125,13 @@ conform: rs hs lean
 	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done) \
 	  --recipes $(RECIPES) --corpus $(CORPUS)
 
-## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs)
+## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
+## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)
 bench: rs
 	$(HC_BENCH) --programs bench/programs --programs $(CORPUS) \
-	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5
+	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5 \
+	  --parity bench/parity --cairo0 bench/cairo0/results.json \
+	  --parity-out bench/results/parity-cairo0.json --checker $(HC_CHECK)
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform

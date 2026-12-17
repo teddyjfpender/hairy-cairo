@@ -81,5 +81,9 @@
     "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
     "casm": "bebea72ce73608b314ea7148fda93372c85633afa921bcfd7c34b1a302eaf8ca",
     "cert": "67c9437311018d5c3e3f358da1397a7cfe94a015be9e0e3d9df075e57b0d45d7"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
   }
 }

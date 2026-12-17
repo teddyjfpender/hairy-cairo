@@ -14,6 +14,11 @@
 //! | `certificate` | the `<cert>` that `compile` wrote | the oracle's v1 certificate, byte for byte |
 //! | `checked` | `hc-check sierra-casm <pinned sierra> <out> <cert>` | exit 0 |
 //! | `run` | follows `casm` | pinned `run.json` |
+//! | `casm (rust = haskell)` | the two `compile` outputs | each other (D-HS-RS), every field but `producer` |
+//! | `certificate (rust = haskell)` | the two `<cert>`s | each other, byte for byte |
+//!
+//! The pairwise stages also require both implementations to agree on accepting or declining a
+//! program (08 §8.2 item 4): one compiling what the other declines is a failure.
 //!
 //! An implementation without a stage's subcommand (it exits 2 printing its usage, or the binary is
 //! missing) is PENDING for that stage. One that declines a program because it lies outside the
@@ -176,6 +181,7 @@ pub fn run(
             }
         }
 
+        let mut compiled_by: Vec<(&'static str, Outcome, PathBuf, PathBuf)> = Vec::new();
         let pinned_text = std::fs::read(&sierra_text)?;
         let pinned_casm = without_producer(&std::fs::read(dir.join(CASM_JSON))?)
             .with_context(|| format!("{program}: pinned CASM is not a JSON object"))?;
@@ -241,11 +247,89 @@ pub fn run(
                 })
             })?;
             tallies.entry(stage.clone()).or_default().check(&stage, &program, verdict, &[]);
+            compiled_by.push((name, compiled, out, cert));
+        }
+        if let [first, second] = compiled_by.as_slice() {
+            pairwise(&mut tallies, &program, first, second)?;
         }
     }
 
     println!("differential over {} programs:", dirs.len());
     Ok(report(&tallies))
+}
+
+/// D-HS-RS: the two implementations' CASM and certificates against each other, and their
+/// agreement on which programs lie inside the subset.
+fn pairwise(
+    tallies: &mut BTreeMap<String, Tally>,
+    program: &str,
+    first: &(&'static str, Outcome, PathBuf, PathBuf),
+    second: &(&'static str, Outcome, PathBuf, PathBuf),
+) -> Result<()> {
+    let (a, b) = (first.0, second.0);
+    let casm_stage = format!("casm ({a} = {b})");
+    let cert_stage = format!("certificate ({a} = {b})");
+    match (&first.1, &second.1) {
+        (Outcome::Output(_), Outcome::Output(_)) => {
+            let left = without_producer(&std::fs::read(&first.2)?);
+            let right = std::fs::read(&second.2)?;
+            tallies.entry(casm_stage.clone()).or_default().judge(
+                &casm_stage,
+                program,
+                Outcome::Output(right),
+                |bytes| left.is_some() && without_producer(bytes) == left,
+            );
+            let left = std::fs::read(&first.3)?;
+            let right = std::fs::read(&second.3)?;
+            tallies.entry(cert_stage.clone()).or_default().check(
+                &cert_stage,
+                program,
+                Outcome::Output(right),
+                &left,
+            );
+        }
+        (Outcome::Unsupported(_), Outcome::Output(_))
+        | (Outcome::Output(_), Outcome::Unsupported(_)) => {
+            for stage in [&casm_stage, &cert_stage] {
+                tallies.entry(stage.clone()).or_default().fail(
+                    stage,
+                    program,
+                    "one implementation compiles what the other declines",
+                );
+            }
+        }
+        (Outcome::Unsupported(why), _) | (_, Outcome::Unsupported(why)) => {
+            for stage in [&casm_stage, &cert_stage] {
+                tallies.entry(stage.clone()).or_default().judge(
+                    stage,
+                    program,
+                    Outcome::Unsupported(why.clone()),
+                    |_| false,
+                );
+            }
+        }
+        (Outcome::Pending(why), _) | (_, Outcome::Pending(why)) => {
+            for stage in [&casm_stage, &cert_stage] {
+                *tallies
+                    .entry(stage.clone())
+                    .or_default()
+                    .pending
+                    .entry(why.clone())
+                    .or_default() += 1;
+            }
+        }
+        _ => {
+            for stage in [&casm_stage, &cert_stage] {
+                *tallies
+                    .entry(stage.clone())
+                    .or_default()
+                    .pending
+                    .entry("an implementation failed (reported above)".into())
+                    .or_default() += 1;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Prints every stage's tally; returns the failure count.

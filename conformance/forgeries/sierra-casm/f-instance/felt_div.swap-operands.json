@@ -23,5 +23,9 @@
     "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
     "casm": "e6a3bda8a732209ef0b0b64a990c8df3575c24a0092e63753596b5465fda26bb",
     "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
   }
 }

@@ -13,7 +13,9 @@
 
 pub mod checker;
 pub mod edits;
+pub mod exec;
 pub mod operators;
+pub mod paired;
 pub mod recipes;
 pub mod view;
 

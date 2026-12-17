@@ -1,6 +1,6 @@
 //! Running a Sierra entry point on the upstream VM and reporting resources.
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use cairo_lang_runner::{RunResultValue, SierraCasmRunner, StarknetState};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
@@ -26,9 +26,30 @@ pub struct RunReport {
 
 /// Runs the function whose name ends with `entry_suffix` with no user arguments.
 pub fn run(program: &Program, entry_suffix: &str, bytecode_len: u64) -> Result<RunReport> {
+    run_with(program, entry_suffix, bytecode_len, &[], true)
+}
+
+/// Runs the function whose name ends with `entry_suffix` with `args` (decimal felts, one per
+/// cell), with [`AVAILABLE_GAS`] when `gas`, otherwise without gas metadata (a program compiled
+/// with `compile::cairo_to_sierra_with(.., false)`).
+pub fn run_with(
+    program: &Program,
+    entry_suffix: &str,
+    bytecode_len: u64,
+    args: &[String],
+    gas: bool,
+) -> Result<RunReport> {
+    let args = args
+        .iter()
+        .map(|a| {
+            cairo_vm::Felt252::from_dec_str(a)
+                .map(cairo_lang_runner::Arg::Value)
+                .map_err(|_| anyhow!("argument {a} is not a decimal felt"))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let runner = SierraCasmRunner::new(
         program.clone(),
-        Some(MetadataComputationConfig::default()),
+        gas.then(MetadataComputationConfig::default),
         OrderedHashMap::default(),
         None,
     )?;
@@ -37,8 +58,8 @@ pub fn run(program: &Program, entry_suffix: &str, bytecode_len: u64) -> Result<R
     let result = runner
         .run_function_with_starknet_context(
             function,
-            vec![],
-            Some(AVAILABLE_GAS),
+            args,
+            gas.then_some(AVAILABLE_GAS),
             StarknetState::default(),
         )
         .map_err(|err| anyhow!("run of {entry} failed: {err}"))?;
@@ -63,4 +84,319 @@ pub fn run(program: &Program, entry_suffix: &str, bytecode_len: u64) -> Result<R
             bytecode_len,
         },
     })
+}
+
+/// Words and hints of a CASM program to run in place of the one upstream compiles from the
+/// Sierra: the bytecode as the artifact prints it (signed decimals), and each instruction's hints
+/// by pc in their `Debug` rendering (the artifact's `hints`).
+#[derive(Debug, Clone, Default)]
+pub struct CasmProgram {
+    /// Program words, constant segments included.
+    pub bytecode: Vec<String>,
+    /// `(pc, hints)` for every instruction that has hints.
+    pub hints: Vec<(usize, Vec<String>)>,
+}
+
+/// How a run of (possibly forged) CASM ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "kebab-case")]
+pub enum CasmRun {
+    /// The entry point returned.
+    Returned {
+        /// `success` or `panic`.
+        status: &'static str,
+        /// Returned (or panic) values.
+        values: Vec<String>,
+        /// VM steps of the program (header and footer excluded).
+        steps: u64,
+    },
+    /// The VM stopped with an error (an assertion failed, an unknown hint, ...).
+    VmError(String),
+    /// The step limit was reached.
+    StepLimit,
+    /// The upstream runner panicked while reading the result (e.g. the return frame is garbage).
+    RunnerPanic,
+}
+
+/// Runs `casm` in place of the program upstream compiles from `program`, behind the same entry
+/// header and footer, with at most `max_steps` VM steps. The entry header calls the function at
+/// the pc upstream placed it, so code inserted before an entry is executed.
+pub fn run_casm(
+    program: &Program,
+    entry_suffix: &str,
+    casm: &CasmProgram,
+    max_steps: usize,
+) -> Result<CasmRun> {
+    use cairo_lang_runnable_utils::builder::{RunnableBuilder, create_code_footer};
+    use cairo_lang_runner::build_hints_dict;
+    use num_bigint::BigInt;
+
+    let runner = SierraCasmRunner::new(
+        program.clone(),
+        Some(MetadataComputationConfig::default()),
+        OrderedHashMap::default(),
+        None,
+    )?;
+    let builder =
+        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    let genuine_len = builder.casm_program().assemble().bytecode.len();
+    let footer: Vec<BigInt> =
+        create_code_footer().iter().flat_map(|i| i.assemble().encode()).collect();
+    let function = runner.find_function(entry_suffix)?;
+    let (mut processor, prepared) = runner.prepare_starknet_context(
+        function,
+        vec![],
+        Some(AVAILABLE_GAS),
+        StarknetState::default(),
+    )?;
+    let header_len = prepared
+        .bytecode
+        .len()
+        .checked_sub(genuine_len + footer.len())
+        .ok_or_else(|| anyhow!("entry header has negative length"))?;
+
+    // Hints by rendering: the genuine program's, then any other parsed from its rendering.
+    let known: std::collections::HashMap<String, cairo_lang_casm::hints::Hint> = builder
+        .casm_program()
+        .instructions
+        .iter()
+        .flat_map(|i| i.hints.iter())
+        .map(|h| (h.representing_string(), h.clone()))
+        .collect();
+    let mut hints = Vec::with_capacity(casm.hints.len());
+    for (pc, texts) in &casm.hints {
+        let list = texts
+            .iter()
+            .map(|t| match known.get(t) {
+                Some(h) => Ok(h.clone()),
+                None => hint_from_debug(t).with_context(|| format!("hint at pc {pc}")),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        hints.push((header_len + pc, list));
+    }
+    // The header's own hints (none in the testing entry code today) are kept.
+    let header_hints: Vec<_> = builder
+        .create_wrapper_info(
+            function,
+            cairo_lang_runnable_utils::builder::EntryCodeConfig::testing(),
+        )?
+        .header
+        .iter()
+        .scan(0, |pc, i| {
+            let at = *pc;
+            *pc += i.body.op_size();
+            Some((at, i.hints.clone()))
+        })
+        .filter(|(_, h)| !h.is_empty())
+        .collect();
+    hints.extend(header_hints);
+    let (hints_dict, string_to_hint) = build_hints_dict(&hints);
+    processor.string_to_hint = string_to_hint;
+    processor.run_resources = cairo_vm::vm::runners::cairo_runner::RunResources::new(max_steps);
+
+    let mut bytecode: Vec<BigInt> = prepared.bytecode[..header_len].to_vec();
+    for word in &casm.bytecode {
+        bytecode.push(word.parse().map_err(|_| anyhow!("bad word {word}"))?);
+    }
+    bytecode.extend(footer);
+    let prepared = cairo_lang_runner::PreparedStarknetContext {
+        hints_dict,
+        bytecode,
+        builtins: prepared.builtins,
+    };
+    // A forged frame can make the runner's result reader panic; that is an outcome, not a crash,
+    // so the panic message is silenced for the duration of the run.
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        runner.run_function_with_prepared_starknet_context(function, &mut processor, prepared)
+    }));
+    std::panic::set_hook(hook);
+    Ok(match outcome {
+        Err(_) => CasmRun::RunnerPanic,
+        Ok(Err(err)) => {
+            let text = err.to_string();
+            if text.contains("RunResources has no remaining steps") {
+                CasmRun::StepLimit
+            } else {
+                CasmRun::VmError(text.lines().next().unwrap_or_default().to_owned())
+            }
+        }
+        Ok(Ok(result)) => {
+            let (status, values) = match &result.value {
+                RunResultValue::Success(values) => ("success", values),
+                RunResultValue::Panic(values) => ("panic", values),
+            };
+            CasmRun::Returned {
+                status,
+                values: values.iter().map(ToString::to_string).collect(),
+                steps: u64::try_from(result.used_resources.basic_resources.n_steps)?,
+            }
+        }
+    })
+}
+
+/// Rebuilds an upstream hint from its `Debug` rendering (`Hint::representing_string`, the form the
+/// CASM artifact stores), for hints a forgery rewrote. The rendering is read as a value tree and
+/// handed to the hint's serde `Deserialize`; the result must render back to `text` exactly.
+pub fn hint_from_debug(text: &str) -> Result<cairo_lang_casm::hints::Hint> {
+    let mut parser = DebugParser { s: text.as_bytes(), i: 0 };
+    let value = parser.value()?;
+    parser.ws();
+    anyhow::ensure!(parser.i == parser.s.len(), "trailing text in hint {text}");
+    let hint: cairo_lang_casm::hints::Hint =
+        serde_json::from_value(value).with_context(|| format!("reading hint {text}"))?;
+    anyhow::ensure!(hint.representing_string() == text, "hint does not round-trip: {text}");
+    Ok(hint)
+}
+
+/// Variants of upstream's `#[serde(untagged)]` hint enums: their name is not part of the serde form.
+const UNTAGGED: [&str; 4] = ["Core", "Deprecated", "Starknet", "External"];
+/// Plain structs (serialised as maps, not as externally tagged enum variants).
+const STRUCTS: [&str; 2] = ["CellRef", "BinOpOperand"];
+
+struct DebugParser<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl DebugParser<'_> {
+    fn ws(&mut self) {
+        while self.s.get(self.i).is_some_and(u8::is_ascii_whitespace) {
+            self.i += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.ws();
+        self.s.get(self.i).copied()
+    }
+
+    fn expect(&mut self, c: u8) -> Result<()> {
+        anyhow::ensure!(self.peek() == Some(c), "expected `{}` at {}", c as char, self.i);
+        self.i += 1;
+        Ok(())
+    }
+
+    fn take(&mut self, f: impl Fn(u8) -> bool) -> &str {
+        let start = self.i;
+        while self.s.get(self.i).copied().is_some_and(&f) {
+            self.i += 1;
+        }
+        std::str::from_utf8(&self.s[start..self.i]).unwrap_or_default()
+    }
+
+    fn list(&mut self, close: u8, mut item: impl FnMut(&mut Self) -> Result<()>) -> Result<()> {
+        if self.peek() == Some(close) {
+            self.i += 1;
+            return Ok(());
+        }
+        loop {
+            item(self)?;
+            match self.peek() {
+                Some(b',') => {
+                    self.i += 1;
+                    if self.peek() == Some(close) {
+                        self.i += 1;
+                        return Ok(());
+                    }
+                }
+                Some(c) if c == close => {
+                    self.i += 1;
+                    return Ok(());
+                }
+                _ => anyhow::bail!("bad list at {}", self.i),
+            }
+        }
+    }
+
+    fn value(&mut self) -> Result<serde_json::Value> {
+        use serde_json::{Map, Value};
+        match self.peek() {
+            Some(b'[') => {
+                self.i += 1;
+                let mut items = Vec::new();
+                self.list(b']', |p| {
+                    items.push(p.value()?);
+                    Ok(())
+                })?;
+                Ok(Value::Array(items))
+            }
+            Some(b'"') => {
+                self.i += 1;
+                let text = self.take(|c| c != b'"').to_owned();
+                self.expect(b'"')?;
+                Ok(Value::String(text))
+            }
+            Some(c) if c == b'-' || c.is_ascii_digit() => {
+                let text = self.take(|c| c == b'-' || c.is_ascii_digit()).to_owned();
+                Ok(text.parse::<i64>().map_or_else(|_| Value::String(text), Value::from))
+            }
+            Some(c) if c.is_ascii_alphabetic() => {
+                let name = self.take(|c| c.is_ascii_alphanumeric() || c == b'_').to_owned();
+                match self.peek() {
+                    Some(b'(') => {
+                        self.i += 1;
+                        let mut items = Vec::new();
+                        self.list(b')', |p| {
+                            items.push(p.value()?);
+                            Ok(())
+                        })?;
+                        let inner =
+                            if items.len() == 1 { items.remove(0) } else { Value::Array(items) };
+                        Ok(match name.as_str() {
+                            "Some" => inner,
+                            n if UNTAGGED.contains(&n) => inner,
+                            _ => Value::Object(Map::from_iter([(name, inner)])),
+                        })
+                    }
+                    Some(b'{') => {
+                        self.i += 1;
+                        let mut fields = Map::new();
+                        self.list(b'}', |p| {
+                            p.ws();
+                            let key = p.take(|c| c.is_ascii_alphanumeric() || c == b'_').to_owned();
+                            p.expect(b':')?;
+                            fields.insert(key, p.value()?);
+                            Ok(())
+                        })?;
+                        if name == "BigIntAsHex" {
+                            let n: num_bigint::BigInt = match fields.get("value") {
+                                Some(Value::Number(n)) => n.to_string().parse()?,
+                                Some(Value::String(s)) => s.parse()?,
+                                _ => anyhow::bail!("BigIntAsHex without value"),
+                            };
+                            let sign = if n.sign() == num_bigint::Sign::Minus { "-" } else { "" };
+                            return Ok(Value::String(format!("{sign}{:#x}", n.magnitude())));
+                        }
+                        Ok(if STRUCTS.contains(&name.as_str()) {
+                            Value::Object(fields)
+                        } else {
+                            Value::Object(Map::from_iter([(name, Value::Object(fields))]))
+                        })
+                    }
+                    _ if name == "None" => Ok(Value::Null),
+                    _ if name == "true" || name == "false" => Ok(Value::Bool(name == "true")),
+                    _ => Ok(Value::String(name)),
+                }
+            }
+            other => anyhow::bail!("unexpected {:?} at {}", other.map(char::from), self.i),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hint_from_debug;
+
+    #[test]
+    fn hints_round_trip_through_their_debug_rendering() {
+        for text in [
+            "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -24 }, b: Deref(CellRef { register: AP, offset: -1 }) }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), dst: CellRef { register: AP, offset: 0 } }))",
+            "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })",
+            "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))",
+        ] {
+            assert_eq!(hint_from_debug(text).expect(text).representing_string(), text);
+        }
+    }
 }

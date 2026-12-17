@@ -1,6 +1,6 @@
 [package]
 name = "hc-cli"
-description = "`hc`: the production compiler's command line (skeleton; Sierra reader and CASM decoder today)."
+description = "`hc`: the production compiler's command line (Sierra -> CASM on the M1 subset, with its v1 certificate)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 hc-casm.workspace = true
+hc-compile.workspace = true
+hc-core.workspace = true
 hc-sierra.workspace = true
 anyhow.workspace = true
 clap.workspace = true

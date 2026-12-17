@@ -1,12 +1,13 @@
 [package]
 name = "hc-casm"
-description = "CASM instruction model and its encoding to and from felt252 words (mirrors spec/HairyCairoSpec/Casm)."
+description = "CASM instruction model, its encoding to and from felt252 words (mirrors spec/HairyCairoSpec/Casm), and the assembly-level forms a compiler emits."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
+num-bigint.workspace = true
 
 [lints]
 workspace = true

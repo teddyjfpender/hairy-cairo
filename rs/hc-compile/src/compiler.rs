@@ -1,0 +1,578 @@
+//! The statement loop: reference annotations, branch propagation and relocation, following
+//! upstream `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `annotations.rs` and
+//! `relocations.rs` (cited, not copied).
+//!
+//! Differences from upstream, none of which changes the bytes of an accepted program: gas, locals
+//! and constant segments are outside the subset (programs using them are declined before any
+//! code is produced), so the gas wallet, frame state and data tail are not modelled; upstream
+//! panics are reported as errors.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm};
+use hc_sierra::{
+    BranchTarget, FunctionId, Invocation, SierraProgram, Statement, VarId, next_statement,
+};
+use num_bigint::BigInt;
+
+use crate::ap_change::{Metadata, compute_metadata};
+use crate::expression::{ApChange, CellExpr};
+use crate::invocation::{
+    ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, Intro, IntroPoint, RefValue,
+    TrackingChange, references_on_stack,
+};
+use crate::libfuncs::compile_invocation;
+use crate::registry::{Registry, RegistryError, Signature};
+
+/// Why compilation stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompileError {
+    /// The Sierra JSON could not be read.
+    Json(String),
+    /// The registry rejected the program.
+    Registry(RegistryError),
+    /// The ap-change metadata could not be solved.
+    Metadata(String),
+    /// A statement could not be compiled.
+    Statement(usize, String),
+    /// Relocation or assembly failed.
+    Assembly(String),
+}
+
+impl CompileError {
+    /// The program lies outside the supported subset (exit 3), rather than being malformed or
+    /// exposing a compiler bug.
+    pub fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Registry(e) if e.is_unsupported())
+    }
+}
+
+impl fmt::Display for CompileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(e) => write!(f, "invalid Sierra JSON: {e}"),
+            Self::Registry(e) => e.fmt(f),
+            Self::Metadata(e) => write!(f, "ap change metadata: {e}"),
+            Self::Statement(i, e) => write!(f, "statement #{i}: {e}"),
+            Self::Assembly(e) => write!(f, "assembly: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for CompileError {}
+
+type Compiling<T> = Result<T, CompileError>;
+
+/// One branch of an invocation, as compiled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchOut {
+    /// Target statement.
+    pub target: usize,
+    /// `ap` change.
+    pub ap_change: ApChange,
+    /// Each result variable's cells, relative to `ap` at the target.
+    pub refs: Vec<Vec<CellExpr>>,
+}
+
+/// Where a statement's code lies (upstream `SierraStatementDebugInfo`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatementInfo {
+    /// First word.
+    pub start: usize,
+    /// One past the last word.
+    pub end: usize,
+    /// Branches (empty for `return`).
+    pub branches: Vec<BranchOut>,
+}
+
+/// A compiled program.
+#[derive(Debug, Clone)]
+pub struct CompiledProgram {
+    /// Relocated instructions.
+    pub instructions: Vec<CasmInstr>,
+    /// One per Sierra statement.
+    pub statements: Vec<StatementInfo>,
+    /// Words, as upstream prints them (immediates signed).
+    pub bytecode: Vec<BigInt>,
+    /// Solved metadata.
+    pub metadata: Metadata,
+}
+
+/// A deliberate, consistent miscompilation, for generating forgeries whose CASM matches a forged
+/// certificate (`hc-conform forge`, docs/spec/09 §9.3). The compiler applies the one change and
+/// then compiles everything downstream consistently with it, as a cheating compiler would; the
+/// check a perturbation necessarily violates (the function's total ap change at `return`) is
+/// skipped. [`compile`] never perturbs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Perturbation {
+    /// The `function_call` at this statement claims one more `ap` change than the callee's
+    /// (review finding M1-3, shown as a miscompile).
+    CallApChange {
+        /// Statement index.
+        statement: usize,
+    },
+}
+
+/// Compiles with one [`Perturbation`] (forgery generation only).
+pub fn compile_perturbed(
+    prog: &SierraProgram,
+    perturbation: Perturbation,
+) -> Compiling<CompiledProgram> {
+    compile_with(prog, Some(perturbation))
+}
+
+/// Per-statement annotations (upstream `StatementAnnotations`).
+#[derive(Debug, Clone)]
+struct Annotation {
+    refs: BTreeMap<VarId, RefValue>,
+    function: FunctionId,
+    convergence: bool,
+    env: Environment,
+}
+
+struct Loop<'a> {
+    prog: &'a SierraProgram,
+    reg: &'a Registry,
+    md: &'a Metadata,
+    backwards: BTreeSet<usize>,
+    annotations: BTreeMap<usize, Annotation>,
+    instructions: Vec<CasmInstr>,
+    offset: usize,
+    /// (program-wide instruction index, target statement).
+    relocs: Vec<(usize, usize)>,
+    infos: Vec<StatementInfo>,
+    perturbation: Option<Perturbation>,
+}
+
+/// Decodes and compiles `program.sierra.json` bytes.
+pub fn compile_sierra_json(bytes: &[u8]) -> Compiling<(SierraProgram, CompiledProgram)> {
+    let prog = hc_sierra::parse_json(bytes).map_err(|e| CompileError::Json(e.0))?;
+    let compiled = compile(&prog)?;
+    Ok((prog, compiled))
+}
+
+/// Upstream `compile`.
+pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
+    compile_with(prog, None)
+}
+
+fn compile_with(
+    prog: &SierraProgram,
+    perturbation: Option<Perturbation>,
+) -> Compiling<CompiledProgram> {
+    let reg = Registry::new(prog).map_err(CompileError::Registry)?;
+    let md = compute_metadata(prog, &reg).map_err(CompileError::Metadata)?;
+    let backwards = prog
+        .statements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, st)| match st {
+            Statement::Invoke(inv) => {
+                Some(inv.branches.iter().filter_map(move |b| match b.target {
+                    BranchTarget::Statement(t) if t < i => Some(t),
+                    _ => None,
+                }))
+            }
+            Statement::Return(_) => None,
+        })
+        .flatten()
+        .collect();
+    let mut lp = Loop {
+        prog,
+        reg: &reg,
+        md: &md,
+        backwards,
+        annotations: BTreeMap::new(),
+        instructions: Vec::new(),
+        offset: 0,
+        relocs: Vec::new(),
+        infos: Vec::new(),
+        perturbation,
+    };
+    for f in &prog.functions {
+        let refs = lp.param_refs(f)?;
+        let ann = Annotation {
+            refs,
+            function: f.id,
+            convergence: false,
+            env: Environment {
+                ap_tracking: ApTracking::Enabled(0, ApTrackingBase::FunctionStart),
+                stack_size: 0,
+            },
+        };
+        set_or_assert(&mut lp.annotations, f.entry, ann)?;
+    }
+    for (idx, st) in prog.statements.iter().enumerate() {
+        lp.statement(idx, st)?;
+    }
+    lp.finish(md.clone())
+}
+
+fn stmt_err<T>(idx: usize, why: impl Into<String>) -> Compiling<T> {
+    Err(CompileError::Statement(idx, why.into()))
+}
+
+impl Loop<'_> {
+    fn param_refs(&self, f: &hc_sierra::Function) -> Compiling<BTreeMap<VarId, RefValue>> {
+        let mut offset: i32 = -3;
+        let mut refs = BTreeMap::new();
+        for (param_idx, (var, ty)) in f.params.iter().rev().enumerate() {
+            let Some(size) = self.reg.type_size(*ty) else {
+                return stmt_err(f.entry, "parameter of unsized type");
+            };
+            let size =
+                i32::try_from(size).map_err(|_| CompileError::Statement(f.entry, "size".into()))?;
+            let cells = (offset - size + 1..=offset)
+                .map(|i| i16::try_from(i).map(|i| CellExpr::Deref(CellRef::fp(i))))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| CompileError::Statement(f.entry, "parameter offset".into()))?;
+            let rv = RefValue {
+                cells,
+                ty: *ty,
+                stack_idx: None,
+                intro: IntroPoint { source: None, destination: f.entry, output: param_idx },
+            };
+            if refs.insert(*var, rv).is_some() {
+                return stmt_err(f.entry, "duplicate parameter");
+            }
+            offset -= size;
+        }
+        Ok(refs)
+    }
+
+    fn take_annotation(&mut self, idx: usize) -> Compiling<Annotation> {
+        let ann = if self.backwards.contains(&idx) {
+            self.annotations.get(&idx).cloned()
+        } else {
+            self.annotations.remove(&idx)
+        };
+        ann.map_or_else(|| stmt_err(idx, "statement is unreachable or has no annotations"), Ok)
+    }
+
+    fn take_vars(
+        idx: usize,
+        vars: &[VarId],
+        mut refs: BTreeMap<VarId, RefValue>,
+    ) -> Compiling<(Vec<RefValue>, BTreeMap<VarId, RefValue>)> {
+        let mut taken = Vec::with_capacity(vars.len());
+        for v in vars {
+            match refs.remove(v) {
+                Some(rv) => taken.push(rv),
+                None => return stmt_err(idx, format!("missing reference [{}]", v.0)),
+            }
+        }
+        Ok((taken, refs))
+    }
+
+    fn validate_size(&self, idx: usize, rv: &RefValue) -> Compiling<()> {
+        match self.reg.type_size(rv.ty) {
+            Some(s) if s == rv.cells.len() => Ok(()),
+            _ => stmt_err(idx, "reference size does not match its type"),
+        }
+    }
+
+    fn emit(
+        &mut self,
+        instrs: Vec<CasmInstr>,
+        relocs: &[crate::invocation::Reloc],
+        branches: Vec<BranchOut>,
+    ) {
+        let size: usize = instrs.iter().map(CasmInstr::size).sum();
+        let base = self.instructions.len();
+        self.relocs.extend(relocs.iter().map(|r| (base + r.instruction, r.statement)));
+        self.infos.push(StatementInfo { start: self.offset, end: self.offset + size, branches });
+        self.instructions.extend(instrs);
+        self.offset += size;
+    }
+
+    fn statement(&mut self, idx: usize, st: &Statement) -> Compiling<()> {
+        let ann = self.take_annotation(idx)?;
+        match st {
+            Statement::Return(vars) => {
+                let (taken, remaining) = Self::take_vars(idx, vars, ann.refs.clone())?;
+                if let Some(v) = remaining.keys().next() {
+                    return stmt_err(idx, format!("variable [{}] is dangling at a return", v.0));
+                }
+                let expected = self
+                    .md
+                    .function_ap_change
+                    .get(&ann.function)
+                    .map_or(ApTracking::Disabled, |c| {
+                        ApTracking::Enabled(*c, ApTrackingBase::FunctionStart)
+                    });
+                if ann.env.ap_tracking != expected && self.perturbation.is_none() {
+                    return stmt_err(
+                        idx,
+                        format!(
+                            "function ap change mismatch: expected {expected:?}, found {:?}",
+                            ann.env.ap_tracking
+                        ),
+                    );
+                }
+                let Some(f) = self.prog.functions.iter().find(|f| f.id == ann.function) else {
+                    return stmt_err(idx, "unknown function");
+                };
+                if taken.iter().map(|r| r.ty).ne(f.ret_types.iter().copied()) {
+                    return stmt_err(idx, "return types do not match the signature");
+                }
+                for rv in &taken {
+                    self.validate_size(idx, rv)?;
+                }
+                if !references_on_stack(&taken) {
+                    return stmt_err(idx, "return arguments are not on the stack");
+                }
+                self.emit(vec![CasmInstr::ret()], &[], vec![]);
+                Ok(())
+            }
+            Statement::Invoke(inv) => self.invoke(idx, inv, &ann),
+        }
+    }
+
+    fn invoke(&mut self, idx: usize, inv: &Invocation, ann: &Annotation) -> Compiling<()> {
+        let Some(lf) = self.reg.libfunc(inv.libfunc) else {
+            return stmt_err(idx, "undeclared libfunc");
+        };
+        let (taken, remaining) = Self::take_vars(idx, &inv.args, ann.refs.clone())?;
+        check_basic_structure(idx, inv, &lf.sig)?;
+        if taken.iter().map(|r| r.ty).ne(lf.sig.params.iter().copied()) {
+            return stmt_err(idx, "argument types do not match the libfunc signature");
+        }
+        for rv in &taken {
+            self.validate_size(idx, rv)?;
+        }
+        let ctx = Ctx { reg: self.reg, md: self.md, idx, inv, lf, refs: &taken, env: &ann.env };
+        let mut compiled =
+            compile_invocation(&ctx).map_err(|e| CompileError::Statement(idx, e.to_string()))?;
+        if self.perturbation == Some(Perturbation::CallApChange { statement: idx }) {
+            match compiled.branches.first_mut().map(|b| &mut b.ap_change) {
+                Some(ApChange::Known(n)) => *n += 1,
+                _ => return stmt_err(idx, "perturbation: no known call ap change"),
+            }
+        }
+        if compiled.branches.len() != inv.branches.len() {
+            return stmt_err(idx, "branch count mismatch");
+        }
+        let outs = inv
+            .branches
+            .iter()
+            .zip(&compiled.branches)
+            .map(|(bi, bc)| BranchOut {
+                target: next_statement(idx, bi.target),
+                ap_change: bc.ap_change,
+                refs: bc.refs.iter().map(|o| o.cells.clone()).collect(),
+            })
+            .collect();
+        self.emit(compiled.instructions.clone(), &compiled.relocations, outs);
+        let branching = compiled.branches.len() > 1;
+        if branching {
+            for bi in &inv.branches {
+                let dst = next_statement(idx, bi.target);
+                if !self.is_branch_align(dst) {
+                    return stmt_err(idx, format!("expected branch_align at #{dst}"));
+                }
+            }
+        }
+        let ann = Annotation { refs: remaining, ..ann.clone() };
+        for (bi, bc) in inv.branches.iter().zip(&compiled.branches) {
+            self.propagate(idx, next_statement(idx, bi.target), &ann, &bi.results, bc, branching)?;
+        }
+        Ok(())
+    }
+
+    fn is_branch_align(&self, dst: usize) -> bool {
+        match self.prog.statements.get(dst) {
+            Some(Statement::Invoke(inv)) => {
+                self.prog.libfunc(inv.libfunc).is_some_and(|l| l.generic == "branch_align")
+            }
+            _ => false,
+        }
+    }
+
+    /// Upstream `propagate_annotations` (its arguments, one for one).
+    #[allow(clippy::too_many_arguments)]
+    fn propagate(
+        &mut self,
+        src: usize,
+        dst: usize,
+        ann: &Annotation,
+        results: &[VarId],
+        bc: &BranchChanges,
+        must_set: bool,
+    ) -> Compiling<()> {
+        if must_set && self.annotations.contains_key(&dst) {
+            return stmt_err(src, format!("annotation for #{dst} already set by another branch"));
+        }
+        let mut refs = BTreeMap::new();
+        for (v, rv) in &ann.refs {
+            let cells = rv
+                .cells
+                .iter()
+                .map(|c| c.apply_ap_change(bc.ap_change))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| {
+                    CompileError::Statement(
+                        src,
+                        format!("cannot apply the ap change to a reference reaching #{dst}"),
+                    )
+                })?;
+            let stack_idx = if bc.clear_old_stack { None } else { rv.stack_idx };
+            refs.insert(*v, RefValue { cells, stack_idx, ..rv.clone() });
+        }
+        if results.len() != bc.refs.len() {
+            return stmt_err(src, "result count mismatch");
+        }
+        for (v, o) in results.iter().zip(&bc.refs) {
+            if refs.contains_key(v) {
+                return stmt_err(src, "a branch result overrides a live variable");
+            }
+            let intro = match o.intro {
+                Intro::Existing(ip) => ip,
+                Intro::New(output) => IntroPoint { source: Some(src), destination: dst, output },
+            };
+            refs.insert(
+                *v,
+                RefValue { cells: o.cells.clone(), ty: o.ty, stack_idx: o.stack_idx, intro },
+            );
+        }
+        let (stack_size, refs) = compact_stack(bc.new_stack_size, refs);
+        let tracking = match bc.tracking {
+            TrackingChange::Disable => ApTracking::Disabled,
+            TrackingChange::Enable => match ann.env.ap_tracking {
+                ApTracking::Disabled => ApTracking::Enabled(0, ApTrackingBase::Statement(dst)),
+                ApTracking::Enabled(..) => return stmt_err(src, "ap tracking is already enabled"),
+            },
+            TrackingChange::None => match (ann.env.ap_tracking, bc.ap_change) {
+                (ApTracking::Enabled(cur, base), ApChange::Known(c)) => {
+                    ApTracking::Enabled(cur + i64::try_from(c).unwrap_or(i64::MAX), base)
+                }
+                _ => ApTracking::Disabled,
+            },
+        };
+        let new = Annotation {
+            refs,
+            function: ann.function,
+            convergence: !must_set,
+            env: Environment { ap_tracking: tracking, stack_size },
+        };
+        set_or_assert(&mut self.annotations, dst, new)
+    }
+
+    fn finish(self, metadata: Metadata) -> Compiling<CompiledProgram> {
+        let starts: Vec<usize> = self.infos.iter().map(|s| s.start).collect();
+        let mut instructions = self.instructions;
+        let mut pcs = Vec::with_capacity(instructions.len());
+        let mut pc = 0;
+        for i in &instructions {
+            pcs.push(pc);
+            pc += i.size();
+        }
+        for (index, statement) in self.relocs {
+            let start = starts.get(statement).ok_or_else(|| {
+                CompileError::Assembly(format!("relocation to unknown statement #{statement}"))
+            })?;
+            let delta = BigInt::from(*start) - BigInt::from(pcs[index]);
+            let instr = &mut instructions[index];
+            let (Body::Call { relative: true, target }
+            | Body::Jump { relative: true, target }
+            | Body::Jnz { target, .. }) = &mut instr.body
+            else {
+                return Err(CompileError::Assembly("bad relocation".into()));
+            };
+            let DerefOrImm::Imm(v) = target else {
+                return Err(CompileError::Assembly("bad relocation".into()));
+            };
+            *v += delta;
+        }
+        let mut bytecode = Vec::new();
+        for i in &instructions {
+            bytecode.extend(i.words().map_err(CompileError::Assembly)?);
+        }
+        Ok(CompiledProgram { instructions, statements: self.infos, bytecode, metadata })
+    }
+}
+
+/// Upstream `check_basic_structure`.
+fn check_basic_structure(idx: usize, inv: &Invocation, sig: &Signature) -> Compiling<()> {
+    let fallthrough_ok = match sig.fallthrough {
+        Some(k) => inv.branches.get(k).is_some_and(|b| b.target == BranchTarget::Fallthrough),
+        None => true,
+    };
+    let ok = inv.args.len() == sig.params.len()
+        && inv.branches.len() == sig.branches.len()
+        && inv.branches.iter().zip(&sig.branches).all(|(b, s)| b.results.len() == s.vars.len())
+        && fallthrough_ok;
+    if ok { Ok(()) } else { stmt_err(idx, "invocation does not match the libfunc signature") }
+}
+
+/// The stack compaction at the end of `propagate_annotations`: keeps only the contiguous run of
+/// stack slots at the top that are still referenced.
+fn compact_stack(
+    new_size: usize,
+    refs: BTreeMap<VarId, RefValue>,
+) -> (usize, BTreeMap<VarId, RefValue>) {
+    if new_size == 0 {
+        return (0, refs);
+    }
+    let used: BTreeSet<usize> = refs.values().filter_map(|r| r.stack_idx).collect();
+    let trailing = (0..new_size).rev().take_while(|k| used.contains(k)).count();
+    if trailing == new_size {
+        return (new_size, refs);
+    }
+    let fix_by = new_size - trailing;
+    let refs = refs
+        .into_iter()
+        .map(|(v, mut r)| {
+            r.stack_idx = r.stack_idx.and_then(|k| k.checked_sub(fix_by));
+            (v, r)
+        })
+        .collect();
+    (trailing, refs)
+}
+
+/// Upstream `set_or_assert` (environment and reference consistency at merges).
+fn set_or_assert(
+    anns: &mut BTreeMap<usize, Annotation>,
+    idx: usize,
+    new: Annotation,
+) -> Compiling<()> {
+    let Some(old) = anns.get(&idx) else {
+        anns.insert(idx, new);
+        return Ok(());
+    };
+    let tracked = matches!(new.env.ap_tracking, ApTracking::Enabled(..));
+    if old.function != new.function {
+        return stmt_err(idx, "inconsistent function id");
+    }
+    if old.env.ap_tracking != new.env.ap_tracking {
+        return stmt_err(idx, "inconsistent ap tracking at a merge");
+    }
+    if old.refs.len() != new.refs.len() {
+        return stmt_err(idx, "variable count mismatch at a merge");
+    }
+    for (v, actual) in &new.refs {
+        let n = v.0;
+        let Some(expected) = old.refs.get(v) else {
+            return stmt_err(idx, format!("missing variable [{n}] at a merge"));
+        };
+        if actual.ty != expected.ty {
+            return stmt_err(idx, format!("type mismatch for [{n}] at a merge"));
+        }
+        if actual.cells != expected.cells {
+            return stmt_err(idx, format!("expression mismatch for [{n}] at a merge"));
+        }
+        if actual.stack_idx != expected.stack_idx {
+            return stmt_err(idx, format!("stack index mismatch for [{n}] at a merge"));
+        }
+        let consistent = actual.stack_idx.is_some()
+            || actual.cells.iter().all(CellExpr::can_apply_unknown)
+            || (tracked && actual.intro == expected.intro);
+        if !consistent {
+            return stmt_err(idx, format!("inconsistent reference [{n}] at a merge"));
+        }
+    }
+    if !old.convergence {
+        return stmt_err(idx, "invalid convergence");
+    }
+    Ok(())
+}
