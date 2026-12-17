@@ -1,0 +1,487 @@
+{
+  "code_size": 29,
+  "format": "o2-casm/v0",
+  "functions": [
+    {
+      "entry": 0,
+      "entry_statement": 0,
+      "name": "acc_mul2::acc_mul2::main",
+      "params": 1,
+      "returns": 1
+    },
+    {
+      "entry": 11,
+      "entry_statement": 15,
+      "name": "acc_mul2::acc_mul2::main[117-200]",
+      "params": 4,
+      "returns": 3
+    }
+  ],
+  "instructions": [
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Immediate": "0x1"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 0,
+      "text": "[ap + 0] = 1, ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Immediate": "0x0"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 2,
+      "text": "[ap + 0] = 0, ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Immediate": "0x1"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 4,
+      "text": "[ap + 0] = 1, ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -3,
+              "register": "FP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 6,
+      "text": "[ap + 0] = [fp + -3], ap++"
+    },
+    {
+      "body": {
+        "Call": {
+          "relative": true,
+          "target": {
+            "Immediate": "0x4"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": false,
+      "pc": 7,
+      "text": "call rel 4"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -2,
+              "register": "AP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 9,
+      "text": "[ap + 0] = [ap + -2], ap++"
+    },
+    {
+      "body": {
+        "Ret": {}
+      },
+      "hints": [],
+      "inc_ap": false,
+      "pc": 10,
+      "text": "ret"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -6,
+              "register": "FP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 11,
+      "text": "[ap + 0] = [fp + -6], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -5,
+              "register": "FP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 12,
+      "text": "[ap + 0] = [fp + -5], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -4,
+              "register": "FP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 13,
+      "text": "[ap + 0] = [fp + -4], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": -2,
+            "register": "AP"
+          },
+          "b": {
+            "BinOp": {
+              "a": {
+                "offset": 0,
+                "register": "AP"
+              },
+              "b": {
+                "Deref": {
+                  "offset": -3,
+                  "register": "FP"
+                }
+              },
+              "op": "Add"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 14,
+      "text": "[ap + -2] = [ap + 0] + [fp + -3], ap++"
+    },
+    {
+      "body": {
+        "Jnz": {
+          "condition": {
+            "offset": -1,
+            "register": "AP"
+          },
+          "jump_offset": {
+            "Immediate": "0x6"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": false,
+      "pc": 15,
+      "text": "jmp rel 6 if [ap + -1] != 0"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -4,
+              "register": "AP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 17,
+      "text": "[ap + 0] = [ap + -4], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -3,
+              "register": "AP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 18,
+      "text": "[ap + 0] = [ap + -3], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "Deref": {
+              "offset": -5,
+              "register": "AP"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 19,
+      "text": "[ap + 0] = [ap + -5], ap++"
+    },
+    {
+      "body": {
+        "Ret": {}
+      },
+      "hints": [],
+      "inc_ap": false,
+      "pc": 20,
+      "text": "ret"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "BinOp": {
+              "a": {
+                "offset": -4,
+                "register": "AP"
+              },
+              "b": {
+                "Immediate": "0x3"
+              },
+              "op": "Mul"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 21,
+      "text": "[ap + 0] = [ap + -4] * 3, ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "BinOp": {
+              "a": {
+                "offset": -1,
+                "register": "AP"
+              },
+              "b": {
+                "Deref": {
+                  "offset": -4,
+                  "register": "AP"
+                }
+              },
+              "op": "Add"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 23,
+      "text": "[ap + 0] = [ap + -1] + [ap + -4], ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "BinOp": {
+              "a": {
+                "offset": -5,
+                "register": "AP"
+              },
+              "b": {
+                "Immediate": "0x1"
+              },
+              "op": "Add"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 24,
+      "text": "[ap + 0] = [ap + -5] + 1, ap++"
+    },
+    {
+      "body": {
+        "AssertEq": {
+          "a": {
+            "offset": 0,
+            "register": "AP"
+          },
+          "b": {
+            "BinOp": {
+              "a": {
+                "offset": -5,
+                "register": "AP"
+              },
+              "b": {
+                "Deref": {
+                  "offset": -2,
+                  "register": "AP"
+                }
+              },
+              "op": "Mul"
+            }
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": true,
+      "pc": 26,
+      "text": "[ap + 0] = [ap + -5] * [ap + -2], ap++"
+    },
+    {
+      "body": {
+        "Jump": {
+          "relative": true,
+          "target": {
+            "Immediate": "-0xd"
+          }
+        }
+      },
+      "hints": [],
+      "inc_ap": false,
+      "pc": 27,
+      "text": "jmp rel -13"
+    }
+  ],
+  "producer": "cairo-lang 2.19.6 (o2-run casm, no gas)",
+  "statements": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    4,
+    6,
+    7,
+    9,
+    9,
+    9,
+    10,
+    11,
+    11,
+    12,
+    13,
+    14,
+    14,
+    14,
+    14,
+    14,
+    15,
+    17,
+    17,
+    17,
+    18,
+    19,
+    20,
+    21,
+    21,
+    21,
+    21,
+    21,
+    21,
+    23,
+    23,
+    24,
+    24,
+    24,
+    24,
+    24,
+    26,
+    27,
+    27,
+    27,
+    27
+  ]
+}
