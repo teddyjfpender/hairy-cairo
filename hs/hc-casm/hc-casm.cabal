@@ -16,8 +16,15 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Casm.Instruction, HairyCairo.Casm.Encoding
-  build-depends:   base >=4.18 && <5
+  exposed-modules:
+    HairyCairo.Casm.Assembly
+    HairyCairo.Casm.Builder
+    HairyCairo.Casm.Encoding
+    HairyCairo.Casm.Expression
+    HairyCairo.Casm.Hint
+    HairyCairo.Casm.Instruction
+    HairyCairo.Casm.Operand
+  build-depends:   base >=4.18 && <5, containers, mtl
 
 test-suite hc-casm-test
   import:         warnings
