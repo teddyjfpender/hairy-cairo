@@ -1,38 +1,25 @@
 # M1 status: certified Sierra→CASM on a libfunc subset
 
-Measured on `main` after merging `m1x/lean`, `m1x/hs`, `m1x/rs` and `o1/pilot` into `5a3b0ce`,
-plus one integration fix (`b0a4f0d`) and the libfunc status update in this commit. macOS aarch64
-(Apple M5 Max), 2026-12-18. `make check`, `make conform` and `make bench` ran in that order
-after `make clean`, on the clean tree `b0a4f0d`. Every number below comes from a command listed
-in [Commands](#commands); nothing is estimated.
+Measured on `main` after merging `m1c/lean`, `m1c/prod`, `m1c/rs` and `o2/casm` into `e1c3c24`,
+plus the integration commit `112019e` (both producers claim the two new registry entries; Haskell
+coverage floor 46) and the libfunc status update in this commit. macOS aarch64 (Apple M5 Max),
+2026-12-18. `make clean`, then `make check`, `make conform` and `make bench`, in that order, on
+`112019e`. Every number below comes from a command in [Commands](#commands).
 
-**Verdict: M1 is not exited.** Since `5a3b0ce`:
-- the Haskell compiler is byte-identical to the oracle on 42 / 49 corpus programs (was 8);
-- a Rust compiler exists (8 / 49);
-- 26 of the 28 subset libfuncs are `certified`;
-- a soundness theorem is proved for call-free programs.
+**Verdict: M1 is not exited.** Item by item (§7):
 
-What still blocks exit (§7): `check_sound` is unproved for programs with calls, the Rust
-compiler lags Haskell on 34 programs, two subset libfuncs are only reproduced, and no corpus
-certificate is `complete`.
+| Exit criterion ([13-roadmap §M1](../spec/13-roadmap.md)) | Met? |
+|---|---|
+| Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **met** in that reading: Haskell 46 / 49, Rust 42 / 49, and every program either declines uses libfuncs outside the subset. Not met on the whole corpus |
+| D-HS-RS = 0 diffs, certificates included | **met** where both compile: 42 pass, 0 fail; 4 pending (Rust lags Haskell on `ec_ops`, `integer_sqrt`, `keccak_u256`, `sha256_words`, all outside the subset) |
+| `hc-check` accepts every corpus output | **met, all `partial`**: 49 / 49 oracle, 46 / 46 Haskell, 42 / 42 Rust; with registry claims and upstream gas metadata, 49 / 49 |
+| `check_sound` proved, no forbidden axioms | **proved under hypotheses, vacuous on the corpus**: proved for every `complete` certificate, calls and recursion included; axioms clean. **0 of 49** corpus certificates are `complete`, so it covers no corpus program |
+| Every subset libfunc `certified` | **not met**: 26 / 28 (`u128_guarantee_mul`, `u128s_from_felt252` only reproduced) |
+| F-INSTANCE / F-HINT / F-BRANCH / F-AP: ≥ 1 forgery per subset libfunc, all rejected | **not measured per libfunc**: all 727 claimed forgeries rejected, but recipes are per operator and case |
 
-**Update on `m1c/lean` (local branch, not merged).**
-- `check_sound : CheckSound` is **proved for every program, calls and recursion included**
-  (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`, kernel `Annot.soundC` in
-  `spec/HairyCairoSpec/Refine/Calls.lean`). It applies to `complete` certificates only, and no
-  corpus certificate is complete. The hypotheses are unchanged except as listed in §6.
-- `array_new` and `u8/u16/u32/u64_safe_divmod` are certified and claimed. `claim_registry.py`
-  now claims 1 646 statements (was 1 554), with 0 failures.
-- Review 2 §B: 13 of the 18 vm-error forgeries stay accepted (was 16).
-- Still open: `RcHyp` and the `IllTyped` disjunct, checked gas, the remaining unregistered
-  libfuncs, and O1 checker rules. §6 and §7 give details.
-
-**Update after review 2 (`8851be5`, merged into `main`).** An adversarial review of `8e1dd38`
-found 11 issues, two of them HIGH: `hc-check` accepted claimed gas forgeries, and `CheckSound`
-was stated against a Sierra semantics the artifact under check chose. Both are fixed: gas
-amounts now come only from upstream's metadata, an explicit checker input. §9 lists every
-finding with its status and regression test. Sections 2 to 7 below have been updated where a
-fix changed a number or a claim. Everything else is as measured at `b0a4f0d`.
+Blocking exit, largest first: no complete corpus certificate (`array_append` alone blocks 45
+programs, §4); the two subset libfuncs; per-libfunc forgeries; trusted gas metadata; `RcHyp` and
+`IllTyped` hypotheses.
 
 ## 1. The pipeline as wired
 
@@ -40,163 +27,124 @@ fix changed a number or a claim. Everything else is as measured at `b0a4f0d`.
 corpus/<case>/program.cairo
   └─ oracle (cairo-lang 2.19.6)        → pinned program.sierra.json, program.casm.json, run.json
        ├─ hc-hs compile --cert-v1      → casm.json + hc-cert/sierra-casm/v1 certificate (Haskell, reference)
-       └─ hc compile --cert-v1         → the same from rs/hc-compile (Rust port)
+       │     [--claims registry]         every registry-certifiable statement + entry table + inputs.meta
+       └─ hc compile --cert-v1         → the same from rs/hc-compile (Rust port; baseline claims only)
             ├─ = pinned CASM            every field but `producer`
-            ├─ = oracle certificate     byte for byte
+            ├─ = oracle certificate     byte for byte (baseline; registry: hc-oracle cert --claims registry)
             ├─ Rust = Haskell           CASM and certificate (D-HS-RS)
             ├─ = oracle run             values and status
-            └─ hc-check sierra-casm     accept
+            └─ hc-check sierra-casm     accept (registry claims need --meta = hc-oracle gas-meta)
 forgeries/sierra-casm/*.json (recipes over the oracle's genuine triples)
   ├─ hc-check sierra-casm               every claimed forgery must be rejected
   └─ upstream VM (D-EXEC)               each forgery's CASM is run; the verdict is recorded and replayed
 ```
+
+`hc-conform differential` still compares *baseline* certificates without `--meta`; registry
+claims are exercised by the `hc-cert` test-suite, `checker/test/claim_registry.py`, review2
+`run.py` B, and the producer re-run in §4.
 
 ## 2. Libfuncs covered
 
 `grep -h '^status' libfuncs/*/libfunc.toml | sort | uniq -c` (287 generic libfuncs of upstream
 2.19.6):
 
-| Status | 5a3b0ce | after `m1x/lean` | now | Meaning |
-|--------|-------:|----------------:|----:|---------|
-| `certified` | 30 | 77 | **77** | Lean refinement proof of upstream's implementation (`lean_module`) |
-| `reproduced` | 19 | 11 | **55** | byte-identical to upstream through `hs/hc-compile` on at least one corpus program; not proved |
-| `unimplemented` | 238 | 199 | **155** | |
-| **covered** | 49 | 88 | **132 / 287** | certified or reproduced |
+| Status | `b0a4f0d` | after `m1c/lean` | now | Meaning |
+|--------|------:|------:|----:|---------|
+| `certified` | 77 | 82 | **82** | Lean refinement proof of upstream's implementation |
+| `reproduced` | 55 | 50 | **63** | byte-identical to upstream through `hs/hc-compile` on ≥ 1 corpus program; not proved |
+| `unimplemented` | 155 | 155 | **142** | |
+| **covered** | 132 | 132 | **145 / 287** | |
 
-Where the changes come from:
-- **The 47 new `certified` entries** come from `m1x/lean`:
-  - locals: `store_local`, `alloc_local`, `finalize_locals`;
-  - gas: `withdraw_gas`, `redeposit_gas`;
-  - ap tracking: `revoke_ap_tracking`, `disable_ap_tracking`, `enable_ap_tracking`;
-  - structs: `struct_construct`, `struct_deconstruct`;
-  - passthrough and family entries, for example `snapshot_take` and `get_available_gas` as `dup`,
-    and `u*_is_zero` as `felt252_is_zero`.
-- **The 44 new `reproduced` entries** were set in this integration. They are the `unimplemented`
-  libfuncs that the 42 byte-identical Haskell programs invoke, counted from the corpus Sierra
-  statements. Each entry's `notes` lists those programs.
-- Of the 105 generic libfuncs that the 42 byte-identical programs invoke, 50 are `certified`
-  and 55 `reproduced`.
+- `m1c/lean` certified `array_new` and `u8/u16/u32/u64_safe_divmod` (reproduced → certified).
+  The divmod proof follows upstream's `KnownSmallRhs` lowering (r, b−r−1, q range-checked,
+  `a = b·q + r`; `b·q + r < 2^193 < P`).
+- This commit sets 13 libfuncs `unimplemented` → `reproduced`: those the 46 byte-identical
+  Haskell programs invoke after `m1c/prod` (`ec_*` family (5), `u64/u128/u256_sqrt`,
+  `keccak_syscall`, `sha256_process_block_syscall`, `array_snapshot_multi_pop_front`,
+  `u128_byte_reverse`, `u32_bitwise`). Each `notes` lists the programs.
+- The 46 byte-identical programs invoke 120 generic libfuncs: 57 `certified`, 63 `reproduced`.
 
-**M1 subset** (28 ids, [13-roadmap](../spec/13-roadmap.md)): 26 `certified`, 2 `reproduced`
-(`u128_guarantee_mul`, `u128s_from_felt252`), 0 unimplemented.
+**M1 subset** (28 ids): 26 `certified`, 2 `reproduced` (`u128_guarantee_mul`,
+`u128s_from_felt252`), 0 unimplemented.
 
-Caveats on what `certified` means here:
-- **Gas: constant-cost form only.** `withdraw_gas` and `redeposit_gas` are certified only in
-  that form. The proof is a cost relation, assuming `g < 2^128`:
-  - branch 0 is taken iff `k ≤ g`, and leaves `g − k`;
-  - branch 1 is taken iff `g < k`, and leaves `g` unchanged.
-- **Gas: where `k` comes from.** Since review 2 (finding 1), `k` comes from upstream's gas
-  metadata only. `hc-oracle gas-meta` writes it, and `hc-check --meta` reads it. The code word
-  and the certificate no longer supply it.
-  - Without the metadata, a claimed `withdraw_gas` or `redeposit_gas` is rejected (OBL-LF-COST).
-  - With it, the builder emits the code for upstream's `k`, and byte equality rejects any
-    other `k`.
-  - The metadata is trusted input: no checked gas solver re-derives it (OBL-LF-COST /
-    OBL-GLUE-GAS). So the gas statements are certified *conditionally on upstream's solver*.
-  - Before the fix, the code or the certificate supplied `k`, so a consistent forgery was
-    accepted. Example: `loop_sum` charging 1 instead of 1840.
-- **Gas: corpus cost-table forms are not claimed.** That is 6 `redeposit_gas` and 4
-  `withdraw_gas` statements (counts from `m1x/lean`'s `claim_registry.py` run).
-- **The status runs ahead of the spec.**
-  [11 §DEP](../spec/11-layout-and-dependency-rules.md) defines `certified` as including
-  OBL-LF-COST, and no libfunc proves that yet. The status follows existing practice, not that
-  definition.
-- **Producers do not claim the new entries yet** (`hc-oracle cert`, `hs/hc-cert`). `hc-check`
-  reports 1 217 statements in the 49 oracle certificates as "certifiable, left unclaimed by
-  the producer" (§4). It reported 1 564 before review 2; without `--meta` the 347 gas
-  statements are no longer certifiable.
+Caveats on `certified` (unchanged): gas libfuncs are certified in the constant-cost form only,
+with `k` from upstream's gas metadata (trusted, OBL-LF-COST / OBL-GLUE-GAS unchecked); the
+status runs ahead of [11 §DEP](../spec/11-layout-and-dependency-rules.md), which includes
+OBL-LF-COST in `certified`.
 
 ## 3. Corpus: byte-identical / total
 
-From `make conform` (`hc-conform differential`):
+From `make conform` (`hc-conform differential … --expect conformance/expected-support.json`):
 
-| Compiler | Identical to the oracle (CASM) | Certificate = oracle | Run = oracle | Unsupported (exit 3) | Total |
-|----------|----:|----:|----:|----:|----:|
-| Haskell (`hc-hs compile`) | **42** | 42 | 42 | 7 | 49 |
-| Rust (`hc compile`, `rs/hc-compile`) | **8** | 8 | 8 | 41 | 49 |
+| Compiler | CASM = oracle | Certificate = oracle | Run = oracle | hc-check accepts | Unsupported | Total |
+|----------|----:|----:|----:|----:|----:|----:|
+| Haskell (`hc-hs compile`) | **46** | 46 | 46 | 46 | 3 | 49 |
+| Rust (`hc compile`, `rs/hc-compile`) | **42** | 42 | 42 | 42 | 7 | 49 |
 
-D-HS-RS (Rust = Haskell, on both CASM and certificate): 8 pass and 0 fail; on 7 programs both
-decline; **34 are pending because Rust lags**; total 49.
+- D-HS-RS (CASM and certificate): 42 pass, 0 fail, 3 unsupported by both, **4 pending** (Rust lags).
+- Coverage floor: Haskell 46 / 46 listed, Rust 42 / 42 listed (`expected-support.json`: Haskell
+  raised 42 → 46 in `112019e`, Rust 8 → 42 by `m1c/rs`).
+- `sierra-sections` (Rust = Haskell): 49 pass. `sierra-text`: pending 49.
+- `hc-conform verify`: 49 programs, 0 failures. Type sizes: 49 programs, 946 sized types, 0
+  mismatching.
 
-Haskell declines 7 programs. The first unsupported libfunc of each:
+Declined programs and the first unsupported libfunc:
 
-| Program | First unsupported libfunc |
-|---------|---------------------------|
-| `dict_entry`, `dict_felt` | `felt252_dict_new` |
-| `ec_ops` | `ec_point_try_new_nz` |
-| `keccak_u256` | `keccak_syscall` |
-| `sha256_words` | `sha256_state_handle_init` |
-| `circuit_modmul` | `try_into_circuit_modulus` |
-| `integer_sqrt` | `u64_sqrt` |
-
-Rust declines 41 programs, with the same first libfuncs as Haskell had at `5a3b0ce`
-(`redeposit_gas` 19, `alloc_local` 5, and so on). `rs/hc-compile` was ported from that Haskell.
-
-**Integration change.** The pairwise stage used to fail whenever one compiler compiled a program
-the other declined. After the merge that gave 68 failures: 34 programs, each failing on CASM
-and on certificate. `b0a4f0d` (`rs/hc-conform/src/differential.rs`) changes this:
-- Rust declining what Haskell compiles now counts as *pending*, reported as
-  "rust lags haskell: \<libfunc\>".
-- Rust compiling what Haskell declines is still a failure.
-
-So D-HS-RS = 0 diffs holds only on the 8 programs both compile.
-
-Other results from the same run:
-
-| Check | Result |
-|-------|--------|
-| `hc-conform verify` (oracle re-pins) | 49 programs, 0 failures |
-| Type sizes | 49 programs, 946 sized types, 0 mismatches |
-| `sierra-sections` (Rust = Haskell) | 49 pass |
-| `sierra-text` | PENDING 49 in both |
+| Program | Haskell | Rust |
+|---------|---------|------|
+| `dict_entry`, `dict_felt` | `felt252_dict_new` | `felt252_dict_new` |
+| `circuit_modmul` | `try_into_circuit_modulus` | `try_into_circuit_modulus` |
+| `ec_ops` | compiles | `ec_point_try_new_nz` |
+| `integer_sqrt` | compiles | `u64_sqrt` |
+| `keccak_u256` | compiles | `keccak_syscall` |
+| `sha256_words` | compiles | `sha256_state_handle_init` |
 
 ## 4. Certificates
 
+Baseline claims (`make conform`, `hc-conform differential`):
+
 | What | Result |
 |------|--------|
-| Haskell v1 certificates byte-identical to the oracle's | 42 / 42 compiled programs |
-| Haskell v1 certificates accepted by `hc-check sierra-casm` | 42 / 42 |
-| Rust v1 certificates equal to the oracle's | 8 / 8 |
-| Rust v1 certificates accepted | 8 / 8 |
-| Oracle v1 certificates accepted (genuine triples, all corpus programs) | 49 / 49, all `partial` |
-| `complete` certificates on corpus programs | none |
-| M0 `casm-encoding` envelopes accepted | 49 / 49 |
-| Checker test suite (`make test-lean`) | 35 ok, 0 BAD (21 accept, 14 reject); review forgeries: 5 cases, 0 failures |
+| Haskell v1 certificates = oracle's / accepted | 46 / 46, 46 / 46 |
+| Rust v1 certificates = oracle's / accepted | 42 / 42, 42 / 42 |
+| Oracle genuine triples accepted (forgery replay) | 49 / 49, all `partial` |
+| M0 `casm-encoding` envelopes | 49 genuine, 251 forgeries, 0 failures |
+| Review fixtures (`make test-lean`) | 5 cases, 0 failures |
 
-The 49 oracle certificates contain 12 091 statements:
+**Producers re-run on the final registry.** Both producers' claim tables were updated in
+`112019e` for `array_new` and `uint_safe_divmod`. For each corpus program:
+`hc-oracle gas-meta`, `hc-oracle cert --claims registry`, `hc-check sierra-casm … --meta`; and
+`hc-hs compile --cert-v1 --claims registry`, compared with the oracle's bytes:
 
-| Statement kind | Count |
-|----------------|------:|
-| Certified *conditionally* (every certificate is `partial`) | 8 230 |
-| Glue | 1 405 |
-| Uncertified | 2 456 |
-| of which certifiable by the merged checker but not claimed by the producer | 1 217 (1 564 before review 2: the 347 gas statements need `--meta` now) |
+| What | Result |
+|------|--------|
+| Oracle registry certificates accepted with `--meta` | **49 / 49** |
+| `complete` | **0 / 49** |
+| Haskell registry certificates: produced / byte-equal to oracle / accepted | 46 / 46 / 46 |
+| Statements (49 oracle registry certificates) | 9 876 certified (conditional), 1 405 glue, 810 uncertified, 250 hints constrained |
+| Certifiable but unclaimed | 10, all cost-table gas the registry does not certify (`bitwise_u256` 4, `keccak_u256` 2, `pedersen_hash` 2, `shifts_pow2` 2) |
+| Baseline, for comparison (`b0a4f0d`) | 8 230 certified, 1 405 glue, 2 456 uncertified, 100 hints |
+| `hc-cert` drift test | "46 programs with registry claims, 46 accepted, 0 complete" |
+| `claim_registry.py` | 49 programs, 1 646 newly claimed statements, 0 failures (`array_new` 75; `u8/u16/u32/u64_safe_divmod` 2/2/9/4) |
 
-They also constrain 100 hints.
+Closest to complete: `panic_path` and `recursion_fib` have 1 uncertified statement each,
+`felt_arith` and `felt_div` 2.
 
-**Entry table (M1-5): partly closed.** `m1x/lean` added `functions[i].entry_pc` to the
-certificate.
-- Any given entry must be the pc of the function's entry statement; otherwise the checker
-  rejects with OBL-GLUE-ENTRY.
-- The table is *required* for every `complete` certificate, with or without calls (review 2,
-  finding 5). The three complete review fixtures in `conformance/forgeries/review/` now carry it.
-  Before this fix, a complete certificate with calls and no table was accepted, which made
-  `CheckSound` vacuous for it.
-- The table is bound only to the certificate's own pcs. No deployed class's entry-point table
-  is an input, so M1-5 binds nothing external yet.
-- No producer emits it yet.
-- The format is documented in `checker/README.md`.
+Libfuncs left uncertified, by number of corpus programs they keep from `complete` (top of the
+list): `array_append` 45, `downcast` 25, `const_as_immediate` (non-size-1 forms) 21,
+`bounded_int_add` 19, `bounded_int_trim_max` 18, `unbox` 15, `array_snapshot_pop_front` 12,
+`u32_wide_mul` 10, `u128_mul_guarantee_verify` 9, `u64_wide_mul` 8, `u128_guarantee_mul` 7,
+`bounded_int_trim_min` 6, `u128_safe_divmod` 6, `u128s_from_felt252` 5, `bounded_int_div_rem` 5,
+`bounded_int_mul` 5, `enum_match` (> 2 variants) 5, cost-table `redeposit_gas` 4 and
+`withdraw_gas` 3.
 
-With upstream's gas metadata, `checker/test/claim_registry.py` claims 1 554 more statements
-over the 49 corpus programs and gets 0 failures. Among them are 279 `redeposit_gas`,
-58 `withdraw_gas`, 18 `alloc_local` and 11 `finalize_locals`, all passing the new
-OBL-GLUE-FRAME check.
+**Entry table (M1-5).** Registry-claimed certificates now carry `functions[i].entry_pc` from
+both producers; the checker binds it to the function's entry statement (OBL-GLUE-ENTRY). It is
+still bound to nothing external: no deployed class's entry-point table is an input.
 
 ## 5. Forgeries
 
-`make conform` replayed 791 Sierra→CASM recipes over 49 cases (738 at `5a3b0ce`). The new ones
-are 49 `code-prefix` recipes and 4 `paired-call-ap-change` recipes; the latter pair a
-certificate edit with the matching CASM edit. All 49 genuine triples were accepted.
+`make conform` replayed 791 Sierra→CASM recipes over 49 cases; 49 / 49 genuine triples accepted.
 
 | Class | Claimed: rejected | Claimed: **ACCEPTED** | Unclaimed: rejected | Unclaimed: accepted |
 |-------|------------------:|----------------------:|--------------------:|--------------------:|
@@ -211,169 +159,96 @@ certificate edit with the matching CASM edit. All 49 genuine triples were accept
 | F-STACK | 47 | 0 | 0 | 0 |
 | **Total** | **727** | **0** | **1** | **63** |
 
-**Claimed forgeries rejected: 727 / 727.** The M0 `casm-encoding` set has 251 forgeries and 49
-genuine envelopes, with 0 failures.
+D-EXEC: claimed-rejected 184 changed / 494 same / 49 not run; unclaimed-accepted **45 changed**
+(27 F-GAS gas, 2 F-GAS vm-error, 15 F-HINT vm-error, 1 F-INSTANCE vm-error) / 18 same. These
+counts are against *baseline* certificates (the recipes are built over them).
 
-### Execution-confirmed (D-EXEC)
+**Registry claims (review2 `run.py` B).** Of the 18 execution-confirmed vm-error forgeries,
+replayed on registry-claimed certificates with upstream's metadata: **13 stay accepted** (16
+before `m1c/lean`); `panic_path.swap-hint-kind`, `u16_math.drop-hint-assert` and
+`u16_math.swap-hint-kind` are now rejected (with `recursion_fib.swap-hint-kind` already);
+`bitwise_ops.truncate-body` is not replayed (edit kind). The 13 sit in unregistered libfuncs
+(`withdraw_gas` cost-table forms, `withdraw_gas_all`, `downcast`, `bounded_int_constrain`,
+`u128_safe_divmod`, `ec_state_init`, `u128_mul_guarantee_verify`, `i64_overflowing_sub_impl`,
+...).
 
-Each forgery's CASM is spliced into upstream's program and run on the upstream VM with the
-corpus input, then compared with the genuine run:
-- *changed*: the values, the status, a vm-error, the step limit or a runner panic differ;
-- *same*: the result is identical, or the CASM is identical for a certificate-only edit.
-
-Since review 2 (finding 10), D-EXEC also compares the gas counter left at return. A run with
-the same status and values but different remaining gas is *changed* (`gas`). This moved 30
-recipes from *same* to *changed*: 27 unclaimed F-GAS, 2 claimed F-BRANCH and 1 claimed
-F-INSTANCE. `make forge` regenerated the recipes, and only those 30 `execution` fields
-changed.
-
-| Group | changed | same | not run |
-|-------|--------:|-----:|--------:|
-| Claimed, rejected (727) | **184** (181 before) | 494 | 49 (F-BIND, programs swapped) |
-| Unclaimed, rejected (1) | 0 | 1 | 0 |
-| Unclaimed, **accepted** (63) | **45** (18 before) | 18 | 0 |
-
-Execution confirms 184 rejected forgeries as real miscompiles.
-
-**45 accepted forgeries are confirmed miscompiles.** 18 are vm-errors: 15 F-HINT, 2 F-GAS and
-1 F-INSTANCE. The other 27 are F-GAS that leave a different gas counter. Each lies inside a
-statement that a `partial` certificate leaves uncertified.
-- The v1 scope rule allows this, so it is not a checker soundness failure.
-- It is concrete evidence that `partial` certificates do not protect the statements they leave
-  uncertified.
-- **Claiming the registry does not fix most of them.** This corrects the earlier text, which
-  said each of the 18 would be rejected once producers claim the new libfuncs (review 2,
-  finding 4). Replaying the 17 replayable vm-error forgeries on registry-claimed certificates,
-  with upstream's gas metadata:
-  - **16 stay accepted**, because their statements are not in the registry: `withdraw_gas`
-    cost-table forms, `withdraw_gas_all`, `downcast`, `bounded_int_constrain`,
-    `u*_safe_divmod`, `array_new` and others.
-  - Only `recursion_fib.swap-hint-kind` becomes claimed and is rejected.
-  - `bitwise_ops.truncate-body` is not replayed: its edit kind is not supported by the runner.
-
-  Rejecting the 16 needs registry entries for those libfuncs.
-  `conformance/forgeries/review2/run.py` section B pins this set.
-  On `m1c/lean`, `array_new` and `u8..u64_safe_divmod` are certified and claimed. Three more are
-  rejected (`panic_path.swap-hint-kind`, `u16_math.drop-hint-assert`,
-  `u16_math.swap-hint-kind`), and 13 stay accepted.
+**Stale recipes.** The pinned recipe set predates the Rust compiler reaching 42 programs.
+`m1c/rs` regenerated into scratch only: 818 recipes (31 `paired-call-ap-change`, was 4); replay
+exited 0 there. Not re-pinned here: `make forge` and a diff review are still to do.
 
 ## 6. `check_sound`
 
 | Statement | Status |
 |-----------|--------|
-| `CheckSound : Prop`: all `complete` certificates (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`) | **proved** on `m1c/lean` (`check_sound`), calls and recursion included |
-| `check_sound_callFree`: call-free programs, loops included | **proved** |
-| `Sierra.implFor_sem`, `meaning_of_instAt`: the semantics depends on `p` and upstream's metadata only | **proved** (review 2) |
-| `check_entries`, `entries_given`: an accepted complete certificate gives every function's entry | **proved** (review 2) |
+| `CheckSound`: every `complete` certificate, calls and recursion included (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`; `Annot.soundC` in `spec/HairyCairoSpec/Refine/Calls.lean`) | **proved** |
+| `check_sound_callFree` | **proved** |
+| `Sierra.implFor_sem`, `meaning_of_instAt`: the semantics depends on `p` and upstream's metadata only | **proved** |
+| `check_entries`, `entries_given` | **proved** |
 
-**What the semantics is (review 2, finding 2).** Both theorems conclude
-`Returns (meaning p md) ...`. Before the fix, `meaning p c cert` built the semantics from
-amounts read out of the CASM and the certificate being checked. "Refines the Sierra function"
-therefore meant the Sierra program *as reinterpreted by the compiler under check*. Finding 1's
-gas forgeries were accepted under exactly that semantics.
+- **Restatement.** `CheckSound` is stated over `RunS`: the run stays in the code, never sits at
+  a return pc with `fp = F` (the caller's frame), ends at one with `fp = F`, and starts with
+  `ap = fp`. The body-only form is false with calls (a callee's `ret` executes).
+- **Calls.** `meaning p md` gives `function_call` the semantics `PStmt.call`: run the callee's
+  Sierra body, bind its results.
+- **`kernelC`** runs on every accepted complete certificate (OBL-SOUND on disagreement): frame
+  facts `Frm` per statement (return sizes, function ap change, `ap − fp`) and reference survival
+  across calls (`Env.keepAcross`: ap-based references shift by `d + 2` when the callee's ap change
+  `d` is known, else dropped — conservative).
+- **Proof.** Strong induction on run length; a callee frame `fp' = ap + 2` lies strictly above
+  every caller frame; the run is split at the callee's own `ret`.
+- **Axiom audit** (`make check`): 2 044 theorems and 1 871 definitions, within `propext`,
+  `Classical.choice`, `Quot.sound`. No `sorry`, no `native_decide`.
 
-Now:
-- `meaning p md` depends only on the Sierra program and on `md`, upstream's gas metadata.
-- `md` is an explicit input of `check`, so it is a hypothesis of both theorems. They say
-  nothing if `md` is not upstream's.
-- The layout amounts the artifact still supplies (`align`, a local's slot, the locals frame
-  size) change no statement's meaning. `Sierra.implFor_sem` proves this.
-
-**How `check_sound_callFree` is proved.** By induction on run length, on top of `Annot.sound`
-(`spec/HairyCairoSpec/Refine/Soundness.lean`). The conclusion is a disjunction:
-- the CASM run is matched by a Sierra `Returns`, with the results at `[ap−m, ap−1]` and fp
-  unchanged; or
-- the Sierra execution reaches an `IllTyped` invocation.
-
-Its hypotheses:
-- memory is total;
-- code lies below 2^64;
-- ap < 2^64 at every visited state;
-- `RcHyp` holds at each statement;
-- arguments sit at `[fp−n−2, fp−3]`.
-
-For `complete` call-free certificates, `check` runs this kernel after the glue and fails with
-OBL-SOUND if the two disagree.
-
-**Axiom audit:** 1 807 theorems and 1 745 definitions, all within `propext`,
-`Classical.choice` and `Quot.sound` (after review 2; the line read 1 714 / 1 714 before it).
-
-**`check_sound` with calls (`m1c/lean`).**
-- **Restated.** `CheckSound` is now stated over `RunS`, a run constrained by the full register
-  state. The run stays in the code, and it never sits at a return pc with `fp = F`, where `F` is
-  the caller's frame. It ends at such a return pc with `fp = F`, and it starts with `ap = fp`.
-  The old body-only form would be false for programs with calls, because a callee's `ret`
-  executes.
-- **Call statements.** `meaning` gives a `function_call` the semantics `PStmt.call`: run the
-  callee's Sierra body on the arguments and bind its results.
-- **`kernelC`.** The checker runs this kernel on every accepted complete certificate and fails
-  with OBL-SOUND if it disagrees. It checks:
-  - per-statement frame facts `Frm`: return sizes, the function's ap change, and `ap - fp`;
-  - reference survival across calls (`Env.keepAcross`): ap-based references shift by `d + 2`
-    when the callee's ap change `d` is known, and are dropped otherwise.
-- **Proof.** Strong induction on run length. A callee frame is `fp' = ap + 2` and lies strictly
-  above every caller frame. The run is split at the callee's own `ret`.
-- **Axiom audit:** 2 044 theorems and 1 871 definitions, all within the permitted three
-  (`cd checker && lake env lean ../tools/axiom_audit.lean`).
-
-**Open:**
-- No corpus certificate is `complete`, so `check_sound` covers no corpus program yet. The
-  producers must emit complete certificates.
-- `RcHyp` must be discharged from the range-check segment.
-- The `IllTyped` disjunct must be removed using Sierra typing.
-- Memory totality is still a hypothesis.
-- Gas (OBL-LF-COST, OBL-GLUE-GAS) is not covered: the amounts are upstream's metadata, trusted.
-
-The README sentence "the trust base is a target" was removed on `m1c/lean`, as lint rule
-REQ-SND-1 requires once `check_sound` is proved. The README now states the hypotheses and the
-`complete`-only scope.
+**Hypotheses still open:** `RcHyp` (needs a range-check linearity invariant), the `IllTyped`
+disjunct (needs per-variable Sierra typing), memory totality, code < 2^64 and ap < 2^64, and
+upstream's gas metadata `md` (trusted, no checked solver). **Scope:** `complete` certificates
+only; 0 corpus programs have one (§4).
 
 ## 7. M1 exit criteria
 
-Against [13-roadmap §M1](../spec/13-roadmap.md):
-
 | Criterion | Met? | Evidence |
 |-----------|------|----------|
-| Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **Haskell yes, Rust no** | Haskell 42 / 49; the 7 declined use libfuncs outside the subset (§3). Rust 8 / 49 |
-| D-HS-RS = 0 diffs, certificates included | **no** | 0 diffs on the 8 programs both compile; 34 pending (Rust lags) |
-| `hc-check` accepts every corpus output | yes, for what is produced | 49 / 49 oracle, 42 / 42 Haskell, 8 / 8 Rust; all `partial` |
-| `check_sound` proved, no forbidden axioms | **yes on `m1c/lean`, under hypotheses** | proved for all programs with complete certificates (§6). Hypotheses: `RcHyp`, the `IllTyped` disjunct, memory totality, upstream gas metadata. Axioms clean |
-| Every subset libfunc `certified` | **no** | 26 / 28; `u128_guarantee_mul` and `u128s_from_felt252` are only reproduced |
-| F-INSTANCE, F-HINT, F-BRANCH, F-AP: at least one forgery per subset libfunc, all rejected | **not measured per libfunc** | every claimed forgery is rejected (727 / 727), but recipes are one site per operator and case, not per libfunc |
+| Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **met (restricted reading)** | Haskell 46 / 49, Rust 42 / 49 (§3). Each declined program uses a libfunc outside the subset. Not met on the whole corpus |
+| D-HS-RS = 0 diffs, certificates included | **met where both compile** | 42 pass, 0 fail; 4 pending, all outside the subset (§3) |
+| `hc-check` accepts every corpus output | **met, all `partial`** | 49 / 49 oracle, 46 / 46 Haskell, 42 / 42 Rust; registry-claimed 49 / 49 with `--meta` (§4) |
+| `check_sound` proved, no forbidden axioms | **proved under hypotheses; covers 0 corpus programs** | §6; 0 / 49 complete |
+| Every subset libfunc `certified` | **not met** | 26 / 28 |
+| F-INSTANCE, F-HINT, F-BRANCH, F-AP: ≥ 1 forgery per subset libfunc, all rejected | **not measured per libfunc** | 727 / 727 claimed rejected (§5) |
 
-**M1 is not exited.** The remaining work, roughly largest first:
-1. `check_sound` with calls.
-2. Port the Haskell additions to `rs/hc-compile` (34 programs).
-3. Make the producers claim the new registry entries, pass upstream's gas metadata, and emit
-   `entry_pc`. This turns only 1 of the 18 vm-error miscompiles into a rejection
-   (`recursion_fib.swap-hint-kind`). The other 16 replayable ones need registry entries for
-   their libfuncs (§5).
-4. Certify `u128s_from_felt252` and `u128_guarantee_mul`. For `u128s_from_felt252` this means
-   about 14 instructions and a uniqueness argument for 2^128·x + y mod PRIME.
-5. Check gas instead of trusting upstream's metadata (OBL-LF-COST / OBL-GLUE-GAS). Since
-   review 2 the amounts come from that metadata, an explicit checker input, but a checked gas
-   solver is still missing.
-6. Generate forgeries per subset libfunc.
+**M1 is not exited.** Remaining work, largest first:
+1. Make corpus certificates `complete`: registry entries for `array_append` (45 programs),
+   `downcast`, `const_as_immediate` (wider forms), `bounded_int_*`, `unbox`,
+   `array_snapshot_pop_front`, wide multiplies, cost-table gas (§4). Producers must adopt each
+   entry (the `hc-cert` drift test fails until they do).
+2. Certify `u128_guarantee_mul` and `u128s_from_felt252` (subset).
+3. Discharge `RcHyp` and the `IllTyped` disjunct.
+4. Check gas (OBL-LF-COST / OBL-GLUE-GAS) instead of trusting upstream's metadata.
+5. Per-subset-libfunc forgeries; re-pin the recipe set (`make forge`, §5).
+6. Rust: port `m1c/prod`'s sqrt / EC / keccak / sha256 libfuncs (4 programs); both compilers:
+   `felt252_dict_*` and circuits (3 programs).
+7. Bind `entry_pc` to an external entry-point table.
 
 ## 8. Benchmarks
 
-`make bench` (upstream only, 59 programs) changed only in timings and provenance. Totals:
-639 924 steps, 4 807 holes, 75 576 range checks, 21 637 bytecode words.
+`make bench`: 59 programs, totals unchanged — 639 924 steps, 4 807 holes, 75 576 range checks,
+21 637 bytecode words (only timings and the git sha changed in
+`bench/results/baseline-upstream-2.19.6.json`, so it was not re-committed).
+`bench/results/parity-cairo0.json` was reproduced byte for byte (committed by `m1c/rs`):
 
-The Cairo 0 parity scoreboard (`bench/results/parity-cairo0.json`, from `m1x/rs`) covers 11
-workloads:
-
-| Arm | At parity | Geomean steps / Cairo 0 |
+| Arm | At parity (every metric) | Geomean steps / Cairo 0 |
 |-----|----------:|------------------------:|
 | upstream, no gas | 0 / 11 | 1.31 |
 | upstream, gas | 0 / 11 | 1.842 |
-| hairy-cairo | 0 / 1 | 1.598 (`felt_loop` only) |
+| hairy-cairo (Rust compiler, certificate accepted) | 0 / 4 | 1.349 (`felt_loop`, `fib_rec`, `pedersen_chain`, `poseidon_chain`) |
 
-The hairy-cairo arm runs the *Rust* compiler and scores a workload only when the CASM equals the
-oracle's and `hc-check` accepts the certificate. Rust does not support the other 10 workloads.
-Optimisation results are in [O1-status](O1-status.md).
+`fib_rec` ties on steps (177 712 against 177 718) but has one more hole (10 947 against
+10 946), so it is not at parity on every metric. The other 7 workloads are unsupported
+(`int_range_try_new`, `felt252_dict_new`). Optimiser results: [O1-status](O1-status.md),
+[O2-status](O2-status.md).
 
 ## 9. Review 2 findings (`8851be5`, against `8e1dd38`)
+
+The coverage floor in row 6 has since been raised: Haskell 46, Rust 42 (§3).
 
 The review's counterexamples are in `conformance/forgeries/review2/`. `run.py` is now a
 regression gate that `make conform` runs, sections A to E. Section F needs `O1_RUN`. It
@@ -410,43 +285,25 @@ sequencer treats out-of-gas behaviour.
 
 ## Commands
 
-Run from the repository root. `make clean` (build outputs only) ran first.
+Run from the repository root on `main` at `112019e` (the libfunc status edit and docs in this
+commit change no code). Logs are in the session scratch directory, not in the repository.
 
 | Command | Result |
 |---------|--------|
-| `make clean && /usr/bin/time -p make check`, at `b0a4f0d` | exit 0, real 274.55 s, "make check: all green" (contents below) |
-| `/usr/bin/time -p make conform` | exit 0, real 113.21 s; results in §3 to §5 |
-| `/usr/bin/time -p make bench` | exit 0, real 151.80 s; writes both scoreboards |
-| `make clean && make check` on the plain merge, before `b0a4f0d` | exit 2: `68 failure(s)`, all "one implementation compiles what the other declines" (§3) |
-| `grep -h '^status' libfuncs/*/libfunc.toml \| sort \| uniq -c` | 77 certified, 55 reproduced, 155 unimplemented |
-| Python scan of the `Invocation` statements in `conformance/corpus/*/program.sierra.json`, excluding the 7 programs Haskell declines, joined with the `libfunc.toml` statuses | 105 libfuncs. Before the status update: 50 certified, 11 reproduced, 44 unimplemented |
-| For each corpus program, `hc-oracle cert <sierra> -o c.json && hc-check sierra-casm <sierra> <casm> c.json`, summed | 49 / 49 accepted, all partial; 8 230 / 1 405 / 2 456 / 1 564 certifiable-unclaimed / 100 hints |
+| `make clean && /usr/bin/time -p make check` | exit 0, real 297.06 s, "make check: all green". `lint_structure: 0 problem(s)`; axiom audit 2 044 / 1 871; 8 Haskell test suites PASS, including `hc-opt-test` (O2 tests) (`hc-cert-test`: "46 programs with registry claims, 46 accepted, 0 complete"); review forgeries 5 cases, 0 failures; then all of `make conform` |
+| `/usr/bin/time -p make conform` | exit 0, real 126.40 s; §3 to §5. review2 `run.py --only ABCDE`: "13 of 18 still accepted, as documented: True", "review2: 0 counterexample(s) standing" (its D section deliberately runs a declining Rust stub and expects 42 coverage-floor failures) |
+| `/usr/bin/time -p make bench` | exit 0, real 150.13 s; §8 |
+| Producer re-run (scratch script): per corpus program `hc-oracle gas-meta`, `hc-oracle cert --claims registry`, `hc-check sierra-casm … --meta`; `hc-hs compile --cert-v1 --claims registry` and `cmp` with the oracle's | real 9.22 s; 49 / 49 accepted, 0 complete; 9 876 / 1 405 / 810 / 10 certifiable-unclaimed / 250 hints; Haskell 46 produced, 46 byte-equal, 46 accepted |
+| `python3 -I checker/test/claim_registry.py checker/.lake/build/bin/hc-check rs/target/release/hc-oracle conformance/corpus <scratch>` | 49 programs, 1 646 newly claimed statements, 0 failures |
+| `grep -h '^status' libfuncs/*/libfunc.toml \| sort \| uniq -c` (after the status update) | 82 certified, 63 reproduced, 142 unimplemented |
+| Python scan of the `Invocation` statements of the 46 Haskell-floor programs, joined with `libfunc.toml` | 120 generic libfuncs: 57 certified, 63 reproduced |
 
-What the `make check` run covered:
-- `lint_structure: 0 problem(s)`;
-- the axiom audit (1 714 / 1 714);
-- cargo fmt, clippy and test;
-- 8 Haskell test suites PASS, including `hc-opt-test`;
-- checker tests: 35 ok;
-- review forgeries: 5 cases, 0 failures;
-- then all of `make conform`.
-
-Review 2 fixes, on `main` after merging `review/m1x` (`8851be5`):
-
-| Command | Result |
-|---------|--------|
-| `O1_RUN=<o1-run> python3 -I conformance/forgeries/review2/run.py`, at `8851be5` before the fixes | exit 1, real 14.89 s, "34 counterexample(s) standing" (A 4, B 16, C 1, D 1, E 5, F 7) |
-| `make clean && /usr/bin/time -p make check O1_RUN=<o1-run>` after the fixes (runs run.py sections A to F inside `make conform`) | exit 0, real 296.92 s, "make check: all green". `lint_structure: 0 problem(s)`; axiom audit 1 807 theorems / 1 745 definitions; checker tests 35 ok; review forgeries 5 cases, 0 failures; coverage floor Haskell 42 / 42, Rust 8 / 8; forgeries 727 / 727 claimed rejected, 49 / 49 genuine accepted; "review2: 0 counterexample(s) standing" |
-| `/usr/bin/time -p make bench` after the fixes | exit 0, real 148.16 s. Totals unchanged (639 924 steps, 4 807 holes, 75 576 range checks, 21 637 words); only timings differed, so the scoreboard was not re-committed |
-| `python3 -I checker/test/claim_registry.py <hc-check> <hc-oracle> conformance/corpus <scratch>` | 49 programs, 1 554 newly claimed statements, 0 failures |
-| For each corpus program, `hc-oracle cert` + `hc-check sierra-casm` (no `--meta`), summed | 49 / 49 accepted; 8 230 certified / 1 405 glue / 2 456 uncertified / 1 217 certifiable-unclaimed / 100 hints |
-| `hc-conform forge --corpus conformance/corpus --out conformance/forgeries/sierra-casm` | 791 recipes. The diff is 30 `execution` verdicts `same/identical-result` → `changed/gas` |
-| `div12289` without `#[inline(never)]`: `o1-run sierra` + `o1-run run --arg 256`, upstream and `hc-opt --range on --loop stores` | 8976 and 8726 steps, values `[44560970, 1632310]` |
-
-Logs were kept in the session scratch directory, not in the repository; re-run the commands to
-reproduce.
+Builder-branch measurements that were not re-run here (from the `m1c/*` reports): `m1c/rs`'s
+scratch `make forge` (818 recipes) and its replay.
 
 NEEDS-VERIFICATION: Starknet readings in this report must be checked before anyone relies on
-them. These are: the gas counter as a resource bound, whether these costs match Starknet's
-charging, the meaning of a range check upstream, and any security reading of the 18 accepted
-miscompiles.
+them: the gas counter as a resource bound and whether these costs match Starknet's charging;
+the meaning of a range check (`< 2^128`) and the `KnownSmallRhs` bound
+(`rhs.upper · 2^128 ≤ prime`), read from upstream source and checked only against corpus bytes;
+syscall costs and hint semantics of the libfuncs `m1c/prod` ported (checked only by byte
+equality with the oracle); any security reading of the accepted miscompiles.

@@ -4,6 +4,13 @@ This report covers `o1/pilot` as merged into `main`. Measurements were taken on 
 (Apple M5 Max) on 2026-12-18. Every number comes from a command listed in
 [Commands](#commands).
 
+**Update after the `m1c/*` + `o2/casm` integration (`112019e`).** `python3 -I bench/o1/run.py`
+reproduced `bench/o1/results.json` byte for byte, so every number in §2 and §3 stands. What
+changed is the certification picture in §4: `check_sound` is now proved for programs with calls
+(complete certificates only), registry claims are wired into both producers, and the metered
+Sierra→CASM step was re-checked with them. The Sierra→Sierra step is still **UNCHECKED**. The
+CASM back end that follows O1 is reported in [O2-status](O2-status.md).
+
 **What was built.** `hs/hc-opt` rewrites upstream's Sierra. The result is then compiled and run
 by the **unmodified** upstream 2.19.6 Sierra→CASM compiler and VM (path S, ADR 0010). It
 implements two rules: O1-LOOP turns self tail calls into backward jumps, and O1-RANGE removes
@@ -168,26 +175,37 @@ The pipeline has two steps, and they are in different states:
 | Step | Status | Evidence |
 |------|--------|----------|
 | Sierra → Sierra (`hc-opt`: O1-LOOP, O1-RANGE) | **UNCHECKED** | The certificate holds one obligation per rewrite: OBL-O1-LOOP, or OBL-O1-RANGE with rule `downcast-in-range`, `<op>-cannot-wrap`, `u128-mul-high-limb-zero` or `parameter-invariant`. `hc-check` has no `sierra-opt` entry and there are no Lean lemmas, so nothing reads these certificates. Their only support is the differential test of §1 |
-| Sierra → CASM, metered o1 output (upstream's compiler) | **checked, `partial`** | For all 21 metered Sierra files (7 workloads × upstream, o1 and o1_peel), `hc-oracle casm` + `hc-oracle cert` + `hc-check sierra-casm` accepts. Every certificate is `partial`, so this certifies only the claimed statements, and `check_sound` is unproved for programs with calls ([M1-status §6](M1-status.md)). Example: felt_loop o1 has 67 certified statements (conditional on 15 uncertified), 9 glue and 15 uncertified |
+| Sierra → CASM, metered o1 output (upstream's compiler) | **checked, `partial`** | For all 21 metered Sierra files (7 workloads × upstream, o1 and o1_peel), `hc-oracle casm` + `hc-oracle gas-meta` + `hc-oracle cert --claims registry` + `hc-check sierra-casm --meta` accepts (re-run at `112019e`). Every certificate is still `partial`, so `check_sound` (now proved with calls, complete certificates only; [M1-status §6](M1-status.md)) does not apply to any of them. Example: felt_loop o1 now has 81 certified statements conditional on 1 uncertified (`array_append`; was 67 conditional on 15 with baseline claims). Uncertified per file ranges from 1 (felt_loop, all three arms) to 13 (recurrence o1_peel); fib o1 is blocked by `int_range_try_new`, `int_range_pop_front`, `array_append` |
 | Sierra → CASM, unmetered o1 output (the scoreboard of §2) | **not checked** | `hc-oracle casm` fails on all 14 unmetered files (7 workloads, upstream and o1) with "found an unexpected cycle during cost computation": it computes gas metadata, which these loops do not have. The scoreboard numbers come from `o1-run`, which lowers without gas |
 
 **Wins certified: 0 of 7 workloads.**
 - Every step and range-check saving in §2 and §3 depends on the UNCHECKED Sierra→Sierra step.
 - What is needed is listed in addendum §O1.6: an `hc-check sierra-opt` entry, Lean lemmas for
   tail-call elimination and interval-transfer soundness, Sierra semantics with calls, and a
-  forgery corpus.
+  forgery corpus. Of these, only the Sierra semantics with calls now exists (`PStmt.call` and
+  `meaning p md`, from `m1c/lean`). No O1-LOOP or O1-RANGE checker rule or meaning-preservation
+  proof exists.
+
+| O1 artefact | Certified | UNCHECKED |
+|---|---|---|
+| `hc-opt` Sierra→Sierra rewrites (O1-LOOP, O1-RANGE), all 7 workloads, all arms | none | all (`hc-cert/sierra-opt/v0` has no reader) |
+| `gas-excess` / `gas-monotone` relations | none | both (measured only, §3) |
+| Metered Sierra→CASM of upstream / o1 / o1_peel output | 21 / 21 accepted, `partial` (claimed statements only, conditional) | the uncertified statements in each; `check_sound` not applicable (0 complete) |
+| Unmetered Sierra→CASM (the scoreboard) | none | all 14 (`hc-oracle casm` cannot lower without gas) |
 
 ## 5. Open
 
 - **Remaining step gap.** It comes from per-iteration re-push (A.5, or path C) and from loop
-  rotation, which path S cannot express.
+  rotation, which path S cannot express. The O2 pilot (path C) removes most of it on these
+  workloads, UNCHECKED ([O2-status](O2-status.md)).
 - **Unaddressed.** Gas batching (A.7), holes, and a cost-based choice between `stores` and
   `peel` per loop. Peel avoids the small-n gas regression of §3.
 - **hc-opt refuses whole programs.** It refuses a program when upstream rejects any of its
   rewrites, instead of dropping only the offending loop rewrite. The corpus is not in
   `hc-opt-test`; it is covered by `make conform` (review2 run.py section E).
-- **Rust gap.** `make bench`'s hairy-cairo arm uses the Rust compiler, which supports only
-  felt_loop of the 11 parity workloads. hc-opt output is not scored there.
+- **Rust gap.** `make bench`'s hairy-cairo arm uses the Rust compiler, which now scores 4 of
+  the 11 parity workloads (felt_loop, fib_rec, pedersen_chain, poseidon_chain); the rest need
+  `int_range_try_new` or `felt252_dict_new`. hc-opt output is not scored there.
 - **Fork runner path.** `bench/o1/runner/fork/Cargo.toml` points at the read-only fork clone by
   absolute scratch path. It must be moved before anyone reuses it.
 - **NEEDS-VERIFICATION (Starknet protocol).** These are unverified:
@@ -211,6 +229,8 @@ The pipeline has two steps, and they are in different states:
 | `make check` (includes `hc-opt-test`) | exit 0; see [M1-status](M1-status.md) |
 | For each workload `w` and variant `v` ∈ {`.gas`, `.gas.o1`, `.gas.o1_peel`}: `hc-oracle casm <w><v>.sierra.json`, `hc-oracle cert`, `hc-check sierra-casm` | 21 / 21 accepted, all `partial` |
 | The same for `w` and `w.o1` without gas | 14 / 14 fail in `hc-oracle casm` ("found an unexpected cycle during cost computation") |
+| At `112019e`: `python3 -I bench/o1/run.py` | exit 0, real 16.69 s; `results.json` unchanged (`git status` clean) |
+| At `112019e`: for the 21 metered files, `hc-oracle casm`, `hc-oracle gas-meta`, `hc-oracle cert --claims registry`, `hc-check sierra-casm … --meta` | 21 / 21 accepted, all `partial`; felt_loop o1 81 certified conditional on 1 uncertified |
 
 ## Review 2 findings that concern O1
 
