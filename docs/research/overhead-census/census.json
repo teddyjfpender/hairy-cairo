@@ -1,0 +1,2816 @@
+{
+  "schema": "hairy-cairo/overhead-census/v1",
+  "compiler": "cairo-lang 2.19.6 (crates.io), via rs/hc-oracle hc-census",
+  "reproduce": "docs/research/overhead-census/run.sh",
+  "cairo0": "cairo-lang (python) 0.14.0.1, layout starknet_with_keccak",
+  "classes": [
+    "gas",
+    "range_check",
+    "panic",
+    "copies_align",
+    "frame",
+    "u256_limbs",
+    "array_box",
+    "bounds_check",
+    "enum_encoding",
+    "bounded_int",
+    "useful"
+  ],
+  "aggregate_steps_by_class": {
+    "gas": 119828,
+    "range_check": 84683,
+    "panic": 6606,
+    "copies_align": 115862,
+    "frame": 43933,
+    "u256_limbs": 56212,
+    "array_box": 1360,
+    "bounds_check": 44305,
+    "enum_encoding": 10,
+    "bounded_int": 1878,
+    "useful": 151533
+  },
+  "aggregate_share_by_class": {
+    "gas": 0.1914,
+    "range_check": 0.1352,
+    "panic": 0.0105,
+    "copies_align": 0.185,
+    "frame": 0.0702,
+    "u256_limbs": 0.0898,
+    "array_box": 0.0022,
+    "bounds_check": 0.0708,
+    "enum_encoding": 0.0,
+    "bounded_int": 0.003,
+    "useful": 0.242
+  },
+  "aggregate_note": "Sum over all programs; dominated by the largest (bubble_sort).",
+  "programs": {
+    "array_ops": {
+      "status": "success",
+      "steps": 1291,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 130
+      },
+      "bytecode_len": 378,
+      "steps_by_class": {
+        "gas": 302,
+        "range_check": 254,
+        "panic": 6,
+        "copies_align": 110,
+        "frame": 133,
+        "u256_limbs": 0,
+        "array_box": 68,
+        "bounds_check": 5,
+        "enum_encoding": 0,
+        "bounded_int": 93,
+        "useful": 320
+      },
+      "share_by_class": {
+        "gas": 0.2339,
+        "range_check": 0.1967,
+        "panic": 0.0046,
+        "copies_align": 0.0852,
+        "frame": 0.103,
+        "u256_limbs": 0.0,
+        "array_box": 0.0527,
+        "bounds_check": 0.0039,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.072,
+        "useful": 0.2479
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 198,
+          "gas_threading": 69,
+          "rc_pointer_threading_for_gas": 35
+        },
+        "range_check": {
+          "overflow_check_trim": 124,
+          "overflow_check": 96,
+          "rc_pointer_threading": 34
+        },
+        "panic": {
+          "result_tag_and_padding": 4,
+          "enum_match": 2
+        },
+        "copies_align": {
+          "fat_pointer_copy": 68,
+          "copy": 41,
+          "ap_alignment:finalize_locals": 1
+        },
+        "frame": {
+          "loop_recursion": 132,
+          "call_return": 1
+        },
+        "array_box": {
+          "array_snapshot_pop_front": 67,
+          "array_new": 1
+        },
+        "bounds_check": {
+          "array_get": 5
+        },
+        "bounded_int": {
+          "downcast": 93
+        },
+        "useful": {
+          "deferred_arith": 157,
+          "u32_eq": 65,
+          "load": 33,
+          "int_op_felt_equivalent": 32,
+          "array_append": 32,
+          "element_address": 1
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 66,
+        "range_check": 32,
+        "bounds_check": 1,
+        "bounded_int": 31
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 198,
+        "store_temp<u32>": 129,
+        "u32_overflowing_add": 128,
+        "bounded_int_trim_max<u32>": 124,
+        "downcast<u64, u32>": 93,
+        "store_temp<RangeCheck>": 69,
+        "store_temp<GasBuiltin>": 69,
+        "return": 67,
+        "array_snapshot_pop_front<u32>": 67,
+        "store_temp<core::array::SpanIter::<core::integer::u32>>": 66,
+        "u32_eq": 65,
+        "store_temp<Array<u32>>": 64
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 1024,
+        "memory_holes": 1,
+        "builtins": {
+          "range_check_builtin": 64
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 289,
+          "panic": 6,
+          "copies_align": 110,
+          "frame": 133,
+          "u256_limbs": 0,
+          "array_box": 68,
+          "bounds_check": 5,
+          "enum_encoding": 0,
+          "bounded_int": 93,
+          "useful": 320
+        },
+        "step_ratio_vs_default": 0.793
+      }
+    },
+    "array_sum_index": {
+      "status": "success",
+      "steps": 19551,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 1501
+      },
+      "bytecode_len": 350,
+      "steps_by_class": {
+        "gas": 4687,
+        "range_check": 2331,
+        "panic": 9,
+        "copies_align": 2516,
+        "frame": 2009,
+        "u256_limbs": 0,
+        "array_box": 3,
+        "bounds_check": 2495,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 5501
+      },
+      "share_by_class": {
+        "gas": 0.2397,
+        "range_check": 0.1192,
+        "panic": 0.0005,
+        "copies_align": 0.1287,
+        "frame": 0.1028,
+        "u256_limbs": 0.0,
+        "array_box": 0.0002,
+        "bounds_check": 0.1276,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2814
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 3006,
+          "gas_threading": 1008,
+          "rc_pointer_threading_for_gas": 673
+        },
+        "range_check": {
+          "overflow_check_trim": 1996,
+          "rc_pointer_threading": 335
+        },
+        "panic": {
+          "result_tag_and_padding": 6,
+          "enum_match": 3
+        },
+        "copies_align": {
+          "fat_pointer_copy": 1504,
+          "copy": 1012
+        },
+        "frame": {
+          "loop_recursion": 2004,
+          "call_return": 5
+        },
+        "array_box": {
+          "array_snapshot_pop_front": 2,
+          "array_new": 1
+        },
+        "bounds_check": {
+          "array_get": 2495
+        },
+        "useful": {
+          "u32_eq": 2002,
+          "deferred_arith": 1998,
+          "array_append": 500,
+          "load": 500,
+          "element_address": 499,
+          "u32_is_zero": 2
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 1002,
+        "bounds_check": 499
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 3006,
+        "array_get<felt252>": 2495,
+        "store_temp<u32>": 2003,
+        "u32_eq": 2002,
+        "bounded_int_trim_max<u32>": 1996,
+        "store_temp<RangeCheck>": 1008,
+        "store_temp<GasBuiltin>": 1008,
+        "return": 1005,
+        "store_temp<core::array::Span::<core::felt252>>": 1004,
+        "store_temp<felt252>": 1000,
+        "store_temp<Array<felt252>>": 1000,
+        "array_append<felt252>": 500
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 15033,
+        "memory_holes": 1,
+        "builtins": {
+          "range_check_builtin": 499
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 2500,
+          "panic": 9,
+          "copies_align": 2516,
+          "frame": 2009,
+          "u256_limbs": 0,
+          "array_box": 3,
+          "bounds_check": 2495,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 5501
+        },
+        "step_ratio_vs_default": 0.769
+      },
+      "cairo0": {
+        "program": "cairo0/array_sum.cairo",
+        "steps": 8020,
+        "memory_holes": 0,
+        "builtins": {},
+        "step_ratio": 2.438,
+        "step_ratio_no_auto_gas": 1.874
+      }
+    },
+    "array_sum_span": {
+      "status": "success",
+      "steps": 14560,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 1002
+      },
+      "bytecode_len": 251,
+      "steps_by_class": {
+        "gas": 5022,
+        "range_check": 998,
+        "panic": 9,
+        "copies_align": 1517,
+        "frame": 2009,
+        "u256_limbs": 0,
+        "array_box": 1004,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 4001
+      },
+      "share_by_class": {
+        "gas": 0.3449,
+        "range_check": 0.0685,
+        "panic": 0.0006,
+        "copies_align": 0.1042,
+        "frame": 0.138,
+        "u256_limbs": 0.0,
+        "array_box": 0.069,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2748
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 3006,
+          "gas_threading": 1008,
+          "rc_pointer_threading_for_gas": 1008
+        },
+        "range_check": {
+          "overflow_check_trim": 998
+        },
+        "panic": {
+          "result_tag_and_padding": 6,
+          "enum_match": 3
+        },
+        "copies_align": {
+          "fat_pointer_copy": 1004,
+          "copy": 513
+        },
+        "frame": {
+          "loop_recursion": 2004,
+          "call_return": 5
+        },
+        "array_box": {
+          "array_snapshot_pop_front": 1003,
+          "array_new": 1
+        },
+        "useful": {
+          "deferred_arith": 1999,
+          "u32_eq": 1001,
+          "array_append": 500,
+          "load": 500,
+          "u32_is_zero": 1
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 1002
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 3006,
+        "store_temp<RangeCheck>": 1008,
+        "store_temp<GasBuiltin>": 1008,
+        "return": 1005,
+        "store_temp<core::array::Span::<core::felt252>>": 1004,
+        "array_snapshot_pop_front<felt252>": 1003,
+        "store_temp<u32>": 1002,
+        "store_temp<felt252>": 1002,
+        "u32_eq": 1001,
+        "store_temp<Array<felt252>>": 1000,
+        "bounded_int_trim_max<u32>": 998,
+        "function_call<user@program::program::sum[90-163]>": 501
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 9536,
+        "memory_holes": 1,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 998,
+          "panic": 7,
+          "copies_align": 1517,
+          "frame": 2009,
+          "u256_limbs": 0,
+          "array_box": 1004,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 4001
+        },
+        "step_ratio_vs_default": 0.655
+      },
+      "cairo0": {
+        "program": "cairo0/array_sum.cairo",
+        "steps": 8020,
+        "memory_holes": 0,
+        "builtins": {},
+        "step_ratio": 1.815,
+        "step_ratio_no_auto_gas": 1.189
+      }
+    },
+    "bitwise_ops": {
+      "status": "success",
+      "steps": 20,
+      "memory_holes": 1,
+      "builtins": {
+        "bitwise_builtin": 4
+      },
+      "bytecode_len": 25,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 0,
+        "panic": 0,
+        "copies_align": 5,
+        "frame": 3,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 12
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.0,
+        "panic": 0.0,
+        "copies_align": 0.25,
+        "frame": 0.15,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.6
+      },
+      "steps_by_subclass": {
+        "copies_align": {
+          "copy": 3,
+          "builtin_pointer_threading": 2
+        },
+        "frame": {
+          "call_return": 3
+        },
+        "useful": {
+          "bitwise": 8,
+          "load": 4
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {},
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "bitwise": 8,
+        "store_temp<u128>": 7,
+        "store_temp<Bitwise>": 2,
+        "return": 2,
+        "function_call<user@program::program::mix>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 20,
+        "memory_holes": 1,
+        "builtins": {
+          "bitwise_builtin": 4
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 0,
+          "copies_align": 5,
+          "frame": 3,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 12
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "bubble_sort": {
+      "status": "success",
+      "steps": 319224,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 26210
+      },
+      "bytecode_len": 655,
+      "steps_by_class": {
+        "gas": 48613,
+        "range_check": 50412,
+        "panic": 185,
+        "copies_align": 76882,
+        "frame": 17269,
+        "u256_limbs": 0,
+        "array_box": 267,
+        "bounds_check": 41805,
+        "enum_encoding": 0,
+        "bounded_int": 570,
+        "useful": 83221
+      },
+      "share_by_class": {
+        "gas": 0.1523,
+        "range_check": 0.1579,
+        "panic": 0.0006,
+        "copies_align": 0.2408,
+        "frame": 0.0541,
+        "u256_limbs": 0.0,
+        "array_box": 0.0008,
+        "bounds_check": 0.131,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0018,
+        "useful": 0.2607
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 25899,
+          "gas_threading": 17086,
+          "rc_pointer_threading_for_gas": 5628
+        },
+        "range_check": {
+          "overflow_check": 22044,
+          "overflow_check_trim": 16910,
+          "rc_pointer_threading": 11458
+        },
+        "panic": {
+          "result_tag_and_padding": 94,
+          "enum_match": 91
+        },
+        "copies_align": {
+          "fat_pointer_copy": 42337,
+          "copy": 34545
+        },
+        "frame": {
+          "loop_recursion": 17266,
+          "call_return": 3
+        },
+        "array_box": {
+          "array_snapshot_pop_front": 178,
+          "array_new": 89
+        },
+        "bounds_check": {
+          "array_get": 41805
+        },
+        "bounded_int": {
+          "downcast": 570
+        },
+        "useful": {
+          "deferred_arith": 25542,
+          "u32_eq": 17177,
+          "int_op_felt_equivalent": 8646,
+          "array_append": 8544,
+          "load": 8450,
+          "element_address": 8361,
+          "jump": 6412,
+          "branch": 88,
+          "u32_is_zero": 1
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 8633,
+        "range_check": 9026,
+        "bounds_check": 8361,
+        "bounded_int": 190
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<u32>": 42262,
+        "array_get<u32>": 41805,
+        "store_temp<Array<u32>>": 33984,
+        "u32_overflowing_sub": 28976,
+        "withdraw_gas": 25899,
+        "u32_eq": 17177,
+        "store_temp<RangeCheck>": 17086,
+        "store_temp<GasBuiltin>": 17086,
+        "bounded_int_trim_max<u32>": 16910,
+        "store_temp<core::array::Span::<core::integer::u32>>": 16896,
+        "store_temp<core::bool>": 16808,
+        "return": 8635
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 276239,
+        "memory_holes": 1,
+        "builtins": {
+          "range_check_builtin": 17577
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 56040,
+          "panic": 185,
+          "copies_align": 76882,
+          "frame": 17269,
+          "u256_limbs": 0,
+          "array_box": 267,
+          "bounds_check": 41805,
+          "enum_encoding": 0,
+          "bounded_int": 570,
+          "useful": 83221
+        },
+        "step_ratio_vs_default": 0.865
+      }
+    },
+    "felt_arith": {
+      "status": "success",
+      "steps": 14,
+      "memory_holes": 1,
+      "builtins": {},
+      "bytecode_len": 21,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 0,
+        "panic": 2,
+        "copies_align": 2,
+        "frame": 3,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 1,
+        "useful": 6
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.0,
+        "panic": 0.1429,
+        "copies_align": 0.1429,
+        "frame": 0.2143,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0714,
+        "useful": 0.4286
+      },
+      "steps_by_subclass": {
+        "panic": {
+          "result_tag_and_padding": 2
+        },
+        "copies_align": {
+          "copy": 2
+        },
+        "frame": {
+          "call_return": 3
+        },
+        "bounded_int": {
+          "felt252_div": 1
+        },
+        "useful": {
+          "deferred_arith": 6
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {},
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<felt252>": 7,
+        "store_temp<core::panics::PanicResult::<(core::felt252,)>>": 3,
+        "return": 2,
+        "felt252_div": 1,
+        "function_call<user@program::program::mix>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 14,
+        "memory_holes": 1,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 2,
+          "copies_align": 2,
+          "frame": 3,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 1,
+          "useful": 6
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "felt_loop": {
+      "status": "success",
+      "steps": 12029,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 1001
+      },
+      "bytecode_len": 87,
+      "steps_by_class": {
+        "gas": 5011,
+        "range_check": 0,
+        "panic": 4,
+        "copies_align": 1007,
+        "frame": 2005,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 4002
+      },
+      "share_by_class": {
+        "gas": 0.4166,
+        "range_check": 0.0,
+        "panic": 0.0003,
+        "copies_align": 0.0837,
+        "frame": 0.1667,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.3327
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 3003,
+          "gas_threading": 1004,
+          "rc_pointer_threading_for_gas": 1004
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 1007
+        },
+        "frame": {
+          "loop_recursion": 2002,
+          "call_return": 3
+        },
+        "useful": {
+          "deferred_arith": 3001,
+          "felt252_is_zero": 1001
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 1001
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<felt252>": 4005,
+        "withdraw_gas": 3003,
+        "store_temp<RangeCheck>": 1004,
+        "store_temp<GasBuiltin>": 1004,
+        "return": 1003,
+        "function_call<user@program::program::sum[107-174]>": 1001,
+        "felt252_is_zero": 1001,
+        "store_temp<core::panics::PanicResult::<(core::felt252,)>>": 3,
+        "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>": 3,
+        "enum_match<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>": 1,
+        "function_call<user@program::program::sum>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 7014,
+        "memory_holes": 1,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 0,
+          "copies_align": 1007,
+          "frame": 2005,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 4002
+        },
+        "step_ratio_vs_default": 0.583
+      },
+      "cairo0": {
+        "program": "cairo0/felt_loop.cairo",
+        "steps": 7010,
+        "memory_holes": 0,
+        "builtins": {},
+        "step_ratio": 1.716,
+        "step_ratio_no_auto_gas": 1.001
+      }
+    },
+    "fib_iterative": {
+      "status": "success",
+      "steps": 75025,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 5001
+      },
+      "bytecode_len": 225,
+      "steps_by_class": {
+        "gas": 25011,
+        "range_check": 9998,
+        "panic": 4,
+        "copies_align": 10007,
+        "frame": 10005,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 20000
+      },
+      "share_by_class": {
+        "gas": 0.3334,
+        "range_check": 0.1333,
+        "panic": 0.0001,
+        "copies_align": 0.1334,
+        "frame": 0.1334,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2666
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 15003,
+          "gas_threading": 5004,
+          "rc_pointer_threading_for_gas": 5004
+        },
+        "range_check": {
+          "overflow_check_trim": 9998
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 10007
+        },
+        "frame": {
+          "loop_recursion": 10002,
+          "call_return": 3
+        },
+        "useful": {
+          "u32_eq": 10001,
+          "deferred_arith": 9998,
+          "u32_is_zero": 1
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 5001
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 15003,
+        "store_temp<u32>": 10002,
+        "u32_eq": 10001,
+        "store_temp<felt252>": 9999,
+        "bounded_int_trim_max<u32>": 9998,
+        "store_temp<RangeCheck>": 5004,
+        "store_temp<GasBuiltin>": 5004,
+        "return": 5003,
+        "function_call<user@program::program::fib[125-219]>": 4999,
+        "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, core::integer::u32, ())>>": 4,
+        "store_temp<core::panics::PanicResult::<(core::felt252,)>>": 3,
+        "function_call<user@program::program::fib[125-219]{0, 1, 0, NotSpecialized, }>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 50014,
+        "memory_holes": 1,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 9998,
+          "panic": 4,
+          "copies_align": 10007,
+          "frame": 10005,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 20000
+        },
+        "step_ratio_vs_default": 0.667
+      },
+      "cairo0": {
+        "program": "cairo0/fib_iterative.cairo",
+        "steps": 30008,
+        "memory_holes": 0,
+        "builtins": {},
+        "step_ratio": 2.5,
+        "step_ratio_no_auto_gas": 1.667
+      }
+    },
+    "loop_sum": {
+      "status": "success",
+      "steps": 4205,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 598
+      },
+      "bytecode_len": 251,
+      "steps_by_class": {
+        "gas": 874,
+        "range_check": 1127,
+        "panic": 4,
+        "copies_align": 203,
+        "frame": 403,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 597,
+        "useful": 997
+      },
+      "share_by_class": {
+        "gas": 0.2078,
+        "range_check": 0.268,
+        "panic": 0.001,
+        "copies_align": 0.0483,
+        "frame": 0.0958,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.142,
+        "useful": 0.2371
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 603,
+          "gas_threading": 203,
+          "rc_pointer_threading_for_gas": 68
+        },
+        "range_check": {
+          "overflow_check": 594,
+          "overflow_check_trim": 398,
+          "rc_pointer_threading": 135
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 203
+        },
+        "frame": {
+          "loop_recursion": 402,
+          "call_return": 1
+        },
+        "bounded_int": {
+          "downcast": 597
+        },
+        "useful": {
+          "u64_eq": 401,
+          "deferred_arith": 398,
+          "int_op_felt_equivalent": 198
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 201,
+        "range_check": 198,
+        "bounded_int": 199
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u64_overflowing_add": 792,
+        "withdraw_gas": 603,
+        "downcast<u128, u64>": 597,
+        "u64_eq": 401,
+        "store_temp<u64>": 399,
+        "bounded_int_trim_max<u64>": 398,
+        "store_temp<RangeCheck>": 203,
+        "store_temp<GasBuiltin>": 203,
+        "return": 202,
+        "store_temp<u128>": 199,
+        "function_call<user@program::program::main[69-134]>": 199,
+        "store_temp<core::panics::PanicResult::<(core::integer::u64,)>>": 3
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 3399,
+        "memory_holes": 1,
+        "builtins": {
+          "range_check_builtin": 397
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 1195,
+          "panic": 4,
+          "copies_align": 203,
+          "frame": 403,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 597,
+          "useful": 997
+        },
+        "step_ratio_vs_default": 0.808
+      },
+      "cairo0": {
+        "program": "cairo0/loop_sum.cairo",
+        "steps": 1409,
+        "memory_holes": 0,
+        "builtins": {},
+        "step_ratio": 2.984,
+        "step_ratio_no_auto_gas": 2.412
+      }
+    },
+    "match_enum": {
+      "status": "success",
+      "steps": 63,
+      "memory_holes": 40,
+      "builtins": {
+        "range_check_builtin": 4
+      },
+      "bytecode_len": 196,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 13,
+        "panic": 11,
+        "copies_align": 14,
+        "frame": 7,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 8,
+        "bounded_int": 6,
+        "useful": 4
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.2063,
+        "panic": 0.1746,
+        "copies_align": 0.2222,
+        "frame": 0.1111,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.127,
+        "bounded_int": 0.0952,
+        "useful": 0.0635
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "rc_pointer_threading": 7,
+          "overflow_check": 6
+        },
+        "panic": {
+          "result_tag_and_padding": 8,
+          "enum_match": 3
+        },
+        "copies_align": {
+          "copy": 10,
+          "ap_alignment:branch_align": 4
+        },
+        "frame": {
+          "call_return": 7
+        },
+        "enum_encoding": {
+          "enum_match": 5,
+          "tag": 3
+        },
+        "bounded_int": {
+          "downcast": 6
+        },
+        "useful": {
+          "deferred_arith": 2,
+          "int_op_felt_equivalent": 2
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 39
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 2,
+        "bounded_int": 2
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<core::panics::PanicResult::<(core::integer::u32,)>>": 12,
+        "store_temp<program::program::Shape>": 9,
+        "u32_overflowing_add": 8,
+        "store_temp<RangeCheck>": 7,
+        "downcast<u64, u32>": 6,
+        "enum_match<program::program::Shape>": 5,
+        "branch_align": 4,
+        "return": 4,
+        "function_call<user@program::program::area>": 3,
+        "enum_match<core::panics::PanicResult::<(core::integer::u32,)>>": 3,
+        "store_temp<u64>": 2
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 63,
+        "memory_holes": 40,
+        "builtins": {
+          "range_check_builtin": 4
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 13,
+          "panic": 11,
+          "copies_align": 14,
+          "frame": 7,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 8,
+          "bounded_int": 6,
+          "useful": 4
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "panic_path": {
+      "status": "panic",
+      "steps": 13,
+      "memory_holes": 1,
+      "builtins": {},
+      "bytecode_len": 62,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 0,
+        "panic": 7,
+        "copies_align": 1,
+        "frame": 5,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 0
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.0,
+        "panic": 0.5385,
+        "copies_align": 0.0769,
+        "frame": 0.3846,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.0
+      },
+      "steps_by_subclass": {
+        "panic": {
+          "store_temp": 3,
+          "result_tag_and_padding": 2,
+          "array_new": 1,
+          "array_append": 1
+        },
+        "copies_align": {
+          "copy": 1
+        },
+        "frame": {
+          "call_return": 5
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {},
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<core::panics::PanicResult::<(core::integer::u32,)>>": 3,
+        "return": 3,
+        "store_temp<Tuple<core::panics::Panic, Array<felt252>>>": 2,
+        "function_call<user@core::panic_with_const_felt252::<133470392427646278640911107583063192175>>": 1,
+        "store_temp<felt252>": 1,
+        "function_call<user@core::panic_with_felt252>": 1,
+        "array_new<felt252>": 1,
+        "array_append<felt252>": 1
+      },
+      "no_auto_gas": {
+        "status": "panic",
+        "steps": 13,
+        "memory_holes": 1,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 7,
+          "copies_align": 1,
+          "frame": 5,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 0
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "pedersen_chain": {
+      "status": "success",
+      "steps": 5934,
+      "memory_holes": 6,
+      "builtins": {
+        "pedersen_builtin": 256,
+        "range_check_builtin": 257
+      },
+      "bytecode_len": 135,
+      "steps_by_class": {
+        "gas": 2839,
+        "range_check": 512,
+        "panic": 4,
+        "copies_align": 523,
+        "frame": 517,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 1539
+      },
+      "share_by_class": {
+        "gas": 0.4784,
+        "range_check": 0.0863,
+        "panic": 0.0007,
+        "copies_align": 0.0881,
+        "frame": 0.0871,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2594
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 2313,
+          "gas_threading": 260,
+          "rc_pointer_threading_for_gas": 260,
+          "redeposit_gas": 6
+        },
+        "range_check": {
+          "overflow_check_trim": 512
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 263,
+          "builtin_pointer_threading": 260
+        },
+        "frame": {
+          "loop_recursion": 514,
+          "call_return": 3
+        },
+        "useful": {
+          "u32_eq": 515,
+          "pedersen": 512,
+          "load": 256,
+          "deferred_arith": 256
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 6,
+      "range_check_cells_by_class": {
+        "gas": 257
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 2313,
+        "store_temp<u32>": 515,
+        "u32_eq": 515,
+        "pedersen": 512,
+        "bounded_int_trim_max<u32>": 512,
+        "store_temp<RangeCheck>": 260,
+        "store_temp<GasBuiltin>": 260,
+        "store_temp<Pedersen>": 260,
+        "return": 259,
+        "store_temp<felt252>": 257,
+        "function_call<user@program::program::chain[100-176]>": 257,
+        "redeposit_gas": 6
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 3092,
+        "memory_holes": 1,
+        "builtins": {
+          "pedersen_builtin": 256
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 510,
+          "panic": 4,
+          "copies_align": 524,
+          "frame": 517,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 1537
+        },
+        "step_ratio_vs_default": 0.521
+      },
+      "cairo0": {
+        "program": "cairo0/pedersen_chain.cairo",
+        "steps": 4365,
+        "memory_holes": 0,
+        "builtins": {
+          "pedersen_builtin": 256
+        },
+        "step_ratio": 1.359,
+        "step_ratio_no_auto_gas": 0.708
+      }
+    },
+    "pedersen_hash": {
+      "status": "success",
+      "steps": 198,
+      "memory_holes": 6,
+      "builtins": {
+        "pedersen_builtin": 8,
+        "range_check_builtin": 9
+      },
+      "bytecode_len": 103,
+      "steps_by_class": {
+        "gas": 109,
+        "range_check": 0,
+        "panic": 4,
+        "copies_align": 16,
+        "frame": 19,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 50
+      },
+      "share_by_class": {
+        "gas": 0.5505,
+        "range_check": 0.0,
+        "panic": 0.0202,
+        "copies_align": 0.0808,
+        "frame": 0.096,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2525
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 81,
+          "gas_threading": 11,
+          "rc_pointer_threading_for_gas": 11,
+          "redeposit_gas": 6
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "builtin_pointer_threading": 11,
+          "copy": 5
+        },
+        "frame": {
+          "loop_recursion": 18,
+          "call_return": 1
+        },
+        "useful": {
+          "deferred_arith": 17,
+          "pedersen": 16,
+          "felt252_is_zero": 9,
+          "load": 8
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 6,
+      "range_check_cells_by_class": {
+        "gas": 9
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 81,
+        "store_temp<felt252>": 27,
+        "pedersen": 16,
+        "store_temp<RangeCheck>": 11,
+        "store_temp<GasBuiltin>": 11,
+        "store_temp<Pedersen>": 11,
+        "return": 10,
+        "function_call<user@program::program::main[80-149]>": 9,
+        "felt252_is_zero": 9,
+        "redeposit_gas": 6,
+        "store_temp<core::panics::PanicResult::<(core::felt252,)>>": 3,
+        "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>": 3
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 83,
+        "memory_holes": 1,
+        "builtins": {
+          "pedersen_builtin": 8
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 0,
+          "copies_align": 17,
+          "frame": 19,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 47
+        },
+        "step_ratio_vs_default": 0.419
+      }
+    },
+    "poseidon_chain": {
+      "status": "success",
+      "steps": 6706,
+      "memory_holes": 6,
+      "builtins": {
+        "poseidon_builtin": 256,
+        "range_check_builtin": 257
+      },
+      "bytecode_len": 152,
+      "steps_by_class": {
+        "gas": 2839,
+        "range_check": 512,
+        "panic": 4,
+        "copies_align": 527,
+        "frame": 517,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 2307
+      },
+      "share_by_class": {
+        "gas": 0.4234,
+        "range_check": 0.0763,
+        "panic": 0.0006,
+        "copies_align": 0.0786,
+        "frame": 0.0771,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.344
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 2313,
+          "gas_threading": 260,
+          "rc_pointer_threading_for_gas": 260,
+          "redeposit_gas": 6
+        },
+        "range_check": {
+          "overflow_check_trim": 512
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 267,
+          "builtin_pointer_threading": 260
+        },
+        "frame": {
+          "loop_recursion": 514,
+          "call_return": 3
+        },
+        "useful": {
+          "hades_permutation": 768,
+          "load": 768,
+          "u32_eq": 515,
+          "deferred_arith": 256
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 6,
+      "range_check_cells_by_class": {
+        "gas": 257
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 2313,
+        "store_temp<felt252>": 771,
+        "hades_permutation": 768,
+        "store_temp<u32>": 515,
+        "u32_eq": 515,
+        "bounded_int_trim_max<u32>": 512,
+        "store_temp<RangeCheck>": 260,
+        "store_temp<GasBuiltin>": 260,
+        "store_temp<Poseidon>": 260,
+        "return": 259,
+        "function_call<user@program::program::chain[159-303]>": 257,
+        "redeposit_gas": 6
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 3863,
+        "memory_holes": 1,
+        "builtins": {
+          "poseidon_builtin": 256
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 510,
+          "panic": 4,
+          "copies_align": 527,
+          "frame": 517,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 2305
+        },
+        "step_ratio_vs_default": 0.576
+      },
+      "cairo0": {
+        "program": "cairo0/poseidon_chain.cairo",
+        "steps": 2829,
+        "memory_holes": 0,
+        "builtins": {
+          "poseidon_builtin": 256
+        },
+        "step_ratio": 2.37,
+        "step_ratio_no_auto_gas": 1.366
+      }
+    },
+    "poseidon_hash": {
+      "status": "success",
+      "steps": 144,
+      "memory_holes": 6,
+      "builtins": {
+        "poseidon_builtin": 4,
+        "range_check_builtin": 3
+      },
+      "bytecode_len": 169,
+      "steps_by_class": {
+        "gas": 34,
+        "range_check": 0,
+        "panic": 4,
+        "copies_align": 27,
+        "frame": 9,
+        "u256_limbs": 0,
+        "array_box": 18,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 52
+      },
+      "share_by_class": {
+        "gas": 0.2361,
+        "range_check": 0.0,
+        "panic": 0.0278,
+        "copies_align": 0.1875,
+        "frame": 0.0625,
+        "u256_limbs": 0.0,
+        "array_box": 0.125,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.3611
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas_all": 15,
+          "gas_threading": 10,
+          "rc_pointer_threading_for_gas": 6,
+          "get_builtin_costs": 3
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 13,
+          "fat_pointer_copy": 8,
+          "builtin_pointer_threading": 6
+        },
+        "frame": {
+          "call_return": 9
+        },
+        "array_box": {
+          "array_snapshot_pop_front": 17,
+          "array_new": 1
+        },
+        "useful": {
+          "deferred_arith": 17,
+          "load": 16,
+          "hades_permutation": 12,
+          "array_append": 7
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 6,
+      "range_check_cells_by_class": {
+        "gas": 3
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "store_temp<felt252>": 22,
+        "array_snapshot_pop_front<felt252>": 17,
+        "withdraw_gas_all": 15,
+        "store_temp<Tuple<felt252, felt252, felt252>>": 12,
+        "hades_permutation": 12,
+        "store_temp<core::array::Span::<core::felt252>>": 8,
+        "store_temp<Snapshot<Array<felt252>>>": 8,
+        "array_append<felt252>": 7,
+        "store_temp<RangeCheck>": 6,
+        "store_temp<GasBuiltin>": 6,
+        "store_temp<Poseidon>": 6,
+        "return": 5
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 138,
+        "memory_holes": 0,
+        "builtins": {
+          "poseidon_builtin": 4,
+          "range_check_builtin": 3
+        },
+        "steps_by_class": {
+          "gas": 28,
+          "range_check": 0,
+          "panic": 4,
+          "copies_align": 27,
+          "frame": 9,
+          "u256_limbs": 0,
+          "array_box": 18,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 52
+        },
+        "step_ratio_vs_default": 0.958
+      }
+    },
+    "recursion_fib": {
+      "status": "success",
+      "steps": 35742,
+      "memory_holes": 988,
+      "builtins": {
+        "range_check_builtin": 1973
+      },
+      "bytecode_len": 169,
+      "steps_by_class": {
+        "gas": 13811,
+        "range_check": 0,
+        "panic": 5918,
+        "copies_align": 3948,
+        "frame": 3947,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 8118
+      },
+      "share_by_class": {
+        "gas": 0.3864,
+        "range_check": 0.0,
+        "panic": 0.1656,
+        "copies_align": 0.1105,
+        "frame": 0.1104,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2271
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 5919,
+          "gas_threading": 3946,
+          "rc_pointer_threading_for_gas": 3946
+        },
+        "panic": {
+          "result_tag_and_padding": 3946,
+          "enum_match": 1972
+        },
+        "copies_align": {
+          "copy": 1975,
+          "ap_alignment:finalize_locals": 1973
+        },
+        "frame": {
+          "call_return": 3947
+        },
+        "useful": {
+          "deferred_arith": 4551,
+          "felt252_is_zero": 3567
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 987
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 1973
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "withdraw_gas": 5919,
+        "store_temp<core::panics::PanicResult::<(core::felt252,)>>": 5919,
+        "store_temp<RangeCheck>": 3946,
+        "store_temp<GasBuiltin>": 3946,
+        "felt252_is_zero": 3567,
+        "store_temp<felt252>": 3567,
+        "return": 1974,
+        "finalize_locals": 1973,
+        "function_call<user@program::program::fib>": 1972,
+        "enum_match<core::panics::PanicResult::<(core::felt252,)>>": 1972,
+        "store_local<Tuple<felt252>>": 986,
+        "function_call<user@program::program::fib{15, }>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 16013,
+        "memory_holes": 988,
+        "builtins": {},
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 0,
+          "panic": 0,
+          "copies_align": 3948,
+          "frame": 3947,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 8118
+        },
+        "step_ratio_vs_default": 0.448
+      },
+      "cairo0": {
+        "program": "cairo0/recursion_fib.cairo",
+        "steps": 16018,
+        "memory_holes": 987,
+        "builtins": {},
+        "step_ratio": 2.231,
+        "step_ratio_no_auto_gas": 1.0
+      }
+    },
+    "struct_option": {
+      "status": "success",
+      "steps": 92,
+      "memory_holes": 31,
+      "builtins": {
+        "range_check_builtin": 11
+      },
+      "bytecode_len": 260,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 34,
+        "panic": 8,
+        "copies_align": 22,
+        "frame": 5,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 2,
+        "bounded_int": 8,
+        "useful": 13
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.3696,
+        "panic": 0.087,
+        "copies_align": 0.2391,
+        "frame": 0.0543,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0217,
+        "bounded_int": 0.087,
+        "useful": 0.1413
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "overflow_check": 21,
+          "rc_pointer_threading": 9,
+          "overflow_check_trim": 4
+        },
+        "panic": {
+          "result_tag_and_padding": 6,
+          "enum_match": 2
+        },
+        "copies_align": {
+          "copy": 17,
+          "ap_alignment:branch_align": 5
+        },
+        "frame": {
+          "call_return": 5
+        },
+        "enum_encoding": {
+          "enum_match": 2
+        },
+        "bounded_int": {
+          "downcast": 8
+        },
+        "useful": {
+          "int_op_felt_equivalent": 7,
+          "jump": 4,
+          "deferred_arith": 2
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 30
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 7,
+        "bounded_int": 4
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "i64_diff": 16,
+        "u64_overflowing_add": 12,
+        "store_temp<RangeCheck>": 9,
+        "downcast<i64, u64>": 8,
+        "store_temp<i64>": 6,
+        "store_temp<u64>": 6,
+        "store_temp<core::panics::PanicResult::<(core::option::Option::<core::integer::u64>,)>>": 6,
+        "branch_align": 5,
+        "jump": 4,
+        "bounded_int_trim_min<i64>": 4,
+        "store_temp<program::program::Point>": 4,
+        "return": 3
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 92,
+        "memory_holes": 31,
+        "builtins": {
+          "range_check_builtin": 11
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 34,
+          "panic": 8,
+          "copies_align": 22,
+          "frame": 5,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 2,
+          "bounded_int": 8,
+          "useful": 13
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "transfers": {
+      "status": "success",
+      "steps": 23642,
+      "memory_holes": 2002,
+      "builtins": {
+        "range_check_builtin": 3263
+      },
+      "bytecode_len": 736,
+      "steps_by_class": {
+        "gas": 1333,
+        "range_check": 5550,
+        "panic": 406,
+        "copies_align": 2650,
+        "frame": 839,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 597,
+        "useful": 12267
+      },
+      "share_by_class": {
+        "gas": 0.0564,
+        "range_check": 0.2348,
+        "panic": 0.0172,
+        "copies_align": 0.1121,
+        "frame": 0.0355,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0253,
+        "useful": 0.5189
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 654,
+          "gas_threading": 623,
+          "rc_pointer_threading_for_gas": 56
+        },
+        "range_check": {
+          "overflow_check": 4187,
+          "overflow_check_trim": 796,
+          "rc_pointer_threading": 567
+        },
+        "panic": {
+          "result_tag_and_padding": 204,
+          "enum_match": 202
+        },
+        "copies_align": {
+          "copy": 1626,
+          "builtin_pointer_threading": 623,
+          "ap_alignment:finalize_locals": 401
+        },
+        "frame": {
+          "loop_recursion": 436,
+          "call_return": 403
+        },
+        "bounded_int": {
+          "downcast": 597
+        },
+        "useful": {
+          "dict_squash": 7756,
+          "int_op_felt_equivalent": 1198,
+          "deferred_arith": 847,
+          "felt252_dict_entry_get": 818,
+          "felt252_dict_entry_finalize": 818,
+          "load": 403,
+          "u32_eq": 401,
+          "felt252_is_zero": 17,
+          "felt252_dict_new": 9
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 2000,
+        "useful": 1
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 218,
+        "range_check": 1994,
+        "bounded_int": 199
+      },
+      "range_check_cells_unattributed": 852,
+      "top_libfuncs": {
+        "felt252_dict_squash<u128>": 7756,
+        "u32_safe_divmod": 2786,
+        "u128_overflowing_sub": 1200,
+        "felt252_dict_entry_get<u128>": 818,
+        "felt252_dict_entry_finalize<u128>": 818,
+        "u32_overflowing_add": 796,
+        "bounded_int_trim_max<u32>": 796,
+        "withdraw_gas": 654,
+        "store_temp<RangeCheck>": 623,
+        "store_temp<SegmentArena>": 623,
+        "store_temp<GasBuiltin>": 623,
+        "store_temp<u128>": 616
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 22931,
+        "memory_holes": 2002,
+        "builtins": {
+          "range_check_builtin": 3045
+        },
+        "steps_by_class": {
+          "gas": 605,
+          "range_check": 5588,
+          "panic": 404,
+          "copies_align": 2634,
+          "frame": 839,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 597,
+          "useful": 12264
+        },
+        "step_ratio_vs_default": 0.97
+      },
+      "cairo0": {
+        "program": "cairo0/transfers.cairo",
+        "steps": 29539,
+        "memory_holes": 0,
+        "builtins": {
+          "range_check_builtin": 2250
+        },
+        "step_ratio": 0.8,
+        "step_ratio_no_auto_gas": 0.776
+      }
+    },
+    "u128_math": {
+      "status": "success",
+      "steps": 65,
+      "memory_holes": 11,
+      "builtins": {
+        "range_check_builtin": 16
+      },
+      "bytecode_len": 191,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 21,
+        "panic": 2,
+        "copies_align": 9,
+        "frame": 3,
+        "u256_limbs": 24,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 6
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.3231,
+        "panic": 0.0308,
+        "copies_align": 0.1385,
+        "frame": 0.0462,
+        "u256_limbs": 0.3692,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.0923
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "overflow_check": 18,
+          "rc_pointer_threading": 3
+        },
+        "panic": {
+          "result_tag_and_padding": 2
+        },
+        "copies_align": {
+          "copy": 8,
+          "ap_alignment:branch_align": 1
+        },
+        "frame": {
+          "call_return": 3
+        },
+        "u256_limbs": {
+          "u128_mul_guarantee_verify": 23,
+          "u128_guarantee_mul": 1
+        },
+        "useful": {
+          "int_op_felt_equivalent": 4,
+          "felt252_is_zero": 1,
+          "branch": 1
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 10
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 7,
+        "u256_limbs": 9
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u128_mul_guarantee_verify": 23,
+        "u128_overflowing_add": 11,
+        "u128_safe_divmod": 11,
+        "store_temp<u128>": 5,
+        "store_temp<RangeCheck>": 3,
+        "store_temp<core::panics::PanicResult::<(core::integer::u128,)>>": 3,
+        "return": 2,
+        "store_temp<core::bool>": 1,
+        "u128_guarantee_mul": 1,
+        "felt252_is_zero": 1,
+        "enum_match<core::bool>": 1,
+        "store_temp<NonZero<u128>>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 65,
+        "memory_holes": 11,
+        "builtins": {
+          "range_check_builtin": 16
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 21,
+          "panic": 2,
+          "copies_align": 9,
+          "frame": 3,
+          "u256_limbs": 24,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 6
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "u256_add_loop": {
+      "status": "success",
+      "steps": 20506,
+      "memory_holes": 1496,
+      "builtins": {
+        "range_check_builtin": 1499
+      },
+      "bytecode_len": 292,
+      "steps_by_class": {
+        "gas": 4006,
+        "range_check": 4996,
+        "panic": 3,
+        "copies_align": 6001,
+        "frame": 1005,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 4495
+      },
+      "share_by_class": {
+        "gas": 0.1954,
+        "range_check": 0.2436,
+        "panic": 0.0001,
+        "copies_align": 0.2926,
+        "frame": 0.049,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.2192
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "gas_threading": 2001,
+          "withdraw_gas": 1503,
+          "rc_pointer_threading_for_gas": 502
+        },
+        "range_check": {
+          "overflow_check": 1998,
+          "overflow_check_trim": 1998,
+          "rc_pointer_threading": 1000
+        },
+        "panic": {
+          "result_tag_and_padding": 2,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 5004,
+          "ap_alignment:branch_align": 997
+        },
+        "frame": {
+          "loop_recursion": 1002,
+          "call_return": 3
+        },
+        "useful": {
+          "u32_eq": 1001,
+          "deferred_arith": 999,
+          "int_op_felt_equivalent": 998,
+          "jump": 997,
+          "branch": 499,
+          "u32_is_zero": 1
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 1495
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 501,
+        "range_check": 998
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u128_overflowing_add": 2996,
+        "store_temp<u128>": 2495,
+        "store_temp<GasBuiltin>": 2001,
+        "store_temp<core::integer::u256>": 2000,
+        "withdraw_gas": 1503,
+        "store_temp<RangeCheck>": 1502,
+        "store_temp<u32>": 1002,
+        "u32_eq": 1001,
+        "bounded_int_trim_max<u128>": 1000,
+        "bounded_int_trim_max<u32>": 998,
+        "jump": 997,
+        "branch_align": 997
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 17002,
+        "memory_holes": 1496,
+        "builtins": {
+          "range_check_builtin": 998
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 5498,
+          "panic": 3,
+          "copies_align": 6001,
+          "frame": 1005,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 4495
+        },
+        "step_ratio_vs_default": 0.829
+      },
+      "cairo0": {
+        "program": "cairo0/u256_add_loop.cairo",
+        "steps": 33516,
+        "memory_holes": 0,
+        "builtins": {
+          "range_check_builtin": 2000
+        },
+        "step_ratio": 0.612,
+        "step_ratio_no_auto_gas": 0.507
+      }
+    },
+    "u256_math": {
+      "status": "success",
+      "steps": 262,
+      "memory_holes": 22,
+      "builtins": {
+        "range_check_builtin": 64
+      },
+      "bytecode_len": 564,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 18,
+        "panic": 1,
+        "copies_align": 39,
+        "frame": 5,
+        "u256_limbs": 188,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 11
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.0687,
+        "panic": 0.0038,
+        "copies_align": 0.1489,
+        "frame": 0.0191,
+        "u256_limbs": 0.7176,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.042
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "rc_pointer_threading": 10,
+          "overflow_check": 8
+        },
+        "panic": {
+          "result_tag_and_padding": 1
+        },
+        "copies_align": {
+          "copy": 32,
+          "ap_alignment:branch_align": 7
+        },
+        "frame": {
+          "call_return": 5
+        },
+        "u256_limbs": {
+          "u128_mul_guarantee_verify": 115,
+          "u256_safe_divmod": 52,
+          "u128_overflowing_add": 6,
+          "jump": 4,
+          "u128_guarantee_mul": 3,
+          "u128_overflowing_sub": 3,
+          "u128_is_zero": 2,
+          "bool_not_impl": 1,
+          "deferred_arith": 1,
+          "enum_match": 1
+        },
+        "useful": {
+          "int_op_felt_equivalent": 4,
+          "jump": 4,
+          "branch": 3
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 21
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 4,
+        "u256_limbs": 60
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u128_mul_guarantee_verify": 115,
+        "u256_safe_divmod": 52,
+        "u128_overflowing_add": 18,
+        "store_temp<RangeCheck>": 10,
+        "store_temp<core::integer::u256>": 10,
+        "store_temp<u128>": 8,
+        "jump": 8,
+        "branch_align": 7,
+        "store_temp<core::bool>": 6,
+        "enum_match<core::bool>": 4,
+        "store_temp<NonZero<core::integer::u256>>": 4,
+        "store_temp<core::panics::PanicResult::<(core::integer::u256,)>>": 3
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 262,
+        "memory_holes": 22,
+        "builtins": {
+          "range_check_builtin": 64
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 18,
+          "panic": 1,
+          "copies_align": 39,
+          "frame": 5,
+          "u256_limbs": 188,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 11
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "u256_mulmod": {
+      "status": "success",
+      "steps": 68840,
+      "memory_holes": 1601,
+      "builtins": {
+        "range_check_builtin": 20001
+      },
+      "bytecode_len": 646,
+      "steps_by_class": {
+        "gas": 827,
+        "range_check": 2384,
+        "panic": 3,
+        "copies_align": 7818,
+        "frame": 1205,
+        "u256_limbs": 56000,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 603
+      },
+      "share_by_class": {
+        "gas": 0.012,
+        "range_check": 0.0346,
+        "panic": 0.0,
+        "copies_align": 0.1136,
+        "frame": 0.0175,
+        "u256_limbs": 0.8135,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.0088
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 603,
+          "gas_threading": 204,
+          "rc_pointer_threading_for_gas": 20
+        },
+        "range_check": {
+          "rc_pointer_threading": 1984,
+          "overflow_check_trim": 400
+        },
+        "panic": {
+          "result_tag_and_padding": 2,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 6618,
+          "ap_alignment:branch_align": 1200
+        },
+        "frame": {
+          "call_return": 803,
+          "loop_recursion": 402
+        },
+        "u256_limbs": {
+          "u128_mul_guarantee_verify": 41400,
+          "u512_safe_divmod_by_u256": 8600,
+          "u128_overflowing_add": 3600,
+          "jump": 1000,
+          "u128_guarantee_mul": 800,
+          "deferred_arith": 600
+        },
+        "useful": {
+          "u32_eq": 403,
+          "deferred_arith": 200
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 1200,
+        "u256_limbs": 400
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 201,
+        "u256_limbs": 19800
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u128_mul_guarantee_verify": 41400,
+        "u512_safe_divmod_by_u256": 8600,
+        "u128_overflowing_add": 3600,
+        "store_temp<core::integer::u256>": 2806,
+        "store_temp<RangeCheck>": 2004,
+        "store_temp<u128>": 1400,
+        "branch_align": 1200,
+        "store_temp<BoundedInt<0, 1>>": 1000,
+        "jump": 1000,
+        "store_temp<NonZero<core::integer::u256>>": 804,
+        "u128_guarantee_mul": 800,
+        "store_temp<core::integer::u512>": 800
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 68024,
+        "memory_holes": 1601,
+        "builtins": {
+          "range_check_builtin": 19800
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 2401,
+          "panic": 3,
+          "copies_align": 7814,
+          "frame": 1205,
+          "u256_limbs": 56000,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 601
+        },
+        "step_ratio_vs_default": 0.988
+      },
+      "cairo0": {
+        "program": "cairo0/u256_mulmod.cairo",
+        "steps": 159018,
+        "memory_holes": 4000,
+        "builtins": {
+          "range_check_builtin": 22400
+        },
+        "step_ratio": 0.433,
+        "step_ratio_no_auto_gas": 0.428
+      }
+    },
+    "u32_loop": {
+      "status": "success",
+      "steps": 18016,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 1999
+      },
+      "bytecode_len": 226,
+      "steps_by_class": {
+        "gas": 4510,
+        "range_check": 5493,
+        "panic": 4,
+        "copies_align": 2005,
+        "frame": 2005,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 0,
+        "useful": 3999
+      },
+      "share_by_class": {
+        "gas": 0.2503,
+        "range_check": 0.3049,
+        "panic": 0.0002,
+        "copies_align": 0.1113,
+        "frame": 0.1113,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0,
+        "useful": 0.222
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "withdraw_gas": 3003,
+          "gas_threading": 1004,
+          "rc_pointer_threading_for_gas": 503
+        },
+        "range_check": {
+          "overflow_check": 2994,
+          "overflow_check_trim": 1998,
+          "rc_pointer_threading": 501
+        },
+        "panic": {
+          "result_tag_and_padding": 3,
+          "enum_match": 1
+        },
+        "copies_align": {
+          "copy": 2005
+        },
+        "frame": {
+          "loop_recursion": 2002,
+          "call_return": 3
+        },
+        "useful": {
+          "u32_eq": 2001,
+          "deferred_arith": 999,
+          "int_op_felt_equivalent": 998,
+          "u32_is_zero": 1
+        }
+      },
+      "holes_by_class": {},
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "gas": 1001,
+        "range_check": 998
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u32_overflowing_add": 3992,
+        "withdraw_gas": 3003,
+        "store_temp<u32>": 3001,
+        "u32_eq": 2001,
+        "bounded_int_trim_max<u32>": 1998,
+        "store_temp<RangeCheck>": 1004,
+        "store_temp<GasBuiltin>": 1004,
+        "return": 1003,
+        "function_call<user@program::program::sum[91-158]>": 999,
+        "store_temp<core::panics::PanicResult::<(core::integer::u32,)>>": 3,
+        "store_temp<core::panics::PanicResult::<(core::integer::u32, core::integer::u32, ())>>": 3,
+        "function_call<user@program::program::sum[91-158]{0, 0, NotSpecialized, }>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 14009,
+        "memory_holes": 1,
+        "builtins": {
+          "range_check_builtin": 998
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 5996,
+          "panic": 4,
+          "copies_align": 2005,
+          "frame": 2005,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 0,
+          "useful": 3999
+        },
+        "step_ratio_vs_default": 0.778
+      },
+      "cairo0": {
+        "program": "cairo0/u32_loop.cairo",
+        "steps": 10013,
+        "memory_holes": 0,
+        "builtins": {
+          "range_check_builtin": 1000
+        },
+        "step_ratio": 1.799,
+        "step_ratio_no_auto_gas": 1.399
+      }
+    },
+    "u32_math": {
+      "status": "success",
+      "steps": 38,
+      "memory_holes": 9,
+      "builtins": {
+        "range_check_builtin": 9
+      },
+      "bytecode_len": 124,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 19,
+        "panic": 2,
+        "copies_align": 6,
+        "frame": 3,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 3,
+        "useful": 5
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.5,
+        "panic": 0.0526,
+        "copies_align": 0.1579,
+        "frame": 0.0789,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.0789,
+        "useful": 0.1316
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "overflow_check": 17,
+          "rc_pointer_threading": 2
+        },
+        "panic": {
+          "result_tag_and_padding": 2
+        },
+        "copies_align": {
+          "copy": 5,
+          "ap_alignment:branch_align": 1
+        },
+        "frame": {
+          "call_return": 3
+        },
+        "bounded_int": {
+          "downcast": 3
+        },
+        "useful": {
+          "int_op_felt_equivalent": 4,
+          "deferred_arith": 1
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 8
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 8,
+        "bounded_int": 1
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u32_safe_divmod": 14,
+        "u32_overflowing_add": 4,
+        "u32_overflowing_sub": 3,
+        "downcast<u64, u32>": 3,
+        "store_temp<core::panics::PanicResult::<(core::integer::u32,)>>": 3,
+        "store_temp<NonZero<u32>>": 2,
+        "store_temp<RangeCheck>": 2,
+        "return": 2,
+        "store_temp<u32>": 2,
+        "store_temp<u64>": 1,
+        "branch_align": 1,
+        "function_call<user@program::program::mix>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 38,
+        "memory_holes": 9,
+        "builtins": {
+          "range_check_builtin": 9
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 19,
+          "panic": 2,
+          "copies_align": 6,
+          "frame": 3,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 3,
+          "useful": 5
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    },
+    "u64_math": {
+      "status": "success",
+      "steps": 30,
+      "memory_holes": 12,
+      "builtins": {
+        "range_check_builtin": 4
+      },
+      "bytecode_len": 132,
+      "steps_by_class": {
+        "gas": 0,
+        "range_check": 11,
+        "panic": 2,
+        "copies_align": 7,
+        "frame": 3,
+        "u256_limbs": 0,
+        "array_box": 0,
+        "bounds_check": 0,
+        "enum_encoding": 0,
+        "bounded_int": 3,
+        "useful": 4
+      },
+      "share_by_class": {
+        "gas": 0.0,
+        "range_check": 0.3667,
+        "panic": 0.0667,
+        "copies_align": 0.2333,
+        "frame": 0.1,
+        "u256_limbs": 0.0,
+        "array_box": 0.0,
+        "bounds_check": 0.0,
+        "enum_encoding": 0.0,
+        "bounded_int": 0.1,
+        "useful": 0.1333
+      },
+      "steps_by_subclass": {
+        "gas": {
+          "rc_pointer_threading_for_gas": 0
+        },
+        "range_check": {
+          "overflow_check": 8,
+          "rc_pointer_threading": 3
+        },
+        "panic": {
+          "result_tag_and_padding": 2
+        },
+        "copies_align": {
+          "copy": 5,
+          "ap_alignment:branch_align": 2
+        },
+        "frame": {
+          "call_return": 3
+        },
+        "bounded_int": {
+          "downcast": 3
+        },
+        "useful": {
+          "int_op_felt_equivalent": 3,
+          "deferred_arith": 1
+        }
+      },
+      "holes_by_class": {
+        "copies_align": 11
+      },
+      "holes_unattributed": 1,
+      "range_check_cells_by_class": {
+        "range_check": 3,
+        "bounded_int": 1
+      },
+      "range_check_cells_unattributed": 0,
+      "top_libfuncs": {
+        "u64_overflowing_sub": 6,
+        "u64_overflowing_add": 5,
+        "store_temp<u64>": 4,
+        "downcast<u128, u64>": 3,
+        "store_temp<RangeCheck>": 3,
+        "store_temp<core::panics::PanicResult::<(core::integer::u64,)>>": 3,
+        "branch_align": 2,
+        "return": 2,
+        "store_temp<u128>": 1,
+        "function_call<user@program::program::mix>": 1
+      },
+      "no_auto_gas": {
+        "status": "success",
+        "steps": 30,
+        "memory_holes": 12,
+        "builtins": {
+          "range_check_builtin": 4
+        },
+        "steps_by_class": {
+          "gas": 0,
+          "range_check": 11,
+          "panic": 2,
+          "copies_align": 7,
+          "frame": 3,
+          "u256_limbs": 0,
+          "array_box": 0,
+          "bounds_check": 0,
+          "enum_encoding": 0,
+          "bounded_int": 3,
+          "useful": 4
+        },
+        "step_ratio_vs_default": 1.0
+      }
+    }
+  }
+}

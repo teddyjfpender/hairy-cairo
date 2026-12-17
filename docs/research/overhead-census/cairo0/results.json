@@ -1,0 +1,73 @@
+{
+  "producer": "cairo-lang (python) 0.14.0.1",
+  "layout": "starknet_with_keccak",
+  "programs": {
+    "array_sum": {
+      "steps": 8020,
+      "memory_holes": 0,
+      "builtins": {}
+    },
+    "felt_loop": {
+      "steps": 7010,
+      "memory_holes": 0,
+      "builtins": {}
+    },
+    "fib_iterative": {
+      "steps": 30008,
+      "memory_holes": 0,
+      "builtins": {}
+    },
+    "loop_sum": {
+      "steps": 1409,
+      "memory_holes": 0,
+      "builtins": {}
+    },
+    "pedersen_chain": {
+      "steps": 4365,
+      "memory_holes": 0,
+      "builtins": {
+        "pedersen_builtin": 256
+      }
+    },
+    "poseidon_chain": {
+      "steps": 2829,
+      "memory_holes": 0,
+      "builtins": {
+        "poseidon_builtin": 256
+      }
+    },
+    "recursion_fib": {
+      "steps": 16018,
+      "memory_holes": 987,
+      "builtins": {}
+    },
+    "transfers": {
+      "steps": 29539,
+      "memory_holes": 0,
+      "builtins": {
+        "range_check_builtin": 2250
+      }
+    },
+    "u256_add_loop": {
+      "steps": 33516,
+      "memory_holes": 0,
+      "builtins": {
+        "range_check_builtin": 2000
+      }
+    },
+    "u256_mulmod": {
+      "steps": 159018,
+      "memory_holes": 4000,
+      "builtins": {
+        "range_check_builtin": 22400
+      }
+    },
+    "u32_loop": {
+      "steps": 10013,
+      "memory_holes": 0,
+      "builtins": {
+        "range_check_builtin": 1000
+      }
+    }
+  }
+}
