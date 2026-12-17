@@ -1,0 +1,41 @@
+cabal-version: 3.0
+name:          hc-cli
+version:       0.0.0
+synopsis:      The `hc-hs` command line: Haskell reference pipeline entry points.
+license:       Apache-2.0
+build-type:    Simple
+
+common warnings
+  default-language: GHC2021
+  default-extensions: DerivingStrategies LambdaCase
+  ghc-options:
+    -Wall -Werror -Wcompat -Widentities -Wincomplete-uni-patterns
+    -Wincomplete-record-updates -Wredundant-constraints -Wmissing-export-lists
+    -Wpartial-fields -Wunused-packages
+
+library
+  import:          warnings
+  hs-source-dirs:  src
+  exposed-modules: HairyCairo.Cli
+  build-depends:
+    , aeson
+    , base        >=4.18 && <5
+    , bytestring
+    , hc-casm
+    , hc-cert
+    , hc-sierra
+    , SHA
+    , text
+
+executable hc-hs
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Main.hs
+  build-depends:  base, hc-cli
+
+test-suite hc-cli-test
+  import:         warnings
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  build-depends:  base, hc-core:test-kit, hc-cli
