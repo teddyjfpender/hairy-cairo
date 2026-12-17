@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "enum_payloads",
+  "description": "statement 128 (store_temp): certificate range ends at 152 instead of 153, leaving `[ap + 0] = [ap + -7], ap++` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/128/pc_range/1",
+      "from": 153,
+      "to": 152
+    }
+  ],
+  "base_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "cert": "223e924f56f07bc509aa798f8e6293166c43f2999c5ef7b6650ec2886dc9e962"
+  },
+  "forged_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "cert": "999b6a3bab4b1525337e49e6e28e31c9ec89c33a8d3d734791ab0416f05309d8"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "felt_div",
+  "description": "statement 74 (store_temp): destination and first operand of pc 67 (`[ap + 0] = [fp + -4] * 7, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 67,
+      "from": "5207990763031134208",
+      "to": "5207709288054685692"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
+    "casm": "a4cebfd1dd6516956dd00afe6a05362b8833b93db58f09b9bf4090bded8f742b",
+    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+  },
+  "forged_sha256": {
+    "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
+    "casm": "95606d703fb68bc5070a9d73110e438b1a404350b8abe32bb16e8bdc6d2dfffd",
+    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+  }
+}

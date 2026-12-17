@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "ec_ops",
+  "description": "statement 11 (ec_state_add_mul): certificate range ends at 35 instead of 36, leaving `[fp + -3] = [[fp + -5] + 11]` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/11/pc_range/1",
+      "from": 36,
+      "to": 35
+    }
+  ],
+  "base_sha256": {
+    "sierra": "081dd433881346aef72993b7dbd70d0b9223942179af467eb64b166903db1456",
+    "casm": "676efefcdfac6bf98ff7818a9eb5d098c92d40aa4c6666fb0c440f0a9ad34f98",
+    "cert": "85066c1fed287d78c86e78dd29f5015f3177293c3374ea8e7ef6ea7142fab57b"
+  },
+  "forged_sha256": {
+    "sierra": "081dd433881346aef72993b7dbd70d0b9223942179af467eb64b166903db1456",
+    "casm": "676efefcdfac6bf98ff7818a9eb5d098c92d40aa4c6666fb0c440f0a9ad34f98",
+    "cert": "9fe4ea88812d66db080bc823cc9b4974ab2431591343630f3506b56acf1b33cc"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-GAS",
+  "operator": "undercharge-branch",
+  "case": "circuit_modmul",
+  "description": "statement 86 (u96_limbs_less_than_guarantee_verify) branch 1: certificate charges 199 const instead of 200",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/86/branches/1/gas_cost/const",
+      "from": 200,
+      "to": 199
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "68b06913879fb391a532808dc6a0b7df53c1308c5ed94208119b922fc72a0013"
+  },
+  "forged_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "f4b67b3efb4520b1e0982cfd7c20e3b1dd22f45971430a0ef9374079fd9c6329"
+  }
+}

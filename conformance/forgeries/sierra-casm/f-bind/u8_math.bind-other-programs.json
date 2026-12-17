@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "u8_math",
+  "description": "the certificate of u8_math presented with the Sierra and CASM of wide_mul",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "wide_mul"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "3b4e810d1b67673551d97e48cb44e49e20d5720af4c87e44df67e1891cc8abeb",
+    "casm": "08ff38695fd46cf8e58a201aa192e372d4829501a9d369d14efa7eb14ac299ad",
+    "cert": "944c69bd3f2a4829089232a2bb925d1018c86dc539274759f0adf690470b236c"
+  },
+  "forged_sha256": {
+    "sierra": "2a1d57391515105773d001d151f33f8aba95979d95566c8b18547b034c7927a9",
+    "casm": "342fb40368893e7d807b766c091da7c6032026cb740217597492a6adb79fc4f2",
+    "cert": "944c69bd3f2a4829089232a2bb925d1018c86dc539274759f0adf690470b236c"
+  }
+}

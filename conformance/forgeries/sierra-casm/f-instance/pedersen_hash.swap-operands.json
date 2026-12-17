@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "pedersen_hash",
+  "description": "statement 38 (redeposit_gas): destination and first operand of pc 56 (`[ap + 0] = [ap + -1] + 2370, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 56,
+      "from": "5198420613823168512",
+      "to": "5198420613823234047"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
+    "casm": "a55468679449129d2f8f8c20b2738f3368579fbc304d8c9d2fcb5dda97350d6b",
+    "cert": "71d21873cc441b9b9b027e71f4c464966e25c0fbcef32b96af4d40c181954569"
+  },
+  "forged_sha256": {
+    "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
+    "casm": "e4a4c029bc2752c0a1618962bdd9267fe2da3054eebdf6a95077d0cf8543a050",
+    "cert": "71d21873cc441b9b9b027e71f4c464966e25c0fbcef32b96af4d40c181954569"
+  }
+}

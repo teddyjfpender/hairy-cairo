@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "div_rem",
+  "description": "statement 17 (u128_overflowing_add): certificate range ends at 65 instead of 66, leaving `[ap + -1] = [[fp + -6] + 12]` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/17/pc_range/1",
+      "from": 66,
+      "to": 65
+    }
+  ],
+  "base_sha256": {
+    "sierra": "777793d4bc2f4831ec0c6f074556dee4763eff9eb9a247f4bd931c1d64eb91ae",
+    "casm": "e66ecae56885d5366ac30cbe824b0c20c26108c20b21025233ea93e67d2629f9",
+    "cert": "31c29c40c15cf155552da7ff058b2bd07061b54f721183f5b48b72a140c328c1"
+  },
+  "forged_sha256": {
+    "sierra": "777793d4bc2f4831ec0c6f074556dee4763eff9eb9a247f4bd931c1d64eb91ae",
+    "casm": "e66ecae56885d5366ac30cbe824b0c20c26108c20b21025233ea93e67d2629f9",
+    "cert": "269788213a9353648ec262843aaa7797060188c366b852ca8467780e287aaa67"
+  }
+}

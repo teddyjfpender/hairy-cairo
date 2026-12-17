@@ -1,0 +1,154 @@
+type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<u64, 3> = Const<u64, 3> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u32, 2> = Const<u32, 2> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u8, 1> = Const<u8, 1> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u128, 4275878552> = Const<u128, 4275878552> [storable: false, drop: false, dup: false, zero_sized: false];
+type u8 = u8 [storable: true, drop: true, dup: true, zero_sized: false];
+type Unit = Struct<ut@Tuple> [storable: true, drop: true, dup: true, zero_sized: true];
+type core::option::Option::<core::integer::u8> = Enum<ut@core::option::Option::<core::integer::u8>, u8, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type u32 = u32 [storable: true, drop: true, dup: true, zero_sized: false];
+type core::option::Option::<core::integer::u32> = Enum<ut@core::option::Option::<core::integer::u32>, u32, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type u64 = u64 [storable: true, drop: true, dup: true, zero_sized: false];
+type core::option::Option::<core::integer::u64> = Enum<ut@core::option::Option::<core::integer::u64>, u64, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252> = Struct<ut@Tuple, core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+
+libfunc dup<u128> = dup<u128>;
+libfunc downcast<u128, u8> = downcast<u128, u8>;
+libfunc branch_align = branch_align;
+libfunc enum_init<core::option::Option::<core::integer::u8>, 0> = enum_init<core::option::Option::<core::integer::u8>, 0>;
+libfunc store_temp<RangeCheck> = store_temp<RangeCheck>;
+libfunc store_temp<core::option::Option::<core::integer::u8>> = store_temp<core::option::Option::<core::integer::u8>>;
+libfunc jump = jump;
+libfunc struct_construct<Unit> = struct_construct<Unit>;
+libfunc enum_init<core::option::Option::<core::integer::u8>, 1> = enum_init<core::option::Option::<core::integer::u8>, 1>;
+libfunc downcast<u128, u32> = downcast<u128, u32>;
+libfunc enum_init<core::option::Option::<core::integer::u32>, 0> = enum_init<core::option::Option::<core::integer::u32>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::u32>> = store_temp<core::option::Option::<core::integer::u32>>;
+libfunc enum_init<core::option::Option::<core::integer::u32>, 1> = enum_init<core::option::Option::<core::integer::u32>, 1>;
+libfunc downcast<u128, u64> = downcast<u128, u64>;
+libfunc enum_init<core::option::Option::<core::integer::u64>, 0> = enum_init<core::option::Option::<core::integer::u64>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::u64>> = store_temp<core::option::Option::<core::integer::u64>>;
+libfunc enum_init<core::option::Option::<core::integer::u64>, 1> = enum_init<core::option::Option::<core::integer::u64>, 1>;
+libfunc u128_to_felt252 = u128_to_felt252;
+libfunc struct_construct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>> = struct_construct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>;
+libfunc store_temp<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>> = store_temp<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>;
+libfunc const_as_immediate<Const<u128, 4275878552>> = const_as_immediate<Const<u128, 4275878552>>;
+libfunc store_temp<u128> = store_temp<u128>;
+libfunc function_call<user@program::program::narrow> = function_call<user@program::program::narrow>;
+libfunc struct_deconstruct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>> = struct_deconstruct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>;
+libfunc enum_match<core::option::Option::<core::integer::u8>> = enum_match<core::option::Option::<core::integer::u8>>;
+libfunc store_temp<u8> = store_temp<u8>;
+libfunc drop<Unit> = drop<Unit>;
+libfunc const_as_immediate<Const<u8, 1>> = const_as_immediate<Const<u8, 1>>;
+libfunc u8_to_felt252 = u8_to_felt252;
+libfunc enum_match<core::option::Option::<core::integer::u32>> = enum_match<core::option::Option::<core::integer::u32>>;
+libfunc store_temp<u32> = store_temp<u32>;
+libfunc const_as_immediate<Const<u32, 2>> = const_as_immediate<Const<u32, 2>>;
+libfunc u32_to_felt252 = u32_to_felt252;
+libfunc enum_match<core::option::Option::<core::integer::u64>> = enum_match<core::option::Option::<core::integer::u64>>;
+libfunc store_temp<u64> = store_temp<u64>;
+libfunc const_as_immediate<Const<u64, 3>> = const_as_immediate<Const<u64, 3>>;
+libfunc u64_to_felt252 = u64_to_felt252;
+libfunc felt252_add = felt252_add;
+libfunc store_temp<felt252> = store_temp<felt252>;
+
+F0:
+dup<u128>([1]) -> ([1], [2]);
+downcast<u128, u8>([0], [2]) { fallthrough([3], [4]) F0_B0([5]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::u8>, 0>([4]) -> ([6]);
+store_temp<RangeCheck>([3]) -> ([7]);
+store_temp<core::option::Option::<core::integer::u8>>([6]) -> ([8]);
+jump() { F0_B1() };
+F0_B0:
+branch_align() -> ();
+struct_construct<Unit>() -> ([9]);
+enum_init<core::option::Option::<core::integer::u8>, 1>([9]) -> ([10]);
+store_temp<RangeCheck>([5]) -> ([7]);
+store_temp<core::option::Option::<core::integer::u8>>([10]) -> ([8]);
+F0_B1:
+dup<u128>([1]) -> ([1], [11]);
+downcast<u128, u32>([7], [11]) { fallthrough([12], [13]) F0_B2([14]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::u32>, 0>([13]) -> ([15]);
+store_temp<RangeCheck>([12]) -> ([16]);
+store_temp<core::option::Option::<core::integer::u32>>([15]) -> ([17]);
+jump() { F0_B3() };
+F0_B2:
+branch_align() -> ();
+struct_construct<Unit>() -> ([18]);
+enum_init<core::option::Option::<core::integer::u32>, 1>([18]) -> ([19]);
+store_temp<RangeCheck>([14]) -> ([16]);
+store_temp<core::option::Option::<core::integer::u32>>([19]) -> ([17]);
+F0_B3:
+dup<u128>([1]) -> ([1], [20]);
+downcast<u128, u64>([16], [20]) { fallthrough([21], [22]) F0_B4([23]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::u64>, 0>([22]) -> ([24]);
+store_temp<RangeCheck>([21]) -> ([25]);
+store_temp<core::option::Option::<core::integer::u64>>([24]) -> ([26]);
+jump() { F0_B5() };
+F0_B4:
+branch_align() -> ();
+struct_construct<Unit>() -> ([27]);
+enum_init<core::option::Option::<core::integer::u64>, 1>([27]) -> ([28]);
+store_temp<RangeCheck>([23]) -> ([25]);
+store_temp<core::option::Option::<core::integer::u64>>([28]) -> ([26]);
+F0_B5:
+u128_to_felt252([1]) -> ([29]);
+struct_construct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>([8], [17], [26], [29]) -> ([30]);
+store_temp<RangeCheck>([25]) -> ([25]);
+store_temp<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>([30]) -> ([30]);
+return([25], [30]);
+F1:
+const_as_immediate<Const<u128, 4275878552>>() -> ([1]);
+store_temp<RangeCheck>([0]) -> ([0]);
+store_temp<u128>([1]) -> ([1]);
+function_call<user@program::program::narrow>([0], [1]) -> ([2], [3]);
+struct_deconstruct<Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>>([3]) -> ([4], [5], [6], [7]);
+enum_match<core::option::Option::<core::integer::u8>>([4]) { fallthrough([8]) F1_B0([9]) };
+branch_align() -> ();
+store_temp<u8>([8]) -> ([10]);
+jump() { F1_B1() };
+F1_B0:
+branch_align() -> ();
+drop<Unit>([9]) -> ();
+const_as_immediate<Const<u8, 1>>() -> ([11]);
+store_temp<u8>([11]) -> ([10]);
+F1_B1:
+u8_to_felt252([10]) -> ([12]);
+enum_match<core::option::Option::<core::integer::u32>>([5]) { fallthrough([13]) F1_B2([14]) };
+branch_align() -> ();
+store_temp<u32>([13]) -> ([15]);
+jump() { F1_B3() };
+F1_B2:
+branch_align() -> ();
+drop<Unit>([14]) -> ();
+const_as_immediate<Const<u32, 2>>() -> ([16]);
+store_temp<u32>([16]) -> ([15]);
+F1_B3:
+u32_to_felt252([15]) -> ([17]);
+enum_match<core::option::Option::<core::integer::u64>>([6]) { fallthrough([18]) F1_B4([19]) };
+branch_align() -> ();
+store_temp<u64>([18]) -> ([20]);
+jump() { F1_B5() };
+F1_B4:
+branch_align() -> ();
+drop<Unit>([19]) -> ();
+const_as_immediate<Const<u64, 3>>() -> ([21]);
+store_temp<u64>([21]) -> ([20]);
+F1_B5:
+u64_to_felt252([20]) -> ([22]);
+felt252_add([12], [17]) -> ([23]);
+store_temp<felt252>([23]) -> ([23]);
+felt252_add([23], [22]) -> ([24]);
+store_temp<felt252>([24]) -> ([24]);
+felt252_add([24], [7]) -> ([25]);
+store_temp<RangeCheck>([2]) -> ([2]);
+store_temp<felt252>([25]) -> ([25]);
+return([2], [25]);
+
+program::program::narrow@F0([0]: RangeCheck, [1]: u128) -> (RangeCheck, Tuple<core::option::Option::<core::integer::u8>, core::option::Option::<core::integer::u32>, core::option::Option::<core::integer::u64>, felt252>);
+program::program::main@F1([0]: RangeCheck) -> (RangeCheck, felt252);

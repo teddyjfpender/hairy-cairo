@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "shifts_pow2",
+  "description": "statement 23 (u128_safe_divmod): the assertion at pc 44 (`[ap + 5] = [[ap + -24] + 10], ap++`) is made a no-op; it pinned output [ap+6] of the DivMod hint at pc 43",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 44,
+      "from": "5188287553314783237",
+      "to": "576601534887395333"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  },
+  "forged_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "3dfd187d03202ccaa73e66ea10d34508c5789dd1b6bf1fdbb17555d3355d59b3",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  }
+}

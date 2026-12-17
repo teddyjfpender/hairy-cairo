@@ -4,20 +4,27 @@
 //!   SHA-256 manifest.
 //! - `verify`: recompute every artifact with the oracle and require byte equality with the pinned
 //!   files and the manifest; require every instruction word to round-trip through `hc-casm`.
-//! - `differential`: run a Rust and a Haskell command on every corpus Sierra file and require
-//!   byte-identical output.
-//! - `forgeries`: require the checker to reject every forged certificate, including mutants
-//!   generated from genuine certificates.
+//! - `differential`: run the Rust (`hc`) and Haskell (`hc-hs`) implementations on every corpus
+//!   program and compare with the oracle and with each other, stage by stage (PENDING where an
+//!   implementation lacks a stage).
+//! - `forge`: write Sierra→CASM forgery recipes derived from the corpus.
+//! - `forgeries`: require the checker to reject every forgery: precursor `casm-encoding`
+//!   certificates and their mutants, and the replayed Sierra→CASM recipes (PENDING until
+//!   `hc-check sierra-casm` exists).
 
 mod corpus;
 mod differential;
 mod forgeries;
+mod sierra_casm;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+
+use crate::differential::Implementation;
+use crate::sierra_casm::checker::Checker;
 
 #[derive(Debug, Parser)]
 #[command(about = "hairy-cairo conformance runner")]
@@ -38,29 +45,49 @@ enum Command {
         #[arg(long)]
         corpus: PathBuf,
     },
-    /// Require byte-identical output from two implementations on every corpus Sierra file.
+    /// Compare the Rust and Haskell implementations with the oracle and with each other.
     Differential {
         #[arg(long)]
         corpus: PathBuf,
-        /// Rust command (program and leading args); the Sierra path is appended.
-        #[arg(long, num_args = 1.., required = true)]
-        rust: Vec<String>,
-        /// Haskell command (program and leading args); the Sierra path is appended.
-        #[arg(long, num_args = 1.., required = true)]
-        haskell: Vec<String>,
+        /// The Rust binary (`hc`).
+        #[arg(long)]
+        rust: PathBuf,
+        /// The Haskell binary (`hc-hs`).
+        #[arg(long)]
+        haskell: PathBuf,
+        /// Scratch directory for compiled outputs.
+        #[arg(long)]
+        scratch: PathBuf,
+    },
+    /// Write Sierra->CASM forgery recipes for every corpus case (replaces existing recipes).
+    Forge {
+        #[arg(long)]
+        corpus: PathBuf,
+        /// Recipe directory, e.g. `conformance/forgeries/sierra-casm`.
+        #[arg(long)]
+        out: PathBuf,
+        /// Sites per operator and case.
+        #[arg(long, default_value_t = 1)]
+        per_operator: usize,
     },
     /// Require the checker to reject every forgery.
     Forgeries {
-        /// Directory of hand-written forgeries (`**/*.json`).
-        #[arg(long)]
-        forgeries: PathBuf,
-        /// Genuine certificates to mutate (each must itself be accepted).
+        /// Directories of hand-written precursor forgeries (`**/*.json`); may repeat.
+        #[arg(long = "envelopes")]
+        envelopes: Vec<PathBuf>,
+        /// Genuine precursor certificates to mutate (each must itself be accepted).
         #[arg(long)]
         genuine: Vec<PathBuf>,
+        /// Directory of Sierra->CASM recipes.
+        #[arg(long)]
+        recipes: Option<PathBuf>,
+        /// The corpus the recipes derive from.
+        #[arg(long)]
+        corpus: Option<PathBuf>,
         /// Path to `hc-check`.
         #[arg(long)]
         checker: PathBuf,
-        /// Scratch directory for generated mutants.
+        /// Scratch directory for mutants and materialised triples.
         #[arg(long)]
         scratch: PathBuf,
     },
@@ -70,11 +97,33 @@ fn main() -> Result<ExitCode> {
     let failures = match Cli::parse().command {
         Command::Pin { corpus } => corpus::pin(&corpus)?,
         Command::Verify { corpus } => corpus::verify(&corpus)?,
-        Command::Differential { corpus, rust, haskell } => {
-            differential::run(&corpus, &rust, &haskell)?
+        Command::Differential { corpus, rust, haskell, scratch } => differential::run(
+            &corpus,
+            &Implementation { name: "rust", binary: rust },
+            &Implementation { name: "haskell", binary: haskell },
+            &scratch,
+        )?,
+        Command::Forge { corpus, out, per_operator } => {
+            sierra_casm::recipes::forge(&corpus, &out, per_operator)?;
+            0
         }
-        Command::Forgeries { forgeries, genuine, checker, scratch } => {
-            forgeries::run(&forgeries, &genuine, &checker, &scratch)?
+        Command::Forgeries { envelopes, genuine, recipes, corpus, checker, scratch } => {
+            let mut failures = 0;
+            if !envelopes.is_empty() || !genuine.is_empty() {
+                failures +=
+                    forgeries::run(&envelopes, &genuine, &checker, &scratch.join("casm-encoding"))?;
+            }
+            if let Some(recipes) = recipes {
+                let corpus = corpus.ok_or_else(|| anyhow::anyhow!("--recipes needs --corpus"))?;
+                let outcome = sierra_casm::recipes::run(
+                    &corpus,
+                    &recipes,
+                    &Checker::new(Some(checker)),
+                    &scratch.join("sierra-casm"),
+                )?;
+                failures += outcome.failures;
+            }
+            failures
         }
     };
     if failures == 0 {

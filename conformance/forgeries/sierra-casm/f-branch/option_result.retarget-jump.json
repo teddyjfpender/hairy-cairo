@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "option_result",
+  "description": "statement 151 (u32_overflowing_add): the jump at pc 167 (`jmp rel 16`) now lands on pc 185 instead of 183",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 168,
+      "from": "16",
+      "to": "18"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "284315cebb75bc7941baf9f31d7d9dbe63771817a3170ffcf3bccbb8115bb7b5",
+    "casm": "c4305fab33db0e379ab43860d6efba03dbd51ffdd61a37ab6ffdc16c11b2fe42",
+    "cert": "39d8c84557f30e1eaaa259ea0290583d20ffaa124884a1dcaf0e83aae8666ca6"
+  },
+  "forged_sha256": {
+    "sierra": "284315cebb75bc7941baf9f31d7d9dbe63771817a3170ffcf3bccbb8115bb7b5",
+    "casm": "e72f69061524ed09ec3ed84d775a1bbb899f687e480ebdbe40c2239897a80a75",
+    "cert": "39d8c84557f30e1eaaa259ea0290583d20ffaa124884a1dcaf0e83aae8666ca6"
+  }
+}

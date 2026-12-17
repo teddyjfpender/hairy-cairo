@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "branch-ap-change",
+  "case": "circuit_modmul",
+  "description": "statement 86 (u96_limbs_less_than_guarantee_verify) branch 1: certificate claims ap change 2 instead of 1",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/86/branches/1/ap_change/known",
+      "from": 1,
+      "to": 2
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "68b06913879fb391a532808dc6a0b7df53c1308c5ed94208119b922fc72a0013"
+  },
+  "forged_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "a12d46a3c52b4ea985a4bfe7338fa349cf94fe6646e459a9a504318f0aad714d"
+  }
+}

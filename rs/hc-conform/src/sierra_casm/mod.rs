@@ -1,0 +1,100 @@
+//! Sierra→CASM forgeries: (Sierra, CASM, certificate) triples the checker must reject.
+//!
+//! A forgery is stored as a *recipe* (`conformance/forgeries/sierra-casm/<class>/<name>.json`):
+//! a corpus case, a list of edits, and the SHA-256 of the base and of the forged triple. The base
+//! triple is the pinned Sierra and CASM of the case and the oracle's certificate for it
+//! (`hc_oracle::certificate`). Replaying the edits must reproduce the recorded digests, so a recipe
+//! pins exact bytes without storing a copy of every program. See `conformance/forgeries/README.md`.
+
+pub mod checker;
+pub mod edits;
+pub mod operators;
+pub mod recipes;
+pub mod view;
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use hc_core::{sha256_hex, to_canonical};
+use hc_oracle::casm::CasmArtifact;
+use hc_oracle::{certificate, sierra};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::corpus::{CASM_JSON, SIERRA_JSON};
+
+/// File names of a materialised triple, as `hc-check sierra-casm` takes them.
+pub const TRIPLE_FILES: [&str; 3] = ["sierra.json", "casm.json", "cert.json"];
+
+/// A Sierra program, its CASM and a certificate relating them.
+#[derive(Debug, Clone)]
+pub struct Triple {
+    /// Sierra JSON, byte for byte.
+    pub sierra: String,
+    /// The CASM artifact.
+    pub casm: CasmArtifact,
+    /// The certificate.
+    pub cert: Value,
+}
+
+/// SHA-256 of each file of a triple.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Digests {
+    /// Of `sierra.json`.
+    pub sierra: String,
+    /// Of `casm.json`.
+    pub casm: String,
+    /// Of `cert.json`.
+    pub cert: String,
+}
+
+impl Triple {
+    /// The pinned programs of a corpus case, without a certificate.
+    pub fn programs(case_dir: &Path) -> Result<(String, CasmArtifact)> {
+        let read = |file: &str| {
+            std::fs::read_to_string(case_dir.join(file))
+                .with_context(|| format!("reading {}", case_dir.join(file).display()))
+        };
+        let sierra = read(SIERRA_JSON)?;
+        let casm = serde_json::from_str(&read(CASM_JSON)?)
+            .with_context(|| format!("parsing {}/{CASM_JSON}", case_dir.display()))?;
+        Ok((sierra, casm))
+    }
+
+    /// The genuine triple of a corpus case: pinned programs and the oracle's certificate.
+    pub fn genuine(case_dir: &Path) -> Result<Self> {
+        let (sierra, casm) = Self::programs(case_dir)?;
+        let program = sierra::read_json(&case_dir.join(SIERRA_JSON))?;
+        let cert = certificate::sierra_casm(&program)?;
+        Ok(Self { sierra, casm, cert })
+    }
+
+    /// The three files' contents, in [`TRIPLE_FILES`] order.
+    pub fn files(&self) -> Result<[String; 3]> {
+        Ok([
+            self.sierra.clone(),
+            serde_json::to_string_pretty(&self.casm)? + "\n",
+            to_canonical(&self.cert)? + "\n",
+        ])
+    }
+
+    /// Digests of [`Triple::files`].
+    pub fn digests(&self) -> Result<Digests> {
+        let [sierra, casm, cert] = self.files()?;
+        Ok(Digests {
+            sierra: sha256_hex(sierra.as_bytes()),
+            casm: sha256_hex(casm.as_bytes()),
+            cert: sha256_hex(cert.as_bytes()),
+        })
+    }
+
+    /// Writes the triple into `dir`.
+    pub fn write(&self, dir: &Path) -> Result<()> {
+        std::fs::create_dir_all(dir)?;
+        for (name, contents) in TRIPLE_FILES.iter().zip(self.files()?) {
+            std::fs::write(dir.join(name), contents)
+                .with_context(|| format!("writing {}", dir.join(name).display()))?;
+        }
+        Ok(())
+    }
+}

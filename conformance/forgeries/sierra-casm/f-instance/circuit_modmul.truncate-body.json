@@ -1,0 +1,25 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "circuit_modmul",
+  "description": "statement 55 (u96_limbs_less_than_guarantee_verify): last instruction of the body (pc 125, `jmp rel 5 if [ap + -1] != 0`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 125,
+      "size": 2
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "68b06913879fb391a532808dc6a0b7df53c1308c5ed94208119b922fc72a0013"
+  },
+  "forged_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "df123bdca92973f4a99d093690863ef1b1c2bebe75d6d350257e10bdeba15074",
+    "cert": "c3ceb094d7361c6f781fe1bbbd038121517b457f048ad8fe722f0c1a9bee5097"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sha256_words",
+  "description": "the certificate of sha256_words presented with the Sierra and CASM of shifts_pow2",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "shifts_pow2"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "5ac34f5f5a30d808c4968dcca2eb8c7033e2ce7c22d383c9aa70b68ff7366aae"
+  },
+  "forged_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "5ac34f5f5a30d808c4968dcca2eb8c7033e2ce7c22d383c9aa70b68ff7366aae"
+  }
+}

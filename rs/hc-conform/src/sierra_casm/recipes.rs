@@ -1,0 +1,256 @@
+//! Forgery recipes: generating them (`hc-conform forge`) and replaying and judging them
+//! (`hc-conform forgeries --recipes`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow, ensure};
+use serde::{Deserialize, Serialize};
+
+use super::checker::{Checker, Verdict};
+use super::edits::{self, Edit};
+use super::operators::{Base, OPERATORS};
+use super::{Digests, Triple, view};
+use crate::corpus;
+
+/// Format tag of a recipe file.
+pub const FORMAT: &str = "hc-forgery/sierra-casm/v1";
+
+/// One forgery, as committed under `conformance/forgeries/sierra-casm/`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recipe {
+    /// [`FORMAT`].
+    pub format: String,
+    /// Forgery class (docs/spec/09 §9.3).
+    pub class: String,
+    /// Obligation whose check must reject it (docs/spec/04 §4.3).
+    pub reject: String,
+    /// Operator that produced it.
+    pub operator: String,
+    /// Corpus case it is derived from.
+    pub case: String,
+    /// What it changes, in words.
+    pub description: String,
+    /// The edits, replayed in order on the genuine triple.
+    pub edits: Vec<Edit>,
+    /// Digests of the genuine triple the edits apply to.
+    pub base_sha256: Digests,
+    /// Digests of the forged triple.
+    pub forged_sha256: Digests,
+}
+
+/// Lower-case directory name of a class (`F-HINT` → `f-hint`).
+fn class_dir(class: &str) -> String {
+    class.to_ascii_lowercase()
+}
+
+fn case_name(dir: &Path) -> Result<String> {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_owned)
+        .ok_or_else(|| anyhow!("bad case directory {}", dir.display()))
+}
+
+/// Picks `k` of `n` candidates, spread evenly and deterministically.
+fn spread(n: usize, k: usize) -> Vec<usize> {
+    let k = k.min(n);
+    (0..k).map(|i| (2 * i + 1) * n / (2 * k)).collect()
+}
+
+/// Writes recipes for every corpus case and operator (`per_operator` sites each), replacing
+/// whatever recipes `out` held. Returns the number written.
+pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize> {
+    if out.exists() {
+        for path in recipe_files(out)? {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    let cases = corpus::programs(corpus_dir)?;
+    let mut written = 0;
+    for (i, dir) in cases.iter().enumerate() {
+        let case = case_name(dir)?;
+        let neighbour = case_name(&cases[(i + 1) % cases.len()])?;
+        let triple = Triple::genuine(dir)?;
+        let base_sha256 = triple.digests()?;
+        let placed = view::decode(&triple.casm)?;
+        let statements = view::statements(&triple.cert)?;
+        let base = Base {
+            case: &case,
+            triple: &triple,
+            placed: &placed,
+            statements: &statements,
+            neighbour: &neighbour,
+        };
+        let mut count = 0;
+        for operator in OPERATORS {
+            let candidates = (operator.candidates)(&base);
+            for (k, pick) in spread(candidates.len(), per_operator).into_iter().enumerate() {
+                let candidate = &candidates[pick];
+                let mut forged = triple.clone();
+                edits::apply(&mut forged, &candidate.edits, corpus_dir)?;
+                let forged_sha256 = forged.digests()?;
+                ensure!(forged_sha256 != base_sha256, "{case}: {} changed nothing", operator.name);
+                let recipe = Recipe {
+                    format: FORMAT.into(),
+                    class: operator.class.into(),
+                    reject: operator.reject.into(),
+                    operator: operator.name.into(),
+                    case: case.clone(),
+                    description: candidate.description.clone(),
+                    edits: candidate.edits.clone(),
+                    base_sha256: base_sha256.clone(),
+                    forged_sha256,
+                };
+                let suffix = if per_operator > 1 { format!(".{k}") } else { String::new() };
+                let path = out
+                    .join(class_dir(operator.class))
+                    .join(format!("{case}.{}{suffix}.json", operator.name));
+                std::fs::create_dir_all(path.parent().unwrap_or(out))?;
+                std::fs::write(&path, serde_json::to_string_pretty(&recipe)? + "\n")?;
+                count += 1;
+            }
+        }
+        println!("forged {case}: {count} recipe(s)");
+        written += count;
+    }
+    println!("{written} recipe(s) in {}", out.display());
+    Ok(written)
+}
+
+/// Every `*.json` file under `dir`, sorted.
+pub fn recipe_files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).with_context(|| format!("reading {}", d.display()))? {
+            let path = entry?.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "json") {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Totals of a recipe run.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    /// Problems: stale recipes, rejected genuine triples, accepted forgeries, checker errors.
+    pub failures: usize,
+    /// Forgeries the checker rejected.
+    pub rejected: usize,
+    /// Forgeries not judged because the checker cannot read Sierra→CASM triples yet.
+    pub pending: usize,
+}
+
+/// Replays every recipe in `dir`, requires the recorded digests, writes each forged triple to
+/// `scratch/<class>/<name>/` and asks the checker. Genuine triples of the cases used are written
+/// to `scratch/genuine/<case>/` and must be accepted.
+pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> Result<Outcome> {
+    let mut outcome = Outcome::default();
+    let mut recipes = Vec::new();
+    for path in recipe_files(dir)? {
+        let text = std::fs::read_to_string(&path)?;
+        let recipe: Recipe =
+            serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        ensure!(recipe.format == FORMAT, "{}: unknown format {}", path.display(), recipe.format);
+        recipes.push((path, recipe));
+    }
+
+    let mut genuine: BTreeMap<String, Triple> = BTreeMap::new();
+    let mut pending_reason: Option<String> = None;
+    for case in
+        recipes.iter().map(|(_, r)| r.case.clone()).collect::<std::collections::BTreeSet<_>>()
+    {
+        let triple = Triple::genuine(&corpus_dir.join(&case))?;
+        let at = scratch.join("genuine").join(&case);
+        triple.write(&at)?;
+        match checker.judge(&at)? {
+            Verdict::Accepted => {}
+            Verdict::Rejected(why) => {
+                eprintln!("GENUINE REJECTED {case}: {why}");
+                outcome.failures += 1;
+            }
+            Verdict::Pending(why) => pending_reason = Some(why),
+        }
+        genuine.insert(case, triple);
+    }
+
+    for (path, recipe) in &recipes {
+        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("forgery");
+        let base = genuine.get(&recipe.case).ok_or_else(|| anyhow!("no case {}", recipe.case))?;
+        if base.digests()? != recipe.base_sha256 {
+            eprintln!(
+                "STALE {}: the genuine triple changed (run `make forge` and review)",
+                path.display()
+            );
+            outcome.failures += 1;
+            continue;
+        }
+        let mut forged = base.clone();
+        edits::apply(&mut forged, &recipe.edits, corpus_dir)
+            .with_context(|| format!("replaying {}", path.display()))?;
+        if forged.digests()? != recipe.forged_sha256 {
+            eprintln!("STALE {}: replay does not reproduce the recorded forgery", path.display());
+            outcome.failures += 1;
+            continue;
+        }
+        let at = scratch.join(class_dir(&recipe.class)).join(name);
+        forged.write(&at)?;
+        if pending_reason.is_some() {
+            outcome.pending += 1;
+            continue;
+        }
+        match checker.judge(&at)? {
+            Verdict::Rejected(_) => outcome.rejected += 1,
+            Verdict::Accepted => {
+                eprintln!(
+                    "ACCEPTED FORGERY ({}, expected {}): {}",
+                    recipe.class,
+                    recipe.reject,
+                    path.display()
+                );
+                outcome.failures += 1;
+            }
+            Verdict::Pending(why) => {
+                eprintln!("CHECKER ERROR on {}: {why}", path.display());
+                outcome.failures += 1;
+            }
+        }
+    }
+
+    let mut by_class: BTreeMap<&str, usize> = BTreeMap::new();
+    for (_, recipe) in &recipes {
+        *by_class.entry(recipe.class.as_str()).or_default() += 1;
+    }
+    let classes: Vec<String> = by_class.iter().map(|(c, n)| format!("{c} {n}")).collect();
+    println!("sierra-casm forgeries: {} replayed ({})", recipes.len(), classes.join(", "));
+    match pending_reason {
+        Some(why) => println!(
+            "sierra-casm forgeries: PENDING {} (checker not judged: {why})",
+            outcome.pending
+        ),
+        None => println!(
+            "sierra-casm forgeries: {} rejected, {} genuine accepted",
+            outcome.rejected,
+            genuine.len()
+        ),
+    }
+    Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spread;
+
+    #[test]
+    fn spread_is_even_and_bounded() {
+        assert_eq!(spread(0, 1), Vec::<usize>::new());
+        assert_eq!(spread(10, 1), vec![5]);
+        assert_eq!(spread(10, 2), vec![2, 7]);
+        assert_eq!(spread(3, 5), vec![0, 1, 2]);
+    }
+}

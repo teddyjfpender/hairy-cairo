@@ -1,0 +1,25 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "poseidon_hash",
+  "description": "statement 77 (withdraw_gas_all): last instruction of the body (pc 93, `[ap + -1] = [[fp + -11] + 0]`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 93,
+      "size": 1
+    }
+  ],
+  "base_sha256": {
+    "sierra": "63c0b76724b1d567534493cd71c028a85a321da56f4544d769f008e54135a24b",
+    "casm": "8b939f6c3138483eba17827da7c0042b7698d77c29df54f94fa9aa7578676883",
+    "cert": "3da276fd3c76f96cf30dea9b1c26a3d7cbfe1ba0da2561fb427cc3a6822c8e32"
+  },
+  "forged_sha256": {
+    "sierra": "63c0b76724b1d567534493cd71c028a85a321da56f4544d769f008e54135a24b",
+    "casm": "2ed5409899e4b9cb81e0acb898037b78aab6621ee8eb700ed9f7e44a3e398445",
+    "cert": "efcac7e2d2113286388f7e9c498d126181212f95daaebd9e8c48cbc5b17b08a0"
+  }
+}

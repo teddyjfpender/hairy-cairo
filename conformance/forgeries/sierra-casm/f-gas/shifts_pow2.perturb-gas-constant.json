@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "perturb-gas-constant",
+  "case": "shifts_pow2",
+  "description": "statement 137 (withdraw_gas): gas constant at pc 237 (`[fp + -6] = [ap + 0] + 1940, ap++`) changed from 1940 to 1939",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 238,
+      "from": "1940",
+      "to": "1939"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  },
+  "forged_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "e686a2c33ea158bac9b16d247b4b573dabb51abc6512c9f0bd281058385e044d",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  }
+}

@@ -3,6 +3,7 @@
 #   make setup    once: corelib cache (network), cargo fetch (network if crates are missing)
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make bench    scoreboard in bench/results/
+#   make forge    regenerate the Sierra->CASM forgery recipes (review the diff)
 #
 # Python always runs isolated (-I); tools/lint_structure.py enforces it.
 
@@ -37,15 +38,16 @@ HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
 CORPUS     := conformance/corpus
 FORGERIES  := conformance/forgeries
 COST_TABLE := bench/cost-tables/stwo-cairo-v0.json
-SCOREBOARD := bench/results/oracle-2.19.6.json
-CERTS      := build/conform/certs
-MUTANTS    := build/conform/mutants
+SCOREBOARD := bench/results/baseline-upstream-2.19.6.json
+RECIPES    := $(FORGERIES)/sierra-casm
+SCRATCH    := build/conform
+CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check libfuncs pin-corpus clean
+        test-hs test-lean conform bench check libfuncs pin-corpus forge clean
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus clean"
+	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus forge clean"
 
 ## setup: fetch what the offline targets need (network: corelib archive, missing crates)
 setup:
@@ -101,25 +103,29 @@ test-hs:
 test-lean: lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 
-## conform: oracle byte-equality, Rust/Haskell differential, certificate round trip, forgeries
+## conform: oracle byte-equality, differential (oracle, Rust, Haskell), certificates, forgeries.
+## Stages an implementation lacks, and Sierra->CASM forgeries while hc-check cannot read v1
+## triples, are reported PENDING rather than failed (conformance/README.md).
 conform: rs hs lean
 	$(HC_CONFORM) verify --corpus $(CORPUS)
-	$(HC_CONFORM) differential --corpus $(CORPUS) \
-	  --rust $(HC) sierra-sections --haskell $(HC_HS) sierra-sections
-	mkdir -p $(CERTS) $(MUTANTS)
-	find $(CERTS) $(MUTANTS) -name '*.json' -delete
+	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
+	  --scratch $(SCRATCH)/differential
+	mkdir -p $(CERTS)
+	find $(CERTS) -name '*.json' -delete
 	for dir in $(CORPUS)/*/; do \
 	  name=$$(basename $$dir); \
 	  $(HC_HS) cert-casm $$dir/program.sierra.json $$dir/program.casm.json -o $(CERTS)/$$name.json; \
 	done
 	$(HC_CHECK) $(CERTS)/*.json
-	$(HC_CONFORM) forgeries --forgeries $(FORGERIES) --checker $(HC_CHECK) --scratch $(MUTANTS) \
-	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done)
+	$(HC_CONFORM) forgeries --checker $(HC_CHECK) --scratch $(SCRATCH)/forgeries \
+	  --envelopes $(FORGERIES)/encoding --envelopes $(FORGERIES)/envelope \
+	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done) \
+	  --recipes $(RECIPES) --corpus $(CORPUS)
 
-## bench: scoreboard of every corpus and benchmark program
+## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs)
 bench: rs
-	$(HC_BENCH) --programs $(CORPUS) --programs bench/programs \
-	  --cost-table $(COST_TABLE) --out $(SCOREBOARD)
+	$(HC_BENCH) --programs bench/programs --programs $(CORPUS) \
+	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform
@@ -134,6 +140,10 @@ libfuncs: rs
 ## pin-corpus: re-pin the corpus from the oracle (review the diff before committing)
 pin-corpus: rs
 	$(HC_CONFORM) pin --corpus $(CORPUS)
+
+## forge: regenerate the Sierra->CASM forgery recipes from the corpus (review the diff)
+forge: rs
+	$(HC_CONFORM) forge --corpus $(CORPUS) --out $(RECIPES)
 
 ## clean: build outputs only (never sources); run `cargo clean`, `cabal clean`, `lake clean` per tree
 clean:

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "span_slice",
+  "description": "statement 174 (withdraw_gas): destination and first operand of pc 230 (`[fp + -6] = [ap + 0] + 4390, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 230,
+      "from": "5198702088799944698",
+      "to": "5198983563776262144"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
+    "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
+    "cert": "bfb8626c5a9e8d1447fad67b903bbda215253a3132a0ec8bfc1f118c263518fb"
+  },
+  "forged_sha256": {
+    "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
+    "casm": "80424848f39ee8926ae0d48c76d0b770caca9f88230c2646a6515a001f5668d1",
+    "cert": "bfb8626c5a9e8d1447fad67b903bbda215253a3132a0ec8bfc1f118c263518fb"
+  }
+}

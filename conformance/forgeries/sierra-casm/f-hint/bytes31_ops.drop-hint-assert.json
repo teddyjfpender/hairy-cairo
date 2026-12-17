@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "bytes31_ops",
+  "description": "statement 134 (u128s_from_felt252): the assertion at pc 170 (`[ap + 3] = [[fp + -5] + 1], ap++`) is made a no-op; it pinned output [ap+4] of the DivMod hint at pc 169",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 170,
+      "from": "5188850464614744067",
+      "to": "577164446187356163"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "65eb28eb1e84fb2c7e8976b6ec90b3615e7f655de10fe63d9639a629328930c0",
+    "casm": "f8b1b676554047b16d6e0a5784bc090eb78afe2df41dc05b015fa2a945bd2683",
+    "cert": "cb834ff60cc3ac3bc0331a87bcdfbc7c5693aa0c65e58d127578758afdf0ccd6"
+  },
+  "forged_sha256": {
+    "sierra": "65eb28eb1e84fb2c7e8976b6ec90b3615e7f655de10fe63d9639a629328930c0",
+    "casm": "a2995a3f5940427fee767ab995a458afea4c7b26e953b72f3622393acf96a96b",
+    "cert": "cb834ff60cc3ac3bc0331a87bcdfbc7c5693aa0c65e58d127578758afdf0ccd6"
+  }
+}

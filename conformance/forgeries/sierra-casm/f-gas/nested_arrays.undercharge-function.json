@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-GAS",
+  "operator": "undercharge-function",
+  "case": "nested_arrays",
+  "description": "function program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }: certificate charges 1869 const instead of 1870",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/6/gas/const",
+      "from": 1870,
+      "to": 1869
+    }
+  ],
+  "base_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "ce5340e1c8a8305600395e17735c038d97057872383807dbdc311f44c9b12881"
+  },
+  "forged_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "dff71a8c915ba07a023d2c43f43173f79d89527c468f6efbc72e93579675199b"
+  }
+}

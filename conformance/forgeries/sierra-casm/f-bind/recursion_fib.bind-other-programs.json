@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "recursion_fib",
+  "description": "the certificate of recursion_fib presented with the Sierra and CASM of sha256_words",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "sha256_words"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "be0a0a6e377d21a197db2a194ef72a44efe2913a325fee2f85f1634a664dbce9",
+    "cert": "d4c4510a517363a6343b2a53a89aaf8cb1d89a6b4de4b68b83279c43da2c56d5"
+  },
+  "forged_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "d4c4510a517363a6343b2a53a89aaf8cb1d89a6b4de4b68b83279c43da2c56d5"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "shifts_pow2",
+  "description": "the certificate of shifts_pow2 presented with the Sierra and CASM of span_slice",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "span_slice"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  },
+  "forged_sha256": {
+    "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
+    "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  }
+}

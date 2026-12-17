@@ -1,6 +1,7 @@
-//! Forgery rejection: the checker must reject every forged certificate.
+//! Forgery rejection for the M0 precursor certificate (docs/spec/04 §4.7): the checker must
+//! reject every forged `casm-encoding` envelope.
 //!
-//! Hand-written forgeries live in `conformance/forgeries/<class>/*.json`. Mutants are generated
+//! Hand-written forgeries live in `conformance/forgeries/{encoding,envelope}/*.json`. Mutants are generated
 //! here from genuine certificates; each mutation targets a forgery class the current checker is
 //! meant to catch (see `conformance/forgeries/README.md`). Mutations that could produce another
 //! *valid* certificate are deliberately not generated until the checker's claims cover them.
@@ -63,10 +64,17 @@ const MUTATIONS: [Mutation; 5] = [
 ];
 
 /// Returns the number of forgeries the checker failed to reject.
-pub fn run(forgeries: &Path, genuine: &[PathBuf], checker: &Path, scratch: &Path) -> Result<usize> {
+pub fn run(
+    forgeries: &[PathBuf],
+    genuine: &[PathBuf],
+    checker: &Path,
+    scratch: &Path,
+) -> Result<usize> {
     let mut failures = 0;
     let mut cases = Vec::new();
-    json_files(forgeries, &mut cases)?;
+    for dir in forgeries {
+        json_files(dir, &mut cases)?;
+    }
     std::fs::create_dir_all(scratch)?;
     for certificate in genuine {
         if check(checker, certificate)? != 0 {
@@ -94,6 +102,10 @@ pub fn run(forgeries: &Path, genuine: &[PathBuf], checker: &Path, scratch: &Path
             failures += 1;
         }
     }
-    println!("{} forgeries, {} genuine, {failures} failure(s)", cases.len(), genuine.len());
+    println!(
+        "casm-encoding forgeries: {} forgeries, {} genuine, {failures} failure(s)",
+        cases.len(),
+        genuine.len()
+    );
     Ok(failures)
 }

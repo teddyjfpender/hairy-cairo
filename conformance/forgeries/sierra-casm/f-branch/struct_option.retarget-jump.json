@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "struct_option",
+  "description": "statement 48 (jump): the jump at pc 85 (`jmp rel 72`) now lands on pc 163 instead of 157",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 86,
+      "from": "72",
+      "to": "78"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "0cd3a674313ce82064732a419b0d8c1a549dd97fc07dd87cbd059ce208951634",
+    "casm": "7dea75501be438f23fb318a40d10098aa5cc646aa24d0a48c2082550f1ee33e5",
+    "cert": "6496ee3b0064d62a8c804febcc4ae8d182b986e38b0a882b9dc6adb22f20ff46"
+  },
+  "forged_sha256": {
+    "sierra": "0cd3a674313ce82064732a419b0d8c1a549dd97fc07dd87cbd059ce208951634",
+    "casm": "c11cf313892f9dc41d9ee83bb15400439720d9e8491020959d2a3ba8b60ca83c",
+    "cert": "6496ee3b0064d62a8c804febcc4ae8d182b986e38b0a882b9dc6adb22f20ff46"
+  }
+}

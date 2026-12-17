@@ -1565,6 +1565,7 @@ name = "hc-oracle"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "cairo-lang-casm",
  "cairo-lang-compiler",
  "cairo-lang-filesystem",
  "cairo-lang-runnable-utils",

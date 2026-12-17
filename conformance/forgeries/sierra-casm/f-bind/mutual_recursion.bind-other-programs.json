@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "mutual_recursion",
+  "description": "the certificate of mutual_recursion presented with the Sierra and CASM of nested_arrays",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "nested_arrays"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "7a399088b2bdea9967b0e650fe9932dd386e8f6dedda300ed1e24996d5a39a7f"
+  },
+  "forged_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "7a399088b2bdea9967b0e650fe9932dd386e8f6dedda300ed1e24996d5a39a7f"
+  }
+}

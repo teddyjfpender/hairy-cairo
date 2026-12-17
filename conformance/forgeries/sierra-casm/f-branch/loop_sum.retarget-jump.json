@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "loop_sum",
+  "description": "statement 107 (withdraw_gas): the jump at pc 139 (`jmp rel 7 if [ap + 0] != 0, ap++`) now lands on pc 149 instead of 146",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 140,
+      "from": "7",
+      "to": "10"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "36f23c6cc83b0254efa369ca9bd5253544404cc12536accf1adb657e0619b56f",
+    "cert": "4a850fedb7cb73d4434051d79abda64761d48dec59863a70fc9fb90182f11ce3"
+  },
+  "forged_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "ffce271d46a8f71a2a58502c36619073549d23c3abf0a62e4b79daeebd163511",
+    "cert": "4a850fedb7cb73d4434051d79abda64761d48dec59863a70fc9fb90182f11ce3"
+  }
+}

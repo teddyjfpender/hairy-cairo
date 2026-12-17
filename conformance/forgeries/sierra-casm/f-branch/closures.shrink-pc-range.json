@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "closures",
+  "description": "statement 121 (bounded_int_trim_max): certificate range ends at 130 instead of 132, leaving `jmp rel 12 if [ap + -1] != 0` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/121/pc_range/1",
+      "from": 132,
+      "to": 130
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d2024282f75e36c0299f44e864dc2371fa4b45463006a822fc15cbf36c8fac93",
+    "casm": "3dc5451c9997cc69ca91a9fa734881d814c7989109c473a5c5adf480ec4e0e55",
+    "cert": "e18acc17901b3d9cb4771ab26752d6f059cd07e8c10bd2d5ef4f54b6da452274"
+  },
+  "forged_sha256": {
+    "sierra": "d2024282f75e36c0299f44e864dc2371fa4b45463006a822fc15cbf36c8fac93",
+    "casm": "3dc5451c9997cc69ca91a9fa734881d814c7989109c473a5c5adf480ec4e0e55",
+    "cert": "dc6f4c77eb4a0d4332371ec30f1539d2e029ee7d36227dac5277dc4a41939bc6"
+  }
+}

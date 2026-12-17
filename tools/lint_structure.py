@@ -9,7 +9,10 @@ Checks (each failure names the rule it breaks):
                checker/ outside tools/lean-allowlist.txt (empty)
   libfuncs     libfuncs/ is data: index.json matches the directories, each with valid
                libfunc.toml, cost.json and lower_bound.json
-  manifests    conformance/corpus/MANIFEST.sha256 matches the files; every program is pinned
+  manifests    conformance/corpus/MANIFEST.sha256 matches the files; every program is pinned;
+               the corpus holds at least MIN_CORPUS programs
+  forgeries    every Sierra->CASM forgery recipe names a known class and obligation, a corpus
+               case, and that case's pinned Sierra and CASM digests; at least MIN_RECIPES exist
   cost-tables  every weight carries a status and a source; tables carry provenance
   vendoring    no upstream source is copied into the repository
   python       every Makefile python3 invocation runs isolated (-I)
@@ -62,6 +65,9 @@ CORE = [
     "conformance/corpus/MANIFEST.sha256",
     "conformance/corpus/PROVENANCE.json",
     "conformance/forgeries/README.md",
+    "conformance/forgeries/encoding",
+    "conformance/forgeries/envelope",
+    "conformance/forgeries/sierra-casm",
     "bench/README.md",
     "bench/programs",
     "bench/cost-tables",
@@ -121,6 +127,13 @@ CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|In
 # Mentioning the checker in prose is fine; linking or reaching into it is not.
 CHECKER_INTERNALS = re.compile(r"HairyCairoChecker|\.\./checker|checker/\.lake|checker/HairyCairo")
 LIBFUNC_STATUSES = {"unimplemented", "reproduced", "certified", "improved"}
+MIN_CORPUS = 40
+MIN_RECIPES = 200
+# Forgery classes and the obligations that must reject them (docs/spec/09 §9.3, 04 §4.3).
+FORGERY_CLASSES = {"F-HINT", "F-INSTANCE", "F-AP", "F-STACK", "F-GAS", "F-BRANCH", "F-RELOC",
+                   "F-ENCODE", "F-REFS", "F-ENTRY", "F-BIND", "F-COST", "F-CERT"}
+OBLIGATION = re.compile(r"^OBL-(GLUE|LF)-[A-Z]+$")
+RECIPE_FORMAT = "hc-forgery/sierra-casm/v1"
 PINNED = ["program.cairo", "program.sierra.json", "program.sierra", "program.casm.json", "run.json"]
 SKIP_DIRS = {".git", ".lake", "target", "dist-newstyle", "__pycache__"}
 
@@ -306,8 +319,8 @@ def check_manifests() -> None:
         digest, _, rel = line.partition("  ")
         listed[rel] = digest
     programs = sorted(p.name for p in corpus.iterdir() if (p / "program.cairo").is_file())
-    if len(programs) < 10:
-        fail("MANIFEST", f"corpus has {len(programs)} programs; at least 10 required")
+    if len(programs) < MIN_CORPUS:
+        fail("MANIFEST", f"corpus has {len(programs)} programs; at least {MIN_CORPUS} required")
     expected = {f"{p}/{f}" for p in programs for f in PINNED}
     if set(listed) != expected:
         fail("MANIFEST", f"MANIFEST.sha256 entries differ from pinned files: {sorted(set(listed) ^ expected)[:5]}")
@@ -315,6 +328,33 @@ def check_manifests() -> None:
         path = corpus / rel
         if path.is_file() and sha256_file(path) != digest:
             fail("MANIFEST", f"{rel}: sha256 mismatch")
+
+
+def check_forgeries() -> None:
+    corpus = REPO / "conformance" / "corpus"
+    pinned: dict[str, str] = {}
+    for line in (corpus / "MANIFEST.sha256").read_text().splitlines():
+        digest, _, rel = line.partition("  ")
+        pinned[rel] = digest
+    recipes = sorted((REPO / "conformance" / "forgeries" / "sierra-casm").rglob("*.json"))
+    if len(recipes) < MIN_RECIPES:
+        fail("FORGERIES", f"{len(recipes)} Sierra->CASM recipes; at least {MIN_RECIPES} required")
+    for path in recipes:
+        rel = path.relative_to(REPO)
+        recipe = json.loads(path.read_text())
+        if recipe.get("format") != RECIPE_FORMAT:
+            fail("FORGERIES", f"{rel}: format {recipe.get('format')!r} is not {RECIPE_FORMAT}")
+            continue
+        if recipe.get("class") not in FORGERY_CLASSES or path.parent.name != recipe["class"].lower():
+            fail("FORGERIES", f"{rel}: class {recipe.get('class')!r} unknown or in the wrong directory")
+        if not OBLIGATION.match(str(recipe.get("reject"))):
+            fail("FORGERIES", f"{rel}: reject {recipe.get('reject')!r} is not an obligation id")
+        case, base = recipe.get("case"), recipe.get("base_sha256", {})
+        for kind, file in (("sierra", "program.sierra.json"), ("casm", "program.casm.json")):
+            if pinned.get(f"{case}/{file}") != base.get(kind):
+                fail("FORGERIES", f"{rel}: base {kind} digest does not match corpus {case}/{file}")
+        if not recipe.get("edits"):
+            fail("FORGERIES", f"{rel}: no edits")
 
 
 def check_cost_tables() -> None:
@@ -360,7 +400,7 @@ def check_python() -> None:
 def main() -> int:
     for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_libfuncs,
                   check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
-                  check_manifests, check_cost_tables, check_python):
+                  check_manifests, check_forgeries, check_cost_tables, check_python):
         try:
             check()
         except (OSError, KeyError, ValueError) as error:

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "generics_traits",
+  "description": "statement 174 (array_pop_front): certificate range ends at 223 instead of 225, leaving `jmp rel 36` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/174/pc_range/1",
+      "from": 225,
+      "to": 223
+    }
+  ],
+  "base_sha256": {
+    "sierra": "9ce7bbfbeecbe48b0db6372704bc48d99c8d883cce7a28934d423cf0b40871e4",
+    "casm": "c273fc24554f86832326b97c0e5a38394fbe9554af257e603cb103f47abe4e84",
+    "cert": "43c9eb07d90a019ceb08983e66d329dab20484867ea16dd503b81ae5957766ba"
+  },
+  "forged_sha256": {
+    "sierra": "9ce7bbfbeecbe48b0db6372704bc48d99c8d883cce7a28934d423cf0b40871e4",
+    "casm": "c273fc24554f86832326b97c0e5a38394fbe9554af257e603cb103f47abe4e84",
+    "cert": "67bca12d191c0453454caff8b551d950e7675b828980dac5e75317311d32a1ba"
+  }
+}

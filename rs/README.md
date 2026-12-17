@@ -4,13 +4,13 @@ The production compiler (eventually Scarb and language-server compatible) and th
 
 | Crate | Role | May link upstream? |
 |-------|------|--------------------|
-| `hc-core` | resource reports, certificate envelope, digests | no |
+| `hc-core` | resource reports, certificate envelope, canonical JSON, digests | no |
 | `hc-sierra` | Sierra program model and textual reader | no |
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`) | no |
 | `hc-cli` | `hc`: `sierra-sections`, `decode`, `version` | no |
-| `hc-oracle` | wraps cairo-lang `=2.19.6`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids | yes |
-| `hc-conform` | pin/verify corpus, differential tests, forgery rejection | yes (via `hc-oracle`) |
-| `hc-bench` | benchmark harness and scoreboard | yes (via `hc-oracle`) |
+| `hc-oracle` | wraps cairo-lang `=2.19.6`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids, the oracle's Sierra→CASM certificate | yes |
+| `hc-conform` | pin/verify corpus, staged differential tests, forgery generation and rejection | yes (via `hc-oracle`) |
+| `hc-bench` | benchmark harness and scoreboard (`hc-scoreboard/v0`) | yes (via `hc-oracle`) |
 
 The split is enforced by `tools/lint_structure.py`: hairy-cairo's own crates never link the
 upstream compiler, so every agreement with it is a real, independent agreement.
@@ -19,8 +19,19 @@ upstream compiler, so every agreement with it is a real, independent agreement.
 hc-oracle compile <file.cairo> -o <out.sierra.json> [--text <out.sierra>]
 hc-oracle casm <in.sierra.json> -o <out.casm.json>
 hc-oracle run <in.sierra.json> [--entry ::main]       # JSON: status, values, steps, holes, builtins
+hc-oracle cert <in.sierra.json> -o <out.json>          # oracle certificate, canonical JSON
 hc-oracle libfuncs                                      # JSON array of generic libfunc ids
+
+hc-conform pin|verify --corpus <dir>
+hc-conform differential --corpus <dir> --rust <hc> --haskell <hc-hs> --scratch <dir>
+hc-conform forge --corpus <dir> --out <recipes dir> [--per-operator N]
+hc-conform forgeries --checker <hc-check> --scratch <dir> [--envelopes <dir>]... [--genuine <cert>]...
+                     [--recipes <dir> --corpus <dir>]
+hc-bench --programs <dir>... --cost-table <table.json> --out <scoreboard.json> [--repeat N]
 ```
+
+See `conformance/README.md` for the differential stages and PENDING semantics, and
+`conformance/forgeries/README.md` for the recipe format.
 
 Upstream is depended on, never vendored. The crates.io packages do not ship `corelib/`;
 `make setup` extracts it from the v2.19.6 source archive (SHA-256 pinned in

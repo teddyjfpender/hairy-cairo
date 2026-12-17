@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "conversions",
+  "description": "the certificate of conversions presented with the Sierra and CASM of dict_entry",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "dict_entry"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "9a3051ebeb3cfbe55ddbb132ccc2fe4e76741933697baa183fc2460d9358bed3",
+    "casm": "6a738b23f40a753e65abe04ec67b2fe08cf64eef2be04fb99a94de065ac0cc82",
+    "cert": "8260869275b5b8478627ee57c3b7d09176f620a677fd21973f8eafac5b264bce"
+  },
+  "forged_sha256": {
+    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
+    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
+    "cert": "8260869275b5b8478627ee57c3b7d09176f620a677fd21973f8eafac5b264bce"
+  }
+}
