@@ -12,9 +12,10 @@ Sierra execution that feeds a libfunc inputs its typing precondition rules out, 
 well-typed Sierra program never does; see below).
 
 The induction is over the length of the VM run, so control flow inside the function may be
-arbitrary (forward branches, joins, loops through `jump`). What is not covered here: calls
-(`function_call` statements are not `PStmt`s; the call/return frame lemmas are in
-`Refine/Glue.lean`), and gas accounting beyond what each libfunc's relation states.
+arbitrary (forward branches, joins, loops through `jump`). Calls are not covered here: a
+`function_call` statement (`PStmt.call`) makes `Annot.StmtOk` false; `Refine/Calls.lean` proves
+the version with calls (`Annot.soundC`). Gas accounting goes no further than what each libfunc's
+relation states.
 
 Hypotheses of `Annot.sound` that are not discharged here, and why each is a fact about the
 execution rather than about the compiler:
@@ -44,6 +45,10 @@ inductive PStmt where
   | invoke (sem : LibfuncSem) (args : List Nat) (branches : List (Nat × List Nat))
   /-- `return(args)`. -/
   | ret (args : List Nat)
+  /-- `function_call<f>(args) -> (xs)`: the function whose entry statement is `entry` and whose
+  parameters are the variables `params`, then fall through to the next statement with its
+  returned values in `xs`. -/
+  | call (entry : Nat) (params : List Nat) (args : List Nat) (xs : List Nat)
 
 /-- A Sierra execution from statement `i` in environment `V` that returns `vs`. Every libfunc it
 invokes gets inputs satisfying its typing precondition, and produces outputs its relation
@@ -59,6 +64,13 @@ inductive Returns (P : Nat → Option PStmt) : Nat → Env Value → List Value 
       P i = some (.invoke sem args brs) → V.get args = some vals → sem.pre vals →
       sem.rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
       Returns P t ((V.drop args).setAll xs outs) vs → Returns P i V vs
+  /-- A call that returns `rets`, then the rest of the caller's execution. The callee starts in
+  the environment binding its parameters to the arguments' values. -/
+  | call {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals rets : List Value}
+      {vs : List Value} :
+      P i = some (.call entry ps args xs) → V.get args = some vals →
+      Returns P entry (Env.ofList ps vals) rets → rets.length = xs.length →
+      Returns P (i + 1) ((V.drop args).setAll xs rets) vs → Returns P i V vs
 
 /-- A Sierra execution from statement `i` that reaches an invocation whose inputs violate the
 libfunc's typing precondition. -/
@@ -75,8 +87,30 @@ inductive IllTyped (P : Nat → Option PStmt) : Nat → Env Value → Prop where
       P i = some (.invoke sem args brs) → V.get args = some vals → sem.pre vals →
       sem.rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
       IllTyped P t ((V.drop args).setAll xs outs) → IllTyped P i V
+  /-- A call whose callee reaches an ill-typed invocation. -/
+  | callIn {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals : List Value} :
+      P i = some (.call entry ps args xs) → V.get args = some vals →
+      IllTyped P entry (Env.ofList ps vals) → IllTyped P i V
+  /-- A call that returns, then an ill-typed invocation later in the caller. -/
+  | callRet {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat}
+      {vals rets : List Value} :
+      P i = some (.call entry ps args xs) → V.get args = some vals →
+      Returns P entry (Env.ofList ps vals) rets → rets.length = xs.length →
+      IllTyped P (i + 1) ((V.drop args).setAll xs rets) → IllTyped P i V
 
 /-! ## Annotated programs -/
+
+/-- What the annotation records about the function a statement belongs to, for calls
+(`Refine/Calls.lean`): the cell counts of the values its `return`s leave on the stack, the
+function's `ap` change if it is known, and `ap - fp` at the statement if it is known. -/
+structure Frm where
+  /-- Cells of each returned value. -/
+  ret : List Nat
+  /-- `ap` at every `return` of the function minus `fp`, if known. -/
+  apRet : Option Nat
+  /-- `ap - fp` at the start of this statement, if known. -/
+  apOff : Option Nat
+  deriving DecidableEq, Repr
 
 /-- A Sierra program, its CASM words and the compiler's annotation: per statement, where its code
 starts, the reference of every variable the compiler tracks there, and (for an invocation) the
@@ -94,11 +128,14 @@ structure Annot where
   env : Nat → Option (Env RefExpr)
   /-- The implementation claimed for invocation `i`. -/
   comp : Nat → Option Compiled
+  /-- The frame facts at statement `i` (used only by the whole-program theorem with calls). -/
+  frm : Nat → Option Frm := fun _ => none
 
 /-- Words of statement `i`: its implementation's for an invocation, one (`ret`) for a return. -/
 def Annot.size (A : Annot) (i : Nat) : Nat :=
   match A.stmt i with
   | some (.ret _) => 1
+  | some (.call ..) => 2
   | _ => ((A.comp i).map Compiled.size).getD 0
 
 /-- `vs` sits in `ws` at offset `a`. -/
@@ -125,6 +162,7 @@ def Annot.BranchOk (A : Annot) (i : Nat) (c : Compiled) (E : Env RefExpr) (args 
 def Annot.StmtOk (A : Annot) (i : Nat) : Prop :=
   match A.stmt i with
   | none => False
+  | some (.call ..) => False
   | some (.ret args) => ∃ E rs, A.env i = some E ∧ E.get args = some rs ∧
       rs.flatten = stackRef rs.flatten.length
   | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
@@ -265,6 +303,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
   have hok := hv.stmts i hi
   unfold Annot.StmtOk at hok
   split at hok
+  · exact hok.elim
   · exact hok.elim
   · -- A return: the run has reached the end of the function.
     rename_i args hst
