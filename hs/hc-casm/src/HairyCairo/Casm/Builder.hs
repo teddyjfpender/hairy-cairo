@@ -29,6 +29,7 @@ module HairyCairo.Casm.Builder
   , maybeTempvarBinOp
   , getRefAndInc
   , addAp
+  , increaseApChange
   , binOp
   , doubleDeref
   , jump
@@ -331,6 +332,11 @@ addAp :: Int -> Casm ()
 addAp n = do
   push (AddAp (ResImm (toInteger n))) False
   modifyMain (\s -> s {bsApChange = bsApChange s + n})
+
+-- | Upstream @increase_ap_change@: accounts for @ap@ moved by instructions emitted outside the
+-- builder (before it), without emitting anything.
+increaseApChange :: Int -> Casm ()
+increaseApChange n = modifyMain (\s -> s {bsApChange = bsApChange s + n, bsAllocated = bsAllocated s + n})
 
 -- | @let x = lhs op rhs;@ (a deferred expression).
 binOp :: CellOperator -> Var -> Var -> Casm Var

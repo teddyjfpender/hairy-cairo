@@ -19,7 +19,7 @@ import HairyCairo.Casm.Instruction (instructionSize)
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (canonicalJson, encodingCertificate, v1Certificate)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
-import HairyCairo.Casm.Hint (renderHintDebug, renderHintPython)
+import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileSierraJson, renderCompileError)
 import HairyCairo.Sierra.Json (decodeProgram)
 import qualified HairyCairo.Sierra.Registry as Registry
@@ -151,11 +151,11 @@ casmArtifact compiled = do
   where
     instrs = cpInstructions compiled
     place pc i = do
-      python <- traverse (\h -> maybe (Left ("no Python rendering for hint " <> renderHintDebug h)) Right (renderHintPython h)) (instrHints i)
+      python <- traverse (\h -> maybe (Left ("no Python rendering for hint " <> renderHintDebug h)) Right (renderHintText h)) (instrHints i)
       pure $
         object
           [ "pc" .= pc
           , "size" .= opSize i
-          , "text" .= (concatMap (\p -> "%{ " <> p <> " %}\n") python <> renderInstr i)
+          , "text" .= (concat python <> renderInstr i)
           , "hints" .= map renderHintDebug (instrHints i)
           ]
