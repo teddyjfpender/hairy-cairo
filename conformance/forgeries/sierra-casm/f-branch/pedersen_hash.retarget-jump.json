@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-BRANCH",
   "operator": "retarget-jump",
   "case": "pedersen_hash",
-  "description": "statement 30 (withdraw_gas): the jump at pc 42 (`jmp rel 38`) now lands on pc 82 instead of 80",
+  "claimed": true,
+  "description": "statement 36 (felt252_is_zero): the jump at pc 48 (`jmp rel 19 if [ap + -1] != 0`) now lands on pc 69 instead of 67",
   "edits": [
     {
       "op": "set-word",
-      "pc": 43,
-      "from": "38",
-      "to": "40"
+      "pc": 49,
+      "from": "19",
+      "to": "21"
     }
   ],
   "base_sha256": {
     "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
     "casm": "a55468679449129d2f8f8c20b2738f3368579fbc304d8c9d2fcb5dda97350d6b",
-    "cert": "71d21873cc441b9b9b027e71f4c464966e25c0fbcef32b96af4d40c181954569"
+    "cert": "c2e6ec2ff9310279a17416b7e9fea8108dbf54411fd0813a0a5b1350a09ef721"
   },
   "forged_sha256": {
     "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
-    "casm": "be30788c3c0ffba84874cdbe087a5ec93861e9b94f238b435bc7b892839e476a",
-    "cert": "71d21873cc441b9b9b027e71f4c464966e25c0fbcef32b96af4d40c181954569"
+    "casm": "638c0c4eba5b4242902ae2dad38ec5a07580ad4053863e49fbaedfeeaec67741",
+    "cert": "c2e6ec2ff9310279a17416b7e9fea8108dbf54411fd0813a0a5b1350a09ef721"
   }
 }

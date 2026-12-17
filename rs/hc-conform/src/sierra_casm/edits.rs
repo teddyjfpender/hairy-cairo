@@ -141,22 +141,19 @@ fn remove_instruction(triple: &mut Triple, pc: usize, size: usize) -> Result<()>
     shift_pcs(&mut triple.cert, pc, size, &map)
 }
 
+/// Moves every pc of a v1 certificate across the removed instruction: statement starts, hint
+/// addresses (a hint on the removed instruction goes with it) and the code size.
 fn shift_pcs(cert: &mut Value, pc: usize, size: usize, map: &dyn Fn(usize) -> usize) -> Result<()> {
     let remap = |v: &mut Value| -> Result<()> {
         let x = v.as_u64().ok_or_else(|| anyhow!("pc field is not a number: {v}"))?;
         *v = Value::from(map(usize::try_from(x)?));
         Ok(())
     };
-    for function in cert["functions"].as_array_mut().into_iter().flatten() {
-        remap(&mut function["entry_pc"])?;
-    }
+    let code_size = cert["code_size"].as_u64().ok_or_else(|| anyhow!("no code_size"))?;
+    cert["code_size"] = Value::from(to_usize(code_size).saturating_sub(size));
     let Some(statements) = cert["statements"].as_array_mut() else { bail!("no statements") };
     for statement in statements {
-        remap(&mut statement["pc_range"][0])?;
-        remap(&mut statement["pc_range"][1])?;
-        for branch in statement["branches"].as_array_mut().into_iter().flatten() {
-            remap(&mut branch["target_pc"])?;
-        }
+        remap(&mut statement["pc"])?;
         if let Some(hints) = statement["hints"].as_array_mut() {
             hints.retain(|h| {
                 h["pc"].as_u64().is_none_or(|p| !(pc..pc + size).contains(&to_usize(p)))

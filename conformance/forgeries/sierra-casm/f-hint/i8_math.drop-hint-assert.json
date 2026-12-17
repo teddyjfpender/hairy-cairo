@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "i8_math",
+  "claimed": false,
   "description": "statement 46 (bounded_int_div_rem): the assertion at pc 107 (`[ap + -1] = [[fp + -5] + 6], ap++`) is made a no-op; it pinned output [ap+3] of the DivMod hint at pc 102",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "e87cef8f474e03483e293f5e0d46c54276d61626666b1922880ae07d1eb0e7b1",
     "casm": "9d4423b1f9beb60b4ff5c441e9a023d392c10c348f76b3e9f3062f5a2c397ca7",
-    "cert": "159f27fbb9b53eb79a18784c03407f0e418c49aba22b48a7b109fa0020a7cb6f"
+    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
   },
   "forged_sha256": {
     "sierra": "e87cef8f474e03483e293f5e0d46c54276d61626666b1922880ae07d1eb0e7b1",
     "casm": "f3fe5cbf93d0b4dee58e8fcff40101f423b427cf7727ef2e5db8307fe825886d",
-    "cert": "159f27fbb9b53eb79a18784c03407f0e418c49aba22b48a7b109fa0020a7cb6f"
+    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
   }
 }

@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "truncate-body",
   "case": "span_slice",
+  "claimed": true,
   "description": "statement 155 (store_temp): last instruction of the body (pc 198, `[ap + 0] = 0, ap++`) removed; jumps and certificate pcs shifted to match",
   "edits": [
     {
@@ -15,11 +16,11 @@
   "base_sha256": {
     "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
     "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
-    "cert": "bfb8626c5a9e8d1447fad67b903bbda215253a3132a0ec8bfc1f118c263518fb"
+    "cert": "d50e45239eea7fea1d7acccd91d656a9f47ab399cdebb8a0dc4894f17ac84975"
   },
   "forged_sha256": {
     "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
     "casm": "19b6c3c87c3af77ce69920f7515f2304a9b1092f2729a16fe45ffe54e5703b2a",
-    "cert": "dcfb6f9ef8505566abe66fe347fb8589babce1b0e962473f7ddad47bb8542fff"
+    "cert": "7191018172ee2c5afcfaa5258c6e0c24c8720bc2b69abb6a049329f7650b8989"
   }
 }

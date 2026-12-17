@@ -18,7 +18,7 @@ library
   hs-source-dirs:  src
   exposed-modules: HairyCairo.Cert, HairyCairo.Cert.SierraCasm
   build-depends:
-    base >=4.18 && <5, aeson, containers, text, hc-casm, hc-compile, hc-sierra
+    base >=4.18 && <5, aeson, bytestring, containers, text, hc-casm, hc-compile, hc-sierra
 
 test-suite hc-cert-test
   import:         warnings
@@ -26,5 +26,5 @@ test-suite hc-cert-test
   hs-source-dirs: test
   main-is:        Main.hs
   build-depends:
-    base, QuickCheck, hc-core:test-kit, hc-cert, hc-compile, hc-sierra, aeson, bytestring,
+    base, QuickCheck, hc-core:test-kit, hc-casm, hc-cert, hc-compile, hc-sierra, aeson, bytestring,
     directory, filepath, process, text

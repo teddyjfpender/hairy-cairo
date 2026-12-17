@@ -40,11 +40,14 @@ enum Command {
         #[arg(long, default_value = "::main")]
         entry: String,
     },
-    /// Write the oracle's Sierra->CASM certificate (canonical JSON) for a Sierra JSON program.
+    /// Write the oracle's `hc-cert/sierra-casm/v1` certificate (canonical JSON) for a Sierra
+    /// JSON program; with `--draft`, the draft that records upstream's layout and gas metadata.
     Cert {
         sierra: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
+        #[arg(long)]
+        draft: bool,
     },
     /// Print every generic libfunc id upstream supports, as a JSON array.
     Libfuncs,
@@ -77,9 +80,14 @@ fn main() -> Result<()> {
             let report = run::run(&program, &entry, bytecode_len)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::Cert { sierra: input, output } => {
+        Command::Cert { sierra: input, output, draft } => {
             let program = sierra::read_json(&input)?;
-            let cert = hc_core::to_canonical(&certificate::sierra_casm(&program)?)?;
+            let cert = if draft {
+                certificate::sierra_casm(&program)?
+            } else {
+                certificate::v1::sierra_casm(&program)?
+            };
+            let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;
         }
         Command::Libfuncs => {

@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "felt_div",
+  "claimed": false,
   "description": "statement 37 (withdraw_gas): the assertion at pc 37 (`[ap + -1] = [[fp + -7] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 33 on output [ap+0] of the TestLessThanOrEqual hint at pc 33",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
     "casm": "a4cebfd1dd6516956dd00afe6a05362b8833b93db58f09b9bf4090bded8f742b",
-    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   },
   "forged_sha256": {
     "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
     "casm": "8ee1c0a786a762d44a1c553f131003dea78b19c51b5ce2533ea2a9eafbcb5cc8",
-    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   }
 }

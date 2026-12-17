@@ -86,6 +86,48 @@ What the M1 checker does per program:
 
 Rejections name the obligation (`OBL-…`), the statement and, where relevant, the pc.
 
+### 4.2.1 Which statements a certificate claims
+
+Producers state `impl` exactly as the checker re-derives it, so a genuine certificate is accepted
+and any disagreement is a finding. The derivation reads only the libfunc declaration and the
+types it names:
+
+| Generic libfunc | `impl` | Condition |
+|-----------------|--------|-----------|
+| `felt252_add`, `felt252_sub`, `felt252_mul` | `felt252_binop` | |
+| `felt252_const` | `const` | first argument is a value |
+| `const_as_immediate` | `const` | the `Const` type has exactly a type of claimable size 1 and a value |
+| `rename`, `dup`, `drop`, `store_temp`, `jump`, `branch_align`, `felt252_is_zero`, `u128_overflowing_add` | the same name | |
+| `u{8,16,32,64}_overflowing_add` | `small_overflowing_add` | |
+| `u{8,16,32,64,128}_overflowing_sub` | `overflowing_sub` | |
+| `u{8,16,32,64,128}_eq` | `uint_eq` | |
+| `enum_init` | `enum_init` | at most two variants, all of claimable size; index in range |
+| `enum_match` | `enum_match` | exactly two variants, both of claimable size |
+| `function_call` | `function_call` | glue (§4.2 item 3) |
+| anything else | `uncertified` | |
+
+*Claimable size* is a deliberately small table: size 1 for `felt252`, `u8`..`u128`, `i8`..`i128`,
+`bytes31`, `RangeCheck`, `Bitwise`, `Pedersen`, `Poseidon`, `GasBuiltin`, `Box`, `Nullable`,
+`BoundedInt`, `EcOp`, `SegmentArena`, `System`, `RangeCheck96`, `AddMod`, `MulMod`,
+`BuiltinCosts`, `ContractAddress`, `ClassHash`, `StorageAddress`, `StorageBaseAddress`; 2 for
+`Array` and `Span`; the inner type's for `NonZero`, `Snapshot`, `Uninitialized`; the sum for
+`Struct`; one plus the largest variant for `Enum`; undefined otherwise. Wherever it is defined it
+equals upstream's size on every type of the corpus
+(`rs/hc-oracle` test `claimable_sizes_agree_with_upstream`). Parameter references use upstream's
+sizes (`type_sizes.rs`).
+
+Each hint in a claimed statement cites the lemma of its implementation,
+`HairyCairoSpec.Refine.<name>`: `felt252BinOpImpl_sound`, `felt252ConstImpl_sound`,
+`renameImpl_sound`, `dupImpl_sound`, `dropImpl_sound`, `storeTempImpl_sound`, `jumpImpl_sound`,
+`branchAlignImpl_sound`, `felt252IsZeroImpl_sound`, `u128OverflowingAddImpl_sound`,
+`smallOverflowingAddImpl_sound`, `uintOverflowingSubImpl_sound`, `uintEqImpl_sound`,
+`enumInitImpl_sound`, `enumMatch2Impl_sound` (in that order of the table above). One entry per
+hinted instruction; `align` (for `branch_align`) is the branch's ap change.
+
+Producers: `rs/hc-oracle` (`hc-oracle cert`, from upstream's own lowering data) and `hs/hc-cert`
+(`hc-hs compile --cert-v1`, from the Haskell compiler's). On every program both produce, their
+canonical bytes are identical; `hc-conform differential` enforces it (stage `certificate`).
+
 Departures from §4.1 still open: immediates and the CASM bytecode are signed decimal strings as
 upstream prints them (not `0x` hex), and the parser does not yet reject non-canonical JSON
 (principle 3).

@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "nullable_box",
-  "description": "statement 96 (withdraw_gas): the assertion at pc 109 (`[ap + -1] = [[fp + -7] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 105 on output [ap+0] of the TestLessThanOrEqual hint at pc 105",
+  "claimed": true,
+  "description": "statement 120 (u32_overflowing_add): the assertion at pc 136 (`[ap + -1] = [[fp + -7] + 1]`) is made a no-op; it is the range check that justifies the branch at pc 131 on output [ap+0] of the TestLessThan hint at pc 131",
   "edits": [
     {
       "op": "set-word",
-      "pc": 109,
-      "from": "4612389708016222207",
-      "to": "703689588834303"
+      "pc": 136,
+      "from": "4612389712311189503",
+      "to": "703693883801599"
     }
   ],
   "base_sha256": {
     "sierra": "240e9439eb53381e95ad3bdaf0c9125e6908fcf785c1e460d75c99d11909c41a",
     "casm": "4ad4e4c88eef84e8ee328608d52e47b3374aedd501d78f6eb060b8a3131afa5c",
-    "cert": "8b1d73c2d15cf90ffb5d953363456fcee2f7910f2ef727d09c2d7b573ac02478"
+    "cert": "144eb51a06f74515c859f569a35837f9e89035ba51aaf082362e5d3ac5e48926"
   },
   "forged_sha256": {
     "sierra": "240e9439eb53381e95ad3bdaf0c9125e6908fcf785c1e460d75c99d11909c41a",
-    "casm": "a671b168e3db2407ccf240a89c7120b2e90bb6a431ff408b9269f4fbc650dafe",
-    "cert": "8b1d73c2d15cf90ffb5d953363456fcee2f7910f2ef727d09c2d7b573ac02478"
+    "casm": "22f5b7567ad717dcf98a833862d93653d4af076f597b636a1745d03b5fd5afcf",
+    "cert": "144eb51a06f74515c859f569a35837f9e89035ba51aaf082362e5d3ac5e48926"
   }
 }

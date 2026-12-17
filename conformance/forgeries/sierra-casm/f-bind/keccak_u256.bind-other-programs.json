@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "keccak_u256",
+  "claimed": true,
   "description": "the certificate of keccak_u256 presented with the Sierra and CASM of loop_break",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "14e6fd6bd7ffda1ad6c9e35b98c294b4afc389723a92676a2810313d604dcf0b",
     "casm": "b288c4b44b9e6792866a0afd94a98256df69346afeb53272d96d73a4cd52b773",
-    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+    "cert": "80da50714181d17387ba83d0b9b46371b6b9a0ecbaba8f7f5a4b9759362ba341"
   },
   "forged_sha256": {
     "sierra": "bc5f9d4215e8d8306105c60bf2f4ed72ff3af5f2da6ef1026f2f55eeeef937a7",
     "casm": "be427aed13fd79430d6f7f1de6708f4b919668082a0731acff758c560f4aaee0",
-    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+    "cert": "80da50714181d17387ba83d0b9b46371b6b9a0ecbaba8f7f5a4b9759362ba341"
   }
 }

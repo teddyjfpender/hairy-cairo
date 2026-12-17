@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "panic_message",
+  "claimed": true,
   "description": "the certificate of panic_message presented with the Sierra and CASM of panic_path",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
     "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
-    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
   },
   "forged_sha256": {
     "sierra": "e1d09f4a68bbd70a25c5d1cea3f2f738557499e63977f9fa6e109967392fced7",
     "casm": "454b6378b80c87d2ae6ab33e9343f1a4a08762f54caabbbed06e588e090b8da2",
-    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
   }
 }

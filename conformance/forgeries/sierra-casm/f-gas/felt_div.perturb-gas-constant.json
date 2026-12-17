@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "perturb-gas-constant",
   "case": "felt_div",
+  "claimed": false,
   "description": "statement 37 (withdraw_gas): gas constant at pc 40 (`[fp + -6] = [ap + 0] + 1970, ap++`) changed from 1970 to 1969",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
     "casm": "a4cebfd1dd6516956dd00afe6a05362b8833b93db58f09b9bf4090bded8f742b",
-    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   },
   "forged_sha256": {
     "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
     "casm": "4d12614df0e1d968869d9c3b21dafa5f3b52a4837b5fa52b3680ac403cc0f9fa",
-    "cert": "173ceb395e7e57cab03fdd96330bd73b8a444b7aa426adbc0c55ad4782082a7a"
+    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   }
 }

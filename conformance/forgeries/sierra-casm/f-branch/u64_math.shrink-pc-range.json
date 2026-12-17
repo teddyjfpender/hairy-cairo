@@ -4,11 +4,12 @@
   "reject": "OBL-GLUE-BRANCH",
   "operator": "shrink-pc-range",
   "case": "u64_math",
-  "description": "statement 33 (u64_overflowing_sub): certificate range ends at 75 instead of 76, leaving `[ap + -1] = [[ap + -7] + 1]` outside every statement",
+  "claimed": true,
+  "description": "statement 33 (u64_overflowing_sub): certificate starts statement 34 at 75 instead of 76, inside `[ap + -1] = [[ap + -7] + 1]`",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/33/pc_range/1",
+      "pointer": "/statements/34/pc",
       "from": 76,
       "to": 75
     }
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "1bf838dd4046addb97ce9831fa27502acbc5e38d594a338a03cadb31f7c66b96",
     "casm": "931691c229f53bd0ec7e040e7ae1c44f48a27994e31014c16e364bfe170f398a",
-    "cert": "123bf8e7fd4da6ad031da08acc6fa7418c8038aa70d717b8e68293fc29213b2e"
+    "cert": "578ac6de0ca7dd10ad6261ab5728f620bb09c493b9333e90eaf9d79c92f7fca2"
   },
   "forged_sha256": {
     "sierra": "1bf838dd4046addb97ce9831fa27502acbc5e38d594a338a03cadb31f7c66b96",
     "casm": "931691c229f53bd0ec7e040e7ae1c44f48a27994e31014c16e364bfe170f398a",
-    "cert": "7dc03946f9bf97e1c5453fbb9ef7f70a4e72f871f3a11b7148d0908b5a554863"
+    "cert": "bd117fb80f6e3925d352afcb73df8e8346dd03e0fbcd4694475be802f17e1160"
   }
 }

@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "dict_entry",
+  "claimed": true,
   "description": "the certificate of dict_entry presented with the Sierra and CASM of dict_felt",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
     "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
-    "cert": "1b188e1902532e4292f2a431db80ebb8be050adbe194bf0a342a811719f5e41b"
+    "cert": "31e91bad53082d344aa667a6f26ccc363a4d5e426162b35a53fce107a97b9d7b"
   },
   "forged_sha256": {
     "sierra": "24c98a9d86ad65324a312cda8e5c35765ad19715a9b56f89cd6bc294e2a4cde1",
     "casm": "3468defe5a094fba1ff3c53bc385fc8012a2a40501765cf140548b7ec5752130",
-    "cert": "1b188e1902532e4292f2a431db80ebb8be050adbe194bf0a342a811719f5e41b"
+    "cert": "31e91bad53082d344aa667a6f26ccc363a4d5e426162b35a53fce107a97b9d7b"
   }
 }

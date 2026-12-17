@@ -1,16 +1,16 @@
-//! The oracle's Sierra→CASM certificate: what upstream itself knows about its own lowering.
+//! The oracle's Sierra→CASM certificates: what upstream itself knows about its own lowering.
 //!
 //! Upstream records, while lowering Sierra to CASM, where every statement lands, where every
 //! branch goes, the ap change and gas cost of every branch, and the hints it emitted
 //! (`cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `SierraStatementDebugInfo` and
-//! `InvokeStatementDebugInfo`; `src/metadata.rs`, `Metadata`). This module renders those facts in
-//! the shape of the v1 certificate of `docs/spec/04-certificates.md` §4.2.
+//! `InvokeStatementDebugInfo`; `src/metadata.rs`, `Metadata`).
 //!
-//! It is a *draft* of that format (`hc-cert/sierra-casm/v1-draft`): it carries `functions` and,
-//! per statement, `pc_range`, `impl`, `branches` and `hints`; it does not yet carry `pre`
-//! annotations, `relocs`, `consts`, `params` or `returns`. It serves two purposes: a reference
-//! that hairy-cairo's own certificate producers must agree with on the corpus, and the genuine
-//! base that `hc-conform` mutates into forgeries.
+//! [`sierra_casm`] (this module) is that record of the lowering, in the vocabulary of the v1 certificate, under the
+//! format `hc-cert/sierra-casm/v1-draft` (`hc-oracle cert --draft`): per function its entry, ap
+//! change and gas; per statement its `pc_range`, generic libfunc, branch targets, ap changes and
+//! gas costs, and its hints with their output cells. No checker reads it. It is the source of
+//! *facts* the forgery operators use to find sites (`hc-conform`); the certificate the checker
+//! validates is [`v1`].
 
 use anyhow::{Context, Result, anyhow};
 use cairo_lang_casm::ap_change::ApChange;
@@ -21,6 +21,8 @@ use cairo_lang_sierra::program::{BranchTarget, Program, Statement};
 use cairo_lang_sierra_to_casm::compiler::{SierraStatementDebugInfo, StatementKindDebugInfo};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use serde_json::{Map, Value, json};
+
+pub mod v1;
 
 /// Format tag of the certificate this module emits.
 pub const FORMAT: &str = "hc-cert/sierra-casm/v1-draft";

@@ -24,6 +24,8 @@ cairo-lang-runnable-utils.workspace = true
 cairo-lang-sierra.workspace = true
 cairo-lang-sierra-to-casm.workspace = true
 cairo-lang-utils.workspace = true
+num-bigint.workspace = true
+salsa.workspace = true
 
 [lints]
 workspace = true

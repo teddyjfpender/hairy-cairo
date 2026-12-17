@@ -39,6 +39,12 @@ impl Checker {
 
     /// Judges the triple stored in `dir`.
     pub fn judge(&self, dir: &Path) -> Result<Verdict> {
+        let [sierra, casm, cert] = TRIPLE_FILES.map(|f| dir.join(f));
+        self.judge_files(&sierra, &casm, &cert)
+    }
+
+    /// Judges a Sierra program, a CASM artifact and a certificate.
+    pub fn judge_files(&self, sierra: &Path, casm: &Path, cert: &Path) -> Result<Verdict> {
         let Some(path) = &self.path else {
             return Ok(Verdict::Pending("no checker given".into()));
         };
@@ -47,7 +53,7 @@ impl Checker {
         }
         let out = Command::new(path)
             .arg(SUBCOMMAND)
-            .args(TRIPLE_FILES.iter().map(|f| dir.join(f)))
+            .args([sierra, casm, cert])
             .output()
             .with_context(|| format!("running {}", path.display()))?;
         let report = |bytes: &[u8]| {
@@ -61,7 +67,7 @@ impl Checker {
                 path.display(),
                 report(&out.stderr)
             ))),
-            other => Err(anyhow!("{} exited with {other:?} on {}", path.display(), dir.display())),
+            other => Err(anyhow!("{} exited with {other:?} on {}", path.display(), cert.display())),
         }
     }
 }

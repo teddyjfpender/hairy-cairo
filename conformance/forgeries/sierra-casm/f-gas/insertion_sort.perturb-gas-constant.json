@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "perturb-gas-constant",
   "case": "insertion_sort",
+  "claimed": false,
   "description": "statement 292 (withdraw_gas): gas constant at pc 346 (`[fp + -9] = [ap + 0] + 3140, ap++`) changed from 3140 to 3139",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "8840d24cf3105bba4e5cb51d2dd681087fc2b4e2f582d7907ad4a633989c2910",
     "casm": "2a345e65933e6f41a89c32b4d23e574e870bb5c3ffe1557798ce8b7cd3d6070d",
-    "cert": "c0e8ab04c94ee3962e5dfd7b2f79f192d25d208161192cc7e21f97e79fd110f9"
+    "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
   },
   "forged_sha256": {
     "sierra": "8840d24cf3105bba4e5cb51d2dd681087fc2b4e2f582d7907ad4a633989c2910",
     "casm": "1e58c0ba8569fa8f764388ddc8d9bbd142402eb408e171f1c93057d852c3e1d0",
-    "cert": "c0e8ab04c94ee3962e5dfd7b2f79f192d25d208161192cc7e21f97e79fd110f9"
+    "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
   }
 }

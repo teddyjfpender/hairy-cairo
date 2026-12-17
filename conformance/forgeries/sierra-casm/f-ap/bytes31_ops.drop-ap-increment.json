@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "drop-ap-increment",
   "case": "bytes31_ops",
-  "description": "statement 167 (store_temp): `ap++` removed from pc 248 (`[ap + 0] = 1, ap++`)",
+  "claimed": true,
+  "description": "statement 181 (store_temp): `ap++` removed from pc 279 (`[ap + 0] = [ap + -3], ap++`)",
   "edits": [
     {
       "op": "set-word",
-      "pc": 248,
-      "from": "5189976364521848832",
-      "to": "4613515612218425344"
+      "pc": 279,
+      "from": "5193354047062507520",
+      "to": "4616893294759084032"
     }
   ],
   "base_sha256": {
     "sierra": "65eb28eb1e84fb2c7e8976b6ec90b3615e7f655de10fe63d9639a629328930c0",
     "casm": "f8b1b676554047b16d6e0a5784bc090eb78afe2df41dc05b015fa2a945bd2683",
-    "cert": "cb834ff60cc3ac3bc0331a87bcdfbc7c5693aa0c65e58d127578758afdf0ccd6"
+    "cert": "e2784070ad606a8b24c910f8d3eaf173b002afc2eebfb3e12a2469d89f4e8379"
   },
   "forged_sha256": {
     "sierra": "65eb28eb1e84fb2c7e8976b6ec90b3615e7f655de10fe63d9639a629328930c0",
-    "casm": "5ff10017735d95df18117ebc208d5d3af6c38e0fbe57ca1812bfeb4336337425",
-    "cert": "cb834ff60cc3ac3bc0331a87bcdfbc7c5693aa0c65e58d127578758afdf0ccd6"
+    "casm": "58c132b08b5f3309ffc0ebdfa60b9f8eabf4f316ecff746afd98439d470189c0",
+    "cert": "e2784070ad606a8b24c910f8d3eaf173b002afc2eebfb3e12a2469d89f4e8379"
   }
 }

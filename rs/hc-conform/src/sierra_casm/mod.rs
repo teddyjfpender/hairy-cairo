@@ -2,9 +2,14 @@
 //!
 //! A forgery is stored as a *recipe* (`conformance/forgeries/sierra-casm/<class>/<name>.json`):
 //! a corpus case, a list of edits, and the SHA-256 of the base and of the forged triple. The base
-//! triple is the pinned Sierra and CASM of the case and the oracle's certificate for it
-//! (`hc_oracle::certificate`). Replaying the edits must reproduce the recorded digests, so a recipe
-//! pins exact bytes without storing a copy of every program. See `conformance/forgeries/README.md`.
+//! triple is the pinned Sierra and CASM of the case and the oracle's `hc-cert/sierra-casm/v1`
+//! certificate for it (`hc_oracle::certificate::v1`), which the checker accepts. Replaying the
+//! edits must reproduce the recorded digests, so a recipe pins exact bytes without storing a copy
+//! of every program. See `conformance/forgeries/README.md`.
+//!
+//! Operators find their sites with the help of upstream's own record of the lowering (statement
+//! ranges, hint outputs: `hc_oracle::certificate::sierra_casm`, the *facts*), which is richer
+//! than the certificate and never part of a triple.
 
 pub mod checker;
 pub mod edits;
@@ -61,12 +66,17 @@ impl Triple {
         Ok((sierra, casm))
     }
 
-    /// The genuine triple of a corpus case: pinned programs and the oracle's certificate.
+    /// The genuine triple of a corpus case: pinned programs and the oracle's v1 certificate.
     pub fn genuine(case_dir: &Path) -> Result<Self> {
         let (sierra, casm) = Self::programs(case_dir)?;
         let program = sierra::read_json(&case_dir.join(SIERRA_JSON))?;
-        let cert = certificate::sierra_casm(&program)?;
+        let cert = certificate::v1::sierra_casm(&program)?;
         Ok(Self { sierra, casm, cert })
+    }
+
+    /// Upstream's record of how it lowered a corpus case (layout, gas, hint outputs).
+    pub fn facts(case_dir: &Path) -> Result<Value> {
+        certificate::sierra_casm(&sierra::read_json(&case_dir.join(SIERRA_JSON))?)
     }
 
     /// The three files' contents, in [`TRIPLE_FILES`] order.

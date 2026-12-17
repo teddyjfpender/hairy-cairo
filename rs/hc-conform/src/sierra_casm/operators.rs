@@ -25,6 +25,9 @@ pub struct Candidate {
     pub edits: Vec<Edit>,
     /// What the change means, for a human reading the recipe.
     pub description: String,
+    /// The statement the change lies in, or `None` when it concerns the whole program (function
+    /// entries, the binding of the certificate to its programs).
+    pub statement: Option<usize>,
 }
 
 /// What an operator sees.
@@ -34,12 +37,22 @@ pub struct Base<'a> {
     pub case: &'a str,
     /// The genuine triple.
     pub triple: &'a Triple,
+    /// Upstream's record of the lowering (layout, hint outputs); never part of the triple.
+    pub facts: &'a Value,
     /// Its decoded instructions.
     pub placed: &'a [Placed],
     /// Its statement layout.
     pub statements: &'a [Statement],
     /// The next corpus case (for binding forgeries).
     pub neighbour: &'a str,
+}
+
+impl Base<'_> {
+    /// Whether the certificate claims the site of `candidate` (a claimed forgery must be
+    /// rejected; an unclaimed one lies outside what a partial certificate asserts).
+    pub fn claims(&self, candidate: &Candidate) -> bool {
+        candidate.statement.is_none_or(|s| self.statements.get(s).is_some_and(Statement::claimed))
+    }
 }
 
 /// A mutation operator.
@@ -55,7 +68,9 @@ pub struct Operator {
     pub candidates: fn(&Base<'_>) -> Vec<Candidate>,
 }
 
-/// Every operator, in recipe order.
+/// Every operator, in recipe order. The v1 certificate carries no branch targets and no gas, so
+/// there is no certificate field to forge for those (targets are re-derived; gas is open,
+/// OBL-GLUE-GAS): F-BRANCH and F-GAS forgeries edit the CASM.
 pub const OPERATORS: [Operator; 13] = [
     Operator {
         name: "drop-hint-assert",
@@ -64,16 +79,22 @@ pub const OPERATORS: [Operator; 13] = [
         candidates: drop_hint_assert,
     },
     Operator {
+        name: "cite-wrong-lemma",
+        class: "F-HINT",
+        reject: "OBL-GLUE-HINT",
+        candidates: cite_wrong_lemma,
+    },
+    Operator {
         name: "drop-ap-increment",
         class: "F-AP",
         reject: "OBL-GLUE-INSTANCE",
         candidates: drop_ap_increment,
     },
     Operator {
-        name: "function-ap-change",
+        name: "call-ap-change",
         class: "F-AP",
         reject: "OBL-GLUE-AP",
-        candidates: function_ap_change,
+        candidates: call_ap_change,
     },
     Operator {
         name: "branch-ap-change",
@@ -88,28 +109,22 @@ pub const OPERATORS: [Operator; 13] = [
         candidates: retarget_jump,
     },
     Operator {
-        name: "retarget-branch",
-        class: "F-BRANCH",
-        reject: "OBL-GLUE-BRANCH",
-        candidates: retarget_branch,
-    },
-    Operator {
         name: "shrink-pc-range",
         class: "F-BRANCH",
         reject: "OBL-GLUE-BRANCH",
         candidates: shrink_pc_range,
     },
     Operator {
-        name: "undercharge-branch",
-        class: "F-GAS",
-        reject: "OBL-GLUE-GAS",
-        candidates: undercharge_branch,
+        name: "perturb-refs-out",
+        class: "F-REFS",
+        reject: "OBL-GLUE-REFS",
+        candidates: perturb_refs_out,
     },
     Operator {
-        name: "undercharge-function",
-        class: "F-GAS",
-        reject: "OBL-GLUE-GAS",
-        candidates: undercharge_function,
+        name: "perturb-params",
+        class: "F-ENTRY",
+        reject: "OBL-GLUE-ENTRY",
+        candidates: perturb_params,
     },
     Operator {
         name: "perturb-gas-constant",
@@ -164,14 +179,21 @@ fn in_range<'a>(base: &'a Base<'_>, s: &Statement) -> impl Iterator<Item = &'a P
     base.placed.iter().filter(move |p| start <= p.pc && p.pc < end)
 }
 
+fn libfunc_of<'a>(base: &Base<'a>, s: usize) -> &'a str {
+    base.statements.get(s).map_or("?", |l| l.libfunc.as_str())
+}
+
+/// The certificate's statements.
+fn cert_statements<'a>(base: &Base<'a>) -> impl Iterator<Item = (usize, &'a Value)> + use<'a> {
+    base.triple.cert["statements"].as_array().into_iter().flatten().enumerate()
+}
+
 /// F-HINT: turn the first `assert_eq` that reads a hint's output cell into a no-op, so that the
 /// prover may choose that cell. Searched along the straight line from the hinted instruction to
 /// the end of its statement, tracking `ap` so that `[ap + k]` is followed as `ap` moves.
 fn drop_hint_assert(base: &Base<'_>) -> Vec<Candidate> {
     let mut out = Vec::new();
-    for (s, statement) in
-        base.triple.cert["statements"].as_array().into_iter().flatten().enumerate()
-    {
+    for (s, statement) in base.facts["statements"].as_array().into_iter().flatten().enumerate() {
         let Some(layout) = base.statements.get(s) else { continue };
         for hint in statement["hints"].as_array().into_iter().flatten() {
             let Some(hint_pc) = hint["pc"].as_u64().and_then(|p| usize::try_from(p).ok()) else {
@@ -231,6 +253,7 @@ fn pin_of(
                     text_at(base, p.pc),
                     hint["kind"].as_str().unwrap_or("?"),
                 ),
+                statement: Some(layout.index),
             });
         }
         if p.instruction.pc_update == PcUpdate::Jnz && reads && branched_at.is_none() {
@@ -247,6 +270,44 @@ fn pin_of(
 fn hint_cell(register: Register, offset: i16) -> String {
     let r = if register == Register::Ap { "ap" } else { "fp" };
     if offset < 0 { format!("[{r}{offset}]") } else { format!("[{r}+{offset}]") }
+}
+
+/// F-HINT: a hint cites the soundness lemma of another implementation.
+fn cite_wrong_lemma(base: &Base<'_>) -> Vec<Candidate> {
+    let mut lemmas: Vec<&str> = cert_statements(base)
+        .flat_map(|(_, st)| st["hints"].as_array().into_iter().flatten())
+        .filter_map(|h| h["constrained_by"]["lemma"].as_str())
+        .collect();
+    lemmas.sort_unstable();
+    lemmas.dedup();
+    let mut out = Vec::new();
+    for (s, statement) in cert_statements(base) {
+        for (k, hint) in statement["hints"].as_array().into_iter().flatten().enumerate() {
+            let Some(lemma) = hint["constrained_by"]["lemma"].as_str() else { continue };
+            let other = lemmas
+                .iter()
+                .find(|l| **l != lemma)
+                .copied()
+                .unwrap_or("HairyCairoSpec.Refine.felt252BinOpImpl_sound");
+            if other == lemma {
+                continue;
+            }
+            out.push(Candidate {
+                edits: vec![Edit::SetCert {
+                    pointer: format!("/statements/{s}/hints/{k}/constrained_by/lemma"),
+                    from: json!(lemma),
+                    to: json!(other),
+                }],
+                description: format!(
+                    "statement {s} ({}): the hint at pc {} cites `{other}` instead of `{lemma}`",
+                    libfunc_of(base, s),
+                    hint["pc"]
+                ),
+                statement: Some(s),
+            });
+        }
+    }
+    out
 }
 
 /// F-AP: drop the `ap++` of an instruction inside a libfunc body.
@@ -268,68 +329,57 @@ fn drop_ap_increment(base: &Base<'_>) -> Vec<Candidate> {
                     p.pc,
                     text_at(base, p.pc)
                 ),
+                statement: Some(s.index),
             })
         })
         .collect()
 }
 
-fn known_plus_one(at: &str, value: &Value, what: &str) -> Option<Candidate> {
-    let n = value["known"].as_u64()?;
-    Some(Candidate {
-        edits: vec![Edit::SetCert {
-            pointer: format!("{at}/known"),
-            from: json!(n),
-            to: json!(n + 1),
-        }],
-        description: format!("{what}: certificate claims ap change {} instead of {n}", n + 1),
-    })
-}
-
-/// F-AP: a function's claimed ap change is off by one.
-fn function_ap_change(base: &Base<'_>) -> Vec<Candidate> {
-    base.triple.cert["functions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter_map(|(f, function)| {
-            let id = function["id"].as_str().unwrap_or("?");
-            known_plus_one(
-                &format!("/functions/{f}/ap_change"),
-                &function["ap_change"],
-                &format!("function {id}"),
-            )
-        })
-        .collect()
-}
-
-fn branches<'a>(base: &Base<'a>) -> Vec<(usize, usize, &'a Value)> {
+/// Every branch whose claimed ap change is known: (statement, branch, ap change).
+fn known_branches(base: &Base<'_>) -> Vec<(usize, usize, u64)> {
     let mut out = Vec::new();
-    for (s, statement) in
-        base.triple.cert["statements"].as_array().into_iter().flatten().enumerate()
-    {
+    for (s, statement) in cert_statements(base) {
         for (b, branch) in statement["branches"].as_array().into_iter().flatten().enumerate() {
-            out.push((s, b, branch));
+            if let Some(n) = branch["ap_change"].as_u64() {
+                out.push((s, b, n));
+            }
         }
     }
     out
 }
 
-fn libfunc_of<'a>(base: &Base<'a>, s: usize) -> &'a str {
-    base.statements.get(s).map_or("?", |l| l.libfunc.as_str())
+fn ap_plus_one(base: &Base<'_>, s: usize, b: usize, n: u64) -> Candidate {
+    Candidate {
+        edits: vec![Edit::SetCert {
+            pointer: format!("/statements/{s}/branches/{b}/ap_change"),
+            from: json!(n),
+            to: json!(n + 1),
+        }],
+        description: format!(
+            "statement {s} ({}) branch {b}: certificate claims ap change {} instead of {n}",
+            libfunc_of(base, s),
+            n + 1
+        ),
+        statement: Some(s),
+    }
 }
 
-/// F-AP: one branch's claimed ap change is off by one.
-fn branch_ap_change(base: &Base<'_>) -> Vec<Candidate> {
-    branches(base)
+/// F-AP: the ap change claimed for a function call (the callee's, taken from the certificate)
+/// is off by one.
+fn call_ap_change(base: &Base<'_>) -> Vec<Candidate> {
+    known_branches(base)
         .into_iter()
-        .filter_map(|(s, b, branch)| {
-            known_plus_one(
-                &format!("/statements/{s}/branches/{b}/ap_change"),
-                &branch["ap_change"],
-                &format!("statement {s} ({}) branch {b}", libfunc_of(base, s)),
-            )
-        })
+        .filter(|(s, _, _)| base.triple.cert["statements"][s]["impl"] == "function_call")
+        .map(|(s, b, n)| ap_plus_one(base, s, b, n))
+        .collect()
+}
+
+/// F-AP: one libfunc branch's claimed ap change is off by one.
+fn branch_ap_change(base: &Base<'_>) -> Vec<Candidate> {
+    known_branches(base)
+        .into_iter()
+        .filter(|(s, _, _)| base.triple.cert["statements"][s]["impl"] != "function_call")
+        .map(|(s, b, n)| ap_plus_one(base, s, b, n))
         .collect()
 }
 
@@ -369,111 +419,95 @@ fn retarget_jump(base: &Base<'_>) -> Vec<Candidate> {
                     p.pc,
                     text_at(base, p.pc)
                 ),
+                statement: Some(s.index),
             })
         })
         .collect()
 }
 
-/// F-BRANCH: a branch's claimed target is another statement.
-fn retarget_branch(base: &Base<'_>) -> Vec<Candidate> {
-    branches(base)
-        .into_iter()
-        .filter_map(|(s, b, branch)| {
-            let target = branch["target_pc"].as_u64()?;
-            let new_target =
-                other_start(base, usize::try_from(target).ok()?, usize::try_from(target).ok()?)?;
-            Some(Candidate {
-                edits: vec![Edit::SetCert {
-                    pointer: format!("/statements/{s}/branches/{b}/target_pc"),
-                    from: json!(target),
-                    to: json!(new_target),
-                }],
-                description: format!(
-                    "statement {s} ({}) branch {b}: certificate claims target pc {new_target} \
-                     instead of {target}",
-                    libfunc_of(base, s)
-                ),
-            })
-        })
-        .collect()
-}
-
-/// F-BRANCH: a statement's claimed range stops before its last instruction, so the range no
-/// longer meets its successor (fallthrough adjacency).
+/// F-BRANCH: the certificate starts a statement at its predecessor's last instruction, so the
+/// predecessor's code no longer fills its range (fallthrough adjacency).
 fn shrink_pc_range(base: &Base<'_>) -> Vec<Candidate> {
     base.statements
         .iter()
+        .filter(|s| s.index + 1 < base.statements.len())
         .filter_map(|s| {
             let last = in_range(base, s).last()?;
             if last.pc == s.start {
                 return None;
             }
+            let next = s.index + 1;
             Some(Candidate {
                 edits: vec![Edit::SetCert {
-                    pointer: format!("/statements/{}/pc_range/1", s.index),
+                    pointer: format!("/statements/{next}/pc"),
                     from: json!(s.end),
                     to: json!(last.pc),
                 }],
                 description: format!(
-                    "statement {} ({}): certificate range ends at {} instead of {}, leaving `{}` \
-                     outside every statement",
+                    "statement {} ({}): certificate starts statement {next} at {} instead of {}, \
+                     inside `{}`",
                     s.index,
                     s.libfunc,
                     last.pc,
                     s.end,
                     text_at(base, last.pc)
                 ),
+                statement: Some(s.index),
             })
         })
         .collect()
 }
 
-fn undercharge(at: &str, costs: &Value, what: &str) -> Vec<Candidate> {
-    costs
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(token, cost)| {
-            let cost = cost.as_i64().filter(|c| *c > 0)?;
+/// F-REFS: one output reference of a branch names the next cell.
+fn perturb_refs_out(base: &Base<'_>) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    for (s, statement) in cert_statements(base) {
+        for (b, branch) in statement["branches"].as_array().into_iter().flatten().enumerate() {
+            for (r, cells) in branch["refs_out"].as_array().into_iter().flatten().enumerate() {
+                for (c, cell) in cells.as_array().into_iter().flatten().enumerate() {
+                    let Some(off) = cell["deref"]["off"].as_i64() else { continue };
+                    out.push(Candidate {
+                        edits: vec![Edit::SetCert {
+                            pointer: format!(
+                                "/statements/{s}/branches/{b}/refs_out/{r}/{c}/deref/off"
+                            ),
+                            from: json!(off),
+                            to: json!(off + 1),
+                        }],
+                        description: format!(
+                            "statement {s} ({}) branch {b}: result {r} cell {c} claimed at \
+                             offset {} instead of {off}",
+                            libfunc_of(base, s),
+                            off + 1
+                        ),
+                        statement: Some(s),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// F-ENTRY: a function's first parameter cell is claimed one cell later.
+fn perturb_params(base: &Base<'_>) -> Vec<Candidate> {
+    let functions = base.triple.cert["functions"].as_array().into_iter().flatten();
+    functions
+        .enumerate()
+        .filter_map(|(f, function)| {
+            let off = function["params"][0][0]["deref"]["off"].as_i64()?;
             Some(Candidate {
                 edits: vec![Edit::SetCert {
-                    pointer: format!("{at}/{token}"),
-                    from: json!(cost),
-                    to: json!(cost - 1),
+                    pointer: format!("/functions/{f}/params/0/0/deref/off"),
+                    from: json!(off),
+                    to: json!(off + 1),
                 }],
                 description: format!(
-                    "{what}: certificate charges {} {token} instead of {cost}",
-                    cost - 1
+                    "function {f}: first parameter claimed at [fp{:+}] instead of [fp{off:+}]",
+                    off + 1
                 ),
+                statement: None,
             })
-        })
-        .collect()
-}
-
-/// F-GAS: a branch is charged one unit less than upstream's gas metadata.
-fn undercharge_branch(base: &Base<'_>) -> Vec<Candidate> {
-    branches(base)
-        .into_iter()
-        .flat_map(|(s, b, branch)| {
-            undercharge(
-                &format!("/statements/{s}/branches/{b}/gas_cost"),
-                &branch["gas_cost"],
-                &format!("statement {s} ({}) branch {b}", libfunc_of(base, s)),
-            )
-        })
-        .collect()
-}
-
-/// F-GAS: a function's declared cost is one unit less than upstream's.
-fn undercharge_function(base: &Base<'_>) -> Vec<Candidate> {
-    base.triple.cert["functions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .flat_map(|(f, function)| {
-            let id = function["id"].as_str().unwrap_or("?");
-            undercharge(&format!("/functions/{f}/gas"), &function["gas"], &format!("function {id}"))
         })
         .collect()
 }
@@ -501,6 +535,7 @@ fn perturb_gas_constant(base: &Base<'_>) -> Vec<Candidate> {
                     p.pc,
                     text_at(base, p.pc)
                 ),
+                statement: Some(s.index),
             });
             break;
         }
@@ -539,6 +574,7 @@ fn swap_operands(base: &Base<'_>) -> Vec<Candidate> {
                     p.pc,
                     text_at(base, p.pc)
                 ),
+                statement: Some(s.index),
             })
         })
         .collect()
@@ -565,6 +601,7 @@ fn truncate_body(base: &Base<'_>) -> Vec<Candidate> {
                     last.pc,
                     text_at(base, last.pc)
                 ),
+                statement: Some(s.index),
             })
         })
         .collect()
@@ -578,6 +615,7 @@ fn bind_other_programs(base: &Base<'_>) -> Vec<Candidate> {
             "the certificate of {} presented with the Sierra and CASM of {}",
             base.case, base.neighbour
         ),
+        statement: None,
     }]
 }
 
@@ -600,10 +638,17 @@ mod tests {
         let mut fired = vec![0; OPERATORS.len()];
         for (case, neighbour) in [("u128_math", "u256_math"), ("loop_sum", "match_enum")] {
             let triple = Triple::genuine(&corpus.join(case)).unwrap();
+            let facts = Triple::facts(&corpus.join(case)).unwrap();
             let placed = view::decode(&triple.casm).unwrap();
-            let statements = view::statements(&triple.cert).unwrap();
-            let base =
-                Base { case, triple: &triple, placed: &placed, statements: &statements, neighbour };
+            let statements = view::statements(&facts, &triple.cert).unwrap();
+            let base = Base {
+                case,
+                triple: &triple,
+                facts: &facts,
+                placed: &placed,
+                statements: &statements,
+                neighbour,
+            };
             let genuine = triple.digests().unwrap();
             for (count, operator) in fired.iter_mut().zip(OPERATORS) {
                 for candidate in (operator.candidates)(&base) {
@@ -620,16 +665,18 @@ mod tests {
         }
     }
 
-    /// Removing an instruction keeps the certificate's ranges contiguous and the jumps aimed.
+    /// Removing an instruction keeps the certificate's statement pcs ordered and the jumps aimed.
     #[test]
     fn truncation_stays_consistent() {
         let corpus = corpus();
         let triple = Triple::genuine(&corpus.join("loop_sum")).unwrap();
+        let facts = Triple::facts(&corpus.join("loop_sum")).unwrap();
         let placed = view::decode(&triple.casm).unwrap();
-        let statements = view::statements(&triple.cert).unwrap();
+        let statements = view::statements(&facts, &triple.cert).unwrap();
         let base = Base {
             case: "loop_sum",
             triple: &triple,
+            facts: &facts,
             placed: &placed,
             statements: &statements,
             neighbour: "match_enum",
@@ -638,11 +685,24 @@ mod tests {
         for candidate in (truncate.candidates)(&base) {
             let mut forged = triple.clone();
             edits::apply(&mut forged, &candidate.edits, &corpus).unwrap();
-            let layout = view::statements(&forged.cert).unwrap();
-            assert!(layout.windows(2).all(|w| w[0].end == w[1].start));
+            let pcs: Vec<u64> = forged.cert["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["pc"].as_u64().unwrap())
+                .collect();
+            assert!(pcs.windows(2).all(|w| w[0] <= w[1]));
             let after = view::decode(&forged.casm).unwrap();
             assert_eq!(after.len() + 1, placed.len());
             let code_end = after.last().map_or(0, |p| p.pc + p.size());
+            let removed = match candidate.edits.as_slice() {
+                [edits::Edit::RemoveInstruction { size, .. }] => *size as u64,
+                _ => panic!("truncate-body makes one removal"),
+            };
+            assert_eq!(
+                forged.cert["code_size"].as_u64().unwrap() + removed,
+                triple.cert["code_size"].as_u64().unwrap()
+            );
             for target in after.iter().filter_map(view::Placed::relative_target) {
                 assert!(
                     target >= code_end || after.iter().any(|p| p.pc == target),

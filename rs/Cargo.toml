@@ -33,6 +33,10 @@ cairo-lang-runnable-utils = "=2.19.6"
 cairo-lang-sierra = "=2.19.6"
 cairo-lang-sierra-to-casm = "=2.19.6"
 cairo-lang-utils = "=2.19.6"
+# The integer type of Sierra generic arguments (`GenericArg::Value`), at upstream's version.
+num-bigint = "0.4"
+# Upstream's incremental database, at upstream's version (its file-override macros name it).
+salsa = "=0.26.2"
 
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }

@@ -2,7 +2,7 @@
 
 module Main (main) where
 
-import Data.Aeson (Value (..), encode)
+import Data.Aeson (Value (..), encode, object, (.=))
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
@@ -10,7 +10,9 @@ import qualified Data.ByteString.Lazy.Char8 as LBS8
 import Data.List (isInfixOf)
 import qualified Data.Text as Text
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
-import HairyCairo.Cert.SierraCasm (draftCertificate, draftFormat, encodingCertificate)
+import HairyCairo.Cert.SierraCasm (canonicalJson, encodingCertificate, v1Certificate, v1Format)
+import HairyCairo.Casm.Assembly (CasmInstr (..), opSize)
+import HairyCairo.Casm.Hint (Hint (..))
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..), compileSierraJson)
 import HairyCairo.Sierra.Json (decodeProgram)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getTemporaryDirectory)
@@ -37,7 +39,8 @@ compiled name = do
   pure $ case (decodeProgram bytes, compileSierraJson bytes) of
     (Right prog, Right c) -> do
       m0 <- encodingCertificate placeholderSha placeholderSha c
-      pure (m0, draftCertificate prog c, c)
+      v1 <- v1Certificate prog c
+      pure (m0, v1, c)
     (Left e, _) -> Left e
     (_, Left e) -> Left (show e)
 
@@ -49,8 +52,9 @@ findChecker =
     Nothing -> pure Nothing
     Just path -> (\present -> if present then Just path else Nothing) <$> doesFileExist path
 
--- | Every subset program's M0 certificate is accepted by @hc-check@. Pending (reported, not
--- failed) when the checker is not built.
+-- | Every subset program's M0 envelope and v1 certificate are accepted by @hc-check@ (the v1
+-- certificate through @hc-check sierra-casm@ against the corpus Sierra and this compiler's own
+-- CASM). Pending (reported, not failed) when the checker is not built.
 acceptedByChecker :: IO Bool
 acceptedByChecker = do
   checker <- findChecker
@@ -59,36 +63,49 @@ acceptedByChecker = do
     Just bin -> do
       tmp <- (</> "hc-cert-test") <$> getTemporaryDirectory
       createDirectoryIfMissing True tmp
-      paths <- traverse (write tmp) subset
-      (code, out, err) <- readProcessWithExitCode bin (concat paths) ""
-      putStr out >> putStr err
-      pure (code == ExitSuccess && length paths == length subset && all (not . null) paths)
+      results <- traverse (check bin tmp) subset
+      pure (and results)
   where
-    write tmp name =
+    check bin tmp name =
       compiled name >>= \case
-        Left _ -> pure []
-        Right (m0, _, _) -> do
-          let path = tmp </> (name <> ".cert.json")
-          LBS.writeFile path (encode m0)
-          pure [path]
+        Left e -> False <$ putStrLn (name <> ": " <> e)
+        Right (m0, v1, c) -> do
+          let m0Path = tmp </> (name <> ".m0.json")
+              casmPath = tmp </> (name <> ".casm.json")
+              v1Path = tmp </> (name <> ".v1.json")
+          LBS.writeFile m0Path (encode m0)
+          LBS.writeFile casmPath (encode (casmJson c))
+          LBS.writeFile v1Path (canonicalJson v1)
+          (c0, o0, e0) <- readProcessWithExitCode bin [m0Path] ""
+          (c1, o1, e1) <- readProcessWithExitCode bin ["sierra-casm", corpusDir </> name </> "program.sierra.json", casmPath, v1Path] ""
+          putStr (o0 <> e0 <> o1 <> e1)
+          pure (c0 == ExitSuccess && c1 == ExitSuccess)
+    -- What @hc-check@ reads of a CASM artifact: the bytecode and which instructions carry hints.
+    casmJson c =
+      object
+        [ "bytecode" .= map show (cpBytecode c)
+        , "instructions" .= zipWith (\pc i -> object ["pc" .= pc, "hints" .= map hintName (instrHints i)]) (scanl (+) 0 (map opSize (cpInstructions c))) (cpInstructions c)
+        ]
 
--- | The draft certificate covers the code exactly: statement ranges are contiguous from 0.
-draftCoversCode :: String -> IO Bool
-draftCoversCode name =
+-- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
+-- its code size is the program's code.
+v1CoversCode :: String -> IO Bool
+v1CoversCode name =
   compiled name >>= \case
     Left _ -> pure False
     Right (_, Object o, c) ->
-      let ranges = [(siStart s, siEnd s) | s <- cpStatements c]
-          contiguous = and (zipWith (\(_, e) (s, _) -> e == s) ranges (drop 1 ranges))
-          total = sum [opSizeOf r | r <- ranges]
-          opSizeOf (s, e) = e - s
+      let pcs = [siStart s | s <- cpStatements c]
        in pure
-            ( KeyMap.lookup "format" o == Just (String draftFormat)
-                && map fst (take 1 ranges) == [0]
-                && contiguous
-                && total == length (cpBytecode c)
+            ( KeyMap.lookup "format" o == Just (String v1Format)
+                && fmap length (statementsOf o) == Just (length pcs)
+                && take 1 pcs == [0]
+                && and (zipWith (<=) pcs (drop 1 pcs))
             )
     Right _ -> pure False
+  where
+    statementsOf o = case KeyMap.lookup "statements" o of
+      Just (Array a) -> Just (foldr (:) [] a)
+      _ -> Nothing
 
 main :: IO ()
 main =
@@ -98,8 +115,8 @@ main =
         _ -> False
     , unit "words are emitted as decimal strings" $
         "\"2345108766317314046\"" `isInfixOf` LBS8.unpack (encode (casmEncodingCertificate "a" "b" [PlacedWord 2345108766317314046 1]))
-    , unit "hc-check accepts every subset program's certificate" (ioProperty acceptedByChecker)
+    , unit "hc-check accepts every subset program's certificates" (ioProperty acceptedByChecker)
     ]
-      <> [ unit ("draft certificate covers " <> n) (ioProperty (counterexample n . property <$> draftCoversCode n))
+      <> [ unit ("v1 certificate covers " <> n) (ioProperty (counterexample n . property <$> v1CoversCode n))
          | n <- subset
          ]

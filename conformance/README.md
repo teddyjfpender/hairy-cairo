@@ -38,20 +38,29 @@ docs/spec/09 §9.1).
    |-------|------------------------------------------|---------------|
    | `sierra-sections` | `<bin> sierra-sections <program.sierra>` | the other implementation |
    | `sierra-text` | `<bin> sierra-text <program.sierra.json>` (Sierra text on stdout) | `program.sierra` |
-   | `casm` | `<bin> compile <program.sierra.json> -o <out.casm.json>` | `program.casm.json` |
+   | `casm` | `<bin> compile <program.sierra.json> -o <out.casm.json> --cert-v1 <cert.json>` | `program.casm.json`, every field but `producer` |
+   | `certificate` | the `<cert.json>` that `compile` wrote | the oracle's v1 certificate (`hc-oracle cert`), byte for byte |
+   | `checked` | `hc-check sierra-casm <program.sierra.json> <out.casm.json> <cert.json>` | exit 0 |
    | `run` | follows `casm`: identical CASM runs identically | `run.json` |
 
    An implementation that lacks a stage's subcommand (binary missing, or exit 2 with its usage
-   text) is **PENDING** for that stage: counted and printed, not a failure. Anything else that
-   is not byte-identical is a failure. Running CASM that differs from the oracle's is not
+   text) is **PENDING** for that stage, and one that declines a program outside its subset
+   (exit 3) is **UNSUPPORTED** for it: both are counted and printed, not failures. Anything else
+   that is not identical is a failure. Running CASM that differs from the oracle's is not
    implemented yet, so a CASM mismatch also fails `run` (TODO(M3), D-EXEC).
 3. Precursor certificate round trip — `hc-hs cert-casm` emits a `casm-encoding` certificate for
    every corpus program; `hc-check` must accept each.
 4. `hc-conform forgeries` — `hc-check` must reject every precursor forgery
    (`forgeries/encoding`, `forgeries/envelope`) and every mutant derived from step 3; and every
    Sierra→CASM recipe (`forgeries/sierra-casm`) is replayed, must reproduce its recorded
-   digests, and is judged by `hc-check sierra-casm` — **PENDING** until the checker has that
-   subcommand (docs/spec/04 §4.2, M1).
+   digests, and is judged by `hc-check sierra-casm`. Every genuine triple must be accepted and
+   every *claimed* forgery rejected; an accepted claimed forgery is a soundness failure and fails
+   the run (`forgeries/README.md`).
+
+The oracle compiles each `program.cairo` mounted at a fixed virtual directory
+(`hc_oracle::compile::VIRTUAL_ROOT`, `/hc-oracle`), because upstream embeds source paths in some
+debug names (closure types); the pinned Sierra therefore does not depend on where the checkout
+lives.
 
 Corpus programs keep their interesting arithmetic behind `#[inline(never)]` functions so that
 constant folding cannot reduce them to a constant return.

@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-BRANCH",
   "operator": "retarget-jump",
   "case": "bitwise_u256",
-  "description": "statement 118 (withdraw_gas): the jump at pc 145 (`jmp rel 8 if [ap + 0] != 0, ap++`) now lands on pc 155 instead of 153",
+  "claimed": true,
+  "description": "statement 123 (u32_eq): the jump at pc 156 (`jmp rel 4 if [ap + -1] != 0`) now lands on pc 162 instead of 160",
   "edits": [
     {
       "op": "set-word",
-      "pc": 146,
-      "from": "8",
-      "to": "10"
+      "pc": 157,
+      "from": "4",
+      "to": "6"
     }
   ],
   "base_sha256": {
     "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
     "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
-    "cert": "3677b6abc13e3648be61974a517141d616adc49f34302b22ba8bcbe2e9fbacc8"
+    "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
   },
   "forged_sha256": {
     "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
-    "casm": "79477cc54679885706551e74effb2f89fbe7aa32d8031af2b62bd3ed8e34f514",
-    "cert": "3677b6abc13e3648be61974a517141d616adc49f34302b22ba8bcbe2e9fbacc8"
+    "casm": "26e6c9f67184494706957dc017c777b78383e7ddd73719ec5d39cab7687a476a",
+    "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
   }
 }

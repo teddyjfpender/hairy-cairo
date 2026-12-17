@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "swap-operands",
   "case": "enum_payloads",
-  "description": "statement 183 (u64_overflowing_add): destination and first operand of pc 243 (`[ap + -1] = [ap + 0] + 340282366920938463444927863358058659840, ap++`) swapped",
+  "claimed": true,
+  "description": "statement 188 (store_temp): destination and first operand of pc 251 (`[ap + 0] = [fp + -5] + 1, ap++`) swapped",
   "edits": [
     {
       "op": "set-word",
-      "pc": 243,
-      "from": "5198420613823234047",
-      "to": "5198420613823168512"
+      "pc": 251,
+      "from": "5198983563776327680",
+      "to": "5198702088799944699"
     }
   ],
   "base_sha256": {
     "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
     "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
-    "cert": "223e924f56f07bc509aa798f8e6293166c43f2999c5ef7b6650ec2886dc9e962"
+    "cert": "33426f81f6abffb09675ed9ca6aa62cfc4543c74be310f52eafdf977c0aa346d"
   },
   "forged_sha256": {
     "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
-    "casm": "b406d4edb5c4d5c0cf0ce9bdf905d04782bfd9a7bf606680d23fef694a5f788f",
-    "cert": "223e924f56f07bc509aa798f8e6293166c43f2999c5ef7b6650ec2886dc9e962"
+    "casm": "83c25220050585cca1c8e55e833731f7b9d4bbafb3a3add976571f3a02074438",
+    "cert": "33426f81f6abffb09675ed9ca6aa62cfc4543c74be310f52eafdf977c0aa346d"
   }
 }

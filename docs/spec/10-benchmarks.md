@@ -39,10 +39,10 @@ historic numbers stay comparable.
 
 ## 10.2 Scoreboard (`bench/results/`)
 
-**M0 (`hc-bench`, as built).** `make bench` runs `rs/hc-bench --programs
-conformance/corpus --programs bench/programs --cost-table
-bench/cost-tables/stwo-cairo-v0.json --out bench/results/oracle-2.19.6.json`. One file
-per compiler (today only the oracle); history lives in git. Each row has the run
+**As built (M1).** `make bench` runs `rs/hc-bench --programs bench/programs --programs
+conformance/corpus --cost-table bench/cost-tables/stwo-cairo-v0.json --out
+bench/results/baseline-upstream-2.19.6.json --repeat 5`. One file per compiler (today only
+the oracle); history lives in git. Each row has the run
 status, bytecode length, steps, memory holes, builtin instance counts, compile wall time
 and `estimated_cells` with a `calibrated` flag (false for every row, because every
 weight in `stwo-cairo-v0` is UNCALIBRATED). The file records the command that produced
@@ -97,8 +97,9 @@ it.
 
 ## 10.4 Current numbers
 
-The M0 scoreboard (`bench/results/oracle-2.19.6.json`) measures **upstream only**:
+The scoreboard (`bench/results/baseline-upstream-2.19.6.json`) measures **upstream only**:
 deterministic counts (steps, holes, builtins, bytecode length) from the oracle runner
-on 19 programs, and machine-dependent compile wall times. There is nothing of ours to
+on the benchmark programs and the corpus, and machine-dependent compile wall times (see
+[docs/milestones/M1-status.md](../milestones/M1-status.md) for the current totals). There is nothing of ours to
 compare yet, so every comparison metric is UNMEASURED, and `estimated_cells` must not be
 quoted as a cell count.

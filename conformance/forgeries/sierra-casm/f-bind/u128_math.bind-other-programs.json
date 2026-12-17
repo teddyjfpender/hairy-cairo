@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "u128_math",
+  "claimed": true,
   "description": "the certificate of u128_math presented with the Sierra and CASM of u16_math",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "839f1d5c40aade45500ebc473ee3bcecc9effbeb8029389f9fa018812bee1386",
     "casm": "2ef0433f80ec8b0ddf230e9b2bf4490465cf5e4e50231fb06011d608b93d5dc0",
-    "cert": "f89c9ba0b5d199f040ca08e9d6649ae06f7c1e7a54d4deeb342ced765482b77f"
+    "cert": "8a07f49b3b7d3a6b4f77e2bfc3957b7b9dad5eafb049fed460cce3de66be95bd"
   },
   "forged_sha256": {
     "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
     "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
-    "cert": "f89c9ba0b5d199f040ca08e9d6649ae06f7c1e7a54d4deeb342ced765482b77f"
+    "cert": "8a07f49b3b7d3a6b4f77e2bfc3957b7b9dad5eafb049fed460cce3de66be95bd"
   }
 }

@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "tuple_struct",
+  "claimed": true,
   "description": "the certificate of tuple_struct presented with the Sierra and CASM of u128_math",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "9e1e00181f7c2514b8aa9b6b4228db0cbaf8e158775c6cb2dafa35f3f86a2aa1",
     "casm": "7922421c30ec39b5ee044b29737077565f31fe29780268c2d319754e40b651a9",
-    "cert": "f685cb839ee3c02cd6ccd0b847c127c15072c9a59cff01bf36543d6777dd9000"
+    "cert": "71ced4e16013055f31ba008f18f5f13d39025aaa4a7201ceb54abaa746a67364"
   },
   "forged_sha256": {
     "sierra": "839f1d5c40aade45500ebc473ee3bcecc9effbeb8029389f9fa018812bee1386",
     "casm": "2ef0433f80ec8b0ddf230e9b2bf4490465cf5e4e50231fb06011d608b93d5dc0",
-    "cert": "f685cb839ee3c02cd6ccd0b847c127c15072c9a59cff01bf36543d6777dd9000"
+    "cert": "71ced4e16013055f31ba008f18f5f13d39025aaa4a7201ceb54abaa746a67364"
   }
 }

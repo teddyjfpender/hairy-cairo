@@ -41,7 +41,7 @@ Requirements due at M0 must have a Where entry.
 | REQ-SND-4 | No `sorry`, `admit`, `axiom`, `native_decide`, `implemented_by`, `extern`, `unsafe` in `spec/` or `checker/` outside the reviewed allowlist (empty at M0); `#print axioms` of key theorems shows only `propext`, `Classical.choice`, `Quot.sound`. | Lint | M0 | `make lint-structure` (DEP-5), `make audit-axioms` |
 | REQ-SND-5 | The checker decodes CASM bytes itself; `decode_encode` is proved. | Proof | M1 | — |
 | REQ-SND-6 | The trusted base (spec + checker, excluding per-libfunc proof modules) is measured and recorded; target size set by ADR at M2. | Review | M2 | — |
-| REQ-SND-7 | Every forgery in `conformance/forgeries/` is rejected with its expected obligation id; mutation score 100 % per class. | Forgery | M0 (F-ENCODE, F-CERT; exit status only), M1 (F-INSTANCE, F-HINT, F-BRANCH, F-AP, with obligation ids), M2 (all) | `make conform` (`hc-conform forgeries`: 6 hand-written forgeries plus generated F-ENCODE mutants) |
+| REQ-SND-7 | Every forgery in `conformance/forgeries/` is rejected with its expected obligation id; mutation score 100 % per class. | Forgery | M0 (F-ENCODE, F-CERT; exit status only), M1 (F-INSTANCE, F-HINT, F-BRANCH, F-AP, with obligation ids), M2 (all) | `make conform` (`hc-conform forgeries`: M0 envelope forgeries and F-ENCODE mutants; Sierra→CASM recipes judged by `hc-check sierra-casm`, per class in docs/milestones/M1-status.md) |
 | REQ-SND-8 | LIR→Sierra acceptance implies backward simulation of LIR by Sierra. | Proof | M4 | — |
 | REQ-SND-9 | Interval (representation) claims in LIR are certified (INV-LIR-5). | Proof, Forgery | M4 | — |
 | REQ-SND-10 | CASM produced by an uncertified path (`--unsafe-research`) cannot be emitted with a certificate and is labelled as such in every output. | Lint, Review | M3 | — |
@@ -50,8 +50,8 @@ Requirements due at M0 must have a Where entry.
 
 | Id | Requirement | Verification | Milestone | Where |
 |----|-------------|--------------|-----------|-------|
-| REQ-FID-1 | Without optimisation flags, CASM bytes and hints are identical to cairo-lang 2.19.6 on every corpus case. | Diff (D-ORACLE-CASM) | M1 (subset), M2 (all) | — |
-| REQ-FID-2 | Haskell and Rust outputs (CASM, hints, certificates) are byte-identical. | Diff (D-HS-RS) | M1 | partial at M0: `make conform` (`hc-conform differential`, Sierra readers only) |
+| REQ-FID-1 | Without optimisation flags, CASM bytes and hints are identical to cairo-lang 2.19.6 on every corpus case. | Diff (D-ORACLE-CASM) | M1 (subset), M2 (all) | `make conform` (`hc-conform differential`, stage `casm`: every artifact field but `producer`; Haskell subset only) |
+| REQ-FID-2 | Haskell and Rust outputs (CASM, hints, certificates) are byte-identical. | Diff (D-HS-RS) | M1 | partial: `make conform` (`hc-conform differential`: Sierra readers Rust = Haskell; Haskell CASM and v1 certificate = the oracle's; the Rust compiler is PENDING) |
 | REQ-FID-3 | Lean Sierra evaluator, upstream Sierra simulator, and CASM execution agree on corpus and generated programs. | Diff (D-SIERRA-SIM, D-GEN) | M2 | — |
 | REQ-FID-4 | Optimised CASM returns the same results as upstream CASM on all corpus inputs and generated inputs. | Diff (D-EXEC) | M3 | — |
 | REQ-FID-5 | No optimised implementation exceeds the upstream gas-table cost for its libfunc. | Proof (OBL-LF-COST) | M3 | — |

@@ -29,6 +29,10 @@ pub struct Recipe {
     pub operator: String,
     /// Corpus case it is derived from.
     pub case: String,
+    /// Whether the genuine certificate claims the edited site. A claimed forgery must be
+    /// rejected; an unclaimed one (inside a statement a partial certificate leaves uncertified)
+    /// is outside the certificate's assertion and is reported, not required.
+    pub claimed: bool,
     /// What it changes, in words.
     pub description: String,
     /// The edits, replayed in order on the genuine triple.
@@ -71,19 +75,25 @@ pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize
         let case = case_name(dir)?;
         let neighbour = case_name(&cases[(i + 1) % cases.len()])?;
         let triple = Triple::genuine(dir)?;
+        let facts = Triple::facts(dir)?;
         let base_sha256 = triple.digests()?;
         let placed = view::decode(&triple.casm)?;
-        let statements = view::statements(&triple.cert)?;
+        let statements = view::statements(&facts, &triple.cert)?;
         let base = Base {
             case: &case,
             triple: &triple,
+            facts: &facts,
             placed: &placed,
             statements: &statements,
             neighbour: &neighbour,
         };
         let mut count = 0;
         for operator in OPERATORS {
-            let candidates = (operator.candidates)(&base);
+            // Sites the certificate claims first: those are the forgeries it must reject.
+            let all = (operator.candidates)(&base);
+            let (claimed, unclaimed): (Vec<_>, Vec<_>) =
+                all.into_iter().partition(|c| base.claims(c));
+            let candidates = if claimed.is_empty() { unclaimed } else { claimed };
             for (k, pick) in spread(candidates.len(), per_operator).into_iter().enumerate() {
                 let candidate = &candidates[pick];
                 let mut forged = triple.clone();
@@ -96,6 +106,7 @@ pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize
                     reject: operator.reject.into(),
                     operator: operator.name.into(),
                     case: case.clone(),
+                    claimed: base.claims(candidate),
                     description: candidate.description.clone(),
                     edits: candidate.edits.clone(),
                     base_sha256: base_sha256.clone(),
@@ -135,14 +146,28 @@ pub fn recipe_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
+/// Verdicts of one forgery class.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ClassTally {
+    /// Claimed forgeries rejected.
+    pub rejected: usize,
+    /// Claimed forgeries accepted: soundness failures.
+    pub accepted: usize,
+    /// Unclaimed forgeries rejected anyway.
+    pub unclaimed_rejected: usize,
+    /// Unclaimed forgeries accepted (outside a partial certificate's assertion).
+    pub unclaimed_accepted: usize,
+}
+
 /// Totals of a recipe run.
 #[derive(Debug, Default)]
 pub struct Outcome {
-    /// Problems: stale recipes, rejected genuine triples, accepted forgeries, checker errors.
+    /// Problems: stale recipes, rejected genuine triples, accepted claimed forgeries, checker
+    /// errors.
     pub failures: usize,
-    /// Forgeries the checker rejected.
-    pub rejected: usize,
-    /// Forgeries not judged because the checker cannot read Sierra→CASM triples yet.
+    /// Verdicts by class.
+    pub by_class: BTreeMap<String, ClassTally>,
+    /// Forgeries not judged because the checker cannot read Sierra→CASM triples.
     pub pending: usize,
 }
 
@@ -162,6 +187,7 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
 
     let mut genuine: BTreeMap<String, Triple> = BTreeMap::new();
     let mut pending_reason: Option<String> = None;
+    let mut genuine_accepted = 0;
     for case in
         recipes.iter().map(|(_, r)| r.case.clone()).collect::<std::collections::BTreeSet<_>>()
     {
@@ -169,7 +195,7 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
         let at = scratch.join("genuine").join(&case);
         triple.write(&at)?;
         match checker.judge(&at)? {
-            Verdict::Accepted => {}
+            Verdict::Accepted => genuine_accepted += 1,
             Verdict::Rejected(why) => {
                 eprintln!("GENUINE REJECTED {case}: {why}");
                 outcome.failures += 1;
@@ -204,9 +230,12 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
             outcome.pending += 1;
             continue;
         }
-        match checker.judge(&at)? {
-            Verdict::Rejected(_) => outcome.rejected += 1,
-            Verdict::Accepted => {
+        let tally = outcome.by_class.entry(recipe.class.clone()).or_default();
+        match (checker.judge(&at)?, recipe.claimed) {
+            (Verdict::Rejected(_), true) => tally.rejected += 1,
+            (Verdict::Rejected(_), false) => tally.unclaimed_rejected += 1,
+            (Verdict::Accepted, true) => {
+                tally.accepted += 1;
                 eprintln!(
                     "ACCEPTED FORGERY ({}, expected {}): {}",
                     recipe.class,
@@ -215,31 +244,48 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
                 );
                 outcome.failures += 1;
             }
-            Verdict::Pending(why) => {
+            (Verdict::Accepted, false) => tally.unclaimed_accepted += 1,
+            (Verdict::Pending(why), _) => {
                 eprintln!("CHECKER ERROR on {}: {why}", path.display());
                 outcome.failures += 1;
             }
         }
     }
 
-    let mut by_class: BTreeMap<&str, usize> = BTreeMap::new();
-    for (_, recipe) in &recipes {
-        *by_class.entry(recipe.class.as_str()).or_default() += 1;
+    println!("sierra-casm forgeries: {} replayed over {} case(s)", recipes.len(), genuine.len());
+    if let Some(why) = pending_reason {
+        println!("sierra-casm forgeries: PENDING {} (checker not judged: {why})", outcome.pending);
+        return Ok(outcome);
     }
-    let classes: Vec<String> = by_class.iter().map(|(c, n)| format!("{c} {n}")).collect();
-    println!("sierra-casm forgeries: {} replayed ({})", recipes.len(), classes.join(", "));
-    match pending_reason {
-        Some(why) => println!(
-            "sierra-casm forgeries: PENDING {} (checker not judged: {why})",
-            outcome.pending
-        ),
-        None => println!(
-            "sierra-casm forgeries: {} rejected, {} genuine accepted",
-            outcome.rejected,
-            genuine.len()
-        ),
-    }
+    print_table(&outcome.by_class);
+    println!(
+        "sierra-casm forgeries: {genuine_accepted} of {} genuine triple(s) accepted",
+        genuine.len()
+    );
     Ok(outcome)
+}
+
+/// Prints the verdicts by class and in total.
+fn print_table(by_class: &BTreeMap<String, ClassTally>) {
+    println!(
+        "  {:<11} {:>8} {:>8} {:>18} {:>18}",
+        "class", "rejected", "ACCEPTED", "unclaimed rejected", "unclaimed accepted"
+    );
+    let mut total = ClassTally::default();
+    for (class, t) in by_class {
+        println!(
+            "  {class:<11} {:>8} {:>8} {:>18} {:>18}",
+            t.rejected, t.accepted, t.unclaimed_rejected, t.unclaimed_accepted
+        );
+        total.rejected += t.rejected;
+        total.accepted += t.accepted;
+        total.unclaimed_rejected += t.unclaimed_rejected;
+        total.unclaimed_accepted += t.unclaimed_accepted;
+    }
+    println!(
+        "  {:<11} {:>8} {:>8} {:>18} {:>18}",
+        "total", total.rejected, total.accepted, total.unclaimed_rejected, total.unclaimed_accepted
+    );
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "perturb-gas-constant",
   "case": "keccak_u256",
+  "claimed": false,
   "description": "statement 384 (withdraw_gas): gas constant at pc 623 (`[fp + -6] = [ap + 0] + 1570, ap++`) changed from 1570 to 1569",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "14e6fd6bd7ffda1ad6c9e35b98c294b4afc389723a92676a2810313d604dcf0b",
     "casm": "b288c4b44b9e6792866a0afd94a98256df69346afeb53272d96d73a4cd52b773",
-    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+    "cert": "80da50714181d17387ba83d0b9b46371b6b9a0ecbaba8f7f5a4b9759362ba341"
   },
   "forged_sha256": {
     "sierra": "14e6fd6bd7ffda1ad6c9e35b98c294b4afc389723a92676a2810313d604dcf0b",
     "casm": "93c345eace64c5d93824c90ca8626e148da5275e630a7e5e50bec78ab531e5f3",
-    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+    "cert": "80da50714181d17387ba83d0b9b46371b6b9a0ecbaba8f7f5a4b9759362ba341"
   }
 }

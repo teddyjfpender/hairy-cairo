@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-AP",
   "operator": "branch-ap-change",
   "case": "circuit_modmul",
-  "description": "statement 86 (u96_limbs_less_than_guarantee_verify) branch 1: certificate claims ap change 2 instead of 1",
+  "claimed": true,
+  "description": "statement 98 (jump) branch 0: certificate claims ap change 1 instead of 0",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/86/branches/1/ap_change/known",
-      "from": 1,
-      "to": 2
+      "pointer": "/statements/98/branches/0/ap_change",
+      "from": 0,
+      "to": 1
     }
   ],
   "base_sha256": {
     "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
     "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
-    "cert": "68b06913879fb391a532808dc6a0b7df53c1308c5ed94208119b922fc72a0013"
+    "cert": "9f90316e7c29fb3f057de2e959d0b7bc5fd856667d08c3b73e74e39717690d37"
   },
   "forged_sha256": {
     "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
     "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
-    "cert": "a12d46a3c52b4ea985a4bfe7338fa349cf94fe6646e459a9a504318f0aad714d"
+    "cert": "e02398c900afd904c740fbc3133d7cae34ada2810a8ae20ab40b1a4d077f908c"
   }
 }

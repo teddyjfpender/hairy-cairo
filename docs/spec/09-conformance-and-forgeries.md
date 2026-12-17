@@ -43,46 +43,56 @@ conformance/corpus/
 ## 9.3 Forgeries (`conformance/forgeries/`)
 
 A forgery is an input that `hc-check` **must** reject. From M1 it is a triple (Sierra,
-CASM, certificate) and records the obligation it targets and the expected rejection id:
+CASM, certificate) and records the obligation it targets. Triples are stored as *recipes*,
+not copies:
 
 ```
-conformance/forgeries/<class>/<name>/
-  sierra.json  casm.json  cert.json
-  expect.json   { "reject": "OBL-GLUE-HINT", "class": "F-HINT", "origin": "mutation:drop-assert@pc=17" }
+conformance/forgeries/sierra-casm/<class>/<case>.<operator>.json
+  { "format": "hc-forgery/sierra-casm/v1", "class": "F-HINT", "reject": "OBL-GLUE-HINT",
+    "operator": "drop-hint-assert", "case": "u128_math", "claimed": true,
+    "description": "...", "edits": [ ... ], "base_sha256": {...}, "forged_sha256": {...} }
 ```
 
-At M0 the checker reads only the precursor certificate of [04 §4.7](04-certificates.md),
-so a forgery is a single certificate file, grouped by what it attacks
-(`forgeries/encoding/`, `forgeries/envelope/`), and the expected outcome is exit status 1.
-`conformance/forgeries/README.md` tracks which classes are caught today.
+The base triple is the corpus case's pinned Sierra and CASM with the oracle's v1 certificate
+(`hc-oracle cert`, [04 §4.2](04-certificates.md)); replaying the edits must reproduce
+`forged_sha256` exactly. `claimed` says whether the genuine certificate claims the edited site:
+a claimed forgery must be rejected (an acceptance is a soundness failure); an unclaimed one lies
+inside a statement a `partial` certificate leaves uncertified, so its acceptance is outside what
+the certificate asserts and is reported, not required. `make forge` regenerates the recipes,
+claimed sites first.
+
+The M0 precursor envelope forgeries remain single certificate files
+(`forgeries/encoding/`, `forgeries/envelope/`) whose expected outcome is exit status 1.
+`conformance/forgeries/README.md` tracks which classes are caught;
+[docs/milestones/M1-status.md](../milestones/M1-status.md) has the measured verdicts.
 
 Classes:
 
-| Class | Mutation | Must be rejected by | M0 |
-|-------|----------|---------------------|----|
-| F-HINT | Remove or weaken the assertion that pins a hint output; add a hint whose output nothing reads; claim `constrained_by` a lemma from another libfunc | OBL-GLUE-HINT, OBL-GLUE-INSTANCE | not caught |
-| F-INSTANCE | Change one instruction in a libfunc body (operand, offset, opcode, `inc_ap`), including a well-formed substitute (`add` for `mul`) | OBL-GLUE-INSTANCE | not caught |
-| F-AP | Alter `ap_change` or ap tracking at a join point | OBL-GLUE-AP | not caught |
-| F-STACK | Break call/return contiguity; wrong `frame_state` transition | OBL-GLUE-STACK | not caught |
-| F-GAS | Under-charge a branch; overdraw the wallet | OBL-GLUE-GAS | not caught |
-| F-BRANCH | Retarget a jump; break fallthrough adjacency | OBL-GLUE-BRANCH | not caught |
-| F-RELOC | Off-by-one relocation; wrong const segment | OBL-GLUE-RELOC | not caught |
+| Class | Mutation | Must be rejected by | Status (M1) |
+|-------|----------|---------------------|-------------|
+| F-HINT | Remove or weaken the assertion that pins a hint output; add a hint whose output nothing reads; claim `constrained_by` a lemma from another libfunc | OBL-GLUE-HINT, OBL-GLUE-INSTANCE | caught where claimed (drop-hint-assert, cite-wrong-lemma); not where the statement is uncertified |
+| F-INSTANCE | Change one instruction in a libfunc body (operand, offset, opcode, `inc_ap`), including a well-formed substitute (`add` for `mul`) | OBL-GLUE-INSTANCE | caught where claimed (drop-ap-increment, swap-operands, truncate-body) |
+| F-AP | Alter `ap_change` or ap tracking at a join point | OBL-GLUE-AP | **not caught for calls**: the ap change claimed for `function_call` is not checked (call-ap-change accepted); caught for libfunc branches |
+| F-STACK | Break call/return contiguity; wrong `frame_state` transition | OBL-GLUE-STACK | not generated |
+| F-GAS | Under-charge a branch; overdraw the wallet | OBL-GLUE-GAS | not caught: v1 has no gas fields; generated forgeries lie in uncertified `withdraw_gas` code |
+| F-BRANCH | Retarget a jump; break fallthrough adjacency | OBL-GLUE-BRANCH | caught where claimed (retarget-jump, shrink-pc-range) |
+| F-RELOC | Off-by-one relocation; wrong const segment | OBL-GLUE-RELOC | not generated |
 | F-ENCODE | Non-canonical encoding of an instruction (flag combination that decodes differently, word ≥ 2^65); wrong immediate word; instruction size that disagrees with the encoding | OBL-GLUE-DECODE | **caught** (hand-written and generated) |
-| F-REFS | Swap two references at a merge point; type size mismatch | OBL-GLUE-REFS | not caught |
-| F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | not caught |
-| F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | not caught (the M0 envelope's digests are not checked) |
-| F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not caught |
+| F-REFS | Swap two references at a merge point; type size mismatch | OBL-GLUE-REFS | caught (perturb-refs-out) |
+| F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params) |
+| F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | caught (bind-other-programs): v1 reads the programs |
+| F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not generated |
 | F-CERT | Non-canonical JSON, unknown format version, wrong stage, malformed or empty body, duplicate keys | parser | **caught** for version, stage, digest shape and empty claims; canonical-JSON checks TODO(M1) |
 
 A class is marked caught only together with forgeries that exercise it. Mutations that
 turn a genuine certificate into another *valid* one are not generated for classes the
 checker does not yet claim: they would be accepted, correctly, and prove nothing.
 
-Generation: from M1, `rs/hc-conform` applies typed mutation operators to accepted
-triples and keeps mutants that are **semantically** wrong (confirmed by D-EXEC finding a
-divergence, or by construction for hint-weakening). Mutants that happen to be correct
-are discarded, not counted as false rejections. At M0, `hc-conform forgeries` derives
-encoding mutants from the genuine corpus certificates (F-ENCODE only).
+Generation: `rs/hc-conform forge` applies typed mutation operators
+(`rs/hc-conform/src/sierra_casm/operators.rs`) to the genuine triples. Each mutant is wrong by
+construction (a CASM word that is no longer upstream's instance, or a certificate field that
+contradicts upstream's own lowering data); confirming the CASM mutants by D-EXEC divergence is
+TODO(M3). `hc-conform forgeries` also derives F-ENCODE mutants from the genuine M0 envelopes.
 
 ## 9.4 CI policy
 

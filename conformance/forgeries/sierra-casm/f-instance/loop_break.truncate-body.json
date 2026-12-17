@@ -4,22 +4,23 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "truncate-body",
   "case": "loop_break",
-  "description": "statement 240 (store_temp): last instruction of the body (pc 302, `[ap + 0] = [ap + -5], ap++`) removed; jumps and certificate pcs shifted to match",
+  "claimed": true,
+  "description": "statement 248 (store_temp): last instruction of the body (pc 309, `[ap + 0] = [ap + -5], ap++`) removed; jumps and certificate pcs shifted to match",
   "edits": [
     {
       "op": "remove-instruction",
-      "pc": 302,
+      "pc": 309,
       "size": 1
     }
   ],
   "base_sha256": {
     "sierra": "bc5f9d4215e8d8306105c60bf2f4ed72ff3af5f2da6ef1026f2f55eeeef937a7",
     "casm": "be427aed13fd79430d6f7f1de6708f4b919668082a0731acff758c560f4aaee0",
-    "cert": "61597eb61fdbfc415b4c52921a648206905cb7e67f6a3d3c6ea84827d252fd78"
+    "cert": "5c83b18d74a4159e038dbf46140a8bf677f8279704efead77932856df9fd7956"
   },
   "forged_sha256": {
     "sierra": "bc5f9d4215e8d8306105c60bf2f4ed72ff3af5f2da6ef1026f2f55eeeef937a7",
-    "casm": "ee89b39fa4b330b23edf4529faa7af891b33435c6aabdc5b6aa52c79cb5a4dcb",
-    "cert": "6e412a7ede768d36b96644fc6a6fa5a27b95ce9c3d60dc70e07572deded38beb"
+    "casm": "2402ee892a568dc5801b2df18643453084f27c2bf51fedcb02d9115fe4b609b2",
+    "cert": "8b03a7d9d277f0a86cd78ee7285314206514ed84755e95e8ea3722270724c938"
   }
 }

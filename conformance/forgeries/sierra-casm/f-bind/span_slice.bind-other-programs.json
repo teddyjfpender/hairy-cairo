@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "span_slice",
+  "claimed": true,
   "description": "the certificate of span_slice presented with the Sierra and CASM of struct_option",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
     "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
-    "cert": "bfb8626c5a9e8d1447fad67b903bbda215253a3132a0ec8bfc1f118c263518fb"
+    "cert": "d50e45239eea7fea1d7acccd91d656a9f47ab399cdebb8a0dc4894f17ac84975"
   },
   "forged_sha256": {
     "sierra": "0cd3a674313ce82064732a419b0d8c1a549dd97fc07dd87cbd059ce208951634",
     "casm": "7dea75501be438f23fb318a40d10098aa5cc646aa24d0a48c2082550f1ee33e5",
-    "cert": "bfb8626c5a9e8d1447fad67b903bbda215253a3132a0ec8bfc1f118c263518fb"
+    "cert": "d50e45239eea7fea1d7acccd91d656a9f47ab399cdebb8a0dc4894f17ac84975"
   }
 }

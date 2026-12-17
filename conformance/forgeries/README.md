@@ -14,17 +14,24 @@ compiler cannot get one past it (class F-HINT below).
 Class names are those of [docs/spec/09 §9.3](../../docs/spec/09-conformance-and-forgeries.md).
 "Recipes" counts the Sierra→CASM forgeries under `sierra-casm/` (from `make forge`; see below).
 
-| Class | What is forged | Precursor forgeries (M0) | Recipes | Caught today |
-|-------|----------------|--------------------------|---------|--------------|
+| Class | What is forged | Precursor forgeries (M0) | Recipes (operators) | Caught at M1 |
+|-------|----------------|--------------------------|---------------------|--------------|
 | F-ENCODE | an instruction word no well-formed instruction encodes to, or a size that disagrees with the encoding | `encoding/*.json` and generated mutants | — | **yes** |
-| F-CERT | wrong format version, stage, digest shape, or an empty claim | `envelope/*.json` | — | **yes** (canonical-JSON checks TODO(M1)) |
-| F-HINT | an `assert_eq` that pins a hint's output cell (or the range check that justifies a branch on it) made a no-op, so the prover may choose the cell | — | `drop-hint-assert` | PENDING `hc-check sierra-casm` |
-| F-AP | `ap++` dropped from a body; a function's or a branch's claimed ap change off by one | — | `drop-ap-increment`, `function-ap-change`, `branch-ap-change` | PENDING |
-| F-BRANCH | a relative jump aimed at another statement; a branch's claimed target moved; a statement's range cut short so it no longer meets its successor | — | `retarget-jump`, `retarget-branch`, `shrink-pc-range` | PENDING |
-| F-GAS | a branch or a function charged one unit less than upstream's gas metadata; the gas constant of a `withdraw_gas` body moved towards zero | — | `undercharge-branch`, `undercharge-function`, `perturb-gas-constant` | PENDING |
-| F-INSTANCE | destination and first operand of an `assert_eq` swapped (`a = b + c` → `b = a + c`); the last instruction of a body removed, with jumps and certificate pcs shifted so everything else stays consistent | — | `swap-operands`, `truncate-body` | PENDING |
-| F-BIND | a genuine certificate presented with another case's Sierra and CASM | — | `bind-other-programs` | PENDING |
-| F-STACK, F-RELOC, F-REFS, F-ENTRY, F-COST | glue obligations whose certificate fields the oracle certificate does not carry yet (`pre`, `relocs`, `params`, `returns`, costs) | — | — | not generated |
+| F-CERT | wrong format version, stage, digest shape, or an empty claim | `envelope/*.json` | — | **yes** (canonical-JSON checks still open) |
+| F-HINT | an `assert_eq` that pins a hint's output cell (or the range check that justifies a branch on it) made a no-op, so the prover may choose the cell; a hint citing another implementation's lemma | — | `drop-hint-assert`, `cite-wrong-lemma` | **yes** where claimed |
+| F-AP | `ap++` dropped from a body; the ap change claimed for a call or for a libfunc branch off by one | — | `drop-ap-increment`, `call-ap-change`, `branch-ap-change` | **no** for `call-ap-change` (soundness gap); yes otherwise |
+| F-BRANCH | a relative jump aimed at another statement; a statement started inside its predecessor's code | — | `retarget-jump`, `shrink-pc-range` | **yes** where claimed |
+| F-REFS | one cell of a branch's output reference moved by one | — | `perturb-refs-out` | **yes** |
+| F-ENTRY | a function's first parameter cell moved by one | — | `perturb-params` | **yes** |
+| F-GAS | the gas constant of a `withdraw_gas` body moved towards zero | — | `perturb-gas-constant` | no: v1 has no gas, and `withdraw_gas` is uncertified (unclaimed) |
+| F-INSTANCE | destination and first operand of an `assert_eq` swapped (`a = b + c` → `b = a + c`); the last instruction of a body removed, with jumps and certificate pcs shifted so everything else stays consistent | — | `swap-operands`, `truncate-body` | **yes** where claimed |
+| F-BIND | a genuine certificate presented with another case's Sierra and CASM | — | `bind-other-programs` | **yes** |
+| F-STACK, F-RELOC, F-COST | glue obligations whose certificate fields v1 does not carry (`relocs`, costs) or that no operator targets yet | — | — | not generated |
+
+"Where claimed": a recipe's `claimed` flag says whether the genuine certificate claims the edited
+site. A `partial` certificate asserts nothing about statements it leaves `uncertified`, so a
+forgery confined to one is reported (unclaimed accepted / rejected), not required to be
+rejected. Measured verdicts per class: [docs/milestones/M1-status.md](../../docs/milestones/M1-status.md).
 
 Every CASM edit keeps every word decodable, so a CASM forgery is never merely an encoding error;
 every certificate edit contradicts a fact that upstream's own lowering metadata states. Whether
@@ -54,7 +61,7 @@ A recipe is a forgery stored as the edits that make it, not as a copy of three p
 {
   "format": "hc-forgery/sierra-casm/v1",
   "class": "F-HINT", "reject": "OBL-GLUE-HINT", "operator": "drop-hint-assert",
-  "case": "u128_math",
+  "case": "u128_math", "claimed": true,
   "description": "statement 22 (u128_mul_guarantee_verify): the assertion at pc 59 ...",
   "edits": [ { "op": "set-word", "pc": 59, "from": "...", "to": "..." } ],
   "base_sha256":   { "sierra": "...", "casm": "...", "cert": "..." },
@@ -63,10 +70,9 @@ A recipe is a forgery stored as the edits that make it, not as a copy of three p
 ```
 
 * The **base** triple is the case's pinned `program.sierra.json` and `program.casm.json` and the
-  oracle's certificate for them (`hc-oracle cert`, format `hc-cert/sierra-casm/v1-draft`: the
-  §4.2 fields upstream's lowering metadata provides — `functions`, and per statement
-  `pc_range`, `impl`, `branches` with `target_pc`/`ap_change`/`gas_cost`, and `hints` with their
-  output cells; not yet `pre`, `relocs`, `consts`, `params`, `returns`).
+  oracle's v1 certificate for them (`hc-oracle cert`, docs/spec/04 §4.2), which `hc-check`
+  accepts. Operators find their sites with upstream's own lowering record (`hc-oracle cert
+  --draft`: statement ranges, hint output cells, gas), which is never part of a triple.
 * **Edits**: `set-word` (one bytecode word), `remove-instruction` (re-aims relative jumps and
   calls across the gap and shifts every certificate pc), `set-cert` (one JSON pointer),
   `swap-programs` (another case's Sierra and CASM).
@@ -75,7 +81,8 @@ A recipe is a forgery stored as the edits that make it, not as a copy of three p
   `build/conform/forgeries/sierra-casm/<class>/<name>/{sierra,casm,cert}.json`, with the genuine
   triples in `.../genuine/<case>/`, ready for `hc-check sierra-casm <sierra> <casm> <cert>`.
 * `make forge` regenerates every recipe (one site per operator and case, picked from the middle
-  of the operator's candidate list); review the diff. The lint (rule FORGERIES) requires at least
+  of the operator's claimed candidates, or of all its candidates when none is claimed); review
+  the diff. The lint (rule FORGERIES) requires at least
   200 recipes, known classes and obligation ids, and base digests that match the corpus manifest.
 
 When `hc-check` gains `sierra-casm`, the runner first requires it to accept every genuine

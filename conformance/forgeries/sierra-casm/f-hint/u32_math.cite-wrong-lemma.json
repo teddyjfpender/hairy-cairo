@@ -1,0 +1,27 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "u32_math",
+  "claimed": true,
+  "description": "statement 16 (u32_overflowing_add): the hint at pc 41 cites `HairyCairoSpec.Refine.uintOverflowingSubImpl_sound` instead of `HairyCairoSpec.Refine.smallOverflowingAddImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/16/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.smallOverflowingAddImpl_sound",
+      "to": "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "9413c0d4f7c5e9bbf5c6b77463e89f8ffecd96270b051e80bbce22297cd7f3fc",
+    "casm": "bf72e479359df1d914065ac5dbeb2440b5fe1dced5f255611be3af96e02c5440",
+    "cert": "cc96196e61a8215f06d1a0cc659f847456a4ab6e800a5405d0fd2f1c74be1c5e"
+  },
+  "forged_sha256": {
+    "sierra": "9413c0d4f7c5e9bbf5c6b77463e89f8ffecd96270b051e80bbce22297cd7f3fc",
+    "casm": "bf72e479359df1d914065ac5dbeb2440b5fe1dced5f255611be3af96e02c5440",
+    "cert": "419c25709140e2ea9764c55897821218b1bbe7ff57104cdc30760a8319120780"
+  }
+}

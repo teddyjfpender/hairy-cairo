@@ -765,7 +765,7 @@
     {
       "id": {
         "id": 1057813,
-        "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+        "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
       },
       "long_id": {
         "generic_id": "Struct",
@@ -773,16 +773,16 @@
           {
             "UserType": {
               "id": [
-                3486645991,
-                1127129149,
-                3921388586,
-                515495582,
-                2622131092,
-                2950851627,
-                2357520759,
-                34418436
+                324519276,
+                3961830416,
+                3964226162,
+                4243141231,
+                491844653,
+                4051795921,
+                1444179769,
+                55878326
               ],
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           },
           {
@@ -803,7 +803,7 @@
     {
       "id": {
         "id": 1057814,
-        "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+        "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
       },
       "long_id": {
         "generic_id": "Struct",
@@ -811,16 +811,16 @@
           {
             "UserType": {
               "id": [
-                3819597778,
-                2528599550,
-                3731507249,
-                2173757664,
-                920150725,
-                4139269139,
-                3133518882,
-                21674399
+                1698944427,
+                1353697240,
+                710134739,
+                4252653433,
+                2440337046,
+                4162554435,
+                4077084142,
+                29600756
               ],
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           },
           {
@@ -904,7 +904,7 @@
     {
       "id": {
         "id": 1060955,
-        "debug_name": "struct_construct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "struct_construct<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "struct_construct",
@@ -912,7 +912,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -921,7 +921,7 @@
     {
       "id": {
         "id": 1060957,
-        "debug_name": "snapshot_take<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "snapshot_take<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "snapshot_take",
@@ -929,7 +929,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -938,7 +938,7 @@
     {
       "id": {
         "id": 1060938,
-        "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "drop",
@@ -946,7 +946,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -955,7 +955,7 @@
     {
       "id": {
         "id": 1060954,
-        "debug_name": "struct_construct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "struct_construct<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "struct_construct",
@@ -963,7 +963,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -972,7 +972,7 @@
     {
       "id": {
         "id": 1060958,
-        "debug_name": "snapshot_take<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "snapshot_take<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "snapshot_take",
@@ -980,7 +980,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -989,7 +989,7 @@
     {
       "id": {
         "id": 1060937,
-        "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "drop",
@@ -997,7 +997,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -1057,7 +1057,7 @@
     {
       "id": {
         "id": 1060944,
-        "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "store_temp",
@@ -1065,7 +1065,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -1074,7 +1074,7 @@
     {
       "id": {
         "id": 1060945,
-        "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "store_temp",
@@ -1082,7 +1082,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -1474,7 +1474,7 @@
     {
       "id": {
         "id": 1060940,
-        "debug_name": "dup<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "dup<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "dup",
@@ -1482,7 +1482,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -1491,7 +1491,7 @@
     {
       "id": {
         "id": 1060921,
-        "debug_name": "rename<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "rename<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "rename",
@@ -1499,7 +1499,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -1508,7 +1508,7 @@
     {
       "id": {
         "id": 1060920,
-        "debug_name": "struct_deconstruct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+        "debug_name": "struct_deconstruct<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
       },
       "long_id": {
         "generic_id": "struct_deconstruct",
@@ -1516,7 +1516,7 @@
           {
             "Type": {
               "id": 1057814,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
             }
           }
         ]
@@ -1621,7 +1621,7 @@
     {
       "id": {
         "id": 1060936,
-        "debug_name": "dup<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "dup<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "dup",
@@ -1629,7 +1629,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -1638,7 +1638,7 @@
     {
       "id": {
         "id": 1060919,
-        "debug_name": "rename<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "rename<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "rename",
@@ -1646,7 +1646,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -1655,7 +1655,7 @@
     {
       "id": {
         "id": 1060918,
-        "debug_name": "struct_deconstruct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+        "debug_name": "struct_deconstruct<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
       },
       "long_id": {
         "generic_id": "struct_deconstruct",
@@ -1663,7 +1663,7 @@
           {
             "Type": {
               "id": 1057813,
-              "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+              "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
             }
           }
         ]
@@ -2129,7 +2129,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060955,
-          "debug_name": "struct_construct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "struct_construct<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -2154,7 +2154,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060957,
-          "debug_name": "snapshot_take<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "snapshot_take<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -2183,7 +2183,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -2203,7 +2203,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060954,
-          "debug_name": "struct_construct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "struct_construct<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -2228,7 +2228,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060958,
-          "debug_name": "snapshot_take<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "snapshot_take<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -2257,7 +2257,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -2352,7 +2352,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060944,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -2377,7 +2377,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060945,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -3266,7 +3266,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -3286,7 +3286,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -3624,7 +3624,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060940,
-          "debug_name": "dup<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "dup<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -3653,7 +3653,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060921,
-          "debug_name": "rename<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "rename<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -3678,7 +3678,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060920,
-          "debug_name": "struct_deconstruct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "struct_deconstruct<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -3974,7 +3974,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060944,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -3999,7 +3999,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060945,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -4132,7 +4132,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -4152,7 +4152,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -4383,7 +4383,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -4403,7 +4403,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -4765,7 +4765,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060936,
-          "debug_name": "dup<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "dup<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -4794,7 +4794,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060919,
-          "debug_name": "rename<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "rename<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -4819,7 +4819,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060918,
-          "debug_name": "struct_deconstruct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "struct_deconstruct<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -5052,7 +5052,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -5072,7 +5072,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -5386,7 +5386,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060940,
-          "debug_name": "dup<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "dup<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -5415,7 +5415,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060921,
-          "debug_name": "rename<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "rename<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -5440,7 +5440,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060920,
-          "debug_name": "struct_deconstruct<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "struct_deconstruct<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -5670,7 +5670,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -5690,7 +5690,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -6081,7 +6081,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060944,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -6106,7 +6106,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060945,
-          "debug_name": "store_temp<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "store_temp<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -6259,7 +6259,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -6279,7 +6279,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -6486,7 +6486,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -6506,7 +6506,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -6852,7 +6852,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -6872,7 +6872,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -7063,7 +7063,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -7083,7 +7083,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -7392,7 +7392,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060937,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:4:17: 4:25}>"
         },
         "args": [
           {
@@ -7412,7 +7412,7 @@
       "Invocation": {
         "libfunc_id": {
           "id": 1060938,
-          "debug_name": "drop<{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}>"
+          "debug_name": "drop<{closure@/hc-oracle/program.cairo:5:17: 5:25}>"
         },
         "args": [
           {
@@ -8090,11 +8090,11 @@
           },
           {
             "id": 1057814,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
           },
           {
             "id": 1057813,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
           }
         ],
         "ret_types": [
@@ -8150,7 +8150,7 @@
           },
           "ty": {
             "id": 1057814,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
           }
         },
         {
@@ -8160,7 +8160,7 @@
           },
           "ty": {
             "id": 1057813,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
           }
         }
       ],
@@ -8195,11 +8195,11 @@
           },
           {
             "id": 1057814,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
           },
           {
             "id": 1057813,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
           }
         ],
         "ret_types": [
@@ -8275,7 +8275,7 @@
           },
           "ty": {
             "id": 1057814,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:5:17: 5:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:5:17: 5:25}"
           }
         },
         {
@@ -8285,7 +8285,7 @@
           },
           "ty": {
             "id": 1057813,
-            "debug_name": "{closure@/Users/theodorepender/code/cryptography/hairy-cairo-rs/conformance/corpus/closures/program.cairo:4:17: 4:25}"
+            "debug_name": "{closure@/hc-oracle/program.cairo:4:17: 4:25}"
           }
         }
       ],

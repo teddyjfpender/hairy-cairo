@@ -17,12 +17,12 @@ import, and an ADR records why.
 
 ## 5.2 Module map: `spec/HairyCairoSpec/`
 
-This is the target map (M1 to M5). At M0 the package has `Felt`, `Casm/{Instruction,
-Encoding, Memory, Step}`, `Sierra/{Program, Types, Libfunc}`, `Core/Syntax`, `Cost/Model`
-and `Refine/SierraCasm` (the statement of what it means for CASM code to implement a
-libfunc; it becomes `Refine/Annotation`, `Refine/Glue` and `Refine/Soundness` at M1).
-`decode_encode` is proved only on examples (`ret`) at M0; the general theorem is an M1
-obligation (REQ-SND-5). `spec/README.md` lists the modules as they are.
+This is the target map (M1 to M5). As built at M1 the refinement layer is
+`Refine/{Implements, Exec, Reference, Glue, Golden}` and `Refine/Libfuncs/*` (one module per
+proved libfunc family); `Refine/Annotation` and `Refine/Soundness` (the whole-program
+composition) do not exist yet. `decode_encode` and `encode_decode` are proved for every
+well-formed instruction (REQ-SND-5). `spec/README.md` lists the modules as they are;
+[docs/milestones/M1-status.md](../milestones/M1-status.md) records what is proved.
 
 | Module | Content |
 |--------|---------|
@@ -48,9 +48,12 @@ obligation (REQ-SND-5). `spec/README.md` lists the modules as they are.
 
 ## 5.3 Module map: `checker/HairyCairoChecker/`
 
-Target map (M1). At M0 the checker has `Certificate` (the precursor envelope of
-[04 §4.7](04-certificates.md)), `Check` (the `casm-encoding` body) and `Main`
-(`hc-check <certificate.json>...`); see `checker/README.md`.
+Target map. As built at M1 the checker has `Certificate` and `Check` (the precursor envelope
+of [04 §4.7](04-certificates.md)), `Registry` (the proved implementations and
+`Impl.build_sound`), `SierraCasm` (the Sierra, CASM and v1 certificate parsers and every
+OBL-GLUE check of [04 §4.2](04-certificates.md)) and `Main` (both interfaces); there is no
+separate `Json`, `Sierra/Parse`, `Casm/Parse` or `Cert/SierraCasm` module, and `check_sound` is
+not proved yet. See `checker/README.md`.
 
 | Module | Content |
 |--------|---------|

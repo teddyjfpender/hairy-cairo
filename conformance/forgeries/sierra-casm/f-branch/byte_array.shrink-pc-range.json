@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-BRANCH",
   "operator": "shrink-pc-range",
   "case": "byte_array",
-  "description": "statement 369 (store_temp): certificate range ends at 543 instead of 544, leaving `[ap + 0] = [fp + -6], ap++` outside every statement",
+  "claimed": true,
+  "description": "statement 412 (store_temp): certificate starts statement 413 at 607 instead of 608, inside `[ap + 0] = [fp + -6], ap++`",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/369/pc_range/1",
-      "from": 544,
-      "to": 543
+      "pointer": "/statements/413/pc",
+      "from": 608,
+      "to": 607
     }
   ],
   "base_sha256": {
     "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
     "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
-    "cert": "362186fcb9d6e5362a608049981152510971ac67c2ef4ac934a92545f371f48f"
+    "cert": "9c71eb5888a0f1be9f69c63ed615d5347a05b71c61075a7aec45e55be5c220ce"
   },
   "forged_sha256": {
     "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
     "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
-    "cert": "1fbd37de01e8373417eb54e7f2f5c1d0d62aa3978b7203f9f4172fd1d8d7cb63"
+    "cert": "e3f174c728ec53e160917867f63e1bb8ecdab5436b6db7039aa146c877b6f3a3"
   }
 }

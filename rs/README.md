@@ -19,11 +19,11 @@ upstream compiler, so every agreement with it is a real, independent agreement.
 hc-oracle compile <file.cairo> -o <out.sierra.json> [--text <out.sierra>]
 hc-oracle casm <in.sierra.json> -o <out.casm.json>
 hc-oracle run <in.sierra.json> [--entry ::main]       # JSON: status, values, steps, holes, builtins
-hc-oracle cert <in.sierra.json> -o <out.json>          # oracle certificate, canonical JSON
+hc-oracle cert <in.sierra.json> -o <out.json> [--draft] # v1 certificate (canonical JSON); --draft: upstream's lowering record
 hc-oracle libfuncs                                      # JSON array of generic libfunc ids
 
 hc-conform pin|verify --corpus <dir>
-hc-conform differential --corpus <dir> --rust <hc> --haskell <hc-hs> --scratch <dir>
+hc-conform differential --corpus <dir> --rust <hc> --haskell <hc-hs> [--checker <hc-check>] --scratch <dir>
 hc-conform forge --corpus <dir> --out <recipes dir> [--per-operator N]
 hc-conform forgeries --checker <hc-check> --scratch <dir> [--envelopes <dir>]... [--genuine <cert>]...
                      [--recipes <dir> --corpus <dir>]

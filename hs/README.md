@@ -9,7 +9,7 @@ encoder, so that the Rust side can be differentially tested against it.
 | `hc-sierra` | Sierra program model, versioned-JSON reader, type/libfunc registry for the M1 subset, and the textual section reader (independent of the Rust one) |
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`), assembly-level CASM, and a port of upstream's `CasmBuilder` |
 | `hc-compile` | Sierra → CASM for the M1 subset, byte-identical to cairo-lang 2.19.6 (below) |
-| `hc-cert` | certificate emission: the M0 envelope `hc-check` reads, and a v1 draft |
+| `hc-cert` | certificate emission: the M0 envelope and the `hc-cert/sierra-casm/v1` certificate `hc-check sierra-casm` validates |
 | `hc-opt` | cost model: estimates from measured resources and a cost table |
 | `hc-front` | Cairo front end (explicit placeholder) |
 | `hc-cli` | `hc-hs`: `compile`, `cert-casm`, `sierra-sections`, `version` |
@@ -28,14 +28,16 @@ Not installed here: `hlint`, `ormolu`. `make lint` runs them when present and sa
 ## The M1 compiler
 
 ```
-hc-hs compile <program.sierra.json> -o <program.casm.json> [--cert <m0.json>] [--cert-v1-draft <v1.json>]
+hc-hs compile <program.sierra.json> -o <program.casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]
 ```
 
 Reads upstream's versioned Sierra JSON (the oracle's `program.sierra.json`) and writes the
-oracle's `casm.json` shape. On every program inside the subset the bytecode, every instruction's
-`pc` and `size`, the instruction line of its `text`, and the kinds of its hints equal the
-cairo-lang 2.19.6 oracle; hint text is rendered in this compiler's own form. The golden test
-(`hc-compile` test-suite) checks this for every program in `conformance/corpus/`.
+oracle's `casm.json` shape. On every program inside the subset every field but `producer` equals
+the cairo-lang 2.19.6 oracle's: the bytecode, every instruction's `pc`, `size` and `text` (hint
+lines included) and its hints (upstream's Rust `Debug` rendering). The golden test
+(`hc-compile` test-suite) checks this for every program in `conformance/corpus/`, and
+`make conform` checks the CLI's output file. A program outside the subset exits with status 3
+(UNSUPPORTED), naming its first unsupported libfunc; other errors exit 1.
 
 Subset (generic libfunc ids): `felt252_{add,sub,mul,div}`, their `_const` forms,
 `felt252_const`, `felt252_is_zero`, `store_temp`, `rename`, `drop`, `dup`, `jump`,
@@ -48,8 +50,9 @@ Subset (generic libfunc ids): `felt252_{add,sub,mul,div}`, their `_const` forms,
 naming the generic id and its first concrete declaration, e.g.
 `unsupported libfunc bitwise (first declared as bitwise)`.
 
-Exercised byte-identically by the six corpus programs in the subset (`felt_arith`, `match_enum`,
-`panic_path`, `u32_math`, `u64_math`, `u128_math`): `felt252_{add,sub,mul,div,is_zero}`,
+Exercised byte-identically by the eight corpus programs in the subset (`conversions`, `div_rem`,
+`felt_arith`, `match_enum`, `panic_path`, `u32_math`, `u64_math`, `u128_math`; the libfunc list
+below was recorded for the first six): `felt252_{add,sub,mul,div,is_zero}`,
 `store_temp`, `drop`, `dup`, `jump`, `branch_align`, `function_call`, `const_as_immediate`,
 `struct_{construct,deconstruct}`, `enum_{init,match}`, `u32_{overflowing_add,overflowing_sub,
 wide_mul,is_zero,safe_divmod}`, `u64_{overflowing_add,overflowing_sub,wide_mul}`,
@@ -72,6 +75,8 @@ registry); nothing is copied.
 Certificates: `--cert` writes the M0 `casm-encoding` envelope (`docs/spec/04-certificates.md`
 §4.7) over this compiler's own words; `hc-check` accepts it for every subset program (the
 `hc-cert` test-suite runs the `hc-check` executable named by `HC_CHECK`, and reports PENDING
-when it is unset). `--cert-v1-draft` writes the §4.2 content the compiler can state today under
-the format `hc-cert/sierra-casm/v1-draft`: no checker reads it yet, hints carry no
-`constrained_by` (no Lean lemma exists to name), and there are no gas fields.
+when it is unset). `--cert-v1` writes the `hc-cert/sierra-casm/v1` certificate (§4.2) from this
+compilation's own layout, ap changes and references, claiming statements by the rules of §4.2.1.
+On every subset program it is byte-identical to the oracle's (`hc-oracle cert`) and accepted by
+`hc-check sierra-casm`; `make conform` checks both (`hc-conform differential`, stages
+`certificate` and `checked`).

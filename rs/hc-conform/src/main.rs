@@ -55,6 +55,9 @@ enum Command {
         /// The Haskell binary (`hc-hs`).
         #[arg(long)]
         haskell: PathBuf,
+        /// Path to `hc-check`, which must accept every certificate an implementation writes.
+        #[arg(long)]
+        checker: Option<PathBuf>,
         /// Scratch directory for compiled outputs.
         #[arg(long)]
         scratch: PathBuf,
@@ -97,10 +100,13 @@ fn main() -> Result<ExitCode> {
     let failures = match Cli::parse().command {
         Command::Pin { corpus } => corpus::pin(&corpus)?,
         Command::Verify { corpus } => corpus::verify(&corpus)?,
-        Command::Differential { corpus, rust, haskell, scratch } => differential::run(
+        Command::Differential { corpus, rust, haskell, checker, scratch } => differential::run(
             &corpus,
-            &Implementation { name: "rust", binary: rust },
-            &Implementation { name: "haskell", binary: haskell },
+            &[
+                Implementation { name: "rust", binary: rust },
+                Implementation { name: "haskell", binary: haskell },
+            ],
+            &Checker::new(checker),
             &scratch,
         )?,
         Command::Forge { corpus, out, per_operator } => {

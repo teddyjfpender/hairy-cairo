@@ -1,4 +1,5 @@
-//! A decoded view of a CASM artifact and the statement layout its certificate claims.
+//! A decoded view of a CASM artifact, the statement layout upstream recorded for it, and what
+//! its certificate claims.
 
 use anyhow::{Context, Result, anyhow};
 use hc_casm::{ApUpdate, Instruction, Op1Addr, Opcode, PcUpdate, Register};
@@ -86,7 +87,7 @@ pub fn decode(artifact: &CasmArtifact) -> Result<Vec<Placed>> {
         .collect()
 }
 
-/// One statement as the certificate places it.
+/// One statement as upstream placed it, and whether the certificate claims it.
 #[derive(Debug, Clone)]
 pub struct Statement {
     /// Index in `statements`.
@@ -97,11 +98,20 @@ pub struct Statement {
     pub end: usize,
     /// Generic libfunc id, or `return`.
     pub libfunc: String,
+    /// The v1 certificate's implementation for it (`uncertified` when not claimed).
+    pub implementation: String,
 }
 
-/// The statement layout of a certificate.
-pub fn statements(cert: &Value) -> Result<Vec<Statement>> {
-    let list = cert["statements"].as_array().ok_or_else(|| anyhow!("no statements"))?;
+impl Statement {
+    /// Whether the certificate claims this statement (a forgery inside it must be rejected).
+    pub fn claimed(&self) -> bool {
+        self.implementation != "uncertified"
+    }
+}
+
+/// The statement layout from upstream's `facts`, with the claims of the v1 certificate `cert`.
+pub fn statements(facts: &Value, cert: &Value) -> Result<Vec<Statement>> {
+    let list = facts["statements"].as_array().ok_or_else(|| anyhow!("no statements"))?;
     list.iter()
         .enumerate()
         .map(|(index, s)| {
@@ -112,7 +122,11 @@ pub fn statements(cert: &Value) -> Result<Vec<Statement>> {
                     .ok_or_else(|| anyhow!("statement {index}: bad pc_range"))
             };
             let libfunc = s["impl"]["libfunc"].as_str().unwrap_or("return").to_owned();
-            Ok(Statement { index, start: range(0)?, end: range(1)?, libfunc })
+            let implementation = cert["statements"][index]["impl"]
+                .as_str()
+                .ok_or_else(|| anyhow!("certificate has no statement {index}"))?
+                .to_owned();
+            Ok(Statement { index, start: range(0)?, end: range(1)?, libfunc, implementation })
         })
         .collect()
 }

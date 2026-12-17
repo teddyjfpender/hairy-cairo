@@ -1,0 +1,27 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "perturb-params",
+  "case": "u256_divmod",
+  "claimed": true,
+  "description": "function 2: first parameter claimed at [fp-8] instead of [fp-9]",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/2/params/0/0/deref/off",
+      "from": -9,
+      "to": -8
+    }
+  ],
+  "base_sha256": {
+    "sierra": "22dedd5b0620db49b91d3b6a1e3d29fbae8e9b141599b2789aeae7d40c7af388",
+    "casm": "80698d5ef53fffa5ace205fc3ac34fe00eeef569be6e8edf3dc42c0f75bf3d12",
+    "cert": "29fa2b1fe6374c89991b3a91d5f449ddc8f762704e93ef076800d0501e5f591f"
+  },
+  "forged_sha256": {
+    "sierra": "22dedd5b0620db49b91d3b6a1e3d29fbae8e9b141599b2789aeae7d40c7af388",
+    "casm": "80698d5ef53fffa5ace205fc3ac34fe00eeef569be6e8edf3dc42c0f75bf3d12",
+    "cert": "143497d5a3c16d2f68f07e4fa6481338c54a20680daeccbdc78e12f945615709"
+  }
+}

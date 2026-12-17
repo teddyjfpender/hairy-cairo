@@ -4,23 +4,24 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "panic_message",
-  "description": "statement 629 (u64_safe_divmod): the assertion at pc 788 (`[ap + 4] = [[fp + -8] + 1], ap++`) is made a no-op; it pinned output [ap+4] of the DivMod hint at pc 788",
+  "claimed": true,
+  "description": "statement 566 (u8_overflowing_add): the assertion at pc 710 (`[ap + -1] = [[fp + -8] + 5]`) is made a no-op; it is the range check that justifies the branch at pc 705 on output [ap+0] of the TestLessThan hint at pc 705",
   "edits": [
     {
       "op": "set-word",
-      "pc": 788,
-      "from": "5188850464614547460",
-      "to": "577164446187159556"
+      "pc": 710,
+      "from": "4612389729490993151",
+      "to": "703711063605247"
     }
   ],
   "base_sha256": {
     "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
     "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
-    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
   },
   "forged_sha256": {
     "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
-    "casm": "49fc480e67f8e3c7ecf40253fa359397ecd62e755f979349b0c45fa3d0b56535",
-    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+    "casm": "2d1746028608e1afd52e6de0c79004154c5d92ce22de994fa0515b7648593ead",
+    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
   }
 }

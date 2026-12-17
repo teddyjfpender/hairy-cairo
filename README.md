@@ -62,7 +62,9 @@ with the Command Line Tools (see `hs/README.md`).
 
 ## Status
 
-Milestone M0 (scaffold). Nothing of ours compiles Cairo or Sierra yet: the oracle wraps
-upstream, the Haskell and Rust trees read Sierra and encode CASM, and the checker validates only
-the M0 precursor certificate ([04 §4.7](docs/spec/04-certificates.md)). See
-[docs/spec/13-roadmap.md](docs/spec/13-roadmap.md).
+Milestone M1 (trusted base and first byte-identical compiler), not yet exited. The Haskell
+compiler reproduces upstream's Sierra→CASM output on the corpus programs inside its subset and
+writes `hc-cert/sierra-casm/v1` certificates that `hc-check` validates against proved libfunc
+implementations; the Rust production compiler does not compile yet. What is measured, what is
+proved and what blocks M1 exit: [docs/milestones/M1-status.md](docs/milestones/M1-status.md).
+Roadmap: [docs/spec/13-roadmap.md](docs/spec/13-roadmap.md).

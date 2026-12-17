@@ -97,19 +97,20 @@ test: test-rs test-hs test-lean
 test-rs:
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --workspace
 
-test-hs:
-	cd hs && $(HS_ENV) $(CABAL) test --offline all
+test-hs: lean
+	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
 
 test-lean: lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 
-## conform: oracle byte-equality, differential (oracle, Rust, Haskell), certificates, forgeries.
-## Stages an implementation lacks, and Sierra->CASM forgeries while hc-check cannot read v1
-## triples, are reported PENDING rather than failed (conformance/README.md).
+## conform: oracle byte-equality; differential (each implementation's CASM against the oracle's,
+## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
+## forgeries (every claimed one must be rejected). Stages an implementation lacks are PENDING and
+## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
 conform: rs hs lean
 	$(HC_CONFORM) verify --corpus $(CORPUS)
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
-	  --scratch $(SCRATCH)/differential
+	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential
 	mkdir -p $(CERTS)
 	find $(CERTS) -name '*.json' -delete
 	for dir in $(CORPUS)/*/; do \

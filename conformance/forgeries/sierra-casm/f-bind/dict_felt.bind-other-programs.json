@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "bind-other-programs",
   "case": "dict_felt",
+  "claimed": true,
   "description": "the certificate of dict_felt presented with the Sierra and CASM of div_rem",
   "edits": [
     {
@@ -14,11 +15,11 @@
   "base_sha256": {
     "sierra": "24c98a9d86ad65324a312cda8e5c35765ad19715a9b56f89cd6bc294e2a4cde1",
     "casm": "3468defe5a094fba1ff3c53bc385fc8012a2a40501765cf140548b7ec5752130",
-    "cert": "f67283700cb37cba740a0af2cb053cce0cb3fb879c1c921357ac885197d013f2"
+    "cert": "1ce1d3716474f3abd7d7077e9166e4e90c09e81d268edf9d589f9c0ecfe09126"
   },
   "forged_sha256": {
     "sierra": "777793d4bc2f4831ec0c6f074556dee4763eff9eb9a247f4bd931c1d64eb91ae",
     "casm": "e66ecae56885d5366ac30cbe824b0c20c26108c20b21025233ea93e67d2629f9",
-    "cert": "f67283700cb37cba740a0af2cb053cce0cb3fb879c1c921357ac885197d013f2"
+    "cert": "1ce1d3716474f3abd7d7077e9166e4e90c09e81d268edf9d589f9c0ecfe09126"
   }
 }

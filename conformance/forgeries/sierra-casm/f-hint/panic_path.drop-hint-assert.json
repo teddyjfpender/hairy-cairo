@@ -4,6 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "panic_path",
+  "claimed": false,
   "description": "statement 21 (u32_safe_divmod): the assertion at pc 22 (`[ap + 4] = [[fp + -5] + 0], ap++`) is made a no-op; it pinned output [ap+4] of the DivMod hint at pc 22",
   "edits": [
     {
@@ -16,11 +17,11 @@
   "base_sha256": {
     "sierra": "e1d09f4a68bbd70a25c5d1cea3f2f738557499e63977f9fa6e109967392fced7",
     "casm": "454b6378b80c87d2ae6ab33e9343f1a4a08762f54caabbbed06e588e090b8da2",
-    "cert": "1d757044cad3cc9bc5d38f32ca2a0177d1349cbb5617f04da3f79e1889111add"
+    "cert": "a456c53baaf8a7f6f569a9aaa2d947083ecd8980fcde3db17c623d1d9dc25f80"
   },
   "forged_sha256": {
     "sierra": "e1d09f4a68bbd70a25c5d1cea3f2f738557499e63977f9fa6e109967392fced7",
     "casm": "b6b9e3b79cab0dc20984de2a7406489f769267379393af8c5d5eb7581063b3e9",
-    "cert": "1d757044cad3cc9bc5d38f32ca2a0177d1349cbb5617f04da3f79e1889111add"
+    "cert": "a456c53baaf8a7f6f569a9aaa2d947083ecd8980fcde3db17c623d1d9dc25f80"
   }
 }
