@@ -1,0 +1,1249 @@
+{
+  "description": "Cairo 0 baselines vs modern Cairo (bench/cairo0/README.md). Every figure below was produced by the command recorded next to it.",
+  "runners": {
+    "cairo0": "cairo-lang 0.14.0.1 (PyPI) Python VM, layout starknet_with_keccak, non-proof mode",
+    "upstream": "cairo-lang =2.19.6 crates, SierraCasmRunner (runner/src/main.rs)",
+    "fork": "starknet-innovation/cairo at 953a81e (Cargo version 2.22.0), same runner source",
+    "gas": "upstream/fork: no gas (skip_auto_withdraw_gas, cfg gas=disabled); *_gas: available gas 1099511627776 with automatic withdraw_gas"
+  },
+  "total_steps": {
+    "cairo0_best": 326454,
+    "cairo0_idiomatic": 337556,
+    "upstream": 339704,
+    "fork": 303556,
+    "upstream_gas": 594963,
+    "fork_gas": 554907
+  },
+  "geomean_step_ratio_vs_cairo0_best": {
+    "upstream": 1.268,
+    "fork": 1.139,
+    "upstream_gas": 1.81,
+    "fork_gas": 1.638
+  },
+  "rows": [
+    {
+      "workload": "felt_loop",
+      "outputs": [
+        "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+      ],
+      "cairo0_best_variant": "felt_loop_expert",
+      "cairo0": {
+        "felt_loop": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+          ],
+          "steps": 7014,
+          "memory_holes": 0,
+          "builtins": {},
+          "bytecode_len": 29,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop.cairo"
+        },
+        "felt_loop_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+          ],
+          "steps": 5014,
+          "memory_holes": 0,
+          "builtins": {},
+          "bytecode_len": 30,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {},
+        "bytecode_len": 38,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 7003,
+        "values": [
+          "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {},
+        "bytecode_len": 38,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 7003,
+        "values": [
+          "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 1001
+        },
+        "bytecode_len": 148,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 12016,
+        "values": [
+          "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 1001
+        },
+        "bytecode_len": 148,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 12016,
+        "values": [
+          "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.397,
+          "range_check": null
+        },
+        "fork": {
+          "steps": 1.397,
+          "range_check": null
+        },
+        "upstream_gas": {
+          "steps": 2.396,
+          "range_check": null
+        },
+        "fork_gas": {
+          "steps": 2.396,
+          "range_check": null
+        }
+      }
+    },
+    {
+      "workload": "fib",
+      "outputs": [
+        "136380566276010706690742754800077408887173906373294333363333681744450488681"
+      ],
+      "cairo0_best_variant": "fib_expert",
+      "cairo0": {
+        "fib": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "136380566276010706690742754800077408887173906373294333363333681744450488681"
+          ],
+          "steps": 6014,
+          "memory_holes": 0,
+          "builtins": {},
+          "bytecode_len": 28,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib.cairo"
+        },
+        "fib_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "136380566276010706690742754800077408887173906373294333363333681744450488681"
+          ],
+          "steps": 4013,
+          "memory_holes": 0,
+          "builtins": {},
+          "bytecode_len": 25,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 51,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 8024,
+        "values": [
+          "136380566276010706690742754800077408887173906373294333363333681744450488681"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 51,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 8024,
+        "values": [
+          "136380566276010706690742754800077408887173906373294333363333681744450488681"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 1002
+        },
+        "bytecode_len": 110,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 13033,
+        "values": [
+          "136380566276010706690742754800077408887173906373294333363333681744450488681"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 1002
+        },
+        "bytecode_len": 110,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 13033,
+        "values": [
+          "136380566276010706690742754800077408887173906373294333363333681744450488681"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 2.0,
+          "range_check": null
+        },
+        "fork": {
+          "steps": 2.0,
+          "range_check": null
+        },
+        "upstream_gas": {
+          "steps": 3.248,
+          "range_check": null
+        },
+        "fork_gas": {
+          "steps": 3.248,
+          "range_check": null
+        }
+      }
+    },
+    {
+      "workload": "fib_rec",
+      "outputs": [
+        "6765"
+      ],
+      "cairo0_best_variant": "fib_rec",
+      "cairo0": {
+        "fib_rec": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "6765"
+          ],
+          "steps": 177718,
+          "memory_holes": 10946,
+          "builtins": {},
+          "bytecode_len": 38,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_rec.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {},
+        "bytecode_len": 41,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 10947,
+        "status": "success",
+        "steps": 177708,
+        "values": [
+          "6765"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {},
+        "bytecode_len": 40,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 10947,
+        "status": "success",
+        "steps": 177708,
+        "values": [
+          "6765"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 21891
+        },
+        "bytecode_len": 169,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 10947,
+        "status": "success",
+        "steps": 396617,
+        "values": [
+          "6765"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 21891
+        },
+        "bytecode_len": 168,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 10947,
+        "status": "success",
+        "steps": 396617,
+        "values": [
+          "6765"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": null
+        },
+        "fork": {
+          "steps": 1.0,
+          "range_check": null
+        },
+        "upstream_gas": {
+          "steps": 2.232,
+          "range_check": null
+        },
+        "fork_gas": {
+          "steps": 2.232,
+          "range_check": null
+        }
+      }
+    },
+    {
+      "workload": "u128_checked",
+      "outputs": [
+        "8955525376095528800"
+      ],
+      "cairo0_best_variant": "u128_checked",
+      "cairo0": {
+        "u128_checked": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "8955525376095528800"
+          ],
+          "steps": 9617,
+          "memory_holes": 0,
+          "builtins": {
+            "range_check_builtin": 1200
+          },
+          "bytecode_len": 68,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u128_checked.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 4201
+        },
+        "bytecode_len": 274,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 2701,
+        "status": "success",
+        "steps": 20125,
+        "values": [
+          "8955525376095528800"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 1501
+        },
+        "bytecode_len": 224,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 2701,
+        "status": "success",
+        "steps": 12625,
+        "values": [
+          "8955525376095528800"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 4502
+        },
+        "bytecode_len": 313,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 2701,
+        "status": "success",
+        "steps": 21331,
+        "values": [
+          "8955525376095528800"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 1802
+        },
+        "bytecode_len": 263,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 2701,
+        "status": "success",
+        "steps": 13831,
+        "values": [
+          "8955525376095528800"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 2.093,
+          "range_check": 3.501
+        },
+        "fork": {
+          "steps": 1.313,
+          "range_check": 1.251
+        },
+        "upstream_gas": {
+          "steps": 2.218,
+          "range_check": 3.752
+        },
+        "fork_gas": {
+          "steps": 1.438,
+          "range_check": 1.502
+        }
+      }
+    },
+    {
+      "workload": "u256_arith",
+      "outputs": [
+        "336148600076135087053643710892094194560",
+        "2703520000084376879262497535356"
+      ],
+      "cairo0_best_variant": "u256_arith",
+      "cairo0": {
+        "u256_arith": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "336148600076135087053643710892094194560",
+            "2703520000084376879262497535356"
+          ],
+          "steps": 8280,
+          "memory_holes": 0,
+          "builtins": {
+            "range_check_builtin": 1120
+          },
+          "bytecode_len": 203,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u256_arith.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 1089
+        },
+        "bytecode_len": 443,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 394,
+        "status": "success",
+        "steps": 5334,
+        "values": [
+          "336148600076135087053643710892094194560",
+          "2703520000084376879262497535356"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 1089
+        },
+        "bytecode_len": 426,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 362,
+        "status": "success",
+        "steps": 5038,
+        "values": [
+          "336148600076135087053643710892094194560",
+          "2703520000084376879262497535356"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 1122
+        },
+        "bytecode_len": 483,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 394,
+        "status": "success",
+        "steps": 5468,
+        "values": [
+          "336148600076135087053643710892094194560",
+          "2703520000084376879262497535356"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 1122
+        },
+        "bytecode_len": 466,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 362,
+        "status": "success",
+        "steps": 5172,
+        "values": [
+          "336148600076135087053643710892094194560",
+          "2703520000084376879262497535356"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 0.644,
+          "range_check": 0.972
+        },
+        "fork": {
+          "steps": 0.608,
+          "range_check": 0.972
+        },
+        "upstream_gas": {
+          "steps": 0.66,
+          "range_check": 1.002
+        },
+        "fork_gas": {
+          "steps": 0.625,
+          "range_check": 1.002
+        }
+      }
+    },
+    {
+      "workload": "div12289",
+      "outputs": [
+        "44560970",
+        "1632310"
+      ],
+      "cairo0_best_variant": "div12289_expert",
+      "cairo0": {
+        "div12289": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "44560970",
+            "1632310"
+          ],
+          "steps": 10265,
+          "memory_holes": 2,
+          "builtins": {
+            "range_check_builtin": 1280
+          },
+          "bytecode_len": 83,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289.cairo"
+        },
+        "div12289_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "44560970",
+            "1632310"
+          ],
+          "steps": 7961,
+          "memory_holes": 2,
+          "builtins": {
+            "range_check_builtin": 1280
+          },
+          "bytecode_len": 72,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 1791
+        },
+        "bytecode_len": 263,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 10769,
+        "values": [
+          "44560970",
+          "1632310"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/div12289.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 1791
+        },
+        "bytecode_len": 261,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 10257,
+        "values": [
+          "44560970",
+          "1632310"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 2048
+        },
+        "bytecode_len": 339,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 11799,
+        "values": [
+          "44560970",
+          "1632310"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/div12289.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 2048
+        },
+        "bytecode_len": 337,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 11287,
+        "values": [
+          "44560970",
+          "1632310"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.353,
+          "range_check": 1.399
+        },
+        "fork": {
+          "steps": 1.288,
+          "range_check": 1.399
+        },
+        "upstream_gas": {
+          "steps": 1.482,
+          "range_check": 1.6
+        },
+        "fork_gas": {
+          "steps": 1.418,
+          "range_check": 1.6
+        }
+      }
+    },
+    {
+      "workload": "recurrence",
+      "outputs": [
+        "3017"
+      ],
+      "cairo0_best_variant": "recurrence_expert",
+      "cairo0": {
+        "recurrence": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "3017"
+          ],
+          "steps": 7696,
+          "memory_holes": 0,
+          "builtins": {
+            "range_check_builtin": 768
+          },
+          "bytecode_len": 62,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence.cairo"
+        },
+        "recurrence_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "3017"
+          ],
+          "steps": 3857,
+          "memory_holes": 2,
+          "builtins": {
+            "range_check_builtin": 768
+          },
+          "bytecode_len": 44,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 1276
+        },
+        "bytecode_len": 154,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 6407,
+        "values": [
+          "3017"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 1276
+        },
+        "bytecode_len": 152,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 5897,
+        "values": [
+          "3017"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 1533
+        },
+        "bytecode_len": 219,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 7437,
+        "values": [
+          "3017"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 1533
+        },
+        "bytecode_len": 217,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 6927,
+        "values": [
+          "3017"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.661,
+          "range_check": 1.661
+        },
+        "fork": {
+          "steps": 1.529,
+          "range_check": 1.661
+        },
+        "upstream_gas": {
+          "steps": 1.928,
+          "range_check": 1.996
+        },
+        "fork_gas": {
+          "steps": 1.796,
+          "range_check": 1.996
+        }
+      }
+    },
+    {
+      "workload": "array_sort",
+      "outputs": [
+        "43680",
+        "0",
+        "1024",
+        "1769296"
+      ],
+      "cairo0_best_variant": "array_sort",
+      "cairo0": {
+        "array_sort": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "43680",
+            "0",
+            "1024",
+            "1769296"
+          ],
+          "steps": 100923,
+          "memory_holes": 62,
+          "builtins": {
+            "range_check_builtin": 3907
+          },
+          "bytecode_len": 200,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/array_sort.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 4161
+        },
+        "bytecode_len": 526,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 2947,
+        "status": "success",
+        "steps": 94894,
+        "values": [
+          "43680",
+          "0",
+          "1024",
+          "1769296"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 4099
+        },
+        "bytecode_len": 485,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 2,
+        "status": "success",
+        "steps": 69040,
+        "values": [
+          "43680",
+          "0",
+          "1024",
+          "1769296"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 8386
+        },
+        "bytecode_len": 773,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 2947,
+        "status": "success",
+        "steps": 115958,
+        "values": [
+          "43680",
+          "0",
+          "1024",
+          "1769296"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 8324
+        },
+        "bytecode_len": 724,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 2,
+        "status": "success",
+        "steps": 86198,
+        "values": [
+          "43680",
+          "0",
+          "1024",
+          "1769296"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 0.94,
+          "range_check": 1.065
+        },
+        "fork": {
+          "steps": 0.684,
+          "range_check": 1.049
+        },
+        "upstream_gas": {
+          "steps": 1.149,
+          "range_check": 2.146
+        },
+        "fork_gas": {
+          "steps": 0.854,
+          "range_check": 2.131
+        }
+      }
+    },
+    {
+      "workload": "dict_transfers",
+      "outputs": [
+        "800",
+        "2928",
+        "64"
+      ],
+      "cairo0_best_variant": "dict_transfers",
+      "cairo0": {
+        "dict_transfers": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "800",
+            "2928",
+            "64"
+          ],
+          "steps": 8075,
+          "memory_holes": 0,
+          "builtins": {
+            "range_check_builtin": 416
+          },
+          "bytecode_len": 438,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/dict_transfers.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "range_check_builtin": 1204
+        },
+        "bytecode_len": 911,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 761,
+        "status": "success",
+        "steps": 8136,
+        "values": [
+          "800",
+          "2928",
+          "64"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "range_check_builtin": 628
+        },
+        "bytecode_len": 879,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 937,
+        "status": "success",
+        "steps": 6664,
+        "values": [
+          "800",
+          "2928",
+          "64"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "range_check_builtin": 1303
+        },
+        "bytecode_len": 1130,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 761,
+        "status": "success",
+        "steps": 8540,
+        "values": [
+          "800",
+          "2928",
+          "64"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "range_check_builtin": 727
+        },
+        "bytecode_len": 1099,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 937,
+        "status": "success",
+        "steps": 7068,
+        "values": [
+          "800",
+          "2928",
+          "64"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.008,
+          "range_check": 2.894
+        },
+        "fork": {
+          "steps": 0.825,
+          "range_check": 1.51
+        },
+        "upstream_gas": {
+          "steps": 1.058,
+          "range_check": 3.132
+        },
+        "fork_gas": {
+          "steps": 0.875,
+          "range_check": 1.748
+        }
+      }
+    },
+    {
+      "workload": "pedersen_chain",
+      "outputs": [
+        "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+      ],
+      "cairo0_best_variant": "pedersen_chain_expert",
+      "cairo0": {
+        "pedersen_chain": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+          ],
+          "steps": 913,
+          "memory_holes": 0,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "bytecode_len": 40,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain.cairo"
+        },
+        "pedersen_chain_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+          ],
+          "steps": 465,
+          "memory_holes": 0,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "bytecode_len": 34,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "pedersen_builtin": 64
+        },
+        "bytecode_len": 38,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 587,
+        "values": [
+          "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "pedersen_builtin": 64
+        },
+        "bytecode_len": 36,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 586,
+        "values": [
+          "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "pedersen_builtin": 64,
+          "range_check_builtin": 65
+        },
+        "bytecode_len": 103,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 6,
+        "status": "success",
+        "steps": 1318,
+        "values": [
+          "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "pedersen_builtin": 64,
+          "range_check_builtin": 65
+        },
+        "bytecode_len": 143,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 6,
+        "status": "success",
+        "steps": 1315,
+        "values": [
+          "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.262,
+          "range_check": null
+        },
+        "fork": {
+          "steps": 1.26,
+          "range_check": null
+        },
+        "upstream_gas": {
+          "steps": 2.834,
+          "range_check": null
+        },
+        "fork_gas": {
+          "steps": 2.828,
+          "range_check": null
+        }
+      }
+    },
+    {
+      "workload": "poseidon_chain",
+      "outputs": [
+        "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+      ],
+      "cairo0_best_variant": "poseidon_chain_expert",
+      "cairo0": {
+        "poseidon_chain": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+          ],
+          "steps": 1041,
+          "memory_holes": 0,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "bytecode_len": 43,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain.cairo"
+        },
+        "poseidon_chain_expert": {
+          "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+          "status": "success",
+          "values": [
+            "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+          ],
+          "steps": 531,
+          "memory_holes": 0,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "bytecode_len": 39,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain_expert.cairo"
+        }
+      },
+      "upstream": {
+        "builtins": {
+          "poseidon_builtin": 64
+        },
+        "bytecode_len": 31,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 717,
+        "values": [
+          "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+      },
+      "fork": {
+        "builtins": {
+          "poseidon_builtin": 64
+        },
+        "bytecode_len": 42,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": false,
+        "memory_holes": 1,
+        "status": "success",
+        "steps": 714,
+        "values": [
+          "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+      },
+      "upstream_gas": {
+        "builtins": {
+          "poseidon_builtin": 64,
+          "range_check_builtin": 65
+        },
+        "bytecode_len": 106,
+        "compiler": "cairo-lang 2.19.6",
+        "gas": true,
+        "memory_holes": 6,
+        "status": "success",
+        "steps": 1446,
+        "values": [
+          "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+      },
+      "fork_gas": {
+        "builtins": {
+          "poseidon_builtin": 64,
+          "range_check_builtin": 65
+        },
+        "bytecode_len": 149,
+        "compiler": "starknet-innovation/cairo 953a81e",
+        "gas": true,
+        "memory_holes": 6,
+        "status": "success",
+        "steps": 1443,
+        "values": [
+          "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+        ],
+        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+      },
+      "ratios_vs_cairo0_best": {
+        "upstream": {
+          "steps": 1.35,
+          "range_check": null
+        },
+        "fork": {
+          "steps": 1.345,
+          "range_check": null
+        },
+        "upstream_gas": {
+          "steps": 2.723,
+          "range_check": null
+        },
+        "fork_gas": {
+          "steps": 2.718,
+          "range_check": null
+        }
+      }
+    }
+  ]
+}
