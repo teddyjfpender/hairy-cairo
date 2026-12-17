@@ -6,14 +6,20 @@ import Data.List (nub)
 import HairyCairo.Opt.Cost
 import HairyCairo.Opt.Loop (sequentialise)
 import HairyCairo.Sierra.Program (TypeId (..), VarId (..))
-import TestKit (runTests, test, unit)
+import TestKit (Test, runTests, test, unit)
+import CasmVm (Outcome (..), runMain)
+import Data.Aeson (eitherDecodeStrict')
+import qualified Data.ByteString as BS
+import HairyCairo.Opt.O2.Casm (CasmDoc, decodeDoc)
+import HairyCairo.Opt.O2.Loop (LoopReport (..), defaultO2Options, o2Program)
 
 table :: CostTable
 table = CostTable (Weight 3 False) (Weight 1 False) (Map.fromList [("range_check", Weight 2 True)])
 
 main :: IO ()
-main =
-  runTests
+main = do
+  o2 <- concat <$> mapM o2Tests fixtures
+  runTests $
     [ unit "empty run costs nothing" (cells (estimate table emptyReport) == 0)
     , unit "uncalibrated weights are reported" (not (allCalibrated (estimate table emptyReport)))
     , unit "unknown builtins are listed, not guessed" $
@@ -25,6 +31,37 @@ main =
     , unit "a swap goes through one fresh variable" $
         sequentialise 9 [(VarId 1, VarId 2, ty), (VarId 2, VarId 1, ty)]
           == [(VarId 1, VarId 9, ty), (VarId 2, VarId 1, ty), (VarId 9, VarId 2, ty)]
+    ]
+      <> o2
+
+-- | Upstream's CASM for O1's Sierra of five bench/o1 workloads (o2-run casm), the name of
+-- @main@, whether @main@ takes a range-check pointer first, and the trip counts to try.
+fixtures :: [(String, String, Bool, Int)]
+fixtures =
+  [ ("felt_loop", "felt_loop::felt_loop::main", False, 80)
+  , ("fib", "fib::fib::main", True, 80)
+  , ("recurrence", "recurrence::recurrence::main", True, 80)
+  , ("u128_checked", "u128_checked::u128_checked::main", True, 40)
+  , ("div12289", "div12289::div12289::main", True, 300)
+  ]
+
+-- | O2 must rewrite the loop, keep every result of the CASM interpreter, and save steps.
+o2Tests :: (String, String, Bool, Int) -> IO [Test]
+o2Tests (w, mainName, rc, maxN) = do
+  bytes <- BS.readFile ("test/fixtures/" <> w <> ".o1.casm.json")
+  let old = either error id (eitherDecodeStrict' bytes >>= decodeDoc) :: CasmDoc
+      (new, loops) = either error id (o2Program defaultO2Options old)
+      args n = [2 ^ (120 :: Int) | rc] <> [toInteger n]
+      out d n = runMain d mainName (args n)
+  pure
+    [ unit ("o2 rewrites the loop of " <> w) (any (either (const False) (const True) . lrApplied) loops)
+    , test ("o2 " <> w <> " returns what upstream's CASM returns") $ \x ->
+        let n = abs x `mod` (maxN + 1) :: Int
+         in fmap oReturn (out new n) == fmap oReturn (out old n) && either (const False) (const True) (out old n)
+    , unit ("o2 " <> w <> " saves steps at n = 40") $
+        case (out old (40 :: Int), out new (40 :: Int)) of
+          (Right a, Right b) -> oSteps b < oSteps a
+          _ -> False
     ]
 
 ty :: TypeId
