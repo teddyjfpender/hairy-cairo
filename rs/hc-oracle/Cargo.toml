@@ -10,6 +10,10 @@ publish.workspace = true
 name = "hc-oracle"
 path = "src/bin/hc-oracle.rs"
 
+[[bin]]
+name = "hc-census"
+path = "src/bin/hc-census.rs"
+
 [dependencies]
 hc-core.workspace = true
 anyhow.workspace = true

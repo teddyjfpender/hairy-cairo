@@ -11,6 +11,7 @@
 //! - `cairo-lang-sierra-2.19.6/src/extensions/core.rs` `CoreLibfunc::supported_ids`
 
 pub mod casm;
+pub mod census;
 pub mod certificate;
 pub mod compile;
 pub mod corelib;
