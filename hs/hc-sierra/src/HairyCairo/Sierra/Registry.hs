@@ -35,6 +35,8 @@ module HairyCairo.Sierra.Registry
   , typeRange
   , constValues
   , variantSelector
+  , DivRemAlgorithm (..)
+  , divRemAlgorithm
   ) where
 
 import Control.Monad (foldM, unless, when)
@@ -111,6 +113,8 @@ data CoreType
   | TyConst !TypeId ![GenericArg]
   | TyBoundedInt !Integer !Integer
   | TyU128MulGuarantee
+  | TyBytes31
+  | TyNullable !TypeId
   deriving stock (Eq, Show)
 
 -- | A declared type.
@@ -164,7 +168,48 @@ data Kind
   | KSnapshotTake
   | KUnwrapNonZero
   | KArrayNew
-  | KArrayAppend
+  | KArrayAppend !TypeId
+  -- ^ Element type.
+  | KWithdrawGas
+  | KWithdrawGasAll
+  | KRedepositGas
+  | KGetBuiltinCosts
+  | KAllocLocal !TypeId
+  | KStoreLocal !TypeId
+  | KFinalizeLocals
+  | KBoundedIntOp !FeltOp
+  -- ^ @bounded_int_{add,sub,mul}@ ('FAdd', 'FSub', 'FMul').
+  | KBoundedIntTrim !Integer
+  -- ^ The trimmed value.
+  | KBoundedIntDivRem !Range !Range
+  | KBoundedIntConstrain !Integer
+  -- ^ The boundary.
+  | KEnumFromBoundedInt !Int
+  -- ^ Variant count.
+  | KSintOverflowing !FeltOp !Integer !Integer
+  -- ^ 'FAdd' or 'FSub', the type's minimum and maximum.
+  | KSintDiff !Integer
+  -- ^ The type's range size.
+  | KBitwise
+  | KPedersen
+  | KHadesPermutation
+  | KU256Divmod
+  | KU512DivmodU256
+  | KU128sFromFelt
+  | KBoolNot
+  | KArrayPopFront !TypeId
+  -- ^ @array_pop_front@ and @array_snapshot_pop_front@, by element type.
+  | KArrayPopBack !TypeId
+  | KArrayGet !TypeId
+  | KArrayLen !TypeId
+  | KArraySlice !TypeId
+  | KUnbox
+  | KConstAsBox !Int !TypeId
+  -- ^ Segment and const type.
+  | KNull
+  | KNullableFromBox
+  | KMatchNullable
+  | KBytes31TryFromFelt
   deriving stock (Eq, Show)
 
 -- | Upstream @DeferredOutputKind@.
@@ -255,15 +300,35 @@ supportedGenericLibfuncs =
     , "u128_guarantee_mul", "u128_mul_guarantee_verify"
     , "upcast", "downcast", "snapshot_take", "unwrap_non_zero"
     , "array_new", "array_append"
+    , "withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_builtin_costs"
+    , "alloc_local", "store_local", "finalize_locals"
+    , "bounded_int_add", "bounded_int_sub", "bounded_int_mul", "bounded_int_trim_min"
+    , "bounded_int_trim_max", "bounded_int_div_rem", "u512_safe_divmod_by_u256", "bounded_int_constrain", "enum_from_bounded_int"
+    , "bitwise", "pedersen", "hades_permutation", "u256_safe_divmod", "u128s_from_felt252"
+    , "bool_not_impl", "array_pop_front", "array_snapshot_pop_front", "array_snapshot_pop_back"
+    , "array_get", "array_len", "array_slice", "unbox", "const_as_box", "null"
+    , "nullable_from_box", "match_nullable", "bytes31_to_felt252", "bytes31_try_from_felt252"
     ]
       <> concat
         [ [ w <> "_const", w <> "_overflowing_add", w <> "_overflowing_sub", w <> "_eq"
           , w <> "_is_zero", w <> "_safe_divmod", w <> "_to_felt252"
           ]
           <> [w <> "_wide_mul" | u /= U128]
+          <> [w <> "_bitwise" | u /= U128]
         | u <- [minBound .. maxBound]
         , let w = uintName u
         ]
+      <> concat
+        [ [ w <> "_const", w <> "_to_felt252", w <> "_eq", w <> "_diff", w <> "_overflowing_add_impl"
+          , w <> "_overflowing_sub_impl"
+          ]
+          <> [w <> "_wide_mul" | bits /= 128]
+        | bits <- sintWidths
+        , let w = "i" <> show bits
+        ]
+
+sintWidths :: [Int]
+sintWidths = [8, 16, 32, 64, 128]
 
 builtinTypes :: [String]
 builtinTypes =
@@ -317,6 +382,8 @@ coreType name (LongId g args) = case (g, args) of
   ("Const", ArgType t : rest) -> pure (TyConst t rest)
   ("BoundedInt", [ArgValue lo, ArgValue hi]) -> pure (TyBoundedInt lo hi)
   ("U128MulGuarantee", []) -> pure TyU128MulGuarantee
+  ("bytes31", []) -> pure TyBytes31
+  ("Nullable", [ArgType t]) -> pure (TyNullable t)
   _ -> Left (UnsupportedType name)
   where
     member = \case
@@ -336,6 +403,8 @@ sizeOf known core info = case core of
   TySnapshot t -> dep t
   TyUninitialized t -> dep t
   TyU128MulGuarantee -> Just 4
+  TyBytes31 -> Just 1
+  TyNullable _ -> Just 1
   TyEnum vs -> (+ 1) . maximum . (0 :) <$> traverse dep vs
   TyStruct ms
     | infoStorable info -> sum <$> traverse dep ms
@@ -366,7 +435,41 @@ rangeOf = \case
   TyUint w -> Just (Range 0 (uintLimit w))
   TySint bits -> let h = 2 ^ (bits - 1) in Just (Range (negate h) h)
   TyBoundedInt lo hi -> Just (Range lo (hi + 1))
+  TyBytes31 -> Just (Range 0 (2 ^ (248 :: Int)))
   _ -> Nothing
+
+-- | Upstream @BoundedIntDivRemAlgorithm@.
+data DivRemAlgorithm = KnownSmallRhs | KnownSmallQuotient !Integer | KnownSmallLhs !Integer
+  deriving stock (Eq, Show)
+
+-- | Upstream @BoundedIntDivRemAlgorithm::try_new@.
+divRemAlgorithm :: Range -> Range -> Maybe DivRemAlgorithm
+divRemAlgorithm lhs rhs = do
+  let qMax = (rangeUpper lhs - 1) `div` max (rangeLower rhs) 1
+  require (qMax < u128Bound)
+  require (rangeUpper rhs <= u128Bound + 1)
+  if rangeUpper rhs * u128Bound < primeP
+    then Just KnownSmallRhs
+    else do
+      let qUpper = qMax + 1
+      if qUpper * u128Bound < primeP
+        then Just (KnownSmallQuotient qUpper)
+        else do
+          let r = isqrt (rangeUpper lhs)
+              root = if r * r /= rangeUpper lhs then r + 1 else r
+          require (root * u128Bound < primeP)
+          require (root < u128Bound)
+          Just (KnownSmallLhs root)
+  where
+    require c = if c then Just () else Nothing
+
+-- | Integer square root (floor), as @BigInt::sqrt@.
+isqrt :: Integer -> Integer
+isqrt n
+  | n < 2 = n
+  | otherwise = go n
+  where
+    go x = let y = (x + n `div` x) `div` 2 in if y >= x then x else go y
 
 -- | Upstream @get_variant_selector@.
 variantSelector :: Int -> Int -> Int
@@ -429,8 +532,61 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
     builtinOut t = OutVar t (Deferred DAddConst)
     uintOf w = concrete (uintName w) []
     uintWidth = find (\w -> any (\suffix -> g == uintName w <> suffix) uintSuffixes) [minBound .. maxBound]
-    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul"]
+    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise"]
     uintOp w = drop (length (uintName w)) g
+    sintSuffixes = ["_const", "_to_felt252", "_eq", "_diff", "_overflowing_add_impl", "_overflowing_sub_impl", "_wide_mul"]
+    sintWidth = find (\b -> any (\suffix -> g == "i" <> show b <> suffix) sintSuffixes) sintWidths
+    sintOp b = drop (length ("i" <> show b)) g
+    sintOf b = concrete ("i" <> show b) []
+    sintRange b = let h = 2 ^ (b - 1) in (negate h, h - 1)
+    u128Ty = uintOf U128
+    u32Ty = uintOf U32
+    boxOf t = concrete "Box" [ArgType t]
+    nullableOf t = concrete "Nullable" [ArgType t]
+    boundedInt lo hi = concrete "BoundedInt" [ArgValue lo, ArgValue hi]
+    gasTy = concrete "GasBuiltin" []
+    builtinCostsTy = concrete "BuiltinCosts" []
+    unitTy = concrete "Struct" [ArgUserType tupleUserType]
+    boolTy = unitTy >>= \u -> concrete "Enum" [ArgUserType boolUserType, ArgType u, ArgType u]
+    u256Ty = u128Ty >>= \u -> concrete "Struct" [ArgUserType u256UserType, ArgType u, ArgType u]
+    -- Upstream @Range::from_type@, looking through @NonZero@ when asked to.
+    numericRange t = rangeOfType t
+    nzInner t = entry t >>= \e -> case teCore e of
+      TyNonZero inner -> pure (Just inner)
+      _ -> pure Nothing
+    boundedArgs = do
+      (lhs, rhs) <- two
+      (,,,) lhs rhs <$> numericRange lhs <*> numericRange rhs
+    constInner c = entry c >>= \e -> case teCore e of
+      TyConst inner _ -> pure inner
+      _ -> bad "not a const type"
+    divRemSig = do
+      (lhs, rhs, lr, rr) <- boundedArgs
+      when (rangeLower lr < 0 || rangeLower rr < 0) (bad "negative div_rem operand")
+      when (divRemAlgorithm lr rr == Nothing) (bad "no div_rem algorithm")
+      when (rangeUpper rr < 2) (bad "div_rem by a range below 2")
+      let qMin = rangeLower lr `quot` (rangeUpper rr - 1)
+          qMax = (rangeUpper lr - 1) `quot` max (rangeLower rr) 1
+      rc <- rangeCheck
+      nz <- nonZero rhs
+      qTy <- boundedInt qMin qMax
+      rTy <- boundedInt 0 (rangeUpper rr - 2)
+      pure (nonBranch [rc, lhs, nz] [builtinOut rc, OutVar qTy SimpleDerefs, OutVar rTy SimpleDerefs] (SApKnown False))
+    constrainArgs = case args of
+      [ArgType t, ArgValue b] -> do
+        inner <- nzInner t
+        rng <- numericRange (maybe t id inner)
+        unless (rangeLower rng < b && b < rangeUpper rng) (bad "boundary outside the range")
+        pure (t, b, inner, rng)
+      _ -> bad "expected a type and a boundary"
+    trimArgs isMax = do
+      t <- single
+      rng <- rangeOfType t
+      let (lo, hi, trimmed) =
+            if isMax
+              then (rangeLower rng, rangeUpper rng - 2, rangeUpper rng - 1)
+              else (rangeLower rng + 1, rangeUpper rng - 1, rangeLower rng)
+      pure (t, lo, hi, trimmed)
     feltOp = \case
       "add" -> Just FAdd
       "sub" -> Just FSub
@@ -508,7 +664,57 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       "snapshot_take" -> single >> pure KSnapshotTake
       "unwrap_non_zero" -> single >> pure KUnwrapNonZero
       "array_new" -> single >> pure KArrayNew
-      "array_append" -> single >> pure KArrayAppend
+      "array_append" -> KArrayAppend <$> single
+      "withdraw_gas" -> noArgs >> pure KWithdrawGas
+      "withdraw_gas_all" -> noArgs >> pure KWithdrawGasAll
+      "redeposit_gas" -> noArgs >> pure KRedepositGas
+      "get_builtin_costs" -> noArgs >> pure KGetBuiltinCosts
+      "alloc_local" -> KAllocLocal <$> single
+      "store_local" -> KStoreLocal <$> single
+      "finalize_locals" -> noArgs >> pure KFinalizeLocals
+      "bounded_int_add" -> boundedArgs >> pure (KBoundedIntOp FAdd)
+      "bounded_int_sub" -> boundedArgs >> pure (KBoundedIntOp FSub)
+      "bounded_int_mul" -> two >> pure (KBoundedIntOp FMul)
+      "bounded_int_trim_min" -> (\(_, _, _, v) -> KBoundedIntTrim v) <$> trimArgs False
+      "bounded_int_trim_max" -> (\(_, _, _, v) -> KBoundedIntTrim v) <$> trimArgs True
+      "bounded_int_div_rem" -> do
+        (_, _, lr, rr) <- boundedArgs
+        pure (KBoundedIntDivRem lr rr)
+      "bounded_int_constrain" -> (\(_, b, _, _) -> KBoundedIntConstrain b) <$> constrainArgs
+      "enum_from_bounded_int" -> KEnumFromBoundedInt . length <$> (single >>= enumVariants)
+      "bitwise" -> noArgs >> pure KBitwise
+      "pedersen" -> noArgs >> pure KPedersen
+      "hades_permutation" -> noArgs >> pure KHadesPermutation
+      "u256_safe_divmod" -> noArgs >> pure KU256Divmod
+      "u512_safe_divmod_by_u256" -> noArgs >> pure KU512DivmodU256
+      "u128s_from_felt252" -> noArgs >> pure KU128sFromFelt
+      "bool_not_impl" -> noArgs >> pure KBoolNot
+      "array_pop_front" -> KArrayPopFront <$> single
+      "array_snapshot_pop_front" -> KArrayPopFront <$> single
+      "array_snapshot_pop_back" -> KArrayPopBack <$> single
+      "array_get" -> KArrayGet <$> single
+      "array_len" -> KArrayLen <$> single
+      "array_slice" -> KArraySlice <$> single
+      "unbox" -> single >> pure KUnbox
+      "const_as_box" -> case args of
+        [ArgType c, ArgValue seg] -> pure (KConstAsBox (fromInteger seg) c)
+        _ -> bad "expected a const type and a segment"
+      "null" -> single >> pure KNull
+      "nullable_from_box" -> single >> pure KNullableFromBox
+      "match_nullable" -> single >> pure KMatchNullable
+      "bytes31_to_felt252" -> noArgs >> pure KUintToFelt
+      "bytes31_try_from_felt252" -> noArgs >> pure KBytes31TryFromFelt
+      _ | Just b <- sintWidth -> case sintOp b of
+          "_const" -> case args of
+            [ArgValue c] -> pure (KUintConst c)
+            _ -> bad "expected a value argument"
+          "_to_felt252" -> noArgs >> pure KUintToFelt
+          "_eq" -> noArgs >> pure KUintEq
+          "_wide_mul" | b /= 128 -> noArgs >> pure KUintWideMul
+          "_diff" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintDiff (hi - lo + 1))
+          "_overflowing_add_impl" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintOverflowing FAdd lo hi)
+          "_overflowing_sub_impl" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintOverflowing FSub lo hi)
+          _ -> Left (Unsupported g name)
       _ | Just w <- uintWidth -> case uintOp w of
           "_const" -> case args of
             [ArgValue c] -> pure (KUintConst c)
@@ -520,6 +726,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           "_wide_mul" | w /= maxBound -> noArgs >> pure KUintWideMul
           "_safe_divmod" -> noArgs >> pure (KUintDivmod w)
           "_to_felt252" -> noArgs >> pure KUintToFelt
+          "_bitwise" | w /= maxBound -> noArgs >> pure KBitwise
           _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
@@ -639,6 +846,221 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
         t <- single
         a <- arrayOf t
         pure (nonBranch [a, t] [OutVar a (Deferred DAddConst)] (SApKnown True))
+      "withdraw_gas" -> do
+        rc <- rangeCheck
+        gb <- gasTy
+        pure (withdrawSig [rc, gb] rc gb)
+      "withdraw_gas_all" -> do
+        rc <- rangeCheck
+        gb <- gasTy
+        bc <- builtinCostsTy
+        pure (withdrawSig [rc, gb, bc] rc gb)
+      "redeposit_gas" -> gasTy >>= \gb -> pure (nonBranch [gb] [OutVar gb (Deferred DGeneric)] (SApKnown False))
+      "get_builtin_costs" -> builtinCostsTy >>= \bc -> pure (nonBranch [] [OutVar bc (Deferred DGeneric)] (SApKnown False))
+      "alloc_local" -> do
+        t <- single
+        z <- zero t
+        u <- concrete "Uninitialized" [ArgType t]
+        pure (nonBranch [] [OutVar u (if z then ZeroSized else NewLocalVar)] (SApKnown True))
+      "store_local" -> do
+        t <- single
+        z <- zero t
+        i <- info t
+        unless (infoStorable i) (bad "type is not storable")
+        u <- concrete "Uninitialized" [ArgType t]
+        pure (nonBranch [u, t] [OutVar t (if z then ZeroSized else NewLocalVar)] (SApKnown True))
+      "finalize_locals" -> pure (nonBranch [] [] (SApKnown False))
+      "bounded_int_add" -> do
+        (lhs, rhs, lr, rr) <- boundedArgs
+        res <- boundedInt (rangeLower lr + rangeLower rr) ((rangeUpper lr - 1) + (rangeUpper rr - 1))
+        pure (nonBranch [lhs, rhs] [OutVar res (Deferred DGeneric)] (SApKnown True))
+      "bounded_int_sub" -> do
+        (lhs, rhs, lr, rr) <- boundedArgs
+        res <- boundedInt (rangeLower lr - (rangeUpper rr - 1)) ((rangeUpper lr - 1) - rangeLower rr)
+        pure (nonBranch [lhs, rhs] [OutVar res (Deferred DGeneric)] (SApKnown True))
+      "bounded_int_mul" -> do
+        (lhs, rhs) <- two
+        ln <- nzInner lhs
+        rn <- nzInner rhs
+        when ((ln == Nothing) /= (rn == Nothing)) (bad "mixed NonZero operands")
+        lr <- numericRange (maybe lhs id ln)
+        rr <- numericRange (maybe rhs id rn)
+        let extremes =
+              [ rangeLower lr * rangeLower rr
+              , rangeLower lr * (rangeUpper rr - 1)
+              , (rangeUpper lr - 1) * rangeLower rr
+              , (rangeUpper lr - 1) * (rangeUpper rr - 1)
+              ]
+        res <- boundedInt (minimum extremes) (maximum extremes)
+        out <- if ln == Nothing then pure res else nonZero res
+        pure (nonBranch [lhs, rhs] [OutVar out (Deferred DGeneric)] (SApKnown True))
+      "bounded_int_trim_min" -> trimSig False
+      "bounded_int_trim_max" -> trimSig True
+      "bounded_int_div_rem" -> divRemSig
+      "bounded_int_constrain" -> do
+        (t, b, inner, rng) <- constrainArgs
+        rc <- rangeCheck
+        let branch lo hi = do
+              res0 <- boundedInt lo (hi - 1)
+              res <- if inner == Nothing then pure res0 else nonZero res0
+              pure (BranchSig [builtinOut rc, OutVar res (SameAsParam 1)] (SApKnown False))
+        low <- branch (rangeLower rng) b
+        high <- branch b (rangeUpper rng)
+        pure (Signature [rc, t] [low, high] (Just 0))
+      "enum_from_bounded_int" -> do
+        e <- single
+        vs <- enumVariants e
+        input <- boundedInt 0 (toInteger (length vs) - 1)
+        pure $
+          if length vs <= 2
+            then castSig input e
+            else nonBranch [input] [OutVar e (Deferred DGeneric)] (SApKnown False)
+      "bitwise" -> u128Ty >>= bitwiseSig
+      "pedersen" -> do
+        p <- concrete "Pedersen" []
+        f <- felt
+        pure (nonBranch [p, f, f] [builtinOut p, OutVar f (Deferred DGeneric)] (SApKnown True))
+      "hades_permutation" -> do
+        p <- concrete "Poseidon" []
+        f <- felt
+        let o = OutVar f (Deferred DGeneric)
+        pure (nonBranch [p, f, f, f] [builtinOut p, o, o, o] (SApKnown True))
+      "u256_safe_divmod" -> do
+        rc <- rangeCheck
+        u <- u256Ty
+        nz <- nonZero u
+        gty <- concrete "U128MulGuarantee" []
+        pure (nonBranch [rc, u, nz] [builtinOut rc, OutVar u SimpleDerefs, OutVar u SimpleDerefs, OutVar gty SimpleDerefs] (SApKnown False))
+      "u512_safe_divmod_by_u256" -> do
+        rc <- rangeCheck
+        u <- u256Ty
+        nz <- nonZero u
+        u512 <- u128Ty >>= \w -> concrete "Struct" [ArgUserType u512UserType, ArgType w, ArgType w, ArgType w, ArgType w]
+        gty <- concrete "U128MulGuarantee" []
+        let gu = OutVar gty SimpleDerefs
+        pure (nonBranch [rc, u512, nz] [builtinOut rc, OutVar u512 SimpleDerefs, OutVar u SimpleDerefs, gu, gu, gu, gu, gu] (SApKnown False))
+      "u128s_from_felt252" -> do
+        rc <- rangeCheck
+        f <- felt
+        u <- u128Ty
+        pure
+          ( Signature
+              [rc, f]
+              [ BranchSig [builtinOut rc, OutVar u (SameAsParam 1)] (SApKnown False)
+              , BranchSig [builtinOut rc, OutVar u (NewTempVar 0), OutVar u (NewTempVar 1)] (SApKnown False)
+              ]
+              (Just 0)
+          )
+      "bool_not_impl" -> boolTy >>= \b -> pure (nonBranch [b] [OutVar b (Deferred DGeneric)] (SApKnown False))
+      "array_pop_front" -> do
+        t <- single
+        a <- arrayOf t
+        bx <- boxOf t
+        pure (popSig a bx (PartialParam 0))
+      "array_snapshot_pop_front" -> do
+        t <- single
+        sa <- arrayOf t >>= snapshotOf
+        bx <- snapshotOf t >>= boxOf
+        pure (popSig sa bx (PartialParam 0))
+      "array_snapshot_pop_back" -> do
+        t <- single
+        sa <- arrayOf t >>= snapshotOf
+        bx <- snapshotOf t >>= boxOf
+        pure (popSig sa bx (Deferred DGeneric))
+      "array_get" -> do
+        t <- single
+        rc <- rangeCheck
+        sa <- arrayOf t >>= snapshotOf
+        idx <- u32Ty
+        bx <- snapshotOf t >>= boxOf
+        pure
+          ( Signature
+              [rc, sa, idx]
+              [BranchSig [builtinOut rc, OutVar bx (Deferred DGeneric)] (SApKnown False), BranchSig [builtinOut rc] (SApKnown False)]
+              (Just 0)
+          )
+      "array_len" -> do
+        t <- single
+        sa <- arrayOf t >>= snapshotOf
+        idx <- u32Ty
+        pure (nonBranch [sa] [OutVar idx (Deferred DGeneric)] (SApKnown False))
+      "array_slice" -> do
+        t <- single
+        rc <- rangeCheck
+        sa <- arrayOf t >>= snapshotOf
+        idx <- u32Ty
+        pure
+          ( Signature
+              [rc, sa, idx, idx]
+              [BranchSig [builtinOut rc, OutVar sa (Deferred DGeneric)] (SApKnown False), BranchSig [builtinOut rc] (SApKnown False)]
+              (Just 0)
+          )
+      "unbox" -> do
+        t <- single
+        z <- zero t
+        bx <- boxOf t
+        pure (nonBranch [bx] [OutVar t (if z then ZeroSized else Deferred DGeneric)] (SApKnown True))
+      "const_as_box" -> case args of
+        [ArgType c, ArgValue _] -> do
+          inner <- constInner c
+          bx <- boxOf inner
+          pure (nonBranch [] [OutVar bx (NewTempVar 0)] (SApKnown False))
+        _ -> bad "expected a const type and a segment"
+      "null" -> do
+        t <- single
+        n <- nullableOf t
+        pure (nonBranch [] [OutVar n (Deferred DGeneric)] (SApKnown True))
+      "nullable_from_box" -> do
+        t <- single
+        castSig <$> boxOf t <*> nullableOf t
+      "match_nullable" -> do
+        t <- single
+        n <- nullableOf t
+        bx <- boxOf t
+        pure (Signature [n] [BranchSig [] (SApKnown True), BranchSig [OutVar bx (SameAsParam 0)] (SApKnown True)] (Just 0))
+      "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
+      "bytes31_try_from_felt252" -> do
+        rc <- rangeCheck
+        f <- felt
+        b <- concrete "bytes31" []
+        pure
+          ( Signature
+              [rc, f]
+              [BranchSig [builtinOut rc, OutVar b (SameAsParam 1)] (SApKnown False), BranchSig [builtinOut rc] (SApKnown False)]
+              (Just 0)
+          )
+      _ | Just b <- sintWidth -> do
+          t <- sintOf b
+          case sintOp b of
+            "_const" -> pure (nonBranch [] [OutVar t (Deferred DConst)] (SApKnown True))
+            "_to_felt252" -> castSig t <$> felt
+            "_eq" -> pure (Signature [t, t] [BranchSig [] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+            "_wide_mul" | b /= 128 -> do
+              res <- sintOf (2 * b)
+              pure (nonBranch [t, t] [OutVar res (Deferred DGeneric)] (SApKnown True))
+            "_diff" -> do
+              rc <- rangeCheck
+              u <- uintOf (case b of 8 -> U8; 16 -> U16; 32 -> U32; 64 -> U64; _ -> U128)
+              let wrapping = if b == 128 then NewTempVar 0 else Deferred DGeneric
+              pure
+                ( Signature
+                    [rc, t, t]
+                    [BranchSig [builtinOut rc, OutVar u (NewTempVar 0)] (SApKnown False), BranchSig [builtinOut rc, OutVar u wrapping] (SApKnown False)]
+                    (Just 0)
+                )
+            op | op `elem` ["_overflowing_add_impl", "_overflowing_sub_impl"] -> do
+              rc <- rangeCheck
+              let wrapping = OutVar t (Deferred DGeneric)
+              pure
+                ( Signature
+                    [rc, t, t]
+                    [ BranchSig [builtinOut rc, OutVar t SimpleDerefs] (SApKnown False)
+                    , BranchSig [builtinOut rc, wrapping] (SApKnown False)
+                    , BranchSig [builtinOut rc, wrapping] (SApKnown False)
+                    ]
+                    (Just 0)
+                )
+            _ -> Left (Unsupported g name)
       _ | Just w <- uintWidth -> do
           t <- uintOf w
           case uintOp w of
@@ -655,9 +1077,33 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
               nz <- nonZero t
               pure (nonBranch [rc, t, nz] [builtinOut rc, OutVar t (NewTempVar 0), OutVar t (NewTempVar 1)] (SApKnown False))
             "_to_felt252" -> castSig t <$> felt
+            "_bitwise" | w /= maxBound -> bitwiseSig t
             _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
+    withdrawSig params rc gb =
+      Signature
+        params
+        [ BranchSig [builtinOut rc, OutVar gb (NewTempVar 0)] (SApKnown False)
+        , BranchSig [builtinOut rc, OutVar gb (SameAsParam 1)] (SApKnown False)
+        ]
+        (Just 0)
+    trimSig isMax = do
+      (t, lo, hi, trimmed) <- trimArgs isMax
+      res <- boundedInt lo hi
+      let ch = SApKnown (trimmed == 0)
+      pure (Signature [t] [BranchSig [] ch, BranchSig [OutVar res (SameAsParam 0)] ch] (Just 0))
+    bitwiseSig t = do
+      bw <- concrete "Bitwise" []
+      let o = OutVar t (Deferred DGeneric)
+      pure (nonBranch [bw, t, t] [builtinOut bw, o, o, o] (SApKnown True))
+    popSig arr bx elemRef =
+      Signature
+        [arr]
+        [ BranchSig [OutVar arr (Deferred DAddConst), OutVar bx elemRef] (SApKnown False)
+        , BranchSig [OutVar arr (SameAsParam 0)] (SApKnown False)
+        ]
+        (Just 0)
     castSig from to = nonBranch [from] [OutVar to (SameAsParam 0)] (SApKnown True)
     isZeroSig t = do
       nz <- nonZero t
@@ -679,6 +1125,17 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           z <- zero t
           rest <- go (if z then k else k + 1) ts
           pure (OutVar t (if z then ZeroSized else NewTempVar k) : rest)
+-- | Upstream @UserTypeId::from_string@ of the core types some signatures name, as the Sierra
+-- JSON carries them (the 256-bit id, little-endian u32 digits folded into an integer).
+boolUserType, tupleUserType, u256UserType, u512UserType :: UserTypeId
+u512UserType = userTypeFromDigits [1158391078, 2692734378, 2558072099, 912487349, 3934671025, 2351117406, 1740169398, 43022999]
+boolUserType = userTypeFromDigits [813480306, 3301943960, 3129481326, 2959812592, 2420049613, 1538456759, 1268401617, 52989273]
+tupleUserType = userTypeFromDigits [1380714691, 777545161, 640624565, 3564344830, 2506258596, 2515665124, 462026948, 49159723]
+u256UserType = userTypeFromDigits [1436093362, 3199161217, 137809529, 1090733744, 1992983881, 3635953396, 3091818690, 39726244]
+
+userTypeFromDigits :: [Integer] -> UserTypeId
+userTypeFromDigits = UserTypeId . foldr (\d acc -> acc * 2 ^ (32 :: Int) + d) 0
+
 stripFelt :: String -> String -> String -> Maybe String
 stripFelt s prefix suffix
   | take (length prefix) s == prefix

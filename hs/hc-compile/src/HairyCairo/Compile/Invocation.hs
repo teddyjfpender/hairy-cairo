@@ -10,11 +10,13 @@ module HairyCairo.Compile.Invocation
   , RefValue (..)
   , ApTrackingBase (..)
   , ApTracking (..)
+  , FrameState (..)
   , Environment (..)
     -- * Compiled invocations
   , TrackingChange (..)
   , OutRef (..)
   , BranchChanges (..)
+  , RelocTarget (..)
   , Reloc (..)
   , Compiled (..)
   , Ctx (..)
@@ -22,6 +24,8 @@ module HairyCairo.Compile.Invocation
   , InvocationError (..)
   , build
   , buildFromCasm
+  , buildFromCasmPre
+  , tokenUsage
   , nonFallthroughTarget
     -- * Inputs
   , refCells
@@ -40,6 +44,7 @@ import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile.ApChange
+import HairyCairo.Compile.Gas (Token, gasValue)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -68,11 +73,20 @@ data ApTrackingBase = BaseStatement !Int | BaseFunctionStart
 data ApTracking = ApDisabled | ApEnabled !Int !ApTrackingBase
   deriving stock (Eq, Show)
 
--- | Upstream @Environment@, without the frame state (locals are outside the subset) and without
--- the gas wallet (gas is outside the subset; see the package README).
+-- | Upstream @FrameState@ (@environment/frame_state.rs@).
+data FrameState
+  = BeforeAllocation
+  | Allocating !Int !Int
+  -- ^ Allocated cells, and the tracked @ap@ change at which locals start.
+  | Finalized !Int
+  deriving stock (Eq, Show)
+
+-- | Upstream @Environment@, without the gas wallet (which upstream only uses to double-check the
+-- gas metadata; see the package README).
 data Environment = Environment
   { envApTracking :: !ApTracking
   , envStackSize :: !Int
+  , envFrame :: !FrameState
   }
   deriving stock (Eq, Show)
 
@@ -100,10 +114,22 @@ data BranchChanges = BranchChanges
   }
   deriving stock (Eq, Show)
 
--- | Relocate an instruction (by index within the invocation) to a statement's start.
+-- | Upstream @Relocation@: where an instruction's immediate must point.
+data RelocTarget
+  = RelStatement !Int
+  -- ^ A statement's start.
+  | RelSegment !Int
+  -- ^ A constant segment's start (its @ret@ word).
+  | RelConst !Int !TypeId
+  -- ^ A constant in a constant segment.
+  | RelEndOfProgram
+  -- ^ Past the code and every constant segment.
+  deriving stock (Eq, Show)
+
+-- | Relocate an instruction (by index within the invocation).
 data Reloc = Reloc
   { relocInstruction :: !Int
-  , relocStatement :: !Int
+  , relocTarget :: !RelocTarget
   }
   deriving stock (Eq, Show)
 
@@ -112,6 +138,8 @@ data Compiled = Compiled
   { ciInstructions :: ![CasmInstr]
   , ciRelocations :: ![Reloc]
   , ciBranches :: ![BranchChanges]
+  , ciEnvironment :: !Environment
+  -- ^ The environment every branch continues with (the frame state may have changed).
   }
   deriving stock (Eq, Show)
 
@@ -137,15 +165,19 @@ data InvocationError
   | Internal !String
   deriving stock (Eq, Show)
 
+-- | The invocation's token usages from the gas metadata (upstream @token_usages@).
+tokenUsage :: Ctx -> Token -> Int
+tokenUsage ctx = gasValue (mdGas (cxMetadata ctx)) (cxIdx ctx)
+
 -- | Upstream @CompiledInvocationBuilder::build@.
 build :: Ctx -> [CasmInstr] -> [Reloc] -> [[[CellExpr]]] -> Either InvocationError Compiled
 build ctx instrs relocs outputs = do
   let sigs = sigBranches (lfSig (cxLibfunc ctx))
-  changes <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (cxLibfunc ctx))
+  changes <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (tokenUsage ctx) (cxLibfunc ctx))
   unless (length sigs == length outputs && length sigs == length changes)
     (Left (Internal "output expressions do not match the signature"))
   branches <- sequence (zipWith3 (branchChanges ctx) sigs changes outputs)
-  pure (Compiled instrs relocs branches)
+  pure (Compiled instrs relocs branches (cxEnv ctx))
 
 branchChanges :: Ctx -> BranchSig -> LibApChange -> [[CellExpr]] -> Either InvocationError BranchChanges
 branchChanges ctx sig change exprs = do
@@ -156,13 +188,18 @@ branchChanges ctx sig change exprs = do
         LEnableApTracking -> TrackEnable
         LDisableApTracking -> TrackDisable
         _ -> TrackNone
-      apChange = case change of
-        LKnown x -> Known x
-        LEnableApTracking -> Known 0
-        LDisableApTracking -> Known 0
-        LFunctionCall f -> maybe Unknown (Known . (+ 2)) (Map.lookup f (mdFunctionApChange md))
-        LFromMetadata -> Known (Map.findWithDefault 0 (cxIdx ctx) (mdVariableValues md))
-        LUnknown -> Unknown
+  apChange <- case change of
+    LKnown x -> Right (Known x)
+    LEnableApTracking -> Right (Known 0)
+    LDisableApTracking -> Right (Known 0)
+    LAtLocalsFinalization _ -> Right (Known 0)
+    LFinalizeLocals -> case envFrame (cxEnv ctx) of
+      Finalized n -> Right (Known n)
+      _ -> Left (Internal "unexpected frame state")
+    LFunctionCall f -> Right (maybe Unknown (Known . (+ 2)) (Map.lookup f (mdFunctionApChange md)))
+    LFromMetadata -> Right (Known (Map.findWithDefault 0 (cxIdx ctx) (mdVariableValues md)))
+    LUnknown -> Right Unknown
+  let
       clear = brApChange sig /= SApKnown True
       base = if clear then 0 else envStackSize (cxEnv ctx)
       param i = cxRefs ctx !! i
@@ -182,19 +219,25 @@ branchChanges ctx sig change exprs = do
 -- | Upstream @build_from_casm_builder@: runs the body, checks each exit's @ap@ change against
 -- the libfunc's declared one, and reads each exit's outputs.
 buildFromCasm :: Ctx -> Casm [Exit] -> Either InvocationError Compiled
-buildFromCasm ctx body = do
+buildFromCasm ctx = buildFromCasmPre ctx [] []
+
+-- | Upstream @build_from_casm_builder_ex@: as 'buildFromCasm', after fixed pre-instructions
+-- (with their own relocations) that the body's @ap@ accounting already includes.
+buildFromCasmPre :: Ctx -> [CasmInstr] -> [Reloc] -> Casm [Exit] -> Either InvocationError Compiled
+buildFromCasmPre ctx pre preRelocs body = do
   (exits, result) <- either (\(BuildError e) -> Left (BuilderFailure e)) Right (buildCasm body (map (\(n, _, _) -> n)))
-  expected <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (cxLibfunc ctx))
+  expected <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (tokenUsage ctx) (cxLibfunc ctx))
   let actual = map (LKnown . bsApChange . branchState) (brBranches result)
   unless (expected == actual)
     (Left (Internal ("wrong ap changes: expected " <> show expected <> ", built " <> show actual)))
   relocs <- concat <$> zipWithM branchRelocs (brBranches result) exits
   outputs <- zipWithM branchOutputs (brBranches result) exits
-  build ctx (brInstructions result) relocs outputs
+  build ctx (pre <> brInstructions result) (preRelocs <> relocs) outputs
   where
+    offset = length pre
     branchRelocs br (_, _, target) = case (branchRelocations br, target) of
       ([], Nothing) -> pure []
-      (idxs, Just t) | not (null idxs) -> pure [Reloc i t | i <- idxs]
+      (idxs, Just t) | not (null idxs) -> pure [Reloc (offset + i) (RelStatement t) | i <- idxs]
       _ -> Left (Internal "no relocations if nowhere to relocate to")
     branchOutputs br (_, vars, _) =
       traverse (traverse (either (\(BuildError e) -> Left (BuilderFailure e)) Right . stateAdjusted (branchState br))) vars

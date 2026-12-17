@@ -11,7 +11,7 @@ import Data.Aeson (FromJSON (..), eitherDecodeFileStrict, withObject, (.:))
 import qualified Data.ByteString as BS
 import Data.List (sort)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
-import HairyCairo.Casm.Hint (renderHintDebug, renderHintPython)
+import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile
 import HairyCairo.Sierra.Registry (RegistryError (..))
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
@@ -25,47 +25,13 @@ corpusDir = "../../conformance/corpus"
 -- | Corpus programs outside the subset, with the generic libfunc they must be rejected for.
 expectedRejections :: [(String, String)]
 expectedRejections =
-  [ ("array_ops", "alloc_local")
-  , ("bitwise_ops", "bitwise")
-  , ("bitwise_u256", "redeposit_gas")
-  , ("byte_array", "redeposit_gas")
-  , ("bytes31_ops", "redeposit_gas")
-  , ("circuit_modmul", "try_into_circuit_modulus")
-  , ("closures", "redeposit_gas")
-  , ("dict_entry", "alloc_local")
-  , ("dict_felt", "alloc_local")
+  [ ("circuit_modmul", "try_into_circuit_modulus")
+  , ("dict_entry", "felt252_dict_new")
+  , ("dict_felt", "felt252_dict_new")
   , ("ec_ops", "ec_point_try_new_nz")
-  , ("enum_payloads", "redeposit_gas")
-  , ("felt_compare", "u128s_from_felt252")
-  , ("felt_div", "redeposit_gas")
-  , ("generics_traits", "alloc_local")
-  , ("hash_mix", "get_builtin_costs")
-  , ("i128_math", "i128_overflowing_sub_impl")
-  , ("i8_math", "i8_overflowing_sub_impl")
-  , ("insertion_sort", "redeposit_gas")
   , ("integer_sqrt", "u64_sqrt")
-  , ("keccak_u256", "bounded_int_trim_max")
-  , ("loop_break", "redeposit_gas")
-  , ("loop_sum", "redeposit_gas")
-  , ("mutual_recursion", "withdraw_gas")
-  , ("nested_arrays", "redeposit_gas")
-  , ("nullable_box", "redeposit_gas")
-  , ("option_result", "redeposit_gas")
-  , ("panic_message", "redeposit_gas")
-  , ("pedersen_hash", "redeposit_gas")
-  , ("poseidon_hash", "get_builtin_costs")
-  , ("recursion_fib", "alloc_local")
-  , ("sha256_words", "redeposit_gas")
-  , ("shifts_pow2", "redeposit_gas")
-  , ("span_slice", "redeposit_gas")
-  , ("struct_option", "i64_diff")
-  , ("tuple_struct", "i64_diff")
-  , ("u16_math", "redeposit_gas")
-  , ("u256_divmod", "redeposit_gas")
-  , ("u256_math", "bounded_int_trim_max")
-  , ("u512_divmod", "u512_safe_divmod_by_u256")
-  , ("u8_math", "bounded_int_div_rem")
-  , ("wide_mul", "bounded_int_trim_max")
+  , ("keccak_u256", "keccak_syscall")
+  , ("sha256_words", "sha256_state_handle_init")
   ]
 
 -- | An upstream instruction: pc, size, text (hint lines included) and hints (Rust @Debug@).
@@ -103,7 +69,7 @@ golden name = unit ("corpus " <> name) $ ioProperty $ do
       let instrs = cpInstructions compiled
           pcs = scanl (+) 0 (map opSize instrs)
           ours = zipWith (\pc i -> (pc, opSize i, text i, map renderHintDebug (instrHints i))) pcs instrs
-          text i = concat ["%{ " <> p <> " %}\n" | Just p <- map renderHintPython (instrHints i)] <> renderInstr i
+          text i = concat [p | Just p <- map renderHintText (instrHints i)] <> renderInstr i
           theirs = [(pc, size, t, hs) | Placed pc size t hs <- placed]
           firstDiff = take 1 [(k, x, y) | (k, x, y) <- zip3 [0 :: Int ..] ours theirs, x /= y]
           oursWords = cpBytecode compiled
@@ -114,9 +80,9 @@ golden name = unit ("corpus " <> name) $ ioProperty $ do
 -- | The rejection message names the generic libfunc and its first concrete declaration.
 rejectionMessage :: Test
 rejectionMessage = unit "rejections name the first unsupported libfunc" $ ioProperty $ do
-  sierra <- BS.readFile (corpusDir </> "bitwise_ops" </> "program.sierra.json")
+  sierra <- BS.readFile (corpusDir </> "ec_ops" </> "program.sierra.json")
   pure $ case compileSierraJson sierra of
-    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc bitwise (first declared as bitwise)")
+    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc ec_point_try_new_nz (first declared as ec_point_try_new_nz)")
     Right _ -> counterexample "compiled" False
 
 main :: IO ()

@@ -35,7 +35,7 @@ import Data.Maybe (isJust)
 import qualified Data.Set as Set
 import HairyCairo.Casm.Assembly (Body (..), CasmInstr (..), instrWords, opSize, retInstr)
 import HairyCairo.Casm.Expression
-import HairyCairo.Casm.Operand (DerefOrImm (..), fp)
+import HairyCairo.Casm.Operand (DerefOrImm (..), ResOperand (..), fp)
 import HairyCairo.Compile.ApChange
 import HairyCairo.Compile.Invocation
 import HairyCairo.Compile.Libfuncs (compileInvocation)
@@ -153,27 +153,44 @@ compileProgram prog = do
       infos = reverse (lpInfos final)
       starts = Map.fromList (zip [0 :: Int ..] (map siStart infos))
       pcs = scanl (+) 0 (map opSize instrs)
-      relocs = Map.fromListWith (flip (<>)) [(relocInstruction r, [relocStatement r]) | r <- reverse (lpRelocs final)]
-  relocated <- sequence (zipWith3 (relocate starts relocs) [0 ..] pcs instrs)
+      relocs = Map.fromListWith (flip (<>)) [(relocInstruction r, [relocTarget r]) | r <- reverse (lpRelocs final)]
+      codeEnd = case reverse infos of
+        s : _ -> siEnd s
+        [] -> 0
+  consts <- either (Left . AssemblyError) Right (constSegments reg prog)
+  relocated <- sequence (zipWith3 (relocate starts codeEnd consts relocs) [0 ..] pcs instrs)
   bytecode <- either (Left . AssemblyError) (Right . concat) (traverse instrWords relocated)
-  pure (CompiledProgram relocated infos bytecode md)
+  retWord <- either (Left . AssemblyError) Right (instrWords retInstr)
+  let tail' = concat [retWord <> csValues seg | (_, seg) <- csSegments consts]
+  pure (CompiledProgram relocated infos (bytecode <> tail') md)
   where
-    relocate starts relocs idx pc i = case Map.lookup (idx :: Int) relocs of
+    relocate starts codeEnd consts relocs idx pc i = case Map.lookup (idx :: Int) relocs of
       Nothing -> Right i
-      Just targets -> foldM (\acc t -> lookupStart starts t >>= \s -> shift acc (s - pc)) i targets
+      Just targets -> foldM (\acc t -> target starts codeEnd consts t >>= \s -> shift acc (s - pc)) i targets
 
-    lookupStart starts t =
-      maybe (Left (AssemblyError ("relocation to unknown statement #" <> show t))) Right (Map.lookup t starts)
+    -- Upstream @Relocation::apply@.
+    target starts codeEnd consts = \case
+      RelStatement t ->
+        maybe (Left (AssemblyError ("relocation to unknown statement #" <> show t))) Right (Map.lookup t starts)
+      RelEndOfProgram -> Right (codeEnd + csTotalSize consts)
+      RelSegment seg -> (\sg -> codeEnd + csOffset sg) <$> segment consts seg
+      RelConst seg ty -> do
+        sg <- segment consts seg
+        off <- maybe (Left (AssemblyError "const type not found in its segment")) Right (lookup ty (csConstOffsets sg))
+        pure (codeEnd + csOffset sg + off)
+
+    segment consts seg = maybe (Left (AssemblyError "unknown const segment")) Right (lookup seg (csSegments consts))
 
     shift i delta = case instrBody i of
-      Call True (Imm v) -> Right i {instrBody = Call True (Imm (v + toInteger delta))}
+      Call True (Imm v) | not (instrIncAp i) -> Right i {instrBody = Call True (Imm (v + toInteger delta))}
       Jump True (Imm v) -> Right i {instrBody = Jump True (Imm (v + toInteger delta))}
       Jnz c (Imm v) -> Right i {instrBody = Jnz c (Imm (v + toInteger delta))}
+      AssertEq a (ResBinOp op x (Imm v)) -> Right i {instrBody = AssertEq a (ResBinOp op x (Imm (v + toInteger delta)))}
       _ -> Left (AssemblyError "bad relocation")
 
     entryAnnotation reg acc f = do
       refs <- paramRefs reg f
-      setOrAssert acc (fnEntry f) (Annotation refs (fnId f) False (Environment (ApEnabled 0 BaseFunctionStart) 0))
+      setOrAssert acc (fnEntry f) (Annotation refs (fnId f) False (Environment (ApEnabled 0 BaseFunctionStart) 0 BeforeAllocation))
 
     paramRefs reg f = go (-3) (zip [0 ..] (reverse (fnParams f))) Map.empty
       where
@@ -202,6 +219,9 @@ compileProgram prog = do
                   idx
                   ("function ap change mismatch: expected " <> show expected <> ", found " <> show (envApTracking (anEnv ann)))
               )
+          case envFrame (anEnv ann) of
+            Allocating _ _ -> Left (StatementError idx "locals were allocated but finalize_locals was not called")
+            _ -> pure ()
           retTypes <- maybe (Left (StatementError idx "unknown function")) (Right . fnRetTypes) (findFunction (anFunction ann))
           unless (map rvType taken == retTypes) (Left (StatementError idx "return types do not match the signature"))
           mapM_ (validateSize reg idx) taken
@@ -237,7 +257,7 @@ compileProgram prog = do
               let dst = nextStatement idx (biTarget bi)
               unless (isBranchAlign dst) (Left (StatementError idx ("expected branch_align at #" <> show dst)))
           foldM
-            (\l (bi, bc) -> propagate l idx (nextStatement idx (biTarget bi)) ann {anRefs = remaining} bi bc branching)
+            (\l (bi, bc) -> propagate l idx (nextStatement idx (biTarget bi)) ann {anRefs = remaining, anEnv = ciEnvironment compiled} bi bc branching)
             lp1
             (zip (invBranches inv) (ciBranches compiled))
 
@@ -251,7 +271,7 @@ compileProgram prog = do
             { lpInstructions = reverse instrs <> lpInstructions lp
             , lpCount = lpCount lp + length instrs
             , lpOffset = lpOffset lp + size
-            , lpRelocs = reverse [Reloc (lpCount lp + relocInstruction r) (relocStatement r) | r <- relocs] <> lpRelocs lp
+            , lpRelocs = reverse [Reloc (lpCount lp + relocInstruction r) (relocTarget r) | r <- relocs] <> lpRelocs lp
             , lpInfos = StatementInfo (lpOffset lp) (lpOffset lp + size) (lpCount lp) name preAnn outs relocs : lpInfos lp
             }
 
@@ -293,7 +313,7 @@ compileProgram prog = do
         setOrAssert
           (lpAnnotations lp)
           dst
-          (Annotation refs' (anFunction ann) (not mustSet) (Environment tracking stackSize))
+          (Annotation refs' (anFunction ann) (not mustSet) (Environment tracking stackSize (envFrame (anEnv ann))))
       pure lp {lpAnnotations = anns}
 
     takeAnnotation backwards lp idx = case Map.lookup idx (lpAnnotations lp) of
@@ -356,6 +376,7 @@ setOrAssert anns idx new = case Map.lookup idx anns of
           ApDisabled -> False
     unless (anFunction old == anFunction new) (err "inconsistent function id")
     unless (envApTracking (anEnv old) == envApTracking (anEnv new)) (err "inconsistent ap tracking at a merge")
+    unless (envFrame (anEnv old) == envFrame (anEnv new)) (err "inconsistent frame state at a merge")
     unless (Map.size (anRefs old) == Map.size (anRefs new)) (err "variable count mismatch at a merge")
     forM_ (Map.toList (anRefs new)) $ \(v@(VarId n), actual) -> case Map.lookup v (anRefs old) of
       Nothing -> err ("missing variable [" <> show n <> "] at a merge")
@@ -370,3 +391,40 @@ setOrAssert anns idx new = case Map.lookup idx anns of
         unless consistent (err ("inconsistent reference [" <> show n <> "] at a merge"))
     unless (anConvergence old) (err "invalid convergence")
     Right anns
+
+-- | Upstream @ConstSegment@.
+data ConstSegment = ConstSegment
+  { csValues :: ![Integer]
+  , csConstOffsets :: ![(TypeId, Int)]
+  -- ^ Latest first (a repeated type points at its last copy, as upstream's map insert does).
+  , csOffset :: !Int
+  -- ^ From the end of the code.
+  }
+
+-- | Upstream @ConstsInfo@ (without circuits, which are outside the subset).
+data ConstsInfo = ConstsInfo
+  { csSegments :: ![(Int, ConstSegment)]
+  , csTotalSize :: !Int
+  }
+
+-- | Upstream @ConstsInfo::new@: every @const_as_box@ declaration, in declaration order, appends
+-- its constant to its segment; segments must be numbered in order of first use.
+constSegments :: Registry -> Program -> Either String ConstsInfo
+constSegments reg prog = do
+  filled <- foldM add [] [lf | d <- progLibfuncs prog, Just lf <- [lookupLibfunc reg (ldId d)]]
+  let ordered = reverse filled
+  unless (map fst ordered == [0 .. length ordered - 1]) (Left "const segments out of order")
+  let offsets = scanl (+) 0 [1 + length (csValues sg) | (_, sg) <- ordered]
+      placed = [(i, sg {csOffset = o}) | ((i, sg), o) <- zip ordered offsets]
+  pure (ConstsInfo placed (last offsets))
+  where
+    add acc lf = case lfKind lf of
+      KConstAsBox seg ty -> do
+        values <- constValues reg ty
+        pure $ case lookup seg acc of
+          Just sg ->
+            [ (i, if i == seg then sg {csValues = csValues sg <> values, csConstOffsets = (ty, length (csValues sg)) : csConstOffsets sg} else x)
+            | (i, x) <- acc
+            ]
+          Nothing -> (seg, ConstSegment values [(ty, 0)] 0) : acc
+      _ -> pure acc
