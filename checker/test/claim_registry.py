@@ -54,6 +54,7 @@ NEW_CLAIMS.update({
     "finalize_locals": ("finalize_locals", "finalizeLocalsImpl_sound"),
     "redeposit_gas": ("redeposit_gas", "redepositGasImpl_sound"),
     "withdraw_gas": ("withdraw_gas", "withdrawGasImpl_sound"),
+    "array_new": ("array_new", "arrayNewImpl_sound"),
 })
 
 

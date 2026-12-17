@@ -211,7 +211,9 @@ def families : List (String × Family) :=
    ("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct),
    ("struct_snapshot_deconstruct", .structDeconstruct), ("alloc_local", .allocLocal),
    ("store_local", .fixed .storeLocal), ("finalize_locals", .finalizeLocals),
-   ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas)]
+   ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas),
+   -- Arrays.
+   ("array_new", .fixed .arrayNew)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
 metadata knows.

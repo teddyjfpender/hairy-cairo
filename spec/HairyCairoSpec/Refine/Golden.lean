@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Glue
+import HairyCairoSpec.Refine.Libfuncs.Array
 
 /-! # Golden words
 
@@ -57,5 +58,8 @@ theorem golden_u32Eq :
 /-- `call rel 3` and `ret` (`checker/test/fixtures/u128_add_call`, pcs 3 and 5). -/
 theorem golden_callRet :
     wordsOf [callInstr 3, retInstr] = [1226245742482522112, 3, 2345108766317314046] := by decide
+
+/-- `panic_path`, statement 40 (pc 55): `array_new<felt252>`. -/
+theorem golden_arrayNew : wordsOf [arrayNewInstr] = [290341444919459839, 1] := by decide
 
 end HairyCairoSpec.Refine

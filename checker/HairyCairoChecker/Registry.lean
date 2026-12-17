@@ -5,6 +5,7 @@ import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Libfuncs.Enum
 import HairyCairoSpec.Refine.Libfuncs.Locals
 import HairyCairoSpec.Refine.Libfuncs.Gas
+import HairyCairoSpec.Refine.Libfuncs.Array
 
 /-! # Registry of certified libfunc implementations
 
@@ -76,6 +77,8 @@ inductive Impl where
   | redepositGas (k : Nat)
   /-- `withdraw_gas` charging `k` (no cost-table fetch). -/
   | withdrawGas (k : Nat)
+  /-- `array_new<T>`. -/
+  | arrayNew
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -104,6 +107,7 @@ def Impl.sem : Impl → LibfuncSem
   | .finalizeLocals _ => nothing
   | .redepositGas k => Sierra.redepositGas k
   | .withdrawGas k => Sierra.withdrawGas k
+  | .arrayNew => Sierra.arrayNew
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -135,6 +139,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .finalizeLocals k => finalizeLocalsImpl k ins
   | .redepositGas k => redepositGasImpl k ins
   | .withdrawGas k => withdrawGasImpl k T ins
+  | .arrayNew => arrayNewImpl ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -178,6 +183,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | finalizeLocals k => exact finalizeLocalsImpl_sound h
   | redepositGas k => exact redepositGasImpl_sound h
   | withdrawGas k => exact withdrawGasImpl_sound h
+  | arrayNew => exact arrayNewImpl_sound h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -210,6 +216,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .finalizeLocals _ => ``HairyCairoSpec.Refine.finalizeLocalsImpl_sound
   | .redepositGas _ => ``HairyCairoSpec.Refine.redepositGasImpl_sound
   | .withdrawGas _ => ``HairyCairoSpec.Refine.withdrawGasImpl_sound
+  | .arrayNew => ``HairyCairoSpec.Refine.arrayNewImpl_sound
 
 /-! ## Hints
 
@@ -256,6 +263,7 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     match rg.asDeref with
     | some g => [(0, renderWithdrawGas k g)]
     | none => []
+  | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
   | _, _ => []
 
 end HairyCairoChecker
