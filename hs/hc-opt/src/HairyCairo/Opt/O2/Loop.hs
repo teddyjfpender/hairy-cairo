@@ -350,6 +350,19 @@ data IV = IV
   -- ^ @d = sign * (s - e)@
   , ivE :: !OldLoc
   , ivExitCopies :: ![Int]
+  , ivAffine :: !(Maybe Affine)
+  }
+
+-- | The affine accumulator rewrite that lets 'IV' remove an @s@ the body also reads: an
+-- accumulator @acc' = a * acc + s@ (felt252, @a /= 1@) is carried as @w = acc + c@ with
+-- @c = e / (a - 1)@, so @w' = a * w + sign * d@ and @s@ is no longer read in the body.
+data Affine = Affine
+  { afSlot :: !Int
+  -- ^ header offset of @acc@ (now @w@)
+  , afMulPc :: !Int
+  , afAddPc :: !Int
+  , afA :: !Integer
+  , afExitCopies :: ![Int]
   }
 
 -- | What a deleted push is replaced by: another location (a copy), an immediate (a constant
@@ -365,7 +378,7 @@ data Plan = Plan
   , plIV :: !(Maybe IV)
   , plLists :: !(Map.Map Int [Int])
   -- ^ region pc -> deleted positions before it on its path
-  , plHomes :: ![Integer]
+  , plHomes :: ![Res]
   -- ^ constants with an fp home: hoisted constants, then invariants whose initial value is one
   }
 
@@ -492,7 +505,15 @@ plan p opts l consts hoisted = do
                 SFp c -> (o, Invariant (NFp c))
                 SImm v -> (o, Invariant (NFp (length hoisted + length (takeWhile (/= v) immHomes))))
               carry = Map.fromList ([(o, Frame q) | (o, q) <- placed] <> [homeLoc o s | (o, s) <- homes])
-          pure base {plCarry = carry, plHomes = hoisted <> immHomes}
+          affineHome <- case iv >>= \v -> (,) v <$> ivAffine v of
+            Nothing -> pure []
+            Just (v, af) -> do
+              e0 <- initialOf l (ivE v)
+              let inv = modInv ((afA af - 1) `mod` primeP)
+              pure [case e0 of
+                SFp c -> RBin OMul (Cell FP c) (DImm inv)
+                SImm x -> RImm ((x * inv) `mod` primeP)]
+          pure base {plCarry = carry, plHomes = map RImm (hoisted <> immHomes) <> affineHome}
 
 -- | Detects the exit-test induction variable (see 'IV').
 inductionVar :: Prog -> Loop -> [Int] -> Map.Map Int OldLoc -> P (Maybe IV)
@@ -548,9 +569,60 @@ inductionVar p l live copies = case lHT l of
           steps = [pc | u@(pc, _) <- uses, isStep u]
           exitCopies = [pc | u@(pc, _) <- uses, isExitCopy u]
           others = [pc | (pc, i) <- uses, pc /= testPc, not (isStep (pc, i)), not (isExitCopy (pc, i))]
-      pure $ case (steps, others, usesD) of
-        ([stepPc], [], []) -> Just (IV s testPc stepPc sign e exitCopies)
+      affine <- case others of
+        [addPc] -> affineAt s addPc
+        _ -> pure Nothing
+      pure $ case (steps, others, usesD, affine) of
+        ([stepPc], [], [], _) -> Just (IV s testPc stepPc sign e exitCopies Nothing)
+        ([stepPc], [_], [], Just af) -> Just (IV s testPc stepPc sign e exitCopies (Just af))
         _ -> Nothing
+    reachFrom pc0 =
+      let go seen [] = seen
+          go seen (q : rest)
+            | Set.member q seen || q == lBack l = go seen rest
+            | otherwise = go (Set.insert q seen) (fromMaybe [] (Map.lookup q (lSuccs l)) <> rest)
+       in go Set.empty (fromMaybe [] (Map.lookup pc0 (lSuccs l)))
+    -- acc' = t + s at the back value of acc, t = acc * a pushed this iteration and read only there
+    affineAt s addPc = do
+      ai <- instrAt p addPc
+      let tAdd = lT l Map.! addPc
+          oAcc = tAdd - lKOld l
+          loc = oldLoc l addPc
+          other = case iBody ai of
+            BAssert (Cell AP 0) (RBin OAdd x (DCell y))
+              | iIncAp ai, null (iHints ai), loc y == OldAp s -> Just (loc x)
+              | iIncAp ai, null (iHints ai), loc x == OldAp s -> Just (loc y)
+            _ -> Nothing
+          pcs = Map.keys (lT l)
+      case other of
+        Just (OldAp tm) | tm >= 0, oAcc < 0 -> do
+          let mulPcs = [pc | pc <- pcs, lT l Map.! pc == tm, pc /= lBack l]
+          mulOk <- forM mulPcs $ \pc -> do
+            mi <- instrAt p pc
+            pure $ case iBody mi of
+              BAssert (Cell AP 0) (RBin OMul z (DImm a))
+                | iIncAp mi, null (iHints mi), oldLoc l pc z == OldAp oAcc, (a - 1) `mod` primeP /= 0 -> Just (pc, a `mod` primeP)
+              _ -> Nothing
+          case [x | Just x <- mulOk] of
+            [(mulPc, a)] | Set.member addPc (reachFrom mulPc) -> do
+              usesT <- fmap concat . forM (Set.toList (reachFrom mulPc)) $ \pc -> if pc == lBack l then pure [] else do
+                i <- instrAt p pc
+                cells <- instrCells i
+                pure [pc | any (\c -> oldLoc l pc c == OldAp tm) cells, lT l Map.! pc > tm]
+              usesAcc <- fmap concat . forM pcs $ \pc -> if pc == lBack l then pure [] else do
+                i <- instrAt p pc
+                cells <- instrCells i
+                pure [(pc, i) | any (\c -> oldLoc l pc c == OldAp oAcc) cells]
+              let accCopy (pc, i) = pc `notElem` lTail l && case iBody i of
+                    BAssert (Cell AP 0) (RCell c) -> iIncAp i && null (iHints i) && oldLoc l pc c == OldAp oAcc
+                    _ -> False
+                  accOther = [pc | u@(pc, _) <- usesAcc, pc /= mulPc, not (accCopy u)]
+              pure $
+                if usesT == [addPc] && null accOther
+                  then Just (Affine oAcc mulPc addPc a [pc | u@(pc, _) <- usesAcc, accCopy u])
+                  else Nothing
+            _ -> pure Nothing
+        _ -> pure Nothing
 
 -- | Code after a merge of different ap offsets is kept word for word. That is sound only if
 -- every cell it reads below the merge lies, on every incoming path, above every deleted cell
@@ -617,6 +689,7 @@ renderFixed p l pl pc = do
       ivExit = case iv of
         Just v | pc `elem` ivExitCopies v -> Just v
         _ -> Nothing
+      affine = iv >>= ivAffine
       res = \case
         RCell c -> locOf c >>= \x -> pure (maybe (case x of NImm v -> RImm v; _ -> RCell (Cell FP 0)) RCell (toCell tNew x))
         RDD c k -> (`RDD` k) <$> cellOf c
@@ -633,8 +706,23 @@ renderFixed p l pl pc = do
       immOf = \case NImm v -> DImm v; _ -> DImm 0
       immV = \case NImm v -> v; _ -> 0
       fold op a b = (case op of OAdd -> a + b; OMul -> a * b) `mod` primeP
-  body <- case ivExit of
-    Just v -> do
+  body <- case (ivExit, affine) of
+    (_, Just af)
+      | pc `elem` afExitCopies af -> do
+          -- acc = w - c
+          w <- either Left (maybe (Left "affine slot is not a cell") Right . toCell tNew) (resolve l pl list (OldAp (afSlot af)))
+          pure (BAssert w (RBin OAdd (Cell AP 0) (DCell (Cell FP (length (plHomes pl) - 1)))))
+      | pc == afAddPc af, Just v <- iv, ivSign v == -1 -> do
+          -- w' = t - d, as t = w' + d
+          (tCell, dCell) <- case iBody i of
+            BAssert _ (RBin OAdd x (DCell y)) -> do
+              x' <- cellOf x
+              y' <- cellOf y
+              dLoc <- resolve l pl list (OldAp (ivSlot v))
+              pure (if Just y' == toCell tNew dLoc then (x', y') else (y', x'))
+            _ -> Left "affine add changed shape"
+          pure (BAssert tCell (RBin OAdd (Cell AP 0) (DCell dCell)))
+    (Just v, _) -> do
       -- s = e - d (sign -1) or s = d + e (sign 1)
       d <- either Left (maybe (Left "IV slot is not a cell") Right . toCell tNew) (resolve l pl list (OldAp (ivSlot v)))
       e <- resolve l pl list (ivE v)
@@ -643,7 +731,7 @@ renderFixed p l pl pc = do
         (1, Just ec, _) -> pure (BAssert (Cell AP 0) (RBin OAdd d (DCell ec)))
         (1, Nothing, NImm ev) -> pure (BAssert (Cell AP 0) (RBin OAdd d (DImm ev)))
         _ -> Left "unsupported induction-variable exit"
-    Nothing -> case iBody i of
+    (Nothing, _) -> case iBody i of
       BAssert a r -> do
         a' <- locOf a
         r' <- res r
@@ -672,23 +760,25 @@ glue :: Loop -> Plan -> P [Instr]
 glue l pl = do
   let frame = [(q, o) | (o, Frame q) <- Map.toList (plCarry pl)]
       qmin = minimum (0 : map fst frame)
-      homes = [push (RImm v) | v <- plHomes pl]
+      homes = map push (plHomes pl)
   cells <- forM [qmin .. -1] $ \q -> case lookup q frame of
     Nothing -> pure (push (RImm 0))
     Just o
       | Just v <- plIV pl, ivSlot v == o -> ivInit v
+      | Just v <- plIV pl, Just af <- ivAffine v, afSlot af == o -> do
+          acc0 <- srcOfHeader (lSrcs l) o
+          let c = Cell FP (length (plHomes pl) - 1)
+          pure $ case acc0 of
+            SFp a -> push (RBin OAdd (Cell FP a) (DCell c))
+            SImm x -> push (RBin OAdd c (DImm x))
       | otherwise -> pushSrc <$> srcOfHeader (lSrcs l) o
   pure (homes <> cells)
   where
     push r = Instr (BAssert (Cell AP 0) r) True []
     pushSrc = \case SFp c -> push (RCell (Cell FP c)); SImm v -> push (RImm v)
-    initial = \case
-      OldFp c | c < 0 -> pure (SFp c)
-      OldAp o -> srcOfHeader (lSrcs l) o
-      OldFp c -> srcOfHeader (lSrcs l) (c - length (lSrcs l))
     ivInit v = do
       s0 <- srcOfHeader (lSrcs l) (ivSlot v)
-      e0 <- initial (ivE v)
+      e0 <- initialOf l (ivE v)
       -- d = sign * (s - e)
       let (x, y) = if ivSign v == 1 then (s0, e0) else (e0, s0)
       case (x, y) of
@@ -696,6 +786,22 @@ glue l pl = do
         (SFp xc, SImm yv) -> pure (push (RBin OAdd (Cell FP xc) (DImm (negate yv `mod` primeP))))
         (SImm xv, SImm yv) -> pure (push (RImm ((xv - yv) `mod` primeP)))
         _ -> Left "unsupported induction-variable initial value"
+
+-- | The initial value of an invariant location.
+initialOf :: Loop -> OldLoc -> P Src
+initialOf l = \case
+  OldFp c | c < 0 -> pure (SFp c)
+  OldAp o -> srcOfHeader (lSrcs l) o
+  OldFp c -> srcOfHeader (lSrcs l) (c - length (lSrcs l))
+
+-- | Inverse modulo the field prime.
+modInv :: Integer -> Integer
+modInv a = powMod a (primeP - 2)
+  where
+    powMod _ 0 = 1
+    powMod b k
+      | even k = let h = powMod b (k `div` 2) in (h * h) `mod` primeP
+      | otherwise = (b * powMod b (k - 1)) `mod` primeP
 
 -- * Whole program
 
@@ -773,9 +879,9 @@ build p opts l consts = do
           , "k_old" .= lKOld l
           , "k_new" .= plKNew pl
           , "deleted_pushes" .= [object ["pc" .= pc, "replaced_by" .= showRepl r] | (pc, r) <- Map.toList (plDeleted pl)]
-          , "fp_homes" .= plHomes pl
+          , "fp_homes" .= map (\r -> instrText (Instr (BAssert (Cell AP 0) r) True [])) (plHomes pl)
           , "frame" .= [object ["old" .= o, "new" .= showCarry c] | (o, c) <- Map.toList (plCarry pl)]
-          , "induction_variable" .= fmap (\v -> object ["slot" .= ivSlot v, "sign" .= ivSign v, "invariant" .= showLoc (ivE v), "test_pc" .= ivTestPc v, "step_pc" .= ivStepPc v, "exit_copies" .= ivExitCopies v]) (plIV pl)
+          , "induction_variable" .= fmap (\v -> object ["slot" .= ivSlot v, "sign" .= ivSign v, "invariant" .= showLoc (ivE v), "test_pc" .= ivTestPc v, "step_pc" .= ivStepPc v, "exit_copies" .= ivExitCopies v, "affine" .= fmap (\af -> object ["slot" .= afSlot af, "a" .= show (afA af), "mul_pc" .= afMulPc af, "add_pc" .= afAddPc af, "exit_copies" .= afExitCopies af, "c_home" .= ("fp:" <> show (length (plHomes pl) - 1))]) (ivAffine v)]) (plIV pl)
           , "rotated" .= o2Rotate opts
           , "prologue" .= map showSrc (lSrcs l)
           , "glue_cells" .= length g
