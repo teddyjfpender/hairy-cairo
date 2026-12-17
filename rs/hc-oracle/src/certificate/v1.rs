@@ -78,6 +78,8 @@ fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
             "finalize_locals" => "HairyCairoSpec.Refine.finalizeLocalsImpl_sound",
             "redeposit_gas" => "HairyCairoSpec.Refine.redepositGasImpl_sound",
             "withdraw_gas" => "HairyCairoSpec.Refine.withdrawGasImpl_sound",
+            "array_new" => "HairyCairoSpec.Refine.arrayNewImpl_sound",
+            "uint_safe_divmod" => "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound",
             _ => "",
         };
         if !registry_only.is_empty() {
@@ -277,6 +279,10 @@ fn registry_only(
         "finalize_locals" => "finalize_locals",
         "redeposit_gas" if !cost_table => "redeposit_gas",
         "withdraw_gas" if !cost_table => "withdraw_gas",
+        "array_new" => "array_new",
+        "u8_safe_divmod" | "u16_safe_divmod" | "u32_safe_divmod" | "u64_safe_divmod" => {
+            "uint_safe_divmod"
+        }
         _ => return None,
     })
 }
