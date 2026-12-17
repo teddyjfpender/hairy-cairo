@@ -1,0 +1,499 @@
+{
+ "code_size": 26,
+ "format": "hc-cert/sierra-casm/v1",
+ "functions": [
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -7,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -6,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -5,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "inputs": {
+  "casm": "../fixtures/callfree/program.casm.json",
+  "sierra": "../fixtures/callfree/program.sierra.json"
+ },
+ "scope": "complete",
+ "statements": [
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -6,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -6,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 0
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "deref": {
+           "off": -5,
+           "reg": "fp"
+          }
+         },
+         "op": "mul"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "felt252_binop",
+   "pc": 0
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 0
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -1,
+          "reg": "ap"
+         },
+         "b": {
+          "deref": {
+           "off": -6,
+           "reg": "fp"
+          }
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "felt252_binop",
+   "pc": 1
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "7"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 1
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 1
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -1,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "7"
+         },
+         "op": "sub"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "felt252_binop",
+   "pc": 2
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -7,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -7,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -2,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "4294967296"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound"
+     },
+     "pc": 3
+    }
+   ],
+   "impl": "overflowing_sub",
+   "pc": 2
+  },
+  {
+   "align": 1,
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 11
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -4,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "7"
+         },
+         "op": "sub"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 13
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 13
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 15
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 18
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 19
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -4,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "7"
+         },
+         "op": "sub"
+        }
+       },
+       {
+        "binop": {
+         "a": {
+          "off": -2,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "4294967296"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 19
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 19
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 21
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 25
+  }
+ ],
+ "upstream": "cairo-lang-2.19.6"
+}

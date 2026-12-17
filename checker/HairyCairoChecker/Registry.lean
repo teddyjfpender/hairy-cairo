@@ -3,6 +3,8 @@ import HairyCairoSpec.Refine.Libfuncs.Mem
 import HairyCairoSpec.Refine.Libfuncs.Control
 import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Libfuncs.Enum
+import HairyCairoSpec.Refine.Libfuncs.Locals
+import HairyCairoSpec.Refine.Libfuncs.Gas
 
 /-! # Registry of certified libfunc implementations
 
@@ -56,6 +58,24 @@ inductive Impl where
   | enumInit (selector : Int) (padding : Nat)
   /-- `enum_match` for a two-variant enum. -/
   | enumMatch (innerLen size₀ size₁ : Nat)
+  /-- `build_identity`: `upcast`, every `ToFelt252`, `unwrap_non_zero`, `disable_ap_tracking`, … -/
+  | passthrough
+  /-- `revoke_ap_tracking`: no code; references based on `ap` are forgotten after it. -/
+  | revokeAp
+  /-- `struct_construct`. -/
+  | structConstruct
+  /-- `struct_deconstruct` and `struct_snapshot_deconstruct` with these member sizes. -/
+  | structDeconstruct (sizes : List Nat)
+  /-- `alloc_local` of a type of `n` cells at frame slot `slot`. -/
+  | allocLocal (slot n : Nat)
+  /-- `store_local`. -/
+  | storeLocal
+  /-- `finalize_locals`, `ap += k`. -/
+  | finalizeLocals (k : Nat)
+  /-- `redeposit_gas` refunding `k` (no cost-table fetch). -/
+  | redepositGas (k : Nat)
+  /-- `withdraw_gas` charging `k` (no cost-table fetch). -/
+  | withdrawGas (k : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -75,6 +95,15 @@ def Impl.sem : Impl → LibfuncSem
   | .eq => uintEq
   | .enumInit sel pad => Sierra.enumInit sel pad
   | .enumMatch n s₀ s₁ => enumMatch2 n s₀ s₁
+  | .passthrough => Sierra.passthrough
+  | .revokeAp => Sierra.passthrough
+  | .structConstruct => Sierra.structConstruct
+  | .structDeconstruct sizes => Sierra.structDeconstruct sizes
+  | .allocLocal _ n => Sierra.allocLocal n
+  | .storeLocal => Sierra.storeLocal
+  | .finalizeLocals _ => nothing
+  | .redepositGas k => Sierra.redepositGas k
+  | .withdrawGas k => Sierra.withdrawGas k
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -97,6 +126,15 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .eq => uintEqImpl T ins
   | .enumInit sel pad => enumInitImpl sel pad ins
   | .enumMatch n s₀ s₁ => enumMatch2Impl n s₀ s₁ T ins
+  | .passthrough => passthroughImpl ins
+  | .revokeAp => if ins = [] then passthroughImpl ins else none
+  | .structConstruct => structConstructImpl ins
+  | .structDeconstruct sizes => structDeconstructImpl sizes ins
+  | .allocLocal slot n => allocLocalImpl slot n ins
+  | .storeLocal => storeLocalImpl ins
+  | .finalizeLocals k => finalizeLocalsImpl k ins
+  | .redepositGas k => redepositGasImpl k ins
+  | .withdrawGas k => withdrawGasImpl k T ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -127,6 +165,19 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | eq => exact uintEqImpl_sound h
   | enumInit sel pad => exact enumInitImpl_sound h
   | enumMatch n s₀ s₁ => exact enumMatch2Impl_sound h
+  | passthrough => exact passthroughImpl_sound h
+  | revokeAp =>
+    simp only [Impl.build] at h
+    split at h
+    · exact passthroughImpl_sound h
+    · cases h
+  | structConstruct => exact structConstructImpl_sound h
+  | structDeconstruct sizes => exact structDeconstructImpl_sound h
+  | allocLocal slot n => exact allocLocalImpl_sound h
+  | storeLocal => exact storeLocalImpl_sound h
+  | finalizeLocals k => exact finalizeLocalsImpl_sound h
+  | redepositGas k => exact redepositGasImpl_sound h
+  | withdrawGas k => exact withdrawGasImpl_sound h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -150,6 +201,15 @@ def Impl.lemmaName : Impl → Lean.Name
   | .eq => ``HairyCairoSpec.Refine.uintEqImpl_sound
   | .enumInit _ _ => ``HairyCairoSpec.Refine.enumInitImpl_sound
   | .enumMatch _ _ _ => ``HairyCairoSpec.Refine.enumMatch2Impl_sound
+  | .passthrough => ``HairyCairoSpec.Refine.passthroughImpl_sound
+  | .revokeAp => ``HairyCairoSpec.Refine.passthroughImpl_sound
+  | .structConstruct => ``HairyCairoSpec.Refine.structConstructImpl_sound
+  | .structDeconstruct _ => ``HairyCairoSpec.Refine.structDeconstructImpl_sound
+  | .allocLocal _ _ => ``HairyCairoSpec.Refine.allocLocalImpl_sound
+  | .storeLocal => ``HairyCairoSpec.Refine.storeLocalImpl_sound
+  | .finalizeLocals _ => ``HairyCairoSpec.Refine.finalizeLocalsImpl_sound
+  | .redepositGas _ => ``HairyCairoSpec.Refine.redepositGasImpl_sound
+  | .withdrawGas _ => ``HairyCairoSpec.Refine.withdrawGasImpl_sound
 
 /-! ## Hints
 
@@ -168,13 +228,20 @@ def renderTestLessThan (lhs : String) (limit : Nat) (dst : CellRef) : String :=
   s!"Core(Core(TestLessThan \{ lhs: {lhs}, rhs: Immediate(BigIntAsHex \{ value: {limit} }), \
     dst: {renderCell dst} }))"
 
+/-- `Core(Core(TestLessThanOrEqual { lhs: Immediate(k), rhs: Deref(gas), dst: [ap + 0] }))`
+(`withdraw_gas`). -/
+def renderWithdrawGas (k : Nat) (g : CellRef) : String :=
+  s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {k} }), \
+    rhs: Deref({renderCell g}), dst: {renderCell ⟨.ap, 0⟩} }))"
+
 /-- `memory[ap - 1] = memory[ap + 0] < limit` (u128 add, and every unsigned sub). -/
 def apLessThan (limit : Nat) : String :=
   renderTestLessThan s!"Deref({renderCell ⟨.ap, 0⟩})" limit ⟨.ap, -1⟩
 
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
-Only the three range-checked additions and subtractions carry hints; each is the `TestLessThan`
-that guesses the overflow flag, which the code then pins down (`Impl.build_hintsConstrained`). -/
+The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
+flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
+pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
   | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
@@ -185,6 +252,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       let lhs := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Deref({renderCell b}) })"
       [(0, renderTestLessThan lhs L ⟨.ap, 0⟩)]
     | _, _ => []
+  | .withdrawGas k, [_, rg] =>
+    match rg.asDeref with
+    | some g => [(0, renderWithdrawGas k g)]
+    | none => []
   | _, _ => []
 
 end HairyCairoChecker

@@ -14,6 +14,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 |--------|----------|
 | `HairyCairoChecker/Registry` | the certified implementations: `Impl.build` (runs the proved builders), `Impl.sem`, `Impl.build_sound` (every built fragment implements its Sierra relation), the lemma each hint must cite |
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
+| `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and the theorems `CheckSound` (stated) and `check_sound_callFree` (proved) |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `Main` | the executable |
 
@@ -27,6 +28,14 @@ Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
   constrains the `TestLessThan` hint of `u128_overflowing_add`; `v1-hint-unconstrained` adds a
   hint the certificate does not account for; `v1-hint-uncited`, `v1-hint-wrong-lemma`,
   `v1-hint-in-uncertified`, `v1-scope-overclaimed` and `v1-param-refs` break one claim each.
+- `test/accept/v1-callfree-complete.json`: a complete certificate for `test/fixtures/callfree/`
+  (call-free; felt252 arithmetic, `u32_overflowing_sub` with both branches, `struct_construct`),
+  on which the soundness kernel runs. `test/reject/v1-entry-pc-{wrong,missing}.json` break its
+  entry table.
+- `test/accept/v1-<program>-claimed.json`: producer certificates for corpus programs rewritten by
+  `test/claim_registry.py` to claim the statements the registry gained (locals, structs, gas,
+  identities); `test/reject/v1-withdraw-gas-refs.json` and `v1-alloc-local-slot.json` forge one
+  claim each.
 - `test/accept/ret.json`, `test/reject/{bad-version,empty-body,truncated}.json`: M0 envelope.
 
 Provenance of the v1 fixtures: the certificates were produced from upstream's own compilation
@@ -40,6 +49,34 @@ Regression tests for the M1 review findings live in `conformance/forgeries/revie
 `make test-lean`): five forged CASM/certificate pairs this checker accepted at `272443a`, each of
 which must now be rejected by a named obligation.
 
-Not checked yet: gas and cost claims (F-COST), the sizes of values `return` hands back,
-canonical JSON, and the whole-program composition theorem (`check_sound`, REQ-SND-1): until it
-is proved the glue in `SierraCasm/Glue.lean` is part of the trusted base.
+## Entry table (M1-5)
+
+The CASM artifact has no entry table, so the certificate carries one: each `functions[i]` may
+give `entry_pc`, the pc of function `i`'s entry. The checker rejects (OBL-GLUE-ENTRY) any given
+`entry_pc` that is not the pc of the function's entry statement, and, for a `complete`
+certificate of a call-free program, a missing one. `check_sound_callFree` starts runs at the
+table's pc. Complete certificates of programs with calls may still omit it (the fixtures in
+`conformance/forgeries/review/` do; requiring it there is open).
+
+## Soundness
+
+`check_sound_callFree` (`SierraCasm/Kernel.lean`; axioms: `propext`, `Classical.choice`,
+`Quot.sound`): if `check` accepts a `complete` certificate of a program with no `function_call`,
+then for every function `f` with table entry `e` and arguments of `f`'s parameter sizes laid out
+at `[fp - n - 2] .. [fp - 3]`, every run of the loaded code from `base + e` that stays in the
+code and reaches a `return` statement's pc is matched by a Sierra execution of `f` returning
+exactly the values at `[ap - m] .. [ap - 1]` (with `fp` unchanged), or the Sierra execution
+reaches an ill-typed invocation. Hypotheses: memory total; code below `2^64`; `ap < 2^64` and
+the range-check hypothesis at every state the run visits. For such certificates `check` runs the
+kernel after the glue (`OBL-SOUND` if it disagrees) and the summary says so; the glue is then not
+trusted. `CheckSound` states the same for every program; it is not proved for programs with
+calls, so the README sentence required by REQ-SND-1 stays.
+
+Partial certificates: the registry's newer entries (locals, structs, gas, identities) are not in
+the producers' claim tables yet; a `partial` certificate may leave such a statement
+`uncertified`, and the summary counts these as "certifiable, left unclaimed".
+
+Not checked yet: gas and cost claims (F-COST; `withdraw_gas`'s constant is read from the code and
+`redeposit_gas`'s from the certificate), the sizes of values `return` hands back, canonical JSON,
+and the whole-program composition theorem for programs with calls (`check_sound`, REQ-SND-1):
+until it is proved the glue in `SierraCasm/Glue.lean` is part of the trusted base.
