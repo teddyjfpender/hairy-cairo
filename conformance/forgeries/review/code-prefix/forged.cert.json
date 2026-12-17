@@ -1,0 +1,344 @@
+{
+ "code_size": 28,
+ "format": "hc-cert/sierra-casm/v1",
+ "functions": [
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -5,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -5,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "scope": "complete",
+ "statements": [
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 3
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 4
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 5
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 7,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 6
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 8
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound"
+     },
+     "pc": 10
+    }
+   ],
+   "impl": "u128_overflowing_add",
+   "pc": 9
+  },
+  {
+   "align": 1,
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 18
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 20
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 22
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 23
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 24
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 24
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 26
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 27
+  }
+ ],
+ "upstream": "cairo-lang-2.19.6"
+}

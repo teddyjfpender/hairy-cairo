@@ -1,0 +1,574 @@
+{
+ "version": 1,
+ "type_declarations": [
+  {
+   "id": {
+    "id": 0,
+    "debug_name": "RangeCheck"
+   },
+   "long_id": {
+    "generic_id": "RangeCheck",
+    "generic_args": []
+   },
+   "declared_type_info": {
+    "storable": true,
+    "droppable": false,
+    "duplicatable": false,
+    "zero_sized": false
+   }
+  },
+  {
+   "id": {
+    "id": 1,
+    "debug_name": "u128"
+   },
+   "long_id": {
+    "generic_id": "u128",
+    "generic_args": []
+   },
+   "declared_type_info": {
+    "storable": true,
+    "droppable": true,
+    "duplicatable": true,
+    "zero_sized": false
+   }
+  }
+ ],
+ "libfunc_declarations": [
+  {
+   "id": {
+    "id": 10,
+    "debug_name": "store_temp<RangeCheck>"
+   },
+   "long_id": {
+    "generic_id": "store_temp",
+    "generic_args": [
+     {
+      "Type": {
+       "id": 0,
+       "debug_name": "RangeCheck"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": {
+    "id": 11,
+    "debug_name": "store_temp<u128>"
+   },
+   "long_id": {
+    "generic_id": "store_temp",
+    "generic_args": [
+     {
+      "Type": {
+       "id": 1,
+       "debug_name": "u128"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": {
+    "id": 12,
+    "debug_name": "function_call<user@add>"
+   },
+   "long_id": {
+    "generic_id": "function_call",
+    "generic_args": [
+     {
+      "UserFunc": {
+       "id": 101,
+       "debug_name": "add"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": {
+    "id": 13,
+    "debug_name": "u128_overflowing_add"
+   },
+   "long_id": {
+    "generic_id": "u128_overflowing_add",
+    "generic_args": []
+   }
+  },
+  {
+   "id": {
+    "id": 14,
+    "debug_name": "branch_align"
+   },
+   "long_id": {
+    "generic_id": "branch_align",
+    "generic_args": []
+   }
+  }
+ ],
+ "statements": [
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 10,
+     "debug_name": "store_temp<RangeCheck>"
+    },
+    "args": [
+     {
+      "id": 0,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 3,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 11,
+     "debug_name": "store_temp<u128>"
+    },
+    "args": [
+     {
+      "id": 1,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 4,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 11,
+     "debug_name": "store_temp<u128>"
+    },
+    "args": [
+     {
+      "id": 2,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 5,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 12,
+     "debug_name": "function_call<user@add>"
+    },
+    "args": [
+     {
+      "id": 3,
+      "debug_name": null
+     },
+     {
+      "id": 4,
+      "debug_name": null
+     },
+     {
+      "id": 5,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 6,
+        "debug_name": null
+       },
+       {
+        "id": 7,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Return": [
+    {
+     "id": 6,
+     "debug_name": null
+    },
+    {
+     "id": 7,
+     "debug_name": null
+    }
+   ]
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 13,
+     "debug_name": "u128_overflowing_add"
+    },
+    "args": [
+     {
+      "id": 0,
+      "debug_name": null
+     },
+     {
+      "id": 1,
+      "debug_name": null
+     },
+     {
+      "id": 2,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 3,
+        "debug_name": null
+       },
+       {
+        "id": 4,
+        "debug_name": null
+       }
+      ]
+     },
+     {
+      "target": {
+       "Statement": 10
+      },
+      "results": [
+       {
+        "id": 5,
+        "debug_name": null
+       },
+       {
+        "id": 6,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 14,
+     "debug_name": "branch_align"
+    },
+    "args": [],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": []
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 10,
+     "debug_name": "store_temp<RangeCheck>"
+    },
+    "args": [
+     {
+      "id": 3,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 7,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 11,
+     "debug_name": "store_temp<u128>"
+    },
+    "args": [
+     {
+      "id": 4,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 8,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Return": [
+    {
+     "id": 7,
+     "debug_name": null
+    },
+    {
+     "id": 8,
+     "debug_name": null
+    }
+   ]
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 14,
+     "debug_name": "branch_align"
+    },
+    "args": [],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": []
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 10,
+     "debug_name": "store_temp<RangeCheck>"
+    },
+    "args": [
+     {
+      "id": 5,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 9,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Invocation": {
+    "libfunc_id": {
+     "id": 11,
+     "debug_name": "store_temp<u128>"
+    },
+    "args": [
+     {
+      "id": 6,
+      "debug_name": null
+     }
+    ],
+    "branches": [
+     {
+      "target": "Fallthrough",
+      "results": [
+       {
+        "id": 10,
+        "debug_name": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "Return": [
+    {
+     "id": 9,
+     "debug_name": null
+    },
+    {
+     "id": 10,
+     "debug_name": null
+    }
+   ]
+  }
+ ],
+ "funcs": [
+  {
+   "id": {
+    "id": 100,
+    "debug_name": "main"
+   },
+   "signature": {
+    "param_types": [
+     {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    ],
+    "ret_types": [
+     {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    ]
+   },
+   "params": [
+    {
+     "id": {
+      "id": 0,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     }
+    },
+    {
+     "id": {
+      "id": 1,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    },
+    {
+     "id": {
+      "id": 2,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    }
+   ],
+   "entry_point": 0
+  },
+  {
+   "id": {
+    "id": 101,
+    "debug_name": "add"
+   },
+   "signature": {
+    "param_types": [
+     {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    ],
+    "ret_types": [
+     {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     },
+     {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    ]
+   },
+   "params": [
+    {
+     "id": {
+      "id": 0,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 0,
+      "debug_name": "RangeCheck"
+     }
+    },
+    {
+     "id": {
+      "id": 1,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    },
+    {
+     "id": {
+      "id": 2,
+      "debug_name": null
+     },
+     "ty": {
+      "id": 1,
+      "debug_name": "u128"
+     }
+    }
+   ],
+   "entry_point": 5
+  }
+ ]
+}
