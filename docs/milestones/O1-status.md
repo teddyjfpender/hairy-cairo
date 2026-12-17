@@ -1,0 +1,155 @@
+# O1 status: Cairo 0 parity pilot (hc-opt, path S)
+
+This report covers `o1/pilot` as merged into `main`. Measurements were taken on macOS aarch64
+(Apple M5 Max) on 2026-12-18. Every number comes from a command listed in
+[Commands](#commands).
+
+**What was built.** `hs/hc-opt` rewrites upstream's Sierra. The result is then compiled and run
+by the **unmodified** upstream 2.19.6 Sierra→CASM compiler and VM (path S, ADR 0010). It
+implements two rules: O1-LOOP turns self tail calls into backward jumps, and O1-RANGE removes
+checks whose interval facts prove they cannot fail. The design is in
+[07 addendum](../spec/07-optimiser.addendum.md) and the certificate format in
+[04 O1 addendum](../spec/04-certificates.o1-addendum.md).
+
+**Verdict:**
+- No workload reaches Cairo 0 step parity.
+- Steps geomean against Cairo 0: upstream 1.668, the fork 1.532, o1 1.324.
+- Range checks are at or below Cairo 0 on every workload.
+- **No win is certified.** Every `hc-cert/sierra-opt/v0` certificate is UNCHECKED: no
+  `hc-check` entry and no Lean lemma exist for either rule.
+
+## 1. Arms and setup
+
+- **Runtime inputs** (ADR 0009 decision 3). The trip count `n` is an argument of `main`; Cairo 0
+  reads it from `program_input`. Unmetered unless stated.
+- **Arms:**
+
+  | Arm | What it is |
+  |-----|------------|
+  | upstream | cairo-lang 2.19.6 |
+  | fork | starknet-innovation/cairo `953a81ec1` (2.22.0), same runner source |
+  | o1 | `hc-opt --range on --loop stores`, then upstream |
+  | o1_peel | `hc-opt --range on --loop peel`, then upstream |
+  | o1_loop | the loop rule only |
+  | o1_range | the range rule only |
+  | Cairo 0 | cairo-lang 0.14.0.1; the strongest non-unrolled variant, with the trip count opaque (`bench/o1/cairo0/`) |
+
+- **Correctness gate.** `run.py` aborts unless every variant matches upstream's status and
+  values at the scoreboard `n` and at the differential `n` ∈ {0, 1, 2, 7, 64} (257 for a
+  div12289 panic path), and in the metered arm. Outputs are *tested*, not proved.
+- **Two different Cairo 0 baselines.** These Cairo 0 numbers are *not* the ones in
+  `bench/results/parity-cairo0.json` (the `make bench` scoreboard, [M1-status §8](M1-status.md)).
+  That scoreboard uses the `bench/cairo0` variants with compile-time constants (felt_loop 5014
+  steps). Here felt_loop is 4016 steps: the stronger variant from
+  `docs/research/cairo0-gap/c0-stronger`, with `n` at runtime.
+
+## 2. Per-workload results (steps / range checks / memory holes / bytecode words)
+
+| workload (n) | Cairo 0 best | upstream | fork | o1 | o1 / Cairo 0 | o1 / upstream | o1 / fork |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| felt_loop (1000) | 4016 / 0 / 0 / 33 | 8011 / 0 / 1 / 24 | 8011 / 0 / 1 / 24 | 6013 / 0 / 1 / 24 | 1.497 | 0.751 | 0.751 |
+| fib (1000) | 3017 / 0 / 0 / 33 | 8023 / 1 / 1 / 49 | 8023 / 1 / 1 / 49 | 7027 / 1 / 1 / 52 | 2.329 | 0.876 | 0.876 |
+| recurrence (256) | 3858 / 768 / 2 / 45 | 6406 / 1276 / 1 / 152 | 5896 / 1276 / 1 / 150 | 4625 / 766 / 1 / 112 | 1.199 | 0.722 | 0.784 |
+| u128_checked (300) | 11419 / 1800 / 0 / 79 | 20124 / 4201 / 2701 / 272 | 12624 / 1501 / 2701 / 222 | 12628 / 1501 / 2701 / 231 | 1.106 | 0.628 | 1.000 (+4 steps) |
+| div12289 (256) | 9499 / 1792 / 2 / 83 | 10768 / 1791 / 1 / 261 | 10256 / 1791 / 1 / 259 | 10518 / 1791 / 1 / 265 | 1.107 | 0.977 | 1.026 |
+| pedersen_chain (64) | 468 / 0 / 0 / 43 | 654 / 0 / 1 / 29 | 654 / 0 / 1 / 29 | 529 / 0 / 1 / 30 | 1.130 | 0.809 | 0.809 |
+| poseidon_chain (64) | 534 / 0 / 0 / 48 | 782 / 0 / 1 / 32 | 782 / 0 / 1 / 32 | 657 / 0 / 1 / 33 | 1.230 | 0.840 | 0.840 |
+
+Steps ratio against Cairo 0, for every arm:
+
+| | upstream | fork | o1_loop | o1_range | o1 | o1_peel |
+|---|---:|---:|---:|---:|---:|---:|
+| felt_loop | 1.995 | 1.995 | 1.497 | 1.995 | 1.497 | 1.497 |
+| fib | 2.659 | 2.659 | 2.329 | 2.659 | 2.329 | 2.328 |
+| recurrence | 1.66 | 1.528 | 1.595 | 1.264 | 1.199 | 1.198 |
+| u128_checked | 1.762 | 1.106 | 1.736 | 1.132 | 1.106 | 1.106 |
+| div12289 | 1.134 | 1.08 | 1.107 | 1.134 | 1.107 | 1.107 |
+| pedersen_chain | 1.397 | 1.397 | 1.13 | 1.397 | 1.13 | 1.124 |
+| poseidon_chain | 1.464 | 1.464 | 1.23 | 1.464 | 1.23 | 1.225 |
+| **geomean** | **1.668** | **1.532** | **1.47** | **1.506** | **1.324** | **1.321** |
+| at parity (≤ 1.00) | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**What moved:**
+- *Loop rule.* It saves 1 to 2 steps per iteration. For example felt_loop drops from 8 to 6
+  steps per iteration, and fib from 8 to 7.
+- *Range rule.* Range checks go to Cairo 0 level or below: recurrence 766 against 768,
+  u128_checked 1501 against 1800, div12289 1791 against 1792.
+
+**What did not move, and why:**
+- *Re-push of loop-carried values.* This needs stack allocation (07 addendum A.5) or path C.
+- *The `jnz` + `jump` pair.* Sierra cannot express a conditional backward branch.
+- *Holes.* u128_checked still has 2701 holes against 0 in Cairo 0.
+
+**Regressions:**
+- *Against the fork.* o1 is slower on div12289 (+2.6 %) and on u128_checked (+4 steps).
+  `peel` ties the fork on u128_checked at 12624.
+- *`stores` mode at n = 0 or 1.* o1 is slower than upstream on every looping workload (for
+  example fib 23 → 27 steps at n = 0). `peel` is never slower than upstream on any
+  differential input.
+- *Bytecode growth.* It grows by +0 to +4 words with `stores` and by +11 to +110 with `peel`
+  (div12289: 261 → 371).
+
+## 3. Metered arm (`--gas --allow-metered`; available gas 10^12; steps / gas consumed)
+
+| workload (n) | upstream | o1 (relation) | o1_peel (relation) |
+|---|---:|---:|---:|
+| felt_loop (1000) | 13024 / 1372370 | 11028 / 1172770 (gas-bounded-excess) | 11024 / 1172370 (gas-monotone) |
+| fib (1000) | 13032 / 1373240 | 12038 / 1273840 (gas-bounded-excess) | 12032 / 1273240 (gas-monotone) |
+| recurrence (256) | 7436 / 850810 | 5656 / 637110 (gas-bounded-excess) | 5651 / 636610 (gas-monotone) |
+| u128_checked (300) | 21330 / 2748040 | 13835 / 1809540 (gas-bounded-excess) | 13830 / 1809040 (gas-monotone) |
+| div12289 (256) | 11798 / 1323060 | 11549 / 1298160 (gas-bounded-excess) | 11543 / 1297560 (gas-monotone) |
+| pedersen_chain (64) | 1383 / 401950 | 1260 / 389650 (gas-bounded-excess) | 1255 / 389150 (gas-monotone) |
+| poseidon_chain (64) | 1511 / 186974 | 1388 / 174674 (gas-bounded-excess) | 1383 / 174174 (gas-monotone) |
+
+Gas consumed was at or below upstream's in all 14 metered o1 runs. That is one input per
+workload, not a proof. The relation in parentheses is what each certificate *claims*; nothing
+checks it. Gas batching (07 addendum A.7) is not implemented: each iteration keeps one
+`withdraw_gas`.
+
+## 4. What is certified and what is UNCHECKED
+
+The pipeline has two steps, and they are in different states:
+
+| Step | Status | Evidence |
+|------|--------|----------|
+| Sierra → Sierra (`hc-opt`: O1-LOOP, O1-RANGE) | **UNCHECKED** | The certificate holds one obligation per rewrite: OBL-O1-LOOP, or OBL-O1-RANGE with rule `downcast-in-range`, `<op>-cannot-wrap`, `u128-mul-high-limb-zero` or `parameter-invariant`. `hc-check` has no `sierra-opt` entry and there are no Lean lemmas, so nothing reads these certificates. Their only support is the differential test of §1 |
+| Sierra → CASM, metered o1 output (upstream's compiler) | **checked, `partial`** | For all 21 metered Sierra files (7 workloads × upstream, o1 and o1_peel), `hc-oracle casm` + `hc-oracle cert` + `hc-check sierra-casm` accepts. Every certificate is `partial`, so this certifies only the claimed statements, and `check_sound` is unproved for programs with calls ([M1-status §6](M1-status.md)). Example: felt_loop o1 has 67 certified statements (conditional on 15 uncertified), 9 glue and 15 uncertified |
+| Sierra → CASM, unmetered o1 output (the scoreboard of §2) | **not checked** | `hc-oracle casm` fails on all 14 unmetered files (7 workloads, upstream and o1) with "found an unexpected cycle during cost computation": it computes gas metadata, which these loops do not have. The scoreboard numbers come from `o1-run`, which lowers without gas |
+
+**Wins certified: 0 of 7 workloads.**
+- Every step and range-check saving in §2 and §3 depends on the UNCHECKED Sierra→Sierra step.
+- What is needed is listed in addendum §O1.6: an `hc-check sierra-opt` entry, Lean lemmas for
+  tail-call elimination and interval-transfer soundness, Sierra semantics with calls, and a
+  forgery corpus.
+
+## 5. Open
+
+- **Remaining step gap.** It comes from per-iteration re-push (A.5, or path C) and from loop
+  rotation, which path S cannot express.
+- **Unaddressed.** Gas batching (A.7), holes, and a cost-based choice between `stores` and
+  `peel` per loop.
+- **Rust gap.** `make bench`'s hairy-cairo arm uses the Rust compiler, which supports only
+  felt_loop of the 11 parity workloads. hc-opt output is not scored there.
+- **Fork runner path.** `bench/o1/runner/fork/Cargo.toml` points at the read-only fork clone by
+  absolute scratch path. It must be moved before anyone reuses it.
+- **NEEDS-VERIFICATION (Starknet protocol).** These are unverified:
+  - whether declared classes may contain backward `jump`s;
+  - whether the `BoundedInt` uses are on the allowed-libfunc list;
+  - whether the sequencer's Sierra→CASM equals upstream 2.19.6 on such programs;
+  - whether the list of gas-observing libfuncs is complete.
+
+  The pilot runs off-chain only.
+
+## Commands
+
+| Command | Result |
+|---------|--------|
+| `cd bench/o1/runner && CARGO_TARGET_DIR=<scratch>/o1-target cargo build --release --offline`, and the same in `runner/fork` | both finished |
+| `python3 -I bench/o1/run.py` (after `make check` built `hc-opt`) | exit 0, real 17.61 s. It reproduced `bench/o1/results.json` byte for byte (`git status` clean afterwards); §2 and §3 tables |
+| `make check` (includes `hc-opt-test`) | exit 0; see [M1-status](M1-status.md) |
+| For each workload `w` and variant `v` ∈ {`.gas`, `.gas.o1`, `.gas.o1_peel`}: `hc-oracle casm <w><v>.sierra.json`, `hc-oracle cert`, `hc-check sierra-casm` | 21 / 21 accepted, all `partial` |
+| The same for `w` and `w.o1` without gas | 14 / 14 fail in `hc-oracle casm` ("found an unexpected cycle during cost computation") |
+
+Logs and work files are in the session scratch directory, not in the repository.
+
+These results need human review before anyone relies on them.
