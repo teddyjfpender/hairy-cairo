@@ -1,0 +1,142 @@
+import HairyCairoSpec.Refine.Reference
+import HairyCairoSpec.Sierra.Libfunc
+
+/-! # What it means for CASM to implement a libfunc
+
+A libfunc implementation, specialised to the references of its arguments, is a `Compiled`:
+the instructions it emits and, per branch, where control leaves, how `ap` moves, how many steps
+it takes and where the outputs are. `Compiled.Implements sem ins` is obligation OBL-LF-REFINE
+together with OBL-LF-AP and the step count of OBL-LF-COST (`docs/spec/04-certificates.md` §4.3):
+
+> For every memory that holds the code and gives the inputs values allowed by `sem.pre`, every
+> VM run from the entry that leaves the code leaves through a declared exit `b`, with `ap`
+> moved by the declared amount, `fp` unchanged, after the declared number of steps, and with
+> outputs whose values `sem.rel b` allows.
+
+The memory is universally quantified, so every value a prover could supply through a hint is
+covered. A hint whose value is not pinned down by assertions makes `Implements` unprovable;
+that is how an unconstrained hint is caught (OBL-LF-HINT). `hintsConstrained` states the
+consequence explicitly: two runs from the same input values, with any hint values, agree on the
+branch and on every output value.
+
+Hypotheses the glue discharges (`Refine/Glue.lean`, certificate checks):
+* `s.pc` and `s.ap` are below `2^64` (addresses are real addresses);
+* every exit lies outside the fragment (branch targets are the starts of other statements);
+* the range-check cells consumed are range-checked (`RcValid`).
+-/
+
+namespace HairyCairoSpec.Refine
+
+open HairyCairoSpec.Casm HairyCairoSpec.Sierra
+
+/-- Where a branch leaves the fragment. -/
+inductive Exit where
+  /-- Falls through to the next statement. -/
+  | fallthrough
+  /-- Leaves by the relative jump at offset `at` with immediate `offset`. -/
+  | jump (at_ : Nat) (offset : Int)
+  deriving DecidableEq, Repr
+
+/-- The pc an exit reaches, for a fragment of `size` words at `base`. -/
+def Exit.pc (base size : Nat) : Exit → Nat
+  | .fallthrough => base + size
+  | .jump j k => (base + j + (Felt.ofInt k).val) % PRIME
+
+/-- One branch of an implementation. -/
+structure BranchImpl where
+  /-- How control leaves. -/
+  exit : Exit
+  /-- `ap` increase on this branch. -/
+  apChange : Nat
+  /-- VM steps on this branch. -/
+  steps : Nat
+  /-- Output references, evaluated at the exit state. -/
+  outs : List RefExpr
+  deriving DecidableEq, Repr
+
+/-- A libfunc implementation specialised to its argument references. -/
+structure Compiled where
+  /-- The instructions. -/
+  code : List Instr
+  /-- One entry per Sierra branch, in order. -/
+  branches : List BranchImpl
+  /-- Range-check cells consumed (the maximum over branches). -/
+  rcUses : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- Size of the code in words. -/
+def Compiled.size (c : Compiled) : Nat := codeSize c.code
+
+/-- Every cell in `[p, p + k)` that holds a value holds one below `2^128`. -/
+def RcValid (mem : Memory) (p : Felt) (k : Nat) : Prop :=
+  ∀ j, j < k → ∀ v, mem (p.val + j) = some v → v.val < 2 ^ 128
+
+/-- The range-check hypothesis for a given libfunc and input values. -/
+def RcHyp (mem : Memory) (sem : LibfuncSem) (vals : List Value) (k : Nat) : Prop :=
+  ∀ i p, sem.rangeCheck = some i → vals[i]? = some [p] → RcValid mem p k
+
+/-- The conclusion for one run: it left through branch `b`, as declared. -/
+def Compiled.Outcome (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s t : Registers) (n : Nat)
+    (vals : List Value) (b : Nat) (outs : List Value) : Prop :=
+  ∃ br, c.branches[b]? = some br ∧
+    t.pc = br.exit.pc s.pc c.size ∧ t.ap = s.ap + br.apChange ∧ t.fp = s.fp ∧ n = br.steps ∧
+    evalRefs mem t br.outs = some outs ∧ sem.rel b vals outs
+
+/-- The hypotheses under which a run from `s` is considered. -/
+structure Compiled.Setting (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr)
+    (mem : Memory) (s : Registers) (vals : List Value) : Prop where
+  /-- The code is in memory at the entry. -/
+  loaded : Loaded mem s.pc (wordsOf c.code)
+  /-- Registers are real addresses. -/
+  pcBound : s.pc < 2 ^ 64
+  /-- Registers are real addresses. -/
+  apBound : s.ap < 2 ^ 64
+  /-- Every exit is outside the code. -/
+  exitsOutside : ∀ br ∈ c.branches, ¬ InRange s.pc c.size (br.exit.pc s.pc c.size)
+  /-- The inputs have these values. -/
+  inputs : evalRefs mem s ins = some vals
+  /-- The inputs are well typed. -/
+  typed : sem.pre vals
+  /-- The consumed range-check cells were checked by the builtin. -/
+  rc : RcHyp mem sem vals c.rcUses
+
+/-- **OBL-LF-REFINE, -AP and the step count of -COST.** -/
+def Compiled.Implements (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) : Prop :=
+  ∀ (mem : Memory) (s t : Registers) (n : Nat) (vals : List Value),
+    c.Setting sem ins mem s vals →
+    RunIn mem (InRange s.pc c.size) n s t → ¬ InRange s.pc c.size t.pc →
+    ∃ b outs, c.Outcome sem mem s t n vals b outs
+
+/-- **OBL-LF-HINT, as a property of whole runs.** Two runs from the same input values, whatever
+the hints wrote, leave through the same branch with the same output values. -/
+def Compiled.HintsConstrained (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) : Prop :=
+  ∀ (mem₁ mem₂ : Memory) (s₁ s₂ t₁ t₂ : Registers) (n₁ n₂ : Nat) (vals : List Value),
+    c.Setting sem ins mem₁ s₁ vals → c.Setting sem ins mem₂ s₂ vals →
+    RunIn mem₁ (InRange s₁.pc c.size) n₁ s₁ t₁ → ¬ InRange s₁.pc c.size t₁.pc →
+    RunIn mem₂ (InRange s₂.pc c.size) n₂ s₂ t₂ → ¬ InRange s₂.pc c.size t₂.pc →
+    ∃ b outs, c.Outcome sem mem₁ s₁ t₁ n₁ vals b outs ∧ c.Outcome sem mem₂ s₂ t₂ n₂ vals b outs
+
+/-- A refinement of a deterministic libfunc constrains every hint. -/
+theorem hintsConstrained {c : Compiled} {sem : LibfuncSem} {ins : List RefExpr}
+    (hdet : sem.Deterministic) (h : c.Implements sem ins) : c.HintsConstrained sem ins := by
+  intro mem₁ mem₂ s₁ s₂ t₁ t₂ n₁ n₂ vals h₁ h₂ r₁ o₁ r₂ o₂
+  obtain ⟨b₁, outs₁, hc₁⟩ := h mem₁ s₁ t₁ n₁ vals h₁ r₁ o₁
+  obtain ⟨b₂, outs₂, hc₂⟩ := h mem₂ s₂ t₂ n₂ vals h₂ r₂ o₂
+  have rel₁ : sem.rel b₁ vals outs₁ := by obtain ⟨_, _, _, _, _, _, _, r⟩ := hc₁; exact r
+  have rel₂ : sem.rel b₂ vals outs₂ := by obtain ⟨_, _, _, _, _, _, _, r⟩ := hc₂; exact r
+  obtain ⟨rfl, rfl⟩ := hdet vals b₁ b₂ outs₁ outs₂ h₁.typed rel₁ rel₂
+  exact ⟨b₁, outs₁, hc₁, hc₂⟩
+
+/-- An implementation with no code: the run is empty and the single branch falls through. -/
+theorem implements_of_noCode {outs : List RefExpr} {sem : LibfuncSem} {ins : List RefExpr}
+    (h : ∀ mem s vals, evalRefs mem s ins = some vals → sem.pre vals →
+      ∃ ovs, evalRefs mem s outs = some ovs ∧ sem.rel 0 vals ovs) :
+    (Compiled.mk [] [⟨.fallthrough, 0, 0, outs⟩] 0).Implements sem ins := by
+  intro mem s t n vals hs hrun _
+  have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, outs⟩], 0⟩) s.pc := by
+    simp [InRange, Compiled.size, codeSize_nil]
+  obtain ⟨ovs, hovs, hrel⟩ := h mem s vals hs.inputs hs.typed
+  obtain ⟨rfl, rfl⟩ := hrun.stop hout
+  exact ⟨0, ovs, _, rfl, by simp [Exit.pc, Compiled.size, codeSize_nil], by simp, rfl, rfl, hovs, hrel⟩
+
+end HairyCairoSpec.Refine
