@@ -23,6 +23,8 @@ module HairyCairo.Opt.O2.Casm
   , mapHintCells
   , HintRef (..)
   , instrCells
+  , parseCell
+  , parseRes
   ) where
 
 import Control.Monad (unless)
