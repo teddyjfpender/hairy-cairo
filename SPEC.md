@@ -1,0 +1,133 @@
+# hairy-cairo engineering specification
+
+Status: draft for M0. Owner: the hairy-cairo maintainers. Every number in this
+specification was produced by a command recorded next to it, or is marked
+UNMEASURED. Claims about Starknet protocol behaviour, security or regulation are
+marked NEEDS-VERIFICATION until checked against a primary source.
+
+## 1. Purpose
+
+hairy-cairo is a certifying compiler for Cairo. It compiles
+
+```
+Cairo source → Core → Lowered IR (LIR) → Sierra → CASM
+```
+
+and every stage it implements emits a certificate. `hc-check`, a small Lean program,
+checks the certificate against a Lean specification (`spec/`, package `HairyCairoSpec`)
+of both sides of the stage. A compiler bug can make `hc-check` reject; it cannot make
+`hc-check` accept a wrong program, unless the spec or the checker is wrong. That is the
+whole point: the trusted base moves from two large compilers to one small spec and one
+small checker.
+
+Two implementations exist and are kept honest by each other, not by hand-syncing:
+
+- `hs/` (Haskell): reference compiler, cost-driven optimiser, independent certificate
+  producer. Optimisation research happens here first.
+- `rs/` (Rust): production compiler for Scarb and the language server, and the wrapper
+  around the upstream oracle (`cairo-lang` 2.19.6 crates).
+
+Both must produce byte-identical CASM and certificates on the conformance corpus.
+Improvements move between them through the spec, the per-libfunc data in `libfuncs/`
+and the cost tables in `bench/cost-tables/`, never by porting code line by line.
+
+## 2. Goals
+
+Each goal is measurable; the requirement IDs are in [REQUIREMENTS.md](REQUIREMENTS.md).
+
+| # | Goal | Measure | Milestone |
+|---|------|---------|-----------|
+| G1 | Reproduce upstream Sierra→CASM byte for byte on the corpus | `hc-conform` diff count = 0 against cairo-lang 2.19.6 | M1 |
+| G2 | Every emitted CASM program is certified | `hc-check` accepts 100 % of corpus outputs; rejects 100 % of forgeries | M1 (subset), M2 (all libfuncs) |
+| G3 | No unconstrained prover-supplied value survives | Forgery class F-HINT has full coverage, all rejected | M2 |
+| G4 | Lower generated-code cost, measured | Scoreboard metrics (steps, holes, range checks, builtins, estimated stwo-cairo cells) per program vs upstream | M3 |
+| G5 | Known distance to optimal | Every libfunc implementation in `libfuncs/` has a `lower_bound.json` | M3 |
+| G6 | Certified LIR→Sierra | `hc-check` validates the LIR→Sierra certificate on the corpus | M4 |
+| G7 | Own front end with a linted Core | Front end compiles the corpus; Core lint is clean; outputs differential-tested against upstream | M5 |
+| G8 | Production parity in Rust | `rs/` drop-in for Scarb on the corpus; output identical to `hs/` | M6 |
+
+## 3. Non-goals
+
+- **A fully verified compiler.** We do not prove the compilers correct. We prove the
+  checker sound with respect to the spec (ADR 0001).
+- **Certifying the front end before M6.** Cairo's surface semantics (traits, generics,
+  macros, plugins) has no formal definition we can check against. Until one exists, the
+  front end is validated by differential testing against upstream, not by certificates.
+- **Changing on-chain Starknet behaviour.** Starknet contracts are declared as Sierra
+  and compiled to CASM by the official compiler (NEEDS-VERIFICATION, see
+  [01-compat](docs/spec/01-compat.md)). Our Sierra→CASM improvements apply off-chain
+  (stwo-cairo proving, bootloader programs, Cairo executables) unless upstreamed.
+- **Faster compile times as a headline.** Upstream is already native Rust.
+- **Vendoring upstream.** cairo-lang is Apache-2.0; we depend on it and cite paths.
+- **A new Cairo dialect.** Source language is whatever cairo-lang 2.19.6 accepts.
+
+## 4. Where large gains are realistic, and where they are not
+
+Honest expectations, so nobody is surprised later.
+
+| Axis | Expected gain | Basis |
+|------|---------------|-------|
+| **Assurance** | Large (the "orders of magnitude" axis) | The upstream code that must currently be trusted for Sierra→CASM alone is cairo-lang-sierra-to-casm (10,444 non-test lines), cairo-lang-casm (3,425), cairo-lang-sierra-gas (3,010), cairo-lang-sierra-ap-change (1,249) and much of cairo-lang-sierra (15,291). Command in [02-trust-base](docs/spec/02-trust-base.md). The replacement trusted base is the Lean spec plus checker, target size UNMEASURED until M2. Gains here are qualitative (bugs that can no longer reach a prover) more than a single ratio. |
+| **Generated-code cost** | Modest: estimated 1.3x to 3x on proving cost for arithmetic-heavy programs, **unproven** | Sources: per-value representation choice removes range checks; cross-statement fusion removes `store_temp` traffic; superoptimised libfunc bodies. No measurement exists yet. The lower bounds (G5) will tell us how much room is actually there. |
+| **Compile speed** | Small | Sierra→CASM is close to linear in program size upstream; we might win constant factors in the Haskell or Rust path, but it is not a goal. |
+
+## 5. Chapter map
+
+| Chapter | Summary |
+|---------|---------|
+| [00-overview](docs/spec/00-overview.md) | Architecture in one page; data flow; who produces and who checks what. |
+| [01-compat](docs/spec/01-compat.md) | Pinned upstream (2.19.6), version skew with installed Scarb 2.18.0, Starknet deployment model, allowed-libfunc lists, measured upstream facts. |
+| [02-trust-base](docs/spec/02-trust-base.md) | What is trusted, what is checked, what is merely tested. The soundness theorem we owe. |
+| [03-pipeline-and-IRs](docs/spec/03-pipeline-and-IRs.md) | Each IR: definition, invariants, who checks them. Cairo AST, Core, LIR, Sierra, CASM-IR, CASM bytes. |
+| [04-certificates](docs/spec/04-certificates.md) | Certificate formats per stage, starting with Sierra→CASM: per-libfunc proof references plus per-program glue obligations. |
+| [05-lean-spec](docs/spec/05-lean-spec.md) | Lean module map for `spec/` and `checker/`; axiom policy; proof obligations per libfunc. |
+| [06-cost-model](docs/spec/06-cost-model.md) | Metrics, versioned cost tables with provenance, calibration procedure. No hand weights. |
+| [07-optimiser](docs/spec/07-optimiser.md) | E-graph over LIR/Sierra with extraction by measured cost, per-value representation, superoptimised sequences, lower bounds. |
+| [08-two-implementations](docs/spec/08-two-implementations.md) | Haskell and Rust roles; how improvements flow; what "identical" means. |
+| [09-conformance-and-forgeries](docs/spec/09-conformance-and-forgeries.md) | Corpus, manifests, forgery classes, mutation operators, CI policy. |
+| [10-benchmarks](docs/spec/10-benchmarks.md) | Programs, scoreboard schema, provenance, honesty rules. |
+| [11-layout-and-dependency-rules](docs/spec/11-layout-and-dependency-rules.md) | Canonical tree, dependency rules, the lint that enforces them. |
+| [12-coding-standards](docs/spec/12-coding-standards.md) | Lean, Haskell, Rust and Python standards. |
+| [13-roadmap](docs/spec/13-roadmap.md) | Milestones M0 to M6 with exit criteria. |
+| [14-risks](docs/spec/14-risks.md) | Risk register with owners, triggers and mitigations. |
+
+Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
+
+## 6. Lessons carried from Hairy
+
+Hairy is an RV64 → AIR compiler in the same family of projects. Five lessons are design
+rules here:
+
+1. **Optimise measured cost**, never node or instruction counts with hand-picked weights
+   ([06](docs/spec/06-cost-model.md), ADR 0004).
+2. **Choose a representation per value** (felt252, bounded_int, u8 to u128, u256 limbs) so
+   range checks are placed only where they are needed ([07](docs/spec/07-optimiser.md)).
+3. **Every hint output must be constrained.** An unconstrained prover-supplied value is a
+   soundness bug; `hc-check` rejects such CASM ([04](docs/spec/04-certificates.md), ADR 0006).
+4. **Reproduce upstream byte for byte first, then improve**; give every kernel a lower bound
+   ([13](docs/spec/13-roadmap.md), [07](docs/spec/07-optimiser.md)).
+5. **Forgery and mutation corpora run in CI; numbers are honest, reproducible and carry
+   provenance** ([09](docs/spec/09-conformance-and-forgeries.md), [10](docs/spec/10-benchmarks.md)).
+
+## 7. Glossary
+
+| Term | Meaning |
+|------|---------|
+| **Cairo** | The high-level language accepted by cairo-lang 2.19.6. |
+| **Core** | hairy-cairo's typed, monomorphic, linearity-explicit core calculus produced by the front end. |
+| **LIR** | Lowered IR: SSA blocks with explicit implicits, panics, and per-value representations. Modelled on upstream `cairo-lang-lowering` `Lowered`. |
+| **Sierra** | Safe Intermediate Representation; the program format in `cairo-lang-sierra` `program.rs`. Declared on Starknet. |
+| **CASM** | Cairo assembly; instructions in `cairo-lang-casm` `instructions.rs`, encoded to field elements by `encoder.rs`. |
+| **Libfunc** | A Sierra library function: a generic id (for example `u128_overflowing_add`) specialised by generic arguments. 287 generic ids in 2.19.6. |
+| **Invocation** | The CASM implementation of one libfunc call; upstream code in `cairo-lang-sierra-to-casm/src/invocations/`. |
+| **Glue** | Everything in a CASM program that is not a libfunc body: the stack layout between statements, ap tracking, gas wallet, branch targets, relocations, function prologues. |
+| **Hint** | Non-deterministic prover-side code attached to a CASM instruction (`cairo-lang-casm/src/hints/mod.rs`). Its outputs are untrusted. |
+| **Constrained** | A memory cell is constrained if every accepting execution determines it up to the libfunc's declared nondeterminism. |
+| **Certificate** | Data emitted by a compiler stage that lets `hc-check` validate that stage's output without trusting the compiler. |
+| **Oracle** | The upstream cairo-lang 2.19.6 crates, wrapped by `rs/hc-oracle`. |
+| **Forgery** | A deliberately wrong CASM program or certificate that `hc-check` must reject. |
+| **Cost table** | A versioned mapping from CASM/resource events to estimated prover cost, with provenance. |
+| **Lower bound** | A recorded, justified minimum cost for implementing a libfunc or kernel. |
+| **stwo-cairo** | The STARK prover for Cairo programs built on stwo; our proving-cost target. |
+| **UNMEASURED** | Marker for a number we have not produced by a recorded command. |
+| **NEEDS-VERIFICATION** | Marker for a protocol, security or regulatory claim not yet checked against a primary source. |
