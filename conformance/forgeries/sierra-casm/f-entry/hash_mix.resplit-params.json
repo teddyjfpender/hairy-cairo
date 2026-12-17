@@ -1,0 +1,92 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "resplit-params",
+  "case": "hash_mix",
+  "claimed": true,
+  "description": "function 1: the first cell of parameter 1 is claimed as the last of                      parameter 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/1/params",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
+    "cert": "7ff0494253005a940d66569c56a9e3f6531eea0df5b8fb92354f539b2247dd44"
+  },
+  "forged_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
+    "cert": "90217d8873d0a3355f5b980e8076a22de238766f274d6aa8afc40eda84f183db"
+  }
+}

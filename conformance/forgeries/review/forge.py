@@ -5,12 +5,15 @@ cairo-lang 2.19.6 via `hc-oracle`, cert.json from `hc-oracle cert` or a checker 
 script derives `forged.casm.json` + `forged.cert.json`: CASM that does NOT implement the Sierra
 (or is otherwise outside what the certificate claims), with a certificate that says it does.
 
-Every forged pair here is ACCEPTED by hc-check at main 272443a. Each must be rejected.
+Every forged pair here was ACCEPTED by hc-check at main 272443a; each is now a regression test
+(`make test-lean`): the genuine pair must be accepted, and the forged pair rejected by the
+obligation in `EXPECT`.
 
     python3 -I conformance/forgeries/review/forge.py            # write forged.* for every case
     python3 -I conformance/forgeries/review/forge.py --check checker/.lake/build/bin/hc-check
 
-`--check` exits 1 if any forged pair is accepted (the expected state until the checker is fixed).
+`--check` exits 1 if any genuine pair is rejected, or any forged pair is accepted or rejected for
+another reason than the expected obligation.
 """
 
 from __future__ import annotations
@@ -149,20 +152,38 @@ CASES = {
 }
 
 
+# The obligation whose check must reject each forged pair (the first words of hc-check's reason).
+EXPECT = {
+    "entry-unknown-size": "OBL-GLUE-ENTRY",
+    "call-results-split": "OBL-GLUE-STACK",
+    "call-ap-change-complete": "OBL-GLUE-AP",
+    "hint-kind": "OBL-GLUE-HINT",
+    "code-prefix": "OBL-GLUE-INSTANCE",
+}
+
+
 def check(hc_check: str) -> int:
-    accepted = 0
+    failures = 0
     for case in CASES:
         d = HERE / case
         for kind, casm, cert in (("genuine", "program.casm.json", "cert.json"),
                                  ("forged", "forged.casm.json", "forged.cert.json")):
             r = subprocess.run([hc_check, "sierra-casm", str(d / "program.sierra.json"),
                                 str(d / casm), str(d / cert)], capture_output=True, text=True)
-            verdict = "ACCEPTED" if r.returncode == 0 else "rejected"
-            print(f"{case:26} {kind:8} {verdict}")
-            if kind == "forged" and r.returncode == 0:
-                accepted += 1
-    print(f"{accepted} forged certificate(s) accepted")
-    return 1 if accepted else 0
+            reason = r.stderr.partition("rejected: ")[2].strip()
+            if kind == "genuine":
+                ok = r.returncode == 0
+                verdict = "accepted" if ok else f"REJECTED ({reason})"
+            else:
+                ok = r.returncode == 1 and reason.startswith(EXPECT[case] + ":")
+                verdict = (f"rejected ({reason[:100]})" if r.returncode == 1
+                           else f"ACCEPTED ({r.stdout.strip()})")
+                if r.returncode == 1 and not ok:
+                    verdict += f" -- expected {EXPECT[case]}"
+            failures += not ok
+            print(f"{'ok ' if ok else 'BAD'} {case:24} {kind:8} {verdict}")
+    print(f"review forgeries: {len(CASES)} cases, {failures} failure(s)")
+    return 1 if failures else 0
 
 
 def main(argv: list[str]) -> int:

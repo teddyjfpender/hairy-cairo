@@ -18,20 +18,27 @@ Class names are those of [docs/spec/09 §9.3](../../docs/spec/09-conformance-and
 |-------|----------------|--------------------------|---------------------|--------------|
 | F-ENCODE | an instruction word no well-formed instruction encodes to, or a size that disagrees with the encoding | `encoding/*.json` and generated mutants | — | **yes** |
 | F-CERT | wrong format version, stage, digest shape, or an empty claim | `envelope/*.json` | — | **yes** (canonical-JSON checks still open) |
-| F-HINT | an `assert_eq` that pins a hint's output cell (or the range check that justifies a branch on it) made a no-op, so the prover may choose the cell; a hint citing another implementation's lemma | — | `drop-hint-assert`, `cite-wrong-lemma` | **yes** where claimed |
-| F-AP | `ap++` dropped from a body; the ap change claimed for a call or for a libfunc branch off by one | — | `drop-ap-increment`, `call-ap-change`, `branch-ap-change` | **no** for `call-ap-change` (soundness gap); yes otherwise |
+| F-HINT | an `assert_eq` that pins a hint's output cell (or the range check that justifies a branch on it) made a no-op, so the prover may choose the cell; a hint citing another implementation's lemma | — | `drop-hint-assert`, `cite-wrong-lemma`, `swap-hint-kind` (a hint turned into a system call) | **yes** where claimed |
+| F-AP | `ap++` dropped from a body; the ap change claimed for a call or for a libfunc branch off by one | — | `drop-ap-increment`, `call-ap-change`, `branch-ap-change` | **yes** (calls since the M1 review fix) |
 | F-BRANCH | a relative jump aimed at another statement; a statement started inside its predecessor's code | — | `retarget-jump`, `shrink-pc-range` | **yes** where claimed |
 | F-REFS | one cell of a branch's output reference moved by one | — | `perturb-refs-out` | **yes** |
-| F-ENTRY | a function's first parameter cell moved by one | — | `perturb-params` | **yes** |
+| F-ENTRY | a function's first parameter cell moved by one; the cells of two neighbouring parameters split differently | — | `perturb-params`, `resplit-params` | **yes** |
 | F-GAS | the gas constant of a `withdraw_gas` body moved towards zero | — | `perturb-gas-constant` | no: v1 has no gas, and `withdraw_gas` is uncertified (unclaimed) |
 | F-INSTANCE | destination and first operand of an `assert_eq` swapped (`a = b + c` → `b = a + c`); the last instruction of a body removed, with jumps and certificate pcs shifted so everything else stays consistent | — | `swap-operands`, `truncate-body` | **yes** where claimed |
 | F-BIND | a genuine certificate presented with another case's Sierra and CASM | — | `bind-other-programs` | **yes** |
-| F-STACK, F-RELOC, F-COST | glue obligations whose certificate fields v1 does not carry (`relocs`, costs) or that no operator targets yet | — | — | not generated |
+| F-STACK | the results of a `function_call` split differently between two neighbouring results | — | `resplit-call-results` | **yes** (frame state not generated) |
+| F-RELOC, F-COST | glue obligations whose certificate fields v1 does not carry (`relocs`, costs) or that no operator targets yet | — | — | not generated |
 
 "Where claimed": a recipe's `claimed` flag says whether the genuine certificate claims the edited
 site. A `partial` certificate asserts nothing about statements it leaves `uncertified`, so a
 forgery confined to one is reported (unclaimed accepted / rejected), not required to be
 rejected. Measured verdicts per class: [docs/milestones/M1-status.md](../../docs/milestones/M1-status.md).
+
+The generated `resplit-*` recipes edit only the certificate, so the old checker also rejected
+them (downstream statements no longer match); the hand-built cases in `review/`, which edit the
+CASM to match the forged split, are the ones that exercised the missing size checks
+(M1 review findings 1–5; `review/README.md`). A recipe that pairs a certificate edit with the
+matching CASM edit (re-split plus rebased operands, or a code prefix) is not generated yet.
 
 Every CASM edit keeps every word decodable, so a CASM forgery is never merely an encoding error;
 every certificate edit contradicts a fact that upstream's own lowering metadata states. Whether

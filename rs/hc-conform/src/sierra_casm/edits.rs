@@ -1,7 +1,8 @@
 //! Edits a recipe applies to a genuine triple.
 //!
-//! Edits are deliberately few and dumb: replace one bytecode word, remove one instruction, set one
-//! certificate field, or present the certificate with another case's programs. The operators in
+//! Edits are deliberately few and dumb: replace one bytecode word, replace one hint, remove one
+//! instruction, set one certificate field, or present the certificate with another case's
+//! programs. The operators in
 //! [`super::operators`] decide *where* to edit; this module only replays.
 
 use std::collections::BTreeMap;
@@ -25,6 +26,17 @@ pub enum Edit {
         /// Expected current value (signed decimal, as in the artifact).
         from: String,
         /// New value.
+        to: String,
+    },
+    /// Replace the text of hint `index` of the instruction at `pc`.
+    SetHint {
+        /// Offset of the instruction.
+        pc: usize,
+        /// Which of its hints.
+        index: usize,
+        /// Expected current text.
+        from: String,
+        /// New text.
         to: String,
     },
     /// Remove the instruction at `pc`, re-aim every relative jump and call across the gap, and
@@ -57,6 +69,17 @@ pub fn apply(triple: &mut Triple, edits: &[Edit], corpus: &Path) -> Result<()> {
     for edit in edits {
         match edit {
             Edit::SetWord { pc, from, to } => set_word(triple, *pc, from, to)?,
+            Edit::SetHint { pc, index, from, to } => {
+                let hint = triple
+                    .casm
+                    .instructions
+                    .iter_mut()
+                    .find(|i| i.pc == *pc)
+                    .and_then(|i| i.hints.get_mut(*index))
+                    .ok_or_else(|| anyhow!("no hint {index} at pc {pc}"))?;
+                ensure!(hint == from, "hint {index} at pc {pc} is {hint}, expected {from}");
+                to.clone_into(hint);
+            }
             Edit::RemoveInstruction { pc, size } => remove_instruction(triple, *pc, *size)?,
             Edit::SetCert { pointer, from, to } => {
                 let slot = triple
@@ -180,6 +203,7 @@ mod tests {
     fn edits_round_trip_through_json() {
         let edits = vec![
             Edit::SetWord { pc: 3, from: "1".into(), to: "2".into() },
+            Edit::SetHint { pc: 1, index: 0, from: "a".into(), to: "b".into() },
             Edit::RemoveInstruction { pc: 7, size: 2 },
             Edit::SetCert { pointer: "/a".into(), from: json!(1), to: json!(0) },
             Edit::SwapPrograms { with: "loop_sum".into() },

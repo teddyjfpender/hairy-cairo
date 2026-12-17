@@ -1,0 +1,88 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "resplit-params",
+  "case": "enum_payloads",
+  "claimed": true,
+  "description": "function 2: the first cell of parameter 1 is claimed as the last of                      parameter 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/2/params",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "cert": "33426f81f6abffb09675ed9ca6aa62cfc4543c74be310f52eafdf977c0aa346d"
+  },
+  "forged_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "cert": "b2a41f77dbf194f5c23d64ccb43d8cda96e96eda09328d78110023b188113aa4"
+  }
+}

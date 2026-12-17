@@ -1,0 +1,201 @@
+import HairyCairoChecker.SierraCasm.Json
+import HairyCairoChecker.Registry
+import HairyCairoSpec.Sierra.TypeSize
+
+/-! # The Sierra program, as the `sierra-casm` checker reads it
+
+A `VersionedProgram` (version 1) as `cairo-lang 2.19.6` writes it: declarations, statements and
+functions. Type sizes are upstream's (`HairyCairoSpec.Sierra.typeSizes`), computed once per
+program; the registry implementation of each libfunc is re-derived from its declaration here
+(`Sierra.implFor`), never read from the certificate. -/
+
+namespace HairyCairoChecker.V1
+
+open Lean (Json)
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
+open HairyCairoSpec.Sierra (TypeArg TypeDecl TypeSizes typeSizes)
+
+/-- A branch of an invocation: target statement (`none` = fallthrough) and result variables. -/
+structure SBranch where
+  /-- Target statement. -/
+  target : Option Nat
+  /-- Result variables. -/
+  results : List Nat
+
+/-- A Sierra statement. -/
+inductive SStmt where
+  /-- `libfunc(args) -> branches`. -/
+  | invoke (libfunc : Nat) (args : List Nat) (branches : List SBranch)
+  /-- `return(args)`. -/
+  | ret (args : List Nat)
+  deriving Inhabited
+
+/-- A declaration: generic id and generic arguments. -/
+structure Decl where
+  /-- Generic id, for example `u128_overflowing_add` or `Enum`. -/
+  generic : String
+  /-- Generic arguments as JSON (`{"Type": …}`, `{"Value": …}`, `{"UserFunc": …}`, …). -/
+  args : List Json
+
+/-- A Sierra function. -/
+structure SFunc where
+  /-- Function id. -/
+  id : Nat
+  /-- Entry statement. -/
+  entry : Nat
+  /-- Parameters: variable and type. -/
+  params : List (Nat × Nat)
+  /-- Return types. -/
+  rets : List Nat
+
+/-- A parsed Sierra program. -/
+structure Sierra where
+  /-- Types by id. -/
+  types : List (Nat × Decl)
+  /-- Libfuncs by id. -/
+  libfuncs : List (Nat × Decl)
+  /-- Statements in order. -/
+  stmts : Array SStmt
+  /-- Functions. -/
+  funcs : List SFunc
+  /-- Upstream's type sizes. -/
+  sizes : TypeSizes
+
+/-- `{"id": n, …}`. -/
+def idOf (j : Json) : Except String Nat := j.getObjValAs? Nat "id"
+
+/-- The type a `{"Type": {"id": …}}` argument names. -/
+def typeArg (j : Json) : Option Nat := do
+  let t ← (j.getObjVal? "Type").toOption
+  (idOf t).toOption
+
+/-- The value a `{"Value": …}` argument holds. -/
+def valueArg (j : Json) : Option Int := do
+  let v ← (j.getObjVal? "Value").toOption
+  (bigIntOfJson v).toOption
+
+/-- A generic argument, as far as type sizes need it. -/
+def typeArgOf (j : Json) : TypeArg :=
+  match typeArg j, valueArg j with
+  | some t, _ => .type t
+  | none, some v => .value v
+  | none, none => .other
+
+/-- A declaration entry. -/
+def declOfJson (j : Json) : Except String (Nat × Decl) := do
+  let id ← idOf (← j.getObjVal? "id")
+  let long ← j.getObjVal? "long_id"
+  pure (id, ⟨← long.getObjValAs? String "generic_id", ← getList long "generic_args"⟩)
+
+/-- A statement. -/
+def stmtOfJson (j : Json) : Except String SStmt := do
+  if let .ok r := j.getObjVal? "Return" then
+    return .ret (← (← r.getArr?).toList.mapM idOf)
+  let inv ← j.getObjVal? "Invocation"
+  let lf ← idOf (← inv.getObjVal? "libfunc_id")
+  let args ← (← getList inv "args").mapM idOf
+  let branches ← (← getList inv "branches").mapM fun b => do
+    let t ← b.getObjVal? "target"
+    let target ← match t.getStr? with
+      | .ok "Fallthrough" => pure none
+      | _ => pure (some (← t.getObjValAs? Nat "Statement"))
+    pure (⟨target, ← (← getList b "results").mapM idOf⟩ : SBranch)
+  return .invoke lf args branches
+
+/-- A function. -/
+def funcOfJson (j : Json) : Except String SFunc := do
+  let id ← idOf (← j.getObjVal? "id")
+  let entry ← j.getObjValAs? Nat "entry_point"
+  let params ← (← getList j "params").mapM fun p => do
+    pure (← idOf (← p.getObjVal? "id"), ← idOf (← p.getObjVal? "ty"))
+  let rets ← (← getList (← j.getObjVal? "signature") "ret_types").mapM idOf
+  pure ⟨id, entry, params, rets⟩
+
+/-- Parses a `VersionedProgram` (version 1). -/
+def Sierra.parse (j : Json) : Except String Sierra := do
+  let j := (j.getObjVal? "sierra_program").toOption.getD j
+  let types ← (← getList j "type_declarations").mapM declOfJson
+  pure {
+    types
+    libfuncs := ← (← getList j "libfunc_declarations").mapM declOfJson
+    stmts := (← (← getList j "statements").mapM stmtOfJson).toArray
+    funcs := ← (← getList j "funcs").mapM funcOfJson
+    sizes := typeSizes (types.map fun (id, d) => ⟨id, d.generic, d.args.map typeArgOf⟩) }
+
+/-- The size of a type in cells; `none` where upstream gives it none. -/
+def Sierra.typeSize (p : Sierra) (ty : Nat) : Option Nat := p.sizes.size? ty
+
+/-- The variant sizes of an enum type. -/
+def Sierra.enumVariants (p : Sierra) (ty : Nat) : Option (List Nat) := do
+  let d ← p.types.lookup ty
+  guard (d.generic == "Enum")
+  (d.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
+
+/-! ## Which registry implementation a libfunc has -/
+
+/-- How a generic libfunc maps to the registry, before its generic arguments are read. -/
+inductive Family where
+  /-- Fixed: the implementation does not depend on the arguments. -/
+  | fixed (i : Impl)
+  /-- `uN_overflowing_add` (`u128` has its own implementation) with this limit. -/
+  | smallAdd (limit : Nat)
+  /-- `uN_overflowing_sub` with this limit. -/
+  | sub (limit : Nat)
+  /-- `felt252_const<c>`. -/
+  | feltConst
+  /-- `const_as_immediate<Const<T, c>>`. -/
+  | constAsImmediate
+  /-- `branch_align`: the amount comes from the certificate, pinned by byte equality. -/
+  | branchAlign
+  /-- `enum_init<E, i>`. -/
+  | enumInit
+  /-- `enum_match<E>`. -/
+  | enumMatch
+
+/-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
+def families : List (String × Family) :=
+  [("felt252_add", .fixed (.feltBinOp .add)), ("felt252_sub", .fixed (.feltBinOp .sub)),
+   ("felt252_mul", .fixed (.feltBinOp .mul)), ("felt252_const", .feltConst),
+   ("const_as_immediate", .constAsImmediate), ("rename", .fixed .rename), ("dup", .fixed .dup),
+   ("drop", .fixed .drop), ("store_temp", .fixed .storeTemp), ("jump", .fixed .jump),
+   ("branch_align", .branchAlign), ("felt252_is_zero", .fixed .feltIsZero),
+   ("u128_overflowing_add", .fixed .u128Add),
+   ("u8_overflowing_add", .smallAdd (2 ^ 8)), ("u16_overflowing_add", .smallAdd (2 ^ 16)),
+   ("u32_overflowing_add", .smallAdd (2 ^ 32)), ("u64_overflowing_add", .smallAdd (2 ^ 64)),
+   ("u8_overflowing_sub", .sub (2 ^ 8)), ("u16_overflowing_sub", .sub (2 ^ 16)),
+   ("u32_overflowing_sub", .sub (2 ^ 32)), ("u64_overflowing_sub", .sub (2 ^ 64)),
+   ("u128_overflowing_sub", .sub (2 ^ 128)),
+   ("u8_eq", .fixed .eq), ("u16_eq", .fixed .eq), ("u32_eq", .fixed .eq), ("u64_eq", .fixed .eq),
+   ("u128_eq", .fixed .eq), ("enum_init", .enumInit), ("enum_match", .enumMatch)]
+
+/-- The registry implementation for a libfunc, re-derived from its declaration. `align` is the
+`branch_align` amount, which only the ap-change metadata knows; any value is sound and byte
+equality pins it. -/
+def Sierra.implFor (p : Sierra) (d : Decl) (align : Nat) : Option Impl := do
+  match ← families.lookup d.generic with
+  | .fixed i => pure i
+  | .smallAdd L => pure (.smallAdd L)
+  | .sub L => pure (.sub L)
+  | .branchAlign => pure (.branchAlign align)
+  | .feltConst => .const <$> (d.args.head? >>= valueArg)
+  | .constAsImmediate =>
+    let c ← d.args.head? >>= typeArg
+    let cd ← p.types.lookup c
+    guard (cd.generic == "Const" && cd.args.length == 2)
+    let inner ← cd.args.head? >>= typeArg
+    guard (p.typeSize inner == some 1)
+    .const <$> (cd.args[1]? >>= valueArg)
+  | .enumInit =>
+    let ty ← d.args.head? >>= typeArg
+    let idx ← d.args[1]? >>= valueArg
+    let sizes ← p.enumVariants ty
+    guard (sizes.length ≤ 2 && 0 ≤ idx)
+    let size ← sizes[idx.toNat]?
+    pure (.enumInit idx (sizes.foldl max 0 - size))
+  | .enumMatch =>
+    let ty ← d.args.head? >>= typeArg
+    match ← p.enumVariants ty with
+    | [s₀, s₁] => pure (.enumMatch (max s₀ s₁) s₀ s₁)
+    | _ => none
+
+end HairyCairoChecker.V1

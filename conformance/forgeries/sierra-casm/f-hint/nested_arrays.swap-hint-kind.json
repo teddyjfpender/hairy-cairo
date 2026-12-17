@@ -1,0 +1,28 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "nested_arrays",
+  "claimed": true,
+  "description": "statement 606 (u32_overflowing_add): the hint at pc 687 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 687,
+      "index": 0,
+      "from": "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: FP, offset: -10 }, b: Deref(CellRef { register: AP, offset: -3 }) }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "ca78843d4435ddb05d542a1cfe949b34ce83a773af167bc2cb3ec8dccf1d2516"
+  },
+  "forged_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "21f13457b1a97ff9bbb9ec81d80485c5175f010b9e2b318cbc851e17208817f6",
+    "cert": "ca78843d4435ddb05d542a1cfe949b34ce83a773af167bc2cb3ec8dccf1d2516"
+  }
+}

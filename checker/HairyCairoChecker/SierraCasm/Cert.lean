@@ -1,0 +1,76 @@
+import HairyCairoChecker.SierraCasm.Json
+
+/-! # The `hc-cert/sierra-casm/v1` certificate
+
+The format is `docs/spec/04-certificates.md` §4.2. Only what the checker cannot re-derive is
+read: per function the parameter references, per statement its first word, the implementation
+name, the `branch_align` amount, each branch's ap change and output references, and the lemma
+each hint cites. Every one of these is checked (`Glue.lean`) or, for an uncertified statement of
+a `partial` certificate, reported as an assumption. -/
+
+namespace HairyCairoChecker.V1
+
+open Lean (Json)
+open HairyCairoSpec.Refine (RefExpr)
+
+/-- One branch of a statement certificate. -/
+structure CBranch where
+  /-- `known n` or unknown. -/
+  apChange : Option Nat
+  /-- Output references, one per result. -/
+  refsOut : List RefExpr
+
+/-- One statement certificate. -/
+structure CStmt where
+  /-- First word. -/
+  pc : Nat
+  /-- Implementation name (`Impl` constructor, `function_call`, `return` or `uncertified`). -/
+  impl : String
+  /-- `branch_align` amount, when relevant. -/
+  align : Nat
+  /-- Branches (for uncertified statements, the only source of the output references). -/
+  branches : List CBranch
+  /-- Hints: address and cited lemma. -/
+  hints : List (Nat × String)
+  deriving Inhabited
+
+/-- A certificate. -/
+structure Cert where
+  /-- Whether every statement is claimed. -/
+  complete : Bool
+  /-- Words of code (constant segments, if any, follow). -/
+  codeSize : Nat
+  /-- Parameter references per function, in program order. -/
+  params : List (List RefExpr)
+  /-- Statement certificates in order. -/
+  stmts : Array CStmt
+
+/-- The format string this checker accepts. -/
+def format : String := "hc-cert/sierra-casm/v1"
+
+/-- Parses a certificate. -/
+def Cert.parse (j : Json) : Except String Cert := do
+  let f ← j.getObjValAs? String "format"
+  unless f == format do throw s!"unsupported format `{f}` (expected `{format}`)"
+  let up ← j.getObjValAs? String "upstream"
+  unless up == "cairo-lang-2.19.6" do throw s!"unsupported upstream `{up}`"
+  let complete ← match ← j.getObjValAs? String "scope" with
+    | "complete" => pure true
+    | "partial" => pure false
+    | s => throw s!"unknown scope `{s}`"
+  let codeSize ← j.getObjValAs? Nat "code_size"
+  let params ← (← getList j "functions").mapM fun f => do
+    (← getList f "params").mapM refExprOfJson
+  let stmts ← (← getList j "statements").mapM fun s => do
+    let branches ← (← getList s "branches").mapM fun b => do
+      let ap ← b.getObjVal? "ap_change"
+      let apChange := (ap.getNat?).toOption
+      pure (⟨apChange, ← (← getList b "refs_out").mapM refExprOfJson⟩ : CBranch)
+    let hints ← (← getList s "hints").mapM fun h => do
+      let lemma ← (← h.getObjVal? "constrained_by").getObjValAs? String "lemma"
+      pure (← h.getObjValAs? Nat "pc", lemma)
+    pure ({ pc := ← s.getObjValAs? Nat "pc", impl := ← s.getObjValAs? String "impl",
+            align := (s.getObjValAs? Nat "align").toOption.getD 0, branches, hints } : CStmt)
+  pure ⟨complete, codeSize, params, stmts.toArray⟩
+
+end HairyCairoChecker.V1

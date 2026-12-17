@@ -8,9 +8,16 @@ import HairyCairoSpec.Refine.Libfuncs.Enum
 
 Every implementation the `sierra-casm` checker can certify, with the Lean definition that builds
 its code and output references and the Sierra relation it implements. `Impl.build_sound` is the
-whole contract: whatever `build` returns implements `sem` for every memory, so every hint inside
-the code is constrained (`HairyCairoSpec.Refine.hintsConstrained`). The checker runs `build` and
-compares the result with the program byte for byte; it never trusts code it did not build.
+whole contract: whatever `build` returns implements `sem` for every memory, so whatever values
+the hints inside the code write, the outputs are determined (`HairyCairoSpec.Refine.hintsConstrained`).
+The checker runs `build` and compares the result with the program byte for byte; it never trusts
+code it did not build.
+
+That theorem treats a hint as writing arbitrary memory and nothing else. Which hints the code
+carries is a separate, executable fact: `Impl.hints` is upstream's hint list for the instance, and
+the checker requires the program's hints inside a certified statement to be exactly these
+(OBL-GLUE-HINT). A hint with effects beyond memory (a syscall, the dict manager, the segment
+arena) is outside the memory model, so it can never appear inside a certified statement.
 -/
 
 namespace HairyCairoChecker
@@ -143,5 +150,41 @@ def Impl.lemmaName : Impl → Lean.Name
   | .eq => ``HairyCairoSpec.Refine.uintEqImpl_sound
   | .enumInit _ _ => ``HairyCairoSpec.Refine.enumInitImpl_sound
   | .enumMatch _ _ _ => ``HairyCairoSpec.Refine.enumMatch2Impl_sound
+
+/-! ## Hints
+
+Upstream's hints, rendered as `cairo-lang-casm-2.19.6` `Hint`'s `Debug` form, which is what the
+CASM artifact's `hints` field holds (`rs/hc-oracle`). -/
+
+/-- `CellRef { register: AP, offset: -1 }`. -/
+def renderCell (c : CellRef) : String :=
+  let reg := match c.register with
+    | .ap => "AP"
+    | .fp => "FP"
+  s!"CellRef \{ register: {reg}, offset: {c.offset} }"
+
+/-- `Core(Core(TestLessThan { lhs, rhs: Immediate(limit), dst }))`. -/
+def renderTestLessThan (lhs : String) (limit : Nat) (dst : CellRef) : String :=
+  s!"Core(Core(TestLessThan \{ lhs: {lhs}, rhs: Immediate(BigIntAsHex \{ value: {limit} }), \
+    dst: {renderCell dst} }))"
+
+/-- `memory[ap - 1] = memory[ap + 0] < limit` (u128 add, and every unsigned sub). -/
+def apLessThan (limit : Nat) : String :=
+  renderTestLessThan s!"Deref({renderCell ⟨.ap, 0⟩})" limit ⟨.ap, -1⟩
+
+/-- The hints upstream places in an instance: word offset from the statement start, and text.
+Only the three range-checked additions and subtractions carry hints; each is the `TestLessThan`
+that guesses the overflow flag, which the code then pins down (`Impl.build_hintsConstrained`). -/
+def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
+  match i, ins with
+  | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
+  | .sub L, _ => [(1, apLessThan L)]
+  | .smallAdd L, [_, ra, rb] =>
+    match ra.asDeref, rb.asDeref with
+    | some a, some b =>
+      let lhs := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Deref({renderCell b}) })"
+      [(0, renderTestLessThan lhs L ⟨.ap, 0⟩)]
+    | _, _ => []
+  | _, _ => []
 
 end HairyCairoChecker

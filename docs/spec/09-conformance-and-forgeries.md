@@ -70,16 +70,16 @@ Classes:
 
 | Class | Mutation | Must be rejected by | Status (M1) |
 |-------|----------|---------------------|-------------|
-| F-HINT | Remove or weaken the assertion that pins a hint output; add a hint whose output nothing reads; claim `constrained_by` a lemma from another libfunc | OBL-GLUE-HINT, OBL-GLUE-INSTANCE | caught where claimed (drop-hint-assert, cite-wrong-lemma); not where the statement is uncertified |
+| F-HINT | Remove or weaken the assertion that pins a hint output; add a hint whose output nothing reads; claim `constrained_by` a lemma from another libfunc | OBL-GLUE-HINT, OBL-GLUE-INSTANCE | caught where claimed (drop-hint-assert, cite-wrong-lemma, swap-hint-kind; review case `hint-kind`); not where the statement is uncertified |
 | F-INSTANCE | Change one instruction in a libfunc body (operand, offset, opcode, `inc_ap`), including a well-formed substitute (`add` for `mul`) | OBL-GLUE-INSTANCE | caught where claimed (drop-ap-increment, swap-operands, truncate-body) |
-| F-AP | Alter `ap_change` or ap tracking at a join point | OBL-GLUE-AP | **not caught for calls**: the ap change claimed for `function_call` is not checked (call-ap-change accepted); caught for libfunc branches |
-| F-STACK | Break call/return contiguity; wrong `frame_state` transition | OBL-GLUE-STACK | not generated |
+| F-AP | Alter `ap_change` or ap tracking at a join point | OBL-GLUE-AP | caught where claimed (call-ap-change, branch-ap-change; review case `call-ap-change-complete`): a call's ap change is derived from the callee since the M1 review |
+| F-STACK | Break call/return contiguity; wrong `frame_state` transition | OBL-GLUE-STACK | caught for call results (resplit-call-results; review case `call-results-split`); frame state not generated |
 | F-GAS | Under-charge a branch; overdraw the wallet | OBL-GLUE-GAS | not caught: v1 has no gas fields; generated forgeries lie in uncertified `withdraw_gas` code |
 | F-BRANCH | Retarget a jump; break fallthrough adjacency | OBL-GLUE-BRANCH | caught where claimed (retarget-jump, shrink-pc-range) |
 | F-RELOC | Off-by-one relocation; wrong const segment | OBL-GLUE-RELOC | not generated |
 | F-ENCODE | Non-canonical encoding of an instruction (flag combination that decodes differently, word ≥ 2^65); wrong immediate word; instruction size that disagrees with the encoding | OBL-GLUE-DECODE | **caught** (hand-written and generated) |
 | F-REFS | Swap two references at a merge point; type size mismatch | OBL-GLUE-REFS | caught (perturb-refs-out) |
-| F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params) |
+| F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params, resplit-params; review case `entry-unknown-size`) |
 | F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | caught (bind-other-programs): v1 reads the programs |
 | F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not generated |
 | F-CERT | Non-canonical JSON, unknown format version, wrong stage, malformed or empty body, duplicate keys | parser | **caught** for version, stage, digest shape and empty claims; canonical-JSON checks TODO(M1) |

@@ -49,6 +49,9 @@ enum Command {
         #[arg(long)]
         draft: bool,
     },
+    /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
+    /// from type id to cells (types upstream gives no size are absent).
+    TypeSizes { sierra: PathBuf },
     /// Print every generic libfunc id upstream supports, as a JSON array.
     Libfuncs,
     /// Print the pinned upstream version.
@@ -89,6 +92,11 @@ fn main() -> Result<()> {
             };
             let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;
+        }
+        Command::TypeSizes { sierra: input } => {
+            let program = sierra::read_json(&input)?;
+            let sizes = certificate::v1::type_sizes(&program)?;
+            println!("{}", hc_core::to_canonical(&sizes)?);
         }
         Command::Libfuncs => {
             println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);

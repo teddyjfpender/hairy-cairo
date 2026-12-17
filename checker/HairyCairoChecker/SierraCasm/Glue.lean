@@ -1,0 +1,417 @@
+import HairyCairoChecker.SierraCasm.Sierra
+import HairyCairoChecker.SierraCasm.Casm
+import HairyCairoChecker.SierraCasm.Cert
+import HairyCairoSpec.Refine.Glue
+
+/-! # Checking a `sierra-casm` certificate: the glue between proved statements
+
+Each certified statement is proved in isolation (`Impl.build_sound`); what this file checks is
+that the proofs compose: the inputs a proof assumes are where the program puts them, the code it
+is about is the code in the program, and nothing outside the proofs changes the picture. The
+obligation ids are `docs/spec/04-certificates.md` §4.3.
+
+* **Layout (OBL-GLUE-INSTANCE).** Statement 0 starts at pc 0, each statement starts where the
+  previous one ends, and the last ends at `code_size`; so every word of the code belongs to
+  exactly one statement, and every pc follows from the sizes of the code before it.
+* **Entries (OBL-GLUE-ENTRY).** A function's parameters fill `[fp - n - 2] .. [fp - 3]`, split by
+  upstream's type sizes. A parameter whose type has no size is rejected, never skipped.
+* **References (OBL-GLUE-REFS).** The variable environment is propagated from the entries through
+  every statement; join points must agree.
+* **Calls and returns (OBL-GLUE-STACK).** Arguments, results and returned values are contiguous at
+  `[ap - n] .. [ap - 1]`; arguments and results are split by the callee's signature.
+* **ap changes (OBL-GLUE-AP).** A certified statement's ap change is its proof's. A call's is
+  `2 +` the callee's, which is derived from the callee's statements (`functionApChanges`); a
+  certificate may claim it or claim "unknown", nothing else.
+* **Branches (OBL-GLUE-BRANCH).** Jump targets come from the layout and leave the statement.
+* **Hints (OBL-GLUE-HINT).** Inside a certified statement the program's hints are exactly the
+  builder's (`Impl.hints`), and each cites the statement's lemma; glue carries no hints.
+
+Statements whose libfunc is not in the registry are uncertified. In a `partial` certificate the
+references and ap changes they produce come from the certificate, so every later certified
+statement is certified *conditionally* on them; the report says how many there are.
+-/
+
+namespace HairyCairoChecker.V1
+
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
+
+/-- A variable environment, sorted by variable id. -/
+abbrev Env := List (Nat × RefExpr)
+
+/-- Inserts keeping the order; duplicates are an error. -/
+def Env.insert (e : Env) (v : Nat) (r : RefExpr) : Except String Env :=
+  match e with
+  | [] => pure [(v, r)]
+  | (w, s) :: rest =>
+    if v < w then pure ((v, r) :: (w, s) :: rest)
+    else if v == w then throw s!"variable {v} defined twice"
+    else return (w, s) :: (← Env.insert rest v r)
+
+/-- The certificate's name for an implementation. -/
+def _root_.HairyCairoChecker.Impl.certName : Impl → String
+  | .feltBinOp _ => "felt252_binop"
+  | .const _ => "const"
+  | .rename => "rename"
+  | .dup => "dup"
+  | .drop => "drop"
+  | .storeTemp => "store_temp"
+  | .jump => "jump"
+  | .branchAlign _ => "branch_align"
+  | .feltIsZero => "felt252_is_zero"
+  | .u128Add => "u128_overflowing_add"
+  | .smallAdd _ => "small_overflowing_add"
+  | .sub _ => "overflowing_sub"
+  | .eq => "uint_eq"
+  | .enumInit _ _ => "enum_init"
+  | .enumMatch _ _ _ => "enum_match"
+
+/-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
+def onStackTop (rs : List RefExpr) : Bool :=
+  let cells := rs.flatten
+  let n := cells.length
+  cells == (List.range n).map fun i => .deref ⟨.ap, (i : Int) - (n : Int)⟩
+
+/-- Are the references' cells exactly `[fp - n - 2] .. [fp - 3]` in order? -/
+def paramsOk (rs : List RefExpr) : Bool :=
+  let cells := rs.flatten
+  let n := cells.length
+  cells == (List.range n).map fun i => .deref ⟨.fp, (i : Int) - (n : Int) - 2⟩
+
+/-- The sizes of a list of types, or the first type without one. -/
+def Sierra.sizesOf (p : Sierra) (tys : List Nat) : Except Nat (List Nat) :=
+  tys.mapM fun t => match p.typeSize t with
+    | some s => pure s
+    | none => throw t
+
+/-! ## ap changes of whole functions -/
+
+/-- How `ap` moves along one edge of the statement graph. -/
+inductive ApStep where
+  /-- By a known amount. -/
+  | known (n : Nat)
+  /-- By an unknown amount. -/
+  | unknown
+  /-- `call` into this function and back: `2 +` its ap change. -/
+  | call (fid : Nat)
+
+/-- What `ap` does after a statement. -/
+inductive Flow where
+  /-- `return`. -/
+  | ret
+  /-- Edges: target statement and the ap step to it. -/
+  | edges (es : List (Nat × ApStep))
+  deriving Inhabited
+
+/-- An ap offset from a function's entry. -/
+inductive ApVal where
+  /-- Known. -/
+  | known (n : Nat)
+  /-- Unknown. -/
+  | unknown
+  deriving DecidableEq, Repr
+
+/-- Two paths meet: they agree or the offset is unknown. -/
+def ApVal.join : ApVal → ApVal → ApVal
+  | .known a, .known b => if a == b then .known a else .unknown
+  | _, _ => .unknown
+
+/-- `ApVal` as the certificate writes ap changes. -/
+def ApVal.toClaim : ApVal → Option Nat
+  | .known n => some n
+  | .unknown => none
+
+/-- The ap change from a function's entry to its `return`s, given the ap changes of the
+functions it calls (`none`: not yet known). `none` if a call into a not-yet-known function is
+reachable; `unknown` if two paths disagree or no `return` is reachable. -/
+def functionApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry : Nat) :
+    Option ApVal := Id.run do
+  let n := flows.size
+  let mut vals : Array (Option ApVal) := (Array.replicate n none).set! entry (some (.known 0))
+  -- Every value only moves up (unset, known, unknown), so 2n + 1 sweeps reach the fixpoint.
+  for _ in [0:2 * n + 1] do
+    let mut changed := false
+    for i in [0:n] do
+      let some v := vals[i]! | continue
+      let .edges es := flows[i]! | continue
+      for (t, step) in es do
+        -- `none`: the step calls a function whose ap change is not known yet.
+        let step? : Option ApVal := match v, step with
+          | .unknown, _ | _, .unknown => some .unknown
+          | .known a, .known b => some (.known (a + b))
+          | .known a, .call f => (callee f).map fun
+            | .known b => .known (a + 2 + b)
+            | .unknown => .unknown
+        let some w := step? | return none
+        let new := match vals[t]? with
+          | some (some old) => old.join w
+          | _ => w
+        if t < n && vals[t]! != some new then
+          vals := vals.set! t (some new)
+          changed := true
+    if !changed then break
+  let mut result : Option ApVal := none
+  for i in [0:n] do
+    if let (.ret, some v) := (flows[i]!, vals[i]!) then
+      result := some (match result with
+        | some r => r.join v
+        | none => v)
+  pure (some (result.getD .unknown))
+
+/-- Every function's ap change. Functions are resolved callees first; a function that can reach
+itself through calls never resolves, and its ap change is unknown (its depth is unbounded). -/
+def functionApChanges (p : Sierra) (flows : Array Flow) : List (Nat × ApVal) := Id.run do
+  let mut known : List (Nat × ApVal) := []
+  for _ in [0:p.funcs.length + 1] do
+    let mut changed := false
+    for f in p.funcs do
+      if (known.lookup f.id).isNone then
+        if let some v := functionApChange flows (List.lookup · known) f.entry then
+          known := (f.id, v) :: known
+          changed := true
+    if !changed then break
+  pure (p.funcs.map fun f => (f.id, (known.lookup f.id).getD .unknown))
+
+/-! ## The check -/
+
+/-- What the checker found. -/
+structure Report where
+  /-- Statements certified by a proved implementation. -/
+  certified : Nat
+  /-- `function_call` and `return` statements checked as glue. -/
+  glue : Nat
+  /-- Uncertified statements: index and libfunc. -/
+  uncertified : List (Nat × String)
+  /-- Hints covered by a cited lemma. -/
+  hints : Nat
+
+/-- A `function_call` to check once every function's ap change is known. -/
+structure PendingCall where
+  /-- Statement. -/
+  stmt : Nat
+  /-- Callee. -/
+  callee : Nat
+  /-- The certificate's claim. -/
+  claim : Option Nat
+
+/-- The exit offset of a branch from the start of its statement. -/
+def exitOffset (size : Nat) : Exit → Int
+  | .fallthrough => size
+  | .jump j k => j + k
+
+/-- Runs every check; the first failure is reported with its obligation id. -/
+def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
+  let n := p.stmts.size
+  unless cert.stmts.size == n do
+    throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"
+  unless cert.codeSize ≤ c.bytecode.size do
+    throw "OBL-GLUE-INSTANCE: code_size exceeds the bytecode"
+  if cert.complete && cert.codeSize != c.bytecode.size then
+    throw "OBL-GLUE-INSTANCE: words after the code are not covered by a complete certificate"
+  -- Statement 0 starts the code; every later start is checked against the end of the previous
+  -- statement below, and the end of the last against `code_size` (`pcOf n`).
+  let start := (cert.stmts[0]?.map (·.pc)).getD cert.codeSize
+  unless start == 0 do
+    throw s!"OBL-GLUE-INSTANCE: the code starts at pc 0, the first statement at pc {start}"
+  let pcOf (i : Nat) : Nat := (cert.stmts[i]?.map (·.pc)).getD cert.codeSize
+  -- Function entries: parameters at [fp - k], split by upstream's sizes.
+  let mut envs : Array (Option Env) := Array.replicate n none
+  unless cert.params.length == p.funcs.length do
+    throw "OBL-GLUE-ENTRY: one parameter list per function expected"
+  for (f, refs) in p.funcs.zip cert.params do
+    unless refs.length == f.params.length do
+      throw s!"OBL-GLUE-ENTRY: function {f.id}: {refs.length} parameter references for \
+        {f.params.length} parameters"
+    let sizes ← match p.sizesOf (f.params.map (·.2)) with
+      | .ok s => pure s
+      | .error t => throw s!"OBL-GLUE-ENTRY: function {f.id}: parameter type {t} has no size"
+    unless refs.map List.length == sizes do
+      throw s!"OBL-GLUE-ENTRY: function {f.id}: parameter references are not split by the \
+        parameter sizes {sizes}"
+    unless paramsOk refs do
+      throw s!"OBL-GLUE-ENTRY: function {f.id}: parameters are not [fp - n - 2] .. [fp - 3]"
+    let mut e : Env := []
+    for ((v, _), r) in f.params.zip refs do e ← e.insert v r
+    unless f.entry < n do throw s!"OBL-GLUE-ENTRY: function {f.id}: entry out of range"
+    match envs[f.entry]! with
+    | none => envs := envs.set! f.entry (some e)
+    | some e' => unless e == e' do throw s!"OBL-GLUE-REFS: entry {f.entry} reached twice"
+  let mut report : Report := ⟨0, 0, [], 0⟩
+  let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
+  let mut flows : Array Flow := Array.replicate n .ret
+  let mut calls : List PendingCall := []
+  for i in [0:n] do
+    let cs := cert.stmts[i]!
+    let some env := envs[i]!
+      | throw s!"OBL-GLUE-REFS: statement {i} has no environment (unreachable?)"
+    let next := pcOf (i + 1)
+    match p.stmts[i]! with
+    | .ret args =>
+      let ins ← args.mapM fun v => match env.lookup v with
+        | some r => pure r
+        | none => throw s!"OBL-GLUE-REFS: statement {i}: variable {v} is not live"
+      unless args.length == env.length do
+        throw s!"OBL-GLUE-REFS: statement {i}: live variables left at return"
+      unless onStackTop ins do
+        throw s!"OBL-GLUE-STACK: statement {i}: return values not at [ap - n] .. [ap - 1]"
+      unless cs.impl == "return" do throw s!"statement {i}: impl must be `return`"
+      unless c.slice cs.pc 1 == wordsOf [retInstr] do
+        throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: not `ret`"
+      unless next == cs.pc + 1 do throw s!"OBL-GLUE-INSTANCE: statement {i}: `ret` is one word"
+      claimed := (cs.pc, cs.pc + 1, none) :: claimed
+      report := { report with glue := report.glue + 1 }
+    | .invoke lfId args sbranches =>
+      let some decl := p.libfuncs.lookup lfId | throw s!"statement {i}: unknown libfunc {lfId}"
+      let ins ← args.mapM fun v => match env.lookup v with
+        | some r => pure r
+        | none => throw s!"OBL-GLUE-REFS: statement {i}: variable {v} is not live"
+      let rest := env.filter fun (v, _) => !args.contains v
+      unless rest.length + args.length == env.length do
+        throw s!"OBL-GLUE-REFS: statement {i}: a variable is consumed twice"
+      unless sbranches.length == cs.branches.length do
+        throw s!"statement {i}: branch count"
+      -- What each branch produces: ap change, output references.
+      let mut outs : List (Option Nat × List RefExpr) := []
+      let mut size := 0
+      if decl.generic == "function_call" then
+        let some fid := (decl.args.head?.bind fun a => ((a.getObjVal? "UserFunc").bind idOf).toOption)
+          | throw s!"statement {i}: function_call without a user function"
+        let some f := p.funcs.find? (·.id == fid) | throw s!"statement {i}: unknown function {fid}"
+        unless cs.impl == "function_call" do throw s!"statement {i}: impl must be `function_call`"
+        let argSizes ← match p.sizesOf (f.params.map (·.2)) with
+          | .ok s => pure s
+          | .error t => throw s!"OBL-GLUE-STACK: statement {i}: parameter type {t} of function \
+              {fid} has no size"
+        unless ins.map List.length == argSizes do
+          throw s!"OBL-GLUE-STACK: statement {i}: arguments are not split by the parameter sizes"
+        unless onStackTop ins do
+          throw s!"OBL-GLUE-STACK: statement {i}: arguments not at [ap - n] .. [ap - 1]"
+        let k : Int := (pcOf f.entry : Int) - cs.pc
+        unless c.slice cs.pc 2 == wordsOf [callInstr k] do
+          throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: not `call rel {k}`"
+        let [b] := cs.branches | throw s!"statement {i}: a call has one branch"
+        let retSizes ← match p.sizesOf f.rets with
+          | .ok s => pure s
+          | .error t => throw s!"OBL-GLUE-STACK: statement {i}: return type {t} of function \
+              {fid} has no size"
+        unless b.refsOut.map List.length == retSizes do
+          throw s!"OBL-GLUE-STACK: statement {i}: results are not split by the return sizes \
+            {retSizes}"
+        unless onStackTop b.refsOut do
+          throw s!"OBL-GLUE-STACK: statement {i}: results not at [ap - n] .. [ap - 1]"
+        -- The claimed ap change is checked against the callee once all are derived.
+        outs := [(b.apChange, b.refsOut)]
+        calls := ⟨i, fid, b.apChange⟩ :: calls
+        flows := flows.set! i (.edges [(i + 1, .call fid)])
+        size := 2
+        claimed := (cs.pc, cs.pc + 2, none) :: claimed
+        report := { report with glue := report.glue + 1 }
+      else
+        match p.implFor decl cs.align with
+        | none =>
+          unless cs.impl == "uncertified" do
+            throw s!"statement {i}: `{decl.generic}` is not in the registry"
+          outs := cs.branches.map fun b => (b.apChange, b.refsOut)
+          flows := flows.set! i (.edges ((cs.branches.zip sbranches).map fun (b, sb) =>
+            (sb.target.getD (i + 1), match b.apChange with
+              | some d => .known d
+              | none => .unknown)))
+          size := next - cs.pc
+          report := { report with uncertified := report.uncertified ++ [(i, decl.generic)] }
+        | some impl =>
+          unless cs.impl == impl.certName do
+            throw s!"statement {i}: impl `{cs.impl}`, expected `{impl.certName}`"
+          let jumpTo := sbranches.findSome? (·.target)
+          let T : Int := match jumpTo with
+            | some t => (pcOf t : Int) - cs.pc
+            | none => 0
+          let some comp := impl.build T ins
+            | throw s!"OBL-GLUE-INSTANCE: statement {i}: `{decl.generic}` does not apply to its references"
+          unless comp.branches.length == sbranches.length do
+            throw s!"statement {i}: branch count differs from the implementation"
+          for (br, sb) in comp.branches.zip sbranches do
+            match br.exit, sb.target with
+            | .fallthrough, none => pure ()
+            | .jump _ _, some _ => pure ()
+            | _, _ => throw s!"OBL-GLUE-BRANCH: statement {i}: branch kinds differ"
+          let words := wordsOf comp.code
+          unless c.slice cs.pc words.length == words do
+            throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: code is not the proved {decl.generic}"
+          size := words.length
+          -- `exitsOutside` of `Compiled.Setting`: no branch re-enters its own code.
+          for br in comp.branches do
+            let o := exitOffset size br.exit
+            if 0 ≤ o && o < size then
+              throw s!"OBL-GLUE-BRANCH: statement {i}: a branch exits to offset {o} inside its own \
+                {size} words"
+          let expected := (impl.hints ins).map fun (o, h) => (cs.pc + o, h)
+          unless c.hintsIn cs.pc (cs.pc + size) == expected do
+            throw s!"OBL-GLUE-HINT: statement {i} at pc {cs.pc}: hints are not the builder's for \
+              {decl.generic}"
+          outs := comp.branches.map fun br => (some br.apChange, br.outs)
+          for (o, b) in outs.zip cs.branches do
+            unless o.1 == b.apChange && o.2 == b.refsOut do
+              throw s!"statement {i}: certificate branch disagrees with the implementation"
+          flows := flows.set! i (.edges ((comp.branches.zip sbranches).map fun (br, sb) =>
+            (sb.target.getD (i + 1), .known br.apChange)))
+          claimed := (cs.pc, cs.pc + size, some impl.lemmaName) :: claimed
+          report := { report with certified := report.certified + 1 }
+      -- Layout: fallthrough is adjacent; certified code fills the statement.
+      unless next == cs.pc + size do
+        throw s!"OBL-GLUE-BRANCH: statement {i}: next statement does not start at {cs.pc + size}"
+      -- Environment propagation.
+      for ((ap, rs), sb) in outs.zip sbranches do
+        let shifted : Env := match ap with
+          | some d => rest.map fun (v, r) => (v, RefExpr.shift d r)
+          | none => rest.filter fun (_, r) => !(RefExpr.usesAp r)
+        unless rs.length == sb.results.length do
+          throw s!"OBL-GLUE-REFS: statement {i}: result count"
+        let mut e := shifted
+        for (v, r) in sb.results.zip rs do e ← e.insert v r
+        let t := sb.target.getD (i + 1)
+        unless t < n do throw s!"OBL-GLUE-BRANCH: statement {i}: target {t} out of range"
+        match envs[t]! with
+        | none => envs := envs.set! t (some e)
+        | some e' =>
+          unless e == e' do
+            throw s!"OBL-GLUE-REFS: statement {t}: references differ at a join point"
+  if cert.complete && !report.uncertified.isEmpty then
+    throw s!"scope is complete but statement {report.uncertified.head!.1} \
+      (`{report.uncertified.head!.2}`) is uncertified"
+  -- ap changes across calls: the claim is the callee's, derived, or "unknown".
+  let apOf := functionApChanges p flows
+  for call in calls.reverse do
+    let derived := ((apOf.lookup call.callee).getD .unknown).toClaim.map (· + 2)
+    unless call.claim.isNone || call.claim == derived do
+      throw s!"OBL-GLUE-AP: statement {call.stmt}: the call claims ap change {call.claim}, \
+        function {call.callee} gives {derived}"
+  -- Hints: every hint is in a certified body and cites its lemma; no spurious entries.
+  let cited : List (Nat × String) := cert.stmts.toList.flatMap (·.hints)
+  for h in c.hintPcs do
+    match claimed.find? fun (a, b, _) => a ≤ h && h < b with
+    | some (_, _, some lemma) =>
+      unless cited.contains (h, lemma.toString) do
+        throw s!"OBL-GLUE-HINT: hint at pc {h} does not cite {lemma}"
+    | some (_, _, none) => throw s!"OBL-GLUE-HINT: hint at pc {h} inside glue code"
+    | none =>
+      if cert.complete || h ≥ cert.codeSize then
+        throw s!"OBL-GLUE-HINT: hint at pc {h} is not inside a certified statement"
+  for (h, lemma) in cited do
+    unless c.hintPcs.contains h do throw s!"OBL-GLUE-HINT: no hint at pc {h}"
+    match claimed.find? fun (a, b, _) => a ≤ h && h < b with
+    | some (_, _, some l) =>
+      unless l.toString == lemma do
+        throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}`, not the statement's `{l}`"
+    | _ => throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}` outside a certified statement"
+  pure { report with hints := cited.length }
+
+/-- One-line summary. In a `partial` certificate every certified statement is certified on the
+assumption that the uncertified statements produce what the certificate says they do. -/
+def Report.summary (r : Report) (complete : Bool) : String :=
+  let u := r.uncertified.length
+  let scope := if complete then "complete" else "partial"
+  let certified := if u == 0 then s!"{r.certified} certified"
+    else s!"{r.certified} certified (conditional on {u} uncertified statements)"
+  s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified, \
+    {r.hints} hints constrained"
+
+end HairyCairoChecker.V1

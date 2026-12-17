@@ -6,6 +6,8 @@ import HairyCairoChecker
   an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra and CASM files
   (paths relative to the certificate).
 * `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>`.
+* `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
+  object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
 Exit codes: 0 accepted, 1 rejected, 2 usage or I/O error. -/
 
@@ -52,8 +54,16 @@ def main (args : List String) : IO UInt32 := do
   try
     match args with
     | [] =>
-      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert>"
+      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert> \
+        | hc-check type-sizes <sierra>"
       return 2
+    | ["type-sizes", s] =>
+      match V1.Sierra.parse (← readJson s) with
+      | .ok p =>
+        let sized := p.types.filterMap fun (id, _) => (p.typeSize id).map fun n => (toString id, n)
+        IO.println (Json.mkObj (sized.map fun (k, n) => (k, Json.num n))).compress
+        return 0
+      | .error e => IO.eprintln s!"{s}: {e}"; return 1
     | ["sierra-casm", s, c, t] =>
       match ← checkV1 s c t with
       | .ok summary => IO.println s!"{t}: {summary}"; return 0

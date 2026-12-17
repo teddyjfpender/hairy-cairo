@@ -5,8 +5,10 @@ Checks (each failure names the rule it breaks):
   layout       every canonical path exists; docs-owned paths are enforced once docs/ exists
   deps-lean    spec/ requires nothing; checker/ requires only ../spec; imports stay in bounds
   deps-impl    hs/ and rs/ never reference checker internals; only the oracle side links upstream
-  trust        no sorry/admit/axiom/native_decide/implemented_by/extern/unsafe in spec/ or
-               checker/ outside tools/lean-allowlist.txt (empty)
+  trust        no sorry/admit/axiom/native_decide/implemented_by/extern/unsafe/opaque/partial def/
+               csimp/skipKernelTC/ofReduceBool in spec/ or checker/ outside
+               tools/lean-allowlist.txt (empty); while REQ-SND-1 (`check_sound`) is unproved, the
+               README must say the trust base is a target
   libfuncs     libfuncs/ is data: index.json matches the directories, each with valid
                libfunc.toml, cost.json and lower_bound.json
   manifests    conformance/corpus/MANIFEST.sha256 matches the files; every program is pinned;
@@ -75,6 +77,7 @@ CORE = [
     "tools/lint_structure.py",
     "tools/axiom_audit.lean",
     "tools/run_checker_tests.py",
+    "tools/check_type_sizes.py",
     "tools/gen_libfuncs.py",
     "tools/fetch_corelib.py",
     "tools/lean-allowlist.txt",
@@ -121,7 +124,13 @@ RS_UPSTREAM_LINKER = "hc-oracle"
 UPSTREAM_PIN = "=2.19.6"
 # DEP-7: text that marks a file as copied from upstream cairo-lang.
 UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
-BANNED_LEAN = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe)\b")
+# Anything that lets a definition or proof bypass the kernel (review finding M1-9 added the last
+# five: `opaque` hides a body, `partial def` is an opaque constant, `@[csimp]` swaps code,
+# `debug.skipKernelTC` skips the kernel, `ofReduceBool` trusts the compiler).
+BANNED_LEAN = re.compile(
+    r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe|opaque|partial def|csimp"
+    r"|skipKernelTC|ofReduceBool)\b"
+)
 SPEC_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|Init(\.|$)|Std(\.|$))")
 CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|Init(\.|$)|Std(\.|$)|Lean\.Data\.)")
 # Mentioning the checker in prose is fine; linking or reaching into it is not.
@@ -263,6 +272,22 @@ def check_package_graphs() -> None:
             fail("DEP-10", f"rs/{crate} depends on {sorted(extra)}; allowed {sorted(RS_ALLOWED[crate])}")
 
 
+TRUST_TARGET = "the trust-base claim is a target, not yet a fact"
+CHECK_SOUND = re.compile(r"^\s*theorem\s+(\S+\.)?check_sound\b", re.MULTILINE)
+
+
+def check_trust_claim() -> None:
+    """REQ-SND-1: until `check_sound` is proved, the README must not present the trust base as
+    established (review finding M1-6/M1-9)."""
+    proved = any(CHECK_SOUND.search(strip_lean_comments(p.read_text()))
+                 for root in ("spec", "checker") for p in files(REPO / root, ".lean"))
+    stated = TRUST_TARGET in (REPO / "README.md").read_text()
+    if not proved and not stated:
+        fail("REQ-SND-1", f"check_sound is not proved, so README.md must say \"{TRUST_TARGET}\"")
+    if proved and stated:
+        fail("REQ-SND-1", "check_sound is proved: update README.md's trust-base status")
+
+
 def check_trust() -> None:
     allowlist = {
         line.strip()
@@ -398,7 +423,8 @@ def check_python() -> None:
 
 
 def main() -> int:
-    for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_libfuncs,
+    for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_trust_claim,
+                  check_libfuncs,
                   check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
                   check_manifests, check_forgeries, check_cost_tables, check_python):
         try:

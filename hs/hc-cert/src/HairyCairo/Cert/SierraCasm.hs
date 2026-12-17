@@ -11,14 +11,13 @@
 --   differential@ enforces that.
 --
 -- Which statements are claimed, under which name and citing which lemma, follows the documented
--- rules of @docs/spec/04-certificates.md@ §4.2.1, including its table of claimable sizes
--- ('claimableSize').
+-- rules of @docs/spec/04-certificates.md@ §4.2.1, with upstream's type sizes ('typeSize', which
+-- follows @cairo-lang-sierra-type-size@).
 module HairyCairo.Cert.SierraCasm
   ( encodingCertificate
   , v1Certificate
   , v1Format
   , canonicalJson
-  , claimableSize
   ) where
 
 import qualified Data.Aeson as Aeson
@@ -39,7 +38,7 @@ import HairyCairo.Casm.Operand (CellRef (..), DerefOrImm (..))
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
 import HairyCairo.Sierra.Program
-import HairyCairo.Sierra.Registry (buildRegistry, typeSize)
+import HairyCairo.Sierra.Registry (Registry, buildRegistry, typeSize)
 
 -- | The M0 envelope over this compiler's own output words (not over an upstream artifact).
 encodingCertificate :: Text -> Text -> CompiledProgram -> Either String Value
@@ -87,44 +86,18 @@ lemmaOf name = ("HairyCairoSpec.Refine." <>) <$> lookup name table
       , ("enum_match", "enumMatch2Impl_sound")
       ]
 
--- | The claimable size of a type (§4.2.1), or 'Nothing' where the table is silent.
-claimableSize :: Program -> TypeId -> Maybe Int
-claimableSize prog = go (64 :: Int)
-  where
-    types = typeTable prog
-    go 0 _ = Nothing
-    go fuel t = do
-      LongId generic args <- Map.lookup t types
-      let sizes = traverse (go (fuel - 1)) [m | ArgType m <- drop 1 args]
-      case generic of
-        g | g `elem` sizeOne -> Just 1
-        g | g `elem` ["Array", "Span"] -> Just 2
-        g | g `elem` ["NonZero", "Snapshot", "Uninitialized"] -> case args of
-          ArgType inner : _ -> go (fuel - 1) inner
-          _ -> Nothing
-        "Struct" -> sum <$> sizes
-        "Enum" -> (+ 1) . maximum . (0 :) <$> sizes
-        _ -> Nothing
-    sizeOne =
-      [ "felt252", "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128"
-      , "bytes31", "RangeCheck", "Bitwise", "Pedersen", "Poseidon", "GasBuiltin", "Box"
-      , "Nullable", "BoundedInt", "EcOp", "SegmentArena", "System", "RangeCheck96", "AddMod"
-      , "MulMod", "BuiltinCosts", "ContractAddress", "ClassHash", "StorageAddress"
-      , "StorageBaseAddress"
-      ]
-
 typeTable :: Program -> Map.Map TypeId LongId
 typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
 
 -- | The implementation a certificate claims for a libfunc (§4.2.1), if any.
-implementationOf :: Program -> LongId -> Maybe Text
-implementationOf prog (LongId generic args) = case generic of
+implementationOf :: Registry -> Program -> LongId -> Maybe Text
+implementationOf registry prog (LongId generic args) = case generic of
   _ | generic `elem` ["felt252_add", "felt252_sub", "felt252_mul"] -> Just "felt252_binop"
   "felt252_const" | ArgValue _ : _ <- args -> Just "const"
   "const_as_immediate"
     | ArgType c : _ <- args
     , Just (LongId "Const" [ArgType inner, ArgValue _]) <- Map.lookup c types
-    , claimableSize prog inner == Just 1 ->
+    , typeSize registry inner == Just 1 ->
         Just "const"
   _ | generic `elem` sameName -> Just (Text.pack generic)
   _ | width `elem` small, suffix == "_overflowing_add" -> Just "small_overflowing_add"
@@ -148,7 +121,7 @@ implementationOf prog (LongId generic args) = case generic of
     sameName =
       ["rename", "dup", "drop", "store_temp", "jump", "branch_align", "felt252_is_zero", "u128_overflowing_add"]
     variants t = case Map.lookup t types of
-      Just (LongId "Enum" vargs) -> traverse (claimableSize prog) [m | ArgType m <- drop 1 vargs]
+      Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
 
 -- | The v1 certificate of a compilation. Parameter sizes are this compiler's own type sizes
@@ -163,7 +136,7 @@ v1Certificate prog compiled = do
             param start size = [object ["deref" .= cellJson Fp off] | off <- [start .. start + size - 1]]
         pure (object ["params" .= zipWith param starts sizes])
   functions <- traverse function (progFunctions prog)
-  statements <- traverse statement (zip [0 :: Int ..] (cpStatements compiled))
+  statements <- traverse (statement registry) (zip [0 :: Int ..] (cpStatements compiled))
   let complete = "uncertified" `notElem` map fst statements
   pure $
     object
@@ -181,11 +154,11 @@ v1Certificate prog compiled = do
     decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
     instrs = cpInstructions compiled
     pcs = scanl (+) 0 (map opSize instrs)
-    statement (idx, si) = do
+    statement registry (idx, si) = do
       name <- case statementAt prog idx of
         Just (Return _) -> Right "return"
         Just (Invoke inv) -> case Map.lookup (invLibfunc inv) decls of
-          Just long -> Right (fromMaybe "uncertified" (implementationOf prog long))
+          Just long -> Right (fromMaybe "uncertified" (implementationOf registry prog long))
           Nothing -> Left ("statement " <> show idx <> ": undeclared libfunc")
         Nothing -> Left ("statement " <> show idx <> ": missing")
       let branches = [branch b | name /= "return", b <- siBranches si]

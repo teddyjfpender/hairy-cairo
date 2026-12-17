@@ -1,0 +1,100 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-STACK",
+  "reject": "OBL-GLUE-STACK",
+  "operator": "resplit-call-results",
+  "case": "u16_math",
+  "claimed": true,
+  "description": "statement 30 (function_call): the first cell of result 1 is claimed as                      the last of result 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/30/branches/0/refs_out",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -4,
+              "reg": "ap"
+            }
+          }
+        ],
+        [],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
+    "cert": "4dc0229fa0b929cbde7f7e9ee31f3c7ff7842d21e8e1ca4eb5f22d63a7d9785f"
+  },
+  "forged_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
+    "cert": "fb59d553d271b87b22d506e8f1a431397621472e2dc66e89a64c458e7347ffc8"
+  }
+}

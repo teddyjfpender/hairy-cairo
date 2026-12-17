@@ -14,6 +14,7 @@ import HairyCairoSpec.Casm.Semantics
 import HairyCairoSpec.Casm.Run
 import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Sierra.Types
+import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Sierra.Libfunc
 import HairyCairoSpec.Sierra.Libfuncs.Felt252
 import HairyCairoSpec.Sierra.Libfuncs.Mem

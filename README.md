@@ -4,7 +4,15 @@ A certifying compiler for Cairo: Cairo → Core → Lowered IR → Sierra → CA
 
 Each compilation stage emits a certificate. A small checker written in Lean validates
 the certificate against a Lean specification of the source and target languages. The
-trusted base is therefore the Lean spec and the checker, not either compiler.
+trusted base is therefore meant to be the Lean spec and the checker, not either compiler.
+
+**Status: the trust-base claim is a target, not yet a fact.** Each certified libfunc
+implementation is proved in Lean, but the checker's glue (layout, references, calls, ap
+changes, hints) is executable code with no proof that acceptance implies refinement:
+REQ-SND-1 (`check_sound`) is open. Until it is proved, the glue is trusted; the M1 adversarial
+review found five forgeries it accepted (fixed, and kept as regression tests; see
+[docs/milestones/M1-status.md](docs/milestones/M1-status.md)). `tools/lint_structure.py` keeps
+this paragraph here until `check_sound` exists.
 
 There are two implementations, cross-checked by differential testing and byte-identical
 output:

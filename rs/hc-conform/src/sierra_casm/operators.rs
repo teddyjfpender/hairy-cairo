@@ -71,7 +71,7 @@ pub struct Operator {
 /// Every operator, in recipe order. The v1 certificate carries no branch targets and no gas, so
 /// there is no certificate field to forge for those (targets are re-derived; gas is open,
 /// OBL-GLUE-GAS): F-BRANCH and F-GAS forgeries edit the CASM.
-pub const OPERATORS: [Operator; 13] = [
+pub const OPERATORS: [Operator; 16] = [
     Operator {
         name: "drop-hint-assert",
         class: "F-HINT",
@@ -83,6 +83,12 @@ pub const OPERATORS: [Operator; 13] = [
         class: "F-HINT",
         reject: "OBL-GLUE-HINT",
         candidates: cite_wrong_lemma,
+    },
+    Operator {
+        name: "swap-hint-kind",
+        class: "F-HINT",
+        reject: "OBL-GLUE-HINT",
+        candidates: swap_hint_kind,
     },
     Operator {
         name: "drop-ap-increment",
@@ -125,6 +131,18 @@ pub const OPERATORS: [Operator; 13] = [
         class: "F-ENTRY",
         reject: "OBL-GLUE-ENTRY",
         candidates: perturb_params,
+    },
+    Operator {
+        name: "resplit-params",
+        class: "F-ENTRY",
+        reject: "OBL-GLUE-ENTRY",
+        candidates: resplit_params,
+    },
+    Operator {
+        name: "resplit-call-results",
+        class: "F-STACK",
+        reject: "OBL-GLUE-STACK",
+        candidates: resplit_call_results,
     },
     Operator {
         name: "perturb-gas-constant",
@@ -308,6 +326,106 @@ fn cite_wrong_lemma(base: &Base<'_>) -> Vec<Candidate> {
         }
     }
     out
+}
+
+/// A hint with effects beyond memory: what a hint swapped in for a pure one looks like.
+const SYSCALL_HINT: &str =
+    "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })";
+
+/// F-HINT: a hint keeps its place but changes kind (to a Starknet system call), so a checker
+/// that compares only hint positions accepts code whose hints no longer match the proof's.
+fn swap_hint_kind(base: &Base<'_>) -> Vec<Candidate> {
+    base.triple
+        .casm
+        .instructions
+        .iter()
+        .filter_map(|i| {
+            let hint = i.hints.first().filter(|h| *h != SYSCALL_HINT)?;
+            let s = statement_of(base, i.pc)?;
+            Some(Candidate {
+                edits: vec![Edit::SetHint {
+                    pc: i.pc,
+                    index: 0,
+                    from: hint.clone(),
+                    to: SYSCALL_HINT.into(),
+                }],
+                description: format!(
+                    "statement {} ({}): the hint at pc {} becomes a system call",
+                    s.index, s.libfunc, i.pc
+                ),
+                statement: Some(s.index),
+            })
+        })
+        .collect()
+}
+
+/// Moves the first cell of reference `j + 1` to the end of reference `j`: the cells stay
+/// contiguous, only the split between two neighbouring values changes. `None` if `j + 1` has no
+/// cell.
+fn resplit(refs: &Value, j: usize) -> Option<Value> {
+    let mut refs = refs.as_array()?.clone();
+    let cell = refs.get_mut(j + 1)?.as_array_mut()?;
+    if cell.is_empty() {
+        return None;
+    }
+    let moved = cell.remove(0);
+    refs.get_mut(j)?.as_array_mut()?.push(moved);
+    Some(Value::Array(refs))
+}
+
+/// The first neighbouring pair of a reference list that can be re-split, and the new list.
+fn first_resplit(refs: &Value) -> Option<(usize, Value)> {
+    let n = refs.as_array()?.len();
+    (0..n.saturating_sub(1)).find_map(|j| resplit(refs, j).map(|r| (j, r)))
+}
+
+/// F-ENTRY: a function's parameter cells are split differently between two neighbouring
+/// parameters (the class of review finding M1-1).
+fn resplit_params(base: &Base<'_>) -> Vec<Candidate> {
+    let functions = base.triple.cert["functions"].as_array().into_iter().flatten();
+    functions
+        .enumerate()
+        .filter_map(|(f, function)| {
+            let params = &function["params"];
+            let (j, to) = first_resplit(params)?;
+            Some(Candidate {
+                edits: vec![Edit::SetCert {
+                    pointer: format!("/functions/{f}/params"),
+                    from: params.clone(),
+                    to,
+                }],
+                description: format!(
+                    "function {f}: the first cell of parameter {} is claimed as the last of                      parameter {j}",
+                    j + 1
+                ),
+                statement: None,
+            })
+        })
+        .collect()
+}
+
+/// F-STACK: the results of a `function_call` are split differently between two neighbouring
+/// results (the class of review finding M1-2).
+fn resplit_call_results(base: &Base<'_>) -> Vec<Candidate> {
+    cert_statements(base)
+        .filter(|(_, st)| st["impl"] == "function_call")
+        .filter_map(|(s, st)| {
+            let refs = &st["branches"][0]["refs_out"];
+            let (j, to) = first_resplit(refs)?;
+            Some(Candidate {
+                edits: vec![Edit::SetCert {
+                    pointer: format!("/statements/{s}/branches/0/refs_out"),
+                    from: refs.clone(),
+                    to,
+                }],
+                description: format!(
+                    "statement {s} (function_call): the first cell of result {} is claimed as                      the last of result {j}",
+                    j + 1
+                ),
+                statement: Some(s),
+            })
+        })
+        .collect()
 }
 
 /// F-AP: drop the `ap++` of an instruction inside a libfunc body.

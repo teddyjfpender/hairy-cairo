@@ -13,8 +13,9 @@
 //! - parameter sizes: `cairo-lang-runnable-utils-2.19.6/src/builder.rs` (`type_size`).
 //!
 //! Which statements are claimed, under which implementation name and citing which lemma, follows
-//! the documented rules of docs/spec/04-certificates.md §4.2.1, including its table of claimable
-//! sizes ([`claimable_size`]). `hs/hc-cert` produces the same bytes from the Haskell compiler's
+//! the documented rules of docs/spec/04-certificates.md §4.2.1, with upstream's type sizes
+//! (`cairo-lang-sierra-type-size-2.19.6`, the table `spec/HairyCairoSpec/Sierra/TypeSize.lean`
+//! restates). `hs/hc-cert` produces the same bytes from the Haskell compiler's
 //! own data.
 
 use std::collections::BTreeMap;
@@ -24,13 +25,16 @@ use cairo_lang_casm::ap_change::ApChange;
 use cairo_lang_casm::cell_expression::{CellExpression, CellOperator};
 use cairo_lang_casm::operand::{CellRef, DerefOrImmediate, Register};
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
+use cairo_lang_sierra::extensions::core::{CoreLibfunc, CoreType};
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{
     ConcreteLibfuncLongId, ConcreteTypeLongId, GenericArg, Program, Statement,
 };
+use cairo_lang_sierra::program_registry::ProgramRegistry;
 use cairo_lang_sierra_to_casm::compiler::StatementKindDebugInfo;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_sierra_to_casm::references::ReferenceExpression;
+use cairo_lang_sierra_type_size::{TypeSizeMap, get_type_size_map};
 use serde_json::{Value, json};
 
 /// Format tag of the certificate this module emits.
@@ -62,51 +66,29 @@ fn lemma(implementation: &str) -> Option<&'static str> {
     })
 }
 
-/// Types of claimable size one (docs/spec/04 §4.2.1).
-const SIZE_ONE: [&str; 31] = [
-    "felt252",
-    "u8",
-    "u16",
-    "u32",
-    "u64",
-    "u128",
-    "i8",
-    "i16",
-    "i32",
-    "i64",
-    "i128",
-    "bytes31",
-    "RangeCheck",
-    "Bitwise",
-    "Pedersen",
-    "Poseidon",
-    "GasBuiltin",
-    "Box",
-    "Nullable",
-    "BoundedInt",
-    "EcOp",
-    "SegmentArena",
-    "System",
-    "RangeCheck96",
-    "AddMod",
-    "MulMod",
-    "BuiltinCosts",
-    "ContractAddress",
-    "ClassHash",
-    "StorageAddress",
-    "StorageBaseAddress",
-];
-
-/// The type declarations of a program, by id.
-struct Types<'a>(BTreeMap<u64, &'a ConcreteTypeLongId>);
+/// The type declarations of a program, by id, with upstream's sizes
+/// (`cairo-lang-sierra-type-size-2.19.6/src/lib.rs`, `get_type_size_map`).
+struct Types<'a> {
+    declarations: BTreeMap<u64, &'a ConcreteTypeLongId>,
+    sizes: TypeSizeMap,
+}
 
 impl<'a> Types<'a> {
-    fn new(program: &'a Program) -> Self {
-        Self(program.type_declarations.iter().map(|d| (d.id.id, &d.long_id)).collect())
+    fn new(program: &'a Program) -> Result<Self> {
+        let registry = ProgramRegistry::<CoreType, CoreLibfunc>::new(program)?;
+        Ok(Self {
+            declarations: program.type_declarations.iter().map(|d| (d.id.id, &d.long_id)).collect(),
+            sizes: get_type_size_map(program, &registry)?,
+        })
     }
 
     fn get(&self, ty: &ConcreteTypeId) -> Option<&'a ConcreteTypeLongId> {
-        self.0.get(&ty.id).copied()
+        self.declarations.get(&ty.id).copied()
+    }
+
+    /// Upstream's size of `ty`, or `None` where upstream gives it none.
+    fn size(&self, ty: &ConcreteTypeId) -> Option<usize> {
+        self.sizes.get(ty).and_then(|&s| usize::try_from(s).ok())
     }
 }
 
@@ -124,38 +106,12 @@ fn value_arg(arg: &GenericArg) -> Option<&num_bigint::BigInt> {
     }
 }
 
-/// The claimable size of a type (docs/spec/04 §4.2.1), or `None` where the table is silent.
-/// Where defined it must equal upstream's size (tested on the corpus).
-pub fn claimable_size(program: &Program, ty: &ConcreteTypeId) -> Option<usize> {
-    size_in(&Types::new(program), ty, 64)
-}
-
-fn size_in(types: &Types<'_>, ty: &ConcreteTypeId, fuel: usize) -> Option<usize> {
-    let fuel = fuel.checked_sub(1)?;
-    let long = types.get(ty)?;
-    let generic = long.generic_id.0.as_str();
-    let members = || long.generic_args.iter().skip(1).filter_map(type_arg);
-    match generic {
-        g if SIZE_ONE.contains(&g) => Some(1),
-        "Array" | "Span" => Some(2),
-        "NonZero" | "Snapshot" | "Uninitialized" => {
-            size_in(types, long.generic_args.first().and_then(type_arg)?, fuel)
-        }
-        "Struct" => members().map(|m| size_in(types, m, fuel)).sum(),
-        "Enum" => members()
-            .map(|m| size_in(types, m, fuel))
-            .collect::<Option<Vec<_>>>()
-            .map(|s| 1 + s.into_iter().max().unwrap_or(0)),
-        _ => None,
-    }
-}
-
 fn enum_variants(types: &Types<'_>, ty: &ConcreteTypeId) -> Option<Vec<usize>> {
     let long = types.get(ty)?;
     if long.generic_id.0 != "Enum" {
         return None;
     }
-    long.generic_args.iter().skip(1).filter_map(type_arg).map(|m| size_in(types, m, 64)).collect()
+    long.generic_args.iter().skip(1).map(|m| types.size(type_arg(m)?)).collect()
 }
 
 /// The implementation a certificate claims for a libfunc (docs/spec/04 §4.2.1), or `None`.
@@ -174,7 +130,7 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
         "const_as_immediate" => {
             let c = types.get(args.first().and_then(type_arg)?)?;
             let [inner, value] = c.generic_args.as_slice() else { return None };
-            if c.generic_id.0 != "Const" || size_in(types, type_arg(inner)?, 64) != Some(1) {
+            if c.generic_id.0 != "Const" || types.size(type_arg(inner)?) != Some(1) {
                 return None;
             }
             value_arg(value)?;
@@ -248,12 +204,26 @@ fn ap_change(change: ApChange) -> Value {
     }
 }
 
+/// Upstream's size of every sized type of `program`: type id (decimal) to cells. The checker's
+/// table (`spec/HairyCairoSpec/Sierra/TypeSize.lean`) is compared with this on the corpus
+/// (`tools/check_type_sizes.py`).
+pub fn type_sizes(program: &Program) -> Result<Value> {
+    let types = Types::new(program)?;
+    Ok(Value::Object(
+        program
+            .type_declarations
+            .iter()
+            .filter_map(|d| Some((d.id.id.to_string(), json!(types.size(&d.id)?))))
+            .collect(),
+    ))
+}
+
 /// Builds the v1 certificate of `program` (canonicalise with `hc_core::to_canonical`).
 pub fn sierra_casm(program: &Program) -> Result<Value> {
     let builder =
         RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
     let casm = builder.casm_program();
-    let types = Types::new(program);
+    let types = Types::new(program)?;
     let info = &casm.debug_info.sierra_statement_info;
     ensure!(info.len() == program.statements.len(), "statement debug info is incomplete");
 
@@ -351,39 +321,10 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
 mod tests {
     use std::path::Path;
 
-    use cairo_lang_runnable_utils::builder::RunnableBuilder;
-    use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
-
-    use super::{FORMAT, claimable_size, sierra_casm};
+    use super::{FORMAT, sierra_casm};
 
     fn corpus() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
-    }
-
-    /// The claimable sizes agree with upstream wherever they are defined, on every type of every
-    /// corpus program (the table was first inferred from upstream's behaviour).
-    #[test]
-    fn claimable_sizes_agree_with_upstream() {
-        let mut checked = 0;
-        for entry in std::fs::read_dir(corpus()).unwrap() {
-            let dir = entry.unwrap().path();
-            let path = dir.join("program.sierra.json");
-            if !path.is_file() {
-                continue;
-            }
-            let program = crate::sierra::read_json(&path).unwrap();
-            let builder =
-                RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))
-                    .unwrap();
-            for declaration in &program.type_declarations {
-                if let Some(size) = claimable_size(&program, &declaration.id) {
-                    let upstream = usize::try_from(builder.type_size(&declaration.id)).unwrap();
-                    assert_eq!(size, upstream, "{}: {}", dir.display(), declaration.long_id);
-                    checked += 1;
-                }
-            }
-        }
-        assert!(checked > 0);
     }
 
     #[test]

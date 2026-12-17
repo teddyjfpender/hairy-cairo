@@ -1,0 +1,28 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "recursion_fib",
+  "claimed": false,
+  "description": "statement 101 (withdraw_gas): the hint at pc 102 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 102,
+      "index": 0,
+      "from": "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 4250 }), rhs: Deref(CellRef { register: FP, offset: -3 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "be0a0a6e377d21a197db2a194ef72a44efe2913a325fee2f85f1634a664dbce9",
+    "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
+  },
+  "forged_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "6b09fdc4b481a94dba5c16c18cd4772dc812cb7f1b5c26c7d92009561a2e338e",
+    "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
+  }
+}

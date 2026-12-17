@@ -102,13 +102,15 @@ test-hs: lean
 
 test-lean: lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
+	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
-## conform: oracle byte-equality; differential (each implementation's CASM against the oracle's,
+## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected). Stages an implementation lacks are PENDING and
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
 conform: rs hs lean
 	$(HC_CONFORM) verify --corpus $(CORPUS)
+	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential
 	mkdir -p $(CERTS)

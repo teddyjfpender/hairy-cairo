@@ -22,7 +22,7 @@
 
 ## 4.2 Sierra→CASM certificate (`hc-cert/sierra-casm/v1`, M1)
 
-Implemented by `checker/HairyCairoChecker/SierraCasm.lean` (refined at M1 from the earlier
+Implemented by `checker/HairyCairoChecker/SierraCasm/` (`Glue.lean` holds the checks) (refined at M1 from the earlier
 draft: the checker re-derives the implementation, the input references and the code, so the
 certificate carries only what it cannot recompute).
 
@@ -65,24 +65,49 @@ A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,
 
 What the M1 checker does per program:
 
+0. **Layout (OBL-GLUE-INSTANCE).** Statement 0 starts at pc 0, every statement starts where the
+   previous one ends, and the last ends at `code_size`; a `complete` certificate's `code_size`
+   is the whole bytecode. Every word of the code therefore belongs to exactly one statement and
+   every pc follows from the sizes of the code before it (review finding M1-5: a prefix before
+   statement 0 was accepted).
 1. **Environment propagation (OBL-GLUE-REFS).** Starting from each function entry, every
    statement's argument references are looked up in the environment (they are never read from
    the certificate). After a branch, consumed variables leave, `ap`-based references are
    shifted by a known `ap` change or dropped by an unknown one, and results enter with the
    branch's output references. At a join point the environments must be identical.
-2. **Instance (OBL-GLUE-INSTANCE).** The checker runs `Impl.build` from
+2. **Instance (OBL-GLUE-INSTANCE, -BRANCH).** The checker runs `Impl.build` from
    `checker/HairyCairoChecker/Registry.lean` with the derived parameters and the jump offset
    computed from the layout, and compares the assembled words with the bytecode.
    `Impl.build_sound` proves every result implements the libfunc's Sierra relation for every
-   memory (`HairyCairoSpec.Refine.Compiled.Implements`).
-3. **Glue.** `function_call` must be `call rel k` with `k` the callee's entry offset and the
-   arguments at `[ap - n] .. [ap - 1]`; results must be at `[ap - m] .. [ap - 1]` with the
-   signature's sizes. `return` must be `ret` with the values at `[ap - n] .. [ap - 1]` and no
-   other live variable (`HairyCairoSpec.Refine.Glue`).
-4. **Hints (OBL-GLUE-HINT).** Every instruction with hints lies in a certified statement and
-   the certificate cites exactly that implementation's soundness lemma; a cited hint that does
-   not exist, or lies in glue or uncertified code, is rejected. In a `partial` certificate,
-   hints inside uncertified statements are outside the claim and need no entry.
+   memory (`HairyCairoSpec.Refine.Compiled.Implements`). No branch may exit into the
+   statement's own words (the `exitsOutside` hypothesis of `Compiled.Setting`).
+3. **Entries, calls and returns (OBL-GLUE-ENTRY, -STACK).** Sizes are upstream's
+   (`HairyCairoSpec.Sierra.typeSizes`, a restatement of `get_type_size_map`,
+   `cairo-lang-sierra-type-size-2.19.6/src/lib.rs`; `make conform` compares it with upstream on
+   every corpus program). A function's parameters are `[fp - n - 2] .. [fp - 3]` split by the
+   parameter sizes. `function_call` must be `call rel k` with `k` the callee's entry offset, the
+   arguments at `[ap - n] .. [ap - 1]` split by the callee's parameter sizes, and the results at
+   `[ap - m] .. [ap - 1]` split by its return sizes. `return` must be `ret` with the values at
+   `[ap - n] .. [ap - 1]` and no other live variable (`HairyCairoSpec.Refine.Glue`). A type
+   without a size is a rejection, never a skipped check (review findings M1-1, M1-2).
+4. **ap changes (OBL-GLUE-AP).** A certified statement's ap change is its proof's. Each
+   function's ap change is derived from its statements (known, or unknown when paths disagree
+   or the function can reach itself through calls), and a call's claimed ap change must be
+   `2 +` the callee's, or `"unknown"` (review finding M1-3).
+5. **Hints (OBL-GLUE-HINT).** Inside a certified statement the program's hints must be exactly
+   the builder's (`Impl.hints`: position *and* text, upstream's `Debug` rendering); every
+   instruction with hints lies in a certified statement and the certificate cites exactly that
+   implementation's soundness lemma; a cited hint that does not exist, or lies in glue or
+   uncertified code, is rejected. Because the builders' hints are all `TestLessThan`, a hint
+   with effects beyond memory (a system call, the dict manager) can never sit in a certified
+   statement (review finding M1-4). In a `partial` certificate, hints inside uncertified
+   statements are outside the claim and need no entry.
+
+**What `partial` means.** An uncertified statement's output references and ap changes are read
+from the certificate, not derived. Every certified statement downstream of one is therefore
+certified *conditionally* on those claims, and `hc-check` says so: "N certified (conditional on
+U uncertified statements)". Only a `complete` certificate is unconditional (and even then only
+up to the open REQ-SND-1, §4.3).
 
 Rejections name the obligation (`OBL-…`), the statement and, where relevant, the pc.
 
@@ -96,25 +121,20 @@ types it names:
 |-----------------|--------|-----------|
 | `felt252_add`, `felt252_sub`, `felt252_mul` | `felt252_binop` | |
 | `felt252_const` | `const` | first argument is a value |
-| `const_as_immediate` | `const` | the `Const` type has exactly a type of claimable size 1 and a value |
+| `const_as_immediate` | `const` | the `Const` type has exactly a type of size 1 and a value |
 | `rename`, `dup`, `drop`, `store_temp`, `jump`, `branch_align`, `felt252_is_zero`, `u128_overflowing_add` | the same name | |
 | `u{8,16,32,64}_overflowing_add` | `small_overflowing_add` | |
 | `u{8,16,32,64,128}_overflowing_sub` | `overflowing_sub` | |
 | `u{8,16,32,64,128}_eq` | `uint_eq` | |
-| `enum_init` | `enum_init` | at most two variants, all of claimable size; index in range |
-| `enum_match` | `enum_match` | exactly two variants, both of claimable size |
+| `enum_init` | `enum_init` | at most two variants, all sized; index in range |
+| `enum_match` | `enum_match` | exactly two variants, both sized |
 | `function_call` | `function_call` | glue (§4.2 item 3) |
 | anything else | `uncertified` | |
 
-*Claimable size* is a deliberately small table: size 1 for `felt252`, `u8`..`u128`, `i8`..`i128`,
-`bytes31`, `RangeCheck`, `Bitwise`, `Pedersen`, `Poseidon`, `GasBuiltin`, `Box`, `Nullable`,
-`BoundedInt`, `EcOp`, `SegmentArena`, `System`, `RangeCheck96`, `AddMod`, `MulMod`,
-`BuiltinCosts`, `ContractAddress`, `ClassHash`, `StorageAddress`, `StorageBaseAddress`; 2 for
-`Array` and `Span`; the inner type's for `NonZero`, `Snapshot`, `Uninitialized`; the sum for
-`Struct`; one plus the largest variant for `Enum`; undefined otherwise. Wherever it is defined it
-equals upstream's size on every type of the corpus
-(`rs/hc-oracle` test `claimable_sizes_agree_with_upstream`). Parameter references use upstream's
-sizes (`type_sizes.rs`).
+Type sizes are upstream's, for every type (§4.2 item 3); the conditions above that mention a
+size fail for a type upstream gives no size. (Until the M1 review the checker used a smaller
+"claimable size" table and skipped the parameter and result checks outside it; that was finding
+M1-1.)
 
 Each hint in a claimed statement cites the lemma of its implementation,
 `HairyCairoSpec.Refine.<name>`: `felt252BinOpImpl_sound`, `felt252ConstImpl_sound`,
@@ -136,11 +156,13 @@ upstream prints them (not `0x` hex), and the parser does not yet reject non-cano
 
 Status at M1: OBL-LF-REFINE, OBL-LF-HINT and OBL-LF-AP are proved for the registry
 implementations (`Impl.build_sound`, `hintsConstrained`; the `ap` change is part of
-`Compiled.Outcome`). OBL-GLUE-INSTANCE, -REFS, -BRANCH, -HINT and -ENTRY (parameters, call
-results) and the stack part of -STACK are checked as described in §4.2. Not yet checked:
-OBL-LF-COST and OBL-GLUE-GAS (no gas accounting), OBL-GLUE-AP for `function_call` (the callee's
-`ap` change is taken from the certificate), OBL-GLUE-RELOC beyond relative jumps and calls,
-`FrameState`, and the composition theorem of the last paragraph below.
+`Compiled.Outcome`). OBL-GLUE-INSTANCE, -REFS, -BRANCH, -HINT, -ENTRY (parameters, call
+arguments and results), -AP (statements and calls) and the stack part of -STACK are checked as
+described in §4.2, by executable code that is not yet proved (REQ-SND-1). Not yet checked:
+OBL-LF-COST and OBL-GLUE-GAS (no gas accounting), OBL-GLUE-RELOC beyond relative jumps and
+calls, `FrameState`, the sizes of values a `return` hands back (only their contiguity), the
+binding of function entries to an emitted entry table (the CASM artifact has none; the layout
+puts statement 0 at pc 0), and the composition theorem of the last paragraph below.
 
 Per-libfunc obligations are proved **once** in Lean, in the module named by
 `libfuncs/<id>/libfunc.toml` (`lean_module`). The checker only needs to confirm the

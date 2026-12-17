@@ -32,6 +32,7 @@ cairo-lang-runner = "=2.19.6"
 cairo-lang-runnable-utils = "=2.19.6"
 cairo-lang-sierra = "=2.19.6"
 cairo-lang-sierra-to-casm = "=2.19.6"
+cairo-lang-sierra-type-size = "=2.19.6"
 cairo-lang-utils = "=2.19.6"
 # The integer type of Sierra generic arguments (`GenericArg::Value`), at upstream's version.
 num-bigint = "0.4"

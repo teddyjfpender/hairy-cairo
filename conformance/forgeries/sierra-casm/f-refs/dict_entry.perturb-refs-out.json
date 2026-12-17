@@ -5,11 +5,11 @@
   "operator": "perturb-refs-out",
   "case": "dict_entry",
   "claimed": true,
-  "description": "statement 165 (store_temp) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
+  "description": "statement 171 (store_temp) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/165/branches/0/refs_out/0/0/deref/off",
+      "pointer": "/statements/171/branches/0/refs_out/0/0/deref/off",
       "from": -1,
       "to": 0
     }
@@ -17,11 +17,11 @@
   "base_sha256": {
     "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
     "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
-    "cert": "31e91bad53082d344aa667a6f26ccc363a4d5e426162b35a53fce107a97b9d7b"
+    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
   },
   "forged_sha256": {
     "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
     "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
-    "cert": "420c2b7de08e663323c752a3db61879b9bb65fc14dde97030071583d30cacca5"
+    "cert": "c65d0726ecc2262161647dd8cc6df48990b34f7ff7afb39cffeff1b26b500814"
   }
 }

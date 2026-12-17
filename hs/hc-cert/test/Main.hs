@@ -12,7 +12,7 @@ import qualified Data.Text as Text
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (canonicalJson, encodingCertificate, v1Certificate, v1Format)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize)
-import HairyCairo.Casm.Hint (Hint (..))
+import HairyCairo.Casm.Hint (renderHintDebug)
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..), compileSierraJson)
 import HairyCairo.Sierra.Json (decodeProgram)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getTemporaryDirectory)
@@ -80,11 +80,12 @@ acceptedByChecker = do
           (c1, o1, e1) <- readProcessWithExitCode bin ["sierra-casm", corpusDir </> name </> "program.sierra.json", casmPath, v1Path] ""
           putStr (o0 <> e0 <> o1 <> e1)
           pure (c0 == ExitSuccess && c1 == ExitSuccess)
-    -- What @hc-check@ reads of a CASM artifact: the bytecode and which instructions carry hints.
+    -- What @hc-check@ reads of a CASM artifact: the bytecode, and each instruction's hints in
+    -- upstream's rendering (the checker compares their text, not only their positions).
     casmJson c =
       object
         [ "bytecode" .= map show (cpBytecode c)
-        , "instructions" .= zipWith (\pc i -> object ["pc" .= pc, "hints" .= map hintName (instrHints i)]) (scanl (+) 0 (map opSize (cpInstructions c))) (cpInstructions c)
+        , "instructions" .= zipWith (\pc i -> object ["pc" .= pc, "hints" .= map renderHintDebug (instrHints i)]) (scanl (+) 0 (map opSize (cpInstructions c))) (cpInstructions c)
         ]
 
 -- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
