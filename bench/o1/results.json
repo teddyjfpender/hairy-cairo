@@ -1,0 +1,2346 @@
+{
+  "description": "O1 parity pilot (bench/o1/README.md). Runtime inputs; unmetered (no gas). Every figure was produced by the command recorded next to it. hc-opt certificates are UNCHECKED: nothing here is certified.",
+  "runners": {
+    "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input",
+    "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
+    "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
+    "o1*": "hc-opt on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM"
+  },
+  "geomean_step_ratio_vs_cairo0": {
+    "upstream": 1.668,
+    "fork": 1.532,
+    "o1_loop": 1.47,
+    "o1_range": 1.506,
+    "o1": 1.324,
+    "o1_peel": 1.321
+  },
+  "workloads_at_step_parity": {
+    "upstream": 0,
+    "fork": 0,
+    "o1_loop": 0,
+    "o1_range": 0,
+    "o1": 0,
+    "o1_peel": 0
+  },
+  "rows": [
+    {
+      "workload": "felt_loop",
+      "input": {
+        "n": 1000
+      },
+      "outputs": [
+        "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+      ],
+      "cairo0_best_variant": "felt_loop_affine",
+      "cairo0": {
+        "felt_loop_affine": {
+          "steps": 4016,
+          "range_check": 0,
+          "memory_holes": 0,
+          "bytecode_len": 33,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/felt_loop_affine.cairo --input n=1000"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 8011,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 24,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 8011,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 24,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 6013,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 24,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 8011,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 24,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 6013,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 24,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 6011,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 35,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "felt_loop::felt_loop::main[91-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 0,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": []
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "felt_loop::felt_loop::main[91-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "felt_loop::felt_loop::main[91-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 11,
+          "o1_loop": 13,
+          "o1_range": 11,
+          "o1": 13,
+          "o1_peel": 11
+        },
+        "1": {
+          "status": "success",
+          "upstream": 19,
+          "o1_loop": 19,
+          "o1_range": 19,
+          "o1": 19,
+          "o1_peel": 17
+        },
+        "2": {
+          "status": "success",
+          "upstream": 27,
+          "o1_loop": 25,
+          "o1_range": 27,
+          "o1": 25,
+          "o1_peel": 23
+        },
+        "7": {
+          "status": "success",
+          "upstream": 67,
+          "o1_loop": 55,
+          "o1_range": 67,
+          "o1": 55,
+          "o1_peel": 53
+        },
+        "64": {
+          "status": "success",
+          "upstream": 523,
+          "o1_loop": 397,
+          "o1_range": 523,
+          "o1": 397,
+          "o1_peel": 395
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 13024,
+          "range_check": 1001,
+          "memory_holes": 1,
+          "bytecode_len": 82,
+          "builtins": {
+            "range_check_builtin": 1001
+          },
+          "gas_consumed": "1372370",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.sierra.json --arg 1000 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 11028,
+          "range_check": 1001,
+          "memory_holes": 1,
+          "bytecode_len": 84,
+          "builtins": {
+            "range_check_builtin": 1001
+          },
+          "gas_consumed": "1172770",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 11024,
+          "range_check": 1001,
+          "memory_holes": 1,
+          "bytecode_len": 122,
+          "builtins": {
+            "range_check_builtin": 1001
+          },
+          "gas_consumed": "1172370",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.995,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.727
+        },
+        "fork": {
+          "steps": 1.995,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.727
+        },
+        "o1_loop": {
+          "steps": 1.497,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.727
+        },
+        "o1_range": {
+          "steps": 1.995,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.727
+        },
+        "o1": {
+          "steps": 1.497,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.727
+        },
+        "o1_peel": {
+          "steps": 1.497,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.061
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_loop": {
+          "steps": 0.751,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_range": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1": {
+          "steps": 0.751,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_peel": {
+          "steps": 0.75,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.458
+        }
+      }
+    },
+    {
+      "workload": "fib",
+      "input": {
+        "n": 1000
+      },
+      "outputs": [
+        "136380566276010706690742754800077408887173906373294333363333681744450488681"
+      ],
+      "cairo0_best_variant": "fib_ap3",
+      "cairo0": {
+        "fib_ap3": {
+          "steps": 3017,
+          "range_check": 0,
+          "memory_holes": 0,
+          "bytecode_len": 33,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/fib_ap3.cairo --input n=1000"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 8023,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 49,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 8023,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 49,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 7027,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 52,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 8023,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 49,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 7027,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 52,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 7023,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 63,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "fib::fib::main[85-170]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 0,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": []
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "fib::fib::main[85-170]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "fib::fib::main[85-170]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 23,
+          "o1_loop": 27,
+          "o1_range": 23,
+          "o1": 27,
+          "o1_peel": 23
+        },
+        "1": {
+          "status": "success",
+          "upstream": 31,
+          "o1_loop": 34,
+          "o1_range": 31,
+          "o1": 34,
+          "o1_peel": 30
+        },
+        "2": {
+          "status": "success",
+          "upstream": 39,
+          "o1_loop": 41,
+          "o1_range": 39,
+          "o1": 41,
+          "o1_peel": 37
+        },
+        "7": {
+          "status": "success",
+          "upstream": 79,
+          "o1_loop": 76,
+          "o1_range": 79,
+          "o1": 76,
+          "o1_peel": 72
+        },
+        "64": {
+          "status": "success",
+          "upstream": 535,
+          "o1_loop": 475,
+          "o1_range": 535,
+          "o1": 475,
+          "o1_peel": 471
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 13032,
+          "range_check": 1002,
+          "memory_holes": 1,
+          "bytecode_len": 108,
+          "builtins": {
+            "range_check_builtin": 1002
+          },
+          "gas_consumed": "1373240",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.sierra.json --arg 1000 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 12038,
+          "range_check": 1002,
+          "memory_holes": 1,
+          "bytecode_len": 113,
+          "builtins": {
+            "range_check_builtin": 1002
+          },
+          "gas_consumed": "1273840",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 12032,
+          "range_check": 1002,
+          "memory_holes": 1,
+          "bytecode_len": 155,
+          "builtins": {
+            "range_check_builtin": 1002
+          },
+          "gas_consumed": "1273240",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 2.659,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.485
+        },
+        "fork": {
+          "steps": 2.659,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.485
+        },
+        "o1_loop": {
+          "steps": 2.329,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.576
+        },
+        "o1_range": {
+          "steps": 2.659,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.485
+        },
+        "o1": {
+          "steps": 2.329,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.576
+        },
+        "o1_peel": {
+          "steps": 2.328,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.909
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_loop": {
+          "steps": 0.876,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.061
+        },
+        "o1_range": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1": {
+          "steps": 0.876,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.061
+        },
+        "o1_peel": {
+          "steps": 0.875,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.286
+        }
+      }
+    },
+    {
+      "workload": "recurrence",
+      "input": {
+        "n": 256
+      },
+      "outputs": [
+        "3017"
+      ],
+      "cairo0_best_variant": "recurrence_expert",
+      "cairo0": {
+        "recurrence_expert": {
+          "steps": 3858,
+          "range_check": 768,
+          "memory_holes": 2,
+          "bytecode_len": 45,
+          "builtins": {
+            "range_check_builtin": 768
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_expert.cairo --input n=256"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 6406,
+          "range_check": 1276,
+          "memory_holes": 1,
+          "bytecode_len": 152,
+          "builtins": {
+            "range_check_builtin": 1276
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json --arg 256 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 5896,
+          "range_check": 1276,
+          "memory_holes": 1,
+          "bytecode_len": 150,
+          "builtins": {
+            "range_check_builtin": 1276
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 6155,
+          "range_check": 1276,
+          "memory_holes": 1,
+          "bytecode_len": 155,
+          "builtins": {
+            "range_check_builtin": 1276
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 4876,
+          "range_check": 766,
+          "memory_holes": 1,
+          "bytecode_len": 109,
+          "builtins": {
+            "range_check_builtin": 766
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 4625,
+          "range_check": 766,
+          "memory_holes": 1,
+          "bytecode_len": 112,
+          "builtins": {
+            "range_check_builtin": 766
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 4621,
+          "range_check": 766,
+          "memory_holes": 1,
+          "bytecode_len": 141,
+          "builtins": {
+            "range_check_builtin": 766
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "recurrence::recurrence::main[50-114]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 3,
+          "ranges": [
+            {
+              "function": "recurrence::recurrence::main[50-114]{NotSpecialized, 17, }",
+              "notes": [
+                "discharged 0 checks"
+              ],
+              "rewrites": 0
+            },
+            {
+              "function": "recurrence::recurrence::main[50-114]",
+              "notes": [
+                "discharged 2 checks"
+              ],
+              "rewrites": 3
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-RANGE/downcast-in-range",
+              "O1-RANGE/parameter-invariant",
+              "O1-RANGE/u32_overflowing_add-cannot-wrap"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "recurrence::recurrence::main[50-114]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 4,
+          "ranges": [
+            {
+              "function": "recurrence::recurrence::main[50-114]{NotSpecialized, 17, }",
+              "notes": [
+                "discharged 0 checks"
+              ],
+              "rewrites": 0
+            },
+            {
+              "function": "recurrence::recurrence::main[50-114]",
+              "notes": [
+                "discharged 2 checks"
+              ],
+              "rewrites": 3
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores",
+              "O1-RANGE/downcast-in-range",
+              "O1-RANGE/parameter-invariant",
+              "O1-RANGE/u32_overflowing_add-cannot-wrap"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "recurrence::recurrence::main[50-114]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 4,
+          "ranges": [
+            {
+              "function": "recurrence::recurrence::main[50-114]{NotSpecialized, 17, }",
+              "notes": [
+                "discharged 0 checks"
+              ],
+              "rewrites": 0
+            },
+            {
+              "function": "recurrence::recurrence::main[50-114]",
+              "notes": [
+                "discharged 2 checks"
+              ],
+              "rewrites": 3
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel",
+              "O1-RANGE/downcast-in-range",
+              "O1-RANGE/parameter-invariant",
+              "O1-RANGE/u32_overflowing_add-cannot-wrap"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 23,
+          "o1_loop": 23,
+          "o1_range": 23,
+          "o1": 23,
+          "o1_peel": 23
+        },
+        "1": {
+          "status": "success",
+          "upstream": 31,
+          "o1_loop": 35,
+          "o1_range": 31,
+          "o1": 35,
+          "o1_peel": 31
+        },
+        "2": {
+          "status": "success",
+          "upstream": 56,
+          "o1_loop": 59,
+          "o1_range": 50,
+          "o1": 53,
+          "o1_peel": 49
+        },
+        "7": {
+          "status": "success",
+          "upstream": 181,
+          "o1_loop": 179,
+          "o1_range": 145,
+          "o1": 143,
+          "o1_peel": 139
+        },
+        "64": {
+          "status": "success",
+          "upstream": 1606,
+          "o1_loop": 1547,
+          "o1_range": 1228,
+          "o1": 1169,
+          "o1_peel": 1165
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 7436,
+          "range_check": 1533,
+          "memory_holes": 1,
+          "bytecode_len": 217,
+          "builtins": {
+            "range_check_builtin": 1533
+          },
+          "gas_consumed": "850810",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.sierra.json --arg 256 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 5656,
+          "range_check": 1023,
+          "memory_holes": 1,
+          "bytecode_len": 176,
+          "builtins": {
+            "range_check_builtin": 1023
+          },
+          "gas_consumed": "637110",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 5651,
+          "range_check": 1023,
+          "memory_holes": 1,
+          "bytecode_len": 230,
+          "builtins": {
+            "range_check_builtin": 1023
+          },
+          "gas_consumed": "636610",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.66,
+          "range_check": 1.661,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.378
+        },
+        "fork": {
+          "steps": 1.528,
+          "range_check": 1.661,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.333
+        },
+        "o1_loop": {
+          "steps": 1.595,
+          "range_check": 1.661,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.444
+        },
+        "o1_range": {
+          "steps": 1.264,
+          "range_check": 0.997,
+          "memory_holes": 0.5,
+          "bytecode_len": 2.422
+        },
+        "o1": {
+          "steps": 1.199,
+          "range_check": 0.997,
+          "memory_holes": 0.5,
+          "bytecode_len": 2.489
+        },
+        "o1_peel": {
+          "steps": 1.198,
+          "range_check": 0.997,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.133
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 0.92,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.987
+        },
+        "o1_loop": {
+          "steps": 0.961,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.02
+        },
+        "o1_range": {
+          "steps": 0.761,
+          "range_check": 0.6,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.717
+        },
+        "o1": {
+          "steps": 0.722,
+          "range_check": 0.6,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.737
+        },
+        "o1_peel": {
+          "steps": 0.721,
+          "range_check": 0.6,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.928
+        }
+      }
+    },
+    {
+      "workload": "u128_checked",
+      "input": {
+        "n": 300
+      },
+      "outputs": [
+        "8955525376095528800"
+      ],
+      "cairo0_best_variant": "u128_checked",
+      "cairo0": {
+        "u128_checked": {
+          "steps": 11419,
+          "range_check": 1800,
+          "memory_holes": 0,
+          "bytecode_len": 79,
+          "builtins": {
+            "range_check_builtin": 1800
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked.cairo --input n=300"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 20124,
+          "range_check": 4201,
+          "memory_holes": 2701,
+          "bytecode_len": 272,
+          "builtins": {
+            "range_check_builtin": 4201
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json --arg 300 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 12624,
+          "range_check": 1501,
+          "memory_holes": 2701,
+          "bytecode_len": 222,
+          "builtins": {
+            "range_check_builtin": 1501
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.fork.sierra.json --arg 300 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 19828,
+          "range_check": 4201,
+          "memory_holes": 2701,
+          "bytecode_len": 275,
+          "builtins": {
+            "range_check_builtin": 4201
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.sierra.json --arg 300 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 12924,
+          "range_check": 1501,
+          "memory_holes": 2701,
+          "bytecode_len": 228,
+          "builtins": {
+            "range_check_builtin": 1501
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.sierra.json --arg 300 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 12628,
+          "range_check": 1501,
+          "memory_holes": 2701,
+          "bytecode_len": 231,
+          "builtins": {
+            "range_check_builtin": 1501
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.sierra.json --arg 300 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 12624,
+          "range_check": 1501,
+          "memory_holes": 2701,
+          "bytecode_len": 309,
+          "builtins": {
+            "range_check_builtin": 1501
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.sierra.json --arg 300 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "u128_checked::u128_checked::main[54-121]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 1,
+          "ranges": [
+            {
+              "function": "u128_checked::u128_checked::kernel",
+              "notes": [
+                "discharged 1 checks"
+              ],
+              "rewrites": 1
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-RANGE/u128-mul-high-limb-zero"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "u128_checked::u128_checked::main[54-121]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 2,
+          "ranges": [
+            {
+              "function": "u128_checked::u128_checked::kernel",
+              "notes": [
+                "discharged 1 checks"
+              ],
+              "rewrites": 1
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores",
+              "O1-RANGE/u128-mul-high-limb-zero"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "u128_checked::u128_checked::main[54-121]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 2,
+          "ranges": [
+            {
+              "function": "u128_checked::u128_checked::kernel",
+              "notes": [
+                "discharged 1 checks"
+              ],
+              "rewrites": 1
+            }
+          ],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel",
+              "O1-RANGE/u128-mul-high-limb-zero"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 24,
+          "o1_loop": 28,
+          "o1_range": 24,
+          "o1": 28,
+          "o1_peel": 24
+        },
+        "1": {
+          "status": "success",
+          "upstream": 91,
+          "o1_loop": 94,
+          "o1_range": 67,
+          "o1": 70,
+          "o1_peel": 66
+        },
+        "2": {
+          "status": "success",
+          "upstream": 158,
+          "o1_loop": 160,
+          "o1_range": 110,
+          "o1": 112,
+          "o1_peel": 108
+        },
+        "7": {
+          "status": "success",
+          "upstream": 493,
+          "o1_loop": 490,
+          "o1_range": 325,
+          "o1": 322,
+          "o1_peel": 318
+        },
+        "64": {
+          "status": "success",
+          "upstream": 4312,
+          "o1_loop": 4252,
+          "o1_range": 2776,
+          "o1": 2716,
+          "o1_peel": 2712
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 21330,
+          "range_check": 4502,
+          "memory_holes": 2701,
+          "bytecode_len": 311,
+          "builtins": {
+            "range_check_builtin": 4502
+          },
+          "gas_consumed": "2748040",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.sierra.json --arg 300 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 13835,
+          "range_check": 1802,
+          "memory_holes": 2701,
+          "bytecode_len": 271,
+          "builtins": {
+            "range_check_builtin": 1802
+          },
+          "gas_consumed": "1809540",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.o1.sierra.json --arg 300 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 13830,
+          "range_check": 1802,
+          "memory_holes": 2701,
+          "bytecode_len": 377,
+          "builtins": {
+            "range_check_builtin": 1802
+          },
+          "gas_consumed": "1809040",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.o1_peel.sierra.json --arg 300 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.762,
+          "range_check": 2.334,
+          "memory_holes": null,
+          "bytecode_len": 3.443
+        },
+        "fork": {
+          "steps": 1.106,
+          "range_check": 0.834,
+          "memory_holes": null,
+          "bytecode_len": 2.81
+        },
+        "o1_loop": {
+          "steps": 1.736,
+          "range_check": 2.334,
+          "memory_holes": null,
+          "bytecode_len": 3.481
+        },
+        "o1_range": {
+          "steps": 1.132,
+          "range_check": 0.834,
+          "memory_holes": null,
+          "bytecode_len": 2.886
+        },
+        "o1": {
+          "steps": 1.106,
+          "range_check": 0.834,
+          "memory_holes": null,
+          "bytecode_len": 2.924
+        },
+        "o1_peel": {
+          "steps": 1.106,
+          "range_check": 0.834,
+          "memory_holes": null,
+          "bytecode_len": 3.911
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 0.627,
+          "range_check": 0.357,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.816
+        },
+        "o1_loop": {
+          "steps": 0.985,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.011
+        },
+        "o1_range": {
+          "steps": 0.642,
+          "range_check": 0.357,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.838
+        },
+        "o1": {
+          "steps": 0.628,
+          "range_check": 0.357,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.849
+        },
+        "o1_peel": {
+          "steps": 0.627,
+          "range_check": 0.357,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.136
+        }
+      }
+    },
+    {
+      "workload": "div12289",
+      "input": {
+        "n": 256
+      },
+      "outputs": [
+        "44560970",
+        "1632310"
+      ],
+      "cairo0_best_variant": "div12289_expert",
+      "cairo0": {
+        "div12289_expert": {
+          "steps": 9499,
+          "range_check": 1792,
+          "memory_holes": 2,
+          "bytecode_len": 83,
+          "builtins": {
+            "range_check_builtin": 1792
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_expert.cairo --input n=256"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 10768,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 261,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json --arg 256 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 10256,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 259,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 10518,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 265,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 10768,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 261,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 10518,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 265,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 10513,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 371,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "div12289::div12289::main[83-194]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 0,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": []
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "div12289::div12289::main[83-194]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "div12289::div12289::main[83-194]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 24,
+          "o1_loop": 24,
+          "o1_range": 24,
+          "o1": 24,
+          "o1_peel": 24
+        },
+        "1": {
+          "status": "success",
+          "upstream": 58,
+          "o1_loop": 63,
+          "o1_range": 58,
+          "o1": 63,
+          "o1_peel": 58
+        },
+        "2": {
+          "status": "success",
+          "upstream": 100,
+          "o1_loop": 104,
+          "o1_range": 100,
+          "o1": 104,
+          "o1_peel": 99
+        },
+        "7": {
+          "status": "success",
+          "upstream": 310,
+          "o1_loop": 309,
+          "o1_range": 310,
+          "o1": 309,
+          "o1_peel": 304
+        },
+        "257": {
+          "status": "panic",
+          "upstream": 10789,
+          "o1_loop": 10539,
+          "o1_range": 10789,
+          "o1": 10539,
+          "o1_peel": 10534
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 11798,
+          "range_check": 2048,
+          "memory_holes": 1,
+          "bytecode_len": 337,
+          "builtins": {
+            "range_check_builtin": 2048
+          },
+          "gas_consumed": "1323060",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.sierra.json --arg 256 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 11549,
+          "range_check": 2048,
+          "memory_holes": 1,
+          "bytecode_len": 342,
+          "builtins": {
+            "range_check_builtin": 2048
+          },
+          "gas_consumed": "1298160",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 11543,
+          "range_check": 2048,
+          "memory_holes": 1,
+          "bytecode_len": 483,
+          "builtins": {
+            "range_check_builtin": 2048
+          },
+          "gas_consumed": "1297560",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.134,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.145
+        },
+        "fork": {
+          "steps": 1.08,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.12
+        },
+        "o1_loop": {
+          "steps": 1.107,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.193
+        },
+        "o1_range": {
+          "steps": 1.134,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.145
+        },
+        "o1": {
+          "steps": 1.107,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 3.193
+        },
+        "o1_peel": {
+          "steps": 1.107,
+          "range_check": 0.999,
+          "memory_holes": 0.5,
+          "bytecode_len": 4.47
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 0.952,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.992
+        },
+        "o1_loop": {
+          "steps": 0.977,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.015
+        },
+        "o1_range": {
+          "steps": 1.0,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1": {
+          "steps": 0.977,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.015
+        },
+        "o1_peel": {
+          "steps": 0.976,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.421
+        }
+      }
+    },
+    {
+      "workload": "pedersen_chain",
+      "input": {
+        "n": 64
+      },
+      "outputs": [
+        "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+      ],
+      "cairo0_best_variant": "pedersen_chain_expert",
+      "cairo0": {
+        "pedersen_chain_expert": {
+          "steps": 468,
+          "range_check": 0,
+          "memory_holes": 0,
+          "bytecode_len": 43,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/pedersen_chain_expert.cairo --input n=64"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 654,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 29,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 654,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 29,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 529,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 30,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 654,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 29,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 529,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 30,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 526,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 43,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "pedersen_chain::pedersen_chain::main[90-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 0,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": []
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "pedersen_chain::pedersen_chain::main[90-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "pedersen_chain::pedersen_chain::main[90-159]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 14,
+          "o1_loop": 17,
+          "o1_range": 14,
+          "o1": 17,
+          "o1_peel": 14
+        },
+        "1": {
+          "status": "success",
+          "upstream": 24,
+          "o1_loop": 25,
+          "o1_range": 24,
+          "o1": 25,
+          "o1_peel": 22
+        },
+        "2": {
+          "status": "success",
+          "upstream": 34,
+          "o1_loop": 33,
+          "o1_range": 34,
+          "o1": 33,
+          "o1_peel": 30
+        },
+        "7": {
+          "status": "success",
+          "upstream": 84,
+          "o1_loop": 73,
+          "o1_range": 84,
+          "o1": 73,
+          "o1_peel": 70
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 1383,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 104,
+          "builtins": {
+            "pedersen_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "401950",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 1260,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 107,
+          "builtins": {
+            "pedersen_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "389650",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 1255,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 163,
+          "builtins": {
+            "pedersen_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "389150",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.397,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.674
+        },
+        "fork": {
+          "steps": 1.397,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.674
+        },
+        "o1_loop": {
+          "steps": 1.13,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.698
+        },
+        "o1_range": {
+          "steps": 1.397,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.674
+        },
+        "o1": {
+          "steps": 1.13,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.698
+        },
+        "o1_peel": {
+          "steps": 1.124,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.0
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_loop": {
+          "steps": 0.809,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.034
+        },
+        "o1_range": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1": {
+          "steps": 0.809,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.034
+        },
+        "o1_peel": {
+          "steps": 0.804,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.483
+        }
+      }
+    },
+    {
+      "workload": "poseidon_chain",
+      "input": {
+        "n": 64
+      },
+      "outputs": [
+        "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+      ],
+      "cairo0_best_variant": "poseidon_chain_expert",
+      "cairo0": {
+        "poseidon_chain_expert": {
+          "steps": 534,
+          "range_check": 0,
+          "memory_holes": 0,
+          "bytecode_len": 48,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/poseidon_chain_expert.cairo --input n=64"
+        }
+      },
+      "arms": {
+        "upstream": {
+          "steps": 782,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 32,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+        },
+        "fork": {
+          "steps": 782,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 32,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+        },
+        "o1_loop": {
+          "steps": 657,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 33,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
+        },
+        "o1_range": {
+          "steps": 782,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 32,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
+        },
+        "o1": {
+          "steps": 657,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 33,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+        },
+        "o1_peel": {
+          "steps": 654,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 49,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
+        }
+      },
+      "hc_opt": {
+        "o1_loop": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "poseidon_chain::poseidon_chain::main[90-200]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.cert.json --range off --loop stores"
+        },
+        "o1_range": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [],
+          "obligations": 0,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": []
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.cert.json --range on --loop off"
+        },
+        "o1": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "poseidon_chain::poseidon_chain::main[90-200]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-stores"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.cert.json --range on --loop stores"
+        },
+        "o1_peel": {
+          "certificate_status": "UNCHECKED",
+          "gas_relation": "unmetered",
+          "loops": [
+            {
+              "applied": true,
+              "function": "poseidon_chain::poseidon_chain::main[90-200]",
+              "reason": "applied"
+            }
+          ],
+          "obligations": 1,
+          "ranges": [],
+          "certificate": {
+            "format": "hc-cert/sierra-opt/v0",
+            "status": "UNCHECKED",
+            "gas_relation": "unmetered",
+            "obligations": [
+              "O1-LOOP/entry-peel"
+            ]
+          },
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.cert.json --range on --loop peel"
+        }
+      },
+      "differential_steps": {
+        "0": {
+          "status": "success",
+          "upstream": 14,
+          "o1_loop": 17,
+          "o1_range": 14,
+          "o1": 17,
+          "o1_peel": 14
+        },
+        "1": {
+          "status": "success",
+          "upstream": 26,
+          "o1_loop": 27,
+          "o1_range": 26,
+          "o1": 27,
+          "o1_peel": 24
+        },
+        "2": {
+          "status": "success",
+          "upstream": 38,
+          "o1_loop": 37,
+          "o1_range": 38,
+          "o1": 37,
+          "o1_peel": 34
+        },
+        "7": {
+          "status": "success",
+          "upstream": 98,
+          "o1_loop": 87,
+          "o1_range": 98,
+          "o1": 87,
+          "o1_peel": 84
+        }
+      },
+      "metered": {
+        "upstream": {
+          "steps": 1511,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 107,
+          "builtins": {
+            "poseidon_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "186974",
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
+        },
+        "o1": {
+          "steps": 1388,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 110,
+          "builtins": {
+            "poseidon_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "174674",
+          "certificate_gas_relation": "gas-bounded-excess",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
+        },
+        "o1_peel": {
+          "steps": 1383,
+          "range_check": 65,
+          "memory_holes": 6,
+          "bytecode_len": 169,
+          "builtins": {
+            "poseidon_builtin": 64,
+            "range_check_builtin": 65
+          },
+          "gas_consumed": "174174",
+          "certificate_gas_relation": "gas-monotone",
+          "gas_not_above_upstream": true,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
+        }
+      },
+      "ratios_vs_cairo0": {
+        "upstream": {
+          "steps": 1.464,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.667
+        },
+        "fork": {
+          "steps": 1.464,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.667
+        },
+        "o1_loop": {
+          "steps": 1.23,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.688
+        },
+        "o1_range": {
+          "steps": 1.464,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.667
+        },
+        "o1": {
+          "steps": 1.23,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.688
+        },
+        "o1_peel": {
+          "steps": 1.225,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.021
+        }
+      },
+      "ratios_vs_upstream": {
+        "upstream": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "fork": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1_loop": {
+          "steps": 0.84,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.031
+        },
+        "o1_range": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.0
+        },
+        "o1": {
+          "steps": 0.84,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.031
+        },
+        "o1_peel": {
+          "steps": 0.836,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.531
+        }
+      }
+    }
+  ]
+}

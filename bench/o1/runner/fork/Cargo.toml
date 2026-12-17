@@ -1,0 +1,27 @@
+# O1 pilot runner against the starknet-innovation/cairo fork (2.22.0), by path to a local
+# read-only clone (prior art, treated as data). Edit the paths if the clone lives elsewhere.
+[package]
+name = "o1-run-fork"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "o1-run-fork"
+path = "../src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+serde_json = "1"
+starknet-types-core = "*"
+cairo-lang-compiler = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-compiler" }
+cairo-lang-filesystem = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-filesystem" }
+cairo-lang-runner = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-runner" }
+cairo-lang-runnable-utils = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-runnable-utils" }
+cairo-lang-sierra = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-sierra" }
+cairo-lang-sierra-to-casm = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-sierra-to-casm" }
+cairo-lang-utils = { path = "/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/crates/cairo-lang-utils" }
