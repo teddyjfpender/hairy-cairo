@@ -7,7 +7,7 @@
 | `HairyCairoSpec` | `spec/` | Lean core and `Std` only | Library: semantics, libfunc implementations and their proofs, soundness theorem |
 | `HairyCairoChecker` | `checker/` | `HairyCairoSpec` only | Executable `hc-check`; library of certificate parsers |
 
-Each package has its own `lakefile.lean` and `lean-toolchain`. The toolchain is pinned to
+Each package has its own `lakefile.toml` and `lean-toolchain`. The toolchain is pinned to
 the Lean installed at M0 (`leanprover/lean4:v4.37.1`, from `lean --version`), and bumped
 only by ADR. Mathlib is **not** a dependency (ADR 0005): the checker must build fast
 and stay small, and the arithmetic we need (finite fields mod the Stark prime, bounded
@@ -16,6 +16,13 @@ it goes in a separate, non-trusted `spec-extras/` package that the checker does 
 import, and an ADR records why.
 
 ## 5.2 Module map: `spec/HairyCairoSpec/`
+
+This is the target map (M1 to M5). At M0 the package has `Felt`, `Casm/{Instruction,
+Encoding, Memory, Step}`, `Sierra/{Program, Types, Libfunc}`, `Core/Syntax`, `Cost/Model`
+and `Refine/SierraCasm` (the statement of what it means for CASM code to implement a
+libfunc; it becomes `Refine/Annotation`, `Refine/Glue` and `Refine/Soundness` at M1).
+`decode_encode` is proved only on examples (`ret`) at M0; the general theorem is an M1
+obligation (REQ-SND-5). `spec/README.md` lists the modules as they are.
 
 | Module | Content |
 |--------|---------|
@@ -41,6 +48,10 @@ import, and an ADR records why.
 
 ## 5.3 Module map: `checker/HairyCairoChecker/`
 
+Target map (M1). At M0 the checker has `Certificate` (the precursor envelope of
+[04 §4.7](04-certificates.md)), `Check` (the `casm-encoding` body) and `Main`
+(`hc-check <certificate.json>...`); see `checker/README.md`.
+
 | Module | Content |
 |--------|---------|
 | `Json.lean` | Canonical JSON reader (rejects non-canonical input). Uses `Lean.Json` parsing plus a canonical re-serialise-and-compare check. |
@@ -57,7 +68,8 @@ import, and an ADR records why.
   `native_decide`, `implemented_by` on anything a theorem depends on, `@[extern]` on
   anything a theorem depends on, `unsafe` definitions.
 - Allowed axioms in `#print axioms check_sound`: `propext`, `Classical.choice`,
-  `Quot.sound`. CI prints the axioms of `check_sound` and the per-libfunc lemmas and
+  `Quot.sound`. `make audit-axioms` (`tools/axiom_audit.lean`, part of `make check`)
+  collects the axioms of every theorem in `HairyCairoSpec` and `HairyCairoChecker` and
   fails on anything else.
 - The reviewed allowlist of exceptions lives in `tools/lean-allowlist.txt` and is empty
   at M0. Adding an entry requires an ADR.
@@ -73,7 +85,7 @@ import, and an ADR records why.
    upstream invocation (for example `cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned128.rs`)
    instruction for instruction. M1 requires byte identity.
 3. Prove OBL-LF-REFINE, -HINT, -AP, -COST.
-4. Fill `libfuncs/<id>/libfunc.toml` with `proof_module` and set `status = "proved"`.
+4. Fill `libfuncs/<id>/libfunc.toml` with `lean_module` and set `status = "certified"`.
 5. Add the libfunc to the conformance corpus and at least one forgery per obligation.
 
 ## 5.6 Relationship to cairo-vm-lean

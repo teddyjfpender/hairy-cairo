@@ -20,5 +20,7 @@ size. Any other body is rejected; a certificate that claims nothing is never acc
 Self-tests: `test/accept/*.json` and `test/reject/*.json` (format cases), run by
 `tools/run_checker_tests.py`. Adversarial cases live in `conformance/forgeries/`.
 
-Not checked yet (see `conformance/forgeries/README.md`): artifact digests (F6), refinement and
-hint constraints (F4, F5), cost claims (F7).
+Not checked yet (see `conformance/forgeries/README.md`): artifact binding (F-BIND), refinement
+and hint constraints (F-HINT, F-INSTANCE), cost claims (F-COST). The envelope read here is the M0
+precursor format of `docs/spec/04-certificates.md` §4.7; the v1 Sierra→CASM certificate and the
+`hc-check sierra-casm <sierra> <casm> <cert>` interface of §5.3 replace it at M1.

@@ -1,7 +1,7 @@
 # hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
 #
 #   make setup    once: corelib cache (network), cargo fetch (network if crates are missing)
-#   make check    lint + every build + every test + conformance  (the gate)
+#   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make bench    scoreboard in bench/results/
 #
 # Python always runs isolated (-I); tools/lint_structure.py enforces it.
@@ -41,11 +41,11 @@ SCOREBOARD := bench/results/oracle-2.19.6.json
 CERTS      := build/conform/certs
 MUTANTS    := build/conform/mutants
 
-.PHONY: help setup lean hs rs lint lint-rs lint-hs lint-structure test test-rs test-hs test-lean \
-        conform bench check libfuncs pin-corpus clean
+.PHONY: help setup lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+        test-hs test-lean conform bench check libfuncs pin-corpus clean
 
 help:
-	@echo "targets: setup lean hs rs lint test conform bench check libfuncs pin-corpus clean"
+	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus clean"
 
 ## setup: fetch what the offline targets need (network: corelib archive, missing crates)
 setup:
@@ -60,6 +60,10 @@ setup:
 lean:
 	cd spec && $(LAKE) build --wfail
 	cd checker && $(LAKE) build --wfail
+
+## audit-axioms: every theorem in spec/ and checker/ uses only propext, Classical.choice, Quot.sound
+audit-axioms: lean
+	cd checker && $(LAKE) env lean ../tools/axiom_audit.lean
 
 ## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
 hs:
@@ -118,7 +122,7 @@ bench: rs
 	  --cost-table $(COST_TABLE) --out $(SCOREBOARD)
 
 ## check: the gate
-check: lint lean hs rs test conform
+check: lint lean audit-axioms hs rs test conform
 	@echo "make check: all green"
 
 ## libfuncs: regenerate libfuncs/ from the upstream libfunc id list

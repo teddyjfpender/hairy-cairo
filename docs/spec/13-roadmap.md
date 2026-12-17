@@ -9,15 +9,23 @@ dates: the exit criteria are the contract. Requirement ids refer to
 Goal: the repository exists in its canonical shape and every check runs, even if it
 checks almost nothing.
 
-Exit criteria:
-- Tree matches [11 §11.1](11-layout-and-dependency-rules.md); `make check-layout` passes.
-- `make lint` runs `tools/check_deps.py`, Lean axiom scan, `cabal build` with `-Wall
-  -Werror`, `cargo clippy -D warnings`, `cargo fmt --check`; hlint/ormolu skipped with a
-  notice if absent.
-- `spec/` and `checker/` build with `lake build`; `hc-check --version` runs.
-- `rs/hc-oracle` builds offline against cairo-lang =2.19.6 and prints the 287 libfunc ids.
+Exit criteria (all checked by `make check` unless noted):
+- Tree matches [11 §11.1](11-layout-and-dependency-rules.md); `make lint-structure` passes
+  (LAYOUT, DEP-1 to DEP-10, MANIFEST, COST-TABLE, PYTHON).
+- `make lint` runs the structure lint, `cabal build` with `-Wall -Werror`, `cargo clippy
+  -D warnings` and `cargo fmt --check`; hlint/ormolu are skipped with a notice if absent.
+- `spec/` and `checker/` build with `lake build --wfail`; `make audit-axioms` passes;
+  `hc-check` accepts the checker's own accept cases and rejects its reject cases
+  (`make test-lean`).
+- `rs/hc-oracle` builds offline against cairo-lang =2.19.6 and `hc-oracle libfuncs`
+  prints the 287 libfunc ids (`make libfuncs`, not part of `make check`).
 - `libfuncs/` has one directory per generic id, generated from `hc-oracle libfuncs`,
-  `status = "todo"`.
+  `status = "unimplemented"`.
+- Conformance corpus pinned from the oracle; `make conform` passes (oracle byte
+  equality, Rust/Haskell Sierra-reader differential, precursor certificates accepted,
+  F-ENCODE and F-CERT forgeries rejected).
+- Scoreboard of the oracle on corpus and benchmark programs (`make bench`, not part of
+  `make check`), with every cost-table weight flagged UNCALIBRATED.
 - Spec chapters 00 to 14, REQUIREMENTS.md and the initial ADRs committed.
 
 ## M1 Certified Sierra→CASM, libfunc subset, byte-identical
@@ -38,16 +46,16 @@ Exit criteria:
   = 0 diffs).
 - D-HS-RS = 0 diffs, including certificates.
 - `hc-check` accepts every corpus output; `check_sound` proved with no forbidden axioms.
-- Every subset libfunc has `status = "proved"`.
+- Every subset libfunc has `status = "certified"`.
 - Forgery classes F-INSTANCE, F-HINT, F-BRANCH, F-AP have at least one forgery per subset
   libfunc where applicable, all rejected.
 
 ## M2 All libfuncs, forgeries in CI
 
 Exit criteria:
-- Every generic id in `all.json` (282) is `proved`. Test-only ids (`print`, `cheatcode`,
-  and the other three outside `all.json`) are `implemented` with an explicit note.
-- Corpus covers every id in `all.json` (`hc-conform coverage` = 282/282).
+- Every generic id in `all.json` (282) is `certified`. Test-only ids (`print`, `cheatcode`,
+  and the other three outside `all.json`) are at least `reproduced`, with an explicit note.
+- Corpus covers every id in `all.json` (a `hc-conform coverage` command, added at M2, reports 282/282).
 - All forgery classes of [09 §9.3](09-conformance-and-forgeries.md) populated; mutation
   score 100 % per class; runs in CI on every change.
 - D-SIERRA-SIM and D-GEN pass.

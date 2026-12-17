@@ -46,7 +46,23 @@ The dependency rules between these trees are in
 [docs/spec/11-layout-and-dependency-rules.md](docs/spec/11-layout-and-dependency-rules.md)
 and are enforced by `tools/`.
 
+## Build and check
+
+```
+make setup   # once, needs the network: corelib archive (sha256-checked), missing crates
+make check   # the gate: structure lint, fmt/clippy, Lean build + axiom audit, Haskell and Rust
+             # builds and tests, conformance (oracle byte equality, Rust/Haskell differential,
+             # certificates accepted, forgeries rejected)
+make bench   # oracle scoreboard in bench/results/ (cost estimates are UNCALIBRATED)
+```
+
+Toolchains: GHC 9.6.6 with cabal, Rust 1.96.0 (`rs/rust-toolchain.toml`), Lean
+`leanprover/lean4:v4.37.1` via elan, Python 3 (stdlib). On macOS the Makefile links Haskell
+with the Command Line Tools (see `hs/README.md`).
+
 ## Status
 
-Milestone M0 (scaffold). Nothing compiles Cairo yet. See
+Milestone M0 (scaffold). Nothing of ours compiles Cairo or Sierra yet: the oracle wraps
+upstream, the Haskell and Rust trees read Sierra and encode CASM, and the checker validates only
+the M0 precursor certificate ([04 §4.7](docs/spec/04-certificates.md)). See
 [docs/spec/13-roadmap.md](docs/spec/13-roadmap.md).

@@ -6,8 +6,8 @@
 ## Context
 
 Fidelity ("do we produce what upstream produces?") needs a reference. The cairo-lang
-2.19.6 crates are cached locally and build offline (with one `cargo update --precise`
-pin, see 01-compat §1.1). They are Apache-2.0. The installed Scarb is 2.18.0 (cairo
+2.19.6 crates are cached locally and build offline once two missing crates are fetched
+and `serde_json` is constrained (see 01-compat §1.1, build notes). They are Apache-2.0. The installed Scarb is 2.18.0 (cairo
 2.18.0, Sierra 1.8.0), which does not match.
 
 ## Decision

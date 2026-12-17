@@ -2,8 +2,22 @@
 
 ## 10.1 Programs (`bench/programs/`)
 
-Each program is a directory with a Cairo source, its inputs, and a one-line statement
-of what it stresses. Initial set (sources TODO at M0):
+Each program is a directory `<name>/program.cairo` (snake_case, 11 §11.4) whose `main()`
+takes no arguments. Every corpus program ([09 §9.1](09-conformance-and-forgeries.md)) is
+benchmarked too, so small programs are not duplicated here.
+
+Present at M0 (`bench/programs/`):
+
+| Name | Stresses |
+|------|----------|
+| `bubble_sort` | arrays, loops, comparisons |
+| `fib_iterative` | felt252 arithmetic, loops, gas withdrawal |
+| `poseidon_chain` | poseidon builtin |
+| `pedersen_chain` | pedersen builtin |
+| `u256_mulmod` | u256 limbs, wide multiplication, range checks |
+
+Target set (to be added; sources TODO, names to become snake_case directories, and
+inputs per program with D-EXEC at M1):
 
 | Name | Stresses |
 |------|----------|
@@ -25,7 +39,17 @@ historic numbers stay comparable.
 
 ## 10.2 Scoreboard (`bench/results/`)
 
-One JSON file per run, never edited by hand: `bench/results/<date>-<git-sha>-<compiler>.json`.
+**M0 (`hc-bench`, as built).** `make bench` runs `rs/hc-bench --programs
+conformance/corpus --programs bench/programs --cost-table
+bench/cost-tables/stwo-cairo-v0.json --out bench/results/oracle-2.19.6.json`. One file
+per compiler (today only the oracle); history lives in git. Each row has the run
+status, bytecode length, steps, memory holes, builtin instance counts, compile wall time
+and `estimated_cells` with a `calibrated` flag (false for every row, because every
+weight in `stwo-cairo-v0` is UNCALIBRATED). The file records the command that produced
+it.
+
+**Target (`hc-scoreboard/v1`, by M3).** One JSON file per run, never edited by hand:
+`bench/results/<date>-<git-sha>-<compiler>.json`.
 
 ```json
 {
@@ -58,8 +82,9 @@ One JSON file per run, never edited by hand: `bench/results/<date>-<git-sha>-<co
 
 ## 10.3 Honesty rules
 
-1. A number is published only from a scoreboard file produced by `rs/hc-bench run` from a
-   clean tree (`dirty: false`).
+1. A number is published only from a scoreboard file produced by `rs/hc-bench` (`make
+   bench`) from a clean tree (`dirty: false` from M3; at M0 the commit that adds the file
+   is the provenance).
 2. Comparisons are always against `upstream-2.19.6` on the same machine in the same run.
 3. `est_stwo_cells` that depends on any uncalibrated entry is shown as `(uncalibrated)`
    and excluded from headline ratios.
@@ -72,4 +97,8 @@ One JSON file per run, never edited by hand: `bench/results/<date>-<git-sha>-<co
 
 ## 10.4 Current numbers
 
-None. All metrics are UNMEASURED at M0.
+The M0 scoreboard (`bench/results/oracle-2.19.6.json`) measures **upstream only**:
+deterministic counts (steps, holes, builtins, bytecode length) from the oracle runner
+on 19 programs, and machine-dependent compile wall times. There is nothing of ours to
+compare yet, so every comparison metric is UNMEASURED, and `estimated_cells` must not be
+quoted as a cell count.

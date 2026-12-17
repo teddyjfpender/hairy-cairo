@@ -61,7 +61,7 @@ Top-level shape:
 ## 4.3 Obligations the checker discharges (Sierra→CASM)
 
 Per-libfunc obligations are proved **once** in Lean, in the module named by
-`libfuncs/<id>/libfunc.toml` (`proof_module`). The checker only needs to confirm the
+`libfuncs/<id>/libfunc.toml` (`lean_module`). The checker only needs to confirm the
 emitted code is an instance of the proved implementation. Per-program glue obligations
 are checked for every program.
 
@@ -126,3 +126,41 @@ to an LIR execution with related values (backward simulation), using
 Not certified until a Cairo semantics exists. The front end emits a **Core lint report**
 (INV-CORE-*) and its outputs are differential-tested against the oracle by executing
 both Sierra programs on generated inputs. See [13-roadmap](13-roadmap.md).
+
+## 4.7 M0 precursor: the `casm-encoding` envelope (format version 0)
+
+What `hc-check` reads today, before the v1 format of §4.2 exists. It is a scaffold for
+the parser, the producers and the forgery harness, not a soundness claim: it certifies
+only that each listed word is a canonical encoding of a well-formed instruction of the
+stated size.
+
+```json
+{
+  "format_version": 0,
+  "stage": "sierra-to-casm",
+  "input_sha256": "<64 lowercase hex>",
+  "output_sha256": "<64 lowercase hex>",
+  "body": { "kind": "casm-encoding", "instructions": [ { "word": "<decimal>", "size": 1 } ] }
+}
+```
+
+| Part | Checked by `hc-check` (`checker/HairyCairoChecker/`) |
+|------|------------------------------------------------------|
+| `format_version` | Equals 0. |
+| `stage` | One of `core-to-lowered`, `lowered-to-sierra`, `sierra-to-casm`; only `sierra-to-casm` has a body checker. |
+| `input_sha256`, `output_sha256` | Shape only (64 lowercase hex digits). The digests are **not** compared with any artifact. |
+| `body.kind = "casm-encoding"` | Non-empty; every `word` decodes under `HairyCairoSpec.Casm.Encoding.decode`, re-encodes to itself, and has the stated `size`. |
+
+Producers: `hc-hs cert-casm` (Haskell, `hs/hc-cert`) and the envelope type in
+`rs/hc-core`. Interface: `hc-check <certificate.json>...`, exit 0 all accepted, 1 any
+rejected, 2 usage or I/O error.
+
+Known departures from §4.1, all removed by the v1 format at M1 (TODO(M1)):
+
+- Principle 2: the envelope names its artifacts by digest instead of taking them as
+  inputs, and the checker does not read them, so F-BIND is not caught.
+- Principle 3: the parser does not yet reject non-canonical JSON.
+- Principle 4: the version is a bare `format_version` number, not `"format":
+  "hc-cert/<stage>/v<N>"`; stage names are `core-to-lowered`, `lowered-to-sierra`,
+  `sierra-to-casm` rather than the v1 `lir-sierra`, `sierra-casm`.
+- Principle 5: rejections carry a message, not yet an `OBL-…` id.

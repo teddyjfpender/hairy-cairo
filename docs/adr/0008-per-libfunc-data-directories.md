@@ -18,4 +18,4 @@ fusions (M3) are proposed as `variants/` under the same directory, subject to a 
 ## Consequences
 
 - One place to see the state of any libfunc; status reports are computed from it.
-- Lints can check consistency (status `proved` requires an existing proof module).
+- Lints can check consistency (status `certified` or `improved` requires a `lean_module`; DEP-4).

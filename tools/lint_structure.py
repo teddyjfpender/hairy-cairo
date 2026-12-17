@@ -6,7 +6,7 @@ Checks (each failure names the rule it breaks):
   deps-lean    spec/ requires nothing; checker/ requires only ../spec; imports stay in bounds
   deps-impl    hs/ and rs/ never reference checker internals; only the oracle side links upstream
   trust        no sorry/admit/axiom/native_decide/implemented_by/extern/unsafe in spec/ or
-               checker/ outside tools/lean_allowlist.txt (empty)
+               checker/ outside tools/lean-allowlist.txt (empty)
   libfuncs     libfuncs/ is data: index.json matches the directories, each with valid
                libfunc.toml, cost.json and lower_bound.json
   manifests    conformance/corpus/MANIFEST.sha256 matches the files; every program is pinned
@@ -35,6 +35,7 @@ CORE = [
     "spec/lakefile.toml",
     "spec/lean-toolchain",
     "spec/HairyCairoSpec.lean",
+    "spec/HairyCairoSpec/Felt.lean",
     "spec/HairyCairoSpec/Casm",
     "spec/HairyCairoSpec/Sierra",
     "spec/HairyCairoSpec/Core",
@@ -42,6 +43,8 @@ CORE = [
     "spec/HairyCairoSpec/Refine",
     "checker/lakefile.toml",
     "checker/lean-toolchain",
+    "checker/HairyCairoChecker.lean",
+    "checker/HairyCairoChecker",
     "checker/Main.lean",
     "libfuncs/index.json",
     "libfuncs/README.md",
@@ -59,19 +62,49 @@ CORE = [
     "bench/cost-tables",
     "bench/results",
     "tools/lint_structure.py",
-    "tools/lean_allowlist.txt",
+    "tools/lean-allowlist.txt",
 ]
+# Top-level entries the canonical tree allows (11 §11.1); `build/` is ignored build output.
+TOP_LEVEL = {
+    "README.md", "SPEC.md", "REQUIREMENTS.md", "Makefile", ".gitignore", ".git", "build",
+    "docs", "spec", "checker", "libfuncs", "hs", "rs", "conformance", "bench", "tools",
+}
+IGNORED_TOP_LEVEL = {".DS_Store"}
 DOC_CHAPTERS = [
     "00-overview", "01-compat", "02-trust-base", "03-pipeline-and-IRs", "04-certificates",
     "05-lean-spec", "06-cost-model", "07-optimiser", "08-two-implementations",
     "09-conformance-and-forgeries", "10-benchmarks", "11-layout-and-dependency-rules",
     "12-coding-standards", "13-roadmap", "14-risks",
 ]
-DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
+DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
 HS_PACKAGES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front", "hc-cli"]
 RS_CRATES = ["hc-core", "hc-sierra", "hc-casm", "hc-oracle", "hc-conform", "hc-bench", "hc-cli"]
-# Crates that may link the upstream compiler. Everything else is hairy-cairo's own code.
-RS_ORACLE_SIDE = {"hc-oracle", "hc-conform", "hc-bench"}
+# DEP-9: the packages each Haskell package may depend on (a DAG; 11 §11.3).
+HS_ALLOWED = {
+    "hc-core": set(),
+    "hc-sierra": {"hc-core"},
+    "hc-casm": {"hc-core"},
+    "hc-compile": {"hc-core", "hc-sierra", "hc-casm"},
+    "hc-cert": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
+    "hc-opt": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
+    "hc-front": {"hc-core"},
+    "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front"},
+}
+# DEP-10: the crates each Rust crate may depend on. Production crates (hc-core, hc-sierra,
+# hc-casm, hc-cli) never reach hc-oracle; only hc-oracle links upstream (DEP-6).
+RS_ALLOWED = {
+    "hc-core": set(),
+    "hc-sierra": {"hc-core"},
+    "hc-casm": {"hc-core"},
+    "hc-cli": {"hc-core", "hc-sierra", "hc-casm"},
+    "hc-oracle": {"hc-core"},
+    "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-oracle"},
+    "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-oracle"},
+}
+RS_UPSTREAM_LINKER = "hc-oracle"
+UPSTREAM_PIN = "=2.19.6"
+# DEP-7: text that marks a file as copied from upstream cairo-lang.
+UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
 BANNED_LEAN = re.compile(r"\b(sorry|admit|axiom|native_decide|implemented_by|extern|unsafe)\b")
 SPEC_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|Init(\.|$)|Std(\.|$))")
 CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|Init(\.|$)|Std(\.|$)|Lean\.Data\.)")
@@ -119,70 +152,98 @@ def strip_lean_comments(text: str) -> str:
 
 
 def check_layout() -> None:
-    for rel in CORE:
+    for rel in CORE + DOCS_OWNED:
         if not (REPO / rel).exists():
-            fail("layout", f"missing {rel}")
-    if (REPO / "docs").exists() or (REPO / "SPEC.md").exists():
-        for rel in DOCS_OWNED:
-            if not (REPO / rel).exists():
-                fail("layout", f"missing {rel}")
-    else:
-        print("note: docs/, SPEC.md and REQUIREMENTS.md not present yet; enforced once docs/ exists")
+            fail("LAYOUT", f"missing {rel}")
+    for entry in sorted(p.name for p in REPO.iterdir()):
+        if entry not in TOP_LEVEL | IGNORED_TOP_LEVEL:
+            fail("LAYOUT", f"top-level entry {entry} is not in the canonical tree (11 §11.1)")
     for package in HS_PACKAGES:
         cabal = REPO / "hs" / package / f"{package}.cabal"
         if not cabal.is_file():
-            fail("layout", f"missing {cabal.relative_to(REPO)}")
+            fail("LAYOUT", f"missing {cabal.relative_to(REPO)}")
         elif "test-suite" not in cabal.read_text():
-            fail("layout", f"{package} has no test-suite")
+            fail("LAYOUT", f"{package} has no test-suite")
     for crate in RS_CRATES:
         if not (REPO / "rs" / crate / "Cargo.toml").is_file():
-            fail("layout", f"missing rs/{crate}/Cargo.toml")
+            fail("LAYOUT", f"missing rs/{crate}/Cargo.toml")
     project = (REPO / "hs" / "cabal.project").read_text()
     listed = re.findall(r"^\s+(hc-[a-z-]+)\s*$", project, re.MULTILINE)
     if sorted(listed) != sorted(HS_PACKAGES):
-        fail("layout", f"hs/cabal.project packages {listed} != {HS_PACKAGES}")
+        fail("LAYOUT", f"hs/cabal.project packages {listed} != {HS_PACKAGES}")
     members = tomllib.loads((REPO / "rs" / "Cargo.toml").read_text())["workspace"]["members"]
     if sorted(members) != sorted(RS_CRATES):
-        fail("layout", f"rs workspace members {members} != {RS_CRATES}")
+        fail("LAYOUT", f"rs workspace members {members} != {RS_CRATES}")
 
 
 def check_lean_deps() -> None:
     spec = tomllib.loads((REPO / "spec" / "lakefile.toml").read_text())
     if spec.get("require"):
-        fail("deps-lean", "spec/ must not require any package")
+        fail("DEP-1", "spec/ must not require any package")
     checker = tomllib.loads((REPO / "checker" / "lakefile.toml").read_text())
     requires = checker.get("require", [])
     if [(r.get("name"), r.get("path")) for r in requires] != [("HairyCairoSpec", "../spec")]:
-        fail("deps-lean", f"checker/ must require exactly HairyCairoSpec at ../spec, found {requires}")
-    for root, allowed in (("spec", SPEC_IMPORTS), ("checker", CHECKER_IMPORTS)):
+        fail("DEP-2", f"checker/ must require exactly HairyCairoSpec at ../spec, found {requires}")
+    for root, rule, allowed in (("spec", "DEP-1", SPEC_IMPORTS), ("checker", "DEP-2", CHECKER_IMPORTS)):
         for path in files(REPO / root, ".lean"):
             for module in re.findall(r"^import\s+(\S+)", path.read_text(), re.MULTILINE):
                 if not allowed.match(module):
-                    fail("deps-lean", f"{path.relative_to(REPO)} imports {module}")
+                    fail(rule, f"{path.relative_to(REPO)} imports {module}")
     toolchains = {(REPO / p / "lean-toolchain").read_text().strip() for p in ("spec", "checker")}
     if len(toolchains) != 1:
-        fail("deps-lean", f"spec/ and checker/ pin different toolchains: {toolchains}")
+        fail("DEP-2", f"spec/ and checker/ pin different toolchains: {toolchains}")
 
 
 def check_impl_deps() -> None:
     for root in ("hs", "rs"):
         for suffix in (".hs", ".rs", ".cabal", ".toml", ".project"):
             for path in files(REPO / root, suffix):
-                text = path.read_text()
-                if CHECKER_INTERNALS.search(text):
-                    fail("deps-impl", f"{path.relative_to(REPO)} references checker internals")
+                if CHECKER_INTERNALS.search(path.read_text()):
+                    fail("DEP-3", f"{path.relative_to(REPO)} references checker internals")
+
+
+def check_upstream_pin() -> None:
+    workspace = tomllib.loads((REPO / "rs" / "Cargo.toml").read_text())
+    for name, spec in workspace["workspace"].get("dependencies", {}).items():
+        if name.startswith("cairo-lang-"):
+            version = spec if isinstance(spec, str) else spec.get("version")
+            if version != UPSTREAM_PIN:
+                fail("DEP-6", f"rs/Cargo.toml pins {name} at {version!r}; must be {UPSTREAM_PIN!r}")
     for crate in RS_CRATES:
-        manifest = tomllib.loads((REPO / "rs" / crate / "Cargo.toml").read_text())
-        deps = set(manifest.get("dependencies", {})) | set(manifest.get("dev-dependencies", {}))
-        upstream = {d for d in deps if d.startswith("cairo-lang-") or d == "hc-oracle"}
-        if upstream and crate not in RS_ORACLE_SIDE:
-            fail("deps-impl", f"rs/{crate} depends on {sorted(upstream)}; only {sorted(RS_ORACLE_SIDE)} may")
+        upstream = {d for d in crate_deps(crate) if d.startswith("cairo-lang-")}
+        if upstream and crate != RS_UPSTREAM_LINKER:
+            fail("DEP-6", f"rs/{crate} links {sorted(upstream)}; only {RS_UPSTREAM_LINKER} may")
+
+
+def crate_deps(crate: str) -> set[str]:
+    manifest = tomllib.loads((REPO / "rs" / crate / "Cargo.toml").read_text())
+    return set(manifest.get("dependencies", {})) | set(manifest.get("dev-dependencies", {}))
+
+
+def cabal_deps(package: str) -> set[str]:
+    """hc-* packages named in any build-depends field (sublibraries count as their package)."""
+    text = (REPO / "hs" / package / f"{package}.cabal").read_text()
+    deps: set[str] = set()
+    for field in re.finditer(r"build-depends:(.*?)(?=^\s*[a-z-]+:|^\S|\Z)", text, re.DOTALL | re.MULTILINE):
+        deps |= set(re.findall(r"\b(hc-[a-z]+(?:-[a-z]+)*)(?::[a-z-]+)?\b", field.group(1)))
+    return deps - {package}
+
+
+def check_package_graphs() -> None:
+    for package in HS_PACKAGES:
+        extra = cabal_deps(package) - HS_ALLOWED[package]
+        if extra:
+            fail("DEP-9", f"hs/{package} depends on {sorted(extra)}; allowed {sorted(HS_ALLOWED[package])}")
+    for crate in RS_CRATES:
+        extra = {d for d in crate_deps(crate) if d.startswith("hc-")} - RS_ALLOWED[crate]
+        if extra:
+            fail("DEP-10", f"rs/{crate} depends on {sorted(extra)}; allowed {sorted(RS_ALLOWED[crate])}")
 
 
 def check_trust() -> None:
     allowlist = {
         line.strip()
-        for line in (REPO / "tools" / "lean_allowlist.txt").read_text().splitlines()
+        for line in (REPO / "tools" / "lean-allowlist.txt").read_text().splitlines()
         if line.strip() and not line.startswith("#")
     }
     for root in ("spec", "checker"):
@@ -193,7 +254,7 @@ def check_trust() -> None:
                 for match in BANNED_LEAN.finditer(line):
                     key = f"{rel}:{match.group(1)}"
                     if key not in allowlist:
-                        fail("trust", f"{rel}:{number}: `{match.group(1)}` (not in tools/lean_allowlist.txt)")
+                        fail("DEP-5", f"{rel}:{number}: `{match.group(1)}` (not in tools/lean-allowlist.txt)")
 
 
 def check_libfuncs() -> None:
@@ -203,29 +264,29 @@ def check_libfuncs() -> None:
     dirs = sorted(p.name for p in root.iterdir() if p.is_dir())
     if sorted(ids) != dirs:
         missing, extra = sorted(set(ids) - set(dirs)), sorted(set(dirs) - set(ids))
-        fail("libfuncs", f"index.json and directories differ: missing {missing[:5]}, extra {extra[:5]}")
+        fail("DEP-4", f"index.json and directories differ: missing {missing[:5]}, extra {extra[:5]}")
     if index.get("count") != len(ids):
-        fail("libfuncs", "index.json count does not match its ids")
+        fail("DEP-4", "index.json count does not match its ids")
     for name in dirs:
         directory = root / name
         present = sorted(p.name for p in directory.iterdir())
         if present != ["cost.json", "libfunc.toml", "lower_bound.json"]:
-            fail("libfuncs", f"{name}: expected exactly libfunc.toml, cost.json, lower_bound.json; found {present}")
+            fail("DEP-4", f"{name}: expected exactly libfunc.toml, cost.json, lower_bound.json; found {present}")
             continue
         meta = tomllib.loads((directory / "libfunc.toml").read_text())
         if meta.get("id") != name:
-            fail("libfuncs", f"{name}: id {meta.get('id')!r} does not match the directory")
+            fail("DEP-4", f"{name}: id {meta.get('id')!r} does not match the directory")
         if meta.get("status") not in LIBFUNC_STATUSES:
-            fail("libfuncs", f"{name}: bad status {meta.get('status')!r}")
+            fail("DEP-4", f"{name}: bad status {meta.get('status')!r}")
         if meta.get("status") in {"certified", "improved"} and not meta.get("lean_module"):
-            fail("libfuncs", f"{name}: status {meta['status']} requires lean_module")
+            fail("DEP-4", f"{name}: status {meta['status']} requires lean_module")
         for data in ("cost.json", "lower_bound.json"):
             value = json.loads((directory / data).read_text())
             if "status" not in value:
-                fail("libfuncs", f"{name}/{data}: missing status")
+                fail("DEP-4", f"{name}/{data}: missing status")
     for path in root.rglob("*"):
         if path.is_file() and path.suffix not in {".toml", ".json", ".md"}:
-            fail("libfuncs", f"{path.relative_to(REPO)}: libfuncs/ holds data only")
+            fail("DEP-4", f"{path.relative_to(REPO)}: libfuncs/ holds data only")
 
 
 def check_manifests() -> None:
@@ -236,54 +297,64 @@ def check_manifests() -> None:
         listed[rel] = digest
     programs = sorted(p.name for p in corpus.iterdir() if (p / "program.cairo").is_file())
     if len(programs) < 10:
-        fail("manifests", f"corpus has {len(programs)} programs; at least 10 required")
+        fail("MANIFEST", f"corpus has {len(programs)} programs; at least 10 required")
     expected = {f"{p}/{f}" for p in programs for f in PINNED}
     if set(listed) != expected:
-        fail("manifests", f"MANIFEST.sha256 entries differ from pinned files: {sorted(set(listed) ^ expected)[:5]}")
+        fail("MANIFEST", f"MANIFEST.sha256 entries differ from pinned files: {sorted(set(listed) ^ expected)[:5]}")
     for rel, digest in listed.items():
         path = corpus / rel
         if path.is_file() and sha256_file(path) != digest:
-            fail("manifests", f"{rel}: sha256 mismatch")
+            fail("MANIFEST", f"{rel}: sha256 mismatch")
 
 
 def check_cost_tables() -> None:
     tables = sorted((REPO / "bench" / "cost-tables").glob("*.json"))
     if not tables:
-        fail("cost-tables", "no cost tables")
+        fail("COST-TABLE", "no cost tables")
     for path in tables:
         table = json.loads(path.read_text())
         if "provenance" not in table:
-            fail("cost-tables", f"{path.name}: missing provenance")
+            fail("COST-TABLE", f"{path.name}: missing provenance")
         weights = [("step", table.get("step")), ("memory_hole", table.get("memory_hole"))]
         weights += list(table.get("builtins", {}).items())
         for name, weight in weights:
             if not isinstance(weight, dict) or weight.get("status") not in {"CALIBRATED", "UNCALIBRATED"}:
-                fail("cost-tables", f"{path.name}: {name} lacks a CALIBRATED/UNCALIBRATED status")
+                fail("COST-TABLE", f"{path.name}: {name} lacks a CALIBRATED/UNCALIBRATED status")
             elif not weight.get("source"):
-                fail("cost-tables", f"{path.name}: {name} lacks a source")
+                fail("COST-TABLE", f"{path.name}: {name} lacks a source")
 
 
 def check_vendoring() -> None:
     if any(p.name == "corelib" and p.is_dir() for p in walk(REPO)):
-        fail("vendoring", "a corelib/ directory is inside the repository; it belongs in the cache")
+        fail("DEP-7", "a corelib/ directory is inside the repository; it belongs in the cache")
+    for path in walk(REPO):
+        if path.is_file() and path.suffix in {".rs", ".cairo", ".hs", ".lean", ".py"} and path != Path(__file__).resolve():
+            if UPSTREAM_MARKERS.search(path.read_text(errors="replace")):
+                fail("DEP-7", f"{path.relative_to(REPO)} carries an upstream copyright or license header")
     for path in files(REPO / "rs", ".rs"):
         if "starkware-libs/cairo" in path.read_text() and "corelib.rs" not in path.name:
-            fail("vendoring", f"{path.relative_to(REPO)} looks copied from upstream")
+            fail("DEP-7", f"{path.relative_to(REPO)} looks copied from upstream")
+
+
+def check_submodules() -> None:
+    if (REPO / ".gitmodules").exists():
+        fail("DEP-8", ".gitmodules exists; git submodules are not allowed")
 
 
 def check_python() -> None:
     for number, line in enumerate((REPO / "Makefile").read_text().splitlines(), 1):
         if re.search(r"\bpython3\b(?! -I)", line) and not line.lstrip().startswith("#"):
-            fail("python", f"Makefile:{number}: python3 must run with -I")
+            fail("PYTHON", f"Makefile:{number}: python3 must run with -I")
 
 
 def main() -> int:
     for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_libfuncs,
-                  check_manifests, check_cost_tables, check_vendoring, check_python):
+                  check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
+                  check_manifests, check_cost_tables, check_python):
         try:
             check()
         except (OSError, KeyError, ValueError) as error:
-            fail(check.__name__.removeprefix("check_"), f"could not run: {error}")
+            fail(check.__name__.removeprefix("check_").upper(), f"could not run: {error}")
     for error in errors:
         print(error, file=sys.stderr)
     print(f"lint_structure: {len(errors)} problem(s)")

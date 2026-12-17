@@ -18,7 +18,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Refine/SierraCasm` | what it means for CASM code to implement a libfunc, against every memory |
 
 Rules (enforced by `tools/lint_structure.py`): no `sorry`, `admit`, `axiom`, `native_decide`,
-`implemented_by`, `extern` or `unsafe` outside `tools/lean_allowlist.txt` (empty); imports only
+`implemented_by`, `extern` or `unsafe` outside `tools/lean-allowlist.txt` (empty); imports only
 `HairyCairoSpec.*`, `Init`, `Std`. Builds with `lake build --wfail` (warnings, including missing
 docstrings, are errors).
 

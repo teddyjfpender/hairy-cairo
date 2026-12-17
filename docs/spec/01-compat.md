@@ -16,10 +16,22 @@ outputs. Scarb is used only for project scaffolding and for M6 integration tests
 the skew must be resolved by pinning a Scarb release whose bundled cairo matches the
 oracle. Resolving it is tracked as risk R-07 in [14-risks](14-risks.md).
 
-**Offline build note.** `cargo run --offline` against `cairo-lang-sierra =2.19.6` failed
-on a fresh lockfile because `schemars_derive 1.2.3` was not cached; pinning it with
-`cargo update --offline -p schemars --precise 1.2.1` resolved it. `rs/` must commit its
-`Cargo.lock` for the same reason.
+**Build notes.** Recorded while building `rs/` at M0:
+
+- `cargo build --offline` on a fresh lockfile failed because `schemars_derive 1.2.3` (and
+  `serde_derive_internals 0.30.0`) were not in the local cache. A probe program pinned
+  `schemars` to 1.2.1 offline instead; `rs/` resolved it by fetching the two crates
+  once (`cargo fetch`, part of `make setup`). The committed `rs/Cargo.lock` uses
+  `schemars 1.2.3`.
+- `cairo-vm 3.2.0` (via `cairo-lang-runner`) does not build against `serde_json 1.0.157`;
+  `rs/Cargo.toml` constrains `serde_json` to `<1.0.150` (locked at 1.0.149).
+- The crates.io packages do not ship `corelib/`. `make setup` (`tools/fetch_corelib.py`)
+  downloads the v2.19.6 source archive from GitHub, checks its SHA-256 (pinned in
+  `tools/fetch_corelib.py` and `rs/hc-oracle/src/corelib.rs`) and extracts only
+  `corelib/` to `~/.cache/hairy-cairo/`, outside the repository. GitHub archive bytes are
+  not guaranteed stable; a hash mismatch fails `make setup` loudly.
+
+`rs/Cargo.lock` is committed so builds stay reproducible offline after `make setup`.
 
 **Upgrading the pin** is an ADR-level decision: bump all `cairo-lang-*` crates together,
 regenerate the corpus manifests, diff the libfunc list (§1.4), and re-run the full
