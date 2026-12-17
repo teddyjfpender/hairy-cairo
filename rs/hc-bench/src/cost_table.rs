@@ -42,16 +42,32 @@ pub struct CostTable {
 }
 
 /// An estimate with its honesty flags.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Estimate {
-    /// Table used.
-    pub table: String,
-    /// Estimated trace cells.
+    /// Estimated trace cells. Not a cell count unless `calibrated`.
     pub cells: u64,
     /// False if any weight used was uncalibrated or any builtin was missing from the table.
     pub calibrated: bool,
+    /// Number of weights used that are UNCALIBRATED.
+    pub uncalibrated_entries: usize,
     /// Builtins in the run that the table does not price (charged zero).
     pub unpriced_builtins: Vec<String>,
+}
+
+impl Estimate {
+    /// The estimate of two runs together.
+    pub fn plus(&self, other: &Self) -> Self {
+        let mut unpriced = self.unpriced_builtins.clone();
+        unpriced.extend(other.unpriced_builtins.iter().cloned());
+        unpriced.sort();
+        unpriced.dedup();
+        Self {
+            cells: self.cells + other.cells,
+            calibrated: self.calibrated && other.calibrated,
+            uncalibrated_entries: self.uncalibrated_entries + other.uncalibrated_entries,
+            unpriced_builtins: unpriced,
+        }
+    }
 }
 
 impl CostTable {
@@ -64,20 +80,76 @@ impl CostTable {
 
     /// Estimates the trace cells of a run.
     pub fn estimate(&self, report: &ResourceReport) -> Estimate {
-        let mut cells = report.steps * self.step.cells_per_unit
-            + report.memory_holes * self.memory_hole.cells_per_unit;
-        let mut calibrated =
-            self.step.status == Status::Calibrated && self.memory_hole.status == Status::Calibrated;
+        let mut estimate = Estimate { calibrated: true, ..Estimate::default() };
+        let mut charge = |count: u64, weight: &Weight| {
+            if count == 0 {
+                return;
+            }
+            estimate.cells += count * weight.cells_per_unit;
+            if weight.status != Status::Calibrated {
+                estimate.calibrated = false;
+                estimate.uncalibrated_entries += 1;
+            }
+        };
+        charge(report.steps, &self.step);
+        charge(report.memory_holes, &self.memory_hole);
         let mut unpriced = Vec::new();
         for (name, count) in &report.builtins {
-            if let Some(weight) = self.builtins.get(name) {
-                cells += count * weight.cells_per_unit;
-                calibrated &= weight.status == Status::Calibrated;
-            } else {
-                unpriced.push(name.clone());
-                calibrated = false;
+            match self.builtins.get(name) {
+                Some(weight) => charge(*count, weight),
+                None => unpriced.push(name.clone()),
             }
         }
-        Estimate { table: self.name.clone(), cells, calibrated, unpriced_builtins: unpriced }
+        if !unpriced.is_empty() {
+            estimate.calibrated = false;
+        }
+        estimate.unpriced_builtins = unpriced;
+        estimate
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use hc_core::ResourceReport;
+
+    use super::{CostTable, Status, Weight};
+
+    fn weight(cells_per_unit: u64, status: Status) -> Weight {
+        Weight { cells_per_unit, status, source: "test".into() }
+    }
+
+    #[test]
+    fn uncalibrated_and_unpriced_weights_are_flagged() {
+        let table = CostTable {
+            name: "t".into(),
+            step: weight(3, Status::Calibrated),
+            memory_hole: weight(1, Status::Uncalibrated),
+            builtins: BTreeMap::from([(
+                "range_check_builtin".into(),
+                weight(2, Status::Calibrated),
+            )]),
+        };
+        let report = ResourceReport {
+            steps: 10,
+            memory_holes: 0,
+            builtins: BTreeMap::from([("range_check_builtin".into(), 4)]),
+            bytecode_len: 0,
+        };
+        let estimate = table.estimate(&report);
+        assert_eq!(
+            (estimate.cells, estimate.calibrated, estimate.uncalibrated_entries),
+            (38, true, 0)
+        );
+        let report = ResourceReport { memory_holes: 1, ..report };
+        let estimate = table.estimate(&report);
+        assert_eq!(
+            (estimate.cells, estimate.calibrated, estimate.uncalibrated_entries),
+            (39, false, 1)
+        );
+        let report =
+            ResourceReport { builtins: BTreeMap::from([("ec_op_builtin".into(), 1)]), ..report };
+        assert_eq!(table.estimate(&report).unpriced_builtins, vec!["ec_op_builtin".to_owned()]);
     }
 }
