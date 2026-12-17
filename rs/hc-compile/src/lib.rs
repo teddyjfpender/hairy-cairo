@@ -22,4 +22,6 @@ pub mod invocation;
 pub mod libfuncs;
 pub mod registry;
 
-pub use compiler::{CompileError, CompiledProgram, compile, compile_sierra_json};
+pub use compiler::{
+    CompileError, CompiledProgram, Perturbation, compile, compile_perturbed, compile_sierra_json,
+};

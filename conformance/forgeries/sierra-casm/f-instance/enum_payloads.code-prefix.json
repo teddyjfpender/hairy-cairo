@@ -1,0 +1,44 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "code-prefix",
+  "case": "enum_payloads",
+  "claimed": true,
+  "description": "`[ap + 0] = 57005, ap++; ret` inserted at pc 0; every pc after it shifted by 3, so the certificate describes the rest of the program exactly",
+  "edits": [
+    {
+      "op": "insert-code",
+      "pc": 0,
+      "words": [
+        "5189976364521848832",
+        "57005",
+        "2345108766317314046"
+      ],
+      "instructions": [
+        [
+          2,
+          "[ap + 0] = 57005, ap++"
+        ],
+        [
+          1,
+          "ret"
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "cert": "33426f81f6abffb09675ed9ca6aa62cfc4543c74be310f52eafdf977c0aa346d"
+  },
+  "forged_sha256": {
+    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
+    "casm": "f79269bc8a4807aa5d53298ce697c5f1aed15088ea5f12796b647395dccfd608",
+    "cert": "97ebd99e28126cbf50810af983a6a8bf92eb1d601928e95e10fdb1269d8302d4"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "status"
+  }
+}

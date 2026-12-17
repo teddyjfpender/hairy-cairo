@@ -1562,8 +1562,10 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-casm",
+ "hc-compile",
  "hc-core",
  "hc-oracle",
+ "hc-sierra",
  "serde",
  "serde_json",
 ]
@@ -1591,6 +1593,7 @@ dependencies = [
  "cairo-lang-sierra-to-casm",
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
+ "cairo-vm",
  "clap",
  "hc-core",
  "num-bigint",

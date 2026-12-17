@@ -99,6 +99,29 @@ pub struct CompiledProgram {
     pub metadata: Metadata,
 }
 
+/// A deliberate, consistent miscompilation, for generating forgeries whose CASM matches a forged
+/// certificate (`hc-conform forge`, docs/spec/09 §9.3). The compiler applies the one change and
+/// then compiles everything downstream consistently with it, as a cheating compiler would; the
+/// check a perturbation necessarily violates (the function's total ap change at `return`) is
+/// skipped. [`compile`] never perturbs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Perturbation {
+    /// The `function_call` at this statement claims one more `ap` change than the callee's
+    /// (review finding M1-3, shown as a miscompile).
+    CallApChange {
+        /// Statement index.
+        statement: usize,
+    },
+}
+
+/// Compiles with one [`Perturbation`] (forgery generation only).
+pub fn compile_perturbed(
+    prog: &SierraProgram,
+    perturbation: Perturbation,
+) -> Compiling<CompiledProgram> {
+    compile_with(prog, Some(perturbation))
+}
+
 /// Per-statement annotations (upstream `StatementAnnotations`).
 #[derive(Debug, Clone)]
 struct Annotation {
@@ -119,6 +142,7 @@ struct Loop<'a> {
     /// (program-wide instruction index, target statement).
     relocs: Vec<(usize, usize)>,
     infos: Vec<StatementInfo>,
+    perturbation: Option<Perturbation>,
 }
 
 /// Decodes and compiles `program.sierra.json` bytes.
@@ -130,6 +154,13 @@ pub fn compile_sierra_json(bytes: &[u8]) -> Compiling<(SierraProgram, CompiledPr
 
 /// Upstream `compile`.
 pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
+    compile_with(prog, None)
+}
+
+fn compile_with(
+    prog: &SierraProgram,
+    perturbation: Option<Perturbation>,
+) -> Compiling<CompiledProgram> {
     let reg = Registry::new(prog).map_err(CompileError::Registry)?;
     let md = compute_metadata(prog, &reg).map_err(CompileError::Metadata)?;
     let backwards = prog
@@ -157,6 +188,7 @@ pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
         offset: 0,
         relocs: Vec::new(),
         infos: Vec::new(),
+        perturbation,
     };
     for f in &prog.functions {
         let refs = lp.param_refs(f)?;
@@ -269,7 +301,7 @@ impl Loop<'_> {
                     .map_or(ApTracking::Disabled, |c| {
                         ApTracking::Enabled(*c, ApTrackingBase::FunctionStart)
                     });
-                if ann.env.ap_tracking != expected {
+                if ann.env.ap_tracking != expected && self.perturbation.is_none() {
                     return stmt_err(
                         idx,
                         format!(
@@ -310,8 +342,14 @@ impl Loop<'_> {
             self.validate_size(idx, rv)?;
         }
         let ctx = Ctx { reg: self.reg, md: self.md, idx, inv, lf, refs: &taken, env: &ann.env };
-        let compiled =
+        let mut compiled =
             compile_invocation(&ctx).map_err(|e| CompileError::Statement(idx, e.to_string()))?;
+        if self.perturbation == Some(Perturbation::CallApChange { statement: idx }) {
+            match compiled.branches.first_mut().map(|b| &mut b.ap_change) {
+                Some(ApChange::Known(n)) => *n += 1,
+                _ => return stmt_err(idx, "perturbation: no known call ap change"),
+            }
+        }
         if compiled.branches.len() != inv.branches.len() {
             return stmt_err(idx, "branch count mismatch");
         }

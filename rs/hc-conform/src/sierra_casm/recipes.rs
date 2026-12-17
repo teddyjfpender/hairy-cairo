@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::checker::{Checker, Verdict};
 use super::edits::{self, Edit};
+use super::exec::{Execution, Runs};
 use super::operators::{Base, OPERATORS};
 use super::{Digests, Triple, view};
 use crate::corpus;
@@ -41,6 +42,9 @@ pub struct Recipe {
     pub base_sha256: Digests,
     /// Digests of the forged triple.
     pub forged_sha256: Digests,
+    /// D-EXEC: what running the forged CASM did, against the genuine run (`exec.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution: Option<Execution>,
 }
 
 /// Lower-case directory name of a class (`F-HINT` → `f-hint`).
@@ -71,6 +75,7 @@ pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize
     }
     let cases = corpus::programs(corpus_dir)?;
     let mut written = 0;
+    let mut runs = Runs::default();
     for (i, dir) in cases.iter().enumerate() {
         let case = case_name(dir)?;
         let neighbour = case_name(&cases[(i + 1) % cases.len()])?;
@@ -100,6 +105,7 @@ pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize
                 edits::apply(&mut forged, &candidate.edits, corpus_dir)?;
                 let forged_sha256 = forged.digests()?;
                 ensure!(forged_sha256 != base_sha256, "{case}: {} changed nothing", operator.name);
+                let execution = runs.confirm(&case, &triple, &forged)?;
                 let recipe = Recipe {
                     format: FORMAT.into(),
                     class: operator.class.into(),
@@ -111,6 +117,7 @@ pub fn forge(corpus_dir: &Path, out: &Path, per_operator: usize) -> Result<usize
                     edits: candidate.edits.clone(),
                     base_sha256: base_sha256.clone(),
                     forged_sha256,
+                    execution: Some(execution),
                 };
                 let suffix = if per_operator > 1 { format!(".{k}") } else { String::new() };
                 let path = out
@@ -169,6 +176,21 @@ pub struct Outcome {
     pub by_class: BTreeMap<String, ClassTally>,
     /// Forgeries not judged because the checker cannot read Sierra→CASM triples.
     pub pending: usize,
+    /// D-EXEC: (class, claimed, checker verdict accepted?, execution) → count.
+    pub by_execution: BTreeMap<(String, bool, bool, Execution), usize>,
+}
+
+/// Whether the recipe records `execution` (D-EXEC); reports a stale record.
+fn recorded(path: &Path, recipe: &Recipe, execution: &Execution) -> bool {
+    let same = recipe.execution.as_ref() == Some(execution);
+    if !same {
+        eprintln!(
+            "STALE {}: execution is {execution:?}, recorded {:?} (run `make forge` and review)",
+            path.display(),
+            recipe.execution
+        );
+    }
+    same
 }
 
 /// Replays every recipe in `dir`, requires the recorded digests, writes each forged triple to
@@ -186,6 +208,7 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
     }
 
     let mut genuine: BTreeMap<String, Triple> = BTreeMap::new();
+    let mut runs = Runs::default();
     let mut pending_reason: Option<String> = None;
     let mut genuine_accepted = 0;
     for case in
@@ -224,6 +247,8 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
             outcome.failures += 1;
             continue;
         }
+        let execution = runs.confirm(&recipe.case, base, &forged)?;
+        outcome.failures += usize::from(!recorded(path, recipe, &execution));
         let at = scratch.join(class_dir(&recipe.class)).join(name);
         forged.write(&at)?;
         if pending_reason.is_some() {
@@ -231,7 +256,17 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
             continue;
         }
         let tally = outcome.by_class.entry(recipe.class.clone()).or_default();
-        match (checker.judge(&at)?, recipe.claimed) {
+        let verdict = checker.judge(&at)?;
+        *outcome
+            .by_execution
+            .entry((
+                recipe.class.clone(),
+                recipe.claimed,
+                matches!(verdict, Verdict::Accepted),
+                execution,
+            ))
+            .or_default() += 1;
+        match (verdict, recipe.claimed) {
             (Verdict::Rejected(_), true) => tally.rejected += 1,
             (Verdict::Rejected(_), false) => tally.unclaimed_rejected += 1,
             (Verdict::Accepted, true) => {
@@ -258,6 +293,7 @@ pub fn run(corpus_dir: &Path, dir: &Path, checker: &Checker, scratch: &Path) -> 
         return Ok(outcome);
     }
     print_table(&outcome.by_class);
+    print_execution(&outcome.by_execution);
     println!(
         "sierra-casm forgeries: {genuine_accepted} of {} genuine triple(s) accepted",
         genuine.len()
@@ -286,6 +322,35 @@ fn print_table(by_class: &BTreeMap<String, ClassTally>) {
         "  {:<11} {:>8} {:>8} {:>18} {:>18}",
         "total", total.rejected, total.accepted, total.unclaimed_rejected, total.unclaimed_accepted
     );
+}
+
+/// Prints the D-EXEC table: per class, how many forgeries change behaviour when run, split by
+/// claimed or not and by the checker's verdict.
+fn print_execution(by: &BTreeMap<(String, bool, bool, Execution), usize>) {
+    println!("sierra-casm forgeries by execution (D-EXEC, upstream VM, corpus input):");
+    println!(
+        "  {:<11} {:<9} {:<9} {:<8} {:<17} {:>5}",
+        "class", "claimed", "checker", "verdict", "how", "count"
+    );
+    let mut totals: BTreeMap<(bool, bool, String), usize> = BTreeMap::new();
+    for ((class, claimed, accepted, e), n) in by {
+        println!(
+            "  {class:<11} {:<9} {:<9} {:<8} {:<17} {n:>5}",
+            if *claimed { "claimed" } else { "unclaimed" },
+            if *accepted { "ACCEPTED" } else { "rejected" },
+            e.verdict,
+            e.how
+        );
+        *totals.entry((*claimed, *accepted, e.verdict.clone())).or_default() += n;
+    }
+    for ((claimed, accepted, verdict), n) in totals {
+        println!(
+            "  total       {:<9} {:<9} {verdict:<8} {:<17} {n:>5}",
+            if claimed { "claimed" } else { "unclaimed" },
+            if accepted { "ACCEPTED" } else { "rejected" },
+            ""
+        );
+    }
 }
 
 #[cfg(test)]

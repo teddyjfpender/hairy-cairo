@@ -11,6 +11,12 @@ pub fn to_json(program: &Program) -> Result<String> {
     Ok(serde_json::to_string_pretty(&artifact)? + "\n")
 }
 
+/// Parses a versioned JSON Sierra artifact.
+pub fn from_json_str(text: &str) -> Result<Program> {
+    let versioned: VersionedProgram = serde_json::from_str(text).context("parsing Sierra JSON")?;
+    Ok(versioned.into_v1()?.program)
+}
+
 /// Reads a versioned JSON Sierra artifact.
 pub fn read_json(path: &Path) -> Result<Program> {
     let text =

@@ -29,6 +29,7 @@ cairo-lang-sierra.workspace = true
 cairo-lang-sierra-to-casm.workspace = true
 cairo-lang-sierra-type-size.workspace = true
 cairo-lang-utils.workspace = true
+cairo-vm.workspace = true
 num-bigint.workspace = true
 salsa.workspace = true
 

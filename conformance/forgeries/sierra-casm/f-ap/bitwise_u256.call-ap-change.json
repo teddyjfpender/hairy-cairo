@@ -23,5 +23,9 @@
     "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
     "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
     "cert": "1c333147903fced8089b7d4b3507dedfaede8d85ab95e7e441da8feecc2f8c19"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
   }
 }
