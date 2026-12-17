@@ -1,6 +1,8 @@
 // Bounded division, expert form: the reduce kernel is the 3-range-check shape used by the
 // compiler challenge's reviewed CASM (ccc/assurance/shifted.casm): hint divmod, check
 // r + (2**128 - 12289) (r < 12289), r (r >= 0) and q (q < 2**128, so 12289*q + r cannot wrap).
+// Elision (README rule: provable from the program text): x = 16777213 * i + 12345 is computed
+// as a felt without the u32 mul and add checks the modern main performs; i < 256 keeps it < 2**32.
 %builtins output range_check
 from starkware.cairo.common.serialize import serialize_word
 

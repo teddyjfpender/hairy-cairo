@@ -1,0 +1,24 @@
+{
+ "felt_loop_affine": {
+  "builtins": {},
+  "bytecode_len": 25,
+  "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+  "memory_holes": 0,
+  "status": "success",
+  "steps": 4012,
+  "values": [
+   "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+  ]
+ },
+ "fib_ap3": {
+  "builtins": {},
+  "bytecode_len": 26,
+  "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
+  "memory_holes": 0,
+  "status": "success",
+  "steps": 3014,
+  "values": [
+   "136380566276010706690742754800077408887173906373294333363333681744450488681"
+  ]
+ }
+}

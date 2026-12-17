@@ -164,8 +164,10 @@ fib's loop state 2 → 0 per iteration (`cairo0-gap.md` §2).
   adjacent and copies vanish. Measured target shapes: fib 1263 steps vs Cairo 0 expert 4013;
   felt_loop 2513 vs 5014 (`cairo0-gap.md` §3.1). k is chosen by extraction against bytecode size
   and the cost table, never fixed.
-- **Path S: amortised recursion.** Sierra has no back edges, so a loop stays a recursive
-  function, but one call may process k items (prior art M1 stack loops, M3 chunked reductions),
+- **Path S: amortised recursion.** Upstream lowers loops to recursive functions. Sierra can
+  express a backward `jump` to a `withdraw_gas` header (prior art M1, `5c58057`); emitting that is
+  an option once on-chain acceptance is verified (**NEEDS-VERIFICATION**). Otherwise one call may
+  process k items (prior art M1 stack loops, M3 chunked reductions),
   amortising `call`, `ret` and `withdraw_gas` over k. Its CASM still comes from upstream
   (**NEEDS-VERIFICATION** for on-chain).
 - **Invariant hoisting and sibling-loop fusion** (M5, M6) as rules in the e-graph.
@@ -238,7 +240,7 @@ measurements; the starting points are measured (`cairo0-gap.md` §1 and §2.1).
 | milestone | adds | arm | exit target |
 |---|---|---|---|
 | M3 | Sierra→CASM variants and fusion (07 §7.4, §7.5), store elimination within glue rules, lower bounds | off-chain via Sierra | no workload worse than upstream on any metric; holes ≤ fork on every workload; at least one superoptimised body per A.9 target with a recorded bound |
-| M4 | fact domain (A.2), e-graph (A.3), rule families (A.4), amortised recursion and chunked gas (A.6, A.7), no-panic proofs (A.8), LIR→Sierra certified | contract | range checks ≤ Cairo 0 on u128_checked (≤ 1200), div12289 (≤ 1280), recurrence (≤ 768); contract-arm geomean below the fork's gas-arm geomean (1.638) |
+| M4 | fact domain (A.2), e-graph (A.3), rule families (A.4), amortised recursion and chunked gas (A.6, A.7), no-panic proofs (A.8), LIR→Sierra certified | contract | range checks, excluding the cells charged to `withdraw_gas` (reported separately; Cairo 0 has no metering, ADR 0009 §4), ≤ Cairo 0 on u128_checked (≤ 1200), div12289 (≤ 1280), recurrence (≤ 768); contract-arm geomean below the fork's gas-arm geomean (1.638) |
 | M4-C | path C: native loops (A.6), global allocation (A.5), outlining (A.8), unmetered | off-chain | **parity**: every workload ≤ 1.00 on steps, holes, range checks, builtins; geomean ≤ 1.00 |
 | M5+ | unrolling and felt252 algebra rules tuned by the calibrated cost model | off-chain | geomean ≤ 0.75; fib ≤ 0.35 and felt_loop ≤ 0.55 (the measured target shapes plus remainder handling) |
 
@@ -259,8 +261,14 @@ Per-workload targets for the off-chain arm (steps ratio vs Cairo 0; upstream and
 | pedersen_chain | 1.262 | 0.865..0.944 | ≤ 1.00 | ≤ 0.90 |
 | poseidon_chain | 1.350 | 0.913..1.041 | ≤ 1.00 | ≤ 0.90 |
 
-fib and u128_checked are the two rows where the pessimistic projection misses parity; they are
-the acceptance tests for A.5 (fib's loop-state copies) and A.2 (u128_checked's limb multiply).
+fib and u128_checked miss parity even in the optimistic projection; in the pessimistic one
+div12289, recurrence and poseidon_chain miss it too (five rows). fib and u128_checked are the
+acceptance tests for A.5 (fib's loop-state copies) and A.2 (u128_checked's limb multiply).
+Against the stronger Cairo 0 references found in review (`cairo0-gap.md` §3.2: fib 3014,
+felt_loop 4012 steps) felt_loop projects to 1.246 and fib to 1.497..1.831, so M4-C parity on
+those two also needs the felt252 affine rewrite and loop-state copy elimination; the M5+ ratios
+in this table are defined against the old expert variants and must be re-based (fib ≤ 0.35 of
+3014 would be below the measured unroll-by-8 shape).
 Gas-arm figures come from the per-workload ratios in `bench/cairo0/README.md`; the geomean 1.638
 quoted for the fork's gas arm (1.810 for upstream+gas) was computed from those rounded ratios
 with:

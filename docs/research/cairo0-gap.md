@@ -60,7 +60,11 @@ Two observations frame the rest:
 1. The fork already closes most of the range-check and hole gap on two rows (u128_checked
    4201 -> 1501 range checks; array_sort 2947 -> 2 holes) but **none** of the loop-shape gap
    (felt_loop, fib, pedersen_chain, poseidon_chain are unchanged). The prior art never worked on
-   loop shape or layout (prior-art.md §4.4, §6.2, §6.3).
+   loop shape or layout in the default build (prior-art.md §4.4, §6.2, §6.3). (Review correction:
+   the fork does have opt-in loop work, not measured here: stack loops that peel the first
+   iteration and emit a backward Sierra `jump` to a `withdraw_gas` header, `5c58057`, prior art
+   M1; iteration pairing, `8d59394`; grouped metering, M2. "Never worked on loop shape" was an
+   overclaim.)
 2. **Every workload here has constant inputs.** A compiler that constant-folds `main` would make
    every ratio meaningless. The scoreboard must therefore run kernels on inputs the compiler cannot
    see (ADR 0009, REQ-EFF-3).
@@ -180,11 +184,13 @@ Projected steps per workload (ESTIMATE; `gap.json` `estimate`): upstream steps m
 
 What this says: the five mechanisms, with no unrolling and no change of algorithm, bring the
 geomean to roughly parity in the pessimistic case and about 0.74 in the optimistic one (ESTIMATE).
-fib and u128_checked stay above 1.0 in the pessimistic case. The fib_rec best case is optimistic:
+fib and u128_checked stay above 1.0 even in the optimistic case; in the pessimistic case
+div12289, recurrence and poseidon_chain also stay above 1.0 (five rows). Against the stronger
+Cairo 0 references of §3.2 felt_loop also misses parity in both cases. The fib_rec best case is optimistic:
 Cairo 0 pays the same copies there, so the layout fraction is unlikely to be reached on genuine
 recursion.
 
-### 3.1 Below Cairo 0: target shapes measured on the Cairo 0 VM
+### 3.1 Below the Cairo 0 baseline variants: target shapes measured on the Cairo 0 VM
 
 Parity is not the goal; "better than Cairo 0" needs shapes a Cairo 0 programmer rarely writes.
 Two hand-scheduled CASM shapes, written in Cairo 0 assembly syntax so the same VM runs them
@@ -202,13 +208,44 @@ Two hand-scheduled CASM shapes, written in Cairo 0 assembly syntax so the same V
   `c_j` fixed at compile time) so each iteration is one multiply and one add with `i` held in one
   cell. 20 steps per 8 iterations against 40.
 
-These are existence proofs, not compiler output. They show the mechanism the optimiser needs:
+These are existence proofs, not compiler output. They are also **valid Cairo 0 programs**: a
+Cairo 0 expert who unrolls by hand gets the same numbers. So they show headroom below the
+baseline variants, not that modern Cairo can beat what Cairo 0 can express. Against the stronger
+non-unrolled references of §3.2 the ratios are 0.419 (fib) and 0.626 (felt_loop). They show the mechanism the optimiser needs:
 **unrolling with a certified remainder** (1000 is a multiple of 8; the general case needs a
 remainder loop, UNMEASURED), plus **algebraic rewriting of felt252 recurrences** (felt252 is a
 field, so the identity holds for every input). Both grow bytecode (31 and 51 felts against 25 and
 30); the cost model must trade that off (REQ-EFF-10). On Starknet these shapes are only reachable
 if they can be expressed in Sierra that the protocol's own compiler lowers this way, which is
 **NEEDS-VERIFICATION** and probably not possible for the loop shape (ADR 0010).
+
+### 3.2 Stronger Cairo 0 references (review finding, 2026-12-17)
+
+The expert variants of fib and felt_loop are not the cheapest non-unrolled Cairo 0. Two more
+variants, in `docs/research/cairo0-gap/c0-stronger/`, run by `run.sh` into `c0-stronger.json`,
+return the reference outputs on the Cairo 0 VM:
+
+| workload | baseline best (variant) | stronger variant | steps | holes | bytecode | per iteration |
+|---|---:|---|---:|---:|---:|---|
+| fib | 4013 (fib_expert) | `fib_ap3.cairo` | 3014 | 0 | 26 | 3 (add, decrement, `jnz`): the frame `[a, n, b, n']` makes the `a' = b` copy unnecessary |
+| felt_loop | 5014 (felt_loop_expert) | `felt_loop_affine.cairo` | 4012 | 0 | 25 | 4 (mul, add, increment, `jnz`): `w = acc + 500`, `j = i - 1000` gives `w' = 3w + j` with `j` as the loop test |
+
+Re-based on these (arithmetic on measured figures, `results.json` and `c0-stronger.json`):
+
+- upstream ratios: fib 8024 / 3014 = 2.662, felt_loop 7003 / 4012 = 1.746; geomean over the
+  eleven rows 1.328 upstream (was 1.268), 1.193 fork (was 1.139), 1.895 upstream+gas, 1.716
+  fork+gas;
+- projected (ESTIMATE): felt_loop 1.246, fib 1.497..1.831; geomean 0.776..1.063 (was
+  0.741..1.015);
+- target shapes: fib 1263 / 3014 = 0.419, felt_loop 2513 / 4012 = 0.626.
+
+Consequences: (1) M-LOOP alone does not reach parity on felt_loop; it also needs the felt252
+affine rewrite (§3.1), which is therefore a parity mechanism, not only a below-Cairo-0 one.
+(2) Under ADR 0009 decision 2 ("the reference only gets cheaper") these variants should become
+the references; the tables above and the M5+ targets (fib ≤ 0.35, felt_loop ≤ 0.55, defined
+against the old expert variants) must be re-based when that happens. fib ≤ 0.35 of 3014 is 1055
+steps, below the measured unroll-by-8 shape (1263). The other workloads' Cairo 0 sides were not
+re-optimised in this review; they may have similar slack (UNMEASURED).
 
 ## 4. Where each mechanism applies: Starknet contracts vs off-chain programs
 
@@ -221,7 +258,7 @@ the declared Sierra itself (`01-compat` §1.2, **NEEDS-VERIFICATION**). If so:
 | M-PANIC | partly: a proved no-panic function returns plain values | yes |
 | M-LIMB | partly: fewer or narrower limb libfuncs | yes, plus fused bodies |
 | M-LAYOUT | only as far as Sierra statement order steers upstream's store placement | yes |
-| M-LOOP | no: Sierra has no back edges; loops are recursion | yes |
+| M-LOOP | partly, **NEEDS-VERIFICATION**: Sierra can express a backward `jump` to a `withdraw_gas` header (the fork's opt-in stack loops, `5c58057`, prior art M1), and upstream 2.19.6's gas solver allows cycles broken by a `withdraw_gas` success branch (`cairo-lang-sierra-gas` `compute_costs.rs`, comment at line 553). Whether the sequencer accepts such declared Sierra is unverified; the per-iteration withdrawal stays | yes |
 | gas batching (M-GAS) | only within what Sierra's cost model accepts (one withdrawal per cycle remains) | yes; zero when the program is not metered |
 | unrolling, affine rewrites | the rewrite yes; the CASM shape depends on upstream | yes |
 
@@ -251,6 +288,11 @@ why ADR 0010 adds a direct LIR -> CASM path with its own certificate.
 - The Cairo 0 baselines for array_sort and dict_transfers are not optimal Cairo 0.
 - The target shapes are hand-written and use the constant trip count 1000; remainder handling and
   runtime trip counts are UNMEASURED.
+- The Cairo 0 inputs to u128_checked and div12289 (`1000 * i + 5`, `16777213 * i + 12345`) are
+  computed as felts without the u64 / u32 checks the modern source performs; this is allowed by
+  the README rule (provable from the program text, `i < 300`, `i < 256`) and is now stated in the
+  file headers. Once inputs are opaque (REQ-EFF-3) that elision is no longer available to either
+  side and the references must be re-measured.
 - Starknet protocol claims (who compiles Sierra to CASM, gas rules for cycles, class-hash
   consequences) are **NEEDS-VERIFICATION** against protocol documentation and sequencer source.
 

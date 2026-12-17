@@ -1,6 +1,8 @@
 // Bounded division: (q, r) = divmod(x, 12289) for x = 16777213 * i + 12345, i in [0, 256);
 // output (sum of q, sum of r). Idiomatic: unsigned_div_rem from the standard library; the sums
 // carry one u32 range check per add (as the modern source's checked u32 adds).
+// Elision (README rule: provable from the program text): x = 16777213 * i + 12345 is computed
+// as a felt without the u32 mul and add checks the modern main performs; i < 256 keeps it < 2**32.
 %builtins output range_check
 from starkware.cairo.common.math import unsigned_div_rem
 from starkware.cairo.common.serialize import serialize_word

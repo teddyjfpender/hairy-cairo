@@ -3,6 +3,8 @@
 // The kernel treats its arguments as opaque u128 / u64 values and performs one range-check cell
 // per checked operation of the modern source (u64 mul, u64 add, u128 mul, u128 add). The loop
 // counter is a felt (its bound is evident), as a Cairo 0 author would write it.
+// Elision (README rule: provable from the program text): x = 1000 * i + 5 is computed as a felt
+// in run() without the u64 mul and add checks the modern main performs; i < 300 bounds it.
 %builtins output range_check
 from starkware.cairo.common.serialize import serialize_word
 

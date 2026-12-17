@@ -18,9 +18,13 @@ distance. On branch `eff/cairo0` it is measured:
   copies and alignment, and range checks on provably bounded values make up the gap; gas makes it
   worse when metering is on.
 - Hand-scheduled target shapes run on the Cairo 0 VM reach 0.315x (fib) and 0.501x (felt_loop) of
-  Cairo 0 expert steps (`docs/research/cairo0-gap/shapes/`). Cairo 0 is a waypoint, not a floor.
-- The prior art (starknet-innovation, `docs/research/prior-art.md`) compared only against
-  upstream, never against Cairo 0, and never treated memory holes as a target.
+  the baseline expert variants' steps (`docs/research/cairo0-gap/shapes/`), and 0.419x and 0.626x
+  of the stronger non-unrolled Cairo 0 variants found in review (`cairo0-gap.md` §3.2). The
+  shapes are themselves Cairo 0 programs, so they show headroom below the baseline variants, not
+  something Cairo 0 cannot express.
+- The prior art (starknet-innovation, `docs/research/prior-art.md`) compared against upstream,
+  not against Cairo 0 (prior-art.md §6.1). It measured memory holes but did not optimise for them
+  (holes rose in several rounds, prior-art.md §4.4).
 - Every baseline workload has constant inputs. A compiler that constant-folds `main` would win
   every row without being better.
 
@@ -69,7 +73,19 @@ fixes what "better" means at the project level and how it is scored.
    *gas-monotone* or *gas-oblivious* (prior-art.md §4.1). Contract-arm results are only scored
    under gas-exact or gas-monotone, and gas-monotone is refused for programs that call a
    gas-observing libfunc (`get_available_gas`, `get_unspent_gas`, `gas_reserve_create`,
-   `gas_reserve_utilize`, `withdraw_gas_all`). This requires a certificate-format change and so
+   `gas_reserve_utilize`, `withdraw_gas_all`). Scope of that refusal (review correction,
+   `ccc/rounds/meterpolicy/README.md`: "Include callers and callees in that decision. Matching
+   the class alone cannot freeze a changed caller's gas budget"): a contract need not call a
+   gas-observing libfunc itself for a gas change to be observable. Code it calls through
+   `call_contract_syscall` or `library_call_syscall` runs on its remaining gas, and any caller may
+   observe the gas it leaves or run it under a tight limit. Gas-monotone and gas-oblivious results
+   are therefore equivalences only *under the assumption* "no gas observer anywhere in the
+   transaction, and sufficient gas", which a per-class check cannot discharge. The certificate
+   records that assumption; gas-monotone is also refused for programs that make those syscalls
+   unless the user opts in; only gas-exact is claimed as observation-equivalent
+   (**NEEDS-VERIFICATION** against Starknet syscall gas semantics). Grouped or chunked withdrawal
+   can charge *more* up front on short paths (prior-art.md §4.2), so it is neither gas-exact nor
+   gas-monotone and needs a relation of its own. This requires a certificate-format change and so
    its own ADR before M3 (REQ-PROC-3); this ADR only fixes that the scoreboard records the
    relation.
 
