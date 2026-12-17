@@ -1,0 +1,1564 @@
+{
+  "format": "hc-parity/v0",
+  "cairo0_results": "bench/cairo0/results.json",
+  "notes": [
+    "ratio = arm / cairo0 per metric; parity on a workload = every parity metric (steps, memory_holes, range_check, every other builtin) at or below Cairo 0 (ADR 0009 §1); bytecode_len is reported, never part of parity",
+    "Cairo 0 figures are read from cairo0_results (cairo-lang 0.14.0.1 Python VM, the cheapest variant by steps); they are not re-measured by make bench",
+    "hairy-cairo is scored only where hc-compile emits the oracle's CASM byte for byte and hc-check accepts its certificate; its costs are then the upstream-nogas run's",
+    "est_stwo_cells is excluded: the cost table is uncalibrated (ADR 0009 §1)"
+  ],
+  "at_parity": {
+    "hairy-cairo": [
+      0,
+      1
+    ],
+    "upstream-gas": [
+      0,
+      11
+    ],
+    "upstream-nogas": [
+      0,
+      11
+    ]
+  },
+  "headlines": {
+    "hairy-cairo": {
+      "bytecode_len": {
+        "geomean": 0.767,
+        "rows": 1,
+        "at_or_below": 1
+      },
+      "memory_holes": {
+        "geomean": null,
+        "rows": 0,
+        "at_or_below": 0
+      },
+      "range_check": {
+        "geomean": null,
+        "rows": 0,
+        "at_or_below": 1
+      },
+      "steps": {
+        "geomean": 1.598,
+        "rows": 1,
+        "at_or_below": 0
+      }
+    },
+    "upstream-gas": {
+      "bytecode_len": {
+        "geomean": 3.317,
+        "rows": 11,
+        "at_or_below": 0
+      },
+      "memory_holes": {
+        "geomean": 1.857,
+        "rows": 4,
+        "at_or_below": 2
+      },
+      "pedersen_builtin": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 1
+      },
+      "poseidon_builtin": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 1
+      },
+      "range_check": {
+        "geomean": 2.08,
+        "rows": 6,
+        "at_or_below": 0
+      },
+      "steps": {
+        "geomean": 1.842,
+        "rows": 11,
+        "at_or_below": 1
+      }
+    },
+    "upstream-nogas": {
+      "bytecode_len": {
+        "geomean": 1.717,
+        "rows": 11,
+        "at_or_below": 4
+      },
+      "memory_holes": {
+        "geomean": 1.857,
+        "rows": 4,
+        "at_or_below": 2
+      },
+      "pedersen_builtin": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 1
+      },
+      "poseidon_builtin": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 1
+      },
+      "range_check": {
+        "geomean": 1.704,
+        "rows": 6,
+        "at_or_below": 5
+      },
+      "steps": {
+        "geomean": 1.31,
+        "rows": 11,
+        "at_or_below": 3
+      }
+    }
+  },
+  "total_steps": {
+    "hairy-cairo": 8011,
+    "upstream-gas": 596292,
+    "upstream-nogas": 341035
+  },
+  "rows": [
+    {
+      "workload": "array_sort",
+      "source": "bench/parity/array_sort/program.cairo",
+      "inputs": {
+        "alternate": [
+          "63"
+        ],
+        "reference": [
+          "64"
+        ]
+      },
+      "cairo0_variant": "array_sort",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "43680",
+          "0",
+          "1024",
+          "1769296"
+        ],
+        "metrics": {
+          "bytecode_len": 200,
+          "memory_holes": 62,
+          "range_check": 3907,
+          "steps": 100923
+        }
+      },
+      "alternate_values": [
+        "41664",
+        "0",
+        "992",
+        "1661600"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc array_snapshot_pop_front (first declared as array_snapshot_pop_front<u32>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "43680",
+              "0",
+              "1024",
+              "1769296"
+            ],
+            "metrics": {
+              "bytecode_len": 786,
+              "memory_holes": 2947,
+              "range_check": 8386,
+              "steps": 115959
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 786,
+              "cairo0": 200,
+              "ratio": 3.93,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2947,
+              "cairo0": 62,
+              "ratio": 47.532,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 8386,
+              "cairo0": 3907,
+              "ratio": 2.146,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 115959,
+              "cairo0": 100923,
+              "ratio": 1.149,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "43680",
+              "0",
+              "1024",
+              "1769296"
+            ],
+            "metrics": {
+              "bytecode_len": 538,
+              "memory_holes": 2947,
+              "range_check": 4161,
+              "steps": 94895
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 538,
+              "cairo0": 200,
+              "ratio": 2.69,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2947,
+              "cairo0": 62,
+              "ratio": 47.532,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 4161,
+              "cairo0": 3907,
+              "ratio": 1.065,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 94895,
+              "cairo0": 100923,
+              "ratio": 0.94,
+              "at_or_below": true
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 21064
+    },
+    {
+      "workload": "dict_transfers",
+      "source": "bench/parity/dict_transfers/program.cairo",
+      "inputs": {
+        "alternate": [
+          "8",
+          "8",
+          "101"
+        ],
+        "reference": [
+          "8",
+          "8",
+          "100"
+        ]
+      },
+      "cairo0_variant": "dict_transfers",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "800",
+          "2928",
+          "64"
+        ],
+        "metrics": {
+          "bytecode_len": 438,
+          "memory_holes": 0,
+          "range_check": 416,
+          "steps": 8075
+        }
+      },
+      "alternate_values": [
+        "808",
+        "2964",
+        "64"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<u128>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "800",
+              "2928",
+              "64"
+            ],
+            "metrics": {
+              "bytecode_len": 1137,
+              "memory_holes": 761,
+              "range_check": 1303,
+              "steps": 8675
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 1137,
+              "cairo0": 438,
+              "ratio": 2.596,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 761,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1303,
+              "cairo0": 416,
+              "ratio": 3.132,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 8675,
+              "cairo0": 8075,
+              "ratio": 1.074,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "800",
+              "2928",
+              "64"
+            ],
+            "metrics": {
+              "bytecode_len": 913,
+              "memory_holes": 761,
+              "range_check": 1204,
+              "steps": 8271
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 913,
+              "cairo0": 438,
+              "ratio": 2.084,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 761,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1204,
+              "cairo0": 416,
+              "ratio": 2.894,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 8271,
+              "cairo0": 8075,
+              "ratio": 1.024,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 404
+    },
+    {
+      "workload": "div12289",
+      "source": "bench/parity/div12289/program.cairo",
+      "inputs": {
+        "alternate": [
+          "255",
+          "16777213",
+          "12346"
+        ],
+        "reference": [
+          "256",
+          "16777213",
+          "12345"
+        ]
+      },
+      "cairo0_variant": "div12289_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "44560970",
+          "1632310"
+        ],
+        "metrics": {
+          "bytecode_len": 72,
+          "memory_holes": 2,
+          "range_check": 1280,
+          "steps": 7961
+        }
+      },
+      "alternate_values": [
+        "44212838",
+        "1625053"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "44560970",
+              "1632310"
+            ],
+            "metrics": {
+              "bytecode_len": 335,
+              "memory_holes": 1,
+              "range_check": 2048,
+              "steps": 11800
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 335,
+              "cairo0": 72,
+              "ratio": 4.653,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 2048,
+              "cairo0": 1280,
+              "ratio": 1.6,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 11800,
+              "cairo0": 7961,
+              "ratio": 1.482,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "44560970",
+              "1632310"
+            ],
+            "metrics": {
+              "bytecode_len": 259,
+              "memory_holes": 1,
+              "range_check": 1791,
+              "steps": 10770
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 259,
+              "cairo0": 72,
+              "ratio": 3.597,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 1791,
+              "cairo0": 1280,
+              "ratio": 1.399,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 10770,
+              "cairo0": 7961,
+              "ratio": 1.353,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 1030
+    },
+    {
+      "workload": "felt_loop",
+      "source": "bench/parity/felt_loop/program.cairo",
+      "inputs": {
+        "alternate": [
+          "999",
+          "5"
+        ],
+        "reference": [
+          "1000",
+          "0"
+        ]
+      },
+      "cairo0_variant": "felt_loop_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+        ],
+        "metrics": {
+          "bytecode_len": 30,
+          "memory_holes": 0,
+          "range_check": 0,
+          "steps": 5014
+        }
+      },
+      "alternate_values": [
+        "1068185031886727439659831136284988153679389666195856640344419811849968742925"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+            ],
+            "metrics": {
+              "bytecode_len": 23,
+              "memory_holes": 1,
+              "range_check": 0,
+              "steps": 8011
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 23,
+              "cairo0": 30,
+              "ratio": 0.767,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 8011,
+              "cairo0": 5014,
+              "ratio": 1.598,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+            ],
+            "metrics": {
+              "bytecode_len": 81,
+              "memory_holes": 1,
+              "range_check": 1001,
+              "steps": 13024
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 81,
+              "cairo0": 30,
+              "ratio": 2.7,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1001,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 13024,
+              "cairo0": 5014,
+              "ratio": 2.598,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+            ],
+            "metrics": {
+              "bytecode_len": 23,
+              "memory_holes": 1,
+              "range_check": 0,
+              "steps": 8011
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 23,
+              "cairo0": 30,
+              "ratio": 0.767,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 8011,
+              "cairo0": 5014,
+              "ratio": 1.598,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 5013
+    },
+    {
+      "workload": "fib",
+      "source": "bench/parity/fib/program.cairo",
+      "inputs": {
+        "alternate": [
+          "2",
+          "1",
+          "999"
+        ],
+        "reference": [
+          "0",
+          "1",
+          "1000"
+        ]
+      },
+      "cairo0_variant": "fib_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "136380566276010706690742754800077408887173906373294333363333681744450488681"
+        ],
+        "metrics": {
+          "bytecode_len": 25,
+          "memory_holes": 0,
+          "range_check": 0,
+          "steps": 4013
+        }
+      },
+      "alternate_values": [
+        "323071309598530935807669251486926020882501164087434113682727768309822627042"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<RangeCheck>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "136380566276010706690742754800077408887173906373294333363333681744450488681"
+            ],
+            "metrics": {
+              "bytecode_len": 106,
+              "memory_holes": 1,
+              "range_check": 1002,
+              "steps": 13032
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 106,
+              "cairo0": 25,
+              "ratio": 4.24,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1002,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 13032,
+              "cairo0": 4013,
+              "ratio": 3.247,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "136380566276010706690742754800077408887173906373294333363333681744450488681"
+            ],
+            "metrics": {
+              "bytecode_len": 47,
+              "memory_holes": 1,
+              "range_check": 1,
+              "steps": 8023
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 47,
+              "cairo0": 25,
+              "ratio": 1.88,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 8023,
+              "cairo0": 4013,
+              "ratio": 1.999,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 5009
+    },
+    {
+      "workload": "fib_rec",
+      "source": "bench/parity/fib_rec/program.cairo",
+      "inputs": {
+        "alternate": [
+          "19"
+        ],
+        "reference": [
+          "20"
+        ]
+      },
+      "cairo0_variant": "fib_rec",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "6765"
+        ],
+        "metrics": {
+          "bytecode_len": 38,
+          "memory_holes": 10946,
+          "range_check": 0,
+          "steps": 177718
+        }
+      },
+      "alternate_values": [
+        "4181"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<felt252>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "6765"
+            ],
+            "metrics": {
+              "bytecode_len": 108,
+              "memory_holes": 10947,
+              "range_check": 21891,
+              "steps": 396621
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 108,
+              "cairo0": 38,
+              "ratio": 2.842,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 10947,
+              "cairo0": 10946,
+              "ratio": 1.0,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 21891,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 396621,
+              "cairo0": 177718,
+              "ratio": 2.232,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "6765"
+            ],
+            "metrics": {
+              "bytecode_len": 29,
+              "memory_holes": 10947,
+              "range_check": 0,
+              "steps": 177712
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 29,
+              "cairo0": 38,
+              "ratio": 0.763,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 10947,
+              "cairo0": 10946,
+              "ratio": 1.0,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 177712,
+              "cairo0": 177718,
+              "ratio": 1.0,
+              "at_or_below": true
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 218909
+    },
+    {
+      "workload": "pedersen_chain",
+      "source": "bench/parity/pedersen_chain/program.cairo",
+      "inputs": {
+        "alternate": [
+          "1",
+          "64"
+        ],
+        "reference": [
+          "0",
+          "64"
+        ]
+      },
+      "cairo0_variant": "pedersen_chain_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+        ],
+        "metrics": {
+          "bytecode_len": 34,
+          "memory_holes": 0,
+          "pedersen_builtin": 64,
+          "range_check": 0,
+          "steps": 465
+        }
+      },
+      "alternate_values": [
+        "3271417859204308179273088442609466125174450155484812667354408573214753843624"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc pedersen (first declared as pedersen)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+            ],
+            "metrics": {
+              "bytecode_len": 103,
+              "memory_holes": 6,
+              "pedersen_builtin": 64,
+              "range_check": 65,
+              "steps": 1383
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 103,
+              "cairo0": 34,
+              "ratio": 3.029,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 6,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "pedersen_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 65,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 1383,
+              "cairo0": 465,
+              "ratio": 2.974,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+            ],
+            "metrics": {
+              "bytecode_len": 28,
+              "memory_holes": 1,
+              "pedersen_builtin": 64,
+              "range_check": 0,
+              "steps": 654
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 28,
+              "cairo0": 34,
+              "ratio": 0.824,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "pedersen_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 654,
+              "cairo0": 465,
+              "ratio": 1.406,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 729
+    },
+    {
+      "workload": "poseidon_chain",
+      "source": "bench/parity/poseidon_chain/program.cairo",
+      "inputs": {
+        "alternate": [
+          "1",
+          "64"
+        ],
+        "reference": [
+          "0",
+          "64"
+        ]
+      },
+      "cairo0_variant": "poseidon_chain_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+        ],
+        "metrics": {
+          "bytecode_len": 39,
+          "memory_holes": 0,
+          "poseidon_builtin": 64,
+          "range_check": 0,
+          "steps": 531
+        }
+      },
+      "alternate_values": [
+        "3592646526713042170373037232766735364601072407033389422681692223628192963480"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc hades_permutation (first declared as hades_permutation)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+            ],
+            "metrics": {
+              "bytecode_len": 106,
+              "memory_holes": 6,
+              "poseidon_builtin": 64,
+              "range_check": 65,
+              "steps": 1511
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 106,
+              "cairo0": 39,
+              "ratio": 2.718,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 6,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "poseidon_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 65,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 1511,
+              "cairo0": 531,
+              "ratio": 2.846,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+            ],
+            "metrics": {
+              "bytecode_len": 31,
+              "memory_holes": 1,
+              "poseidon_builtin": 64,
+              "range_check": 0,
+              "steps": 782
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 31,
+              "cairo0": 39,
+              "ratio": 0.795,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "poseidon_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 782,
+              "cairo0": 531,
+              "ratio": 1.473,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 729
+    },
+    {
+      "workload": "recurrence",
+      "source": "bench/parity/recurrence/program.cairo",
+      "inputs": {
+        "alternate": [
+          "18",
+          "256"
+        ],
+        "reference": [
+          "17",
+          "256"
+        ]
+      },
+      "cairo0_variant": "recurrence_expert",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "3017"
+        ],
+        "metrics": {
+          "bytecode_len": 44,
+          "memory_holes": 2,
+          "range_check": 768,
+          "steps": 3857
+        }
+      },
+      "alternate_values": [
+        "9066"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017"
+            ],
+            "metrics": {
+              "bytecode_len": 171,
+              "memory_holes": 1,
+              "range_check": 1538,
+              "steps": 7454
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 171,
+              "cairo0": 44,
+              "ratio": 3.886,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 1538,
+              "cairo0": 768,
+              "ratio": 2.003,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 7454,
+              "cairo0": 3857,
+              "ratio": 1.933,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017"
+            ],
+            "metrics": {
+              "bytecode_len": 133,
+              "memory_holes": 1,
+              "range_check": 1281,
+              "steps": 6424
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 133,
+              "cairo0": 44,
+              "ratio": 3.023,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 1281,
+              "cairo0": 768,
+              "ratio": 1.668,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 6424,
+              "cairo0": 3857,
+              "ratio": 1.666,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 1030
+    },
+    {
+      "workload": "u128_checked",
+      "source": "bench/parity/u128_checked/program.cairo",
+      "inputs": {
+        "alternate": [
+          "299",
+          "1000",
+          "6"
+        ],
+        "reference": [
+          "300",
+          "1000",
+          "5"
+        ]
+      },
+      "cairo0_variant": "u128_checked",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "8955525376095528800"
+        ],
+        "metrics": {
+          "bytecode_len": 68,
+          "memory_holes": 0,
+          "range_check": 1200,
+          "steps": 9617
+        }
+      },
+      "alternate_values": [
+        "8866210223407874571"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u64>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "8955525376095528800"
+            ],
+            "metrics": {
+              "bytecode_len": 311,
+              "memory_holes": 2701,
+              "range_check": 4502,
+              "steps": 21332
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 311,
+              "cairo0": 68,
+              "ratio": 4.574,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2701,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 4502,
+              "cairo0": 1200,
+              "ratio": 3.752,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 21332,
+              "cairo0": 9617,
+              "ratio": 2.218,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "8955525376095528800"
+            ],
+            "metrics": {
+              "bytecode_len": 272,
+              "memory_holes": 2701,
+              "range_check": 4201,
+              "steps": 20126
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 272,
+              "cairo0": 68,
+              "ratio": 4.0,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2701,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 4201,
+              "cairo0": 1200,
+              "ratio": 3.501,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 20126,
+              "cairo0": 9617,
+              "ratio": 2.093,
+              "at_or_below": false
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 1206
+    },
+    {
+      "workload": "u256_arith",
+      "source": "bench/parity/u256_arith/program.cairo",
+      "inputs": {
+        "alternate": [
+          "31",
+          "24197857200151252728969465429440056815",
+          "1",
+          "78876037347534273875487275672"
+        ],
+        "reference": [
+          "32",
+          "24197857200151252728969465429440056815",
+          "1",
+          "78876037347534273875487275672"
+        ]
+      },
+      "cairo0_variant": "u256_arith",
+      "cairo0": {
+        "status": "success",
+        "values": [
+          "336148600076135087053643710892094194560",
+          "2703520000084376879262497535356"
+        ],
+        "metrics": {
+          "bytecode_len": 203,
+          "memory_holes": 0,
+          "range_check": 1120,
+          "steps": 8280
+        }
+      },
+      "alternate_values": [
+        "27896884045356131165983318353866293040",
+        "2619035000081740101785544487377"
+      ],
+      "arms": {
+        "hairy-cairo": {
+          "state": "unsupported: unsupported libfunc bounded_int_trim_max (first declared as bounded_int_trim_max<u128>)",
+          "ratios": {},
+          "parity": false
+        },
+        "upstream-gas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "336148600076135087053643710892094194560",
+              "2703520000084376879262497535356"
+            ],
+            "metrics": {
+              "bytecode_len": 481,
+              "memory_holes": 394,
+              "range_check": 1122,
+              "steps": 5501
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 481,
+              "cairo0": 203,
+              "ratio": 2.369,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 394,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1122,
+              "cairo0": 1120,
+              "ratio": 1.002,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 5501,
+              "cairo0": 8280,
+              "ratio": 0.664,
+              "at_or_below": true
+            }
+          },
+          "parity": false
+        },
+        "upstream-nogas": {
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "336148600076135087053643710892094194560",
+              "2703520000084376879262497535356"
+            ],
+            "metrics": {
+              "bytecode_len": 441,
+              "memory_holes": 394,
+              "range_check": 1089,
+              "steps": 5367
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 441,
+              "cairo0": 203,
+              "ratio": 2.172,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 394,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1089,
+              "cairo0": 1120,
+              "ratio": 0.972,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 5367,
+              "cairo0": 8280,
+              "ratio": 0.648,
+              "at_or_below": true
+            }
+          },
+          "parity": false
+        }
+      },
+      "gas_share_steps": 134
+    }
+  ]
+}

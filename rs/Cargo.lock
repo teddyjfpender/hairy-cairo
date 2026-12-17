@@ -1517,6 +1517,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hc-compile",
  "hc-core",
  "hc-oracle",
  "serde",

@@ -26,9 +26,30 @@ pub struct RunReport {
 
 /// Runs the function whose name ends with `entry_suffix` with no user arguments.
 pub fn run(program: &Program, entry_suffix: &str, bytecode_len: u64) -> Result<RunReport> {
+    run_with(program, entry_suffix, bytecode_len, &[], true)
+}
+
+/// Runs the function whose name ends with `entry_suffix` with `args` (decimal felts, one per
+/// cell), with [`AVAILABLE_GAS`] when `gas`, otherwise without gas metadata (a program compiled
+/// with `compile::cairo_to_sierra_with(.., false)`).
+pub fn run_with(
+    program: &Program,
+    entry_suffix: &str,
+    bytecode_len: u64,
+    args: &[String],
+    gas: bool,
+) -> Result<RunReport> {
+    let args = args
+        .iter()
+        .map(|a| {
+            cairo_vm::Felt252::from_dec_str(a)
+                .map(cairo_lang_runner::Arg::Value)
+                .map_err(|_| anyhow!("argument {a} is not a decimal felt"))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let runner = SierraCasmRunner::new(
         program.clone(),
-        Some(MetadataComputationConfig::default()),
+        gas.then(MetadataComputationConfig::default),
         OrderedHashMap::default(),
         None,
     )?;
@@ -37,8 +58,8 @@ pub fn run(program: &Program, entry_suffix: &str, bytecode_len: u64) -> Result<R
     let result = runner
         .run_function_with_starknet_context(
             function,
-            vec![],
-            Some(AVAILABLE_GAS),
+            args,
+            gas.then_some(AVAILABLE_GAS),
             StarknetState::default(),
         )
         .map_err(|err| anyhow!("run of {entry} failed: {err}"))?;

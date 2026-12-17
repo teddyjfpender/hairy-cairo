@@ -5,6 +5,8 @@
 * `cost-tables/` — versioned tables of trace cells per unit of VM resource. Every weight carries a
   `status` (`CALIBRATED` or `UNCALIBRATED`) and a `source`. `stwo-cairo-v0.json` is a placeholder:
   every weight is `UNCALIBRATED` (unit weights, not derived from any measurement).
+* `parity/` — the Cairo 0 workloads with run-time inputs, scored against `cairo0/results.json`
+  by `make bench` into `results/parity-cairo0.json` (ADR 0009; see `parity/README.md`).
 * `results/` — scoreboards written by `make bench` (`rs/hc-bench`). File names carry the compiler,
   not the date; history lives in git. `baseline-upstream-2.19.6.json` is the upstream baseline.
 
@@ -25,7 +27,9 @@
 
 `make bench` runs `hc-bench --programs bench/programs --programs conformance/corpus
 --cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.19.6.json
---repeat 5`. For every program (row) it records:
+--repeat 5 --parity bench/parity --cairo0 bench/cairo0/results.json --parity-out
+bench/results/parity-cairo0.json --checker checker/.lake/build/bin/hc-check` (the parity part is
+described in `parity/README.md`). For every program (row) it records:
 
 | Field | Meaning | Deterministic? |
 |-------|---------|----------------|

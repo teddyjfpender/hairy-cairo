@@ -32,8 +32,14 @@ pub struct CasmArtifact {
 
 /// Lowers Sierra to CASM with gas checking enabled, exactly as the upstream runner does.
 pub fn sierra_to_casm(program: &Program) -> Result<CasmArtifact> {
+    sierra_to_casm_with(program, true)
+}
+
+/// Lowers Sierra to CASM; without `gas`, no gas metadata is computed, as upstream `cairo-run`
+/// does for a program compiled without gas (the program must not need a gas counter).
+pub fn sierra_to_casm_with(program: &Program, gas: bool) -> Result<CasmArtifact> {
     let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+        RunnableBuilder::new(program.clone(), gas.then(MetadataComputationConfig::default))?;
     let casm = builder.casm_program();
     let assembled = casm.assemble();
     let mut instructions = Vec::with_capacity(casm.instructions.len());
