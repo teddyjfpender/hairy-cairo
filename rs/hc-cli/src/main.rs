@@ -1,16 +1,21 @@
 //! `hc`: the production compiler's command line.
 //!
-//! Only the pieces that exist are exposed. Each subcommand has a Haskell twin in `hc-hs` with
-//! byte-identical output, which `hc-conform` uses for differential testing.
+//! Each subcommand has a Haskell twin in `hc-hs` with byte-identical output, which `hc-conform`
+//! uses for differential testing. `compile` exits 3 when the program lies outside the supported
+//! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use anyhow::{Context, Result, anyhow};
 use clap::{Parser, Subcommand};
 
+/// Exit status for a program outside the supported subset.
+const EXIT_UNSUPPORTED: u8 = 3;
+
 #[derive(Debug, Parser)]
-#[command(name = "hc", about = "hairy-cairo production compiler (skeleton)")]
+#[command(name = "hc", about = "hairy-cairo production compiler")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -18,6 +23,18 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Compile versioned Sierra JSON to the CASM artifact (`casm.json`), optionally writing the
+    /// `hc-cert/sierra-casm/v1` certificate (canonical JSON).
+    Compile {
+        /// `program.sierra.json`.
+        sierra: PathBuf,
+        /// Output CASM artifact.
+        #[arg(short = 'o')]
+        out: PathBuf,
+        /// Output v1 certificate.
+        #[arg(long = "cert-v1")]
+        cert_v1: Option<PathBuf>,
+    },
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -26,8 +43,45 @@ enum Command {
     Version,
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().command {
+/// Why `compile` stopped.
+enum Failure {
+    Unsupported(String),
+    Other(anyhow::Error),
+}
+
+impl From<anyhow::Error> for Failure {
+    fn from(e: anyhow::Error) -> Self {
+        Self::Other(e)
+    }
+}
+
+fn compile(sierra: &PathBuf, out: &PathBuf, cert: Option<&PathBuf>) -> Result<(), Failure> {
+    let bytes = std::fs::read(sierra).with_context(|| format!("reading {}", sierra.display()))?;
+    let (program, compiled) = match hc_compile::compile_sierra_json(&bytes) {
+        Ok(ok) => ok,
+        Err(e) if e.is_unsupported() => return Err(Failure::Unsupported(e.to_string())),
+        Err(e) => return Err(Failure::Other(anyhow!("{e}"))),
+    };
+    let artifact = hc_compile::certificate::casm_artifact(&compiled, "hc 0.0.0")
+        .map_err(|e| anyhow!("{e}"))?;
+    let certificate = match cert {
+        Some(_) => {
+            Some(hc_compile::certificate::v1(&program, &compiled).map_err(|e| anyhow!("{e}"))?)
+        }
+        None => None,
+    };
+    std::fs::write(out, serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n")
+        .with_context(|| format!("writing {}", out.display()))?;
+    if let (Some(path), Some(c)) = (cert, certificate) {
+        let text = hc_core::to_canonical(&c).map_err(|e| anyhow!("{e}"))?;
+        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn run(command: Command) -> Result<()> {
+    match command {
+        Command::Compile { .. } => unreachable!("handled in main"),
         Command::SierraSections { path } => {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
@@ -45,7 +99,35 @@ fn main() -> Result<()> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => println!("hc 0.0.0 (production; skeleton)"),
+        Command::Version => {
+            println!(
+                "hc 0.0.0 (production Sierra->CASM compiler, M1 subset, upstream cairo-lang 2.19.6)"
+            );
+        }
     }
     Ok(())
+}
+
+fn main() -> ExitCode {
+    match Cli::parse().command {
+        Command::Compile { sierra, out, cert_v1 } => match compile(&sierra, &out, cert_v1.as_ref())
+        {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(Failure::Unsupported(why)) => {
+                eprintln!("{why}");
+                ExitCode::from(EXIT_UNSUPPORTED)
+            }
+            Err(Failure::Other(e)) => {
+                eprintln!("error: {e:#}");
+                ExitCode::FAILURE
+            }
+        },
+        other => match run(other) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                ExitCode::FAILURE
+            }
+        },
+    }
 }

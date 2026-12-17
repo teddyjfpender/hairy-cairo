@@ -1,7 +1,7 @@
 //! The decoded form of one CASM instruction word.
 
 /// An address register.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Register {
     /// Allocation pointer.
     Ap,

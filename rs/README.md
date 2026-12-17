@@ -5,9 +5,10 @@ The production compiler (eventually Scarb and language-server compatible) and th
 | Crate | Role | May link upstream? |
 |-------|------|--------------------|
 | `hc-core` | resource reports, certificate envelope, canonical JSON, digests | no |
-| `hc-sierra` | Sierra program model and textual reader | no |
-| `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`) | no |
-| `hc-cli` | `hc`: `sierra-sections`, `decode`, `version` | no |
+| `hc-sierra` | Sierra program model: textual section reader and versioned-JSON reader | no |
+| `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`); assembly-level instructions, operands and hints with upstream's renderings | no |
+| `hc-compile` | the production Sierra→CASM compiler on the M1 subset (the subset `hs/hc-compile` supports) and its `hc-cert/sierra-casm/v1` certificate; byte-identical to the oracle and to Haskell on every program it accepts | no |
+| `hc-cli` | `hc`: `compile`, `sierra-sections`, `decode`, `version` | no |
 | `hc-oracle` | wraps cairo-lang `=2.19.6`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids, the oracle's Sierra→CASM certificate | yes |
 | `hc-conform` | pin/verify corpus, staged differential tests, forgery generation and rejection | yes (via `hc-oracle`) |
 | `hc-bench` | benchmark harness and scoreboard (`hc-scoreboard/v0`) | yes (via `hc-oracle`) |
@@ -16,6 +17,7 @@ The split is enforced by `tools/lint_structure.py`: hairy-cairo's own crates nev
 upstream compiler, so every agreement with it is a real, independent agreement.
 
 ```
+hc compile <in.sierra.json> -o <out.casm.json> [--cert-v1 <cert.json>]   # exit 3: outside the subset
 hc-oracle compile <file.cairo> -o <out.sierra.json> [--text <out.sierra>]
 hc-oracle casm <in.sierra.json> -o <out.casm.json>
 hc-oracle run <in.sierra.json> [--entry ::main]       # JSON: status, values, steps, holes, builtins

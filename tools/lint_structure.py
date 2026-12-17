@@ -97,7 +97,7 @@ DOC_CHAPTERS = [
 ]
 DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
 HS_PACKAGES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front", "hc-cli"]
-RS_CRATES = ["hc-core", "hc-sierra", "hc-casm", "hc-oracle", "hc-conform", "hc-bench", "hc-cli"]
+RS_CRATES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle", "hc-conform", "hc-bench", "hc-cli"]
 # DEP-9: the packages each Haskell package may depend on (a DAG; 11 §11.3).
 HS_ALLOWED = {
     "hc-core": set(),
@@ -110,15 +110,18 @@ HS_ALLOWED = {
     "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front"},
 }
 # DEP-10: the crates each Rust crate may depend on. Production crates (hc-core, hc-sierra,
-# hc-casm, hc-cli) never reach hc-oracle; only hc-oracle links upstream (DEP-6).
+# hc-casm, hc-compile, hc-cli) never reach hc-oracle; only hc-oracle links upstream (DEP-6).
+# hc-compile (the production Sierra->CASM compiler, M1 rs track) sits where hs/hc-compile sits
+# in the Haskell graph (DEP-9).
 RS_ALLOWED = {
     "hc-core": set(),
     "hc-sierra": {"hc-core"},
     "hc-casm": {"hc-core"},
-    "hc-cli": {"hc-core", "hc-sierra", "hc-casm"},
+    "hc-compile": {"hc-core", "hc-sierra", "hc-casm"},
+    "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
     "hc-oracle": {"hc-core"},
-    "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-oracle"},
-    "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-oracle"},
+    "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
+    "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
 }
 RS_UPSTREAM_LINKER = "hc-oracle"
 UPSTREAM_PIN = "=2.19.6"

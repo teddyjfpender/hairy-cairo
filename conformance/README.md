@@ -42,6 +42,11 @@ docs/spec/09 §9.1).
    | `certificate` | the `<cert.json>` that `compile` wrote | the oracle's v1 certificate (`hc-oracle cert`), byte for byte |
    | `checked` | `hc-check sierra-casm <program.sierra.json> <out.casm.json> <cert.json>` | exit 0 |
    | `run` | follows `casm`: identical CASM runs identically | `run.json` |
+   | `casm (rust = haskell)` | the two `compile` outputs | each other, every field but `producer` (D-HS-RS) |
+   | `certificate (rust = haskell)` | the two `<cert.json>`s | each other, byte for byte |
+
+   The pairwise stages also fail when one implementation compiles a program the other declines
+   (08 §8.2 item 4: they must agree on accept vs reject).
 
    An implementation that lacks a stage's subcommand (binary missing, or exit 2 with its usage
    text) is **PENDING** for that stage, and one that declines a program outside its subset

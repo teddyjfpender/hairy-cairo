@@ -1526,6 +1526,9 @@ dependencies = [
 [[package]]
 name = "hc-casm"
 version = "0.0.0"
+dependencies = [
+ "num-bigint",
+]
 
 [[package]]
 name = "hc-cli"
@@ -1534,7 +1537,21 @@ dependencies = [
  "anyhow",
  "clap",
  "hc-casm",
+ "hc-compile",
+ "hc-core",
  "hc-sierra",
+ "serde_json",
+]
+
+[[package]]
+name = "hc-compile"
+version = "0.0.0"
+dependencies = [
+ "hc-casm",
+ "hc-core",
+ "hc-sierra",
+ "num-bigint",
+ "num-traits",
  "serde_json",
 ]
 
@@ -1585,6 +1602,10 @@ dependencies = [
 [[package]]
 name = "hc-sierra"
 version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "serde_json",
+]
 
 [[package]]
 name = "heapless"

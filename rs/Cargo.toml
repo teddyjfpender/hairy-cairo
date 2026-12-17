@@ -4,6 +4,7 @@ members = [
     "hc-core",
     "hc-sierra",
     "hc-casm",
+    "hc-compile",
     "hc-oracle",
     "hc-conform",
     "hc-bench",
@@ -22,6 +23,7 @@ rust-version = "1.90"
 hc-core = { path = "hc-core" }
 hc-sierra = { path = "hc-sierra" }
 hc-casm = { path = "hc-casm" }
+hc-compile = { path = "hc-compile" }
 hc-oracle = { path = "hc-oracle" }
 
 # Upstream oracle, pinned exactly. Depended on, never vendored (Apache-2.0).
@@ -36,6 +38,8 @@ cairo-lang-sierra-type-size = "=2.19.6"
 cairo-lang-utils = "=2.19.6"
 # The integer type of Sierra generic arguments (`GenericArg::Value`), at upstream's version.
 num-bigint = "0.4"
+# Arithmetic on Sierra and CASM values in the production compiler (same versions as upstream's).
+num-traits = "0.2"
 # Upstream's incremental database, at upstream's version (its file-override macros name it).
 salsa = "=0.26.2"
 
