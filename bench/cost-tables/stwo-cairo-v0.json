@@ -1,0 +1,84 @@
+{
+  "name": "stwo-cairo-v0",
+  "description": "Trace cells charged per unit of VM resource when proving with stwo-cairo. Version 0 is a placeholder: every weight is UNCALIBRATED, so every estimate made with it is flagged and must not be quoted as a cell count.",
+  "units": "trace cells per unit",
+  "provenance": {
+    "prover": "stwo-cairo (version TODO)",
+    "measured_by": null,
+    "command": null,
+    "date": null
+  },
+  "builtin_names_from": "cairo-vm 3.2.0 BuiltinName Display (suffixed names), as reported by hc-oracle run",
+  "step": {
+    "cells_per_unit": 1,
+    "status": "UNCALIBRATED",
+    "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+  },
+  "memory_hole": {
+    "cells_per_unit": 1,
+    "status": "UNCALIBRATED",
+    "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+  },
+  "builtins": {
+    "output_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "range_check_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "pedersen_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "ecdsa_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "keccak_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "bitwise_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "ec_op_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "poseidon_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "segment_arena_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "range_check96_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "add_mod_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    },
+    "mul_mod_builtin": {
+      "cells_per_unit": 1,
+      "status": "UNCALIBRATED",
+      "source": "PLACEHOLDER: unit weight. Not derived from stwo-cairo or any measurement; replace with a weight calibrated against a stwo-cairo proving run and record its provenance here."
+    }
+  }
+}

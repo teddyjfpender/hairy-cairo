@@ -1,0 +1,27 @@
+cabal-version: 3.0
+name:          hc-sierra
+version:       0.0.0
+synopsis:      Sierra programs and an independent reader for the textual Sierra format.
+license:       Apache-2.0
+build-type:    Simple
+
+common warnings
+  default-language: GHC2021
+  default-extensions: DerivingStrategies LambdaCase
+  ghc-options:
+    -Wall -Werror -Wcompat -Widentities -Wincomplete-uni-patterns
+    -Wincomplete-record-updates -Wredundant-constraints -Wmissing-export-lists
+    -Wpartial-fields -Wunused-packages
+
+library
+  import:          warnings
+  hs-source-dirs:  src
+  exposed-modules: HairyCairo.Sierra.Program, HairyCairo.Sierra.Text
+  build-depends:   base >=4.18 && <5, containers
+
+test-suite hc-sierra-test
+  import:         warnings
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  build-depends:  base, hc-core:test-kit, hc-sierra

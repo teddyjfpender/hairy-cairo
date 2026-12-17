@@ -1,0 +1,21 @@
+[package]
+name = "hc-cli"
+description = "`hc`: the production compiler's command line (skeleton; Sierra reader and CASM decoder today)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hc"
+path = "src/main.rs"
+
+[dependencies]
+hc-casm.workspace = true
+hc-sierra.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

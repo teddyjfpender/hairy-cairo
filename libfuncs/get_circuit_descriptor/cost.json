@@ -1,0 +1,7 @@
+{
+  "schema": 0,
+  "status": "UNMEASURED",
+  "note": "Per-invocation CASM cost (steps, holes, builtins, bytecode words) of the hairy-cairo lowering vs upstream; filled by the bench harness once this libfunc is reproduced.",
+  "upstream": null,
+  "hairy_cairo": null
+}

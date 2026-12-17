@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "hc-core",
+    "hc-sierra",
+    "hc-casm",
+    "hc-oracle",
+    "hc-conform",
+    "hc-bench",
+    "hc-cli",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "local"
+publish = false
+rust-version = "1.90"
+
+[workspace.dependencies]
+hc-core = { path = "hc-core" }
+hc-sierra = { path = "hc-sierra" }
+hc-casm = { path = "hc-casm" }
+hc-oracle = { path = "hc-oracle" }
+
+# Upstream oracle, pinned exactly. Depended on, never vendored (Apache-2.0).
+cairo-lang-casm = "=2.19.6"
+cairo-lang-compiler = "=2.19.6"
+cairo-lang-filesystem = "=2.19.6"
+cairo-lang-runner = "=2.19.6"
+cairo-lang-runnable-utils = "=2.19.6"
+cairo-lang-sierra = "=2.19.6"
+cairo-lang-sierra-to-casm = "=2.19.6"
+cairo-lang-utils = "=2.19.6"
+
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+# cairo-vm 3.2.0 (via cairo-lang-runner) calls `Number::from_string_unchecked`, which
+# serde_json 1.0.157 moved behind a trait. Keep below 1.0.150 until upstream catches up.
+serde_json = ">=1.0.140, <1.0.150"
+sha2 = "0.10"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+[profile.release]
+debug = "line-tables-only"

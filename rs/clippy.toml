@@ -1,0 +1,7 @@
+# Workspace clippy configuration. Lint levels live in Cargo.toml [workspace.lints];
+# `make lint` runs clippy with -D warnings so every warn-level lint is an error in CI.
+msrv = "1.90"
+too-many-arguments-threshold = 6
+cognitive-complexity-threshold = 20
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

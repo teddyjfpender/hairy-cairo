@@ -1,0 +1,16 @@
+{
+  "entry": "program::program::main",
+  "status": "success",
+  "values": [
+    "634987193915071168318477000231297611214064422480474468134064099138807266127"
+  ],
+  "resources": {
+    "steps": 144,
+    "memory_holes": 6,
+    "builtins": {
+      "poseidon_builtin": 4,
+      "range_check_builtin": 3
+    },
+    "bytecode_len": 169
+  }
+}

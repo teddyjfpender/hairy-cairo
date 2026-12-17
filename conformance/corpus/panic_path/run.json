@@ -1,0 +1,13 @@
+{
+  "entry": "program::program::main",
+  "status": "panic",
+  "values": [
+    "133470392427646278640911107583063192175"
+  ],
+  "resources": {
+    "steps": 13,
+    "memory_holes": 1,
+    "builtins": {},
+    "bytecode_len": 62
+  }
+}

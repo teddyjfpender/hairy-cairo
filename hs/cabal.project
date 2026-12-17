@@ -1,0 +1,14 @@
+-- hairy-cairo Haskell implementation: reference compiler, optimiser, independent checker inputs.
+-- GHC 9.6.6. Every package enables -Wall -Werror through its `common warnings` stanza.
+packages:
+  hc-core
+  hc-sierra
+  hc-casm
+  hc-compile
+  hc-cert
+  hc-opt
+  hc-front
+  hc-cli
+
+tests: True
+with-compiler: ghc-9.6.6

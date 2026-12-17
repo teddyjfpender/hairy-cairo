@@ -1,0 +1,35 @@
+cabal-version: 3.0
+name:          hc-core
+version:       0.0.0
+synopsis:      Shared IR vocabulary: felts, identifiers, resource reports.
+license:       Apache-2.0
+build-type:    Simple
+
+common warnings
+  default-language: GHC2021
+  default-extensions: DerivingStrategies LambdaCase
+  ghc-options:
+    -Wall -Werror -Wcompat -Widentities -Wincomplete-uni-patterns
+    -Wincomplete-record-updates -Wredundant-constraints -Wmissing-export-lists
+    -Wpartial-fields -Wunused-packages
+
+library
+  import:          warnings
+  hs-source-dirs:  src
+  exposed-modules: HairyCairo.Core.Felt, HairyCairo.Core.Resources
+  build-depends:   base >=4.18 && <5, containers
+
+-- Shared test runner for every package's test-suite.
+library test-kit
+  import:          warnings
+  visibility:      public
+  hs-source-dirs:  test-kit
+  exposed-modules: TestKit
+  build-depends:   base, QuickCheck
+
+test-suite hc-core-test
+  import:         warnings
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  build-depends:  base, test-kit, hc-core, containers

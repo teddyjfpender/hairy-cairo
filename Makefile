@@ -1,0 +1,140 @@
+# hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
+#
+#   make setup    once: corelib cache (network), cargo fetch (network if crates are missing)
+#   make check    lint + every build + every test + conformance  (the gate)
+#   make bench    scoreboard in bench/results/
+#
+# Python always runs isolated (-I); tools/lint_structure.py enforces it.
+
+SHELL := /bin/bash
+.SHELLFLAGS := -euo pipefail -c
+.DEFAULT_GOAL := help
+.DELETE_ON_ERROR:
+
+PYTHON  := python3 -I
+CARGO   := cargo
+CARGO_OFFLINE ?= --offline
+CABAL   := cabal
+LAKE    := lake
+
+# GHC 9.6.6's rts points at the Command Line Tools SDK, whose stubs the Xcode linker cannot read
+# on this machine; link Haskell with the Command Line Tools instead (see hs/README.md).
+HS_ENV :=
+ifeq ($(shell uname -s),Darwin)
+ifneq ($(wildcard /Library/Developer/CommandLineTools/usr/bin/ld),)
+HS_ENV := DEVELOPER_DIR=/Library/Developer/CommandLineTools
+endif
+endif
+
+RS_BIN     := rs/target/release
+HC_ORACLE  := $(RS_BIN)/hc-oracle
+HC_CONFORM := $(RS_BIN)/hc-conform
+HC_BENCH   := $(RS_BIN)/hc-bench
+HC         := $(RS_BIN)/hc
+HC_CHECK   := checker/.lake/build/bin/hc-check
+HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
+
+CORPUS     := conformance/corpus
+FORGERIES  := conformance/forgeries
+COST_TABLE := bench/cost-tables/stwo-cairo-v0.json
+SCOREBOARD := bench/results/oracle-2.19.6.json
+CERTS      := build/conform/certs
+MUTANTS    := build/conform/mutants
+
+.PHONY: help setup lean hs rs lint lint-rs lint-hs lint-structure test test-rs test-hs test-lean \
+        conform bench check libfuncs pin-corpus clean
+
+help:
+	@echo "targets: setup lean hs rs lint test conform bench check libfuncs pin-corpus clean"
+
+## setup: fetch what the offline targets need (network: corelib archive, missing crates)
+setup:
+	$(PYTHON) tools/fetch_corelib.py
+	cd rs && $(CARGO) fetch
+	@echo "lean: $$(cat spec/lean-toolchain) (elan installs it on first use)"
+	@$(CABAL) --version | head -1
+	@command -v hlint >/dev/null || echo "note: hlint not installed (optional)"
+	@command -v ormolu >/dev/null || echo "note: ormolu not installed (optional)"
+
+## lean: build spec and checker with warnings as errors
+lean:
+	cd spec && $(LAKE) build --wfail
+	cd checker && $(LAKE) build --wfail
+
+## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
+hs:
+	cd hs && $(HS_ENV) $(CABAL) build --offline all
+
+## rs: build the Rust workspace (release binaries are what conform and bench run)
+rs:
+	cd rs && $(CARGO) build $(CARGO_OFFLINE) --release --workspace
+
+## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
+lint: lint-structure lint-rs lint-hs
+
+lint-structure:
+	$(PYTHON) tools/lint_structure.py
+
+lint-rs:
+	cd rs && $(CARGO) fmt --all -- --check
+	cd rs && $(CARGO) clippy $(CARGO_OFFLINE) --workspace --all-targets -- -D warnings
+
+lint-hs: hs
+	@if command -v hlint >/dev/null; then hlint hs; else echo "hlint not installed; skipped"; fi
+	@if command -v ormolu >/dev/null; then \
+	  find hs -name '*.hs' -not -path '*/dist-newstyle/*' -print0 | xargs -0 ormolu --mode check; \
+	else echo "ormolu not installed; skipped"; fi
+
+## test: every test-suite
+test: test-rs test-hs test-lean
+
+test-rs:
+	cd rs && $(CARGO) test $(CARGO_OFFLINE) --workspace
+
+test-hs:
+	cd hs && $(HS_ENV) $(CABAL) test --offline all
+
+test-lean: lean
+	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
+
+## conform: oracle byte-equality, Rust/Haskell differential, certificate round trip, forgeries
+conform: rs hs lean
+	$(HC_CONFORM) verify --corpus $(CORPUS)
+	$(HC_CONFORM) differential --corpus $(CORPUS) \
+	  --rust $(HC) sierra-sections --haskell $(HC_HS) sierra-sections
+	mkdir -p $(CERTS) $(MUTANTS)
+	find $(CERTS) $(MUTANTS) -name '*.json' -delete
+	for dir in $(CORPUS)/*/; do \
+	  name=$$(basename $$dir); \
+	  $(HC_HS) cert-casm $$dir/program.sierra.json $$dir/program.casm.json -o $(CERTS)/$$name.json; \
+	done
+	$(HC_CHECK) $(CERTS)/*.json
+	$(HC_CONFORM) forgeries --forgeries $(FORGERIES) --checker $(HC_CHECK) --scratch $(MUTANTS) \
+	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done)
+
+## bench: scoreboard of every corpus and benchmark program
+bench: rs
+	$(HC_BENCH) --programs $(CORPUS) --programs bench/programs \
+	  --cost-table $(COST_TABLE) --out $(SCOREBOARD)
+
+## check: the gate
+check: lint lean hs rs test conform
+	@echo "make check: all green"
+
+## libfuncs: regenerate libfuncs/ from the upstream libfunc id list
+libfuncs: rs
+	mkdir -p build
+	$(HC_ORACLE) libfuncs > build/libfunc-ids.json
+	$(PYTHON) tools/gen_libfuncs.py --ids build/libfunc-ids.json
+
+## pin-corpus: re-pin the corpus from the oracle (review the diff before committing)
+pin-corpus: rs
+	$(HC_CONFORM) pin --corpus $(CORPUS)
+
+## clean: build outputs only (never sources); run `cargo clean`, `cabal clean`, `lake clean` per tree
+clean:
+	cd rs && $(CARGO) clean
+	cd hs && $(CABAL) clean
+	cd spec && $(LAKE) clean
+	cd checker && $(LAKE) clean
+	find build -type f -delete 2>/dev/null || true

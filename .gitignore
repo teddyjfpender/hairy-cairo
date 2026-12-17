@@ -1,0 +1,9 @@
+# Build output
+/build/
+/rs/target/
+/hs/dist-newstyle/
+/spec/.lake/
+/checker/.lake/
+__pycache__/
+*.pyc
+.DS_Store

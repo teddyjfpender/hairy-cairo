@@ -1,0 +1,12 @@
+# HairyCairoSpec: the trusted specification. Depends on nothing but Lean core.
+name = "HairyCairoSpec"
+version = "0.0.0"
+defaultTargets = ["HairyCairoSpec"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.missingDocs = true
+
+[[lean_lib]]
+name = "HairyCairoSpec"
