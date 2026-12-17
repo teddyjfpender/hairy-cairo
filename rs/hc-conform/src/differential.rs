@@ -288,13 +288,27 @@ fn pairwise(
                 &left,
             );
         }
-        (Outcome::Unsupported(_), Outcome::Output(_))
-        | (Outcome::Output(_), Outcome::Unsupported(_)) => {
+        // The first implementation (Rust, the port) declines what the second (Haskell, the
+        // reference) compiles: the port lags the reference. Pending, not a pass and not a
+        // failure; the per-implementation stages against the oracle already count it as
+        // unsupported. The reverse (the port compiles what the reference declines) stays a
+        // failure: the port must not widen the subset on its own.
+        (Outcome::Unsupported(why), Outcome::Output(_)) => {
+            for stage in [&casm_stage, &cert_stage] {
+                *tallies
+                    .entry(stage.clone())
+                    .or_default()
+                    .pending
+                    .entry(format!("{a} lags {b}: {why}"))
+                    .or_default() += 1;
+            }
+        }
+        (Outcome::Output(_), Outcome::Unsupported(_)) => {
             for stage in [&casm_stage, &cert_stage] {
                 tallies.entry(stage.clone()).or_default().fail(
                     stage,
                     program,
-                    "one implementation compiles what the other declines",
+                    "the first implementation compiles what the second (reference) declines",
                 );
             }
         }
