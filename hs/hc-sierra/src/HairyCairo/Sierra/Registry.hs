@@ -115,6 +115,9 @@ data CoreType
   | TyU128MulGuarantee
   | TyBytes31
   | TyNullable !TypeId
+  | TyEcPoint
+  | TyEcState
+  | TySha256StateHandle
   deriving stock (Eq, Show)
 
 -- | A declared type.
@@ -159,6 +162,9 @@ data Kind
   | KUintIsZero
   | KUintWideMul
   | KUintDivmod !UintWidth
+  | KUintSqrt
+  -- ^ @u{8,16,32,64,128}_sqrt@.
+  | KU256Sqrt
   | KUintToFelt
   | KU128GuaranteeMul
   | KU128MulGuaranteeVerify
@@ -210,6 +216,17 @@ data Kind
   | KNullableFromBox
   | KMatchNullable
   | KBytes31TryFromFelt
+  | KEcTryNew
+  | KEcUnwrap
+  | KEcStateInit
+  | KEcStateAddMul
+  | KEcStateFinalize
+  | KSyscall !String ![Int] ![Int] !Int
+  -- ^ Upstream @build_syscalls@: the selector, the input sizes and the success output sizes; and
+  -- the @arg_size@ of its @syscall_cost@.
+  | KArrayMultiPopFront !Int
+  -- ^ The popped size.
+  | KU128ByteReverse
   deriving stock (Eq, Show)
 
 -- | Upstream @DeferredOutputKind@.
@@ -308,10 +325,14 @@ supportedGenericLibfuncs =
     , "bool_not_impl", "array_pop_front", "array_snapshot_pop_front", "array_snapshot_pop_back"
     , "array_get", "array_len", "array_slice", "unbox", "const_as_box", "null"
     , "nullable_from_box", "match_nullable", "bytes31_to_felt252", "bytes31_try_from_felt252"
+    , "u256_sqrt", "ec_point_try_new_nz", "ec_point_unwrap", "ec_state_init", "ec_state_add_mul"
+    , "ec_state_try_finalize_nz", "keccak_syscall", "u128_byte_reverse"
+    , "sha256_process_block_syscall", "sha256_state_handle_init", "sha256_state_handle_digest"
+    , "array_snapshot_multi_pop_front"
     ]
       <> concat
         [ [ w <> "_const", w <> "_overflowing_add", w <> "_overflowing_sub", w <> "_eq"
-          , w <> "_is_zero", w <> "_safe_divmod", w <> "_to_felt252"
+          , w <> "_is_zero", w <> "_safe_divmod", w <> "_to_felt252", w <> "_sqrt"
           ]
           <> [w <> "_wide_mul" | u /= U128]
           <> [w <> "_bitwise" | u /= U128]
@@ -384,6 +405,9 @@ coreType name (LongId g args) = case (g, args) of
   ("U128MulGuarantee", []) -> pure TyU128MulGuarantee
   ("bytes31", []) -> pure TyBytes31
   ("Nullable", [ArgType t]) -> pure (TyNullable t)
+  ("EcPoint", []) -> pure TyEcPoint
+  ("EcState", []) -> pure TyEcState
+  ("Sha256StateHandle", []) -> pure TySha256StateHandle
   _ -> Left (UnsupportedType name)
   where
     member = \case
@@ -405,6 +429,9 @@ sizeOf known core info = case core of
   TyU128MulGuarantee -> Just 4
   TyBytes31 -> Just 1
   TyNullable _ -> Just 1
+  TyEcPoint -> Just 2
+  TyEcState -> Just 3
+  TySha256StateHandle -> Just 1
   TyEnum vs -> (+ 1) . maximum . (0 :) <$> traverse dep vs
   TyStruct ms
     | infoStorable info -> sum <$> traverse dep ms
@@ -532,7 +559,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
     builtinOut t = OutVar t (Deferred DAddConst)
     uintOf w = concrete (uintName w) []
     uintWidth = find (\w -> any (\suffix -> g == uintName w <> suffix) uintSuffixes) [minBound .. maxBound]
-    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise"]
+    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise", "_sqrt"]
     uintOp w = drop (length (uintName w)) g
     sintSuffixes = ["_const", "_to_felt252", "_eq", "_diff", "_overflowing_add_impl", "_overflowing_sub_impl", "_wide_mul"]
     sintWidth = find (\b -> any (\suffix -> g == "i" <> show b <> suffix) sintSuffixes) sintWidths
@@ -686,6 +713,22 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       "pedersen" -> noArgs >> pure KPedersen
       "hades_permutation" -> noArgs >> pure KHadesPermutation
       "u256_safe_divmod" -> noArgs >> pure KU256Divmod
+      "u256_sqrt" -> noArgs >> pure KU256Sqrt
+      "ec_point_try_new_nz" -> noArgs >> pure KEcTryNew
+      "keccak_syscall" -> noArgs >> pure (KSyscall "Keccak" [2] [2] 2)
+      "sha256_process_block_syscall" -> noArgs >> pure (KSyscall "Sha256ProcessBlock" [1, 1] [1] 2)
+      -- @build_identity@, no cost, no ap change: the same as an integer's @to_felt252@.
+      "sha256_state_handle_init" -> noArgs >> pure KUintToFelt
+      "sha256_state_handle_digest" -> noArgs >> pure KUintToFelt
+      "array_snapshot_multi_pop_front" -> do
+        popped <- single
+        _ <- fixedArrayElem popped
+        maybe (bad "unsized popped type") (pure . KArrayMultiPopFront) (typeSize r popped)
+      "u128_byte_reverse" -> noArgs >> pure KU128ByteReverse
+      "ec_point_unwrap" -> noArgs >> pure KEcUnwrap
+      "ec_state_init" -> noArgs >> pure KEcStateInit
+      "ec_state_add_mul" -> noArgs >> pure KEcStateAddMul
+      "ec_state_try_finalize_nz" -> noArgs >> pure KEcStateFinalize
       "u512_safe_divmod_by_u256" -> noArgs >> pure KU512DivmodU256
       "u128s_from_felt252" -> noArgs >> pure KU128sFromFelt
       "bool_not_impl" -> noArgs >> pure KBoolNot
@@ -725,6 +768,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           "_is_zero" -> noArgs >> pure KUintIsZero
           "_wide_mul" | w /= maxBound -> noArgs >> pure KUintWideMul
           "_safe_divmod" -> noArgs >> pure (KUintDivmod w)
+          "_sqrt" -> noArgs >> pure KUintSqrt
           "_to_felt252" -> noArgs >> pure KUintToFelt
           "_bitwise" | w /= maxBound -> noArgs >> pure KBitwise
           _ -> Left (Unsupported g name)
@@ -931,6 +975,66 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
         nz <- nonZero u
         gty <- concrete "U128MulGuarantee" []
         pure (nonBranch [rc, u, nz] [builtinOut rc, OutVar u SimpleDerefs, OutVar u SimpleDerefs, OutVar gty SimpleDerefs] (SApKnown False))
+      "sha256_process_block_syscall" -> do
+        h <- concrete "Sha256StateHandle" []
+        block <- u32FixedArrayBox 16
+        syscallSig [h, block] [h]
+      "sha256_state_handle_init" -> do
+        h <- concrete "Sha256StateHandle" []
+        st <- u32FixedArrayBox 8
+        pure (nonBranch [st] [OutVar h (Deferred DGeneric)] (SApKnown False))
+      "sha256_state_handle_digest" -> do
+        h <- concrete "Sha256StateHandle" []
+        st <- u32FixedArrayBox 8
+        pure (nonBranch [h] [OutVar st (Deferred DGeneric)] (SApKnown False))
+      "array_snapshot_multi_pop_front" -> do
+        popped <- single
+        t <- fixedArrayElem popped
+        rc <- rangeCheck
+        sa <- arrayOf t >>= snapshotOf
+        bx <- boxOf popped >>= snapshotOf
+        pure
+          ( Signature
+              [rc, sa]
+              [ BranchSig [builtinOut rc, OutVar sa SimpleDerefs, OutVar bx (PartialParam 1)] (SApKnown False)
+              , BranchSig [builtinOut rc, OutVar sa (SameAsParam 1)] (SApKnown False)
+              ]
+              (Just 0)
+          )
+      "keccak_syscall" -> do
+        u64 <- uintOf U64
+        spanTy <- arrayOf u64 >>= snapshotOf >>= \sa -> concrete "Struct" [ArgUserType spanU64UserType, ArgType sa]
+        u256Ty >>= syscallSig [spanTy] . pure
+      "u128_byte_reverse" -> do
+        bw <- concrete "Bitwise" []
+        u <- u128Ty
+        pure (nonBranch [bw, u] [builtinOut bw, OutVar u (Deferred DGeneric)] (SApKnown False))
+      "ec_point_try_new_nz" -> do
+        f <- felt
+        nz <- concrete "EcPoint" [] >>= nonZero
+        pure (Signature [f, f] [BranchSig [OutVar nz (Deferred DGeneric)] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+      "ec_point_unwrap" -> do
+        f <- felt
+        nz <- concrete "EcPoint" [] >>= nonZero
+        pure (nonBranch [nz] [OutVar f (PartialParam 0), OutVar f (PartialParam 0)] (SApKnown True))
+      "ec_state_init" -> do
+        st <- concrete "EcState" []
+        pure (nonBranch [] [OutVar st (NewTempVar 0)] (SApKnown False))
+      "ec_state_add_mul" -> do
+        ec <- concrete "EcOp" []
+        st <- concrete "EcState" []
+        f <- felt
+        nz <- concrete "EcPoint" [] >>= nonZero
+        pure (nonBranch [ec, st, f, nz] [builtinOut ec, OutVar st (Deferred DGeneric)] (SApKnown True))
+      "ec_state_try_finalize_nz" -> do
+        st <- concrete "EcState" []
+        nz <- concrete "EcPoint" [] >>= nonZero
+        pure (Signature [st] [BranchSig [OutVar nz (NewTempVar 0)] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+      "u256_sqrt" -> do
+        rc <- rangeCheck
+        u <- u256Ty
+        w <- u128Ty
+        pure (nonBranch [rc, u] [builtinOut rc, OutVar w SimpleDerefs] (SApKnown False))
       "u512_safe_divmod_by_u256" -> do
         rc <- rangeCheck
         u <- u256Ty
@@ -1077,10 +1181,39 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
               nz <- nonZero t
               pure (nonBranch [rc, t, nz] [builtinOut rc, OutVar t (NewTempVar 0), OutVar t (NewTempVar 1)] (SApKnown False))
             "_to_felt252" -> castSig t <$> felt
+            "_sqrt" -> do
+              rc <- rangeCheck
+              -- Upstream @SQUARE_ROOT_TYPE_ID@: u8 for u8 and u16, then half the width.
+              root <- uintOf (if w == U8 then U8 else pred w)
+              pure (nonBranch [rc, t] [builtinOut rc, OutVar root (NewTempVar 0)] (SApKnown False))
             "_bitwise" | w /= maxBound -> bitwiseSig t
             _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
+    -- Upstream @fixed_size_array_ty@ boxed: @Box<[u32; n]>@.
+    u32FixedArrayBox n = do
+      u <- u32Ty
+      concrete "Struct" (ArgUserType tupleUserType : replicate n (ArgType u)) >>= boxOf
+    -- Upstream @validate_tuple_and_fetch_ty@: a tuple of one repeated member type.
+    fixedArrayElem t = entry t >>= \e -> case teCore e of
+      TyStruct (m : ms) | all (== m) ms -> pure m
+      _ -> bad "expected a tuple of a single repeated type"
+    -- Upstream @SyscallGenericLibfunc@'s signature: gas and system, then the inputs; success
+    -- returns the outputs, failure a revert reason.
+    syscallSig ins outs = do
+      gb <- gasTy
+      sys <- concrete "System" []
+      reason <- felt >>= arrayOf
+      let gbOut = OutVar gb (Deferred DGeneric)
+          generic t = OutVar t (Deferred DGeneric)
+      pure
+        ( Signature
+            ([gb, sys] <> ins)
+            [ BranchSig ([gbOut, builtinOut sys] <> map generic outs) (SApKnown False)
+            , BranchSig [gbOut, builtinOut sys, generic reason] (SApKnown False)
+            ]
+            (Just 0)
+        )
     withdrawSig params rc gb =
       Signature
         params
@@ -1127,7 +1260,9 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           pure (OutVar t (if z then ZeroSized else NewTempVar k) : rest)
 -- | Upstream @UserTypeId::from_string@ of the core types some signatures name, as the Sierra
 -- JSON carries them (the 256-bit id, little-endian u32 digits folded into an integer).
-boolUserType, tupleUserType, u256UserType, u512UserType :: UserTypeId
+boolUserType, tupleUserType, u256UserType, u512UserType, spanU64UserType :: UserTypeId
+-- | @core::array::Span::<core::integer::u64>@.
+spanU64UserType = userTypeFromDigits [3082017974, 2927166734, 1067241451, 3378371656, 3561475128, 1645978648, 3158719889, 66595236]
 u512UserType = userTypeFromDigits [1158391078, 2692734378, 2558072099, 912487349, 3934671025, 2351117406, 1740169398, 43022999]
 boolUserType = userTypeFromDigits [813480306, 3301943960, 3129481326, 2959812592, 2420049613, 1538456759, 1268401617, 52989273]
 tupleUserType = userTypeFromDigits [1380714691, 777545161, 640624565, 3564344830, 2506258596, 2515665124, 462026948, 49159723]

@@ -16,7 +16,14 @@
 //! the documented rules of docs/spec/04-certificates.md §4.2.1, with upstream's type sizes
 //! (`cairo-lang-sierra-type-size-2.19.6`, the table `spec/HairyCairoSpec/Sierra/TypeSize.lean`
 //! restates). `hs/hc-cert` produces the same bytes from the Haskell compiler's
-//! own data.
+//! own data. Two claim tables ([`Claims`]):
+//! - [`Claims::Baseline`]: the §4.2.1 table every producer shares; [`sierra_casm`] uses it, and
+//!   `hc-conform differential` compares its bytes.
+//! - [`Claims::Registry`]: every statement the checker's registry certifies (its `families`
+//!   table, docs/spec/04 §4.2.1), the entry table
+//!   (`functions[i].entry_pc`) and, when the program has gas statements, `inputs.meta` naming
+//!   upstream's gas metadata (`program.gas-meta.json`, written by `hc-oracle gas-meta`). The gas
+//!   libfuncs are claimed only in their constant-cost form (no builtin cost token charged).
 
 use std::collections::BTreeMap;
 
@@ -26,12 +33,13 @@ use cairo_lang_casm::cell_expression::{CellExpression, CellOperator};
 use cairo_lang_casm::operand::{CellRef, DerefOrImmediate, Register};
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
 use cairo_lang_sierra::extensions::core::{CoreLibfunc, CoreType};
+use cairo_lang_sierra::extensions::gas::CostTokenType;
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{
-    ConcreteLibfuncLongId, ConcreteTypeLongId, GenericArg, Program, Statement,
+    ConcreteLibfuncLongId, ConcreteTypeLongId, GenericArg, Program, Statement, StatementIdx,
 };
 use cairo_lang_sierra::program_registry::ProgramRegistry;
-use cairo_lang_sierra_to_casm::compiler::StatementKindDebugInfo;
+use cairo_lang_sierra_to_casm::compiler::{SierraStatementDebugInfo, StatementKindDebugInfo};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_sierra_to_casm::references::ReferenceExpression;
 use cairo_lang_sierra_type_size::{TypeSizeMap, get_type_size_map};
@@ -44,8 +52,38 @@ pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 pub const INPUTS: [(&str, &str); 2] =
     [("sierra", "program.sierra.json"), ("casm", "program.casm.json")];
 
-/// Fully qualified soundness lemma of each implementation (docs/spec/04 §4.2.1).
-fn lemma(implementation: &str) -> Option<&'static str> {
+/// Which statements a certificate claims.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claims {
+    /// The §4.2.1 table shared by every producer (the differential's contract).
+    Baseline,
+    /// Every statement the checker's registry certifies, with the entry table and the gas
+    /// metadata input.
+    Registry,
+}
+
+/// Where a [`Claims::Registry`] certificate expects upstream's gas metadata, relative to itself.
+pub const GAS_META_FILE: &str = "program.gas-meta.json";
+
+/// Fully qualified soundness lemma of each implementation (docs/spec/04 §4.2.1; the registry's
+/// `Impl.lemmaName` for the registry-only names).
+fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
+    if claims == Claims::Registry {
+        let registry_only = match implementation {
+            "passthrough" | "revoke_ap_tracking" => "HairyCairoSpec.Refine.passthroughImpl_sound",
+            "struct_construct" => "HairyCairoSpec.Refine.structConstructImpl_sound",
+            "struct_deconstruct" => "HairyCairoSpec.Refine.structDeconstructImpl_sound",
+            "alloc_local" => "HairyCairoSpec.Refine.allocLocalImpl_sound",
+            "store_local" => "HairyCairoSpec.Refine.storeLocalImpl_sound",
+            "finalize_locals" => "HairyCairoSpec.Refine.finalizeLocalsImpl_sound",
+            "redeposit_gas" => "HairyCairoSpec.Refine.redepositGasImpl_sound",
+            "withdraw_gas" => "HairyCairoSpec.Refine.withdrawGasImpl_sound",
+            _ => "",
+        };
+        if !registry_only.is_empty() {
+            return Some(registry_only);
+        }
+    }
     Some(match implementation {
         "felt252_binop" => "HairyCairoSpec.Refine.felt252BinOpImpl_sound",
         "const" => "HairyCairoSpec.Refine.felt252ConstImpl_sound",
@@ -167,6 +205,82 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
     })
 }
 
+/// Generic libfuncs the registry implements without code (`build_identity`,
+/// `build_update_ap_tracking`): outputs are the inputs.
+const PASSTHROUGHS: &[&str] = &[
+    "upcast",
+    "unwrap_non_zero",
+    "bounded_int_wrap_non_zero",
+    "u8_to_felt252",
+    "u16_to_felt252",
+    "u32_to_felt252",
+    "u64_to_felt252",
+    "u128_to_felt252",
+    "i8_to_felt252",
+    "i16_to_felt252",
+    "i32_to_felt252",
+    "i64_to_felt252",
+    "i128_to_felt252",
+    "bool_to_felt252",
+    "bytes31_to_felt252",
+    "contract_address_to_felt252",
+    "class_hash_to_felt252",
+    "storage_address_to_felt252",
+    "storage_address_from_base",
+    "into_u96_guarantee",
+    "qm31_from_m31",
+    "box_forward_snapshot",
+    "nullable_forward_snapshot",
+    "nullable_from_box",
+    "squashed_felt252_dict_entries",
+    "sha256_state_handle_init",
+    "sha256_state_handle_digest",
+    "sha512_state_handle_init",
+    "sha512_state_handle_digest",
+    "disable_ap_tracking",
+    "enable_ap_tracking",
+];
+
+/// The registry entries beyond the §4.2.1 baseline (the checker's `families`). `cost_table`: the
+/// statement charges a builtin cost token, so a gas libfunc reads upstream's cost table, a form
+/// the registry does not certify.
+fn registry_only(
+    types: &Types<'_>,
+    libfunc: &ConcreteLibfuncLongId,
+    cost_table: bool,
+) -> Option<&'static str> {
+    let generic = libfunc.generic_id.0.as_str();
+    let args = &libfunc.generic_args;
+    Some(match generic {
+        g if PASSTHROUGHS.contains(&g) => "passthrough",
+        "revoke_ap_tracking" => "revoke_ap_tracking",
+        "snapshot_take" | "get_available_gas" => "dup",
+        "u8_is_zero" | "u16_is_zero" | "u32_is_zero" | "u64_is_zero" | "u128_is_zero" => {
+            "felt252_is_zero"
+        }
+        "struct_construct" => "struct_construct",
+        "struct_deconstruct" | "struct_snapshot_deconstruct" => {
+            let s = types.get(args.first().and_then(type_arg)?)?;
+            if s.generic_id.0 != "Struct" {
+                return None;
+            }
+            for member in s.generic_args.iter().skip(1) {
+                types.size(type_arg(member)?)?;
+            }
+            "struct_deconstruct"
+        }
+        "alloc_local" => {
+            types.size(args.first().and_then(type_arg)?)?;
+            "alloc_local"
+        }
+        "store_local" => "store_local",
+        "finalize_locals" => "finalize_locals",
+        "redeposit_gas" if !cost_table => "redeposit_gas",
+        "withdraw_gas" if !cost_table => "withdraw_gas",
+        _ => return None,
+    })
+}
+
 fn cell(c: CellRef) -> Value {
     let reg = if c.register == Register::AP { "ap" } else { "fp" };
     json!({ "reg": reg, "off": c.offset })
@@ -218,23 +332,15 @@ pub fn type_sizes(program: &Program) -> Result<Value> {
     ))
 }
 
-/// Builds the v1 certificate of `program` (canonicalise with `hc_core::to_canonical`).
-pub fn sierra_casm(program: &Program) -> Result<Value> {
-    let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
-    let casm = builder.casm_program();
-    let types = Types::new(program)?;
-    let info = &casm.debug_info.sierra_statement_info;
-    ensure!(info.len() == program.statements.len(), "statement debug info is incomplete");
-
-    let mut pcs = Vec::with_capacity(casm.instructions.len());
-    let mut pc = 0;
-    for instruction in &casm.instructions {
-        pcs.push(pc);
-        pc += instruction.body.op_size();
-    }
-
-    let functions = program
+/// Per function: the parameter references at entry and, under [`Claims::Registry`], the pc of
+/// its entry statement.
+fn functions(
+    program: &Program,
+    builder: &RunnableBuilder,
+    info: &[SierraStatementDebugInfo],
+    claims: Claims,
+) -> Result<Vec<Value>> {
+    program
         .funcs
         .iter()
         .map(|function| {
@@ -251,12 +357,51 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
                     Value::Array(cells)
                 })
                 .collect();
-            json!({ "params": params })
+            let mut entry = json!({ "params": params });
+            if claims == Claims::Registry {
+                let start = info
+                    .get(function.entry_point.0)
+                    .ok_or_else(|| anyhow!("function {}: no entry statement", function.id))?;
+                entry["entry_pc"] = json!(start.start_offset);
+            }
+            Ok(entry)
         })
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+/// Builds the v1 certificate of `program` under [`Claims::Baseline`] (canonicalise with
+/// `hc_core::to_canonical`).
+pub fn sierra_casm(program: &Program) -> Result<Value> {
+    sierra_casm_with(program, Claims::Baseline)
+}
+
+/// Builds the v1 certificate of `program` under `claims` (canonicalise with
+/// `hc_core::to_canonical`).
+pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
+    let builder =
+        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    let casm = builder.casm_program();
+    let types = Types::new(program)?;
+    let info = &casm.debug_info.sierra_statement_info;
+    ensure!(info.len() == program.statements.len(), "statement debug info is incomplete");
+
+    let mut pcs = Vec::with_capacity(casm.instructions.len());
+    let mut pc = 0;
+    for instruction in &casm.instructions {
+        pcs.push(pc);
+        pc += instruction.body.op_size();
+    }
+
+    let functions = functions(program, &builder, info, claims)?;
+    let gas = &builder.metadata().gas_info.variable_values;
+    let cost_table = |idx: usize| {
+        CostTokenType::iter_precost()
+            .any(|t| gas.get(&(StatementIdx(idx), *t)).is_some_and(|&v| v > 0))
+    };
 
     let mut statements = Vec::with_capacity(program.statements.len());
     let mut complete = true;
+    let mut has_gas = false;
     for (idx, (statement, debug)) in program.statements.iter().zip(info).enumerate() {
         let (name, branches) = match (statement, &debug.additional_kind_info) {
             (Statement::Return(_), StatementKindDebugInfo::Return(_)) => ("return", Vec::new()),
@@ -266,7 +411,15 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
                     .iter()
                     .find(|d| d.id == invocation.libfunc_id)
                     .ok_or_else(|| anyhow!("statement {idx}: undeclared libfunc"))?;
-                let name = implementation(&types, &declaration.long_id).unwrap_or("uncertified");
+                let name = implementation(&types, &declaration.long_id)
+                    .or_else(|| match claims {
+                        Claims::Baseline => None,
+                        Claims::Registry => {
+                            registry_only(&types, &declaration.long_id, cost_table(idx))
+                        }
+                    })
+                    .unwrap_or("uncertified");
+                has_gas |= matches!(name, "withdraw_gas" | "redeposit_gas");
                 let branches = invoke
                     .result_branch_changes
                     .iter()
@@ -281,7 +434,7 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
             _ => return Err(anyhow!("statement {idx}: debug info of the wrong kind")),
         };
         complete &= name != "uncertified";
-        let hints: Vec<Value> = match lemma(name) {
+        let hints: Vec<Value> = match lemma(claims, name) {
             None => Vec::new(),
             Some(lemma) => casm
                 .instructions
@@ -306,12 +459,17 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
     }
 
     let code_size = info.last().map_or(0, |s| s.end_offset);
+    let mut inputs: serde_json::Map<String, Value> =
+        INPUTS.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect();
+    if has_gas {
+        inputs.insert("meta".to_owned(), json!(GAS_META_FILE));
+    }
     Ok(json!({
         "format": FORMAT,
         "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
         "scope": if complete { "complete" } else { "partial" },
         "code_size": code_size,
-        "inputs": Value::Object(INPUTS.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect()),
+        "inputs": Value::Object(inputs),
         "functions": functions,
         "statements": statements,
     }))
@@ -321,7 +479,7 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
 mod tests {
     use std::path::Path;
 
-    use super::{FORMAT, sierra_casm};
+    use super::{Claims, FORMAT, sierra_casm, sierra_casm_with};
 
     fn corpus() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
@@ -336,5 +494,33 @@ mod tests {
         let statements = cert["statements"].as_array().unwrap();
         assert_eq!(statements.len(), program.statements.len());
         assert!(statements.windows(2).all(|w| w[0]["pc"].as_u64() <= w[1]["pc"].as_u64()));
+    }
+
+    #[test]
+    fn registry_claims_give_every_entry_pc() {
+        let program =
+            crate::sierra::read_json(&corpus().join("mutual_recursion/program.sierra.json"))
+                .unwrap();
+        let baseline = sierra_casm(&program).unwrap();
+        let registry = sierra_casm_with(&program, Claims::Registry).unwrap();
+        assert!(baseline["functions"][0].get("entry_pc").is_none());
+        let functions = registry["functions"].as_array().unwrap();
+        assert_eq!(functions.len(), program.funcs.len());
+        for (function, sierra) in functions.iter().zip(&program.funcs) {
+            let entry = &registry["statements"][sierra.entry_point.0]["pc"];
+            assert_eq!(&function["entry_pc"], entry);
+        }
+    }
+
+    #[test]
+    fn registry_claims_name_the_gas_metadata_only_with_gas_claims() {
+        let program =
+            crate::sierra::read_json(&corpus().join("loop_sum/program.sierra.json")).unwrap();
+        let registry = sierra_casm_with(&program, Claims::Registry).unwrap();
+        assert_eq!(registry["inputs"]["meta"], super::GAS_META_FILE);
+        let program =
+            crate::sierra::read_json(&corpus().join("felt_arith/program.sierra.json")).unwrap();
+        let registry = sierra_casm_with(&program, Claims::Registry).unwrap();
+        assert!(registry["inputs"].get("meta").is_none());
     }
 }

@@ -34,12 +34,18 @@ hintOutputCells = map snd . hintOutputs
 -- | Rust's @Debug@ rendering, e.g.
 -- @Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))@.
 renderHintDebug :: Hint -> String
-renderHintDebug h =
-  "Core(Core(" <> hintName h <> " { " <> intercalate ", " fields <> " }))"
+renderHintDebug h
+  | hintName h `elem` starknetHints = "Starknet(" <> body <> ")"
+  | otherwise = "Core(Core(" <> body <> "))"
   where
+    body = hintName h <> " { " <> intercalate ", " fields <> " }"
     fields =
       [n <> ": " <> resDebug r | (n, r) <- hintInputs h]
         <> [n <> ": " <> cellDebug c | (n, c) <- hintOutputs h]
+
+-- | Hints of upstream's @StarknetHint@ (the rest are @CoreHint@s).
+starknetHints :: [String]
+starknetHints = ["SystemCall"]
 
 cellDebug :: CellRef -> String
 cellDebug (CellRef r k) =
@@ -65,6 +71,7 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
   ("AllocSegment", [], [dst]) -> Just (memory dst <> " = segments.add()")
   ("TestLessThan", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " < " <> int rhs)
   ("TestLessThanOrEqual", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " <= " <> int rhs)
+  ("TestLessThanOrEqualAddress", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> address lhs <> " <= " <> address rhs)
   ("WideMul128", [lhs, rhs], [high, low]) ->
     Just (pair high low <> " = divmod(" <> int lhs <> " * " <> int rhs <> ", 2**128)")
   ("DivMod", [lhs, rhs], [quotient, remainder]) ->
@@ -91,6 +98,33 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
       , memory r0 <> " = remainder & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
       , memory r1 <> " = remainder >> 128"
       ]
+  ("SquareRoot", [v], [dst]) -> Just (block ["import math", memory dst <> " = math.isqrt(" <> int v <> ")"])
+  ("Uint256SquareRoot", [lo, hi], [s0, s1, rl, rh, ge]) ->
+    Just . block $
+      [ "import math;"
+      , "value = " <> int lo <> " + " <> int hi <> " * 2**128"
+      , "root = math.isqrt(value)"
+      , "remainder = value - root ** 2"
+      , memory s0 <> " = root & 0xFFFFFFFFFFFFFFFF"
+      , memory s1 <> " = root >> 64"
+      , memory rl <> " = remainder & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory rh <> " = remainder >> 128"
+      , memory ge <> " = root * 2 - remainder >= 2**128"
+      ]
+  ("SystemCall", [system], []) -> Just ("syscall_handler.syscall(syscall_ptr=" <> address system <> ")")
+  ("RandomEcPoint", [], [x, y]) ->
+    Just . block $
+      [ "from starkware.crypto.signature.signature import ALPHA, BETA, FIELD_PRIME"
+      , "from starkware.python.math_utils import random_ec_point"
+      , pair x y <> " = random_ec_point(FIELD_PRIME, ALPHA, BETA)"
+      ]
+  ("AllocConstantSize", [size], [dst]) ->
+    Just . block $
+      [ "if '__boxed_segment' not in globals():"
+      , "    __boxed_segment = segments.add()"
+      , memory dst <> " = __boxed_segment"
+      , "__boxed_segment += " <> int size
+      ]
   ("LinearSplit", [v, sc, mx], [x, y]) ->
     Just . block $
       [ "(value, scalar) = (" <> int v <> ", " <> int sc <> ")"
@@ -108,6 +142,12 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
     value = \case
       Deref c -> memory c
       Imm v -> show v
+    -- Upstream's @ResOperandAsAddressFormatter@.
+    address = \case
+      ResDeref c -> memory c
+      ResDoubleDeref c k -> "memory[" <> memory c <> " + " <> show k <> "]"
+      ResImm v -> show v
+      ResBinOp op a b -> memory a <> (if op == OpAdd then " + " else " * ") <> value b
     -- Upstream's @ResOperandAsIntegerFormatter@.
     int = \case
       ResDeref c -> memory c

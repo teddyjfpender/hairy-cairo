@@ -29,6 +29,7 @@ Not installed here: `hlint`, `ormolu`. `make lint` runs them when present and sa
 
 ```
 hc-hs compile <program.sierra.json> -o <program.casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]
+              [--claims baseline|registry] [--gas-meta <gas-meta.json>]
 ```
 
 Reads upstream's versioned Sierra JSON (the oracle's `program.sierra.json`) and writes the
@@ -91,3 +92,26 @@ compilation's own layout, ap changes and references, claiming statements by the 
 On every subset program it is byte-identical to the oracle's (`hc-oracle cert`) and accepted by
 `hc-check sierra-casm`; `make conform` checks both (`hc-conform differential`, stages
 `certificate` and `checked`).
+
+`--claims registry` (default `baseline`) makes `--cert-v1` claim every statement the checker's
+registry certifies, not only the §4.2.1 baseline: identities and passthroughs, structs, locals,
+and `withdraw_gas` / `redeposit_gas` in their constant-cost form (a statement that charges a
+builtin cost token reads upstream's cost table, which the registry does not certify, and stays
+`uncertified`). It also writes the entry table (`functions[i].entry_pc`) and, when it claims a
+gas statement, `inputs.meta: "program.gas-meta.json"`: the checker reads gas amounts only from
+upstream's metadata (`hc-oracle gas-meta`), never from the certificate. A program the registry
+covers entirely gets a `complete` certificate. `hc-oracle cert --claims registry` writes the same
+bytes. The baseline stays the default because it is what `hc-conform differential` compares
+across the oracle, this compiler and `rs/hc-compile`.
+
+`--gas-meta` writes this compiler's own gas amounts in the `hc-meta/gas/v1` shape. The checker
+must be given upstream's (`hc-oracle gas-meta`); this one exists to compare the Haskell gas
+solver with upstream's and to let tests run without the oracle.
+
+The `hc-cert` test-suite compiles every supported corpus program with `--claims registry` and
+requires `hc-check` to accept it (file mode, so `inputs.meta` is exercised) with nothing
+certifiable left unclaimed except cost-table gas statements. When the checker's registry gains
+an entry this fails until both claim tables (`hs/hc-cert`, `rs/hc-oracle/src/certificate/v1.rs`)
+adopt it. When `hc-oracle` is built (`HC_ORACLE`, else `rs/target/release/hc-oracle`), it also
+requires upstream's gas metadata and the oracle's registry certificate to equal this compiler's
+byte for byte.

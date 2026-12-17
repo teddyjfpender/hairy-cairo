@@ -12,11 +12,26 @@
 --
 -- Which statements are claimed, under which name and citing which lemma, follows the documented
 -- rules of @docs/spec/04-certificates.md@ §4.2.1, with upstream's type sizes ('typeSize', which
--- follows @cairo-lang-sierra-type-size@).
+-- follows @cairo-lang-sierra-type-size@). Two claim tables ('Claims'):
+--
+-- * 'Baseline': the §4.2.1 table every producer shares (the oracle, this compiler and
+--   @rs/hc-compile@); 'v1Certificate' uses it, and its bytes are what @hc-conform differential@
+--   compares.
+-- * 'RegistryClaims': every statement the checker's registry can certify (its @families@
+--   table, §4.2.1), plus the entry table
+--   (@functions[i].entry_pc@) and, when the program has gas statements, @inputs.meta@ naming
+--   upstream's gas metadata (@program.gas-meta.json@, from @hc-oracle gas-meta@; the checker
+--   never takes gas amounts from the certificate). A program all of whose statements the
+--   registry covers gets a @complete@ certificate. The oracle's @--claims registry@ writes the
+--   same bytes (@rs/hc-oracle/src/certificate/v1.rs@).
 module HairyCairo.Cert.SierraCasm
   ( encodingCertificate
+  , Claims (..)
   , v1Certificate
+  , v1CertificateWith
   , v1Format
+  , gasMeta
+  , gasMetaFormat
   , canonicalJson
   ) where
 
@@ -37,6 +52,8 @@ import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand (CellRef (..), DerefOrImm (..))
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
+import HairyCairo.Compile.ApChange (Metadata (..))
+import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, typeSize)
 
@@ -64,10 +81,33 @@ canonicalJson = Encoding.encodingToLazyByteString . go
       Array a -> Encoding.list go (foldr (:) [] a)
       v -> Aeson.toEncoding v
 
--- | Fully qualified soundness lemma of each implementation (§4.2.1).
-lemmaOf :: Text -> Maybe Text
-lemmaOf name = ("HairyCairoSpec.Refine." <>) <$> lookup name table
+-- | Which statements a certificate claims.
+data Claims
+  = -- | The §4.2.1 table shared by every producer (the differential's contract).
+    Baseline
+  | -- | Every statement the checker's registry certifies, with the entry table and the gas
+    -- metadata input.
+    RegistryClaims
+  deriving stock (Eq, Show)
+
+-- | Fully qualified soundness lemma of each implementation (§4.2.1; the registry's
+-- @Impl.lemmaName@ for the registry-only names).
+lemmaOf :: Claims -> Text -> Maybe Text
+lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> extra)
   where
+    extra = case claims of
+      Baseline -> []
+      RegistryClaims ->
+        [ ("passthrough", "passthroughImpl_sound")
+        , ("revoke_ap_tracking", "passthroughImpl_sound")
+        , ("struct_construct", "structConstructImpl_sound")
+        , ("struct_deconstruct", "structDeconstructImpl_sound")
+        , ("alloc_local", "allocLocalImpl_sound")
+        , ("store_local", "storeLocalImpl_sound")
+        , ("finalize_locals", "finalizeLocalsImpl_sound")
+        , ("redeposit_gas", "redepositGasImpl_sound")
+        , ("withdraw_gas", "withdrawGasImpl_sound")
+        ]
     table =
       [ ("felt252_binop", "felt252BinOpImpl_sound")
       , ("const", "felt252ConstImpl_sound")
@@ -88,6 +128,47 @@ lemmaOf name = ("HairyCairoSpec.Refine." <>) <$> lookup name table
 
 typeTable :: Program -> Map.Map TypeId LongId
 typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
+
+-- | Generic libfuncs the registry implements without code (@build_identity@,
+-- @build_update_ap_tracking@): outputs are the inputs.
+passthroughs :: [String]
+passthroughs =
+  [ "upcast", "unwrap_non_zero", "bounded_int_wrap_non_zero", "u8_to_felt252", "u16_to_felt252"
+  , "u32_to_felt252", "u64_to_felt252", "u128_to_felt252", "i8_to_felt252", "i16_to_felt252"
+  , "i32_to_felt252", "i64_to_felt252", "i128_to_felt252", "bool_to_felt252", "bytes31_to_felt252"
+  , "contract_address_to_felt252", "class_hash_to_felt252", "storage_address_to_felt252"
+  , "storage_address_from_base", "into_u96_guarantee", "qm31_from_m31", "box_forward_snapshot"
+  , "nullable_forward_snapshot", "nullable_from_box", "squashed_felt252_dict_entries"
+  , "sha256_state_handle_init", "sha256_state_handle_digest", "sha512_state_handle_init"
+  , "sha512_state_handle_digest", "disable_ap_tracking", "enable_ap_tracking"
+  ]
+
+-- | The registry entries beyond the §4.2.1 baseline (the checker's @families@). The gas
+-- libfuncs are certified only in their constant-cost form, so 'costTable' (the statement reads
+-- upstream's builtin cost table) excludes them.
+registryOnly :: Registry -> Program -> Bool -> LongId -> Maybe Text
+registryOnly registry prog costTable (LongId generic args) = case generic of
+  _ | generic `elem` passthroughs -> Just "passthrough"
+  "revoke_ap_tracking" -> Just "revoke_ap_tracking"
+  _ | generic `elem` ["snapshot_take", "get_available_gas"] -> Just "dup"
+  _ | generic `elem` ["u8_is_zero", "u16_is_zero", "u32_is_zero", "u64_is_zero", "u128_is_zero"] -> Just "felt252_is_zero"
+  "struct_construct" -> Just "struct_construct"
+  _
+    | generic `elem` ["struct_deconstruct", "struct_snapshot_deconstruct"]
+    , ArgType t : _ <- args
+    , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog)
+    , Just _ <- traverse memberSize members ->
+        Just "struct_deconstruct"
+  "alloc_local" | ArgType t : _ <- args, Just _ <- typeSize registry t -> Just "alloc_local"
+  "store_local" -> Just "store_local"
+  "finalize_locals" -> Just "finalize_locals"
+  "redeposit_gas" | not costTable -> Just "redeposit_gas"
+  "withdraw_gas" | not costTable -> Just "withdraw_gas"
+  _ -> Nothing
+  where
+    memberSize = \case
+      ArgType m -> typeSize registry m
+      _ -> Nothing
 
 -- | The implementation a certificate claims for a libfunc (§4.2.1), if any.
 implementationOf :: Registry -> Program -> LongId -> Maybe Text
@@ -124,20 +205,32 @@ implementationOf registry prog (LongId generic args) = case generic of
       Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
 
+-- | The v1 certificate of a compilation under the 'Baseline' claims.
+v1Certificate :: Program -> CompiledProgram -> Either String Value
+v1Certificate = v1CertificateWith Baseline
+
 -- | The v1 certificate of a compilation. Parameter sizes are this compiler's own type sizes
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
-v1Certificate :: Program -> CompiledProgram -> Either String Value
-v1Certificate prog compiled = do
+v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
+v1CertificateWith claims prog compiled = do
   registry <- either (Left . show) Right (buildRegistry prog)
   let sizeOf t = maybe (Left ("no size for parameter type " <> typeName prog t)) Right (typeSize registry t)
       function f = do
         sizes <- traverse (sizeOf . snd) (fnParams f)
         let starts = scanl (+) (negate (sum sizes) - 2) sizes
             param start size = [object ["deref" .= cellJson Fp off] | off <- [start .. start + size - 1]]
-        pure (object ["params" .= zipWith param starts sizes])
+        entry <- case claims of
+          Baseline -> Right []
+          RegistryClaims -> case drop (fnEntry f) (cpStatements compiled) of
+            s : _ -> Right ["entry_pc" .= siStart s]
+            [] -> Left ("function " <> functionName prog (fnId f) <> ": no entry statement")
+        pure (object (["params" .= zipWith param starts sizes] <> entry))
   functions <- traverse function (progFunctions prog)
   statements <- traverse (statement registry) (zip [0 :: Int ..] (cpStatements compiled))
   let complete = "uncertified" `notElem` map fst statements
+      metaInput = case claims of
+        RegistryClaims | any (`elem` ["withdraw_gas", "redeposit_gas"]) (map fst statements) -> ["meta" .= gasMetaFile]
+        _ -> []
   pure $
     object
       [ "format" .= v1Format
@@ -146,24 +239,30 @@ v1Certificate prog compiled = do
       , "code_size" .= case reverse (cpStatements compiled) of
           s : _ -> siEnd s
           [] -> 0
-      , "inputs" .= object ["sierra" .= ("program.sierra.json" :: Text), "casm" .= ("program.casm.json" :: Text)]
+      , "inputs" .= object (["sierra" .= ("program.sierra.json" :: Text), "casm" .= ("program.casm.json" :: Text)] <> metaInput)
       , "functions" .= functions
       , "statements" .= map snd statements
       ]
   where
     decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
+    claim registry idx long = case claims of
+      Baseline -> implementationOf registry prog long
+      RegistryClaims ->
+        maybe (registryOnly registry prog (costTable idx) long) Just (implementationOf registry prog long)
+    -- The statement reads upstream's builtin cost table (a pre-cost token is charged).
+    costTable idx = any (\t -> gasValue (mdGas (cpMetadata compiled)) idx t > 0) precostTokens
     instrs = cpInstructions compiled
     pcs = scanl (+) 0 (map opSize instrs)
     statement registry (idx, si) = do
       name <- case statementAt prog idx of
         Just (Return _) -> Right "return"
         Just (Invoke inv) -> case Map.lookup (invLibfunc inv) decls of
-          Just long -> Right (fromMaybe "uncertified" (implementationOf registry prog long))
+          Just long -> Right (fromMaybe "uncertified" (claim registry idx long))
           Nothing -> Left ("statement " <> show idx <> ": undeclared libfunc")
         Nothing -> Left ("statement " <> show idx <> ": missing")
       let branches = [branch b | name /= "return", b <- siBranches si]
           hinted = [pc | (pc, i) <- zip pcs instrs, siStart si <= pc, pc < siEnd si, not (null (instrHints i))]
-          hints = case lemmaOf name of
+          hints = case lemmaOf claims name of
             Nothing -> []
             Just lemma -> [object ["pc" .= pc, "constrained_by" .= object ["lemma" .= lemma]] | pc <- hinted]
           align = case (name, siBranches si) of
@@ -178,6 +277,33 @@ v1Certificate prog compiled = do
         [ "ap_change" .= apChangeJson (boApChange b)
         , "refs_out" .= [map cellExprJson cells | (_, cells) <- boRefs b]
         ]
+
+-- | Where a 'RegistryClaims' certificate expects upstream's gas metadata, relative to itself.
+gasMetaFile :: Text
+gasMetaFile = "program.gas-meta.json"
+
+-- | The format of upstream's gas metadata (@hc-oracle gas-meta@).
+gasMetaFormat :: Text
+gasMetaFormat = "hc-meta/gas/v1"
+
+-- | This compiler's own gas metadata in the shape of @hc-oracle gas-meta@: the constant amount of
+-- every @withdraw_gas@ / @redeposit_gas@ statement. The checker trusts only upstream's; this one
+-- exists so that the two can be compared (the Haskell gas solver against upstream's) and so that
+-- tests run without the oracle.
+gasMeta :: Program -> CompiledProgram -> Value
+gasMeta prog compiled =
+  object
+    [ "format" .= gasMetaFormat
+    , "upstream" .= ("cairo-lang-2.19.6" :: Text)
+    , "gas" .=
+        [ object ["statement" .= idx, "amount" .= gasValue (mdGas (cpMetadata compiled)) idx TConst]
+        | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
+        , Just (LongId g _) <- [Map.lookup (invLibfunc inv) decls]
+        , g `elem` ["withdraw_gas", "redeposit_gas"]
+        ]
+    ]
+  where
+    decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
 
 apChangeJson :: ApChange -> Value
 apChangeJson = \case

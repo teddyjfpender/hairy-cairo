@@ -7,15 +7,20 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
-import Data.List (isInfixOf)
+import Control.Monad (filterM, forM, unless)
+import Data.Char (isDigit)
+import Data.List (isInfixOf, isPrefixOf, sort)
+import qualified Data.Map.Strict as Map
+import Data.Foldable (toList)
 import qualified Data.Text as Text
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
-import HairyCairo.Cert.SierraCasm (canonicalJson, encodingCertificate, v1Certificate, v1Format)
+import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1Certificate, v1CertificateWith, v1Format)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize)
 import HairyCairo.Casm.Hint (renderHintDebug)
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..), compileSierraJson)
 import HairyCairo.Sierra.Json (decodeProgram)
-import System.Directory (createDirectoryIfMissing, doesFileExist, getTemporaryDirectory)
+import HairyCairo.Sierra.Program (Invocation (..), LibfuncDecl (..), LongId (..), Program (..), Statement (..))
+import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, getTemporaryDirectory, listDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -80,13 +85,101 @@ acceptedByChecker = do
           (c1, o1, e1) <- readProcessWithExitCode bin ["sierra-casm", corpusDir </> name </> "program.sierra.json", casmPath, v1Path] ""
           putStr (o0 <> e0 <> o1 <> e1)
           pure (c0 == ExitSuccess && c1 == ExitSuccess)
-    -- What @hc-check@ reads of a CASM artifact: the bytecode, and each instruction's hints in
-    -- upstream's rendering (the checker compares their text, not only their positions).
-    casmJson c =
-      object
-        [ "bytecode" .= map show (cpBytecode c)
-        , "instructions" .= zipWith (\pc i -> object ["pc" .= pc, "hints" .= map renderHintDebug (instrHints i)]) (scanl (+) 0 (map opSize (cpInstructions c))) (cpInstructions c)
-        ]
+
+-- | What @hc-check@ reads of a CASM artifact: the bytecode, and each instruction's hints in
+-- upstream's rendering (the checker compares their text, not only their positions).
+casmJson :: CompiledProgram -> Value
+casmJson c =
+  object
+    [ "bytecode" .= map show (cpBytecode c)
+    , "instructions" .= zipWith (\pc i -> object ["pc" .= pc, "hints" .= map renderHintDebug (instrHints i)]) (scanl (+) 0 (map opSize (cpInstructions c))) (cpInstructions c)
+    ]
+
+-- | The @hc-oracle@ executable: @HC_ORACLE@, else the workspace's release build if present.
+findOracle :: IO (Maybe FilePath)
+findOracle = do
+  path <- maybe "../../rs/target/release/hc-oracle" id <$> lookupEnv "HC_ORACLE"
+  present <- doesFileExist path
+  pure (if present then Just path else Nothing)
+
+-- | Every corpus program this compiler supports, compiled with 'RegistryClaims':
+--
+-- * @hc-check@ accepts the certificate in file mode, with this compiler's gas metadata as
+--   @program.gas-meta.json@ (named by the certificate's @inputs.meta@);
+-- * the checker reports no statement it could certify that the certificate leaves unclaimed,
+--   other than the gas statements that read upstream's cost table (the registry does not
+--   certify that form; the checker's count includes them). A new registry entry on the checker
+--   side makes this fail until the producers' claim tables adopt it;
+-- * when @hc-oracle@ is built, upstream's gas metadata equals this compiler's and the oracle's
+--   @--claims registry@ certificate equals this one byte for byte.
+--
+-- Pending (reported, not failed) when the checker is not built.
+registryClaims :: IO Bool
+registryClaims =
+  findChecker >>= \case
+    Nothing -> True <$ putStrLn "PENDING: HC_CHECK is not set to a built hc-check; registry claims not checked"
+    Just bin -> do
+      oracle <- findOracle
+      tmp <- (</> "hc-cert-test-registry") <$> getTemporaryDirectory
+      names <- sort <$> (listDirectory corpusDir >>= filterM (\n -> doesFileExist (corpusDir </> n </> "program.sierra.json")))
+      results <- forM names $ \name -> do
+        bytes <- BS.readFile (corpusDir </> name </> "program.sierra.json")
+        case (decodeProgram bytes, compileSierraJson bytes) of
+          (Right prog, Right c) -> Just <$> checkOne bin oracle tmp name prog c
+          _ -> pure Nothing
+      let done = [r | Just r <- results]
+          complete = length [() | (_, True) <- done]
+      putStrLn (show (length done) <> " programs with registry claims, " <> show (length (filter fst done)) <> " accepted, " <> show complete <> " complete")
+      pure (not (null done) && all fst done)
+  where
+    checkOne bin oracle tmp name prog c = do
+      let dir = tmp </> name
+          cert = dir </> "cert.json"
+      createDirectoryIfMissing True dir
+      copyFile (corpusDir </> name </> "program.sierra.json") (dir </> "program.sierra.json")
+      LBS.writeFile (dir </> "program.casm.json") (encode (casmJson c))
+      LBS.writeFile (dir </> "program.gas-meta.json") (canonicalJson (gasMeta prog c) <> "\n")
+      case v1CertificateWith RegistryClaims prog c of
+        Left e -> (False, False) <$ putStrLn (name <> ": " <> e)
+        Right v -> do
+          LBS.writeFile cert (canonicalJson v <> "\n")
+          (code, out, err) <- readProcessWithExitCode bin [cert] ""
+          let unclaimed = countBefore " of them certifiable, left unclaimed" out
+              costTable = costTableGas prog v
+              accepted = code == ExitSuccess
+              claimsAll = unclaimed == costTable
+          oracleOk <- case oracle of
+            Nothing -> pure True
+            Just o -> do
+              let theirs = dir </> "oracle.json"
+                  theirMeta = dir </> "oracle.gas-meta.json"
+              (c1, _, e1) <- readProcessWithExitCode o ["cert", corpusDir </> name </> "program.sierra.json", "-o", theirs, "--claims", "registry"] ""
+              (c2, _, e2) <- readProcessWithExitCode o ["gas-meta", corpusDir </> name </> "program.sierra.json", "-o", theirMeta] ""
+              same <- (==) <$> LBS.readFile cert <*> LBS.readFile theirs
+              sameMeta <- (==) <$> LBS.readFile (dir </> "program.gas-meta.json") <*> LBS.readFile theirMeta
+              let ok = c1 == ExitSuccess && c2 == ExitSuccess && same && sameMeta
+              unless ok $
+                putStrLn (name <> ": oracle differs (certificate " <> show same <> ", gas metadata " <> show sameMeta <> ") " <> e1 <> e2)
+              pure ok
+          putStr (out <> err)
+          unless claimsAll $
+            putStrLn (name <> ": the checker can certify " <> show unclaimed <> " unclaimed statements, " <> show costTable <> " of them cost-table gas: update the claim tables")
+          pure (accepted && claimsAll && oracleOk, "(complete)" `isInfixOf` out)
+    -- The number printed just before @marker@, or 0.
+    countBefore marker out = go "" out
+      where
+        go before rest
+          | marker `isPrefixOf` rest = read ('0' : reverse (takeWhile isDigit before)) :: Int
+          | ch : more <- rest = go (ch : before) more
+          | otherwise = 0
+    -- Gas statements left uncertified: the cost-table forms.
+    costTableGas prog v =
+      let decls = Map.fromList [(ldId d, longGeneric (ldLong d)) | d <- progLibfuncs prog]
+          gens = [case st of Invoke inv -> Map.lookup (invLibfunc inv) decls; _ -> Nothing | st <- toList (progStatements prog)]
+          impls = case v of
+            Object o | Just (Array a) <- KeyMap.lookup "statements" o -> [case x of Object so -> KeyMap.lookup "impl" so; _ -> Nothing | x <- toList a]
+            _ -> []
+       in length [() | (Just g, Just (String "uncertified")) <- zip gens impls, g `elem` ["withdraw_gas", "redeposit_gas"]]
 
 -- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
 -- its code size is the program's code.
@@ -117,6 +210,7 @@ main =
     , unit "words are emitted as decimal strings" $
         "\"2345108766317314046\"" `isInfixOf` LBS8.unpack (encode (casmEncodingCertificate "a" "b" [PlacedWord 2345108766317314046 1]))
     , unit "hc-check accepts every subset program's certificates" (ioProperty acceptedByChecker)
+    , unit "registry claims: every supported corpus program accepted, nothing certifiable left unclaimed" (ioProperty registryClaims)
     ]
       <> [ unit ("v1 certificate covers " <> n) (ioProperty (counterexample n . property <$> v1CoversCode n))
          | n <- subset

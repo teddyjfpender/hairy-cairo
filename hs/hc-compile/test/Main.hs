@@ -28,10 +28,6 @@ expectedRejections =
   [ ("circuit_modmul", "try_into_circuit_modulus")
   , ("dict_entry", "felt252_dict_new")
   , ("dict_felt", "felt252_dict_new")
-  , ("ec_ops", "ec_point_try_new_nz")
-  , ("integer_sqrt", "u64_sqrt")
-  , ("keccak_u256", "keccak_syscall")
-  , ("sha256_words", "sha256_state_handle_init")
   ]
 
 -- | An upstream instruction: pc, size, text (hint lines included) and hints (Rust @Debug@).
@@ -80,9 +76,9 @@ golden name = unit ("corpus " <> name) $ ioProperty $ do
 -- | The rejection message names the generic libfunc and its first concrete declaration.
 rejectionMessage :: Test
 rejectionMessage = unit "rejections name the first unsupported libfunc" $ ioProperty $ do
-  sierra <- BS.readFile (corpusDir </> "ec_ops" </> "program.sierra.json")
+  sierra <- BS.readFile (corpusDir </> "circuit_modmul" </> "program.sierra.json")
   pure $ case compileSierraJson sierra of
-    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc ec_point_try_new_nz (first declared as ec_point_try_new_nz)")
+    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc try_into_circuit_modulus (first declared as try_into_circuit_modulus)")
     Right _ -> counterexample "compiled" False
 
 main :: IO ()

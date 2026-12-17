@@ -153,6 +153,17 @@ libfuncCosts reg lf = case lfKind lf of
   KUintIsZero -> pure [regular (steps 1), regular (steps 1)]
   KUintDivmod U128 -> pure [regular (rcs 11 4)]
   KUintDivmod _ -> pure [regular (rcs 7 3)]
+  KUintSqrt -> pure [regular (rcs 9 4)]
+  KU256Sqrt -> pure [regular (rcs 30 7)]
+  KEcTryNew -> pure [regular (steps 7), regular (steps 7)]
+  KEcUnwrap -> zero
+  -- Upstream @syscall_cost@: @SYSTEM_CALL_STEPS + 5 + arg_size@ on both branches.
+  KSyscall _ _ _ argSize -> let c = regular (steps (100 + 5 + argSize)) in pure [c, c]
+  KArrayMultiPopFront _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
+  KU128ByteReverse -> pure [builtin TBitwise 4 (steps 24)]
+  KEcStateInit -> pure [regular (steps 7)]
+  KEcStateAddMul -> pure [builtin TEcOp 1 (steps 5)]
+  KEcStateFinalize -> pure [regular (steps 12), regular (steps 6)]
   KU128GuaranteeMul -> pure [regular (steps 1)]
   KU128MulGuaranteeVerify -> pure [regular (rcs 23 9)]
   KUpcast -> zero
