@@ -11,6 +11,7 @@ use hc_sierra::{Invocation, TypeId};
 use crate::ap_change::{LibApChange, Metadata, libfunc_ap_changes};
 use crate::builder::{BuildError, CasmBuilder, Var};
 use crate::expression::{ApChange, CellExpr};
+use crate::gas::Token;
 use crate::registry::{BranchSig, Libfunc, RefInfo, Registry, SierraApChange};
 
 /// Where a reference was introduced (upstream `IntroductionPoint`).
@@ -55,13 +56,27 @@ pub enum ApTracking {
     Enabled(i64, ApTrackingBase),
 }
 
-/// Upstream `Environment`, without frame state and gas wallet (outside the subset).
+/// Upstream `FrameState` (`environment/frame_state.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameState {
+    /// No local allocated yet.
+    BeforeAllocation,
+    /// Allocated cells, and the tracked `ap` change at which locals start.
+    Allocating(usize, i64),
+    /// `finalize_locals` reserved this many cells.
+    Finalized(usize),
+}
+
+/// Upstream `Environment`, without the gas wallet (which upstream only uses to double-check the
+/// gas metadata).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Environment {
     /// `ap` tracking.
     pub ap_tracking: ApTracking,
     /// Stack size.
     pub stack_size: usize,
+    /// Frame state.
+    pub frame: FrameState,
 }
 
 /// Upstream `ApTrackingChange`.
@@ -112,13 +127,33 @@ pub struct BranchChanges {
     pub new_stack_size: usize,
 }
 
-/// Relocate an instruction (by index within the invocation) to a statement's start.
+/// Upstream `Relocation`: where an instruction's immediate must point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelocTarget {
+    /// A statement's start.
+    Statement(usize),
+    /// A constant segment's start (its `ret` word).
+    Segment(usize),
+    /// A constant in a constant segment.
+    Const(usize, TypeId),
+    /// Past the code and every constant segment.
+    EndOfProgram,
+}
+
+/// Relocate an instruction (by index within the invocation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reloc {
     /// Instruction index.
     pub instruction: usize,
-    /// Target statement.
-    pub statement: usize,
+    /// Target.
+    pub target: RelocTarget,
+}
+
+impl Reloc {
+    /// To a statement's start.
+    pub fn statement(instruction: usize, statement: usize) -> Self {
+        Self { instruction, target: RelocTarget::Statement(statement) }
+    }
 }
 
 /// Upstream `CompiledInvocation`.
@@ -130,6 +165,8 @@ pub struct Compiled {
     pub relocations: Vec<Reloc>,
     /// One per branch.
     pub branches: Vec<BranchChanges>,
+    /// The environment every branch continues with (the frame state may have changed).
+    pub environment: Environment,
 }
 
 /// Everything a libfunc body may consult (upstream `CompiledInvocationBuilder`).
@@ -186,6 +223,11 @@ pub fn internal<T>(why: impl Into<String>) -> Invoked<T> {
     Err(InvocationError::Internal(why.into()))
 }
 
+/// The invocation's token usages from the gas metadata (upstream `token_usages`).
+pub fn token_usage(ctx: &Ctx<'_>, t: Token) -> i64 {
+    ctx.md.gas.value(ctx.idx, t)
+}
+
 /// Upstream `CompiledInvocationBuilder::build`.
 pub fn build(
     ctx: &Ctx<'_>,
@@ -194,7 +236,8 @@ pub fn build(
     outputs: Vec<Vec<Vec<CellExpr>>>,
 ) -> Invoked<Compiled> {
     let sigs = &ctx.lf.sig.branches;
-    let changes = libfunc_ap_changes(ctx.reg, ctx.lf).map_err(InvocationError::Internal)?;
+    let changes = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
+        .map_err(InvocationError::Internal)?;
     if sigs.len() != outputs.len() || sigs.len() != changes.len() {
         return internal("output expressions do not match the signature");
     }
@@ -204,7 +247,7 @@ pub fn build(
         .zip(outputs)
         .map(|((sig, change), exprs)| branch_changes(ctx, sig, change, exprs))
         .collect::<Invoked<_>>()?;
-    Ok(Compiled { instructions, relocations, branches })
+    Ok(Compiled { instructions, relocations, branches, environment: *ctx.env })
 }
 
 fn branch_changes(
@@ -223,7 +266,13 @@ fn branch_changes(
     };
     let ap_change = match change {
         LibApChange::Known(x) => ApChange::Known(x),
-        LibApChange::EnableApTracking | LibApChange::DisableApTracking => ApChange::Known(0),
+        LibApChange::EnableApTracking
+        | LibApChange::DisableApTracking
+        | LibApChange::AtLocalsFinalization(_) => ApChange::Known(0),
+        LibApChange::FinalizeLocals => match ctx.env.frame {
+            FrameState::Finalized(n) => ApChange::Known(n),
+            _ => return internal("unexpected frame state"),
+        },
         LibApChange::FunctionCall(f) => ctx
             .md
             .function_ap_change
@@ -263,21 +312,35 @@ pub type Exit = (&'static str, Vec<Vec<Var>>, Option<usize>);
 /// Upstream `build_from_casm_builder`: builds the body, checks each exit's `ap` change against
 /// the libfunc's declared one, and reads each exit's outputs.
 pub fn build_from_casm(ctx: &Ctx<'_>, builder: CasmBuilder, exits: Vec<Exit>) -> Invoked<Compiled> {
+    build_from_casm_pre(ctx, vec![], vec![], builder, exits)
+}
+
+/// Upstream `build_from_casm_builder_ex`: as [`build_from_casm`], after fixed pre-instructions
+/// (with their own relocations) that the body's `ap` accounting already includes.
+pub fn build_from_casm_pre(
+    ctx: &Ctx<'_>,
+    pre: Vec<CasmInstr>,
+    pre_relocs: Vec<Reloc>,
+    builder: CasmBuilder,
+    exits: Vec<Exit>,
+) -> Invoked<Compiled> {
     let names: Vec<&'static str> = exits.iter().map(|(n, _, _)| *n).collect();
     let result = builder.build(&names)?;
-    let expected = libfunc_ap_changes(ctx.reg, ctx.lf).map_err(InvocationError::Internal)?;
+    let expected = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
+        .map_err(InvocationError::Internal)?;
     let actual: Vec<LibApChange> =
         result.branches.iter().map(|b| LibApChange::Known(b.state.ap_change)).collect();
     if expected != actual {
         return internal(format!("wrong ap changes: expected {expected:?}, built {actual:?}"));
     }
-    let mut relocations = Vec::new();
+    let offset = pre.len();
+    let mut relocations = pre_relocs;
     let mut outputs = Vec::with_capacity(exits.len());
     for (branch, (_, vars, target)) in result.branches.iter().zip(exits) {
         match (branch.relocations.is_empty(), target) {
             (true, None) => {}
             (false, Some(t)) => relocations
-                .extend(branch.relocations.iter().map(|&i| Reloc { instruction: i, statement: t })),
+                .extend(branch.relocations.iter().map(|&i| Reloc::statement(offset + i, t))),
             _ => return internal("no relocations if nowhere to relocate to"),
         }
         outputs.push(
@@ -288,7 +351,9 @@ pub fn build_from_casm(ctx: &Ctx<'_>, builder: CasmBuilder, exits: Vec<Exit>) ->
                 .collect::<Result<Vec<_>, _>>()?,
         );
     }
-    build(ctx, result.instructions, relocations, outputs)
+    let mut instructions = pre;
+    instructions.extend(result.instructions);
+    build(ctx, instructions, relocations, outputs)
 }
 
 /// The target of the second branch of a two-way branching invocation.

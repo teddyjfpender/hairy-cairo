@@ -10,9 +10,13 @@
 use std::collections::BTreeMap;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
-use num_traits::Zero;
+use num_bigint::BigInt;
+use num_traits::{One, Zero};
 
-use crate::registry::{Kind, Libfunc, Registry, UintWidth};
+use crate::gas::{GasInfo, Token, compute_postcost, compute_precost, cost_computation_steps};
+use crate::registry::{
+    DivRemAlgorithm, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
+};
 
 /// Upstream `cairo_lang_sierra_ap_change::ApChange` for the supported libfuncs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,17 +33,29 @@ pub enum LibApChange {
     EnableApTracking,
     /// `disable_ap_tracking`.
     DisableApTracking,
+    /// `alloc_local`: cells allocated (no change until the locals are finalised).
+    AtLocalsFinalization(usize),
+    /// `finalize_locals`: the locals allocated so far.
+    FinalizeLocals,
 }
 
-/// One entry per branch (upstream `core_libfunc_ap_change`).
-pub fn libfunc_ap_changes(reg: &Registry, lf: &Libfunc) -> Result<Vec<LibApChange>, String> {
+/// One entry per branch (upstream `core_libfunc_ap_change`), given the invocation's pre-cost
+/// token usages (which only the gas libfuncs consult). One arm per upstream libfunc family.
+#[allow(clippy::too_many_lines, clippy::match_same_arms)]
+pub fn libfunc_ap_changes(
+    reg: &Registry,
+    usage: impl Fn(Token) -> i64,
+    lf: &Libfunc,
+) -> Result<Vec<LibApChange>, String> {
     use LibApChange::Known;
     let known = |xs: &[usize]| xs.iter().map(|&x| Known(x)).collect::<Vec<_>>();
+    let size = |t| reg.type_size(t).ok_or_else(|| "unsized element type".to_owned());
+    let steps = |table: bool| usize::try_from(cost_computation_steps(table, &usage)).unwrap_or(0);
     Ok(match &lf.kind {
         Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
             vec![Known(usize::from(*op == crate::registry::FeltOp::Div))]
         }
-        Kind::FeltIsZero | Kind::UintIsZero => known(&[0, 0]),
+        Kind::FeltIsZero | Kind::UintIsZero | Kind::MatchNullable => known(&[0, 0]),
         Kind::StoreTemp(t) => {
             vec![Known(reg.type_size(*t).ok_or("store_temp of an unsized type")?)]
         }
@@ -58,7 +74,15 @@ pub fn libfunc_ap_changes(reg: &Registry, lf: &Libfunc) -> Result<Vec<LibApChang
         | Kind::Upcast
         | Kind::SnapshotTake
         | Kind::UnwrapNonZero
-        | Kind::ArrayAppend => vec![Known(0)],
+        | Kind::ArrayAppend(_)
+        | Kind::StoreLocal(_)
+        | Kind::BoundedIntOp(_)
+        | Kind::Bitwise
+        | Kind::Pedersen
+        | Kind::HadesPermutation
+        | Kind::Unbox
+        | Kind::Null
+        | Kind::NullableFromBox => vec![Known(0)],
         Kind::BranchAlign => vec![LibApChange::FromMetadata],
         Kind::EnableApTracking => vec![LibApChange::EnableApTracking],
         Kind::DisableApTracking => vec![LibApChange::DisableApTracking],
@@ -82,7 +106,60 @@ pub fn libfunc_ap_changes(reg: &Registry, lf: &Libfunc) -> Result<Vec<LibApChang
                 (true, true) => known(&[2 + extra_below, 3]),
             }
         }
-        Kind::ArrayNew => vec![Known(1)],
+        Kind::ArrayNew | Kind::BoolNot => vec![Known(1)],
+        Kind::WithdrawGas => {
+            let c = steps(false);
+            if c == 0 { known(&[2, 2]) } else { known(&[c + 2, c + 3]) }
+        }
+        Kind::WithdrawGasAll => {
+            let c = steps(true);
+            known(&[c + 2, c + 3])
+        }
+        Kind::RedepositGas => vec![Known(steps(false))],
+        Kind::GetBuiltinCosts | Kind::ConstAsBox(..) => vec![Known(3)],
+        Kind::AllocLocal(t) => vec![LibApChange::AtLocalsFinalization(
+            reg.type_size(*t).ok_or("alloc_local of an unsized type")?,
+        )],
+        Kind::FinalizeLocals => vec![LibApChange::FinalizeLocals],
+        Kind::BoundedIntTrim(v) => {
+            let k = usize::from(!v.is_zero());
+            known(&[k, k])
+        }
+        Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
+            Some(DivRemAlgorithm::KnownSmallRhs) => vec![Known(5)],
+            Some(DivRemAlgorithm::KnownSmallQuotient(_)) => vec![Known(6)],
+            Some(DivRemAlgorithm::KnownSmallLhs(_)) => vec![Known(7)],
+            None => return Err("bounded_int_div_rem without an algorithm".into()),
+        },
+        Kind::BoundedIntConstrain(b) => {
+            known(&[1 + usize::from(*b != u128_bound()), 1 + usize::from(!b.is_zero())])
+        }
+        Kind::EnumFromBoundedInt(n) => vec![Known(usize::from(*n > 2))],
+        Kind::SintOverflowing(_, lo, hi) => {
+            let h = BigInt::one() << 127_u32;
+            if *lo == -h.clone() && *hi == h - 1 { known(&[3, 4, 4]) } else { known(&[4, 4, 4]) }
+        }
+        Kind::SintDiff(_) => known(&[2, 3]),
+        Kind::U256Divmod => vec![Known(19)],
+        Kind::U512DivmodU256 => vec![Known(43)],
+        Kind::U128sFromFelt => known(&[1, 6]),
+        Kind::ArrayPopFront(_) | Kind::ArrayPopBack(_) => known(&[1, 1]),
+        Kind::ArrayGet(t) => {
+            if size(*t)? == 1 {
+                known(&[4, 3])
+            } else {
+                known(&[5, 4])
+            }
+        }
+        Kind::ArrayLen(t) => vec![Known(usize::from(size(*t)? != 1))],
+        Kind::ArraySlice(t) => {
+            if size(*t)? == 1 {
+                known(&[4, 5])
+            } else {
+                known(&[6, 6])
+            }
+        }
+        Kind::Bytes31TryFromFelt => known(&[5, 6]),
     })
 }
 
@@ -93,6 +170,8 @@ pub struct Metadata {
     pub variable_values: BTreeMap<usize, i64>,
     /// Functions with a statically known total `ap` change.
     pub function_ap_change: BTreeMap<FunctionId, i64>,
+    /// The combined pre-cost and post-cost gas information.
+    pub gas: GasInfo,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -104,7 +183,7 @@ enum Visit {
 
 /// Upstream `reverse_topological_ordering` over every statement as a root, cycles allowed:
 /// children are completed before their parents.
-fn reverse_topological(n: usize, children: impl Fn(usize) -> Vec<usize>) -> Vec<usize> {
+pub(crate) fn reverse_topological(n: usize, children: impl Fn(usize) -> Vec<usize>) -> Vec<usize> {
     let mut status = vec![Visit::NotStarted; n];
     let mut order = Vec::with_capacity(n);
     for root in 0..n {
@@ -135,19 +214,45 @@ fn reverse_topological(n: usize, children: impl Fn(usize) -> Vec<usize>) -> Vec<
     order
 }
 
-fn branch_change(c: LibApChange, func_change: impl Fn(FunctionId) -> Option<i64>) -> Option<i64> {
+/// Upstream `branch_ap_change`, given the locals allocated before the statement.
+fn branch_change(
+    locals_here: i64,
+    c: LibApChange,
+    func_change: impl Fn(FunctionId) -> Option<i64>,
+) -> Option<i64> {
     match c {
         LibApChange::Unknown | LibApChange::DisableApTracking => None,
         LibApChange::Known(x) => i64::try_from(x).ok(),
-        LibApChange::FromMetadata | LibApChange::EnableApTracking => Some(0),
+        LibApChange::FromMetadata
+        | LibApChange::EnableApTracking
+        | LibApChange::AtLocalsFinalization(_) => Some(0),
+        LibApChange::FinalizeLocals => Some(locals_here),
         LibApChange::FunctionCall(f) => func_change(f).map(|x| x + 2),
     }
 }
 
-/// Upstream `calc_ap_changes` (the linear solver, the default for runnable programs). Kept as one
-/// function so its four passes read in upstream's order.
-#[allow(clippy::too_many_lines)]
+/// Upstream `calc_metadata` with the default configuration (linear gas and ap-change solvers):
+/// pre-costs, then ap changes (which the pre-costs feed), then post-costs (which the ap changes
+/// feed).
 pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata, String> {
+    let pre = compute_precost(prog, reg)?;
+    let (values, functions) = compute_ap_changes(prog, reg, &pre)?;
+    let ap_var = |i: usize| values.get(&i).copied().unwrap_or(0);
+    let post = compute_postcost(prog, reg, &ap_var, &pre)?;
+    Ok(Metadata { variable_values: values, function_ap_change: functions, gas: pre.combine(&post) })
+}
+
+/// The `branch_align` fixes and the functions' total `ap` changes.
+type ApSolution = (BTreeMap<usize, i64>, BTreeMap<FunctionId, i64>);
+
+/// Upstream `calc_ap_changes` (the linear solver, the default for runnable programs), given the
+/// pre-cost token usages. Kept as one function so its passes read in upstream's order.
+#[allow(clippy::too_many_lines)]
+fn compute_ap_changes(
+    prog: &SierraProgram,
+    reg: &Registry,
+    pre: &GasInfo,
+) -> Result<ApSolution, String> {
     let n = prog.statements.len();
     let mut branches: Vec<Vec<(LibApChange, usize)>> = Vec::with_capacity(n);
     for (i, st) in prog.statements.iter().enumerate() {
@@ -155,7 +260,7 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
             Statement::Return(_) => Vec::new(),
             Statement::Invoke(inv) => {
                 let lf = reg.libfunc(inv.libfunc).ok_or("unknown libfunc")?;
-                let changes = libfunc_ap_changes(reg, lf)?;
+                let changes = libfunc_ap_changes(reg, |t| pre.value(i, t), lf)?;
                 if changes.len() != inv.branches.len() {
                     return Err(format!("branch count mismatch at statement {i}"));
                 }
@@ -182,12 +287,29 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
         }
         out
     });
+    // Locals allocated before each statement, forwards.
+    let mut locals: BTreeMap<usize, i64> = BTreeMap::new();
+    for &i in known_order.iter().rev() {
+        let here = locals.get(&i).copied().unwrap_or(0);
+        for (c, t) in &branches[i] {
+            match c {
+                LibApChange::AtLocalsFinalization(x) => {
+                    locals.insert(*t, here + i64::try_from(*x).unwrap_or(i64::MAX));
+                }
+                LibApChange::Unknown | LibApChange::FinalizeLocals => {}
+                _ => {
+                    locals.insert(*t, here);
+                }
+            }
+        }
+    }
+    let locals_at = |i: usize| locals.get(&i).copied().unwrap_or(0);
     let mut known_to_return: BTreeMap<usize, i64> = BTreeMap::new();
     for &i in &known_order {
         let mut best = Some(0_i64);
         for (c, t) in &branches[i] {
             let value = known_to_return.get(t).and_then(|target| {
-                let change = branch_change(*c, |f| {
+                let change = branch_change(locals_at(i), *c, |f| {
                     entry_of.get(&f).and_then(|e| known_to_return.get(e)).copied()
                 })?;
                 Some(target + change)
@@ -229,7 +351,8 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
                 tracking.insert(*t, (None, 0));
                 continue;
             }
-            if let (Some(&(base, ch)), Some(d)) = (tracking.get(&i), branch_change(*c, func_change))
+            if let (Some(&(base, ch)), Some(d)) =
+                (tracking.get(&i), branch_change(locals_at(i), *c, func_change))
             {
                 tracking
                     .entry(*t)
@@ -256,7 +379,7 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
             if *c == LibApChange::EnableApTracking {
                 continue;
             }
-            match branch_change(*c, func_change) {
+            match branch_change(locals_at(i), *c, func_change) {
                 None => source = Some(base_change),
                 Some(d) => {
                     if let Some(te) = effective.get(t) {
@@ -276,7 +399,7 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
             }
         }
     }
-    Ok(Metadata { variable_values: values, function_ap_change })
+    Ok((values, function_ap_change))
 }
 
 #[cfg(test)]

@@ -246,6 +246,89 @@ pub fn v1(prog: &SierraProgram, compiled: &CompiledProgram) -> Result<Value, Str
     }))
 }
 
+/// Upstream's Python rendering of a hint: `hc_casm`'s one-line renderings, plus the multi-line
+/// `formatdoc!` blocks (which start with an empty line and end with a newline) of the hints the
+/// extended subset emits.
+fn hint_python(h: &hc_casm::Hint) -> Option<String> {
+    if let Some(p) = h.python() {
+        return Some(p);
+    }
+    let ins: Vec<String> = h.inputs.iter().map(|(_, r)| as_integer(r)).collect();
+    let outs: Vec<String> = h.outputs.iter().map(|(_, c)| format!("memory{c}")).collect();
+    let mask = "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+    let lines: Vec<String> = match (h.name, ins.as_slice(), outs.as_slice()) {
+        ("Uint256DivMod", [d0, d1, v0, v1], [q0, q1, r0, r1]) => vec![
+            format!("dividend = {d0} + {d1} * 2**128"),
+            format!("divisor = {v0} + {v1} * 2**128"),
+            "quotient, remainder = divmod(dividend, divisor)".into(),
+            format!("{q0} = quotient & {mask}"),
+            format!("{q1} = quotient >> 128"),
+            format!("{r0} = remainder & {mask}"),
+            format!("{r1} = remainder >> 128"),
+        ],
+        ("Uint512DivModByUint256", [d0, d1, d2, d3, v0, v1], [q0, q1, q2, q3, r0, r1]) => vec![
+            format!("dividend = {d0} + {d1} * 2**128 + {d2} * 2**256 + {d3} * 2**384"),
+            format!("divisor = {v0} + {v1} * 2**128"),
+            "quotient, remainder = divmod(dividend, divisor)".into(),
+            format!("{q0} = quotient & {mask}"),
+            format!("{q1} = (quotient >> 128) & {mask}"),
+            format!("{q2} = (quotient >> 256) & {mask}"),
+            format!("{q3} = quotient >> 384"),
+            format!("{r0} = remainder & {mask}"),
+            format!("{r1} = remainder >> 128"),
+        ],
+        ("LinearSplit", [v, sc, mx], [x, y]) => vec![
+            format!("(value, scalar) = ({v}, {sc})"),
+            format!("x = min(value // scalar, {mx})"),
+            "y = value - x * scalar".into(),
+            format!("{x} = x"),
+            format!("{y} = y"),
+        ],
+        _ => return None,
+    };
+    let mut out = String::new();
+    for l in &lines {
+        out.push('\n');
+        out.push_str(l);
+    }
+    out.push('\n');
+    Some(out)
+}
+
+/// Upstream's `ResOperandAsIntegerFormatter`.
+fn as_integer(r: &hc_casm::ResOperand) -> String {
+    use hc_casm::{Operation, ResOperand};
+    let deref_or_imm = |d: &DerefOrImm| match d {
+        DerefOrImm::Deref(c) => format!("memory{c}"),
+        DerefOrImm::Imm(v) => v.to_string(),
+    };
+    match r {
+        ResOperand::Deref(c) => format!("memory{c}"),
+        ResOperand::DoubleDeref(c, k) => format!("memory[memory{c} + {k}]"),
+        ResOperand::Imm(v) => v.to_string(),
+        ResOperand::BinOp(op, a, b) => {
+            let op = if *op == Operation::Add { " + " } else { " * " };
+            format!("(memory{a}{op}{}) % PRIME", deref_or_imm(b))
+        }
+    }
+}
+
+/// Upstream's instruction `text`: each hint's Python, wrapped as upstream's `Instruction`
+/// `Display` does (a rendering that starts with a newline gets no padding spaces), then the body.
+fn instruction_text(i: &hc_casm::CasmInstr) -> Result<String, String> {
+    let mut out = String::new();
+    for h in &i.hints {
+        let p =
+            hint_python(h).ok_or_else(|| format!("no Python rendering for hint {}", h.debug()))?;
+        let (open, close) = if p.starts_with('\n') { ("%{", "%}\n") } else { ("%{ ", " %}\n") };
+        out.push_str(open);
+        out.push_str(&p);
+        out.push_str(close);
+    }
+    out.push_str(&i.to_string());
+    Ok(out)
+}
+
 /// The compiled program in the oracle's `casm.json` shape: every field but `producer` equals
 /// upstream's (`rs/hc-oracle/src/casm.rs`), hint renderings included.
 pub fn casm_artifact(compiled: &CompiledProgram, producer: &str) -> Result<Value, String> {
@@ -255,7 +338,7 @@ pub fn casm_artifact(compiled: &CompiledProgram, producer: &str) -> Result<Value
         placed.push(json!({
             "pc": pc,
             "size": i.size(),
-            "text": i.text()?,
+            "text": instruction_text(i)?,
             "hints": i.hints.iter().map(hc_casm::Hint::debug).collect::<Vec<_>>(),
         }));
         pc += i.size();
