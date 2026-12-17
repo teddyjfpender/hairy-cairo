@@ -1,10 +1,10 @@
--- | The section structure of a Sierra program (spec: @spec/HairyCairoSpec/Sierra/Program.lean@).
-module HairyCairo.Sierra.Program
+-- | The section structure of the textual Sierra format, as the independent text reader sees it.
+module HairyCairo.Sierra.Sections
   ( TypeDecl (..)
   , LibfuncDecl (..)
   , FunctionDecl (..)
-  , Program (..)
-  , emptyProgram
+  , Sections (..)
+  , emptySections
   ) where
 
 -- | @type <id> = <long id>;@
@@ -30,14 +30,14 @@ data FunctionDecl = FunctionDecl
   deriving stock (Eq, Show)
 
 -- | A Sierra program split into sections; statements kept verbatim for now.
-data Program = Program
-  { programTypes :: [TypeDecl]
-  , programLibfuncs :: [LibfuncDecl]
-  , programStatements :: [String]
-  , programFunctions :: [FunctionDecl]
+data Sections = Sections
+  { sectionTypes :: [TypeDecl]
+  , sectionLibfuncs :: [LibfuncDecl]
+  , sectionStatements :: [String]
+  , sectionFunctions :: [FunctionDecl]
   }
   deriving stock (Eq, Show)
 
 -- | The program with no declarations.
-emptyProgram :: Program
-emptyProgram = Program [] [] [] []
+emptySections :: Sections
+emptySections = Sections [] [] [] []

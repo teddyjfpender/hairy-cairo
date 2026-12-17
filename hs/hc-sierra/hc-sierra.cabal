@@ -16,8 +16,13 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Sierra.Program, HairyCairo.Sierra.Text
-  build-depends:   base >=4.18 && <5, containers
+  exposed-modules:
+    HairyCairo.Sierra.Json
+    HairyCairo.Sierra.Program
+    HairyCairo.Sierra.Registry
+    HairyCairo.Sierra.Sections
+    HairyCairo.Sierra.Text
+  build-depends:   base >=4.18 && <5, aeson, bytestring, containers
 
 test-suite hc-sierra-test
   import:         warnings

@@ -16,8 +16,8 @@ import qualified Data.Text as Text
 import HairyCairo.Casm.Encoding (decode, encode)
 import HairyCairo.Casm.Instruction (instructionSize)
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
-import HairyCairo.Sierra.Program (Program (..))
-import HairyCairo.Sierra.Text (parseProgram)
+import HairyCairo.Sierra.Sections (Sections (..))
+import HairyCairo.Sierra.Text (parseSections)
 
 -- | A parsed command line.
 data Command
@@ -62,16 +62,16 @@ runCommand :: Command -> IO (Either String ())
 runCommand = \case
   Version -> Right () <$ putStrLn "hc-hs 0.0.0 (reference; Sierra->CASM skeleton)"
   SierraSections path -> do
-    parsed <- parseProgram <$> readFile path
+    parsed <- parseSections <$> readFile path
     case parsed of
       Left err -> pure (Left (show err))
       Right p ->
         Right () <$ LBS8.putStrLn
           (Data.Aeson.encode (object
-            [ "types" .= length (programTypes p)
-            , "libfuncs" .= length (programLibfuncs p)
-            , "statements" .= length (programStatements p)
-            , "functions" .= length (programFunctions p)
+            [ "types" .= length (sectionTypes p)
+            , "libfuncs" .= length (sectionLibfuncs p)
+            , "statements" .= length (sectionStatements p)
+            , "functions" .= length (sectionFunctions p)
             ]))
   CertCasm sierra casm out -> do
     parsed <- eitherDecodeFileStrict casm
