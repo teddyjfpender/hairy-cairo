@@ -20,6 +20,8 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isJust)
 import qualified Data.Sequence as Seq
+import HairyCairo.Compile.Gas
+import HairyCairo.Compile.Topological (reverseTopological)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -31,11 +33,14 @@ data LibApChange
   | LFunctionCall !FunctionId
   | LEnableApTracking
   | LDisableApTracking
+  | LAtLocalsFinalization !Int
+  | LFinalizeLocals
   deriving stock (Eq, Show)
 
--- | One entry per branch (upstream @core_libfunc_ap_change@).
-libfuncApChanges :: Registry -> Libfunc -> Either String [LibApChange]
-libfuncApChanges reg lf = case lfKind lf of
+-- | One entry per branch (upstream @core_libfunc_ap_change@), given the invocation's pre-cost
+-- token usages (which only the gas libfuncs consult).
+libfuncApChanges :: Registry -> (Token -> Int) -> Libfunc -> Either String [LibApChange]
+libfuncApChanges reg usage lf = case lfKind lf of
   KFeltBinOp op -> one (if op == FDiv then 1 else 0)
   KFeltBinOpConst op _ -> one (if op == FDiv then 1 else 0)
   KFeltConst _ -> one 0
@@ -79,8 +84,49 @@ libfuncApChanges reg lf = case lfKind lf of
   KSnapshotTake -> one 0
   KUnwrapNonZero -> one 0
   KArrayNew -> one 1
-  KArrayAppend -> one 0
+  KArrayAppend _ -> one 0
+  KWithdrawGas ->
+    let c = costComputationSteps False usage
+     in known (if c == 0 then [2, 2] else [c + 2, c + 3])
+  KWithdrawGasAll -> let c = costComputationSteps True usage in known [c + 2, c + 3]
+  KRedepositGas -> one (costComputationSteps False usage)
+  KGetBuiltinCosts -> one 3
+  KAllocLocal t -> maybe (Left "alloc_local of an unsized type") (\s -> Right [LAtLocalsFinalization s]) (typeSize reg t)
+  KStoreLocal _ -> one 0
+  KFinalizeLocals -> Right [LFinalizeLocals]
+  KBoundedIntOp _ -> one 0
+  KBoundedIntTrim v -> let k = if v == 0 then 0 else 1 in known [k, k]
+  KBoundedIntDivRem lhs rhs -> case divRemAlgorithm lhs rhs of
+    Just KnownSmallRhs -> one 5
+    Just (KnownSmallQuotient _) -> one 6
+    Just (KnownSmallLhs _) -> one 7
+    Nothing -> Left "bounded_int_div_rem without an algorithm"
+  KBoundedIntConstrain b -> known [1 + (if b == u128Bound then 0 else 1), 1 + (if b == 0 then 0 else 1)]
+  KEnumFromBoundedInt n -> one (if n <= 2 then 0 else 1)
+  KSintOverflowing _ lo hi
+    | lo == negate (2 ^ (127 :: Int)) && hi == 2 ^ (127 :: Int) - 1 -> known [3, 4, 4]
+    | otherwise -> known [4, 4, 4]
+  KSintDiff _ -> known [2, 3]
+  KBitwise -> one 0
+  KPedersen -> one 0
+  KHadesPermutation -> one 0
+  KU256Divmod -> one 19
+  KU512DivmodU256 -> one 43
+  KU128sFromFelt -> known [1, 6]
+  KBoolNot -> one 1
+  KArrayPopFront _ -> known [1, 1]
+  KArrayPopBack _ -> known [1, 1]
+  KArrayGet t -> sized t (\s -> if s == 1 then [4, 3] else [5, 4])
+  KArrayLen t -> sized t (\s -> [if s == 1 then 0 else 1])
+  KArraySlice t -> sized t (\s -> if s == 1 then [4, 5] else [6, 6])
+  KUnbox -> one 0
+  KConstAsBox _ _ -> one 3
+  KNull -> one 0
+  KNullableFromBox -> one 0
+  KMatchNullable -> known [0, 0]
+  KBytes31TryFromFelt -> known [5, 6]
   where
+    sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)
     one x = Right [LKnown x]
     known = Right . map LKnown
 
@@ -90,12 +136,24 @@ data Metadata = Metadata
   -- ^ Extra @ap@ a @branch_align@ at that statement must add.
   , mdFunctionApChange :: !(Map FunctionId Int)
   -- ^ Functions with a statically known total @ap@ change.
+  , mdGas :: !GasInfo
+  -- ^ The combined pre-cost and post-cost gas information.
   }
   deriving stock (Eq, Show)
 
--- | Upstream @calc_ap_changes@ (the linear solver, the default for runnable programs).
+-- | Upstream @calc_metadata@ with the default configuration (linear gas and ap-change solvers):
+-- pre-costs, then ap changes (which the pre-costs feed), then post-costs (which the ap changes
+-- feed).
 computeMetadata :: Program -> Registry -> Either String Metadata
 computeMetadata prog reg = do
+  pre <- computePrecost prog reg
+  (values, functions) <- computeApChanges prog reg (gasValue pre)
+  post <- computePostcost prog reg (\i -> Map.findWithDefault 0 i values) pre
+  pure (Metadata values functions (combineGas pre post))
+
+-- | Upstream @calc_ap_changes@ (the linear solver, the default for runnable programs).
+computeApChanges :: Program -> Registry -> (Int -> Token -> Int) -> Either String (Map Int Int, Map FunctionId Int)
+computeApChanges prog reg usage = do
   branches <- traverse branchesOf (zip [0 ..] (toList (progStatements prog)))
   let n = length branches
       branchArr = Map.fromList (zip [0 ..] branches)
@@ -105,16 +163,29 @@ computeMetadata prog reg = do
       isReturn i = case Seq.lookup i (progStatements prog) of
         Just (Return _) -> True
         _ -> False
-  -- Known ap change to return, per statement.
+  -- Locals sizes forwards, then the known ap change to return per statement, backwards.
   let knownOrder =
         reverseTopological n $ \i ->
           concat [t : [e | LFunctionCall f <- [c], Just e <- [entryOf f]] | (c, t) <- branchesAt i]
+      locals = foldl stepLocals IntMap.empty (reverse knownOrder)
+      stepLocals acc i =
+        let here = IntMap.findWithDefault 0 i acc
+         in foldl
+              ( \m (c, t) -> case c of
+                  LAtLocalsFinalization x -> IntMap.insert t (here + x) m
+                  LUnknown -> m
+                  LFinalizeLocals -> m
+                  _ -> IntMap.insert t here m
+              )
+              acc
+              (branchesAt i)
+      branchChange i = branchChangeAt (IntMap.findWithDefault 0 i locals)
       knownToReturn = foldl stepKnown Map.empty knownOrder
       stepKnown acc i =
         let go [] best = Just best
             go ((c, t) : rest) best = do
               target <- Map.lookup t acc
-              change <- branchChange c (\f -> entryOf f >>= (`Map.lookup` acc))
+              change <- branchChange i c (\f -> entryOf f >>= (`Map.lookup` acc))
               go rest (max best (target + change))
          in maybe acc (\v -> Map.insert i v acc) (go (branchesAt i) 0)
       functionApChange =
@@ -135,7 +206,7 @@ computeMetadata prog reg = do
       stepTracking acc i = foldl (track i) acc (branchesAt i)
       track i acc (c, t) = case c of
         LEnableApTracking -> Map.insert t (Nothing, 0) acc
-        _ -> case (Map.lookup i acc, branchChange c funcChange) of
+        _ -> case (Map.lookup i acc, branchChange i c funcChange) of
           (Just (base, ch), Just d) ->
             Map.insertWith (\(_, new) (b0, old) -> (b0, max old new)) t (base, ch + d) acc
           _ -> acc
@@ -150,7 +221,7 @@ computeMetadata prog reg = do
           | otherwise ->
               let visit (src, paths) (c, t) = case c of
                     LEnableApTracking -> (src, paths)
-                    _ -> case branchChange c funcChange of
+                    _ -> case branchChange i c funcChange of
                       Nothing -> (Just baseChange, paths)
                       Just d -> case Map.lookup t eff of
                         Nothing -> (src, paths)
@@ -164,39 +235,22 @@ computeMetadata prog reg = do
                       ( Map.insert i s eff
                       , foldl (\m (t, p) -> if p /= s then Map.insert t (p - s) m else m) vals paths'
                       )
-  pure (Metadata values functionApChange)
+  pure (values, functionApChange)
   where
     branchesOf (i, st) = case st of
       Return _ -> Right []
       Invoke inv -> do
         lf <- maybe (Left "unknown libfunc") Right (lookupLibfunc reg (invLibfunc inv))
-        changes <- libfuncApChanges reg lf
+        changes <- libfuncApChanges reg (usage i) lf
         when (length changes /= length (invBranches inv)) (Left ("branch count mismatch at statement " <> show (i :: Int)))
         pure (zip changes (map (nextStatement i . biTarget) (invBranches inv)))
-    branchChange c funcChange = case c of
+    -- Upstream @branch_ap_change@, given the locals allocated before the statement.
+    branchChangeAt localsHere c funcChange = case c of
       LUnknown -> Nothing
       LDisableApTracking -> Nothing
       LKnown x -> Just x
       LFromMetadata -> Just 0
+      LAtLocalsFinalization _ -> Just 0
       LEnableApTracking -> Just 0
+      LFinalizeLocals -> Just localsHere
       LFunctionCall f -> (+ 2) <$> funcChange f
-
--- | Upstream @reverse_topological_ordering@ over every statement as a root, cycles allowed.
-reverseTopological :: Int -> (Int -> [Int]) -> [Int]
-reverseTopological n children = reverse (snd (foldl root (IntMap.empty, []) [0 .. n - 1]))
-  where
-    inRange i = i >= 0 && i < n
-    root acc r = loop acc [r]
-    loop acc [] = acc
-    loop acc@(status, out) (i : stack)
-      | not (inRange i) = loop acc stack
-      | otherwise = case IntMap.findWithDefault NotStarted i status of
-          NotStarted ->
-            let status' = IntMap.insert i InProgress status
-                kids = [c | c <- children i, inRange c, IntMap.findWithDefault NotStarted c status' == NotStarted]
-             in loop (status', out) (reverse kids <> (i : stack))
-          InProgress -> loop (IntMap.insert i Done status, i : out) stack
-          Done -> loop acc stack
-
-data Visit = NotStarted | InProgress | Done
-  deriving stock (Eq)

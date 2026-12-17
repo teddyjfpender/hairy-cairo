@@ -19,6 +19,8 @@ library
   exposed-modules:
     HairyCairo.Compile
     HairyCairo.Compile.ApChange
+    HairyCairo.Compile.Gas
+    HairyCairo.Compile.Topological
     HairyCairo.Compile.Invocation
     HairyCairo.Compile.Libfuncs
   build-depends:   base >=4.18 && <5, bytestring, containers, hc-sierra, hc-casm

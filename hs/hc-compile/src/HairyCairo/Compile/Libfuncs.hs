@@ -11,12 +11,13 @@ module HairyCairo.Compile.Libfuncs
   ) where
 
 import Control.Monad (forM_, unless, when)
-import HairyCairo.Casm.Assembly (Body (..), instr)
+import HairyCairo.Casm.Assembly (Body (..), CasmInstr, instr)
 import HairyCairo.Casm.Builder
 import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile.ApChange (Metadata (..))
+import HairyCairo.Compile.Gas (Token (..), precostTokens, tokenOffset)
 import HairyCairo.Compile.Invocation
 import qualified Data.Map.Strict as Map
 import HairyCairo.Sierra.Program
@@ -62,7 +63,41 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KSnapshotTake -> duplicate ctx
   KUnwrapNonZero -> identity ctx
   KArrayNew -> arrayNew ctx
-  KArrayAppend -> arrayAppend ctx
+  KArrayAppend _ -> arrayAppend ctx
+  KWithdrawGas -> withdrawGas ctx
+  KWithdrawGasAll -> withdrawGasAll ctx
+  KRedepositGas -> redepositGas ctx
+  KGetBuiltinCosts -> getBuiltinCosts ctx
+  KAllocLocal t -> allocLocal ctx t
+  KStoreLocal _ -> storeLocal ctx
+  KFinalizeLocals -> finalizeLocals ctx
+  KBoundedIntOp op -> feltBinOp ctx op Nothing
+  KBoundedIntTrim v -> boundedIntTrim ctx v
+  KBoundedIntDivRem lhs rhs -> divRem ctx lhs rhs
+  KBoundedIntConstrain b -> boundedIntConstrain ctx b
+  KEnumFromBoundedInt n -> enumFromBoundedInt ctx n
+  KSintOverflowing op lo hi -> sintOverflowing ctx op lo hi
+  KSintDiff limit -> smallDiff ctx limit
+  KBitwise -> bitwise ctx
+  KPedersen -> pedersen ctx
+  KHadesPermutation -> hadesPermutation ctx
+  KU256Divmod -> u256Divmod ctx
+  KU512DivmodU256 -> u512Divmod ctx
+  KU128sFromFelt -> u128sFromFelt ctx
+  KBoolNot -> boolNot ctx
+  KArrayPopFront t -> arrayPop ctx t True
+  KArrayPopBack t -> arrayPop ctx t False
+  KArrayGet t -> arrayGet ctx t
+  KArrayLen t -> arrayLen ctx t
+  KArraySlice t -> arraySlice ctx t
+  KUnbox -> case sigBranches (lfSig (cxLibfunc ctx)) of
+    [BranchSig [OutVar t _] _] -> unbox ctx t
+    _ -> Left (Internal "unbox signature")
+  KConstAsBox seg ty -> constAsBox ctx seg ty
+  KNull -> nullValue ctx
+  KNullableFromBox -> identity ctx
+  KMatchNullable -> matchNullable ctx
+  KBytes31TryFromFelt -> unsignedTryFromFelt ctx 248
 
 -- Reference-only libfuncs ----------------------------------------------------------------------
 
@@ -120,13 +155,13 @@ enumMatch ctx t = case refCells ctx of
     if length (invBranches (cxInvocation ctx)) <= 2
       then case targets of
         [] -> build ctx [] [] outputs
-        [t1] -> build ctx [instr (Jnz selector (Imm 0)) False] [Reloc 0 t1] outputs
+        [t1] -> build ctx [instr (Jnz selector (Imm 0)) False] [Reloc 0 (RelStatement t1)] outputs
         _ -> Left (Internal "unreachable")
       else
         build
           ctx
           (instr (Jump True (Deref selector)) False : map (const (instr (Jump True (Imm 0)) False)) targets)
-          [Reloc (i + 1) s | (i, s) <- zip [0 ..] (reverse targets)]
+          [Reloc (i + 1) (RelStatement s) | (i, s) <- zip [0 ..] (reverse targets)]
           outputs
   _ -> Left (InvalidArgument "enum_match takes one argument")
   where
@@ -143,13 +178,20 @@ storeTemp :: Ctx -> TypeId -> Result
 storeTemp ctx t = case refCells ctx of
   [cells] -> do
     size <- sized ctx t
-    instrs <- sequence (zipWith store [0 ..] cells)
+    instrs <- storeInstructions (replicate size (CellRef Ap 0)) cells
     build ctx instrs [] [[[EDeref (CellRef Ap (fromIntegral i)) | i <- [negate size .. -1]]]]
   _ -> Left (InvalidArgument "store_temp takes one argument")
+
+-- | Upstream @get_store_instructions@: one assertion per cell; a destination on the stack gets
+-- @ap++@, and later sources are rebased past it.
+storeInstructions :: [CellRef] -> [CellExpr] -> Either InvocationError [CasmInstr]
+storeInstructions dsts cells
+  | length dsts /= length cells = Left (Internal "store size mismatch")
+  | otherwise = go 0 (zip dsts cells)
   where
-    dst = CellRef Ap 0
-    store k cell = do
-      e <- maybe (Left (Internal "ap overflow in store_temp")) Right (exprApplyKnown k cell)
+    go _ [] = Right []
+    go k ((dst, cell) : rest) = do
+      e <- maybe (Left (Internal "ap overflow in a store")) Right (exprApplyKnown k cell)
       body <- case e of
         EDeref c -> Right (AssertEq dst (ResDeref c))
         EDoubleDeref c o -> Right (AssertEq dst (ResDoubleDeref c o))
@@ -158,7 +200,39 @@ storeTemp ctx t = case refCells ctx of
         EBinOp CMul a b -> Right (AssertEq dst (ResBinOp OpMul a b))
         EBinOp CSub a b -> Right (AssertEq a (ResBinOp OpAdd dst b))
         EBinOp CDiv a b -> Right (AssertEq a (ResBinOp OpMul dst b))
-      pure (instr body True)
+      let onStack = cellRegister dst == Ap
+      (instr body onStack :) <$> go (if onStack then k + 1 else k) rest
+
+-- | Upstream @build_store_local@.
+storeLocal :: Ctx -> Result
+storeLocal ctx = case refCells ctx of
+  [dstCells, src] -> do
+    dsts <- traverse (maybe (Left (InvalidArgument "store_local destination is not a deref")) Right . toDeref) dstCells
+    instrs <- storeInstructions dsts src
+    build ctx instrs [] [[dstCells]]
+  _ -> Left (InvalidArgument "store_local takes two arguments")
+
+-- | Upstream @handle_alloc_local@ and @build_alloc_local@.
+allocLocal :: Ctx -> TypeId -> Result
+allocLocal ctx t = do
+  size <- sized ctx t
+  let env = cxEnv ctx
+  (slot, frame) <- case (envFrame env, envApTracking env) of
+    (BeforeAllocation, ApEnabled ch BaseFunctionStart) -> Right (ch, Allocating size ch)
+    (Allocating allocated start, ApEnabled ch BaseFunctionStart)
+      | ch == start -> Right (start + allocated, Allocating (allocated + size) start)
+    _ -> Left (InvalidArgument "alloc_local is not allowed at this point")
+  build ctx {cxEnv = env {envFrame = frame}} [] [] [[[EDeref (CellRef Fp (fromIntegral (slot + i))) | i <- [0 .. size - 1]]]]
+
+-- | Upstream @handle_finalize_locals@ and @build_finalize_locals@.
+finalizeLocals :: Ctx -> Result
+finalizeLocals ctx = do
+  let env = cxEnv ctx
+  n <- case (envFrame env, envApTracking env) of
+    (BeforeAllocation, ApEnabled _ BaseFunctionStart) -> Right 0
+    (Allocating allocated start, ApEnabled ch BaseFunctionStart) | ch == start -> Right allocated
+    _ -> Left (InvalidArgument "finalize_locals is not allowed at this point")
+  build ctx {cxEnv = env {envFrame = Finalized n}} [instr (AddAp (ResImm (toInteger n))) False] [] [[]]
 
 unconditionalJump :: Ctx -> Result
 unconditionalJump ctx = case invBranches (cxInvocation ctx) of
@@ -179,7 +253,7 @@ functionCall ctx f = do
   let go _ [] = []
       go offset (s : rest) = [EDeref (CellRef Ap (fromIntegral i)) | i <- [offset - s + 1 .. offset]] : go (offset - s) rest
       refs = reverse (go (-1 :: Int) (reverse sizes))
-  build ctx [instr (Call True (Imm 0)) False] [Reloc 0 (fnEntry f)] [refs]
+  build ctx [instr (Call True (Imm 0)) False] [Reloc 0 (RelStatement (fnEntry f))] [refs]
 
 -- Builder-based libfuncs -----------------------------------------------------------------------
 
@@ -333,36 +407,6 @@ smallDiff ctx limit = do
     writeRc rc aMinusB
     let overflowRes = if limit == u128Bound then fixed else wrapping
     pure [("Fallthrough", [[rc], [aMinusB]], Nothing), ("Overflow", [[rc], [overflowRes]], Just t)]
-
--- | Upstream @BoundedIntDivRemAlgorithm@.
-data DivRemAlgorithm = KnownSmallRhs | KnownSmallQuotient !Integer | KnownSmallLhs !Integer
-
--- | Upstream @BoundedIntDivRemAlgorithm::try_new@.
-divRemAlgorithm :: Range -> Range -> Maybe DivRemAlgorithm
-divRemAlgorithm lhs rhs = do
-  let qMax = (rangeUpper lhs - 1) `div` max (rangeLower rhs) 1
-  require (qMax < u128Bound)
-  require (rangeUpper rhs <= u128Bound + 1)
-  if rangeUpper rhs * u128Bound < primeP
-    then Just KnownSmallRhs
-    else do
-      let qUpper = qMax + 1
-      if qUpper * u128Bound < primeP
-        then Just (KnownSmallQuotient qUpper)
-        else do
-          let s = isqrt (rangeUpper lhs)
-              root = if s * s /= rangeUpper lhs then s + 1 else s
-          require (root * u128Bound < primeP && root < u128Bound)
-          Just (KnownSmallLhs root)
-  where
-    require c = if c then Just () else Nothing
-
-isqrt :: Integer -> Integer
-isqrt n
-  | n < 2 = n
-  | otherwise = go n
-  where
-    go x = let y = (x + n `div` x) `div` 2 in if y >= x then x else go y
 
 divRem :: Ctx -> Range -> Range -> Result
 divRem ctx lhs rhs = do
@@ -583,3 +627,734 @@ arrayAppend ctx = case refCells ctx of
 u128Max :: Integer
 u128Max = u128Bound - 1
 
+
+-- Gas ---------------------------------------------------------------------------------------
+
+-- | Upstream @get_pointer_after_program_code@ with offset 1 (the builtin cost table pointer
+-- after the program), as pre-instructions, and the variable holding the pointer.
+costTablePointer :: ([CasmInstr], [Reloc], Casm Var)
+costTablePointer =
+  ( [ instr (Call True (Imm 0)) False
+    , instr (AssertEq (CellRef Ap 0) (ResBinOp OpAdd (CellRef Ap (-1)) (Imm 1))) True
+    ]
+  , [Reloc 0 RelEndOfProgram, Reloc 1 RelEndOfProgram]
+  , increaseApChange 3 >> addVar (EDoubleDeref (CellRef Ap 2) 0)
+  )
+
+usesBuiltinTokens :: Ctx -> Bool
+usesBuiltinTokens ctx = any ((> 0) . tokenUsage ctx) precostTokens
+
+-- | Upstream @add_get_total_requested_count_code@: returns the variable holding the total.
+totalRequested :: Ctx -> Var -> Casm Var
+totalRequested ctx builtinCost = do
+  start <- constVar (toInteger (tokenUsage ctx TConst))
+  go start precostTokens
+  where
+    go total [] = pure total
+    go total (t : rest) = case tokenUsage ctx t of
+      0 -> go total rest
+      count -> do
+        single <- doubleDeref builtinCost (fromIntegral (tokenOffset t)) >>= assertEqStoreTo
+        multi <-
+          if count /= 1
+            then do
+              c <- constVar (toInteger count)
+              m <- tempvar
+              assertBinOp m CMul single c
+              pure m
+            else pure single
+        updated <- tempvar
+        assertBinOp updated CAdd multi total
+        go updated rest
+
+withdrawGas :: Ctx -> Result
+withdrawGas ctx = do
+  (rc0, gas0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  if usesBuiltinTokens ctx
+    then do
+      let (pre, preRelocs, fetch) = costTablePointer
+      buildFromCasmPre ctx pre preRelocs $ do
+        rc <- inputBuffer 1 rc0
+        gas <- inputDeref gas0
+        ptr <- fetch
+        costs <- tempvar
+        assertEq costs ptr
+        withdrawGivenTable ctx t rc gas costs
+    else buildFromCasm ctx $ do
+      rc <- inputBuffer 1 rc0
+      gas <- inputDeref gas0
+      let requested = toInteger (tokenUsage ctx TConst)
+      hasEnough <- tempvar
+      requestedImm <- constVar requested
+      hint "TestLessThanOrEqual" [("lhs", requestedImm), ("rhs", gas)] [("dst", hasEnough)]
+      jumpNz hasEnough "HasEnoughGas"
+      fixV <- constVar (u128Bound - requested)
+      diff <- tempvar
+      assertBinOp diff CAdd gas fixV
+      writeRc rc diff
+      jump "Failure"
+      label "HasEnoughGas"
+      updated <- tempvar
+      assertBinOp updated CSub gas requestedImm
+      writeRc rc updated
+      pure [("Fallthrough", [[rc], [updated]], Nothing), ("Failure", [[rc], [gas]], Just t)]
+
+withdrawGasAll :: Ctx -> Result
+withdrawGasAll ctx = do
+  (rc0, gas0, costs0) <- three3 ctx
+  t <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 1 rc0
+    gas <- inputDeref gas0
+    costs <- inputDeref costs0
+    withdrawGivenTable ctx t rc gas costs
+
+-- | Upstream @build_withdraw_gas_given_cost_table@.
+withdrawGivenTable :: Ctx -> Int -> Var -> Var -> Var -> Casm [Exit]
+withdrawGivenTable ctx t rc gas costs = do
+  total <- totalRequested ctx costs
+  hasEnough <- tempvar
+  hint "TestLessThanOrEqual" [("lhs", total), ("rhs", gas)] [("dst", hasEnough)]
+  jumpNz hasEnough "HasEnoughGas"
+  diff <- tempvar
+  assertBinOp diff CSub gas total
+  limit <- constVar u128Bound
+  fixed <- tempvar
+  assertBinOp fixed CAdd diff limit
+  writeRc rc fixed
+  jump "Failure"
+  label "HasEnoughGas"
+  updated <- tempvar
+  assertBinOp updated CSub gas total
+  writeRc rc updated
+  pure [("Fallthrough", [[rc], [updated]], Nothing), ("Failure", [[rc], [gas]], Just t)]
+
+-- | Upstream @build_calculate_unspent_gas@ for @redeposit_gas@.
+redepositGas :: Ctx -> Result
+redepositGas ctx = do
+  gas0 <- one1 ctx
+  if not (usesBuiltinTokens ctx)
+    then do
+      c <- maybe (Left (InvalidArgument "redeposit_gas counter is not a deref")) Right (toDeref gas0)
+      build ctx [] [] [[[addWithConst c (toInteger (tokenUsage ctx TConst))]]]
+    else do
+      let (pre, preRelocs, fetch) = costTablePointer
+      buildFromCasmPre ctx pre preRelocs $ do
+        gas <- inputDeref gas0
+        ptr <- fetch
+        costs <- tempvar
+        assertEq costs ptr
+        total <- totalRequested ctx costs
+        updated <- binOp CAdd gas total
+        pure [("Fallthrough", [[updated]], Nothing)]
+
+getBuiltinCosts :: Ctx -> Result
+getBuiltinCosts ctx = do
+  let (pre, preRelocs, fetch) = costTablePointer
+  buildFromCasmPre ctx pre preRelocs $ do
+    ptr <- fetch
+    pure [("Fallthrough", [[ptr]], Nothing)]
+
+-- Bounded integers ----------------------------------------------------------------------------
+
+boundedIntTrim :: Ctx -> Integer -> Result
+boundedIntTrim ctx trimmed = do
+  v0 <- one1 ctx
+  t <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    value <- inputDeref v0
+    c <- constVar trimmed
+    diff <- maybeTempvarBinOp CSub value c
+    jumpNz diff "Target"
+    pure [("Fallthrough", [], Nothing), ("Target", [[value]], Just t)]
+
+boundedIntConstrain :: Ctx -> Integer -> Result
+boundedIntConstrain ctx boundary = do
+  (rc0, v0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 1 rc0
+    value <- inputDeref v0
+    underFixer <- constVar (u128Bound - boundary)
+    rcBound <- constVar u128Bound
+    minusBoundary <- constVar (negate boundary)
+    isUnder <- tempvar
+    canonical <- binOp CAdd value minusBoundary
+    hint "TestLessThanOrEqual" [("lhs", rcBound), ("rhs", canonical)] [("dst", isUnder)]
+    jumpNz isUnder "Under"
+    shifted <- maybeTempvar canonical
+    writeRc rc shifted
+    jump "Over"
+    label "Under"
+    shifted' <- maybeTempvarBinOp CAdd value underFixer
+    writeRc rc shifted'
+    pure [("Fallthrough", [[rc], [value]], Nothing), ("Over", [[rc], [value]], Just t)]
+
+enumFromBoundedInt :: Ctx -> Int -> Result
+enumFromBoundedInt ctx n
+  | n <= 2 = identity ctx
+  | otherwise = do
+      v0 <- one1 ctx
+      buildFromCasm ctx $ do
+        value <- inputDeref v0
+        let m = (toInteger (2 * n - 1) * ((primeP + 1) `div` 2)) `mod` primeP
+        mV <- constVar m
+        negTwo <- constVar (-2)
+        vm <- tempvar
+        assertBinOp vm CSub value mV
+        selector <- binOp CMul vm negTwo
+        pure [("Fallthrough", [[selector]], Nothing)]
+
+-- Builtins and small libfuncs -------------------------------------------------------------------
+
+-- | Upstream @build_bitwise@.
+bitwise :: Ctx -> Result
+bitwise ctx = do
+  (bw0, x0, y0) <- three3 ctx
+  buildFromCasm ctx $ do
+    x <- inputDeref x0
+    y <- inputDeref y0
+    bw <- inputBuffer 4 bw0
+    writeRc bw x
+    writeRc bw y
+    andV <- getRefAndInc bw
+    xorV <- getRefAndInc bw
+    orV <- getRefAndInc bw
+    pure [("Fallthrough", [[bw], [andV], [xorV], [orV]], Nothing)]
+
+-- | Upstream @build_pedersen_hash@.
+pedersen :: Ctx -> Result
+pedersen ctx = do
+  (p0, x0, y0) <- three3 ctx
+  buildFromCasm ctx $ do
+    x <- inputDeref x0
+    y <- inputDeref y0
+    p <- inputBuffer 2 p0
+    writeRc p x
+    writeRc p y
+    r <- getRefAndInc p
+    pure [("Fallthrough", [[p], [r]], Nothing)]
+
+-- | Upstream @build_poseidon_permutation@.
+hadesPermutation :: Ctx -> Result
+hadesPermutation ctx = do
+  cells <- singles 4 ctx
+  case cells of
+    [p0, a0, b0, c0] -> buildFromCasm ctx $ do
+      s0 <- inputDeref a0
+      s1 <- inputDeref b0
+      s2 <- inputDeref c0
+      p <- inputBuffer 5 p0
+      writeRc p s0
+      writeRc p s1
+      writeRc p s2
+      r0 <- getRefAndInc p
+      r1 <- getRefAndInc p
+      r2 <- getRefAndInc p
+      pure [("Fallthrough", [[p], [r0], [r1], [r2]], Nothing)]
+    _ -> Left (Internal "argument count")
+
+-- | Upstream @build_bool_not@.
+boolNot :: Ctx -> Result
+boolNot ctx = do
+  a0 <- one1 ctx
+  buildFromCasm ctx $ do
+    a <- inputDeref a0
+    oneImm <- constVar 1
+    oneV <- tempvar
+    assertEq oneV oneImm
+    res <- binOp CSub oneV a
+    pure [("Fallthrough", [[res]], Nothing)]
+
+-- | Upstream @build_unbox@.
+unbox :: Ctx -> TypeId -> Result
+unbox ctx t = do
+  size <- sized ctx t
+  c0 <- one1 ctx
+  ptr <- maybe (Left (InvalidArgument "unbox operand is not a deref")) Right (toDeref c0)
+  build ctx [] [] [[[EDoubleDeref ptr (fromIntegral i) | i <- [0 .. size - 1]]]]
+
+-- | Upstream @build_nullable_null@.
+nullValue :: Ctx -> Result
+nullValue ctx = do
+  unless (null (cxRefs ctx)) (Left (InvalidArgument "null takes no arguments"))
+  build ctx [] [] [[[EImm 0]]]
+
+-- | Upstream @build_nullable_match_nullable@: an is-zero test on the pointer.
+matchNullable :: Ctx -> Result
+matchNullable ctx = do
+  c0 <- one1 ctx
+  _ <- maybe (Left (InvalidArgument "match_nullable operand is not a deref")) Right (toDeref c0)
+  isZero ctx
+
+-- | Upstream @build_as_box@.
+constAsBox :: Ctx -> Int -> TypeId -> Result
+constAsBox ctx seg ty =
+  build
+    ctx
+    [ instr (Call True (Imm 0)) False
+    , instr (AssertEq (CellRef Ap 0) (ResBinOp OpAdd (CellRef Ap (-1)) (Imm 1))) True
+    ]
+    [Reloc 0 (RelSegment seg), Reloc 1 (RelConst seg ty)]
+    [[[EDeref (CellRef Ap (-1))]]]
+
+-- | Upstream @validate_under_limit::<1>@.
+validateUnderLimit1 :: Integer -> Var -> Var -> (Var, Var, Var, Var) -> Casm ()
+validateUnderLimit1 limit value rc (x, y, xPart, yFixed) = do
+  let aImm = limit `div` u128Max
+      bImm = limit `mod` u128Max
+  a <- constVar aImm
+  bFix <- constVar (u128Max - bImm + 1)
+  maxX <- constVar u128Max
+  hint "LinearSplit" [("value", value), ("scalar", a), ("max_x", maxX)] [("x", x), ("y", y)]
+  assertBinOp xPart CMul x a
+  assertBinOp value CAdd xPart y
+  writeRc rc x
+  writeRc rc y
+  assertBinOp yFixed CAdd y bFix
+  writeRc rc yFixed
+
+-- | Upstream @build_unsigned_try_from_felt252@.
+unsignedTryFromFelt :: Ctx -> Int -> Result
+unsignedTryFromFelt ctx bits = do
+  (rc0, v0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  let bound = 2 ^ bits
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 2 rc0
+    value <- inputDeref v0
+    aux <- (,,,) <$> tempvar <*> tempvar <*> tempvar <*> tempvar
+    limit <- constVar bound
+    isValid <- tempvar
+    hint "TestLessThan" [("lhs", value), ("rhs", limit)] [("dst", isValid)]
+    jumpNz isValid "IsValidValue"
+    shifted <- tempvar
+    assertBinOp shifted CSub value limit
+    validateUnderLimit1 (primeP - bound) shifted rc aux
+    jump "Failure"
+    label "IsValidValue"
+    validateUnderLimit1 bound value rc aux
+    pure [("Fallthrough", [[rc], [value]], Nothing), ("Failure", [[rc]], Just t)]
+
+-- | Upstream @build_u128_from_felt252@.
+u128sFromFelt :: Ctx -> Result
+u128sFromFelt ctx = do
+  (rc0, v0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  let maxX = 10633823966279327296825105735305134080
+      maxY = 0
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 3 rc0
+    value <- inputDeref v0
+    isU128 <- tempvar
+    limit <- constVar u128Bound
+    hint "TestLessThan" [("lhs", value), ("rhs", limit)] [("dst", isU128)]
+    jumpNz isU128 "NoOverflow"
+    x2128 <- tempvar
+    xMinusMaxX <- tempvar
+    rced <- tempvar
+    x <- tempvar
+    y <- tempvar
+    hint "DivMod" [("lhs", value), ("rhs", limit)] [("quotient", x), ("remainder", y)]
+    writeRc rc x
+    writeRc rc y
+    assertBinOp x2128 CMul x limit
+    assertBinOp value CAdd x2128 y
+    minusMaxX <- constVar (negate maxX)
+    assertBinOp xMinusMaxX CAdd x minusMaxX
+    jumpNz xMinusMaxX "XNotMaxX"
+    leFix <- constVar (u128Bound - maxY - 1)
+    assertBinOp rced CAdd y leFix
+    jump "WriteRcedValue"
+    label "XNotMaxX"
+    ltFix <- constVar (u128Bound - maxX)
+    assertBinOp rced CAdd x ltFix
+    label "WriteRcedValue"
+    writeRc rc rced
+    jumpNz x "FailureHandle"
+    fail'
+    label "NoOverflow"
+    writeRc rc value
+    pure [("Fallthrough", [[rc], [value]], Nothing), ("FailureHandle", [[rc], [x], [y]], Just t)]
+
+-- | Upstream @build_u256_divmod@.
+u256Divmod :: Ctx -> Result
+u256Divmod ctx = case refCells ctx of
+  [[rc0], [n0, n1], [d0', d1']] -> buildFromCasm ctx $ do
+    rc <- inputBuffer 5 rc0
+    dividend0 <- inputDeref n0
+    dividend1 <- inputDeref n1
+    divisor0 <- inputDeref d0'
+    divisor1 <- inputDeref d1'
+    zero <- constVar 0
+    oneV <- constVar 1
+    u128MinusU64 <- constVar (u128Max - (2 ^ (64 :: Int) - 1))
+    limit <- constVar u128Bound
+    q0 <- tempvar
+    q1 <- tempvar
+    r0 <- tempvar
+    r1 <- tempvar
+    hint
+      "Uint256DivMod"
+      [("dividend0", dividend0), ("dividend1", dividend1), ("divisor0", divisor0), ("divisor1", divisor1)]
+      [("quotient0", q0), ("quotient1", q1), ("remainder0", r0), ("remainder1", r1)]
+    writeRc rc q0
+    writeRc rc q1
+    writeRc rc r0
+    writeRc rc r1
+    diff1 <- tempvar
+    assertBinOp diff1 CSub divisor1 r1
+    diff0 <- tempvar
+    diff0Min1 <- tempvar
+    jumpNz diff1 "HighDiff"
+    assertBinOp diff0 CSub divisor0 r0
+    assertBinOp diff0Min1 CSub diff0 oneV
+    writeRc rc diff0Min1
+    jump "After"
+    label "HighDiff"
+    addAp 1
+    writeRc rc diff1
+    label "After"
+    lowV <- tempvar
+    highV <- tempvar
+    hint "WideMul128" [("lhs", q0), ("rhs", divisor0)] [("high", highV), ("low", lowV)]
+    part0 <- tempvar
+    assertBinOp part0 CAdd lowV r0
+    part1 <- tempvar
+    assertBinOp part1 CSub part0 dividend0
+    leftover <- tempvar
+    assertBinOp leftover CDiv part1 limit
+    assertBinOp leftover CMul leftover leftover
+    small <- tempvar
+    large <- tempvar
+    jumpNz q1 "DIVISOR1_EQ_ZERO"
+    q0Lt <- tempvar
+    hint "TestLessThan" [("lhs", q0), ("rhs", divisor1)] [("dst", q0Lt)]
+    jumpNz q0Lt "QUOTIENT0_LESS_THAN_DIVISOR1"
+    assertEq small divisor1
+    assertEq large q0
+    jump "MERGE"
+    label "QUOTIENT0_LESS_THAN_DIVISOR1"
+    assertEq small q0
+    assertEq large divisor1
+    jump "MERGE"
+    label "DIVISOR1_EQ_ZERO"
+    assertEq divisor1 zero
+    q1Lt <- tempvar
+    hint "TestLessThan" [("lhs", q1), ("rhs", divisor0)] [("dst", q1Lt)]
+    jumpNz q1Lt "QUOTIENT1_LESS_THAN_DIVISOR0"
+    assertEq small divisor0
+    assertEq large q1
+    jump "MERGE"
+    label "QUOTIENT1_LESS_THAN_DIVISOR0"
+    assertEq small q1
+    assertEq large divisor0
+    label "MERGE"
+    smallFixed <- tempvar
+    assertBinOp smallFixed CAdd small u128MinusU64
+    writeRc rc smallFixed
+    qd1 <- tempvar
+    assertBinOp qd1 CMul small large
+    part0' <- tempvar
+    assertBinOp part0' CAdd leftover highV
+    part1' <- tempvar
+    assertBinOp part1' CAdd part0' r1
+    assertBinOp dividend1 CAdd part1' qd1
+    pure [("Fallthrough", [[rc], [q0, q1], [r0, r1], [q0, divisor0, highV, lowV]], Nothing)]
+  _ -> Left (InvalidArgument "u256_safe_divmod arguments")
+
+-- Signed integers -----------------------------------------------------------------------------
+
+-- | Upstream @build_sint_overflowing_operation@.
+sintOverflowing :: Ctx -> FeltOp -> Integer -> Integer -> Result
+sintOverflowing ctx op minV maxV = do
+  (rc0, l0, r0) <- three3 ctx
+  (below, above) <- case invBranches (cxInvocation ctx) of
+    [BranchInfo Fallthrough _, BranchInfo (ToStatement b) _, BranchInfo (ToStatement a) _] -> Right (b, a)
+    _ -> Left (Internal "malformed invocation")
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 1 rc0
+    lhs <- inputDeref l0
+    rhs <- inputDeref r0
+    value <- tempvar
+    assertBinOp value (if op == FAdd then CAdd else CSub) lhs rhs
+    fixer <- constVar (negate minV)
+    let width = maxV - minV + 1
+    sizeV <- constVar width
+    canonical <- binOp CAdd value fixer
+    inRange <- tempvar
+    hint "TestLessThan" [("lhs", canonical), ("rhs", sizeV)] [("dst", inRange)]
+    jumpNz inRange "IsInRange"
+    isAbove <- tempvar
+    aboveBound <- constVar u128Bound
+    hint "TestLessThan" [("lhs", value), ("rhs", aboveBound)] [("dst", isAbove)]
+    jumpNz isAbove "IsAbove"
+    minFixer <- constVar (u128Bound - minV)
+    rcBelow <- tempvar
+    assertBinOp rcBelow CAdd value minFixer
+    writeRc rc rcBelow
+    fixedBelow <- binOp CAdd value sizeV
+    jump "Below"
+    label "IsAbove"
+    maxPlusOne <- constVar (maxV + 1)
+    rcAbove <- tempvar
+    assertBinOp rcAbove CSub value maxPlusOne
+    writeRc rc rcAbove
+    fixedAbove <- binOp CSub value sizeV
+    jump "Above"
+    label "IsInRange"
+    rcVal <- tempvar
+    assertEq rcVal canonical
+    writeRc rc rcVal
+    unless (minV == negate (2 ^ (127 :: Int)) && maxV == 2 ^ (127 :: Int) - 1) $ do
+      limitFixer <- constVar (u128Max - maxV)
+      rcVal' <- tempvar
+      assertBinOp rcVal' CAdd value limitFixer
+      writeRc rc rcVal'
+    pure
+      [ ("Fallthrough", [[rc], [value]], Nothing)
+      , ("Below", [[rc], [fixedBelow]], Just below)
+      , ("Above", [[rc], [fixedAbove]], Just above)
+      ]
+
+-- Arrays (continued) --------------------------------------------------------------------------
+
+-- | Upstream @build_pop_front@ (@front@) and @build_pop_back@.
+arrayPop :: Ctx -> TypeId -> Bool -> Result
+arrayPop ctx t front = case refCells ctx of
+  [[s0, e0]] -> do
+    size <- sized ctx t
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      start <- inputDeref s0
+      end <- inputDeref e0
+      nonEmpty <- tempvar
+      assertBinOp nonEmpty CSub end start
+      jumpNz nonEmpty "NonEmpty"
+      jump "Failure"
+      label "NonEmpty"
+      sizeV <- constVar (toInteger size)
+      if front
+        then do
+          newStart <- binOp CAdd start sizeV
+          pure [("Fallthrough", [[newStart, end], [start]], Nothing), ("Failure", [[start, end]], Just target)]
+        else do
+          newEnd <- binOp CSub end sizeV
+          pure [("Fallthrough", [[start, newEnd], [newEnd]], Nothing), ("Failure", [[start, end]], Just target)]
+  _ -> Left (InvalidArgument "array pop arguments")
+
+-- | Upstream @build_array_get@.
+arrayGet :: Ctx -> TypeId -> Result
+arrayGet ctx t = case refCells ctx of
+  [[rc0], [s0, e0], [i0]] -> do
+    size <- sized ctx t
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      index <- inputDerefOrImm i0
+      start <- inputDeref s0
+      end <- inputDeref e0
+      rc <- inputBuffer 1 rc0
+      sizeV <- constVar (toInteger size)
+      len <- tempvar
+      assertBinOp len CSub end start
+      offset <- maybeTempvarBinOp CMul index sizeV
+      inRange <- tempvar
+      hint "TestLessThan" [("lhs", offset), ("rhs", len)] [("dst", inRange)]
+      jumpNz inRange "InRange"
+      diff <- tempvar
+      assertBinOp diff CSub offset len
+      writeRc rc diff
+      jump "FailureHandle"
+      label "InRange"
+      oneV <- constVar 1
+      plus1 <- tempvar
+      assertBinOp plus1 CAdd offset oneV
+      diff' <- tempvar
+      assertBinOp diff' CSub len plus1
+      writeRc rc diff'
+      cell <- binOp CAdd start offset
+      pure [("Fallthrough", [[rc], [cell]], Nothing), ("FailureHandle", [[rc]], Just target)]
+  _ -> Left (InvalidArgument "array_get arguments")
+
+-- | Upstream @build_array_slice@.
+arraySlice :: Ctx -> TypeId -> Result
+arraySlice ctx t = case refCells ctx of
+  [[rc0], [s0, e0], [st0], [ln0]] -> do
+    size <- sized ctx t
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      sliceStart <- inputDeref st0
+      sliceLen <- inputDerefOrImm ln0
+      start <- inputDeref s0
+      end <- inputDeref e0
+      rc <- inputBuffer 1 rc0
+      sizeV <- constVar (toInteger size)
+      len <- tempvar
+      assertBinOp len CSub end start
+      sliceEnd <- tempvar
+      assertBinOp sliceEnd CAdd sliceStart sliceLen
+      endCells <- maybeTempvarBinOp CMul sliceEnd sizeV
+      inRange <- tempvar
+      hint "TestLessThanOrEqual" [("lhs", endCells), ("rhs", len)] [("dst", inRange)]
+      jumpNz inRange "InRange"
+      oneV <- constVar 1
+      lenPlus1 <- tempvar
+      assertBinOp lenPlus1 CAdd len oneV
+      diff <- tempvar
+      assertBinOp diff CSub endCells lenPlus1
+      writeRc rc diff
+      jump "FailureHandle"
+      label "InRange"
+      diff' <- tempvar
+      assertBinOp diff' CSub len endCells
+      writeRc rc diff'
+      startCells <- maybeTempvarBinOp CMul sliceStart sizeV
+      startCell <- binOp CAdd start startCells
+      endCell <- binOp CAdd start endCells
+      pure [("Fallthrough", [[rc], [startCell, endCell]], Nothing), ("FailureHandle", [[rc]], Just target)]
+  _ -> Left (InvalidArgument "array_slice arguments")
+
+-- | Upstream @build_array_len@.
+arrayLen :: Ctx -> TypeId -> Result
+arrayLen ctx t = case refCells ctx of
+  [[s0, e0]] -> do
+    size <- sized ctx t
+    buildFromCasm ctx $ do
+      start <- inputDeref s0
+      end <- inputDeref e0
+      len <-
+        if size == 1
+          then binOp CSub end start
+          else do
+            total <- tempvar
+            assertBinOp total CSub end start
+            sizeV <- constVar (toInteger size)
+            binOp CDiv total sizeV
+      pure [("Fallthrough", [[len]], Nothing)]
+  _ -> Left (InvalidArgument "array_len arguments")
+
+-- | Upstream @build_u512_safe_divmod_by_u256@.
+u512Divmod :: Ctx -> Result
+u512Divmod ctx = case refCells ctx of
+  [[rc0], [n0, n1, n2, n3], [d0', d1']] -> buildFromCasm ctx $ do
+    rc <- inputBuffer 9 rc0
+    dividend0 <- inputDeref n0
+    dividend1 <- inputDeref n1
+    dividend2 <- inputDeref n2
+    dividend3 <- inputDeref n3
+    divisor0 <- inputDeref d0'
+    divisor1 <- inputDeref d1'
+    zero <- constVar 0
+    oneV <- constVar 1
+    minus4 <- constVar (u128Max - 3)
+    u128MinusU64 <- constVar (u128Max - (2 ^ (64 :: Int) - 1))
+    limit <- constVar u128Bound
+    q0 <- tempvar
+    q1 <- tempvar
+    q2 <- tempvar
+    q3 <- tempvar
+    r0 <- tempvar
+    r1 <- tempvar
+    hint
+      "Uint512DivModByUint256"
+      [ ("dividend0", dividend0), ("dividend1", dividend1), ("dividend2", dividend2), ("dividend3", dividend3)
+      , ("divisor0", divisor0), ("divisor1", divisor1)
+      ]
+      [("quotient0", q0), ("quotient1", q1), ("quotient2", q2), ("quotient3", q3), ("remainder0", r0), ("remainder1", r1)]
+    mapM_ (writeRc rc) [q0, q1, q2, q3, r0, r1]
+    diff1 <- tempvar
+    assertBinOp diff1 CSub divisor1 r1
+    addAp 12
+    diff0 <- tempvar
+    diff0Min1 <- tempvar
+    jumpNz diff1 "HighDiff"
+    assertBinOp diff0 CSub divisor0 r0
+    assertBinOp diff0Min1 CSub diff0 oneV
+    writeRc rc diff0Min1
+    jump "After"
+    label "HighDiff"
+    writeRc rc diff1
+    label "After"
+    let wideMul a b = do
+          lowV <- tempvar
+          highV <- tempvar
+          hint "WideMul128" [("lhs", a), ("rhs", b)] [("high", highV), ("low", lowV)]
+          pure (lowV, highV)
+    (q0d0l, q0d0h) <- wideMul q0 divisor0
+    (q1d0l, q1d0h) <- wideMul q1 divisor0
+    (q0d1l, q0d1h) <- wideMul q0 divisor1
+    (q1d1l, q1d1h) <- wideMul q1 divisor1
+    (q2d0l, q2d0h) <- wideMul q2 divisor0
+    let tv op a b = do
+          t <- tempvar
+          assertBinOp t op a b
+          pure t
+    p0 <- tv CAdd q0d0l r0
+    p1 <- tv CSub p0 dividend0
+    left0 <- tv CDiv p1 limit
+    assertBinOp left0 CMul left0 left0
+    p0' <- tv CAdd left0 q0d0h
+    p1' <- tv CAdd p0' q1d0l
+    p2' <- tv CAdd p1' q0d1l
+    p3' <- tv CAdd p2' r1
+    p4' <- tv CSub p3' dividend1
+    left1 <- tv CDiv p4' limit
+    writeRc rc left1
+    a1 <- tv CAdd left1 minus4
+    writeRc rc a1
+    p0'' <- tv CAdd left1 q1d0h
+    p1'' <- tv CAdd p0'' q0d1h
+    p2'' <- tv CAdd p1'' q1d1l
+    p3'' <- tv CAdd p2'' q2d0l
+    p4'' <- tv CSub p3'' dividend2
+    left2 <- tv CDiv p4'' limit
+    writeRc rc left2
+    a2 <- tv CAdd left2 minus4
+    writeRc rc a2
+    small <- tempvar
+    large <- tempvar
+    jumpNz q3 "DIVISOR1_EQ_ZERO"
+    q2Lt <- tempvar
+    hint "TestLessThan" [("lhs", q2), ("rhs", divisor1)] [("dst", q2Lt)]
+    jumpNz q2Lt "QUOTIENT2_LESS_THAN_DIVISOR1"
+    assertEq small divisor1
+    assertEq large q2
+    jump "MERGE"
+    label "QUOTIENT2_LESS_THAN_DIVISOR1"
+    assertEq small q2
+    assertEq large divisor1
+    jump "MERGE"
+    label "DIVISOR1_EQ_ZERO"
+    assertEq divisor1 zero
+    q3Lt <- tempvar
+    hint "TestLessThan" [("lhs", q3), ("rhs", divisor0)] [("dst", q3Lt)]
+    jumpNz q3Lt "QUOTIENT3_LESS_THAN_DIVISOR0"
+    assertEq small divisor0
+    assertEq large q3
+    jump "MERGE"
+    label "QUOTIENT3_LESS_THAN_DIVISOR0"
+    assertEq small q3
+    assertEq large divisor0
+    label "MERGE"
+    smallFixed <- tv CAdd small u128MinusU64
+    writeRc rc smallFixed
+    qd3 <- tv CMul small large
+    e0 <- tv CAdd left2 q2d0h
+    e1 <- tv CAdd e0 q1d1h
+    assertBinOp dividend3 CAdd e1 qd3
+    pure
+      [ ( "Fallthrough"
+        , [ [rc]
+          , [q0, q1, q2, q3]
+          , [r0, r1]
+          , [q0, divisor0, q0d0h, q0d0l]
+          , [q0, divisor1, q0d1h, q0d1l]
+          , [q1, divisor0, q1d0h, q1d0l]
+          , [q1, divisor1, q1d1h, q1d1l]
+          , [q2, divisor0, q2d0h, q2d0l]
+          ]
+        , Nothing
+        )
+      ]
+  _ -> Left (InvalidArgument "u512_safe_divmod_by_u256 arguments")

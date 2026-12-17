@@ -11,6 +11,7 @@ module HairyCairo.Casm.Hint
   , hintOutputCells
   , renderHintDebug
   , renderHintPython
+  , renderHintText
   ) where
 
 import Data.List (intercalate)
@@ -68,8 +69,40 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
     Just (pair high low <> " = divmod(" <> int lhs <> " * " <> int rhs <> ", 2**128)")
   ("DivMod", [lhs, rhs], [quotient, remainder]) ->
     Just (pair quotient remainder <> " = divmod(" <> int lhs <> ", " <> int rhs <> ")")
+  ("Uint256DivMod", [d0, d1, v0, v1], [q0, q1, r0, r1]) ->
+    Just . block $
+      [ "dividend = " <> int d0 <> " + " <> int d1 <> " * 2**128"
+      , "divisor = " <> int v0 <> " + " <> int v1 <> " * 2**128"
+      , "quotient, remainder = divmod(dividend, divisor)"
+      , memory q0 <> " = quotient & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory q1 <> " = quotient >> 128"
+      , memory r0 <> " = remainder & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory r1 <> " = remainder >> 128"
+      ]
+  ("Uint512DivModByUint256", [d0, d1, d2, d3, v0, v1], [q0, q1, q2, q3, r0, r1]) ->
+    Just . block $
+      [ "dividend = " <> int d0 <> " + " <> int d1 <> " * 2**128 + " <> int d2 <> " * 2**256 + " <> int d3 <> " * 2**384"
+      , "divisor = " <> int v0 <> " + " <> int v1 <> " * 2**128"
+      , "quotient, remainder = divmod(dividend, divisor)"
+      , memory q0 <> " = quotient & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory q1 <> " = (quotient >> 128) & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory q2 <> " = (quotient >> 256) & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory q3 <> " = quotient >> 384"
+      , memory r0 <> " = remainder & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+      , memory r1 <> " = remainder >> 128"
+      ]
+  ("LinearSplit", [v, sc, mx], [x, y]) ->
+    Just . block $
+      [ "(value, scalar) = (" <> int v <> ", " <> int sc <> ")"
+      , "x = min(value // scalar, " <> int mx <> ")"
+      , "y = value - x * scalar"
+      , memory x <> " = x"
+      , memory y <> " = y"
+      ]
   _ -> Nothing
   where
+    -- Upstream's @formatdoc!@ blocks start with an empty line and end with a newline.
+    block ls = concatMap ("\n" <>) ls <> "\n"
     memory c = "memory" <> renderCellRef c
     pair a b = "(" <> memory a <> ", " <> memory b <> ")"
     value = \case
@@ -81,3 +114,11 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
       ResDoubleDeref c k -> "memory[" <> memory c <> " + " <> show k <> "]"
       ResImm v -> show v
       ResBinOp op a b -> "(" <> memory a <> (if op == OpAdd then " + " else " * ") <> value b <> ") % PRIME"
+
+-- | A hint as upstream's @Instruction@ @Display@ prints it before the instruction: a hint whose
+-- Python starts with a newline is wrapped without the padding spaces.
+renderHintText :: Hint -> Maybe String
+renderHintText h = wrap <$> renderHintPython h
+  where
+    wrap p@('\n' : _) = "%{" <> p <> "%}\n"
+    wrap p = "%{ " <> p <> " %}\n"
