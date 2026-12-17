@@ -1,0 +1,350 @@
+{
+  "compiler": "oracle: cairo-lang 2.19.6",
+  "command": "rs/target/release/hc-bench --programs conformance/corpus --programs bench/programs --cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/oracle-2.19.6.json",
+  "cost_table": "stwo-cairo-v0",
+  "note": "compile_wall_ms is machine dependent; estimated_cells is only meaningful when estimated_cells.calibrated is true",
+  "rows": [
+    {
+      "program": "array_ops",
+      "source": "conformance/corpus/array_ops/program.cairo",
+      "status": "success",
+      "bytecode_len": 378,
+      "steps": 1291,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 130
+      },
+      "compile_wall_ms": 569,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 1422,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "bitwise_ops",
+      "source": "conformance/corpus/bitwise_ops/program.cairo",
+      "status": "success",
+      "bytecode_len": 25,
+      "steps": 20,
+      "memory_holes": 1,
+      "builtins": {
+        "bitwise_builtin": 4
+      },
+      "compile_wall_ms": 543,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 25,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "felt_arith",
+      "source": "conformance/corpus/felt_arith/program.cairo",
+      "status": "success",
+      "bytecode_len": 21,
+      "steps": 14,
+      "memory_holes": 1,
+      "builtins": {},
+      "compile_wall_ms": 537,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 15,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "loop_sum",
+      "source": "conformance/corpus/loop_sum/program.cairo",
+      "status": "success",
+      "bytecode_len": 251,
+      "steps": 4205,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 598
+      },
+      "compile_wall_ms": 534,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 4804,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "match_enum",
+      "source": "conformance/corpus/match_enum/program.cairo",
+      "status": "success",
+      "bytecode_len": 196,
+      "steps": 63,
+      "memory_holes": 40,
+      "builtins": {
+        "range_check_builtin": 4
+      },
+      "compile_wall_ms": 534,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 107,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "panic_path",
+      "source": "conformance/corpus/panic_path/program.cairo",
+      "status": "panic",
+      "bytecode_len": 62,
+      "steps": 13,
+      "memory_holes": 1,
+      "builtins": {},
+      "compile_wall_ms": 519,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 14,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "pedersen_hash",
+      "source": "conformance/corpus/pedersen_hash/program.cairo",
+      "status": "success",
+      "bytecode_len": 103,
+      "steps": 198,
+      "memory_holes": 6,
+      "builtins": {
+        "pedersen_builtin": 8,
+        "range_check_builtin": 9
+      },
+      "compile_wall_ms": 569,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 221,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "poseidon_hash",
+      "source": "conformance/corpus/poseidon_hash/program.cairo",
+      "status": "success",
+      "bytecode_len": 169,
+      "steps": 144,
+      "memory_holes": 6,
+      "builtins": {
+        "poseidon_builtin": 4,
+        "range_check_builtin": 3
+      },
+      "compile_wall_ms": 610,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 157,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "recursion_fib",
+      "source": "conformance/corpus/recursion_fib/program.cairo",
+      "status": "success",
+      "bytecode_len": 169,
+      "steps": 35742,
+      "memory_holes": 988,
+      "builtins": {
+        "range_check_builtin": 1973
+      },
+      "compile_wall_ms": 751,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 38703,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "struct_option",
+      "source": "conformance/corpus/struct_option/program.cairo",
+      "status": "success",
+      "bytecode_len": 260,
+      "steps": 92,
+      "memory_holes": 31,
+      "builtins": {
+        "range_check_builtin": 11
+      },
+      "compile_wall_ms": 530,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 134,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "u128_math",
+      "source": "conformance/corpus/u128_math/program.cairo",
+      "status": "success",
+      "bytecode_len": 191,
+      "steps": 65,
+      "memory_holes": 11,
+      "builtins": {
+        "range_check_builtin": 16
+      },
+      "compile_wall_ms": 671,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 92,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "u256_math",
+      "source": "conformance/corpus/u256_math/program.cairo",
+      "status": "success",
+      "bytecode_len": 564,
+      "steps": 262,
+      "memory_holes": 22,
+      "builtins": {
+        "range_check_builtin": 64
+      },
+      "compile_wall_ms": 637,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 348,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "u32_math",
+      "source": "conformance/corpus/u32_math/program.cairo",
+      "status": "success",
+      "bytecode_len": 124,
+      "steps": 38,
+      "memory_holes": 9,
+      "builtins": {
+        "range_check_builtin": 9
+      },
+      "compile_wall_ms": 893,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 56,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "u64_math",
+      "source": "conformance/corpus/u64_math/program.cairo",
+      "status": "success",
+      "bytecode_len": 132,
+      "steps": 30,
+      "memory_holes": 12,
+      "builtins": {
+        "range_check_builtin": 4
+      },
+      "compile_wall_ms": 858,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 46,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "bubble_sort",
+      "source": "bench/programs/bubble_sort/program.cairo",
+      "status": "success",
+      "bytecode_len": 655,
+      "steps": 319224,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 26210
+      },
+      "compile_wall_ms": 736,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 345435,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "fib_iterative",
+      "source": "bench/programs/fib_iterative/program.cairo",
+      "status": "success",
+      "bytecode_len": 225,
+      "steps": 75025,
+      "memory_holes": 1,
+      "builtins": {
+        "range_check_builtin": 5001
+      },
+      "compile_wall_ms": 562,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 80027,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "pedersen_chain",
+      "source": "bench/programs/pedersen_chain/program.cairo",
+      "status": "success",
+      "bytecode_len": 135,
+      "steps": 5934,
+      "memory_holes": 6,
+      "builtins": {
+        "pedersen_builtin": 256,
+        "range_check_builtin": 257
+      },
+      "compile_wall_ms": 582,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 6453,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "poseidon_chain",
+      "source": "bench/programs/poseidon_chain/program.cairo",
+      "status": "success",
+      "bytecode_len": 152,
+      "steps": 6706,
+      "memory_holes": 6,
+      "builtins": {
+        "poseidon_builtin": 256,
+        "range_check_builtin": 257
+      },
+      "compile_wall_ms": 553,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 7225,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    },
+    {
+      "program": "u256_mulmod",
+      "source": "bench/programs/u256_mulmod/program.cairo",
+      "status": "success",
+      "bytecode_len": 646,
+      "steps": 68840,
+      "memory_holes": 1601,
+      "builtins": {
+        "range_check_builtin": 20001
+      },
+      "compile_wall_ms": 541,
+      "estimated_cells": {
+        "table": "stwo-cairo-v0",
+        "cells": 90442,
+        "calibrated": false,
+        "unpriced_builtins": []
+      }
+    }
+  ]
+}
