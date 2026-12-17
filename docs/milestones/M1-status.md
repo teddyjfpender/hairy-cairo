@@ -16,6 +16,17 @@ What still blocks exit (§7): `check_sound` is unproved for programs with calls,
 compiler lags Haskell on 34 programs, two subset libfuncs are only reproduced, and no corpus
 certificate is `complete`.
 
+**Update on `m1c/lean` (local branch, not merged).**
+- `check_sound : CheckSound` is **proved for every program, calls and recursion included**
+  (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`, kernel `Annot.soundC` in
+  `spec/HairyCairoSpec/Refine/Calls.lean`). It applies to `complete` certificates only, and no
+  corpus certificate is complete. The hypotheses are unchanged except as listed in §6.
+- `array_new` and `u8/u16/u32/u64_safe_divmod` are certified and claimed. `claim_registry.py`
+  now claims 1 646 statements (was 1 554), with 0 failures.
+- Review 2 §B: 13 of the 18 vm-error forgeries stay accepted (was 16).
+- Still open: `RcHyp` and the `IllTyped` disjunct, checked gas, the remaining unregistered
+  libfuncs, and O1 checker rules. §6 and §7 give details.
+
 **Update after review 2 (`8851be5`, merged into `main`).** An adversarial review of `8e1dd38`
 found 11 issues, two of them HIGH: `hc-check` accepted claimed gas forgeries, and `CheckSound`
 was stated against a Sierra semantics the artifact under check chose. Both are fixed: gas
@@ -242,12 +253,15 @@ statement that a `partial` certificate leaves uncertified.
 
   Rejecting the 16 needs registry entries for those libfuncs.
   `conformance/forgeries/review2/run.py` section B pins this set.
+  On `m1c/lean`, `array_new` and `u8..u64_safe_divmod` are certified and claimed. Three more are
+  rejected (`panic_path.swap-hint-kind`, `u16_math.drop-hint-assert`,
+  `u16_math.swap-hint-kind`), and 13 stay accepted.
 
 ## 6. `check_sound`
 
 | Statement | Status |
 |-----------|--------|
-| `CheckSound : Prop`: all `complete` certificates (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`) | **stated, not proved** |
+| `CheckSound : Prop`: all `complete` certificates (`checker/HairyCairoChecker/SierraCasm/Kernel.lean`) | **proved** on `m1c/lean` (`check_sound`), calls and recursion included |
 | `check_sound_callFree`: call-free programs, loops included | **proved** |
 | `Sierra.implFor_sem`, `meaning_of_instAt`: the semantics depends on `p` and upstream's metadata only | **proved** (review 2) |
 | `check_entries`, `entries_given`: an accepted complete certificate gives every function's entry | **proved** (review 2) |
@@ -284,15 +298,35 @@ OBL-SOUND if the two disagree.
 **Axiom audit:** 1 807 theorems and 1 745 definitions, all within `propext`,
 `Classical.choice` and `Quot.sound` (after review 2; the line read 1 714 / 1 714 before it).
 
+**`check_sound` with calls (`m1c/lean`).**
+- **Restated.** `CheckSound` is now stated over `RunS`, a run constrained by the full register
+  state. The run stays in the code, and it never sits at a return pc with `fp = F`, where `F` is
+  the caller's frame. It ends at such a return pc with `fp = F`, and it starts with `ap = fp`.
+  The old body-only form would be false for programs with calls, because a callee's `ret`
+  executes.
+- **Call statements.** `meaning` gives a `function_call` the semantics `PStmt.call`: run the
+  callee's Sierra body on the arguments and bind its results.
+- **`kernelC`.** The checker runs this kernel on every accepted complete certificate and fails
+  with OBL-SOUND if it disagrees. It checks:
+  - per-statement frame facts `Frm`: return sizes, the function's ap change, and `ap - fp`;
+  - reference survival across calls (`Env.keepAcross`): ap-based references shift by `d + 2`
+    when the callee's ap change `d` is known, and are dropped otherwise.
+- **Proof.** Strong induction on run length. A callee frame is `fp' = ap + 2` and lies strictly
+  above every caller frame. The run is split at the callee's own `ret`.
+- **Axiom audit:** 2 044 theorems and 1 871 definitions, all within the permitted three
+  (`cd checker && lake env lean ../tools/axiom_audit.lean`).
+
 **Open:**
-- `function_call` needs frame and stack composition. Until then the glue is trusted for every
-  program with calls.
+- No corpus certificate is `complete`, so `check_sound` covers no corpus program yet. The
+  producers must emit complete certificates.
 - `RcHyp` must be discharged from the range-check segment.
 - The `IllTyped` disjunct must be removed using Sierra typing.
 - Memory totality is still a hypothesis.
 - Gas (OBL-LF-COST, OBL-GLUE-GAS) is not covered: the amounts are upstream's metadata, trusted.
 
-The README sentence "the trust base is a target" stays; lint rule REQ-SND-1 enforces it.
+The README sentence "the trust base is a target" was removed on `m1c/lean`, as lint rule
+REQ-SND-1 requires once `check_sound` is proved. The README now states the hypotheses and the
+`complete`-only scope.
 
 ## 7. M1 exit criteria
 
@@ -303,7 +337,7 @@ Against [13-roadmap §M1](../spec/13-roadmap.md):
 | Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **Haskell yes, Rust no** | Haskell 42 / 49; the 7 declined use libfuncs outside the subset (§3). Rust 8 / 49 |
 | D-HS-RS = 0 diffs, certificates included | **no** | 0 diffs on the 8 programs both compile; 34 pending (Rust lags) |
 | `hc-check` accepts every corpus output | yes, for what is produced | 49 / 49 oracle, 42 / 42 Haskell, 8 / 8 Rust; all `partial` |
-| `check_sound` proved, no forbidden axioms | **no** | proved for call-free programs only (§6); axioms clean |
+| `check_sound` proved, no forbidden axioms | **yes on `m1c/lean`, under hypotheses** | proved for all programs with complete certificates (§6). Hypotheses: `RcHyp`, the `IllTyped` disjunct, memory totality, upstream gas metadata. Axioms clean |
 | Every subset libfunc `certified` | **no** | 26 / 28; `u128_guarantee_mul` and `u128s_from_felt252` are only reproduced |
 | F-INSTANCE, F-HINT, F-BRANCH, F-AP: at least one forgery per subset libfunc, all rejected | **not measured per libfunc** | every claimed forgery is rejected (727 / 727), but recipes are one site per operator and case, not per libfunc |
 
@@ -363,7 +397,7 @@ Not fixed and still open:
 - binding `entry_pc` to a deployed class's entry-point table (finding 5, second half);
 - a checked gas solver (findings 1 and 2 now rest on upstream's metadata as a stated
   hypothesis);
-- the 16 accepted vm-error forgeries in unregistered libfuncs (finding 4);
+- the 16 accepted vm-error forgeries in unregistered libfuncs (finding 4); 13 on `m1c/lean`;
 - `hc-opt` refusing a whole program rather than only the loop rewrite upstream rejects
   (finding 7);
 - `--lower-with` needs metered programs, because `hc-oracle casm` computes gas metadata.
