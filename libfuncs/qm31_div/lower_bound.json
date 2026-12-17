@@ -1,0 +1,7 @@
+{
+  "schema": 0,
+  "status": "UNMEASURED",
+  "note": "A proved or argued lower bound on the cost of any sound implementation, with its argument, so the distance from optimal is known.",
+  "bound": null,
+  "argument": null
+}
