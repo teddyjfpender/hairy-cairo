@@ -26,3 +26,8 @@ import HairyCairoSpec.Refine.Implements
 import HairyCairoSpec.Refine.Exec
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Control
+import HairyCairoSpec.Refine.Libfuncs.Mem
+import HairyCairoSpec.Refine.Libfuncs.Uint
+import HairyCairoSpec.Refine.Libfuncs.Enum
+import HairyCairoSpec.Refine.Glue
+import HairyCairoSpec.Refine.Golden
