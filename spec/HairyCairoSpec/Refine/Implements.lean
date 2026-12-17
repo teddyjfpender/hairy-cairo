@@ -104,6 +104,10 @@ structure Compiled.Setting (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr
   typed : sem.pre vals
   /-- The consumed range-check cells were checked by the builtin. -/
   rc : RcHyp mem s c
+  /-- Memory is total: every address holds a value. The AIR's memory is a function on a
+  contiguous range, holes included, so every execution's memory extends to a total one with the
+  same runs. Only `alloc_local` needs this (its cells are written later, by `store_local`). -/
+  total : ∀ a, (mem a).isSome
 
 /-- **OBL-LF-REFINE, -AP and the step count of -COST.** -/
 def Compiled.Implements (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) : Prop :=
