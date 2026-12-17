@@ -48,11 +48,14 @@ Subset (generic libfunc ids): `felt252_{add,sub,mul,div}`, their `_const` forms,
 naming the generic id and its first concrete declaration, e.g.
 `unsupported libfunc bitwise (first declared as bitwise)`.
 
-Exercised byte-identically by the corpus so far: everything above except the `_const` felt252
-forms, `felt252_const`, `rename`, the ap-tracking libfuncs, `struct_snapshot_deconstruct`,
-`enum_snapshot_match`, `u8`/`u16` and `*_eq`/`*_const`/`*_to_felt252` of widths the corpus does
-not use, `upcast`, `snapshot_take` and `unwrap_non_zero`. Those are implemented from the upstream
-source but have no golden program yet (TODO: corpus programs for them).
+Exercised byte-identically by the six corpus programs in the subset (`felt_arith`, `match_enum`,
+`panic_path`, `u32_math`, `u64_math`, `u128_math`): `felt252_{add,sub,mul,div,is_zero}`,
+`store_temp`, `drop`, `dup`, `jump`, `branch_align`, `function_call`, `const_as_immediate`,
+`struct_{construct,deconstruct}`, `enum_{init,match}`, `u32_{overflowing_add,overflowing_sub,
+wide_mul,is_zero,safe_divmod}`, `u64_{overflowing_add,overflowing_sub,wide_mul}`,
+`u128_{overflowing_add,safe_divmod,to_felt252,guarantee_mul,mul_guarantee_verify}`, `downcast`,
+`array_{new,append}`. The rest of the subset is implemented from the upstream source but has no
+golden program yet (TODO: corpus programs for them before calling them reproduced).
 
 Where it differs from upstream, without changing the bytes of any accepted program:
 
