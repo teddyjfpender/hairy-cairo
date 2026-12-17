@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "perturb-gas-constant",
+  "case": "panic_message",
+  "description": "statement 751 (withdraw_gas): gas constant at pc 956 (`[fp + -9] = [ap + 0] + 4490, ap++`) changed from 4490 to 4489",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 957,
+      "from": "4490",
+      "to": "4489"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
+    "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
+    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+  },
+  "forged_sha256": {
+    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
+    "casm": "ea3a513a04ff9ed67579408276723ac6081e6365ea54c3e658f1bec59f5b8fd9",
+    "cert": "dfe5e39396139b8954ad222a1dcedf82d7e552280d816488cc5d0dd569d0a0fe"
+  }
+}

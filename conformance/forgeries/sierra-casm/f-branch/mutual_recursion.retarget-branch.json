@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-branch",
+  "case": "mutual_recursion",
+  "description": "statement 124 (redeposit_gas) branch 0: certificate claims target pc 136 instead of 135",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/124/branches/0/target_pc",
+      "from": 135,
+      "to": 136
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "7a399088b2bdea9967b0e650fe9932dd386e8f6dedda300ed1e24996d5a39a7f"
+  },
+  "forged_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "a8bbfb2bdb0636378e81997cbbe2f50ccbcd8f2589e8c6e70bfbf184882a7e42"
+  }
+}

@@ -1,0 +1,67 @@
+//! Calling `hc-check sierra-casm <sierra.json> <casm.json> <cert.json>` (docs/spec/04 §4.2, M1).
+//!
+//! Exit status 0 accepts, 1 rejects, 2 is a usage or I/O error. A checker that predates the
+//! Sierra→CASM certificate treats `sierra-casm` as a file name and exits 2; that, or a missing
+//! binary, makes every verdict PENDING rather than a failure.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, anyhow};
+
+use super::TRIPLE_FILES;
+
+/// Subcommand of `hc-check` that reads a Sierra→CASM triple.
+pub const SUBCOMMAND: &str = "sierra-casm";
+
+/// The checker's answer on one triple.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Exit 0.
+    Accepted,
+    /// Exit 1; the first line of its report.
+    Rejected(String),
+    /// The checker cannot judge Sierra→CASM triples (yet); the reason.
+    Pending(String),
+}
+
+/// A checker binary, or none.
+#[derive(Debug, Clone)]
+pub struct Checker {
+    path: Option<PathBuf>,
+}
+
+impl Checker {
+    /// Wraps an optional path.
+    pub fn new(path: Option<PathBuf>) -> Self {
+        Self { path }
+    }
+
+    /// Judges the triple stored in `dir`.
+    pub fn judge(&self, dir: &Path) -> Result<Verdict> {
+        let Some(path) = &self.path else {
+            return Ok(Verdict::Pending("no checker given".into()));
+        };
+        if !path.is_file() {
+            return Ok(Verdict::Pending(format!("{} is not built", path.display())));
+        }
+        let out = Command::new(path)
+            .arg(SUBCOMMAND)
+            .args(TRIPLE_FILES.iter().map(|f| dir.join(f)))
+            .output()
+            .with_context(|| format!("running {}", path.display()))?;
+        let report = |bytes: &[u8]| {
+            String::from_utf8_lossy(bytes).lines().next().unwrap_or_default().to_owned()
+        };
+        match out.status.code() {
+            Some(0) => Ok(Verdict::Accepted),
+            Some(1) => Ok(Verdict::Rejected(report(&out.stderr))),
+            Some(2) => Ok(Verdict::Pending(format!(
+                "`{} {SUBCOMMAND}` is not supported yet ({})",
+                path.display(),
+                report(&out.stderr)
+            ))),
+            other => Err(anyhow!("{} exited with {other:?} on {}", path.display(), dir.display())),
+        }
+    }
+}

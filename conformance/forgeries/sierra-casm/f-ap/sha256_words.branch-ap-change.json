@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "branch-ap-change",
+  "case": "sha256_words",
+  "description": "statement 273 (felt252_is_zero) branch 1: certificate claims ap change 1 instead of 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/273/branches/1/ap_change/known",
+      "from": 0,
+      "to": 1
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "5ac34f5f5a30d808c4968dcca2eb8c7033e2ce7c22d383c9aa70b68ff7366aae"
+  },
+  "forged_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "167092a60d07f7c9633720f1fe3cbccc717ac6866183a271604dfb624a441ece"
+  }
+}

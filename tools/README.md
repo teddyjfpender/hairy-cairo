@@ -4,7 +4,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 
 | Script | Purpose |
 |--------|---------|
-| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, COST-TABLE, PYTHON (docs/spec/11 §11.3) |
+| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON (docs/spec/11 §11.3) |
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound` |
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |

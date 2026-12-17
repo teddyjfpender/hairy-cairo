@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "hash_mix",
+  "description": "statement 94 (withdraw_gas_all): destination and first operand of pc 96 (`[ap + 0] = [ap + -1] + 340282366920938463463374607431768211456, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 96,
+      "from": "5198420613823168512",
+      "to": "5198420613823234047"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
+    "cert": "e81857c412fdd6c39f8f4ab0b2850c87d8506cd84996b83cfdc63168774c0ee0"
+  },
+  "forged_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "060d09d98f6bac535fa0c4d2313023957d31108cd97e59e576649760cd7d3e5d",
+    "cert": "e81857c412fdd6c39f8f4ab0b2850c87d8506cd84996b83cfdc63168774c0ee0"
+  }
+}

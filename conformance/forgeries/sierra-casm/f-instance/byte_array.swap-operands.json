@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "byte_array",
+  "description": "statement 349 (u32_safe_divmod): destination and first operand of pc 511 (`[fp + -8] = [ap + -3] + [ap + -1]`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 511,
+      "from": "4625619027626917880",
+      "to": "4625900502603300861"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
+    "cert": "362186fcb9d6e5362a608049981152510971ac67c2ef4ac934a92545f371f48f"
+  },
+  "forged_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "056d94d34185bd51d9745ec2db1101407bf0cfc0c335f1de9533cdffcc3a3eea",
+    "cert": "362186fcb9d6e5362a608049981152510971ac67c2ef4ac934a92545f371f48f"
+  }
+}

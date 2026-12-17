@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-GAS",
+  "operator": "undercharge-function",
+  "case": "sha256_words",
+  "description": "function core::panic_with_const_felt252::<375233589013918064796019>: certificate charges 699 const instead of 700",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/5/gas/const",
+      "from": 700,
+      "to": 699
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "5ac34f5f5a30d808c4968dcca2eb8c7033e2ce7c22d383c9aa70b68ff7366aae"
+  },
+  "forged_sha256": {
+    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
+    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "cert": "b2e02e3b2296ad2dc936eab6c513241a183989ded105ea965fbe5919c8b996d5"
+  }
+}

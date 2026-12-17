@@ -1,0 +1,24 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "u256_divmod",
+  "description": "the certificate of u256_divmod presented with the Sierra and CASM of u256_math",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "u256_math"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "22dedd5b0620db49b91d3b6a1e3d29fbae8e9b141599b2789aeae7d40c7af388",
+    "casm": "80698d5ef53fffa5ace205fc3ac34fe00eeef569be6e8edf3dc42c0f75bf3d12",
+    "cert": "91b975fe698c7e44317068db7ee12d7df6b9e998ea504a7d32bd334fa2ee361e"
+  },
+  "forged_sha256": {
+    "sierra": "4fffadeaad46fac99cec7313d2a9255da54e1a49cf9e9e23ee5feafde723305c",
+    "casm": "023341df6ffbb7eb87567ea48b4585800f15a30e8d98292fd7f976e08aab7607",
+    "cert": "91b975fe698c7e44317068db7ee12d7df6b9e998ea504a7d32bd334fa2ee361e"
+  }
+}

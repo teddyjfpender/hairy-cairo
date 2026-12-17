@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "struct_option",
+  "description": "statement 40 (downcast): the assertion at pc 72 (`[ap + -1] = [[ap + -10] + 1]`) is made a no-op; it is the range check that justifies the branch at pc 68 on output [ap+0] of the TestLessThan hint at pc 68",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 72,
+      "from": "4611826762357571583",
+      "to": "140743930183679"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "0cd3a674313ce82064732a419b0d8c1a549dd97fc07dd87cbd059ce208951634",
+    "casm": "7dea75501be438f23fb318a40d10098aa5cc646aa24d0a48c2082550f1ee33e5",
+    "cert": "6496ee3b0064d62a8c804febcc4ae8d182b986e38b0a882b9dc6adb22f20ff46"
+  },
+  "forged_sha256": {
+    "sierra": "0cd3a674313ce82064732a419b0d8c1a549dd97fc07dd87cbd059ce208951634",
+    "casm": "536a59844aad8eb90f3e77a5983ed7c099c183f6c5f41cc51e89b2fe41058bdd",
+    "cert": "6496ee3b0064d62a8c804febcc4ae8d182b986e38b0a882b9dc6adb22f20ff46"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "integer_sqrt",
+  "description": "statement 2 (u256_sqrt): the assertion at pc 20 (`[ap + 0] = [[fp + -7] + 8], ap++`) is made a no-op; it pinned output [ap+0] of the Uint256SquareRoot hint at pc 20",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 20,
+      "from": "5188850494679384064",
+      "to": "577164476251996160"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
+    "casm": "bebea72ce73608b314ea7148fda93372c85633afa921bcfd7c34b1a302eaf8ca",
+    "cert": "eb6d888de7f2533e226cc72f6568f3943d84f17ded3d530797ebc9b4a6a07900"
+  },
+  "forged_sha256": {
+    "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
+    "casm": "13985dba1344db540a70437e08be61fa57bced6c6536ce2c6cbea2523e41d3f9",
+    "cert": "eb6d888de7f2533e226cc72f6568f3943d84f17ded3d530797ebc9b4a6a07900"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "bitwise_u256",
+  "description": "statement 118 (withdraw_gas): destination and first operand of pc 147 (`[fp + -10] = [ap + 0] + [ap + -2], ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 147,
+      "from": "5202079775635570678",
+      "to": "5202361250611625984"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
+    "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
+    "cert": "3677b6abc13e3648be61974a517141d616adc49f34302b22ba8bcbe2e9fbacc8"
+  },
+  "forged_sha256": {
+    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
+    "casm": "85e69eb4a3e84d467246903a9ce888412a98338ed6ae5452f8b5ddc2213cb4aa",
+    "cert": "3677b6abc13e3648be61974a517141d616adc49f34302b22ba8bcbe2e9fbacc8"
+  }
+}

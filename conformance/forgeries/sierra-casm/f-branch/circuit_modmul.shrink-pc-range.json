@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "circuit_modmul",
+  "description": "statement 55 (u96_limbs_less_than_guarantee_verify): certificate range ends at 125 instead of 127, leaving `jmp rel 5 if [ap + -1] != 0` outside every statement",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/55/pc_range/1",
+      "from": 127,
+      "to": 125
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "68b06913879fb391a532808dc6a0b7df53c1308c5ed94208119b922fc72a0013"
+  },
+  "forged_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "569429e75c23baaf62dd2aabaf349cb8c9358efc0ac275a4a14dbbaa1aec5449"
+  }
+}

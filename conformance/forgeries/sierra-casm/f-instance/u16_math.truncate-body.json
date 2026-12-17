@@ -1,0 +1,25 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "u16_math",
+  "description": "statement 64 (bounded_int_trim_max): last instruction of the body (pc 90, `jmp rel 8 if [ap + -1] != 0`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 90,
+      "size": 2
+    }
+  ],
+  "base_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
+    "cert": "26ac57ae076e466053a45719e338e81ff15b0c51687b2740c03e42136141d82a"
+  },
+  "forged_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "4d2aa81dab0990ee83d784ccf82fd82b007e6de70256f8bdd0552de0f5329c42",
+    "cert": "f8d916e012f9def0c2240e831488b67fc8d74159721972c7683a12888819e1fc"
+  }
+}

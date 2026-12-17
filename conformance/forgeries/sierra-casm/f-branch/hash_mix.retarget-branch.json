@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-branch",
+  "case": "hash_mix",
+  "description": "statement 81 (array_snapshot_pop_front) branch 1: certificate claims target pc 133 instead of 132",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/81/branches/1/target_pc",
+      "from": 132,
+      "to": 133
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
+    "cert": "e81857c412fdd6c39f8f4ab0b2850c87d8506cd84996b83cfdc63168774c0ee0"
+  },
+  "forged_sha256": {
+    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
+    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
+    "cert": "05350ccf2f6452f603c17b6bdd66be1221b0b640f0f58abc67ab09c8ec04cbb9"
+  }
+}

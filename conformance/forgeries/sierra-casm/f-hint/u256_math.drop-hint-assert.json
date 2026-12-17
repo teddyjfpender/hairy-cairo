@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "u256_math",
+  "description": "statement 63 (u128_overflowing_add): the assertion at pc 241 (`[ap + -1] = [[ap + -80] + 30]`) is made a no-op; it is the range check that justifies the branch at pc 237 on output [ap-1] of the TestLessThan hint at pc 237",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 241,
+      "from": "4611826886907035647",
+      "to": "140868479647743"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4fffadeaad46fac99cec7313d2a9255da54e1a49cf9e9e23ee5feafde723305c",
+    "casm": "023341df6ffbb7eb87567ea48b4585800f15a30e8d98292fd7f976e08aab7607",
+    "cert": "e2369d99ecfb24fa760f5b4fc694a850ef82db259045e934daf4e909073c158a"
+  },
+  "forged_sha256": {
+    "sierra": "4fffadeaad46fac99cec7313d2a9255da54e1a49cf9e9e23ee5feafde723305c",
+    "casm": "55b1216383095c3e06b1419f78b13c162e5349354fffb25621cb254c8f40f0d9",
+    "cert": "e2369d99ecfb24fa760f5b4fc694a850ef82db259045e934daf4e909073c158a"
+  }
+}

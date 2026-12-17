@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-branch",
+  "case": "recursion_fib",
+  "description": "statement 74 (drop) branch 0: certificate claims target pc 74 instead of 73",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/74/branches/0/target_pc",
+      "from": 73,
+      "to": 74
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "be0a0a6e377d21a197db2a194ef72a44efe2913a325fee2f85f1634a664dbce9",
+    "cert": "d4c4510a517363a6343b2a53a89aaf8cb1d89a6b4de4b68b83279c43da2c56d5"
+  },
+  "forged_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "be0a0a6e377d21a197db2a194ef72a44efe2913a325fee2f85f1634a664dbce9",
+    "cert": "78432bc54ee7a09d23598c9002730f2f986a70747b519d6e92d0e91ab2c94f10"
+  }
+}

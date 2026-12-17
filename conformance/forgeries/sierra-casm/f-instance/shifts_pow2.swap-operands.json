@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "shifts_pow2",
+  "description": "statement 39 (store_temp): destination and first operand of pc 103 (`[ap + 0] = [ap + -42] + 1700, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 103,
+      "from": "5198420613820481536",
+      "to": "5198420613823234006"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  },
+  "forged_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "632c8f50d31dff3c1750e5c11f68ce2b8a01ba9733c78e7c1ecb0b5d27d5e048",
+    "cert": "95686ee4963ed9688050711c2513e7ede13763a08709606903b00c39c58ca619"
+  }
+}

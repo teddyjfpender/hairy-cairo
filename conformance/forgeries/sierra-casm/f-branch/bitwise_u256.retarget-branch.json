@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-branch",
+  "case": "bitwise_u256",
+  "description": "statement 109 (drop) branch 0: certificate claims target pc 124 instead of 122",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/109/branches/0/target_pc",
+      "from": 122,
+      "to": 124
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
+    "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
+    "cert": "3677b6abc13e3648be61974a517141d616adc49f34302b22ba8bcbe2e9fbacc8"
+  },
+  "forged_sha256": {
+    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
+    "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
+    "cert": "d58e05ffd34384b603660dcc64620993d157c7a454d8d9ac9640b74f98d5b79d"
+  }
+}

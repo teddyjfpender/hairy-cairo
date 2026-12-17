@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "felt_compare",
+  "description": "statement 87 (u128s_from_felt252): the assertion at pc 112 (`[ap + 3] = [[fp + -9] + 1], ap++`) is made a no-op; it is the range check that justifies the branch at pc 110 on output [ap+0] of the TestLessThan hint at pc 110",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 112,
+      "from": "5188850464614481923",
+      "to": "577164446187094019"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "67066c61abf6840f4c3b8be9562a35d2d99769f101471d560e955ebfa5db91f6",
+    "casm": "b429fa2fe23ebcd46bf9a304889abc124c74c7296c9642e48da428c29cd24466",
+    "cert": "39a8eb3917dda5761c22f8ccca6569759c3885ebb5ad854bfb555d2ccbc75708"
+  },
+  "forged_sha256": {
+    "sierra": "67066c61abf6840f4c3b8be9562a35d2d99769f101471d560e955ebfa5db91f6",
+    "casm": "69d522258c9dcb2e536bb4a5eba8358412d69513510d58c6d61458a7992fdeb0",
+    "cert": "39a8eb3917dda5761c22f8ccca6569759c3885ebb5ad854bfb555d2ccbc75708"
+  }
+}

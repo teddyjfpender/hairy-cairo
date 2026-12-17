@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "drop-ap-increment",
+  "case": "keccak_u256",
+  "description": "statement 256 (store_temp): `ap++` removed from pc 367 (`[ap + 0] = [fp + 0], ap++`)",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 367,
+      "from": "5191102260133724160",
+      "to": "4614641507830300672"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "14e6fd6bd7ffda1ad6c9e35b98c294b4afc389723a92676a2810313d604dcf0b",
+    "casm": "b288c4b44b9e6792866a0afd94a98256df69346afeb53272d96d73a4cd52b773",
+    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+  },
+  "forged_sha256": {
+    "sierra": "14e6fd6bd7ffda1ad6c9e35b98c294b4afc389723a92676a2810313d604dcf0b",
+    "casm": "690cf9d7d32afd46b5384b0bf3d98b5847f36d041663ca9c44c27569c25294e3",
+    "cert": "38a2f3767bc024b7e83e62bc699681bd7f3bd03713b758be6bea53b9b40aec4a"
+  }
+}

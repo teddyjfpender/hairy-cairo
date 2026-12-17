@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "function-ap-change",
+  "case": "mutual_recursion",
+  "description": "function core::panic_with_felt252: certificate claims ap change 4 instead of 3",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/6/ap_change/known",
+      "from": 3,
+      "to": 4
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "7a399088b2bdea9967b0e650fe9932dd386e8f6dedda300ed1e24996d5a39a7f"
+  },
+  "forged_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "925fa1372bae53c720fa852e26ae147c41ce6e722c363a9f4f9c666ef1394ab0"
+  }
+}

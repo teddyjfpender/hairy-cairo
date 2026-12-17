@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "byte_array",
+  "description": "statement 344 (u32_eq): the jump at pc 498 (`jmp rel 4 if [ap + -1] != 0`) now lands on pc 504 instead of 502",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 499,
+      "from": "4",
+      "to": "6"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
+    "cert": "362186fcb9d6e5362a608049981152510971ac67c2ef4ac934a92545f371f48f"
+  },
+  "forged_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "753c8c203d3f78958f33b74300df2bdda283f84d344a756db6a45d2f369a5f55",
+    "cert": "362186fcb9d6e5362a608049981152510971ac67c2ef4ac934a92545f371f48f"
+  }
+}

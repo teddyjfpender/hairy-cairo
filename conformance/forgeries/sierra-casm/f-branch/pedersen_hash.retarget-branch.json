@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-branch",
+  "case": "pedersen_hash",
+  "description": "statement 37 (branch_align) branch 0: certificate claims target pc 58 instead of 50",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/37/branches/0/target_pc",
+      "from": 50,
+      "to": 58
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
+    "casm": "a55468679449129d2f8f8c20b2738f3368579fbc304d8c9d2fcb5dda97350d6b",
+    "cert": "71d21873cc441b9b9b027e71f4c464966e25c0fbcef32b96af4d40c181954569"
+  },
+  "forged_sha256": {
+    "sierra": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951",
+    "casm": "a55468679449129d2f8f8c20b2738f3368579fbc304d8c9d2fcb5dda97350d6b",
+    "cert": "be443a5c6f9a74d654498024593b0534d2453d2a04ea989b4b3e8d3295097f0d"
+  }
+}

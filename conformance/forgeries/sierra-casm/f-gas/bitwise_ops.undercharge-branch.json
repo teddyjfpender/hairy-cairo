@@ -1,0 +1,26 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-GAS",
+  "operator": "undercharge-branch",
+  "case": "bitwise_ops",
+  "description": "statement 15 (store_temp) branch 0: certificate charges 99 const instead of 100",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/15/branches/0/gas_cost/const",
+      "from": 100,
+      "to": 99
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4565f6329e0ef1608d47958d8b9e446b3494e207936c5c2f354ac1c5b3ab4ee2",
+    "casm": "7b3193014cb52739a8475540a3aeea7999473d191e04a7d3bb6efc96bbfce642",
+    "cert": "d26768c237590febfa2a81d17731e7a38ed7d9ce3344819fd4fc2892f529f2b4"
+  },
+  "forged_sha256": {
+    "sierra": "4565f6329e0ef1608d47958d8b9e446b3494e207936c5c2f354ac1c5b3ab4ee2",
+    "casm": "7b3193014cb52739a8475540a3aeea7999473d191e04a7d3bb6efc96bbfce642",
+    "cert": "04ff82f20fd19571f15a0bd0c87e6bb9a1171c5e0f12cedc4a647a3fa0586c84"
+  }
+}
