@@ -44,29 +44,40 @@ Subset (generic libfunc ids): `felt252_{add,sub,mul,div}`, their `_const` forms,
 `branch_align`, `{enable,disable,revoke}_ap_tracking`, `function_call`, `const_as_immediate`,
 `struct_{construct,deconstruct,snapshot_deconstruct}`, `enum_{init,match,snapshot_match}`,
 `u{8,16,32,64,128}_{const,overflowing_add,overflowing_sub,eq,is_zero,safe_divmod,to_felt252}`,
-`u{8,16,32,64}_wide_mul`, `u128_guarantee_mul`, `u128_mul_guarantee_verify`, `upcast`,
-`downcast` (from integer ranges of at most 2^128 values), `snapshot_take`, `unwrap_non_zero`,
-`array_new`, `array_append`. Any other libfunc rejects the program before code is produced,
-naming the generic id and its first concrete declaration, e.g.
-`unsupported libfunc bitwise (first declared as bitwise)`.
+`u{8,16,32,64}_wide_mul`, `u{8,16,32,64}_bitwise`, `bitwise`, `u128_guarantee_mul`,
+`u128_mul_guarantee_verify`, `u128s_from_felt252`, `u256_safe_divmod`,
+`u512_safe_divmod_by_u256`, `i{8,16,32,64,128}_{const,to_felt252,eq,diff,overflowing_add_impl,
+overflowing_sub_impl}`, `i{8,16,32,64}_wide_mul`, `upcast`, `downcast` (from integer ranges of at
+most 2^128 values), `bounded_int_{add,sub,mul,trim_min,trim_max,div_rem,constrain}`,
+`enum_from_bounded_int`, `bool_not_impl`, `snapshot_take`, `unwrap_non_zero`, `array_{new,append,
+pop_front,snapshot_pop_front,snapshot_pop_back,get,len,slice}`, `unbox`, `const_as_box`, `null`,
+`nullable_from_box`, `match_nullable`, `bytes31_{to_felt252,try_from_felt252}`, `pedersen`,
+`hades_permutation`, `withdraw_gas`, `withdraw_gas_all`, `redeposit_gas`, `get_builtin_costs`,
+`alloc_local`, `store_local`, `finalize_locals`. Any other libfunc rejects the program before code
+is produced, naming the generic id and its first concrete declaration, e.g.
+`unsupported libfunc ec_point_try_new_nz (first declared as ec_point_try_new_nz)`.
 
-Exercised byte-identically by the eight corpus programs in the subset (`conversions`, `div_rem`,
-`felt_arith`, `match_enum`, `panic_path`, `u32_math`, `u64_math`, `u128_math`; the libfunc list
-below was recorded for the first six): `felt252_{add,sub,mul,div,is_zero}`,
-`store_temp`, `drop`, `dup`, `jump`, `branch_align`, `function_call`, `const_as_immediate`,
-`struct_{construct,deconstruct}`, `enum_{init,match}`, `u32_{overflowing_add,overflowing_sub,
-wide_mul,is_zero,safe_divmod}`, `u64_{overflowing_add,overflowing_sub,wide_mul}`,
-`u128_{overflowing_add,safe_divmod,to_felt252,guarantee_mul,mul_guarantee_verify}`, `downcast`,
-`array_{new,append}`. The rest of the subset is implemented from the upstream source but has no
-golden program yet (TODO: corpus programs for them before calling them reproduced).
+Corpus: 42 of the 49 programs compile byte-identically (the golden test checks every one). The
+other seven are rejected for the libfunc named in `hc-compile/test/Main.hs`
+(`expectedRejections`): circuits, `Felt252Dict`, `ec_*`, `u64_sqrt`, and the keccak and sha256
+syscalls. Of the ten `bench/programs`, seven compile byte-identically to the oracle
+(`bubble_sort`, `fib_iterative`, `fib_u128`, `pedersen_chain`, `poseidon_chain`, `u256_mulmod`,
+`u512_divmod_chain`); `dict_heavy`, `ec_scalar_chain` and `sha256_block` are rejected.
+
+Gas and ap-change metadata (`HairyCairo.Compile.Gas`, `HairyCairo.Compile.ApChange`) port
+upstream's `calc_metadata` with the configuration the oracle's `RunnableBuilder` uses (linear
+gas and ap-change solvers): pre-cost (builtin tokens) through `compute_costs`, ap changes from
+`compute_ap_change` with the pre-cost token usages, post-cost (`Const`) through `compute_costs`
+with the ap-change variables, then both merged into per-statement variables and per-function
+costs. Only the costs and ap changes of subset libfuncs are tabled
+(`core_libfunc_cost_base.rs`, `core_libfunc_ap_change.rs`).
 
 Where it differs from upstream, without changing the bytes of any accepted program:
 
-- **Gas** is outside the subset: `withdraw_gas`, `redeposit_gas`, `get_builtin_costs` and the
-  rest are rejected, so the gas wallet upstream threads through annotations is not modelled.
-- **Locals** (`alloc_local`, `store_local`, `finalize_locals`) are outside the subset, so the
-  frame state is not modelled.
-- **Constant segments** (`const_as_box`) are outside the subset, so there is no data tail.
+- The **gas wallet** upstream threads through annotations only double-checks the gas metadata,
+  so it is not modelled; nor is the builder's per-libfunc cost validation (an assertion).
+- **Circuits** in constant segments are outside the subset (`const_as_box` segments hold plain
+  constants only).
 - Upstream **panics** (internal invariant failures) are reported as errors.
 
 Upstream sources are cited by path in each module header (`cairo-lang-*-2.19.6` in the cargo
