@@ -70,6 +70,15 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KUintIsZero -> known [0, 0]
   KUintDivmod U128 -> one 7
   KUintDivmod _ -> one 5
+  KUintSqrt -> one 6
+  KU256Sqrt -> one 25
+  KEcTryNew -> known [6, 6]
+  KEcUnwrap -> one 0
+  KSyscall {} -> known [2, 2]
+  KU128ByteReverse -> one 16
+  KEcStateInit -> one 7
+  KEcStateAddMul -> one 0
+  KEcStateFinalize -> known [11, 3]
   KU128GuaranteeMul -> one 2
   KU128MulGuaranteeVerify -> one 15
   KUpcast -> one 0

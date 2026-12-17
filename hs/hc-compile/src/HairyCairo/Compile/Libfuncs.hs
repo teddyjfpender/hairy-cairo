@@ -4,13 +4,14 @@
 -- allocations, assertions and labels decides the bytes. The upstream files are, under
 -- @cairo-lang-sierra-to-casm-2.19.6/src/invocations/@ (cited, not copied): @felt252.rs@,
 -- @misc.rs@, @mem.rs@, @function_call.rs@, @const_type.rs@, @structure.rs@, @enm.rs@,
--- @int/mod.rs@, @int/unsigned.rs@, @int/unsigned128.rs@, @int/bounded.rs@ (@build_div_rem@),
--- @casts.rs@ and @array.rs@.
+-- @int/mod.rs@, @int/unsigned.rs@, @int/unsigned128.rs@, @int/unsigned256.rs@, @int/bounded.rs@
+-- (@build_div_rem@), @casts.rs@, @array.rs@, @ec.rs@ and @starknet/mod.rs@ (@build_syscalls@).
 module HairyCairo.Compile.Libfuncs
   ( compileInvocation
   ) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Monad (foldM, forM_, unless, when)
+import Data.Maybe (fromMaybe)
 import HairyCairo.Casm.Assembly (Body (..), CasmInstr, instr)
 import HairyCairo.Casm.Builder
 import HairyCairo.Casm.Expression
@@ -56,6 +57,15 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KUintEq -> cellEq ctx
   KUintIsZero -> isZero ctx
   KUintDivmod w -> divRem ctx (Range 0 (uintLimit w)) (Range 1 (uintLimit w))
+  KUintSqrt -> uintSqrt ctx
+  KU256Sqrt -> u256Sqrt ctx
+  KEcTryNew -> ecTryNew ctx
+  KSyscall selector ins outs -> syscall ctx selector ins outs
+  KU128ByteReverse -> u128ByteReverse ctx
+  KEcUnwrap -> ecUnwrap ctx
+  KEcStateInit -> ecStateInit ctx
+  KEcStateAddMul -> ecStateAddMul ctx
+  KEcStateFinalize -> ecStateFinalize ctx
   KU128GuaranteeMul -> u128GuaranteeMul ctx
   KU128MulGuaranteeVerify -> u128MulGuaranteeVerify ctx
   KUpcast -> identity ctx
@@ -282,6 +292,13 @@ hint = addHint
 writeRc :: Var -> Var -> Casm ()
 writeRc = bufferWriteAndInc
 
+-- | Upstream @tempvar x = a op b;@: a new temporary, then the assertion.
+tempBinOp :: CellOperator -> Var -> Var -> Casm Var
+tempBinOp op a b = do
+  v <- tempvar
+  assertBinOp v op a b
+  pure v
+
 feltBinOp :: Ctx -> FeltOp -> Maybe Integer -> Result
 feltBinOp ctx op constArg = do
   cells <- singles (maybe 2 (const 1) constArg) ctx
@@ -463,6 +480,275 @@ divRem ctx lhs rhs = do
     assertBinOp bq CMul b q
     assertBinOp a CAdd bq r
     pure [("Fallthrough", [[rc], [q], [r]], Nothing)]
+
+-- | Upstream @build_sqrt@ (@int/unsigned.rs@).
+uintSqrt :: Ctx -> Result
+uintSqrt ctx = do
+  (rc0, v0) <- two2 ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 3 rc0
+    value <- inputDeref v0
+    fixedRoot <- tempvar
+    rootSquared <- tempvar
+    valueMinusRootSquared <- tempvar
+    rootTimesTwo <- tempvar
+    diff <- tempvar
+    root <- tempvar
+    hint "SquareRoot" [("value", value)] [("dst", root)]
+    fixer <- constVar (u128Max - (2 ^ (125 :: Int) - 1))
+    assertBinOp fixedRoot CAdd root fixer
+    writeRc rc root
+    writeRc rc fixedRoot
+    assertBinOp rootSquared CMul root root
+    assertBinOp valueMinusRootSquared CSub value rootSquared
+    writeRc rc valueMinusRootSquared
+    assertBinOp rootTimesTwo CAdd root root
+    assertBinOp diff CSub rootTimesTwo valueMinusRootSquared
+    writeRc rc diff
+    pure [("Fallthrough", [[rc], [root]], Nothing)]
+
+-- | Upstream @build_u256_sqrt@ (@int/unsigned256.rs@).
+u256Sqrt :: Ctx -> Result
+u256Sqrt ctx = case refCells ctx of
+  [[rc0], [low0, high0]] -> buildFromCasm ctx $ do
+    rc <- inputBuffer 6 rc0
+    valueLow <- inputDeref low0
+    valueHigh <- inputDeref high0
+    u64Limit <- constVar (2 ^ (64 :: Int))
+    u128Limit <- constVar u128Bound
+    u128MinusU65 <- constVar (u128Bound - 2 ^ (65 :: Int))
+    u128Half <- constVar (2 ^ (127 :: Int))
+    sqrt0 <- tempvar
+    sqrt1 <- tempvar
+    remainderLow <- tempvar
+    remainderHigh <- tempvar
+    geU128 <- tempvar
+    hint
+      "Uint256SquareRoot"
+      [("value_low", valueLow), ("value_high", valueHigh)]
+      [ ("sqrt0", sqrt0), ("sqrt1", sqrt1), ("remainder_low", remainderLow)
+      , ("remainder_high", remainderHigh), ("sqrt_mul_2_minus_remainder_ge_u128", geU128)
+      ]
+    writeRc rc sqrt0
+    writeRc rc sqrt1
+    sqrtSum <- tempBinOp CAdd sqrt0 sqrt1
+    a <- tempBinOp CAdd sqrtSum u128MinusU65
+    writeRc rc a
+    writeRc rc remainderLow
+    assertBinOp remainderHigh CMul remainderHigh remainderHigh
+    element0 <- tempBinOp CMul sqrt0 sqrt0
+    accum0 <- tempBinOp CAdd remainderLow element0
+    accum1 <- tempBinOp CSub accum0 valueLow
+    accum2 <- tempBinOp CDiv accum1 u64Limit
+    temp <- tempBinOp CAdd accum2 u128Half
+    writeRc rc temp
+    element1 <- tempBinOp CMul sqrt0 sqrt1
+    accum3 <- tempBinOp CAdd accum2 element1
+    accum4 <- tempBinOp CAdd accum3 element1
+    accum5 <- tempBinOp CDiv accum4 u64Limit
+    writeRc rc accum5
+    accum6 <- tempBinOp CAdd accum5 remainderHigh
+    element2 <- tempBinOp CMul sqrt1 sqrt1
+    assertBinOp valueHigh CAdd accum6 element2
+    shiftedSqrt1 <- tempBinOp CMul sqrt1 u64Limit
+    root <- tempBinOp CAdd sqrt0 shiftedSqrt1
+    shiftedRemainderHigh <- tempBinOp CMul remainderHigh u128Limit
+    remainder <- tempBinOp CAdd remainderLow shiftedRemainderHigh
+    sqrtMul2 <- tempBinOp CAdd root root
+    sqrtMul2MinusRemainder <- tempBinOp CSub sqrtMul2 remainder
+    fixed <- tempvar
+    jumpNz geU128 "SqrtMul2MinusRemainderGeU128"
+    writeRc rc sqrtMul2MinusRemainder
+    jump "Done"
+    label "SqrtMul2MinusRemainderGeU128"
+    assertBinOp fixed CSub sqrtMul2MinusRemainder u128Limit
+    writeRc rc fixed
+    label "Done"
+    pure [("Fallthrough", [[rc], [root]], Nothing)]
+  _ -> Left (InvalidArgument "u256_sqrt takes a range check and a u256")
+
+-- | Upstream @build_syscalls@ (@invocations/starknet/mod.rs@).
+syscall :: Ctx -> String -> [Int] -> [Int] -> Result
+syscall ctx selector inSizes outSizes = case refCells ctx of
+  [g0] : [s0] : ins
+    | map length ins == inSizes -> do
+        t <- nonFallthroughTarget ctx
+        let totalInput = sum inSizes + 2
+            successSize = sum outSizes
+            failureSize = 2
+            maxOutput = max successSize failureSize
+        buildFromCasm ctx $ do
+          gas <- inputDeref g0
+          system <- inputBuffer (totalInput + maxOutput + 2) s0
+          original <- duplicateVar system
+          selectorImm <- constVar (foldl (\acc ch -> acc * 256 + toInteger (fromEnum ch)) 0 selector)
+          sel <- assertEqStoreTo selectorImm
+          writeRc system sel
+          writeRc system gas
+          forM_ (concat ins) $ \cell -> inputDeref cell >>= writeRc system
+          hint "SystemCall" [("system", original)] []
+          updatedGas <- getRefAndInc system
+          failureFlag <- getRefAndInc system >>= assertEqStoreTo
+          let step (acc, sFinal, fFinal) i = do
+                sFinal' <- if i == successSize then Just <$> duplicateVar system else pure sFinal
+                fFinal' <- if i == failureSize then Just <$> duplicateVar system else pure fFinal
+                r <- getRefAndInc system
+                pure (acc <> [r], sFinal', fFinal')
+          (responses, sFinal, fFinal) <- foldM step ([], Nothing, Nothing) [0 .. maxOutput - 1]
+          let successFinal = fromMaybe system sFinal
+              failureFinal = fromMaybe system fFinal
+              chunks [] _ = []
+              chunks (n : ns) rs = take n rs : chunks ns (drop n rs)
+          jumpNz failureFlag "Failure"
+          pure
+            [ ("Fallthrough", [[updatedGas], [successFinal]] <> chunks outSizes responses, Nothing)
+            , ("Failure", [[updatedGas], [failureFinal], take 2 responses], Just t)
+            ]
+  _ -> Left (InvalidArgument "a system call takes gas, system and its inputs")
+
+-- | Upstream @build_u128_byte_reverse@ (@int/unsigned128.rs@).
+u128ByteReverse :: Ctx -> Result
+u128ByteReverse ctx = do
+  (bw0, input0) <- two2 ctx
+  buildFromCasm ctx $ do
+    input <- inputDeref input0
+    bw <- inputBuffer 20 bw0
+    let masks =
+          [ 0x00ff00ff00ff00ff00ff00ff00ff00ff
+          , 0x00ffff0000ffff0000ffff0000ffff00
+          , 0x00ffffffff00000000ffffffff000000
+          , 0x00ffffffffffffffff00000000000000
+          ]
+        step (temp, shift) maskImm = do
+          writeRc bw temp
+          maskC <- constVar maskImm
+          shiftC <- constVar (shift - 1)
+          mask <- assertEqStoreTo maskC
+          writeRc bw mask
+          andV <- getRefAndInc bw >>= assertEqStoreTo
+          _ <- getRefAndInc bw
+          _ <- getRefAndInc bw
+          shifted <- tempBinOp CMul andV shiftC
+          x <- tempBinOp CAdd temp shifted
+          pure (x, shift * shift)
+    (final, _) <- foldM step (input, 2 ^ (16 :: Int)) masks
+    inverse <- constVar (negate 0x800000000000011000000000000000000)
+    result <- binOp CMul final inverse
+    pure [("Fallthrough", [[bw], [result]], Nothing)]
+
+-- Elliptic curve (upstream @invocations/ec.rs@) ------------------------------------------------
+
+-- | Upstream @EcPointType::BETA@.
+ecBeta :: Integer
+ecBeta = 0x6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89
+
+-- | Upstream @compute_ec_equation@: @lhs = y^2@, @rhs = x^3 + x + beta@.
+ecEquation :: Var -> Var -> (Var, Var, Var) -> Var -> Var -> Casm ()
+ecEquation x y (x2, x3, alphaXPlusBeta) lhs rhs = do
+  assertBinOp lhs CMul y y
+  beta <- constVar ecBeta
+  assertBinOp x2 CMul x x
+  assertBinOp x3 CMul x2 x
+  assertBinOp alphaXPlusBeta CAdd x beta
+  assertBinOp rhs CAdd x3 alphaXPlusBeta
+
+-- | Upstream @add_ec_points_inner@.
+ecAddInner :: (Var, Var) -> Var -> Var -> Var -> Casm (Var, Var)
+ecAddInner (x0, y0) x1 numerator denominator = do
+  slope <- tempBinOp CDiv numerator denominator
+  slope2 <- tempBinOp CMul slope slope
+  sumX <- tempBinOp CAdd x0 x1
+  xDiff <- tempvar
+  slopeTimesXChange <- tempvar
+  resultX <- tempvar
+  resultY <- tempvar
+  assertBinOp resultX CSub slope2 sumX
+  assertBinOp xDiff CSub x0 resultX
+  assertBinOp slopeTimesXChange CMul slope xDiff
+  assertBinOp resultY CSub slopeTimesXChange y0
+  pure (resultX, resultY)
+
+ecTryNew :: Ctx -> Result
+ecTryNew ctx = do
+  (x0, y0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    x <- inputDeref x0
+    y <- inputDeref y0
+    y2 <- tempvar
+    expectedY2 <- tempvar
+    aux0 <- tempvar
+    aux1 <- tempvar
+    aux2 <- tempvar
+    ecEquation x y (aux0, aux1, aux2) y2 expectedY2
+    diff <- tempBinOp CSub y2 expectedY2
+    jumpNz diff "NotOnCurve"
+    pure [("Fallthrough", [[x, y]], Nothing), ("NotOnCurve", [], Just t)]
+
+ecUnwrap :: Ctx -> Result
+ecUnwrap ctx = case refCells ctx of
+  [[x0, y0]] -> buildFromCasm ctx $ do
+    x <- inputDeref x0
+    y <- inputDeref y0
+    pure [("Fallthrough", [[x], [y]], Nothing)]
+  _ -> Left (InvalidArgument "ec_point_unwrap takes a point")
+
+ecStateInit :: Ctx -> Result
+ecStateInit ctx = buildFromCasm ctx $ do
+  y2 <- tempvar
+  aux0 <- tempvar
+  aux1 <- tempvar
+  aux2 <- tempvar
+  randomX <- tempvar
+  randomY <- tempvar
+  randomPtr <- tempvar
+  hint "RandomEcPoint" [] [("x", randomX), ("y", randomY)]
+  size <- constVar 2
+  hint "AllocConstantSize" [("size", size)] [("dst", randomPtr)]
+  doubleDeref randomPtr 0 >>= assertEq randomX
+  doubleDeref randomPtr 1 >>= assertEq randomY
+  ecEquation randomX randomY (aux0, aux1, aux2) y2 y2
+  pure [("Fallthrough", [[randomX, randomY, randomPtr]], Nothing)]
+
+ecStateAddMul :: Ctx -> Result
+ecStateAddMul ctx = case refCells ctx of
+  [[ec0], [sx0, sy0, ptr0], [m0], [px0, py0]] -> buildFromCasm ctx $ do
+    ec <- inputBuffer 6 ec0
+    sx <- inputDeref sx0
+    sy <- inputDeref sy0
+    randomPtr <- inputDeref ptr0
+    px <- inputDeref px0
+    py <- inputDeref py0
+    m <- inputDeref m0
+    writeRc ec sx
+    writeRc ec sy
+    writeRc ec px
+    writeRc ec py
+    writeRc ec m
+    resultX <- getRefAndInc ec
+    resultY <- getRefAndInc ec
+    pure [("Fallthrough", [[ec], [resultX, resultY, randomPtr]], Nothing)]
+  _ -> Left (InvalidArgument "ec_state_add_mul takes a builtin, a state, a scalar and a point")
+
+ecStateFinalize :: Ctx -> Result
+ecStateFinalize ctx = case refCells ctx of
+  [[x0, y0, ptr0]] -> do
+    t <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      x <- inputDeref x0
+      y <- inputDeref y0
+      randomPtr <- inputDeref ptr0
+      randomX <- doubleDeref randomPtr 0 >>= assertEqStoreTo
+      randomY <- doubleDeref randomPtr 1 >>= assertEqStoreTo
+      denominator <- tempBinOp CSub x randomX
+      jumpNz denominator "NotSameX"
+      assertEq y randomY
+      jump "SumIsInfinity"
+      label "NotSameX"
+      numerator <- tempBinOp CAdd y randomY
+      (resultX, resultY) <- ecAddInner (x, y) randomX numerator denominator
+      pure [("Fallthrough", [[resultX, resultY]], Nothing), ("SumIsInfinity", [], Just t)]
+  _ -> Left (InvalidArgument "ec_state_try_finalize_nz takes a state")
 
 u128GuaranteeMul :: Ctx -> Result
 u128GuaranteeMul ctx = do
