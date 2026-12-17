@@ -1,0 +1,4116 @@
+{
+ "code_size": 251,
+ "format": "hc-cert/sierra-casm/v1",
+ "functions": [
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -5,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "params": []
+  },
+  {
+   "params": []
+  },
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -6,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -5,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -4,
+       "reg": "fp"
+      }
+     }
+    ],
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "params": []
+  },
+  {
+   "params": [
+    [
+     {
+      "deref": {
+       "off": -3,
+       "reg": "fp"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "inputs": {
+  "casm": "../../../conformance/corpus/loop_sum/program.casm.json",
+  "sierra": "../../../conformance/corpus/loop_sum/program.sierra.json"
+ },
+ "scope": "partial",
+ "statements": [
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 0
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 0
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 1
+  },
+  {
+   "branches": [
+    {
+     "ap_change": "unknown",
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -5,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 2
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_match",
+   "pc": 4
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ],
+      []
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_deconstruct",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "0"
+       },
+       {
+        "imm": "0"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 6
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 7
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 8
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 13
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 14
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 14
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 14
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 15
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 16
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 20
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 21
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -4,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -4,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+     },
+     "pc": 21
+    }
+   ],
+   "impl": "withdraw_gas",
+   "pc": 21
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 31
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 31
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 31
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 31
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 33
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 34
+  },
+  {
+   "branches": [
+    {
+     "ap_change": "unknown",
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -5,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 36
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 38
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 39
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 39
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 41
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 41
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 43
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 44
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 48
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 49
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+     },
+     "pc": 49
+    }
+   ],
+   "impl": "withdraw_gas",
+   "pc": 49
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 59
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "200"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 59
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 59
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    },
+    {
+     "ap_change": 1,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "uint_eq",
+   "pc": 59
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 65
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 65
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 65
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "deref": {
+           "off": -3,
+           "reg": "fp"
+          }
+         },
+         "op": "mul"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 65
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 65
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "2"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -5,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "2"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 66
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 76
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    },
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 76
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 80
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 80
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 80
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 82
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 82
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 84
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 85
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 89
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -6,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 90
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 92
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 93
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 94
+  },
+  {
+   "branches": [
+    {
+     "ap_change": "unknown",
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -5,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 96
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 98
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 99
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 99
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 99
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 101
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 101
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 103
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 104
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 108
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -2,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "2540"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "0"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      []
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "0"
+       },
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "0"
+       },
+       {
+        "imm": "0"
+       },
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 109
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 111
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 113
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 118
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 119
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 119
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 119
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 121
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 121
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 123
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 124
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 128
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "375233589013918064796019"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 129
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 129
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 5,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 131
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 133
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "155801121779312277930962096923588980599"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 134
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 134
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 5,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 136
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 138
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 139
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -5,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+     },
+     "pc": 139
+    }
+   ],
+   "impl": "withdraw_gas",
+   "pc": 139
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 149
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "200"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 149
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 149
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    },
+    {
+     "ap_change": 1,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "uint_eq",
+   "pc": 149
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 155
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 155
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "dup",
+   "pc": 155
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "deref": {
+           "off": -3,
+           "reg": "fp"
+          }
+         },
+         "op": "mul"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 155
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 155
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "2"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "2"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 156
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 166
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "3"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    },
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -6,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "3"
+         },
+         "op": "add"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.smallOverflowingAddImpl_sound"
+     },
+     "pc": 166
+    }
+   ],
+   "impl": "small_overflowing_add",
+   "pc": 166
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 178
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": []
+    },
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 178
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 182
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 182
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -9,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "770"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 182
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 182
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 184
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "jump",
+   "pc": 186
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -9,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -3,
+          "reg": "fp"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "passthrough",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 188
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 190
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 191
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 192
+  },
+  {
+   "branches": [
+    {
+     "ap_change": "unknown",
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -5,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "ap"
+        }
+       }
+      ],
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 194
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 196
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 197
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 197
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 197
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -8,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "970"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 197
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 197
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 199
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 201
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 203
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 203
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 204
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 205
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 209
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 210
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 210
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 210
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 210
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 212
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 212
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 214
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 215
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 219
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "binop": {
+         "a": {
+          "off": -2,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "3010"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "redeposit_gas",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      []
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -4,
+         "reg": "fp"
+        }
+       },
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "0"
+       },
+       {
+        "deref": {
+         "off": -4,
+         "reg": "fp"
+        }
+       },
+       {
+        "deref": {
+         "off": -3,
+         "reg": "fp"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 220
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 222
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 224
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 228
+  },
+  {
+   "align": 0,
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "branch_align",
+   "pc": 229
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 229
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": []
+    }
+   ],
+   "hints": [],
+   "impl": "drop",
+   "pc": 229
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 8,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 229
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "1"
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "enum_init",
+   "pc": 231
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 231
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 233
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 3,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -3,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 234
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 238
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "imm": "155801121783046687566683549401418067831"
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "const",
+   "pc": 239
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 239
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 5,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "function_call",
+   "pc": 241
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 243
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 1,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 244
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       },
+       {
+        "binop": {
+         "a": {
+          "off": -1,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "uncertified",
+   "pc": 246
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      []
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 247
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 0,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       },
+       {
+        "binop": {
+         "a": {
+          "off": -1,
+          "reg": "ap"
+         },
+         "b": {
+          "imm": "1"
+         },
+         "op": "add"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "struct_construct",
+   "pc": 247
+  },
+  {
+   "branches": [
+    {
+     "ap_change": 2,
+     "refs_out": [
+      [
+       {
+        "deref": {
+         "off": -2,
+         "reg": "ap"
+        }
+       },
+       {
+        "deref": {
+         "off": -1,
+         "reg": "ap"
+        }
+       }
+      ]
+     ]
+    }
+   ],
+   "hints": [],
+   "impl": "store_temp",
+   "pc": 247
+  },
+  {
+   "branches": [],
+   "hints": [],
+   "impl": "return",
+   "pc": 250
+  }
+ ],
+ "upstream": "cairo-lang-2.19.6"
+}

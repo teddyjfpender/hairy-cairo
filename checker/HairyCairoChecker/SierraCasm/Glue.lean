@@ -64,6 +64,15 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .eq => "uint_eq"
   | .enumInit _ _ => "enum_init"
   | .enumMatch _ _ _ => "enum_match"
+  | .passthrough => "passthrough"
+  | .revokeAp => "revoke_ap_tracking"
+  | .structConstruct => "struct_construct"
+  | .structDeconstruct _ => "struct_deconstruct"
+  | .allocLocal _ _ => "alloc_local"
+  | .storeLocal => "store_local"
+  | .finalizeLocals _ => "finalize_locals"
+  | .redepositGas _ => "redeposit_gas"
+  | .withdrawGas _ => "withdraw_gas"
 
 /-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
 def onStackTop (rs : List RefExpr) : Bool :=
@@ -183,6 +192,13 @@ structure Report where
   uncertified : List (Nat × String)
   /-- Hints covered by a cited lemma. -/
   hints : Nat
+  /-- Uncertified statements the registry could have certified (a `partial` certificate may
+  leave them unclaimed). -/
+  unclaimed : Nat := 0
+  /-- The references at the start of each statement (the annotation the kernel re-checks). -/
+  envs : Array (Option Env) := #[]
+  /-- Whether the soundness kernel (`Kernel.lean`) re-checked the certificate. -/
+  kernel : Bool := false
 
 /-- A `function_call` to check once every function's ap change is known. -/
 structure PendingCall where
@@ -198,8 +214,14 @@ def exitOffset (size : Nat) : Exit → Int
   | .fallthrough => size
   | .jump j k => j + k
 
-/-- Runs every check; the first failure is reported with its obligation id. -/
-def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
+/-- The context `Sierra.implFor` reads for statement `i`. -/
+def implCtx (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
+  match cert.stmts[i]? with
+  | some cs => ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 8⟩
+  | none => ⟨0, [], []⟩
+
+/-- Runs every glue check; the first failure is reported with its obligation id. -/
+def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
   let n := p.stmts.size
   unless cert.stmts.size == n do
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"
@@ -235,7 +257,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
     match envs[f.entry]! with
     | none => envs := envs.set! f.entry (some e)
     | some e' => unless e == e' do throw s!"OBL-GLUE-REFS: entry {f.entry} reached twice"
-  let mut report : Report := ⟨0, 0, [], 0⟩
+  let mut report : Report := ⟨0, 0, [], 0, 0, #[], false⟩
   let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
   let mut flows : Array Flow := Array.replicate n .ret
   let mut calls : List PendingCall := []
@@ -306,7 +328,15 @@ def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
         claimed := (cs.pc, cs.pc + 2, none) :: claimed
         report := { report with glue := report.glue + 1 }
       else
-        match p.implFor decl cs.align with
+        -- A partial certificate may leave a statement the registry could certify uncertified:
+        -- that claims less, never more (it is counted in the report). Producers adopt a new
+        -- registry entry when they choose to; until then their certificates stay valid.
+        let impl? := match p.implFor decl (implCtx c cert i) with
+          | some impl => if cs.impl == "uncertified" && !cert.complete then none else some impl
+          | none => none
+        if impl?.isNone && (p.implFor decl (implCtx c cert i)).isSome then
+          report := { report with unclaimed := report.unclaimed + 1 }
+        match impl? with
         | none =>
           unless cs.impl == "uncertified" do
             throw s!"statement {i}: `{decl.generic}` is not in the registry"
@@ -347,12 +377,15 @@ def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
           unless c.hintsIn cs.pc (cs.pc + size) == expected do
             throw s!"OBL-GLUE-HINT: statement {i} at pc {cs.pc}: hints are not the builder's for \
               {decl.generic}"
-          outs := comp.branches.map fun br => (some br.apChange, br.outs)
+          -- `revoke_ap_tracking` changes `ap` by 0, but upstream treats the change as unknown:
+          -- references based on `ap` are forgotten after it, as after any unknown change.
+          let revokes := impl == .revokeAp
+          outs := comp.branches.map fun br => (if revokes then none else some br.apChange, br.outs)
           for (o, b) in outs.zip cs.branches do
             unless o.1 == b.apChange && o.2 == b.refsOut do
               throw s!"statement {i}: certificate branch disagrees with the implementation"
           flows := flows.set! i (.edges ((comp.branches.zip sbranches).map fun (br, sb) =>
-            (sb.target.getD (i + 1), .known br.apChange)))
+            (sb.target.getD (i + 1), if revokes then .unknown else .known br.apChange)))
           claimed := (cs.pc, cs.pc + size, some impl.lemmaName) :: claimed
           report := { report with certified := report.certified + 1 }
       -- Layout: fallthrough is adjacent; certified code fills the statement.
@@ -402,7 +435,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
       unless l.toString == lemma do
         throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}`, not the statement's `{l}`"
     | _ => throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}` outside a certified statement"
-  pure { report with hints := cited.length }
+  pure { report with hints := cited.length, envs }
 
 /-- One-line summary. In a `partial` certificate every certified statement is certified on the
 assumption that the uncertified statements produce what the certificate says they do. -/
@@ -411,7 +444,10 @@ def Report.summary (r : Report) (complete : Bool) : String :=
   let scope := if complete then "complete" else "partial"
   let certified := if u == 0 then s!"{r.certified} certified"
     else s!"{r.certified} certified (conditional on {u} uncertified statements)"
-  s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified, \
-    {r.hints} hints constrained"
+  let unclaimed := if r.unclaimed == 0 then ""
+    else s!" ({r.unclaimed} of them certifiable, left unclaimed by the producer)"
+  let kernel := if r.kernel then "; soundness kernel: check_sound_callFree applies" else ""
+  s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified{unclaimed}, \
+    {r.hints} hints constrained{kernel}"
 
 end HairyCairoChecker.V1

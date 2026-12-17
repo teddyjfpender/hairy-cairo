@@ -42,6 +42,10 @@ structure Cert where
   codeSize : Nat
   /-- Parameter references per function, in program order. -/
   params : List (List RefExpr)
+  /-- The entry table: per function, in program order, the pc of its entry (`entry_pc`), if the
+  certificate gives one. The CASM artifact has no entry table of its own, so this is where a
+  function's entry address is fixed; the checker binds each to the function's entry statement. -/
+  entries : List (Option Nat)
   /-- Statement certificates in order. -/
   stmts : Array CStmt
 
@@ -59,8 +63,13 @@ def Cert.parse (j : Json) : Except String Cert := do
     | "partial" => pure false
     | s => throw s!"unknown scope `{s}`"
   let codeSize ← j.getObjValAs? Nat "code_size"
-  let params ← (← getList j "functions").mapM fun f => do
+  let fs ← getList j "functions"
+  let params ← fs.mapM fun f => do
     (← getList f "params").mapM refExprOfJson
+  let entries ← fs.mapM fun f => do
+    match f.getObjVal? "entry_pc" with
+    | .ok v => pure (some (← v.getNat?))
+    | .error _ => pure none
   let stmts ← (← getList j "statements").mapM fun s => do
     let branches ← (← getList s "branches").mapM fun b => do
       let ap ← b.getObjVal? "ap_change"
@@ -71,6 +80,6 @@ def Cert.parse (j : Json) : Except String Cert := do
       pure (← h.getObjValAs? Nat "pc", lemma)
     pure ({ pc := ← s.getObjValAs? Nat "pc", impl := ← s.getObjValAs? String "impl",
             align := (s.getObjValAs? Nat "align").toOption.getD 0, branches, hints } : CStmt)
-  pure ⟨complete, codeSize, params, stmts.toArray⟩
+  pure ⟨complete, codeSize, params, entries, stmts.toArray⟩
 
 end HairyCairoChecker.V1

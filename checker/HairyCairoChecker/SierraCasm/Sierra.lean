@@ -151,6 +151,16 @@ inductive Family where
   | enumInit
   /-- `enum_match<E>`. -/
   | enumMatch
+  /-- `struct_deconstruct<S>`, `struct_snapshot_deconstruct<S>`: member sizes from `S`. -/
+  | structDeconstruct
+  /-- `alloc_local<T>`: size from `T`, slot from the certificate's output reference. -/
+  | allocLocal
+  /-- `finalize_locals`: the amount from the code (`ap += k`). -/
+  | finalizeLocals
+  /-- `redeposit_gas`: the amount from the certificate's output reference. -/
+  | redepositGas
+  /-- `withdraw_gas`: the amount from the code (`[ap] = [gas] + (2**128 - k)`). -/
+  | withdrawGas
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
 def families : List (String × Family) :=
@@ -166,12 +176,59 @@ def families : List (String × Family) :=
    ("u32_overflowing_sub", .sub (2 ^ 32)), ("u64_overflowing_sub", .sub (2 ^ 64)),
    ("u128_overflowing_sub", .sub (2 ^ 128)),
    ("u8_eq", .fixed .eq), ("u16_eq", .fixed .eq), ("u32_eq", .fixed .eq), ("u64_eq", .fixed .eq),
-   ("u128_eq", .fixed .eq), ("enum_init", .enumInit), ("enum_match", .enumMatch)]
+   ("u128_eq", .fixed .eq), ("enum_init", .enumInit), ("enum_match", .enumMatch),
+   -- `build_identity` and `build_update_ap_tracking`: no code, outputs = inputs.
+   ("upcast", .fixed .passthrough), ("unwrap_non_zero", .fixed .passthrough),
+   ("bounded_int_wrap_non_zero", .fixed .passthrough),
+   ("u8_to_felt252", .fixed .passthrough), ("u16_to_felt252", .fixed .passthrough),
+   ("u32_to_felt252", .fixed .passthrough), ("u64_to_felt252", .fixed .passthrough),
+   ("u128_to_felt252", .fixed .passthrough), ("i8_to_felt252", .fixed .passthrough),
+   ("i16_to_felt252", .fixed .passthrough), ("i32_to_felt252", .fixed .passthrough),
+   ("i64_to_felt252", .fixed .passthrough), ("i128_to_felt252", .fixed .passthrough),
+   ("bool_to_felt252", .fixed .passthrough), ("bytes31_to_felt252", .fixed .passthrough),
+   ("contract_address_to_felt252", .fixed .passthrough),
+   ("class_hash_to_felt252", .fixed .passthrough),
+   ("storage_address_to_felt252", .fixed .passthrough),
+   ("storage_address_from_base", .fixed .passthrough),
+   ("into_u96_guarantee", .fixed .passthrough), ("qm31_from_m31", .fixed .passthrough),
+   ("box_forward_snapshot", .fixed .passthrough),
+   ("nullable_forward_snapshot", .fixed .passthrough),
+   ("nullable_from_box", .fixed .passthrough),
+   ("squashed_felt252_dict_entries", .fixed .passthrough),
+   ("sha256_state_handle_init", .fixed .passthrough),
+   ("sha256_state_handle_digest", .fixed .passthrough),
+   ("sha512_state_handle_init", .fixed .passthrough),
+   ("sha512_state_handle_digest", .fixed .passthrough),
+   ("disable_ap_tracking", .fixed .passthrough), ("enable_ap_tracking", .fixed .passthrough),
+   ("revoke_ap_tracking", .fixed .revokeAp),
+   -- `build_dup`.
+   ("snapshot_take", .fixed .dup), ("get_available_gas", .fixed .dup),
+   -- `build_is_zero`.
+   ("u8_is_zero", .fixed .feltIsZero), ("u16_is_zero", .fixed .feltIsZero),
+   ("u32_is_zero", .fixed .feltIsZero), ("u64_is_zero", .fixed .feltIsZero),
+   ("u128_is_zero", .fixed .feltIsZero),
+   -- Structs, locals, gas.
+   ("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct),
+   ("struct_snapshot_deconstruct", .structDeconstruct), ("alloc_local", .allocLocal),
+   ("store_local", .fixed .storeLocal), ("finalize_locals", .finalizeLocals),
+   ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas)]
 
-/-- The registry implementation for a libfunc, re-derived from its declaration. `align` is the
-`branch_align` amount, which only the ap-change metadata knows; any value is sound and byte
-equality pins it. -/
-def Sierra.implFor (p : Sierra) (d : Decl) (align : Nat) : Option Impl := do
+/-- What an implementation may take from outside the declaration: amounts that only upstream's
+metadata knows. Each is only a guess at a parameter: any value is sound (the proofs hold for
+every value) and byte equality with the program, or equality with the builder's output
+references, pins it. -/
+structure ImplCtx where
+  /-- The certificate's `align` (`branch_align`'s and `finalize_locals`' `ap` amount). -/
+  align : Nat
+  /-- The certificate's output references, per branch. -/
+  outs : List (List RefExpr)
+  /-- The program's words from the statement's first word on. -/
+  code : List Int
+
+/-- The registry implementation for a libfunc, re-derived from its declaration; amounts only the
+metadata knows come from `ctx` (see `ImplCtx`). -/
+def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
+  let align := ctx.align
   match ← families.lookup d.generic with
   | .fixed i => pure i
   | .smallAdd L => pure (.smallAdd L)
@@ -197,5 +254,25 @@ def Sierra.implFor (p : Sierra) (d : Decl) (align : Nat) : Option Impl := do
     match ← p.enumVariants ty with
     | [s₀, s₁] => pure (.enumMatch (max s₀ s₁) s₀ s₁)
     | _ => none
+  | .structDeconstruct =>
+    let ty ← d.args.head? >>= typeArg
+    let sd ← p.types.lookup ty
+    guard (sd.generic == "Struct")
+    let sizes ← (sd.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
+    pure (.structDeconstruct sizes)
+  | .allocLocal =>
+    let ty ← d.args.head? >>= typeArg
+    let n ← p.typeSize ty
+    -- The slot is the first cell's `fp` offset in the certificate's output reference.
+    let slot := match ctx.outs with
+      | [[.deref ⟨.fp, o⟩ :: _]] => o.toNat
+      | _ => 0
+    pure (.allocLocal slot n)
+  | .finalizeLocals => pure (.finalizeLocals ((ctx.code[1]?).getD 0).toNat)
+  | .redepositGas =>
+    pure (.redepositGas (match ctx.outs with
+      | [[[.binOp .add _ (.imm k)]]] => k.toNat
+      | _ => 0))
+  | .withdrawGas => pure (.withdrawGas (((2 : Int) ^ 128 - (ctx.code[3]?).getD 0).toNat))
 
 end HairyCairoChecker.V1

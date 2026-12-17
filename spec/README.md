@@ -15,12 +15,14 @@ other package in this repository). Every certificate claim is stated against the
 | `Casm/Run` | runs confined to a code fragment (`RunIn`); steps counted by the run length |
 | `Sierra/Program` | Sierra abstract syntax |
 | `Sierra/Types` | scalar value types and what their cells denote (range facts per representation) |
-| `Sierra/Libfunc`, `Sierra/Libfuncs/*` | libfunc semantics as deterministic branch relations on cell values (felt252, mem, uint, enum) |
+| `Sierra/Libfunc`, `Sierra/Libfuncs/*` | libfunc semantics as branch relations on cell values (felt252, mem, uint, enum, locals and structs, gas); all deterministic except `alloc_local` (any value) |
 | `Core/Syntax` | typed Core skeleton |
 | `Cost/Model` | resources, cost tables, calibrated estimates |
 | `Refine/Reference` | upstream reference expressions (`CellExpr`, `RefExpr`), evaluation, `ap` shifts |
 | `Refine/Implements` | `Compiled` fragments; `Implements` (every memory, so every hint value) and `HintsConstrained`; range-check hypothesis |
-| `Refine/Libfuncs/*` | templates mirroring upstream and their `_sound` proofs: felt252 add/sub/mul/const/is_zero, store_temp/rename/dup/drop, jump, branch_align, u8–u128 overflowing add/sub and eq, two-variant enum_init/match |
+| `Refine/Libfuncs/*` | templates mirroring upstream and their `_sound` proofs: felt252 add/sub/mul/const/is_zero, store_temp/rename/dup/drop, jump, branch_align, u8–u128 overflowing add/sub and eq, two-variant enum_init/match; `Locals`: `build_identity` (upcast, `*_to_felt252`, ap-tracking, …), struct_construct/deconstruct, alloc_local, store_local, finalize_locals, redeposit_gas; `Gas`: withdraw_gas (constant cost) |
+| `Refine/Env` | variable environments, `Agree` (references evaluate to the variables' values), `RunIn.split`/`append` |
+| `Refine/Soundness` | whole-function refinement: annotated programs (`Annot`, `Annot.Valid`), the Sierra meaning (`Returns`, `IllTyped`), and `Annot.sound` |
 | `Refine/Glue` | `call`/`ret` frame lemmas for `function_call` and `return` |
 | `Refine/Golden` | templates instantiated as in corpus programs equal upstream's words (`decide`) |
 
@@ -29,9 +31,33 @@ Rules (enforced by `tools/lint_structure.py`): no `sorry`, `admit`, `axiom`, `na
 `HairyCairoSpec.*`, `Init`, `Std`. Builds with `lake build --wfail` (warnings, including missing
 docstrings, are errors).
 
-Open: the whole-program theorem (composing per-statement `Implements` with the checker's glue
-checks by induction over runs), gas/cost accounting, enums with more than two variants,
-`felt252_div`, and the remaining libfuncs. `u128_lt` is not a separate generic libfunc in 2.19.6;
-`<` on unsigned integers compiles to `overflowing_sub`, which is proved.
+## What is proved
+
+`Annot.sound` (in `Refine/Soundness`): for a valid annotation of a program whose statements are
+invocations of libfuncs with `Implements` proofs and `return`s (no `function_call`), every run of
+the loaded code from a statement whose environment agrees with the Sierra variables, that stays in
+the program and stops at a `return`, either is matched by a Sierra execution (`Returns`) that
+returns exactly the values the run leaves at `[ap - n] .. [ap - 1]` with `fp` unchanged, or the
+Sierra execution reaches an ill-typed invocation (`IllTyped`: a libfunc precondition fails).
+Loops are covered (induction on the run length). Hypotheses, each per state the run visits:
+`ap < 2^64`, the range-check segment hypothesis `RcHyp` at each statement, memory is total (only
+`alloc_local` needs it); plus code loaded below `2^64`. The checker instantiates this as
+`check_sound_callFree` (`checker/README.md`).
+
+What is proved about gas (`Sierra/Libfuncs/Gas`, `Refine/Libfuncs/Gas`): `withdraw_gas` charging
+`k` takes branch 0 exactly when the gas counter `g` satisfies `k <= g` and returns `g - k`, and
+branch 1 exactly when `g < k` and returns `g` unchanged (given `g < 2^128`, the counter's type
+invariant); `redeposit_gas` returns `g + k`. That is a cost *relation* between the counter
+values; `k` is the constant in the emitted code (or certificate), and that it equals upstream's
+gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved. Neither is any
+claim that the counter bounds execution steps.
+
+Open: calls in the whole-program theorem (`function_call` needs a frame/stack argument; the
+per-statement `Refine/Glue` lemmas exist), discharging `RcHyp` from the range-check segment and
+the typing gap (`IllTyped`) from Sierra type checking, the memory-totality hypothesis,
+`u128s_from_felt252`, `get_builtin_costs` (a `call` to the end of the program, outside the
+fragment model) and the cost-table forms of `withdraw_gas`/`redeposit_gas`, enums with more than
+two variants, `felt252_div`, and the remaining libfuncs. `u128_lt` is not a separate generic
+libfunc in 2.19.6; `<` on unsigned integers compiles to `overflowing_sub`, which is proved.
 
 Toolchain: `lean-toolchain` pins `leanprover/lean4:v4.37.1`.
