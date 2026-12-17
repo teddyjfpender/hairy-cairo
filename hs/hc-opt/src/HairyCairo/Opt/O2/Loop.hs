@@ -28,6 +28,7 @@ module HairyCairo.Opt.O2.Loop
   , defaultO2Options
   , LoopReport (..)
   , o2Program
+  , o2ProgramMap
   , loopReportJson
   ) where
 
@@ -74,7 +75,7 @@ fallOf p pc = (pc +) . instrSize <$> instrAt p pc
 -- | [entry, end) of the function containing the entry.
 funcRange :: Prog -> Int -> (Int, Int)
 funcRange p e =
-  let later = sort [x | Func _ x _ _ <- pFuncs p, x > e]
+  let later = sort [x | Func _ x _ _ _ <- pFuncs p, x > e]
    in (e, case later of x : _ -> x; [] -> pSize p)
 
 data Edge = Next !Int !Int | Exit !Int
@@ -192,7 +193,7 @@ data Loop = Loop
 findLoops :: Prog -> [(String, Int, Int, Int, Int)]
 findLoops p =
   [ (name, e, end, pc + fromInteger k, pc)
-  | Func name e _ _ <- pFuncs p
+  | Func name e _ _ _ <- pFuncs p
   , let (_, end) = funcRange p e
   , (pc, i) <- Map.toList (pMap p)
   , pc >= e
@@ -817,7 +818,11 @@ loopReportJson (LoopReport f r) = case r of
 
 -- | Rewrites every loop function; functions whose loop is refused stay as upstream lowered them.
 o2Program :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport])
-o2Program opts doc = do
+o2Program opts doc = (\(d, r, _) -> (d, r)) <$> o2ProgramMap opts doc
+
+-- | As 'o2Program', also returning the pc map: every old instruction that survives -> its new pc.
+o2ProgramMap :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)])
+o2ProgramMap opts doc = do
   let p = mkProg doc
       loops = findLoops p
   results <- forM loops $ \lp@(name, _, _, _, _) ->
@@ -826,8 +831,8 @@ o2Program opts doc = do
       Right x -> (name, Right x)
   let applied = [(name, x) | (name, Right x) <- results]
       replaced = Map.fromList [(lEntry l, (l, code)) | (_, (l, code, _)) <- applied]
-  doc' <- relocate p replaced
-  pure (doc', [LoopReport n (fmap (\(_, _, w) -> w) r) | (n, r) <- results])
+  (doc', pcMap) <- relocate p replaced
+  pure (doc', [LoopReport n (fmap (\(_, _, w) -> w) r) | (n, r) <- results], pcMap)
 
 -- | The new code of one loop function, with symbolic labels (old pcs) for jump targets.
 transformLoop :: Prog -> O2Options -> (String, Int, Int, Int, Int) -> P (Loop, [(Maybe Int, NInstr)], Value)
@@ -903,7 +908,7 @@ build p opts l consts = do
 
 -- | Emits the whole program: replaced functions use their new code, everything else is copied;
 -- relative jump and call offsets are recomputed from labels.
-relocate :: Prog -> Map.Map Int (Loop, [(Maybe Int, NInstr)]) -> P CasmDoc
+relocate :: Prog -> Map.Map Int (Loop, [(Maybe Int, NInstr)]) -> P (CasmDoc, [(Int, Int)])
 relocate p replaced = do
   let walk pc acc
         | pc >= pSize p = pure (reverse acc)
@@ -938,4 +943,4 @@ relocate p replaced = do
         BCall _ rel -> BCall (DImm off) rel
         b -> b}
   fs <- forM (pFuncs p) $ \f -> (\e -> f {fEntry = e}) <$> labelOf (fEntry f)
-  pure (CasmDoc fs out)
+  pure (CasmDoc fs out, Map.toList labels)

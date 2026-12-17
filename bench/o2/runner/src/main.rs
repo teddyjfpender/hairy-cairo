@@ -46,6 +46,13 @@ enum Command {
         #[arg(short, long)]
         out: PathBuf,
     },
+    /// Write a CASM JSON (`o2-run casm` shape) as the CASM artifact `hc-check sierra-casm` reads
+    /// (bytecode words and per-instruction hints, as conformance/corpus/*/program.casm.json).
+    Artifact {
+        path: PathBuf,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
     /// Run `::main` of a Sierra JSON program, on upstream's CASM or on `--casm`.
     Run {
         path: PathBuf,
@@ -65,6 +72,7 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Casm { path, out } => casm(path, out),
         Command::Run { path, casm, args, label } => run(path, casm, args, label),
+        Command::Artifact { path, out } => artifact(path, out),
     }
 }
 
@@ -105,6 +113,7 @@ fn casm(path: PathBuf, out: PathBuf) -> Result<()> {
             json!({
                 "name": function_name(f),
                 "entry": info[f.entry_point.0].start_offset,
+                "entry_statement": f.entry_point.0,
                 "params": size(&f.signature.param_types),
                 "returns": size(&f.signature.ret_types),
             })
@@ -118,6 +127,36 @@ fn casm(path: PathBuf, out: PathBuf) -> Result<()> {
         "functions": functions,
         "statements": statements,
         "instructions": instructions,
+    });
+    std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
+    Ok(())
+}
+
+fn artifact(path: PathBuf, out: PathBuf) -> Result<()> {
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    let instructions = doc["instructions"]
+        .as_array()
+        .ok_or_else(|| anyhow!("no instructions"))?
+        .iter()
+        .map(instruction_from_json)
+        .collect::<Result<Vec<_>>>()?;
+    let mut bytecode = vec![];
+    let mut listing = vec![];
+    for instruction in &instructions {
+        let pc = bytecode.len();
+        let words = instruction.assemble().encode();
+        listing.push(json!({
+            "pc": pc,
+            "size": words.len(),
+            "text": instruction.to_string(),
+            "hints": instruction.hints.iter().map(|h| format!("{h:?}")).collect::<Vec<_>>(),
+        }));
+        bytecode.extend(words.iter().map(ToString::to_string));
+    }
+    let doc = json!({
+        "producer": doc["producer"].as_str().unwrap_or("o2-run artifact"),
+        "bytecode": bytecode,
+        "instructions": listing,
     });
     std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
     Ok(())

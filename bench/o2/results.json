@@ -16,6 +16,48 @@
     "o2_noiv": 1.0367,
     "o2": 0.9532
   },
+  "sierra_casm_v1": {
+    "felt_loop": {
+      "status": "checked",
+      "commands": [
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1.json"
+      ],
+      "verdict": "accepted: sierra-casm v1 (partial), 8 certified (conditional on 29 uncertified statements), 3 glue, 29 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+    },
+    "fib": {
+      "status": "not applicable",
+      "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+    },
+    "recurrence": {
+      "status": "not applicable",
+      "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+    },
+    "u128_checked": {
+      "status": "not applicable",
+      "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u64>)"
+    },
+    "div12289": {
+      "status": "not applicable",
+      "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+    },
+    "pedersen_chain": {
+      "status": "checked",
+      "commands": [
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1.json"
+      ],
+      "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 30 uncertified statements), 3 glue, 30 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+    },
+    "poseidon_chain": {
+      "status": "checked",
+      "commands": [
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1.json"
+      ],
+      "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 34 uncertified statements), 3 glue, 34 uncertified (33 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+    }
+  },
   "workloads_at_step_parity": {
     "upstream": 0,
     "fork": 0,
@@ -182,7 +224,15 @@
               "affine": true,
               "deleted_pushes": 1
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "checked",
+            "commands": [
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/felt_loop.o2.v1.json"
+            ],
+            "verdict": "accepted: sierra-casm v1 (partial), 8 certified (conditional on 29 uncertified statements), 3 glue, 29 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+          }
         }
       },
       "differential_steps": {
@@ -491,7 +541,11 @@
               "affine": false,
               "deleted_pushes": 3
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "not applicable",
+            "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+          }
         }
       },
       "differential_steps": {
@@ -802,7 +856,11 @@
               "affine": false,
               "deleted_pushes": 5
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "not applicable",
+            "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+          }
         }
       },
       "differential_steps": {
@@ -1113,7 +1171,11 @@
               "affine": false,
               "deleted_pushes": 5
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "not applicable",
+            "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u64>)"
+          }
         }
       },
       "differential_steps": {
@@ -1425,7 +1487,11 @@
               "affine": false,
               "deleted_pushes": 5
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "not applicable",
+            "reason": "hc-hs: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)"
+          }
         }
       },
       "differential_steps": {
@@ -1736,7 +1802,15 @@
               "affine": false,
               "deleted_pushes": 0
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "checked",
+            "commands": [
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/pedersen_chain.o2.v1.json"
+            ],
+            "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 30 uncertified statements), 3 glue, 30 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+          }
         }
       },
       "differential_steps": {
@@ -2038,7 +2112,15 @@
               "affine": false,
               "deleted_pushes": 1
             }
-          ]
+          ],
+          "sierra_casm_v1": {
+            "status": "checked",
+            "commands": [
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/o2/work/poseidon_chain.o2.v1.json"
+            ],
+            "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 34 uncertified statements), 3 glue, 34 uncertified (33 of them certifiable, left unclaimed by the producer), 0 hints constrained"
+          }
         }
       },
       "differential_steps": {

@@ -33,6 +33,8 @@ O1_RUN_FORK = os.environ.get("O1_RUN_FORK", f"{SCRATCH}/snin/fork-target/release
 O2_RUN = os.environ.get("O2_RUN", f"{SCRATCH}/o1-target/release/o2-run")
 HC_OPT = os.environ.get("HC_OPT", "")
 HC_O2 = os.environ.get("HC_O2", "")
+HC_HS = os.environ.get("HC_HS", "")
+HC_CHECK = os.environ.get("HC_CHECK", str(REPO / "checker/.lake/build/bin/hc-check"))
 C0_PYTHON = os.environ.get("C0_PYTHON", f"{SCRATCH}/snin/venv-cairo0/env/bin/python")
 UPSTREAM_CORELIB = os.environ.get(
     "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src")
@@ -108,6 +110,36 @@ def same(a, b):
     return (a["status"], a["values"]) == (b["status"], b["values"])
 
 
+def carry_v1(name, o1, o2, o2_casm):
+    """The v1 route (docs/spec/04-certificates.o2-addendum.md O2C.3): hc-hs certifies upstream's
+    CASM for O1's Sierra, hc-o2 --v1 carries the certificate over to the O2 CASM, and hc-check
+    checks it. Returns hc-check's verdict, or why the route does not apply."""
+    hs = HC_HS or cabal_bin("hc-cli:exe:hc-hs")
+    if not Path(HC_CHECK).exists():
+        return {"status": "not run", "reason": f"{HC_CHECK} not built (make lean)"}
+    v1_casm = WORK / f"{name}.o1.hs.casm.json"
+    v1 = WORK / f"{name}.o1.hs.cert.json"
+    proc = subprocess.run([str(c) for c in [hs, "compile", o1, "-o", v1_casm, "--cert-v1", v1]], capture_output=True, text=True)
+    if proc.returncode != 0:
+        return {"status": "not applicable", "reason": "hc-hs: " + proc.stderr.strip().splitlines()[-1]}
+    v1_o2 = WORK / f"{name}.o2.v1.json"
+    artifact = WORK / f"{name}.o2.artifact.json"
+    carry = [o2, WORK / f"{name}.o1.casm.json", "-o", WORK / f"{name}.o2.v1check.casm.json", "--cert", WORK / f"{name}.o2.v1check.cert.json", "--v1", v1, v1_o2]
+    run(carry, json_out=False)
+    if (WORK / f"{name}.o2.v1check.casm.json").read_bytes() != o2_casm.read_bytes():
+        raise RuntimeError(f"{name}: hc-o2 is not deterministic")
+    run([O2_RUN, "artifact", o2_casm, "-o", artifact], json_out=False)
+    cert = json.loads(v1_o2.read_text())
+    cert["inputs"] = {"sierra": o1.name, "casm": artifact.name}
+    v1_o2.write_text(json.dumps(cert) + "\n")
+    check = [HC_CHECK, "sierra-casm", o1, artifact, v1_o2]
+    proc = subprocess.run([str(c) for c in check], capture_output=True, text=True)
+    verdict = (proc.stdout + proc.stderr).strip().splitlines()[-1].split(": ", 1)[-1]
+    if proc.returncode != 0 or not verdict.startswith("accepted"):
+        raise RuntimeError(f"{name}: hc-check rejected the carried v1 certificate: {verdict}")
+    return {"status": "checked", "commands": [show(carry), show(check)], "verdict": verdict}
+
+
 def main():
     WORK.mkdir(parents=True, exist_ok=True)
     opt = HC_OPT or cabal_bin("hc-opt:exe:hc-opt")
@@ -146,6 +178,8 @@ def main():
                     for lp in report["loops"]
                 ],
             }
+
+        reports["o2"]["sierra_casm_v1"] = carry_v1(name, o1, o2, WORK / f"{name}.o2.casm.json")
 
         def o2_run(label, k):
             return run([O2_RUN, "run", o1, "--casm", WORK / f"{name}.{label}.casm.json", "--arg", k, "--label", f"hc-opt o1 + hc-o2 {label}"])
@@ -219,6 +253,7 @@ def main():
             "o2*": "o1's Sierra lowered by upstream 2.19.6, CASM rewritten by hc-o2, run by o2-run (upstream entry wrapper, hint processor and VM)",
         },
         "geomean_step_ratio_vs_cairo0": geomean,
+        "sierra_casm_v1": {r["workload"]: r["hc_o2"]["o2"]["sierra_casm_v1"] for r in rows},
         "workloads_at_step_parity": parity,
         "rows": rows,
     }

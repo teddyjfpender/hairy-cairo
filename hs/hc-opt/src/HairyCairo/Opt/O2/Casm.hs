@@ -70,7 +70,7 @@ data Instr = Instr {iBody :: !Body, iIncAp :: !Bool, iHints :: ![Value]}
   deriving stock (Eq, Show)
 
 -- | A function: name, entry offset in words, parameter and return cells (upstream type sizes).
-data Func = Func {fName :: !String, fEntry :: !Int, fParams :: !Int, fReturns :: !Int}
+data Func = Func {fName :: !String, fEntry :: !Int, fParams :: !Int, fReturns :: !Int, fEntryStatement :: !(Maybe Int)}
   deriving stock (Eq, Show)
 
 -- | A CASM program: functions and instructions in order.
@@ -216,7 +216,7 @@ decodeDoc v = do
   fmt <- field "format" v
   unless (fmt == String "o2-casm/v0") (Left "format o2-casm/v0 expected")
   fs <- field "functions" v >>= \case
-    Array xs -> traverse (\f -> Func <$> (str =<< field "name" f) <*> (int =<< field "entry" f) <*> (int =<< field "params" f) <*> (int =<< field "returns" f)) (V.toList xs)
+    Array xs -> traverse (\f -> Func <$> (str =<< field "name" f) <*> (int =<< field "entry" f) <*> (int =<< field "params" f) <*> (int =<< field "returns" f) <*> pure (either (const Nothing) Just (int =<< field "entry_statement" f))) (V.toList xs)
     _ -> Left "functions"
   is <- field "instructions" v >>= \case
     Array xs -> traverse parseInstr (V.toList xs)
@@ -233,7 +233,7 @@ encodeDoc producer (CasmDoc fs is) =
     [ "format" .= ("o2-casm/v0" :: String)
     , "producer" .= producer
     , "code_size" .= sum (map instrSize is)
-    , "functions" .= [object ["name" .= n, "entry" .= e, "params" .= a, "returns" .= r] | Func n e a r <- fs]
+    , "functions" .= [object (["name" .= n, "entry" .= e, "params" .= a, "returns" .= r] <> maybe [] (\x -> ["entry_statement" .= x]) st) | Func n e a r st <- fs]
     , "instructions" .= zipWith instrJ (scanl (+) 0 (map instrSize is)) is
     ]
   where
