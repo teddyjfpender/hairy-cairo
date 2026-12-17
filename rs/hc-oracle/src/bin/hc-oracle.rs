@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use hc_oracle::{casm, compile, corelib, libfuncs, run, sierra};
+use hc_oracle::{casm, certificate, compile, corelib, libfuncs, run, sierra};
 
 #[derive(Debug, Parser)]
 #[command(about = "Upstream cairo-lang 2.19.6 as an oracle")]
@@ -40,6 +40,12 @@ enum Command {
         #[arg(long, default_value = "::main")]
         entry: String,
     },
+    /// Write the oracle's Sierra->CASM certificate (canonical JSON) for a Sierra JSON program.
+    Cert {
+        sierra: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print every generic libfunc id upstream supports, as a JSON array.
     Libfuncs,
     /// Print the pinned upstream version.
@@ -70,6 +76,11 @@ fn main() -> Result<()> {
             let bytecode_len = u64::try_from(casm::sierra_to_casm(&program)?.bytecode.len())?;
             let report = run::run(&program, &entry, bytecode_len)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Cert { sierra: input, output } => {
+            let program = sierra::read_json(&input)?;
+            let cert = hc_core::to_canonical(&certificate::sierra_casm(&program)?)?;
+            write(&output, &(cert + "\n"))?;
         }
         Command::Libfuncs => {
             println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);
