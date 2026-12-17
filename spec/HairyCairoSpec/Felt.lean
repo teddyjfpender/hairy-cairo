@@ -1,12 +1,21 @@
 /-! # The Cairo field
 
 `felt252` values are residues modulo the STARK prime `P = 2^251 + 17 * 2^192 + 1`.
+
+Besides the definitions, this file collects the arithmetic facts the libfunc proofs use: the
+value of a sum, difference or immediate as a natural number. Proofs rewrite with these and
+finish with `omega` over the literal prime (`PRIME_eq`).
 -/
 
 namespace HairyCairoSpec
 
 /-- The STARK prime. -/
 def PRIME : Nat := 2 ^ 251 + 17 * 2 ^ 192 + 1
+
+/-- The prime as a literal, so `omega` can use it. -/
+theorem PRIME_eq :
+    PRIME = 3618502788666131213697322783095070105623107215331596699973092056135872020481 := by
+  decide
 
 /-- The prime is nonzero, so `Fin PRIME` has `0`, `1` and reduction. -/
 instance : NeZero PRIME := ⟨by decide⟩
@@ -19,8 +28,47 @@ namespace Felt
 /-- Embeds a natural number by reduction. -/
 def ofNat' (n : Nat) : Felt := Fin.ofNat PRIME n
 
-/-- Embeds an integer by reduction (negative values wrap). -/
+/-- Embeds an integer by reduction (negative values wrap). This is how the VM reads a signed
+immediate such as upstream's `-1`. -/
 def ofInt (i : Int) : Felt := Fin.ofNat PRIME (i % (PRIME : Int)).toNat
+
+/-- Every value is below the prime. -/
+theorem val_lt (x : Felt) : x.val < PRIME := x.isLt
+
+/-- The value of a sum. -/
+theorem val_add (a b : Felt) : (a + b).val = (a.val + b.val) % PRIME := Fin.val_add a b
+
+/-- The value of a difference. -/
+theorem val_sub (a b : Felt) : (a - b).val = (PRIME - b.val + a.val) % PRIME := by
+  rw [Fin.sub_def]
+
+/-- The value of a product. -/
+theorem val_mul (a b : Felt) : (a * b).val = (a.val * b.val) % PRIME := Fin.val_mul a b
+
+/-- The value of an embedded natural. -/
+theorem val_ofNat' (n : Nat) : (ofNat' n).val = n % PRIME := by
+  simp [ofNat', Fin.ofNat]
+
+/-- The value of an embedded integer. -/
+theorem val_ofInt (i : Int) : (ofInt i).val = (i % (PRIME : Int)).toNat := by
+  simp only [ofInt, Fin.ofNat]
+  have h0 : 0 ≤ i % (PRIME : Int) := Int.emod_nonneg _ (by rw [PRIME_eq]; decide)
+  have h1 : i % (PRIME : Int) < PRIME := Int.emod_lt_of_pos _ (by rw [PRIME_eq]; decide)
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- A non-negative integer immediate below the prime is read back unchanged. -/
+theorem val_ofInt_of_nonneg {i : Int} (h0 : 0 ≤ i) (h1 : i < PRIME) :
+    (ofInt i).val = i.toNat := by
+  rw [val_ofInt, Int.emod_eq_of_lt h0 h1]
+
+/-- A negative integer immediate no smaller than `-P` is read as `P + i`. -/
+theorem val_ofInt_of_neg {i : Int} (h0 : i < 0) (h1 : -(PRIME : Int) ≤ i) :
+    (ofInt i).val = (PRIME + i).toNat := by
+  rw [val_ofInt]; rw [PRIME_eq] at h1 ⊢; omega
+
+/-- `ofNat'` and `ofInt` agree on naturals. -/
+theorem ofInt_natCast (n : Nat) : ofInt (n : Int) = ofNat' n := by
+  apply Fin.ext; rw [val_ofInt, val_ofNat']; omega
 
 end Felt
 
