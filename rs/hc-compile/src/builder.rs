@@ -350,6 +350,50 @@ impl CasmBuilder {
         Ok(())
     }
 
+    /// Upstream `increase_ap_change`: accounts for `ap` moved by instructions emitted outside the
+    /// builder (before it), without emitting anything.
+    pub fn increase_ap_change(&mut self, n: usize) {
+        self.main.ap_change += n;
+        self.main.allocated += n;
+    }
+
+    /// `tempvar x = res;` as an allocation followed by an assertion.
+    pub fn assert_eq_store_to(&mut self, res: Var) -> Built<Var> {
+        let t = self.tempvar();
+        self.assert_eq(t, res)?;
+        Ok(t)
+    }
+
+    /// `let x = *(buffer++);`
+    pub fn get_ref_and_inc(&mut self, buffer: Var) -> Built<Var> {
+        let (cell, off) = self.cell_ref_plus_const(buffer, 0)?;
+        self.main.vars.insert(
+            buffer,
+            CellExpr::BinOp(CellOperator::Add, cell, DerefOrImm::Imm(BigInt::from(off) + 1)),
+        );
+        Ok(self.add_var(CellExpr::DoubleDeref(cell, off)))
+    }
+
+    /// `let x = buffer[offset];`
+    pub fn double_deref(&mut self, v: Var, off: i16) -> Built<Var> {
+        let (c, k) = self.cell_ref_plus_const(v, off)?;
+        Ok(self.add_var(CellExpr::DoubleDeref(c, k)))
+    }
+
+    /// `fail;`: an unsatisfiable `[fp - 1] = [fp - 1] + 1`, then unreachable.
+    pub fn fail(&mut self) -> Built<()> {
+        let c = CellRef::fp(-1);
+        self.push(
+            Body::AssertEq(
+                c,
+                ResOperand::BinOp(Operation::Add, c, DerefOrImm::Imm(BigInt::from(1))),
+            ),
+            false,
+        )?;
+        self.reachable = false;
+        Ok(())
+    }
+
     /// `let x = lhs op rhs;` (a deferred expression).
     pub fn bin_op(&mut self, op: CellOperator, lhs: Var, rhs: Var) -> Built<Var> {
         let (a, b) = match self.unadjusted(lhs)? {

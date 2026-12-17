@@ -8,7 +8,8 @@
 //! three. A program outside the subset is declined before any code is produced, naming the first
 //! unsupported libfunc.
 //!
-//! Module map: [`registry`] (types, sizes, signatures), [`ap_change`] (the ap-change solver),
+//! Module map: [`registry`] (types, sizes, signatures), [`gas`] (the gas solver), [`ap_change`]
+//! (the ap-change solver),
 //! [`builder`] (the CASM builder), [`invocation`] and [`libfuncs`] (per-statement code),
 //! [`compiler`] (the statement loop and relocation), [`certificate`] (v1 certificate and the
 //! CASM artifact).
@@ -18,6 +19,7 @@ pub mod builder;
 pub mod certificate;
 pub mod compiler;
 pub mod expression;
+pub mod gas;
 pub mod invocation;
 pub mod libfuncs;
 pub mod registry;

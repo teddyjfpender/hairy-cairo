@@ -10,7 +10,7 @@
   "at_parity": {
     "hairy-cairo": [
       0,
-      1
+      4
     ],
     "upstream-gas": [
       0,
@@ -24,24 +24,34 @@
   "headlines": {
     "hairy-cairo": {
       "bytecode_len": {
-        "geomean": 0.767,
+        "geomean": 0.787,
+        "rows": 4,
+        "at_or_below": 4
+      },
+      "memory_holes": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 0
+      },
+      "pedersen_builtin": {
+        "geomean": 1.0,
         "rows": 1,
         "at_or_below": 1
       },
-      "memory_holes": {
-        "geomean": null,
-        "rows": 0,
-        "at_or_below": 0
+      "poseidon_builtin": {
+        "geomean": 1.0,
+        "rows": 1,
+        "at_or_below": 1
       },
       "range_check": {
         "geomean": null,
         "rows": 0,
-        "at_or_below": 1
+        "at_or_below": 4
       },
       "steps": {
-        "geomean": 1.598,
-        "rows": 1,
-        "at_or_below": 0
+        "geomean": 1.349,
+        "rows": 4,
+        "at_or_below": 1
       }
     },
     "upstream-gas": {
@@ -110,7 +120,7 @@
     }
   },
   "total_steps": {
-    "hairy-cairo": 8011,
+    "hairy-cairo": 187159,
     "upstream-gas": 596292,
     "upstream-nogas": 341035
   },
@@ -150,7 +160,7 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc array_snapshot_pop_front (first declared as array_snapshot_pop_front<u32>)",
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
           "ratios": {},
           "parity": false
         },
@@ -284,7 +294,7 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<u128>)",
+          "state": "unsupported: unsupported libfunc felt252_dict_new (first declared as felt252_dict_new<u128>)",
           "ratios": {},
           "parity": false
         },
@@ -699,7 +709,7 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<RangeCheck>)",
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
           "ratios": {},
           "parity": false
         },
@@ -819,8 +829,45 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc alloc_local (first declared as alloc_local<felt252>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "6765"
+            ],
+            "metrics": {
+              "bytecode_len": 29,
+              "memory_holes": 10947,
+              "range_check": 0,
+              "steps": 177712
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 29,
+              "cairo0": 38,
+              "ratio": 0.763,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 10947,
+              "cairo0": 10946,
+              "ratio": 1.0,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 177712,
+              "cairo0": 177718,
+              "ratio": 1.0,
+              "at_or_below": true
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -942,8 +989,52 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc pedersen (first declared as pedersen)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+            ],
+            "metrics": {
+              "bytecode_len": 28,
+              "memory_holes": 1,
+              "pedersen_builtin": 64,
+              "range_check": 0,
+              "steps": 654
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 28,
+              "cairo0": 34,
+              "ratio": 0.824,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "pedersen_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 654,
+              "cairo0": 465,
+              "ratio": 1.406,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -1079,8 +1170,52 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc hades_permutation (first declared as hades_permutation)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+            ],
+            "metrics": {
+              "bytecode_len": 31,
+              "memory_holes": 1,
+              "poseidon_builtin": 64,
+              "range_check": 0,
+              "steps": 782
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 31,
+              "cairo0": 39,
+              "ratio": 0.795,
+              "at_or_below": true
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "poseidon_builtin": {
+              "ours": 64,
+              "cairo0": 64,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 0,
+              "cairo0": 0,
+              "ratio": 1.0,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 782,
+              "cairo0": 531,
+              "ratio": 1.473,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -1467,7 +1602,7 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc bounded_int_trim_max (first declared as bounded_int_trim_max<u128>)",
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u128>)",
           "ratios": {},
           "parity": false
         },

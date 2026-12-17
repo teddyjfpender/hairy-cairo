@@ -1,0 +1,715 @@
+//! Gas metadata: the per-statement amounts `withdraw_gas`, `redeposit_gas` and the
+//! `branch_align`s after branching libfuncs take or burn, and each function's cost, as upstream's
+//! linear solver computes them.
+//!
+//! Behaviour follows `cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs` (the wallet
+//! propagation, excess handling and variable extraction), `objects.rs` (`ConstCost`, `PreCost`,
+//! `WithdrawGasBranchInfo`), `core_libfunc_cost_base.rs` (the per-libfunc branch costs) and
+//! `lib.rs` (`compute_precost_info`, `compute_postcost_info`), with
+//! `BuiltinCostsType::cost_computation_steps` from
+//! `cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs` (cited, not copied). It is a port of
+//! the Haskell reference (`hs/hc-compile` `HairyCairo.Compile.Gas`). Orderings follow upstream
+//! exactly: they decide which merge sees which wallet first.
+//!
+//! Only what the bytes depend on is consumed by the compiler ([`GasInfo::value`]); the gas wallet
+//! upstream threads through annotations to double-check these values is not modelled.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
+use num_bigint::BigInt;
+use num_traits::Zero;
+
+use crate::ap_change::reverse_topological;
+use crate::registry::{
+    DivRemAlgorithm, FeltOp, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
+};
+
+/// Upstream `CostTokenType`: [`Token::Const`] (the post-cost) and the pre-cost builtin tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Token {
+    /// Pedersen.
+    Pedersen,
+    /// Poseidon.
+    Poseidon,
+    /// Bitwise.
+    Bitwise,
+    /// EC op.
+    EcOp,
+    /// `AddMod`.
+    AddMod,
+    /// `MulMod`.
+    MulMod,
+    /// Blake.
+    Blake,
+    /// The constant (step, hole and range-check) cost.
+    Const,
+}
+
+/// Upstream `CostTokenType::iter_precost`, in its order.
+pub const PRECOST_TOKENS: [Token; 7] = [
+    Token::Pedersen,
+    Token::Poseidon,
+    Token::Bitwise,
+    Token::EcOp,
+    Token::AddMod,
+    Token::MulMod,
+    Token::Blake,
+];
+
+/// Upstream `offset_in_builtin_costs` (`None` for the const token).
+pub fn token_offset(t: Token) -> Option<i16> {
+    Some(match t {
+        Token::Pedersen => 0,
+        Token::Bitwise => 1,
+        Token::EcOp => 2,
+        Token::Poseidon => 3,
+        Token::AddMod => 4,
+        Token::MulMod => 5,
+        Token::Blake => 6,
+        Token::Const => return None,
+    })
+}
+
+/// Upstream `ConstCost`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ConstCost {
+    steps: i64,
+    holes: i64,
+    range_checks: i64,
+    range_checks96: i64,
+}
+
+impl ConstCost {
+    /// Upstream `ConstCost::cost`.
+    fn value(self) -> i64 {
+        self.steps * 100 + self.holes * 10 + self.range_checks * 70 + self.range_checks96 * 56
+    }
+}
+
+fn steps(n: i64) -> ConstCost {
+    ConstCost { steps: n, ..ConstCost::default() }
+}
+
+fn rcs(s: i64, r: i64) -> ConstCost {
+    ConstCost { steps: s, range_checks: r, ..ConstCost::default() }
+}
+
+/// Upstream `BranchCost` (refund coupons are not supported).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BranchCost {
+    Regular(ConstCost, BTreeMap<Token, i64>),
+    /// Constant part, and the callee's entry statement.
+    Function(ConstCost, usize),
+    BranchAlign,
+    /// Success, with a builtin cost table.
+    Withdraw(bool, bool),
+    Redeposit,
+}
+
+fn regular(c: ConstCost) -> BranchCost {
+    BranchCost::Regular(c, BTreeMap::new())
+}
+
+fn builtin(t: Token, n: i64, c: ConstCost) -> BranchCost {
+    BranchCost::Regular(c, BTreeMap::from([(t, n)]))
+}
+
+/// Upstream `BuiltinCostsType::cost_computation_steps`.
+pub fn cost_computation_steps(table_available: bool, usage: impl Fn(Token) -> i64) -> i64 {
+    let calc: i64 = PRECOST_TOKENS
+        .iter()
+        .map(|&t| match usage(t) {
+            0 => 0,
+            1 => 2,
+            _ => 3,
+        })
+        .sum();
+    if calc > 0 && !table_available { calc + 4 } else { calc }
+}
+
+/// Upstream `WithdrawGasBranchInfo::const_cost`.
+fn withdraw_const_cost(success: bool, with_table: bool, usage: impl Fn(Token) -> i64) -> ConstCost {
+    let computation = cost_computation_steps(with_table, usage);
+    let extra = if success {
+        0
+    } else if with_table || computation > 0 {
+        2
+    } else {
+        1
+    };
+    ConstCost { steps: 3 + computation + extra, holes: 0, range_checks: 1, range_checks96: 0 }
+}
+
+/// The branch costs of a libfunc (upstream `core_libfunc_cost`). One arm per upstream libfunc
+/// family.
+#[allow(clippy::too_many_lines, clippy::match_same_arms)]
+fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String> {
+    let size = |t| {
+        reg.type_size(t)
+            .and_then(|s| i64::try_from(s).ok())
+            .ok_or_else(|| "cost of an unsized type".to_owned())
+    };
+    let zero = || vec![regular(ConstCost::default())];
+    let r = |c: ConstCost| vec![regular(c)];
+    let two = |a: ConstCost, b: ConstCost| vec![regular(a), regular(b)];
+    Ok(match &lf.kind {
+        Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
+            r(steps(if *op == FeltOp::Div { 5 } else { 0 }))
+        }
+        Kind::FeltIsZero | Kind::UintIsZero => two(steps(1), steps(1)),
+        Kind::StoreTemp(t) | Kind::ArrayAppend(t) => r(steps(size(*t)?)),
+        Kind::FeltConst(_)
+        | Kind::Rename
+        | Kind::Drop
+        | Kind::Dup
+        | Kind::EnableApTracking
+        | Kind::DisableApTracking
+        | Kind::RevokeApTracking
+        | Kind::ConstAsImmediate(_)
+        | Kind::StructConstruct
+        | Kind::StructDeconstruct(_)
+        | Kind::EnumInit(..)
+        | Kind::UintConst(_)
+        | Kind::UintToFelt
+        | Kind::UintWideMul
+        | Kind::Upcast
+        | Kind::SnapshotTake
+        | Kind::UnwrapNonZero
+        | Kind::BoundedIntOp(_)
+        | Kind::Unbox
+        | Kind::Null
+        | Kind::NullableFromBox => zero(),
+        Kind::Jump | Kind::ArrayNew | Kind::FinalizeLocals | Kind::U128GuaranteeMul => r(steps(1)),
+        Kind::BranchAlign => vec![BranchCost::BranchAlign],
+        Kind::FunctionCall(f) => {
+            vec![BranchCost::Function(steps(2), reg.function_entry(*f).ok_or("unknown function")?)]
+        }
+        Kind::EnumMatch(_) => match lf.sig.branches.len() {
+            0 => vec![],
+            1 => zero(),
+            2 => two(steps(1), steps(1)),
+            n => {
+                let mut v = vec![regular(steps(1))];
+                v.extend(std::iter::repeat_n(regular(steps(2)), n - 1));
+                v
+            }
+        },
+        Kind::UintOverflowingAdd(UintWidth::U128) | Kind::UintOverflowingSub(_) => {
+            two(rcs(3, 1), rcs(5, 1))
+        }
+        Kind::UintOverflowingAdd(_) => two(rcs(4, 1), rcs(5, 1)),
+        Kind::UintEq => two(steps(2), steps(3)),
+        Kind::UintDivmod(UintWidth::U128) => r(rcs(11, 4)),
+        Kind::UintDivmod(_) => r(rcs(7, 3)),
+        Kind::U128MulGuaranteeVerify => r(rcs(23, 9)),
+        Kind::Downcast(to, above, below) => {
+            let extra_below = i64::from(!to.lower.is_zero());
+            let extra_above = i64::from(!to.upper.is_zero());
+            match (above, below) {
+                (false, false) => two(ConstCost::default(), ConstCost::default()),
+                (true, false) => two(rcs(3, 1), rcs(3 + extra_above, 1)),
+                (false, true) => two(rcs(2 + extra_below, 1), rcs(4, 1)),
+                (true, true) => two(rcs(4 + extra_below, 2), rcs(5, 1)),
+            }
+        }
+        Kind::WithdrawGas => {
+            vec![BranchCost::Withdraw(true, false), BranchCost::Withdraw(false, false)]
+        }
+        Kind::WithdrawGasAll => {
+            vec![BranchCost::Withdraw(true, true), BranchCost::Withdraw(false, true)]
+        }
+        Kind::RedepositGas => vec![BranchCost::Redeposit],
+        Kind::GetBuiltinCosts | Kind::ConstAsBox(..) => r(steps(3)),
+        Kind::AllocLocal(t) => r(ConstCost { holes: size(*t)?, ..ConstCost::default() }),
+        Kind::StoreLocal(t) => {
+            let s = size(*t)?;
+            r(ConstCost { steps: s, holes: -s, ..ConstCost::default() })
+        }
+        Kind::BoundedIntTrim(v) => {
+            let c = steps(if v.is_zero() { 1 } else { 2 });
+            two(c, c)
+        }
+        Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
+            Some(DivRemAlgorithm::KnownSmallRhs) => r(rcs(7, 3)),
+            Some(DivRemAlgorithm::KnownSmallQuotient(_)) => r(rcs(9, 4)),
+            Some(DivRemAlgorithm::KnownSmallLhs(_)) => r(rcs(11, 4)),
+            None => return Err("bounded_int_div_rem without an algorithm".into()),
+        },
+        Kind::BoundedIntConstrain(b) => {
+            two(rcs(2 + i64::from(*b != u128_bound()), 1), rcs(3 + i64::from(!b.is_zero()), 1))
+        }
+        Kind::EnumFromBoundedInt(n) => r(steps(i64::from(*n > 2))),
+        Kind::SintOverflowing(_, lo, hi) => {
+            let h = BigInt::from(1) << 127_u32;
+            if *lo == -h.clone() && *hi == h - 1 {
+                vec![regular(rcs(4, 1)), regular(rcs(6, 1)), regular(rcs(6, 1))]
+            } else {
+                vec![regular(rcs(6, 2)), regular(rcs(6, 1)), regular(rcs(6, 1))]
+            }
+        }
+        Kind::SintDiff(_) => two(rcs(3, 1), rcs(5, 1)),
+        Kind::Bitwise => vec![builtin(Token::Bitwise, 1, steps(2))],
+        Kind::Pedersen => vec![builtin(Token::Pedersen, 1, steps(2))],
+        Kind::HadesPermutation => vec![builtin(Token::Poseidon, 1, steps(3))],
+        Kind::U256Divmod => r(rcs(26, 6)),
+        Kind::U512DivmodU256 => r(rcs(47, 12)),
+        Kind::U128sFromFelt => two(rcs(2, 1), rcs(11, 3)),
+        Kind::BoolNot => r(steps(1)),
+        Kind::ArrayPopFront(_) | Kind::ArrayPopBack(_) => two(steps(2), steps(3)),
+        Kind::ArrayGet(t) => {
+            let c = rcs(if size(*t)? == 1 { 5 } else { 6 }, 1);
+            two(c, c)
+        }
+        Kind::ArrayLen(t) => r(steps(i64::from(size(*t)? != 1))),
+        Kind::ArraySlice(t) => {
+            if size(*t)? == 1 {
+                two(rcs(5, 1), rcs(7, 1))
+            } else {
+                two(rcs(7, 1), rcs(8, 1))
+            }
+        }
+        Kind::MatchNullable => two(steps(1), steps(1)),
+        Kind::Bytes31TryFromFelt => two(rcs(7, 3), rcs(9, 3)),
+    })
+}
+
+/// The two cost domains upstream instantiates `compute_costs` with.
+trait CostValue: Clone + PartialEq + std::fmt::Debug {
+    fn add(&self, o: &Self) -> Self;
+    fn sub(&self, o: &Self) -> Self;
+    fn min(&self, o: &Self) -> Self;
+    fn max(&self, o: &Self) -> Self;
+    fn rectify(&self) -> Self;
+    fn zero() -> Self;
+}
+
+/// Upstream `i32` (the post-cost, in the `Const` token).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Post(i64);
+
+impl CostValue for Post {
+    fn add(&self, o: &Self) -> Self {
+        Self(self.0 + o.0)
+    }
+    fn sub(&self, o: &Self) -> Self {
+        Self(self.0 - o.0)
+    }
+    fn min(&self, o: &Self) -> Self {
+        Self(self.0.min(o.0))
+    }
+    fn max(&self, o: &Self) -> Self {
+        Self(self.0.max(o.0))
+    }
+    fn rectify(&self) -> Self {
+        Self(self.0.max(0))
+    }
+    fn zero() -> Self {
+        Self(0)
+    }
+}
+
+/// Upstream `PreCost`: a token map whose arithmetic drops zero entries, whose minimum keeps only
+/// the tokens both sides have, and whose maximum keeps every token either side has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Pre(BTreeMap<Token, i64>);
+
+/// Upstream `merge_collection` on a `SmallOrderedMap` (zero results are removed, zero inputs
+/// never inserted).
+fn merge(f: impl Fn(i64, i64) -> i64, a: &BTreeMap<Token, i64>, b: &BTreeMap<Token, i64>) -> Pre {
+    let mut acc = a.clone();
+    for (&k, &v) in b {
+        match acc.get(&k).copied() {
+            Some(old) => {
+                let n = f(old, v);
+                if n == 0 {
+                    acc.remove(&k);
+                } else {
+                    acc.insert(k, n);
+                }
+            }
+            None => {
+                if v != 0 {
+                    acc.insert(k, f(0, v));
+                }
+            }
+        }
+    }
+    Pre(acc)
+}
+
+impl CostValue for Pre {
+    fn add(&self, o: &Self) -> Self {
+        merge(|x, y| x + y, &self.0, &o.0)
+    }
+    fn sub(&self, o: &Self) -> Self {
+        merge(|x, y| x - y, &self.0, &o.0)
+    }
+    fn min(&self, o: &Self) -> Self {
+        Self(self.0.iter().filter_map(|(k, v)| o.0.get(k).map(|w| (*k, (*v).min(*w)))).collect())
+    }
+    fn max(&self, o: &Self) -> Self {
+        let mut m = self.0.clone();
+        for (k, v) in &o.0 {
+            m.entry(*k).and_modify(|x| *x = (*x).max(*v)).or_insert(*v);
+        }
+        Self(m)
+    }
+    fn rectify(&self) -> Self {
+        Self(self.0.iter().filter(|(_, v)| **v > 0).map(|(k, v)| (*k, *v)).collect())
+    }
+    fn zero() -> Self {
+        Self(BTreeMap::new())
+    }
+}
+
+/// What differs between the pre-cost and the post-cost runs (upstream
+/// `SpecificCostContextTrait`).
+trait Context {
+    type C: CostValue;
+    fn full_cost(&self, c: &Self::C) -> Vec<(Token, i64)>;
+    /// Statement, withdraw info (success, table), wallet value, future wallet value.
+    fn withdrawal(&self, idx: usize, table: bool, wallet: &Self::C, future: &Self::C) -> Self::C;
+    /// Wallet lookup, statement, branch target, branch cost.
+    fn requirement(
+        &self,
+        wallet_at: &dyn Fn(usize) -> Self::C,
+        idx: usize,
+        target: usize,
+        bc: &BranchCost,
+    ) -> Self::C;
+    fn to_map(&self, c: &Self::C) -> BTreeMap<Token, i64>;
+}
+
+struct PreContext;
+
+impl Context for PreContext {
+    type C = Pre;
+    fn full_cost(&self, c: &Pre) -> Vec<(Token, i64)> {
+        PRECOST_TOKENS.iter().map(|t| (*t, c.0.get(t).copied().unwrap_or(0))).collect()
+    }
+    fn withdrawal(&self, _: usize, _: bool, wallet: &Pre, future: &Pre) -> Pre {
+        future.sub(wallet)
+    }
+    fn requirement(
+        &self,
+        wallet_at: &dyn Fn(usize) -> Pre,
+        _: usize,
+        target: usize,
+        bc: &BranchCost,
+    ) -> Pre {
+        let cost = match bc {
+            BranchCost::Withdraw(true, _) => return Pre::zero(),
+            BranchCost::Regular(_, pre) => Pre(pre.clone()),
+            BranchCost::Function(_, entry) => wallet_at(*entry),
+            _ => Pre::zero(),
+        };
+        cost.add(&wallet_at(target))
+    }
+    fn to_map(&self, c: &Pre) -> BTreeMap<Token, i64> {
+        c.0.iter().filter(|(_, v)| **v != 0).map(|(k, v)| (*k, *v)).collect()
+    }
+}
+
+struct PostContext<'a> {
+    /// `branch_align` extra `ap`, by statement.
+    ap_var: &'a dyn Fn(usize) -> i64,
+    pre: &'a BTreeMap<(usize, Token), i64>,
+}
+
+impl PostContext<'_> {
+    fn usage(&self, idx: usize) -> impl Fn(Token) -> i64 + '_ {
+        move |t| self.pre.get(&(idx, t)).copied().unwrap_or(0)
+    }
+
+    fn withdraw_cost(&self, idx: usize, success: bool, table: bool) -> Post {
+        Post(withdraw_const_cost(success, table, self.usage(idx)).value())
+    }
+}
+
+impl Context for PostContext<'_> {
+    type C = Post;
+    fn full_cost(&self, c: &Post) -> Vec<(Token, i64)> {
+        vec![(Token::Const, c.0)]
+    }
+    fn withdrawal(&self, idx: usize, table: bool, wallet: &Post, future: &Post) -> Post {
+        future.add(&self.withdraw_cost(idx, true, table)).sub(wallet)
+    }
+    fn requirement(
+        &self,
+        wallet_at: &dyn Fn(usize) -> Post,
+        idx: usize,
+        target: usize,
+        bc: &BranchCost,
+    ) -> Post {
+        let cost = match bc {
+            BranchCost::Withdraw(true, table) => return self.withdraw_cost(idx, true, *table),
+            BranchCost::Regular(c, _) => Post(c.value()),
+            BranchCost::BranchAlign => {
+                let ap = (self.ap_var)(idx);
+                Post(if ap == 0 { 0 } else { ConstCost { holes: ap, ..steps(1) }.value() })
+            }
+            BranchCost::Function(c, entry) => wallet_at(*entry).add(&Post(c.value())),
+            BranchCost::Withdraw(false, table) => self.withdraw_cost(idx, false, *table),
+            BranchCost::Redeposit => {
+                Post(steps(cost_computation_steps(false, self.usage(idx))).value())
+            }
+        };
+        cost.add(&wallet_at(target))
+    }
+    fn to_map(&self, c: &Post) -> BTreeMap<Token, i64> {
+        if c.0 == 0 { BTreeMap::new() } else { BTreeMap::from([(Token::Const, c.0)]) }
+    }
+}
+
+/// Upstream `GasInfo`: per-statement variables and per-function costs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GasInfo {
+    /// `(statement, token)` amounts.
+    pub variables: BTreeMap<(usize, Token), i64>,
+    /// Each function's cost.
+    pub function_costs: BTreeMap<FunctionId, BTreeMap<Token, i64>>,
+}
+
+impl GasInfo {
+    /// A statement's variable, as the compiler reads it (absent means zero).
+    pub fn value(&self, idx: usize, t: Token) -> i64 {
+        self.variables.get(&(idx, t)).copied().unwrap_or(0)
+    }
+
+    /// Upstream `GasInfo::combine`.
+    #[must_use]
+    pub fn combine(&self, other: &Self) -> Self {
+        let mut variables = self.variables.clone();
+        for (k, v) in &other.variables {
+            *variables.entry(*k).or_insert(0) += v;
+        }
+        let mut function_costs = self.function_costs.clone();
+        for (f, m) in &other.function_costs {
+            let e = function_costs.entry(*f).or_default();
+            for (t, v) in m {
+                *e.entry(*t).or_insert(0) += v;
+            }
+        }
+        Self { variables, function_costs }
+    }
+}
+
+/// Upstream `compute_precost_info`.
+pub fn compute_precost(prog: &SierraProgram, reg: &Registry) -> Result<GasInfo, String> {
+    compute_costs(prog, reg, &PreContext)
+}
+
+/// Upstream `compute_postcost_info` for the `i32` (`Const`) cost.
+pub fn compute_postcost(
+    prog: &SierraProgram,
+    reg: &Registry,
+    ap_var: &dyn Fn(usize) -> i64,
+    pre: &GasInfo,
+) -> Result<GasInfo, String> {
+    compute_costs(prog, reg, &PostContext { ap_var, pre: &pre.variables })
+}
+
+fn dedup(xs: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut seen = BTreeSet::new();
+    xs.into_iter().filter(|x| seen.insert(*x)).collect()
+}
+
+/// Upstream `compute_costs`.
+#[allow(clippy::too_many_lines)]
+fn compute_costs<X: Context>(
+    prog: &SierraProgram,
+    reg: &Registry,
+    ctx: &X,
+) -> Result<GasInfo, String> {
+    let n = prog.statements.len();
+    let mut costs: Vec<Vec<BranchCost>> = Vec::with_capacity(n);
+    let mut targets: Vec<Vec<usize>> = Vec::with_capacity(n);
+    for (i, st) in prog.statements.iter().enumerate() {
+        match st {
+            Statement::Return(_) => {
+                costs.push(Vec::new());
+                targets.push(Vec::new());
+            }
+            Statement::Invoke(inv) => {
+                let lf = reg
+                    .libfunc(inv.libfunc)
+                    .ok_or_else(|| format!("unknown libfunc at statement {i}"))?;
+                let cs = libfunc_costs(reg, lf)?;
+                if cs.len() != inv.branches.len() {
+                    return Err(format!("gas branch count mismatch at statement {i}"));
+                }
+                costs.push(cs);
+                targets.push(inv.branches.iter().map(|b| next_statement(i, b.target)).collect());
+            }
+        }
+    }
+    let is_return = |i: usize| matches!(prog.statements.get(i), Some(Statement::Return(_)));
+    // Upstream `get_branch_requirements_dependencies`.
+    let deps = |i: usize| {
+        dedup(targets[i].iter().zip(&costs[i]).flat_map(|(&t, bc)| match bc {
+            BranchCost::Function(_, entry) => vec![*entry, t],
+            BranchCost::Withdraw(true, _) => vec![],
+            _ => vec![t],
+        }))
+    };
+    let wallet_order = reverse_topological(n, deps);
+    let wallet_at =
+        |w: &BTreeMap<usize, X::C>, i: usize| w.get(&i).cloned().unwrap_or_else(X::C::zero);
+    let requirements = |w: &BTreeMap<usize, X::C>, i: usize, rect: bool| -> Vec<X::C> {
+        let at = |j: usize| wallet_at(w, j);
+        targets[i]
+            .iter()
+            .zip(&costs[i])
+            .map(|(&t, bc)| {
+                let r = ctx.requirement(&at, i, t, bc);
+                if rect { r.rectify() } else { r }
+            })
+            .collect()
+    };
+    // Upstream `no_cache_compute_wallet_at` with `WalletInfo::merge`.
+    let compute_wallet =
+        |tv: Option<&BTreeMap<usize, X::C>>, w: &BTreeMap<usize, X::C>, i: usize| -> X::C {
+            if is_return(i) {
+                return X::C::zero();
+            }
+            let bcs = &costs[i];
+            let reqs = requirements(w, i, true);
+            let maxed = reqs
+                .iter()
+                .skip(1)
+                .fold(reqs.first().cloned().unwrap_or_else(X::C::zero), |acc, r| acc.max(r));
+            let align_or_redeposit =
+                bcs.len() > 1 || (bcs.len() == 1 && bcs[0] == BranchCost::Redeposit);
+            match (align_or_redeposit, tv.and_then(|m| m.get(&i))) {
+                (true, Some(t)) => maxed.max(t),
+                _ => maxed,
+            }
+        };
+    // The second pass starts from the first pass's wallets (upstream resizes, never resets).
+    let prepare = |tv: Option<&BTreeMap<usize, X::C>>, mut w: BTreeMap<usize, X::C>| {
+        for &i in &wallet_order {
+            let v = compute_wallet(tv, &w, i);
+            w.insert(i, v);
+        }
+        w
+    };
+    let wallets0 = prepare(None, BTreeMap::new());
+    let mut target_order = reverse_topological(n, |i| targets[i].clone());
+    target_order.reverse();
+    // Upstream `handle_excess_at` (note its early return on a finalised target).
+    let mut excess: BTreeMap<usize, X::C> = BTreeMap::new();
+    let mut finalized: BTreeSet<usize> = BTreeSet::new();
+    for &i in &target_order {
+        finalized.insert(i);
+        if is_return(i) {
+            continue;
+        }
+        let current = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
+        let wallet = wallet_at(&wallets0, i);
+        let reqs = requirements(&wallets0, i, false);
+        for ((&t, bc), req) in targets[i].iter().zip(&costs[i]).zip(reqs) {
+            if finalized.contains(&t) {
+                break;
+            }
+            let future = wallet_at(&wallets0, t);
+            let actual = if costs[i].len() > 1 {
+                match bc {
+                    BranchCost::Withdraw(true, table) => {
+                        current.sub(&ctx.withdrawal(i, *table, &wallet, &future)).rectify()
+                    }
+                    _ => current.add(&wallet.sub(&req).rectify()),
+                }
+            } else if *bc == BranchCost::Redeposit {
+                X::C::zero()
+            } else {
+                current.clone()
+            };
+            let merged = match excess.get(&t) {
+                Some(old) => old.min(&actual),
+                None => actual,
+            };
+            excess.insert(t, merged);
+        }
+    }
+    let target_values: BTreeMap<usize, X::C> = (0..n)
+        .map(|i| {
+            let e = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
+            (i, wallet_at(&wallets0, i).add(&e))
+        })
+        .collect();
+    let wallets = prepare(Some(&target_values), wallets0);
+
+    // Upstream `analyze_gas_statements`.
+    let mut variables: BTreeMap<(usize, Token), i64> = BTreeMap::new();
+    let mut insert = |k: (usize, Token), v: i64| -> Result<(), String> {
+        if variables.insert(k, v).is_some() {
+            return Err(format!("gas variable set twice at statement {}", k.0));
+        }
+        Ok(())
+    };
+    let at = |j: usize| wallet_at(&wallets, j);
+    for i in 0..n {
+        if is_return(i) {
+            continue;
+        }
+        let wallet = at(i);
+        let bcs = &costs[i];
+        for (&t, bc) in targets[i].iter().zip(bcs) {
+            let req = ctx.requirement(&at, i, t, bc);
+            match bc {
+                BranchCost::Withdraw(true, table) => {
+                    let w = ctx.withdrawal(i, *table, &wallet, &at(t));
+                    for (tok, amount) in ctx.full_cost(&w) {
+                        insert((i, tok), amount.max(0))?;
+                        insert((t, tok), (-amount).max(0))?;
+                    }
+                }
+                BranchCost::Redeposit => {
+                    for (tok, amount) in ctx.full_cost(&wallet.sub(&req)) {
+                        insert((i, tok), amount)?;
+                    }
+                }
+                _ if bcs.len() > 1 => {
+                    for (tok, amount) in ctx.full_cost(&wallet.sub(&req)) {
+                        insert((t, tok), amount)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let function_costs = prog.functions.iter().map(|f| (f.id, ctx.to_map(&at(f.entry)))).collect();
+    Ok(GasInfo { variables, function_costs })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CostValue, Pre, Token, cost_computation_steps};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn cost_computation_steps_follow_upstream() {
+        // No builtin token: nothing to compute.
+        assert_eq!(cost_computation_steps(false, |_| 0), 0);
+        // One token used once: 2 steps, plus 4 to fetch the table when it is not available.
+        let one = |t| i64::from(t == Token::Bitwise);
+        assert_eq!(cost_computation_steps(true, one), 2);
+        assert_eq!(cost_computation_steps(false, one), 6);
+        // A token used more than once costs 3.
+        assert_eq!(cost_computation_steps(true, |t| if t == Token::Pedersen { 5 } else { 0 }), 3);
+    }
+
+    #[test]
+    fn precost_arithmetic_drops_zeros_and_min_intersects() {
+        let a = Pre(BTreeMap::from([(Token::Bitwise, 2), (Token::Pedersen, 1)]));
+        let b = Pre(BTreeMap::from([(Token::Bitwise, 2), (Token::Poseidon, 3)]));
+        assert_eq!(a.sub(&b), Pre(BTreeMap::from([(Token::Pedersen, 1), (Token::Poseidon, -3)])));
+        assert_eq!(a.min(&b), Pre(BTreeMap::from([(Token::Bitwise, 2)])));
+        assert_eq!(
+            a.max(&b),
+            Pre(BTreeMap::from([(Token::Pedersen, 1), (Token::Poseidon, 3), (Token::Bitwise, 2)]))
+        );
+        assert_eq!(a.sub(&b).rectify(), Pre(BTreeMap::from([(Token::Pedersen, 1)])));
+    }
+}

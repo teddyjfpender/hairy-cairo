@@ -9,7 +9,7 @@
 
 // Variable names follow the upstream bodies (`a`, `b`, `q`, `r`, ...) so the two read side by side.
 #![allow(clippy::many_single_char_names)]
-use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm, ResOperand};
+use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm, Register, ResOperand};
 use hc_sierra::{BranchTarget, TypeId};
 use num_bigint::BigInt;
 
@@ -17,15 +17,21 @@ use num_traits::{One, Zero};
 
 use crate::builder::{Built, CasmBuilder, Var};
 use crate::expression::{CellExpr, CellOperator};
+use crate::gas::{PRECOST_TOKENS, Token, token_offset};
 use crate::invocation::{
-    Compiled, Ctx, InvocationError, Invoked, Reloc, build, build_from_casm, internal,
-    non_fallthrough_target, references_on_stack,
+    ApTracking, ApTrackingBase, Compiled, Ctx, Environment, FrameState, InvocationError, Invoked,
+    Reloc, RelocTarget, build, build_from_casm, build_from_casm_pre, internal,
+    non_fallthrough_target, references_on_stack, token_usage,
 };
-use crate::registry::{FeltOp, Kind, Range, UintWidth, prime, u128_bound, variant_selector};
+use crate::registry::{
+    DivRemAlgorithm, FeltOp, Kind, Range, UintWidth, div_rem_algorithm, prime, u128_bound,
+    variant_selector,
+};
 
 use CellOperator::{Add, Div, Mul, Sub};
 
 /// Compiles one invocation (upstream `compile_invocation`).
+#[allow(clippy::match_same_arms)]
 pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     match &ctx.lf.kind {
         Kind::FeltBinOp(op) => felt_bin_op(ctx, *op, None),
@@ -61,7 +67,47 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::U128MulGuaranteeVerify => u128_mul_guarantee_verify(ctx),
         Kind::Downcast(to, above, below) => downcast(ctx, to, *above, *below),
         Kind::ArrayNew => array_new(ctx),
-        Kind::ArrayAppend => array_append(ctx),
+        Kind::ArrayAppend(_) => array_append(ctx),
+        Kind::WithdrawGas => withdraw_gas(ctx),
+        Kind::WithdrawGasAll => withdraw_gas_all(ctx),
+        Kind::RedepositGas => redeposit_gas(ctx),
+        Kind::GetBuiltinCosts => get_builtin_costs(ctx),
+        Kind::AllocLocal(t) => alloc_local(ctx, *t),
+        Kind::StoreLocal(_) => store_local(ctx),
+        Kind::FinalizeLocals => finalize_locals(ctx),
+        Kind::BoundedIntOp(op) => felt_bin_op(ctx, *op, None),
+        Kind::BoundedIntTrim(v) => bounded_int_trim(ctx, v),
+        Kind::BoundedIntDivRem(lhs, rhs) => div_rem(ctx, lhs, rhs),
+        Kind::BoundedIntConstrain(b) => bounded_int_constrain(ctx, b),
+        Kind::EnumFromBoundedInt(n) => enum_from_bounded_int(ctx, *n),
+        Kind::SintOverflowing(op, lo, hi) => sint_overflowing(ctx, *op, lo, hi),
+        Kind::SintDiff(limit) => small_diff(ctx, limit),
+        Kind::Bitwise => bitwise(ctx),
+        Kind::Pedersen => pedersen(ctx),
+        Kind::HadesPermutation => hades_permutation(ctx),
+        Kind::U256Divmod => u256_divmod(ctx),
+        Kind::U512DivmodU256 => u512_divmod(ctx),
+        Kind::U128sFromFelt => u128s_from_felt(ctx),
+        Kind::BoolNot => bool_not(ctx),
+        Kind::ArrayPopFront(t) => array_pop(ctx, *t, true),
+        Kind::ArrayPopBack(t) => array_pop(ctx, *t, false),
+        Kind::ArrayGet(t) => array_get(ctx, *t),
+        Kind::ArrayLen(t) => array_len(ctx, *t),
+        Kind::ArraySlice(t) => array_slice(ctx, *t),
+        Kind::Unbox => match ctx.lf.sig.branches.as_slice() {
+            [b] if b.vars.len() == 1 => unbox(ctx, b.vars[0].ty),
+            _ => internal("unbox signature"),
+        },
+        Kind::ConstAsBox(seg, ty) => const_as_box(ctx, *seg, *ty),
+        Kind::Null => {
+            if !ctx.refs.is_empty() {
+                return Err(InvocationError::InvalidArgument("null takes no arguments".into()));
+            }
+            build(ctx, vec![], vec![], vec![vec![vec![CellExpr::Imm(BigInt::zero())]]])
+        }
+        Kind::NullableFromBox => identity(ctx),
+        Kind::MatchNullable => match_nullable(ctx),
+        Kind::Bytes31TryFromFelt => unsigned_try_from_felt(ctx, 248),
     }
 }
 
@@ -209,7 +255,7 @@ fn enum_match(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
             [t1] => build(
                 ctx,
                 vec![CasmInstr::new(Body::Jnz { condition: selector, target: zero() }, false)],
-                vec![Reloc { instruction: 0, statement: *t1 }],
+                vec![Reloc::statement(0, *t1)],
                 outputs,
             ),
             _ => internal("unreachable"),
@@ -224,12 +270,8 @@ fn enum_match(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
                 .iter()
                 .map(|_| CasmInstr::new(Body::Jump { relative: true, target: zero() }, false)),
         );
-        let relocs = targets
-            .iter()
-            .rev()
-            .enumerate()
-            .map(|(i, s)| Reloc { instruction: i + 1, statement: *s })
-            .collect();
+        let relocs =
+            targets.iter().rev().enumerate().map(|(i, s)| Reloc::statement(i + 1, *s)).collect();
         build(ctx, instrs, relocs, outputs)
     }
 }
@@ -240,12 +282,25 @@ fn store_temp(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
         return Err(InvocationError::InvalidArgument("store_temp takes one argument".into()));
     };
     let size = sized(ctx, t)?;
-    let dst = CellRef::ap(0);
+    let instrs = store_instructions(&vec![CellRef::ap(0); size], cells)?;
+    let size =
+        i16::try_from(size).map_err(|_| InvocationError::Internal("type too large".into()))?;
+    let out = (-size..0).map(|i| CellExpr::Deref(CellRef::ap(i))).collect();
+    build(ctx, instrs, vec![], vec![vec![out]])
+}
+
+/// Upstream `get_store_instructions`: one assertion per cell; a destination on the stack gets
+/// `ap++`, and later sources are rebased past it.
+fn store_instructions(dsts: &[CellRef], cells: &[CellExpr]) -> Invoked<Vec<CasmInstr>> {
+    if dsts.len() != cells.len() {
+        return internal("store size mismatch");
+    }
+    let mut k = 0;
     let mut instrs = Vec::with_capacity(cells.len());
-    for (k, cell) in cells.iter().enumerate() {
+    for (&dst, cell) in dsts.iter().zip(cells) {
         let e = cell
             .apply_known(k)
-            .ok_or_else(|| InvocationError::Internal("ap overflow in store_temp".into()))?;
+            .ok_or_else(|| InvocationError::Internal("ap overflow in a store".into()))?;
         let body = match e {
             CellExpr::Deref(c) => Body::AssertEq(dst, ResOperand::Deref(c)),
             CellExpr::DoubleDeref(c, o) => Body::AssertEq(dst, ResOperand::DoubleDeref(c, o)),
@@ -263,12 +318,88 @@ fn store_temp(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
                 Body::AssertEq(a, ResOperand::BinOp(hc_casm::Operation::Mul, dst, b))
             }
         };
-        instrs.push(CasmInstr::new(body, true));
+        let on_stack = dst.register == Register::Ap;
+        instrs.push(CasmInstr::new(body, on_stack));
+        if on_stack {
+            k += 1;
+        }
     }
-    let size =
-        i16::try_from(size).map_err(|_| InvocationError::Internal("type too large".into()))?;
-    let out = (-size..0).map(|i| CellExpr::Deref(CellRef::ap(i))).collect();
-    build(ctx, instrs, vec![], vec![vec![out]])
+    Ok(instrs)
+}
+
+/// Upstream `build_store_local`.
+fn store_local(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [dst_cells, src] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("store_local takes two arguments".into()));
+    };
+    let dsts = dst_cells
+        .iter()
+        .map(|c| {
+            c.to_deref().ok_or_else(|| {
+                InvocationError::InvalidArgument("store_local destination is not a deref".into())
+            })
+        })
+        .collect::<Invoked<Vec<_>>>()?;
+    let instrs = store_instructions(&dsts, src)?;
+    build(ctx, instrs, vec![], vec![vec![dst_cells.clone()]])
+}
+
+/// Upstream `handle_alloc_local` and `build_alloc_local`.
+fn alloc_local(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let size = sized(ctx, t)?;
+    let env = *ctx.env;
+    let size_i = i64::try_from(size).map_err(|_| InvocationError::Internal("size".into()))?;
+    let (slot, frame) = match (env.frame, env.ap_tracking) {
+        (FrameState::BeforeAllocation, ApTracking::Enabled(ch, ApTrackingBase::FunctionStart)) => {
+            (ch, FrameState::Allocating(size, ch))
+        }
+        (
+            FrameState::Allocating(allocated, start),
+            ApTracking::Enabled(ch, ApTrackingBase::FunctionStart),
+        ) if ch == start => (
+            start
+                + i64::try_from(allocated).map_err(|_| InvocationError::Internal("size".into()))?,
+            FrameState::Allocating(allocated + size, start),
+        ),
+        _ => {
+            return Err(InvocationError::InvalidArgument(
+                "alloc_local is not allowed at this point".into(),
+            ));
+        }
+    };
+    let new_env = Environment { frame, ..env };
+    let ctx2 = Ctx { env: &new_env, ..*ctx };
+    let cells = (slot..slot + size_i)
+        .map(|i| i16::try_from(i).map(|i| CellExpr::Deref(CellRef::fp(i))))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| InvocationError::Internal("local offset".into()))?;
+    build(&ctx2, vec![], vec![], vec![vec![cells]])
+}
+
+/// Upstream `handle_finalize_locals` and `build_finalize_locals`.
+fn finalize_locals(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let env = *ctx.env;
+    let n = match (env.frame, env.ap_tracking) {
+        (FrameState::BeforeAllocation, ApTracking::Enabled(_, ApTrackingBase::FunctionStart)) => 0,
+        (
+            FrameState::Allocating(allocated, start),
+            ApTracking::Enabled(ch, ApTrackingBase::FunctionStart),
+        ) if ch == start => allocated,
+        _ => {
+            return Err(InvocationError::InvalidArgument(
+                "finalize_locals is not allowed at this point".into(),
+            ));
+        }
+    };
+    let new_env = Environment { frame: FrameState::Finalized(n), ..env };
+    let ctx2 = Ctx { env: &new_env, ..*ctx };
+    build(
+        &ctx2,
+        vec![CasmInstr::new(Body::AddAp(ResOperand::Imm(BigInt::from(n))), false)],
+        vec![],
+        vec![vec![]],
+    )
 }
 
 fn unconditional_jump(ctx: &Ctx<'_>) -> Invoked<Compiled> {
@@ -320,7 +451,7 @@ fn function_call(ctx: &Ctx<'_>, f: hc_sierra::FunctionId) -> Invoked<Compiled> {
             Body::Call { relative: true, target: DerefOrImm::Imm(BigInt::zero()) },
             false,
         )],
-        vec![Reloc { instruction: 0, statement: entry }],
+        vec![Reloc::statement(0, entry)],
         vec![refs],
     )
 }
@@ -484,33 +615,6 @@ fn small_diff(ctx: &Ctx<'_>, limit: &BigInt) -> Invoked<Compiled> {
             ("Overflow", vec![vec![rc], vec![overflow_res]], Some(t)),
         ],
     )
-}
-
-/// Upstream `BoundedIntDivRemAlgorithm`.
-#[allow(clippy::enum_variant_names)]
-enum DivRemAlgorithm {
-    KnownSmallRhs,
-    KnownSmallQuotient(BigInt),
-    KnownSmallLhs(BigInt),
-}
-
-/// Upstream `BoundedIntDivRemAlgorithm::try_new`.
-fn div_rem_algorithm(lhs: &Range, rhs: &Range) -> Option<DivRemAlgorithm> {
-    let q_max = (&lhs.upper - 1) / rhs.lower.clone().max(BigInt::one());
-    if q_max >= u128_bound() || rhs.upper > u128_bound() + 1 {
-        return None;
-    }
-    if &rhs.upper * u128_bound() < prime() {
-        return Some(DivRemAlgorithm::KnownSmallRhs);
-    }
-    let q_upper = q_max + 1;
-    if &q_upper * u128_bound() < prime() {
-        return Some(DivRemAlgorithm::KnownSmallQuotient(q_upper));
-    }
-    let s = lhs.upper.sqrt();
-    let root = if &s * &s == lhs.upper { s } else { s + 1 };
-    (&root * u128_bound() < prime() && root < u128_bound())
-        .then_some(DivRemAlgorithm::KnownSmallLhs(root))
 }
 
 fn div_rem(ctx: &Ctx<'_>, lhs: &Range, rhs: &Range) -> Invoked<Compiled> {
@@ -789,4 +893,940 @@ fn array_append(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         b.buffer_write_and_inc(end, v)?;
     }
     build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![start, end]], None)])
+}
+
+// Gas --------------------------------------------------------------------------------------------
+
+/// Upstream `get_pointer_after_program_code` with offset 1 (the builtin cost table pointer after
+/// the program), as pre-instructions with their relocations.
+fn cost_table_pre() -> (Vec<CasmInstr>, Vec<Reloc>) {
+    (
+        vec![
+            CasmInstr::new(
+                Body::Call { relative: true, target: DerefOrImm::Imm(BigInt::zero()) },
+                false,
+            ),
+            CasmInstr::new(
+                Body::AssertEq(
+                    CellRef::ap(0),
+                    ResOperand::BinOp(
+                        hc_casm::Operation::Add,
+                        CellRef::ap(-1),
+                        DerefOrImm::Imm(BigInt::one()),
+                    ),
+                ),
+                true,
+            ),
+        ],
+        vec![
+            Reloc { instruction: 0, target: RelocTarget::EndOfProgram },
+            Reloc { instruction: 1, target: RelocTarget::EndOfProgram },
+        ],
+    )
+}
+
+/// The cost table pointer the pre-instructions leave, as a builder variable.
+fn fetch_cost_table(b: &mut CasmBuilder) -> Var {
+    b.increase_ap_change(3);
+    b.add_var(CellExpr::DoubleDeref(CellRef::ap(2), 0))
+}
+
+fn uses_builtin_tokens(ctx: &Ctx<'_>) -> bool {
+    PRECOST_TOKENS.iter().any(|t| token_usage(ctx, *t) > 0)
+}
+
+/// Upstream `add_get_total_requested_count_code`: the variable holding the total.
+fn total_requested(ctx: &Ctx<'_>, b: &mut CasmBuilder, builtin_cost: Var) -> Built<Var> {
+    let mut total = b.constant(token_usage(ctx, Token::Const));
+    for &t in &PRECOST_TOKENS {
+        let count = token_usage(ctx, t);
+        if count == 0 {
+            continue;
+        }
+        let off = token_offset(t).unwrap_or(0);
+        let cost = b.double_deref(builtin_cost, off)?;
+        let single = b.assert_eq_store_to(cost)?;
+        let multi = if count == 1 {
+            single
+        } else {
+            let c = b.constant(count);
+            let m = b.tempvar();
+            b.assert_bin_op(m, Mul, single, c)?;
+            m
+        };
+        let updated = b.tempvar();
+        b.assert_bin_op(updated, Add, multi, total)?;
+        total = updated;
+    }
+    Ok(total)
+}
+
+fn withdraw_gas(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let t = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 1, &cells[0])?;
+    let gas = input_deref(&mut b, &cells[1])?;
+    if uses_builtin_tokens(ctx) {
+        let (pre, pre_relocs) = cost_table_pre();
+        let ptr = fetch_cost_table(&mut b);
+        let costs = b.tempvar();
+        b.assert_eq(costs, ptr)?;
+        let exits = withdraw_given_table(ctx, &mut b, t, rc, gas, costs)?;
+        return build_from_casm_pre(ctx, pre, pre_relocs, b, exits);
+    }
+    let requested = token_usage(ctx, Token::Const);
+    let has_enough = b.tempvar();
+    let requested_imm = b.constant(requested);
+    b.hint("TestLessThanOrEqual", &[("lhs", requested_imm), ("rhs", gas)], &[("dst", has_enough)])?;
+    b.jump_nz(has_enough, "HasEnoughGas")?;
+    let fix = b.constant(u128_bound() - requested);
+    let diff = b.tempvar();
+    b.assert_bin_op(diff, Add, gas, fix)?;
+    b.buffer_write_and_inc(rc, diff)?;
+    b.jump("Failure")?;
+    b.label("HasEnoughGas")?;
+    let updated = b.tempvar();
+    b.assert_bin_op(updated, Sub, gas, requested_imm)?;
+    b.buffer_write_and_inc(rc, updated)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![updated]], None),
+            ("Failure", vec![vec![rc], vec![gas]], Some(t)),
+        ],
+    )
+}
+
+fn withdraw_gas_all(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 3)?;
+    let t = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 1, &cells[0])?;
+    let gas = input_deref(&mut b, &cells[1])?;
+    let costs = input_deref(&mut b, &cells[2])?;
+    let exits = withdraw_given_table(ctx, &mut b, t, rc, gas, costs)?;
+    build_from_casm(ctx, b, exits)
+}
+
+/// Upstream `build_withdraw_gas_given_cost_table`.
+fn withdraw_given_table(
+    ctx: &Ctx<'_>,
+    b: &mut CasmBuilder,
+    t: usize,
+    rc: Var,
+    gas: Var,
+    costs: Var,
+) -> Built<Vec<crate::invocation::Exit>> {
+    let total = total_requested(ctx, b, costs)?;
+    let has_enough = b.tempvar();
+    b.hint("TestLessThanOrEqual", &[("lhs", total), ("rhs", gas)], &[("dst", has_enough)])?;
+    b.jump_nz(has_enough, "HasEnoughGas")?;
+    let diff = b.tempvar();
+    b.assert_bin_op(diff, Sub, gas, total)?;
+    let limit = b.constant(u128_bound());
+    let fixed = b.tempvar();
+    b.assert_bin_op(fixed, Add, diff, limit)?;
+    b.buffer_write_and_inc(rc, fixed)?;
+    b.jump("Failure")?;
+    b.label("HasEnoughGas")?;
+    let updated = b.tempvar();
+    b.assert_bin_op(updated, Sub, gas, total)?;
+    b.buffer_write_and_inc(rc, updated)?;
+    Ok(vec![
+        ("Fallthrough", vec![vec![rc], vec![updated]], None),
+        ("Failure", vec![vec![rc], vec![gas]], Some(t)),
+    ])
+}
+
+/// Upstream `build_calculate_unspent_gas` for `redeposit_gas`.
+fn redeposit_gas(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    if !uses_builtin_tokens(ctx) {
+        let c = cells[0].to_deref().ok_or_else(|| {
+            InvocationError::InvalidArgument("redeposit_gas counter is not a deref".into())
+        })?;
+        let out =
+            crate::expression::add_with_const(c, &BigInt::from(token_usage(ctx, Token::Const)));
+        return build(ctx, vec![], vec![], vec![vec![vec![out]]]);
+    }
+    let (pre, pre_relocs) = cost_table_pre();
+    let mut b = CasmBuilder::default();
+    let gas = input_deref(&mut b, &cells[0])?;
+    let ptr = fetch_cost_table(&mut b);
+    let costs = b.tempvar();
+    b.assert_eq(costs, ptr)?;
+    let total = total_requested(ctx, &mut b, costs)?;
+    let updated = b.bin_op(Add, gas, total)?;
+    build_from_casm_pre(ctx, pre, pre_relocs, b, vec![("Fallthrough", vec![vec![updated]], None)])
+}
+
+fn get_builtin_costs(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let (pre, pre_relocs) = cost_table_pre();
+    let mut b = CasmBuilder::default();
+    let ptr = fetch_cost_table(&mut b);
+    build_from_casm_pre(ctx, pre, pre_relocs, b, vec![("Fallthrough", vec![vec![ptr]], None)])
+}
+
+// Bounded integers -------------------------------------------------------------------------------
+
+fn bounded_int_trim(ctx: &Ctx<'_>, trimmed: &BigInt) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    let t = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let value = input_deref(&mut b, &cells[0])?;
+    let c = b.constant(trimmed.clone());
+    let diff = b.maybe_tempvar_bin_op(Sub, value, c)?;
+    b.jump_nz(diff, "Target")?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", vec![], None), ("Target", vec![vec![value]], Some(t))],
+    )
+}
+
+fn bounded_int_constrain(ctx: &Ctx<'_>, boundary: &BigInt) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let t = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 1, &cells[0])?;
+    let value = input_deref(&mut b, &cells[1])?;
+    let under_fixer = b.constant(u128_bound() - boundary);
+    let rc_bound = b.constant(u128_bound());
+    let minus_boundary = b.constant(-boundary.clone());
+    let is_under = b.tempvar();
+    let canonical = b.bin_op(Add, value, minus_boundary)?;
+    b.hint("TestLessThanOrEqual", &[("lhs", rc_bound), ("rhs", canonical)], &[("dst", is_under)])?;
+    b.jump_nz(is_under, "Under")?;
+    let shifted = b.maybe_tempvar(canonical)?;
+    b.buffer_write_and_inc(rc, shifted)?;
+    b.jump("Over")?;
+    b.label("Under")?;
+    let shifted2 = b.maybe_tempvar_bin_op(Add, value, under_fixer)?;
+    b.buffer_write_and_inc(rc, shifted2)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![value]], None),
+            ("Over", vec![vec![rc], vec![value]], Some(t)),
+        ],
+    )
+}
+
+fn enum_from_bounded_int(ctx: &Ctx<'_>, n: usize) -> Invoked<Compiled> {
+    if n <= 2 {
+        return identity(ctx);
+    }
+    let cells = singles(ctx, 1)?;
+    let mut b = CasmBuilder::default();
+    let value = input_deref(&mut b, &cells[0])?;
+    let p = prime();
+    let m = (BigInt::from(2 * n - 1) * ((&p + 1) / 2)) % &p;
+    let m_v = b.constant(m);
+    let neg_two = b.constant(-2);
+    let vm = b.tempvar();
+    b.assert_bin_op(vm, Sub, value, m_v)?;
+    let selector = b.bin_op(Mul, vm, neg_two)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![selector]], None)])
+}
+
+// Builtins and small libfuncs --------------------------------------------------------------------
+
+/// Upstream `build_bitwise`.
+fn bitwise(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 3)?;
+    let mut b = CasmBuilder::default();
+    let x = input_deref(&mut b, &cells[1])?;
+    let y = input_deref(&mut b, &cells[2])?;
+    let bw = input_buffer(&mut b, 4, &cells[0])?;
+    b.buffer_write_and_inc(bw, x)?;
+    b.buffer_write_and_inc(bw, y)?;
+    let and = b.get_ref_and_inc(bw)?;
+    let xor = b.get_ref_and_inc(bw)?;
+    let or = b.get_ref_and_inc(bw)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", vec![vec![bw], vec![and], vec![xor], vec![or]], None)],
+    )
+}
+
+/// Upstream `build_pedersen_hash`.
+fn pedersen(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 3)?;
+    let mut b = CasmBuilder::default();
+    let x = input_deref(&mut b, &cells[1])?;
+    let y = input_deref(&mut b, &cells[2])?;
+    let p = input_buffer(&mut b, 2, &cells[0])?;
+    b.buffer_write_and_inc(p, x)?;
+    b.buffer_write_and_inc(p, y)?;
+    let r = b.get_ref_and_inc(p)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![p], vec![r]], None)])
+}
+
+/// Upstream `build_poseidon_permutation`.
+fn hades_permutation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 4)?;
+    let mut b = CasmBuilder::default();
+    let s0 = input_deref(&mut b, &cells[1])?;
+    let s1 = input_deref(&mut b, &cells[2])?;
+    let s2 = input_deref(&mut b, &cells[3])?;
+    let p = input_buffer(&mut b, 5, &cells[0])?;
+    b.buffer_write_and_inc(p, s0)?;
+    b.buffer_write_and_inc(p, s1)?;
+    b.buffer_write_and_inc(p, s2)?;
+    let r0 = b.get_ref_and_inc(p)?;
+    let r1 = b.get_ref_and_inc(p)?;
+    let r2 = b.get_ref_and_inc(p)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", vec![vec![p], vec![r0], vec![r1], vec![r2]], None)],
+    )
+}
+
+/// Upstream `build_bool_not`.
+fn bool_not(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    let mut b = CasmBuilder::default();
+    let a = input_deref(&mut b, &cells[0])?;
+    let one_imm = b.constant(1);
+    let one = b.tempvar();
+    b.assert_eq(one, one_imm)?;
+    let res = b.bin_op(Sub, one, a)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![res]], None)])
+}
+
+/// Upstream `build_unbox`.
+fn unbox(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let size = sized(ctx, t)?;
+    let cells = singles(ctx, 1)?;
+    let ptr = cells[0]
+        .to_deref()
+        .ok_or_else(|| InvocationError::InvalidArgument("unbox operand is not a deref".into()))?;
+    let out = (0..size)
+        .map(|i| i16::try_from(i).map(|i| CellExpr::DoubleDeref(ptr, i)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| InvocationError::Internal("box offset".into()))?;
+    build(ctx, vec![], vec![], vec![vec![out]])
+}
+
+/// Upstream `build_nullable_match_nullable`: an is-zero test on the pointer.
+fn match_nullable(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    if cells[0].to_deref().is_none() {
+        return Err(InvocationError::InvalidArgument(
+            "match_nullable operand is not a deref".into(),
+        ));
+    }
+    is_zero(ctx)
+}
+
+/// Upstream `build_as_box`.
+fn const_as_box(ctx: &Ctx<'_>, seg: usize, ty: TypeId) -> Invoked<Compiled> {
+    let (instrs, _) = cost_table_pre();
+    build(
+        ctx,
+        instrs,
+        vec![
+            Reloc { instruction: 0, target: RelocTarget::Segment(seg) },
+            Reloc { instruction: 1, target: RelocTarget::Const(seg, ty) },
+        ],
+        vec![vec![vec![CellExpr::Deref(CellRef::ap(-1))]]],
+    )
+}
+
+/// Upstream `validate_under_limit::<1>`.
+fn validate_under_limit1(
+    b: &mut CasmBuilder,
+    limit: &BigInt,
+    value: Var,
+    rc: Var,
+    aux: (Var, Var, Var, Var),
+) -> Built<()> {
+    let (x, y, x_part, y_fixed) = aux;
+    let a_imm = limit / u128_max();
+    let b_imm = limit % u128_max();
+    let a = b.constant(a_imm);
+    let b_fix = b.constant(u128_max() - b_imm + 1);
+    let max_x = b.constant(u128_max());
+    b.hint(
+        "LinearSplit",
+        &[("value", value), ("scalar", a), ("max_x", max_x)],
+        &[("x", x), ("y", y)],
+    )?;
+    b.assert_bin_op(x_part, Mul, x, a)?;
+    b.assert_bin_op(value, Add, x_part, y)?;
+    b.buffer_write_and_inc(rc, x)?;
+    b.buffer_write_and_inc(rc, y)?;
+    b.assert_bin_op(y_fixed, Add, y, b_fix)?;
+    b.buffer_write_and_inc(rc, y_fixed)
+}
+
+/// Upstream `build_unsigned_try_from_felt252`.
+fn unsigned_try_from_felt(ctx: &Ctx<'_>, bits: u32) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let t = non_fallthrough_target(ctx)?;
+    let bound = BigInt::one() << bits;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 2, &cells[0])?;
+    let value = input_deref(&mut b, &cells[1])?;
+    let aux = (b.tempvar(), b.tempvar(), b.tempvar(), b.tempvar());
+    let limit = b.constant(bound.clone());
+    let is_valid = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", value), ("rhs", limit)], &[("dst", is_valid)])?;
+    b.jump_nz(is_valid, "IsValidValue")?;
+    let shifted = b.tempvar();
+    b.assert_bin_op(shifted, Sub, value, limit)?;
+    validate_under_limit1(&mut b, &(prime() - &bound), shifted, rc, aux)?;
+    b.jump("Failure")?;
+    b.label("IsValidValue")?;
+    validate_under_limit1(&mut b, &bound, value, rc, aux)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![value]], None),
+            ("Failure", vec![vec![rc]], Some(t)),
+        ],
+    )
+}
+
+/// Upstream `build_u128_from_felt252`.
+#[allow(clippy::similar_names)]
+fn u128s_from_felt(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let t = non_fallthrough_target(ctx)?;
+    let max_x: BigInt = "10633823966279327296825105735305134080"
+        .parse()
+        .map_err(|_| InvocationError::Internal("constant".into()))?;
+    let max_y = BigInt::zero();
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 3, &cells[0])?;
+    let value = input_deref(&mut b, &cells[1])?;
+    let is_u128 = b.tempvar();
+    let limit = b.constant(u128_bound());
+    b.hint("TestLessThan", &[("lhs", value), ("rhs", limit)], &[("dst", is_u128)])?;
+    b.jump_nz(is_u128, "NoOverflow")?;
+    let x2128 = b.tempvar();
+    let x_minus_max_x = b.tempvar();
+    let rced = b.tempvar();
+    let x = b.tempvar();
+    let y = b.tempvar();
+    b.hint("DivMod", &[("lhs", value), ("rhs", limit)], &[("quotient", x), ("remainder", y)])?;
+    b.buffer_write_and_inc(rc, x)?;
+    b.buffer_write_and_inc(rc, y)?;
+    b.assert_bin_op(x2128, Mul, x, limit)?;
+    b.assert_bin_op(value, Add, x2128, y)?;
+    let minus_max_x = b.constant(-max_x.clone());
+    b.assert_bin_op(x_minus_max_x, Add, x, minus_max_x)?;
+    b.jump_nz(x_minus_max_x, "XNotMaxX")?;
+    let le_fix = b.constant(u128_bound() - max_y - 1);
+    b.assert_bin_op(rced, Add, y, le_fix)?;
+    b.jump("WriteRcedValue")?;
+    b.label("XNotMaxX")?;
+    let lt_fix = b.constant(u128_bound() - max_x);
+    b.assert_bin_op(rced, Add, x, lt_fix)?;
+    b.label("WriteRcedValue")?;
+    b.buffer_write_and_inc(rc, rced)?;
+    b.jump_nz(x, "FailureHandle")?;
+    b.fail()?;
+    b.label("NoOverflow")?;
+    b.buffer_write_and_inc(rc, value)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![value]], None),
+            ("FailureHandle", vec![vec![rc], vec![x], vec![y]], Some(t)),
+        ],
+    )
+}
+
+/// Upstream `build_u256_divmod`.
+#[allow(clippy::too_many_lines)]
+fn u256_divmod(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let ([rc0], [n0, n1], [dv0, dv1]) = (
+        cells.first().map_or(&[][..], Vec::as_slice),
+        cells.get(1).map_or(&[][..], Vec::as_slice),
+        cells.get(2).map_or(&[][..], Vec::as_slice),
+    ) else {
+        return Err(InvocationError::InvalidArgument("u256_safe_divmod arguments".into()));
+    };
+    if cells.len() != 3 {
+        return Err(InvocationError::InvalidArgument("u256_safe_divmod arguments".into()));
+    }
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 5, rc0)?;
+    let dividend0 = input_deref(&mut b, n0)?;
+    let dividend1 = input_deref(&mut b, n1)?;
+    let divisor0 = input_deref(&mut b, dv0)?;
+    let divisor1 = input_deref(&mut b, dv1)?;
+    let zero = b.constant(0);
+    let one = b.constant(1);
+    let u128_minus_u64 = b.constant(u128_max() - ((BigInt::one() << 64_u32) - 1));
+    let limit = b.constant(u128_bound());
+    let q0 = b.tempvar();
+    let q1 = b.tempvar();
+    let r0 = b.tempvar();
+    let r1 = b.tempvar();
+    b.hint(
+        "Uint256DivMod",
+        &[
+            ("dividend0", dividend0),
+            ("dividend1", dividend1),
+            ("divisor0", divisor0),
+            ("divisor1", divisor1),
+        ],
+        &[("quotient0", q0), ("quotient1", q1), ("remainder0", r0), ("remainder1", r1)],
+    )?;
+    for v in [q0, q1, r0, r1] {
+        b.buffer_write_and_inc(rc, v)?;
+    }
+    let diff1 = b.tempvar();
+    b.assert_bin_op(diff1, Sub, divisor1, r1)?;
+    let diff0 = b.tempvar();
+    let diff0_min1 = b.tempvar();
+    b.jump_nz(diff1, "HighDiff")?;
+    b.assert_bin_op(diff0, Sub, divisor0, r0)?;
+    b.assert_bin_op(diff0_min1, Sub, diff0, one)?;
+    b.buffer_write_and_inc(rc, diff0_min1)?;
+    b.jump("After")?;
+    b.label("HighDiff")?;
+    b.add_ap(1)?;
+    b.buffer_write_and_inc(rc, diff1)?;
+    b.label("After")?;
+    let low = b.tempvar();
+    let high = b.tempvar();
+    b.hint("WideMul128", &[("lhs", q0), ("rhs", divisor0)], &[("high", high), ("low", low)])?;
+    let part0 = b.tempvar();
+    b.assert_bin_op(part0, Add, low, r0)?;
+    let part1 = b.tempvar();
+    b.assert_bin_op(part1, Sub, part0, dividend0)?;
+    let leftover = b.tempvar();
+    b.assert_bin_op(leftover, Div, part1, limit)?;
+    b.assert_bin_op(leftover, Mul, leftover, leftover)?;
+    let small = b.tempvar();
+    let large = b.tempvar();
+    b.jump_nz(q1, "DIVISOR1_EQ_ZERO")?;
+    let q0_lt = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", q0), ("rhs", divisor1)], &[("dst", q0_lt)])?;
+    b.jump_nz(q0_lt, "QUOTIENT0_LESS_THAN_DIVISOR1")?;
+    b.assert_eq(small, divisor1)?;
+    b.assert_eq(large, q0)?;
+    b.jump("MERGE")?;
+    b.label("QUOTIENT0_LESS_THAN_DIVISOR1")?;
+    b.assert_eq(small, q0)?;
+    b.assert_eq(large, divisor1)?;
+    b.jump("MERGE")?;
+    b.label("DIVISOR1_EQ_ZERO")?;
+    b.assert_eq(divisor1, zero)?;
+    let q1_lt = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", q1), ("rhs", divisor0)], &[("dst", q1_lt)])?;
+    b.jump_nz(q1_lt, "QUOTIENT1_LESS_THAN_DIVISOR0")?;
+    b.assert_eq(small, divisor0)?;
+    b.assert_eq(large, q1)?;
+    b.jump("MERGE")?;
+    b.label("QUOTIENT1_LESS_THAN_DIVISOR0")?;
+    b.assert_eq(small, q1)?;
+    b.assert_eq(large, divisor0)?;
+    b.label("MERGE")?;
+    let small_fixed = b.tempvar();
+    b.assert_bin_op(small_fixed, Add, small, u128_minus_u64)?;
+    b.buffer_write_and_inc(rc, small_fixed)?;
+    let qd1 = b.tempvar();
+    b.assert_bin_op(qd1, Mul, small, large)?;
+    let p0 = b.tempvar();
+    b.assert_bin_op(p0, Add, leftover, high)?;
+    let p1 = b.tempvar();
+    b.assert_bin_op(p1, Add, p0, r1)?;
+    b.assert_bin_op(dividend1, Add, p1, qd1)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![(
+            "Fallthrough",
+            vec![vec![rc], vec![q0, q1], vec![r0, r1], vec![q0, divisor0, high, low]],
+            None,
+        )],
+    )
+}
+
+// Signed integers --------------------------------------------------------------------------------
+
+/// Upstream `build_sint_overflowing_operation`.
+fn sint_overflowing(ctx: &Ctx<'_>, op: FeltOp, min: &BigInt, max: &BigInt) -> Invoked<Compiled> {
+    let cells = singles(ctx, 3)?;
+    let (below, above) = match ctx.inv.branches.as_slice() {
+        [f, b1, b2] if f.target == BranchTarget::Fallthrough => match (b1.target, b2.target) {
+            (BranchTarget::Statement(x), BranchTarget::Statement(y)) => (x, y),
+            _ => return internal("malformed invocation"),
+        },
+        _ => return internal("malformed invocation"),
+    };
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 1, &cells[0])?;
+    let lhs = input_deref(&mut b, &cells[1])?;
+    let rhs = input_deref(&mut b, &cells[2])?;
+    let value = b.tempvar();
+    b.assert_bin_op(value, if op == FeltOp::Add { Add } else { Sub }, lhs, rhs)?;
+    let fixer = b.constant(-min.clone());
+    let width = max - min + 1;
+    let size = b.constant(width);
+    let canonical = b.bin_op(Add, value, fixer)?;
+    let in_range = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", canonical), ("rhs", size)], &[("dst", in_range)])?;
+    b.jump_nz(in_range, "IsInRange")?;
+    let is_above = b.tempvar();
+    let above_bound = b.constant(u128_bound());
+    b.hint("TestLessThan", &[("lhs", value), ("rhs", above_bound)], &[("dst", is_above)])?;
+    b.jump_nz(is_above, "IsAbove")?;
+    let min_fixer = b.constant(u128_bound() - min);
+    let rc_below = b.tempvar();
+    b.assert_bin_op(rc_below, Add, value, min_fixer)?;
+    b.buffer_write_and_inc(rc, rc_below)?;
+    let fixed_below = b.bin_op(Add, value, size)?;
+    b.jump("Below")?;
+    b.label("IsAbove")?;
+    let max_plus_one = b.constant(max + 1);
+    let rc_above = b.tempvar();
+    b.assert_bin_op(rc_above, Sub, value, max_plus_one)?;
+    b.buffer_write_and_inc(rc, rc_above)?;
+    let fixed_above = b.bin_op(Sub, value, size)?;
+    b.jump("Above")?;
+    b.label("IsInRange")?;
+    let rc_val = b.tempvar();
+    b.assert_eq(rc_val, canonical)?;
+    b.buffer_write_and_inc(rc, rc_val)?;
+    let h = BigInt::one() << 127_u32;
+    if !(*min == -h.clone() && *max == h - 1) {
+        let limit_fixer = b.constant(u128_max() - max);
+        let rc_val2 = b.tempvar();
+        b.assert_bin_op(rc_val2, Add, value, limit_fixer)?;
+        b.buffer_write_and_inc(rc, rc_val2)?;
+    }
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![value]], None),
+            ("Below", vec![vec![rc], vec![fixed_below]], Some(below)),
+            ("Above", vec![vec![rc], vec![fixed_above]], Some(above)),
+        ],
+    )
+}
+
+// Arrays (continued) -----------------------------------------------------------------------------
+
+/// Upstream `build_pop_front` (`front`) and `build_pop_back`.
+fn array_pop(ctx: &Ctx<'_>, t: TypeId, front: bool) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [arr] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array pop arguments".into()));
+    };
+    let [s0, e0] = arr.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array pop arguments".into()));
+    };
+    let size = sized(ctx, t)?;
+    let target = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let start = input_deref(&mut b, s0)?;
+    let end = input_deref(&mut b, e0)?;
+    let non_empty = b.tempvar();
+    b.assert_bin_op(non_empty, Sub, end, start)?;
+    b.jump_nz(non_empty, "NonEmpty")?;
+    b.jump("Failure")?;
+    b.label("NonEmpty")?;
+    let size_v = b.constant(size);
+    let exits = if front {
+        let new_start = b.bin_op(Add, start, size_v)?;
+        vec![
+            ("Fallthrough", vec![vec![new_start, end], vec![start]], None),
+            ("Failure", vec![vec![start, end]], Some(target)),
+        ]
+    } else {
+        let new_end = b.bin_op(Sub, end, size_v)?;
+        vec![
+            ("Fallthrough", vec![vec![start, new_end], vec![new_end]], None),
+            ("Failure", vec![vec![start, end]], Some(target)),
+        ]
+    };
+    build_from_casm(ctx, b, exits)
+}
+
+/// Upstream `build_array_get`.
+fn array_get(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [rc_c, arr, idx] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array_get arguments".into()));
+    };
+    let ([rc0], [s0, e0], [i0]) = (rc_c.as_slice(), arr.as_slice(), idx.as_slice()) else {
+        return Err(InvocationError::InvalidArgument("array_get arguments".into()));
+    };
+    let size = sized(ctx, t)?;
+    let target = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let index = input_deref_or_imm(&mut b, i0)?;
+    let start = input_deref(&mut b, s0)?;
+    let end = input_deref(&mut b, e0)?;
+    let rc = input_buffer(&mut b, 1, rc0)?;
+    let size_v = b.constant(size);
+    let len = b.tempvar();
+    b.assert_bin_op(len, Sub, end, start)?;
+    let offset = b.maybe_tempvar_bin_op(Mul, index, size_v)?;
+    let in_range = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", offset), ("rhs", len)], &[("dst", in_range)])?;
+    b.jump_nz(in_range, "InRange")?;
+    let diff = b.tempvar();
+    b.assert_bin_op(diff, Sub, offset, len)?;
+    b.buffer_write_and_inc(rc, diff)?;
+    b.jump("FailureHandle")?;
+    b.label("InRange")?;
+    let one = b.constant(1);
+    let plus1 = b.tempvar();
+    b.assert_bin_op(plus1, Add, offset, one)?;
+    let diff2 = b.tempvar();
+    b.assert_bin_op(diff2, Sub, len, plus1)?;
+    b.buffer_write_and_inc(rc, diff2)?;
+    let cell = b.bin_op(Add, start, offset)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![cell]], None),
+            ("FailureHandle", vec![vec![rc]], Some(target)),
+        ],
+    )
+}
+
+/// Upstream `build_array_slice`.
+fn array_slice(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [rc_c, arr, st, ln] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array_slice arguments".into()));
+    };
+    let ([rc0], [s0, e0], [st0], [ln0]) =
+        (rc_c.as_slice(), arr.as_slice(), st.as_slice(), ln.as_slice())
+    else {
+        return Err(InvocationError::InvalidArgument("array_slice arguments".into()));
+    };
+    let size = sized(ctx, t)?;
+    let target = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let slice_start = input_deref(&mut b, st0)?;
+    let slice_len = input_deref_or_imm(&mut b, ln0)?;
+    let start = input_deref(&mut b, s0)?;
+    let end = input_deref(&mut b, e0)?;
+    let rc = input_buffer(&mut b, 1, rc0)?;
+    let size_v = b.constant(size);
+    let len = b.tempvar();
+    b.assert_bin_op(len, Sub, end, start)?;
+    let slice_end = b.tempvar();
+    b.assert_bin_op(slice_end, Add, slice_start, slice_len)?;
+    let end_cells = b.maybe_tempvar_bin_op(Mul, slice_end, size_v)?;
+    let in_range = b.tempvar();
+    b.hint("TestLessThanOrEqual", &[("lhs", end_cells), ("rhs", len)], &[("dst", in_range)])?;
+    b.jump_nz(in_range, "InRange")?;
+    let one = b.constant(1);
+    let len_plus1 = b.tempvar();
+    b.assert_bin_op(len_plus1, Add, len, one)?;
+    let diff = b.tempvar();
+    b.assert_bin_op(diff, Sub, end_cells, len_plus1)?;
+    b.buffer_write_and_inc(rc, diff)?;
+    b.jump("FailureHandle")?;
+    b.label("InRange")?;
+    let diff2 = b.tempvar();
+    b.assert_bin_op(diff2, Sub, len, end_cells)?;
+    b.buffer_write_and_inc(rc, diff2)?;
+    let start_cells = b.maybe_tempvar_bin_op(Mul, slice_start, size_v)?;
+    let start_cell = b.bin_op(Add, start, start_cells)?;
+    let end_cell = b.bin_op(Add, start, end_cells)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![start_cell, end_cell]], None),
+            ("FailureHandle", vec![vec![rc]], Some(target)),
+        ],
+    )
+}
+
+/// Upstream `build_array_len`.
+fn array_len(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [arr] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array_len arguments".into()));
+    };
+    let [s0, e0] = arr.as_slice() else {
+        return Err(InvocationError::InvalidArgument("array_len arguments".into()));
+    };
+    let size = sized(ctx, t)?;
+    let mut b = CasmBuilder::default();
+    let start = input_deref(&mut b, s0)?;
+    let end = input_deref(&mut b, e0)?;
+    let len = if size == 1 {
+        b.bin_op(Sub, end, start)?
+    } else {
+        let total = b.tempvar();
+        b.assert_bin_op(total, Sub, end, start)?;
+        let size_v = b.constant(size);
+        b.bin_op(Div, total, size_v)?
+    };
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![len]], None)])
+}
+
+/// Upstream `build_u512_safe_divmod_by_u256`.
+#[allow(clippy::too_many_lines, clippy::similar_names)]
+fn u512_divmod(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let bad = || InvocationError::InvalidArgument("u512_safe_divmod_by_u256 arguments".into());
+    let [rc_c, n, d] = cells.as_slice() else { return Err(bad()) };
+    let ([rc0], [n0, n1, n2, n3], [dv0, dv1]) = (rc_c.as_slice(), n.as_slice(), d.as_slice())
+    else {
+        return Err(bad());
+    };
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 9, rc0)?;
+    let dividend0 = input_deref(&mut b, n0)?;
+    let dividend1 = input_deref(&mut b, n1)?;
+    let dividend2 = input_deref(&mut b, n2)?;
+    let dividend3 = input_deref(&mut b, n3)?;
+    let divisor0 = input_deref(&mut b, dv0)?;
+    let divisor1 = input_deref(&mut b, dv1)?;
+    let zero = b.constant(0);
+    let one = b.constant(1);
+    let minus4 = b.constant(u128_max() - 3);
+    let u128_minus_u64 = b.constant(u128_max() - ((BigInt::one() << 64_u32) - 1));
+    let limit = b.constant(u128_bound());
+    let q0 = b.tempvar();
+    let q1 = b.tempvar();
+    let q2 = b.tempvar();
+    let q3 = b.tempvar();
+    let r0 = b.tempvar();
+    let r1 = b.tempvar();
+    b.hint(
+        "Uint512DivModByUint256",
+        &[
+            ("dividend0", dividend0),
+            ("dividend1", dividend1),
+            ("dividend2", dividend2),
+            ("dividend3", dividend3),
+            ("divisor0", divisor0),
+            ("divisor1", divisor1),
+        ],
+        &[
+            ("quotient0", q0),
+            ("quotient1", q1),
+            ("quotient2", q2),
+            ("quotient3", q3),
+            ("remainder0", r0),
+            ("remainder1", r1),
+        ],
+    )?;
+    for v in [q0, q1, q2, q3, r0, r1] {
+        b.buffer_write_and_inc(rc, v)?;
+    }
+    let diff1 = b.tempvar();
+    b.assert_bin_op(diff1, Sub, divisor1, r1)?;
+    b.add_ap(12)?;
+    let diff0 = b.tempvar();
+    let diff0_min1 = b.tempvar();
+    b.jump_nz(diff1, "HighDiff")?;
+    b.assert_bin_op(diff0, Sub, divisor0, r0)?;
+    b.assert_bin_op(diff0_min1, Sub, diff0, one)?;
+    b.buffer_write_and_inc(rc, diff0_min1)?;
+    b.jump("After")?;
+    b.label("HighDiff")?;
+    b.buffer_write_and_inc(rc, diff1)?;
+    b.label("After")?;
+    let wide_mul = |b: &mut CasmBuilder, x: Var, y: Var| -> Built<(Var, Var)> {
+        let low = b.tempvar();
+        let high = b.tempvar();
+        b.hint("WideMul128", &[("lhs", x), ("rhs", y)], &[("high", high), ("low", low)])?;
+        Ok((low, high))
+    };
+    let (q0d0l, q0d0h) = wide_mul(&mut b, q0, divisor0)?;
+    let (q1d0l, q1d0h) = wide_mul(&mut b, q1, divisor0)?;
+    let (q0d1l, q0d1h) = wide_mul(&mut b, q0, divisor1)?;
+    let (q1d1l, q1d1h) = wide_mul(&mut b, q1, divisor1)?;
+    let (q2d0l, q2d0h) = wide_mul(&mut b, q2, divisor0)?;
+    let tv = |b: &mut CasmBuilder, op: CellOperator, x: Var, y: Var| -> Built<Var> {
+        let t = b.tempvar();
+        b.assert_bin_op(t, op, x, y)?;
+        Ok(t)
+    };
+    let p0 = tv(&mut b, Add, q0d0l, r0)?;
+    let p1 = tv(&mut b, Sub, p0, dividend0)?;
+    let left0 = tv(&mut b, Div, p1, limit)?;
+    b.assert_bin_op(left0, Mul, left0, left0)?;
+    let p0 = tv(&mut b, Add, left0, q0d0h)?;
+    let p1 = tv(&mut b, Add, p0, q1d0l)?;
+    let p2 = tv(&mut b, Add, p1, q0d1l)?;
+    let p3 = tv(&mut b, Add, p2, r1)?;
+    let p4 = tv(&mut b, Sub, p3, dividend1)?;
+    let left1 = tv(&mut b, Div, p4, limit)?;
+    b.buffer_write_and_inc(rc, left1)?;
+    let a1 = tv(&mut b, Add, left1, minus4)?;
+    b.buffer_write_and_inc(rc, a1)?;
+    let p0 = tv(&mut b, Add, left1, q1d0h)?;
+    let p1 = tv(&mut b, Add, p0, q0d1h)?;
+    let p2 = tv(&mut b, Add, p1, q1d1l)?;
+    let p3 = tv(&mut b, Add, p2, q2d0l)?;
+    let p4 = tv(&mut b, Sub, p3, dividend2)?;
+    let left2 = tv(&mut b, Div, p4, limit)?;
+    b.buffer_write_and_inc(rc, left2)?;
+    let a2 = tv(&mut b, Add, left2, minus4)?;
+    b.buffer_write_and_inc(rc, a2)?;
+    let small = b.tempvar();
+    let large = b.tempvar();
+    b.jump_nz(q3, "DIVISOR1_EQ_ZERO")?;
+    let q2_lt = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", q2), ("rhs", divisor1)], &[("dst", q2_lt)])?;
+    b.jump_nz(q2_lt, "QUOTIENT2_LESS_THAN_DIVISOR1")?;
+    b.assert_eq(small, divisor1)?;
+    b.assert_eq(large, q2)?;
+    b.jump("MERGE")?;
+    b.label("QUOTIENT2_LESS_THAN_DIVISOR1")?;
+    b.assert_eq(small, q2)?;
+    b.assert_eq(large, divisor1)?;
+    b.jump("MERGE")?;
+    b.label("DIVISOR1_EQ_ZERO")?;
+    b.assert_eq(divisor1, zero)?;
+    let q3_lt = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", q3), ("rhs", divisor0)], &[("dst", q3_lt)])?;
+    b.jump_nz(q3_lt, "QUOTIENT3_LESS_THAN_DIVISOR0")?;
+    b.assert_eq(small, divisor0)?;
+    b.assert_eq(large, q3)?;
+    b.jump("MERGE")?;
+    b.label("QUOTIENT3_LESS_THAN_DIVISOR0")?;
+    b.assert_eq(small, q3)?;
+    b.assert_eq(large, divisor0)?;
+    b.label("MERGE")?;
+    let small_fixed = tv(&mut b, Add, small, u128_minus_u64)?;
+    b.buffer_write_and_inc(rc, small_fixed)?;
+    let qd3 = tv(&mut b, Mul, small, large)?;
+    let e0 = tv(&mut b, Add, left2, q2d0h)?;
+    let e1 = tv(&mut b, Add, e0, q1d1h)?;
+    b.assert_bin_op(dividend3, Add, e1, qd3)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![(
+            "Fallthrough",
+            vec![
+                vec![rc],
+                vec![q0, q1, q2, q3],
+                vec![r0, r1],
+                vec![q0, divisor0, q0d0h, q0d0l],
+                vec![q0, divisor1, q0d1h, q0d1l],
+                vec![q1, divisor0, q1d0h, q1d0l],
+                vec![q1, divisor1, q1d1h, q1d1l],
+                vec![q2, divisor0, q2d0h, q2d0l],
+            ],
+            None,
+        )],
+    )
 }

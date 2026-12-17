@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use hc_sierra::{FunctionId, GenericArg, LibfuncId, LongId, SierraProgram, TypeId, TypeInfo};
-use num_bigint::BigInt;
-use num_traits::{One, Zero};
+use num_bigint::{BigInt, BigUint};
+use num_traits::{One, Signed, Zero};
 
 /// A half-open integer range `[lower, upper)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +136,10 @@ pub enum CoreType {
     BoundedInt(BigInt, BigInt),
     /// `U128MulGuarantee`.
     U128MulGuarantee,
+    /// `bytes31`.
+    Bytes31,
+    /// `Nullable<T>`.
+    Nullable(TypeId),
 }
 
 /// A declared type.
@@ -233,8 +237,72 @@ pub enum Kind {
     UnwrapNonZero,
     /// `array_new<T>`.
     ArrayNew,
-    /// `array_append<T>`.
-    ArrayAppend,
+    /// `array_append<T>`: element type.
+    ArrayAppend(TypeId),
+    /// `withdraw_gas`.
+    WithdrawGas,
+    /// `withdraw_gas_all`.
+    WithdrawGasAll,
+    /// `redeposit_gas`.
+    RedepositGas,
+    /// `get_builtin_costs`.
+    GetBuiltinCosts,
+    /// `alloc_local<T>`.
+    AllocLocal(TypeId),
+    /// `store_local<T>`.
+    StoreLocal(TypeId),
+    /// `finalize_locals`.
+    FinalizeLocals,
+    /// `bounded_int_{add,sub,mul}`.
+    BoundedIntOp(FeltOp),
+    /// `bounded_int_trim_{min,max}`: the trimmed value.
+    BoundedIntTrim(BigInt),
+    /// `bounded_int_div_rem`: lhs and rhs ranges.
+    BoundedIntDivRem(Range, Range),
+    /// `bounded_int_constrain`: the boundary.
+    BoundedIntConstrain(BigInt),
+    /// `enum_from_bounded_int`: variant count.
+    EnumFromBoundedInt(usize),
+    /// `iN_overflowing_{add,sub}_impl`: operator, the type's minimum and maximum.
+    SintOverflowing(FeltOp, BigInt, BigInt),
+    /// `iN_diff`: the type's range size.
+    SintDiff(BigInt),
+    /// `bitwise` and `uN_bitwise`.
+    Bitwise,
+    /// `pedersen`.
+    Pedersen,
+    /// `hades_permutation`.
+    HadesPermutation,
+    /// `u256_safe_divmod`.
+    U256Divmod,
+    /// `u512_safe_divmod_by_u256`.
+    U512DivmodU256,
+    /// `u128s_from_felt252`.
+    U128sFromFelt,
+    /// `bool_not_impl`.
+    BoolNot,
+    /// `array_pop_front` and `array_snapshot_pop_front`: element type.
+    ArrayPopFront(TypeId),
+    /// `array_snapshot_pop_back`: element type.
+    ArrayPopBack(TypeId),
+    /// `array_get`: element type.
+    ArrayGet(TypeId),
+    /// `array_len`: element type.
+    ArrayLen(TypeId),
+    /// `array_slice`: element type.
+    ArraySlice(TypeId),
+    /// `unbox<T>`.
+    Unbox,
+    /// `const_as_box<C, segment>`: segment and const type.
+    ConstAsBox(usize, TypeId),
+    /// `null<T>`.
+    Null,
+    /// `nullable_from_box<T>`.
+    NullableFromBox,
+    /// `match_nullable<T>`.
+    MatchNullable,
+    /// `bytes31_try_from_felt252`.
+    Bytes31TryFromFelt,
 }
 
 /// Upstream `OutputVarReferenceInfo`.
@@ -246,6 +314,8 @@ pub enum RefInfo {
     PartialParam(usize),
     /// A new temporary at stack index `k` of the branch.
     NewTempVar(usize),
+    /// A new local variable.
+    NewLocalVar,
     /// A deferred expression.
     Deferred,
     /// Plain derefs.
@@ -389,12 +459,50 @@ pub fn supported_generic(g: &str) -> bool {
         "unwrap_non_zero",
         "array_new",
         "array_append",
+        "withdraw_gas",
+        "withdraw_gas_all",
+        "redeposit_gas",
+        "get_builtin_costs",
+        "alloc_local",
+        "store_local",
+        "finalize_locals",
+        "bounded_int_add",
+        "bounded_int_sub",
+        "bounded_int_mul",
+        "bounded_int_trim_min",
+        "bounded_int_trim_max",
+        "bounded_int_div_rem",
+        "u512_safe_divmod_by_u256",
+        "bounded_int_constrain",
+        "enum_from_bounded_int",
+        "bitwise",
+        "pedersen",
+        "hades_permutation",
+        "u256_safe_divmod",
+        "u128s_from_felt252",
+        "bool_not_impl",
+        "array_pop_front",
+        "array_snapshot_pop_front",
+        "array_snapshot_pop_back",
+        "array_get",
+        "array_len",
+        "array_slice",
+        "unbox",
+        "const_as_box",
+        "null",
+        "nullable_from_box",
+        "match_nullable",
+        "bytes31_to_felt252",
+        "bytes31_try_from_felt252",
     ];
     FIXED.contains(&g)
-        || uint_op(g).is_some_and(|(w, op)| op != "_wide_mul" || w != UintWidth::U128)
+        || uint_op(g).is_some_and(|(w, op)| {
+            !(w == UintWidth::U128 && (op == "_wide_mul" || op == "_bitwise"))
+        })
+        || sint_op(g).is_some_and(|(bits, op)| op != "_wide_mul" || bits != 128)
 }
 
-const UINT_SUFFIXES: [&str; 8] = [
+const UINT_SUFFIXES: [&str; 9] = [
     "_const",
     "_overflowing_add",
     "_overflowing_sub",
@@ -403,6 +511,7 @@ const UINT_SUFFIXES: [&str; 8] = [
     "_safe_divmod",
     "_to_felt252",
     "_wide_mul",
+    "_bitwise",
 ];
 
 /// `uN<suffix>` as its width and suffix.
@@ -411,6 +520,132 @@ fn uint_op(g: &str) -> Option<(UintWidth, &str)> {
         let rest = g.strip_prefix(w.name())?;
         UINT_SUFFIXES.contains(&rest).then_some((w, rest))
     })
+}
+
+const SINT_WIDTHS: [u32; 5] = [8, 16, 32, 64, 128];
+
+const SINT_SUFFIXES: [&str; 7] = [
+    "_const",
+    "_to_felt252",
+    "_eq",
+    "_diff",
+    "_overflowing_add_impl",
+    "_overflowing_sub_impl",
+    "_wide_mul",
+];
+
+/// `iN<suffix>` as its width in bits and suffix.
+fn sint_op(g: &str) -> Option<(u32, &str)> {
+    SINT_WIDTHS.iter().find_map(|&b| {
+        let rest = g.strip_prefix(&format!("i{b}"))?;
+        SINT_SUFFIXES.contains(&rest).then_some((b, rest))
+    })
+}
+
+/// `(min, max)` of `iN`.
+fn sint_range(bits: u32) -> (BigInt, BigInt) {
+    let h = BigInt::one() << (bits - 1);
+    (-h.clone(), h - 1)
+}
+
+fn uint_of_bits(bits: u32) -> UintWidth {
+    match bits {
+        8 => UintWidth::U8,
+        16 => UintWidth::U16,
+        32 => UintWidth::U32,
+        64 => UintWidth::U64,
+        _ => UintWidth::U128,
+    }
+}
+
+/// Upstream `UserTypeId::from_string` of the core types some signatures name, as the Sierra JSON
+/// carries them (the 256-bit id, little-endian `u32` digits).
+fn user_type(digits: [u32; 8]) -> GenericArg {
+    let v = digits.iter().rev().fold(BigUint::zero(), |acc, d| (acc << 32_u32) + BigUint::from(*d));
+    GenericArg::UserType(v)
+}
+
+fn u512_user_type() -> GenericArg {
+    user_type([
+        1_158_391_078,
+        2_692_734_378,
+        2_558_072_099,
+        912_487_349,
+        3_934_671_025,
+        2_351_117_406,
+        1_740_169_398,
+        43_022_999,
+    ])
+}
+
+fn bool_user_type() -> GenericArg {
+    user_type([
+        813_480_306,
+        3_301_943_960,
+        3_129_481_326,
+        2_959_812_592,
+        2_420_049_613,
+        1_538_456_759,
+        1_268_401_617,
+        52_989_273,
+    ])
+}
+
+fn tuple_user_type() -> GenericArg {
+    user_type([
+        1_380_714_691,
+        777_545_161,
+        640_624_565,
+        3_564_344_830,
+        2_506_258_596,
+        2_515_665_124,
+        462_026_948,
+        49_159_723,
+    ])
+}
+
+fn u256_user_type() -> GenericArg {
+    user_type([
+        1_436_093_362,
+        3_199_161_217,
+        137_809_529,
+        1_090_733_744,
+        1_992_983_881,
+        3_635_953_396,
+        3_091_818_690,
+        39_726_244,
+    ])
+}
+
+/// Upstream `BoundedIntDivRemAlgorithm`.
+#[allow(clippy::enum_variant_names)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DivRemAlgorithm {
+    /// The divisor is small.
+    KnownSmallRhs,
+    /// The quotient is small: its exclusive bound.
+    KnownSmallQuotient(BigInt),
+    /// The dividend is small: the ceiling of its bound's square root.
+    KnownSmallLhs(BigInt),
+}
+
+/// Upstream `BoundedIntDivRemAlgorithm::try_new`.
+pub fn div_rem_algorithm(lhs: &Range, rhs: &Range) -> Option<DivRemAlgorithm> {
+    let q_max = (&lhs.upper - 1) / rhs.lower.clone().max(BigInt::one());
+    if q_max >= u128_bound() || rhs.upper > u128_bound() + 1 {
+        return None;
+    }
+    if &rhs.upper * u128_bound() < prime() {
+        return Some(DivRemAlgorithm::KnownSmallRhs);
+    }
+    let q_upper = q_max + 1;
+    if &q_upper * u128_bound() < prime() {
+        return Some(DivRemAlgorithm::KnownSmallQuotient(q_upper));
+    }
+    let s = lhs.upper.sqrt();
+    let root = if &s * &s == lhs.upper { s } else { s + 1 };
+    (&root * u128_bound() < prime() && root < u128_bound())
+        .then_some(DivRemAlgorithm::KnownSmallLhs(root))
 }
 
 const BUILTIN_TYPES: [&str; 12] = [
@@ -486,6 +721,8 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("Const", [Type(t), rest @ ..]) => CoreType::Const(*t, rest.to_vec()),
         ("BoundedInt", [Value(lo), Value(hi)]) => CoreType::BoundedInt(lo.clone(), hi.clone()),
         ("U128MulGuarantee", []) => CoreType::U128MulGuarantee,
+        ("bytes31", []) => CoreType::Bytes31,
+        ("Nullable", [Type(t)]) => CoreType::Nullable(*t),
         _ => return Err(RegistryError::UnsupportedType(name.to_owned())),
     })
 }
@@ -498,7 +735,9 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::Sint(_)
         | CoreType::Builtin
         | CoreType::Box
-        | CoreType::BoundedInt(..) => Some(1),
+        | CoreType::BoundedInt(..)
+        | CoreType::Bytes31
+        | CoreType::Nullable(_) => Some(1),
         CoreType::Array => Some(2),
         CoreType::NonZero(t) | CoreType::Snapshot(t) | CoreType::Uninitialized(t) => dep(t),
         CoreType::U128MulGuarantee => Some(4),
@@ -526,6 +765,7 @@ fn range_of(core: &CoreType) -> Option<Range> {
             Range::new(-h.clone(), h)
         }
         CoreType::BoundedInt(lo, hi) => Range::new(lo.clone(), hi + 1),
+        CoreType::Bytes31 => Range::new(0, BigInt::one() << 248),
         _ => return None,
     })
 }
@@ -646,6 +886,40 @@ fn cast_sig(from: TypeId, to: TypeId) -> Signature {
     non_branch(vec![from], vec![out(to, RefInfo::SameAsParam(0))], SierraApChange::Known(true))
 }
 
+fn withdraw_sig(params: Vec<TypeId>, rc: TypeId, gb: TypeId) -> Signature {
+    Signature {
+        params,
+        branches: vec![
+            BranchSig {
+                vars: vec![out(rc, RefInfo::Deferred), out(gb, RefInfo::NewTempVar(0))],
+                ap_change: SierraApChange::Known(false),
+            },
+            BranchSig {
+                vars: vec![out(rc, RefInfo::Deferred), out(gb, RefInfo::SameAsParam(1))],
+                ap_change: SierraApChange::Known(false),
+            },
+        ],
+        fallthrough: Some(0),
+    }
+}
+
+fn pop_sig(arr: TypeId, bx: TypeId, elem: RefInfo) -> Signature {
+    Signature {
+        params: vec![arr],
+        branches: vec![
+            BranchSig {
+                vars: vec![out(arr, RefInfo::Deferred), out(bx, elem)],
+                ap_change: SierraApChange::Known(false),
+            },
+            BranchSig {
+                vars: vec![out(arr, RefInfo::SameAsParam(0))],
+                ap_change: SierraApChange::Known(false),
+            },
+        ],
+        fallthrough: Some(0),
+    }
+}
+
 impl Specializer<'_> {
     fn bad<T>(&self, why: &str) -> Spec<T> {
         Err(RegistryError::Specialization(self.name.clone(), why.to_owned()))
@@ -731,6 +1005,79 @@ impl Specializer<'_> {
 
     fn uint_of(&self, w: UintWidth) -> Spec<TypeId> {
         self.concrete(w.name(), vec![])
+    }
+
+    fn array_of(&self, t: TypeId) -> Spec<TypeId> {
+        self.concrete("Array", vec![GenericArg::Type(t)])
+    }
+
+    fn box_of(&self, t: TypeId) -> Spec<TypeId> {
+        self.concrete("Box", vec![GenericArg::Type(t)])
+    }
+
+    fn nullable_of(&self, t: TypeId) -> Spec<TypeId> {
+        self.concrete("Nullable", vec![GenericArg::Type(t)])
+    }
+
+    fn bounded_int(&self, lo: BigInt, hi: BigInt) -> Spec<TypeId> {
+        self.concrete("BoundedInt", vec![GenericArg::Value(lo), GenericArg::Value(hi)])
+    }
+
+    fn sint_of(&self, bits: u32) -> Spec<TypeId> {
+        self.concrete(&format!("i{bits}"), vec![])
+    }
+
+    fn u256(&self) -> Spec<TypeId> {
+        let u = self.uint_of(UintWidth::U128)?;
+        self.concrete("Struct", vec![u256_user_type(), GenericArg::Type(u), GenericArg::Type(u)])
+    }
+
+    fn bool_ty(&self) -> Spec<TypeId> {
+        let unit = self.concrete("Struct", vec![tuple_user_type()])?;
+        self.concrete(
+            "Enum",
+            vec![bool_user_type(), GenericArg::Type(unit), GenericArg::Type(unit)],
+        )
+    }
+
+    /// `NonZero<T>`'s `T`, if `t` is one.
+    fn nz_inner(&self, t: TypeId) -> Spec<Option<TypeId>> {
+        Ok(match &self.entry(t)?.core {
+            CoreType::NonZero(inner) => Some(*inner),
+            _ => None,
+        })
+    }
+
+    /// Two numeric type arguments and their ranges.
+    fn bounded_args(&self) -> Spec<(TypeId, TypeId, Range, Range)> {
+        let (lhs, rhs) = self.two()?;
+        Ok((lhs, rhs, self.range_of_type(lhs)?, self.range_of_type(rhs)?))
+    }
+
+    /// `bounded_int_constrain<T, b>`: the type, the boundary, `NonZero`'s inner type and the range.
+    fn constrain_args(&self) -> Spec<(TypeId, BigInt, Option<TypeId>, Range)> {
+        match self.args() {
+            [GenericArg::Type(t), GenericArg::Value(b)] => {
+                let inner = self.nz_inner(*t)?;
+                let rng = self.range_of_type(inner.unwrap_or(*t))?;
+                if !(rng.lower < *b && *b < rng.upper) {
+                    return self.bad("boundary outside the range");
+                }
+                Ok((*t, b.clone(), inner, rng))
+            }
+            _ => self.bad("expected a type and a boundary"),
+        }
+    }
+
+    /// `bounded_int_trim_{min,max}<T>`: the type, the result's bounds and the trimmed value.
+    fn trim_args(&self, is_max: bool) -> Spec<(TypeId, BigInt, BigInt, BigInt)> {
+        let t = self.single()?;
+        let r = self.range_of_type(t)?;
+        Ok(if is_max {
+            (t, r.lower.clone(), &r.upper - 2, &r.upper - 1)
+        } else {
+            (t, &r.lower + 1, &r.upper - 1, r.lower.clone())
+        })
     }
 
     fn struct_members(&self, t: TypeId) -> Spec<Vec<TypeId>> {
@@ -890,27 +1237,129 @@ impl Specializer<'_> {
                 self.single()?;
                 Kind::ArrayNew
             }
-            "array_append" => {
-                self.single()?;
-                Kind::ArrayAppend
-            }
-            _ => match uint_op(g) {
-                Some((_, "_const")) => Kind::UintConst(self.value()?),
-                Some((w, op)) => {
-                    self.no_args()?;
-                    match op {
-                        "_overflowing_add" => Kind::UintOverflowingAdd(w),
-                        "_overflowing_sub" => Kind::UintOverflowingSub(w),
-                        "_eq" => Kind::UintEq,
-                        "_is_zero" => Kind::UintIsZero,
-                        "_wide_mul" if w != UintWidth::U128 => Kind::UintWideMul,
-                        "_safe_divmod" => Kind::UintDivmod(w),
-                        "_to_felt252" => Kind::UintToFelt,
-                        _ => return self.unsupported(),
-                    }
+            "array_append" => Kind::ArrayAppend(self.single()?),
+            "withdraw_gas"
+            | "withdraw_gas_all"
+            | "redeposit_gas"
+            | "get_builtin_costs"
+            | "finalize_locals"
+            | "bitwise"
+            | "pedersen"
+            | "hades_permutation"
+            | "u256_safe_divmod"
+            | "u512_safe_divmod_by_u256"
+            | "u128s_from_felt252"
+            | "bool_not_impl"
+            | "bytes31_to_felt252"
+            | "bytes31_try_from_felt252" => {
+                self.no_args()?;
+                match g {
+                    "withdraw_gas" => Kind::WithdrawGas,
+                    "withdraw_gas_all" => Kind::WithdrawGasAll,
+                    "redeposit_gas" => Kind::RedepositGas,
+                    "get_builtin_costs" => Kind::GetBuiltinCosts,
+                    "finalize_locals" => Kind::FinalizeLocals,
+                    "bitwise" => Kind::Bitwise,
+                    "pedersen" => Kind::Pedersen,
+                    "hades_permutation" => Kind::HadesPermutation,
+                    "u256_safe_divmod" => Kind::U256Divmod,
+                    "u512_safe_divmod_by_u256" => Kind::U512DivmodU256,
+                    "u128s_from_felt252" => Kind::U128sFromFelt,
+                    "bool_not_impl" => Kind::BoolNot,
+                    "bytes31_to_felt252" => Kind::UintToFelt,
+                    _ => Kind::Bytes31TryFromFelt,
                 }
-                None => return self.unsupported(),
+            }
+            "alloc_local" => Kind::AllocLocal(self.single()?),
+            "store_local" => Kind::StoreLocal(self.single()?),
+            "bounded_int_add" => {
+                self.bounded_args()?;
+                Kind::BoundedIntOp(FeltOp::Add)
+            }
+            "bounded_int_sub" => {
+                self.bounded_args()?;
+                Kind::BoundedIntOp(FeltOp::Sub)
+            }
+            "bounded_int_mul" => {
+                self.two()?;
+                Kind::BoundedIntOp(FeltOp::Mul)
+            }
+            "bounded_int_trim_min" => Kind::BoundedIntTrim(self.trim_args(false)?.3),
+            "bounded_int_trim_max" => Kind::BoundedIntTrim(self.trim_args(true)?.3),
+            "bounded_int_div_rem" => {
+                let (_, _, lr, rr) = self.bounded_args()?;
+                Kind::BoundedIntDivRem(lr, rr)
+            }
+            "bounded_int_constrain" => Kind::BoundedIntConstrain(self.constrain_args()?.1),
+            "enum_from_bounded_int" => {
+                Kind::EnumFromBoundedInt(self.enum_variants(self.single()?)?.len())
+            }
+            "array_pop_front" | "array_snapshot_pop_front" => Kind::ArrayPopFront(self.single()?),
+            "array_snapshot_pop_back" => Kind::ArrayPopBack(self.single()?),
+            "array_get" => Kind::ArrayGet(self.single()?),
+            "array_len" => Kind::ArrayLen(self.single()?),
+            "array_slice" => Kind::ArraySlice(self.single()?),
+            "unbox" => {
+                self.single()?;
+                Kind::Unbox
+            }
+            "const_as_box" => match self.args() {
+                [GenericArg::Type(c), GenericArg::Value(seg)] => {
+                    let seg = usize::try_from(seg).map_err(|_| {
+                        RegistryError::Specialization(self.name.clone(), "segment".into())
+                    })?;
+                    Kind::ConstAsBox(seg, *c)
+                }
+                _ => return self.bad("expected a const type and a segment"),
             },
+            "null" => {
+                self.single()?;
+                Kind::Null
+            }
+            "nullable_from_box" => {
+                self.single()?;
+                Kind::NullableFromBox
+            }
+            "match_nullable" => {
+                self.single()?;
+                Kind::MatchNullable
+            }
+            _ => {
+                if let Some((bits, op)) = sint_op(g) {
+                    let (lo, hi) = sint_range(bits);
+                    if op == "_const" {
+                        return Ok(Kind::UintConst(self.value()?));
+                    }
+                    self.no_args()?;
+                    return Ok(match op {
+                        "_to_felt252" => Kind::UintToFelt,
+                        "_eq" => Kind::UintEq,
+                        "_wide_mul" if bits != 128 => Kind::UintWideMul,
+                        "_diff" => Kind::SintDiff(hi - lo + 1),
+                        "_overflowing_add_impl" => Kind::SintOverflowing(FeltOp::Add, lo, hi),
+                        "_overflowing_sub_impl" => Kind::SintOverflowing(FeltOp::Sub, lo, hi),
+                        _ => return self.unsupported(),
+                    });
+                }
+                match uint_op(g) {
+                    Some((_, "_const")) => Kind::UintConst(self.value()?),
+                    Some((w, op)) => {
+                        self.no_args()?;
+                        match op {
+                            "_overflowing_add" => Kind::UintOverflowingAdd(w),
+                            "_overflowing_sub" => Kind::UintOverflowingSub(w),
+                            "_eq" => Kind::UintEq,
+                            "_is_zero" => Kind::UintIsZero,
+                            "_wide_mul" if w != UintWidth::U128 => Kind::UintWideMul,
+                            "_safe_divmod" => Kind::UintDivmod(w),
+                            "_to_felt252" => Kind::UintToFelt,
+                            "_bitwise" if w != UintWidth::U128 => Kind::Bitwise,
+                            _ => return self.unsupported(),
+                        }
+                    }
+                    None => return self.unsupported(),
+                }
+            }
         })
     }
 
@@ -947,6 +1396,16 @@ impl Specializer<'_> {
         })
     }
 
+    fn bitwise_sig(&self, t: TypeId) -> Spec<Signature> {
+        let bw = self.concrete("Bitwise", vec![])?;
+        let o = out(t, RefInfo::Deferred);
+        Ok(non_branch(
+            vec![bw, t, t],
+            vec![out(bw, RefInfo::Deferred), o, o, o],
+            SierraApChange::Known(true),
+        ))
+    }
+
     fn return_vars(&self, tys: &[TypeId]) -> Spec<Vec<OutVar>> {
         let mut k = 0;
         let mut outs = Vec::with_capacity(tys.len());
@@ -961,9 +1420,11 @@ impl Specializer<'_> {
         Ok(outs)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
     fn signature(&self) -> Spec<Signature> {
-        use RefInfo::{Deferred, NewTempVar, PartialParam, SameAsParam, SimpleDerefs, ZeroSized};
+        use RefInfo::{
+            Deferred, NewLocalVar, NewTempVar, PartialParam, SameAsParam, SimpleDerefs, ZeroSized,
+        };
         use SierraApChange::Known;
         let g = self.generic();
         if let Some(o) = strip_felt(g, "").and_then(felt_op) {
@@ -1153,6 +1614,386 @@ impl Specializer<'_> {
                 let a = self.concrete("Array", vec![GenericArg::Type(t)])?;
                 non_branch(vec![a, t], vec![out(a, Deferred)], Known(true))
             }
+            "withdraw_gas" => {
+                let rc = self.range_check()?;
+                let gb = self.concrete("GasBuiltin", vec![])?;
+                withdraw_sig(vec![rc, gb], rc, gb)
+            }
+            "withdraw_gas_all" => {
+                let rc = self.range_check()?;
+                let gb = self.concrete("GasBuiltin", vec![])?;
+                let bc = self.concrete("BuiltinCosts", vec![])?;
+                withdraw_sig(vec![rc, gb, bc], rc, gb)
+            }
+            "redeposit_gas" => {
+                let gb = self.concrete("GasBuiltin", vec![])?;
+                non_branch(vec![gb], vec![out(gb, Deferred)], Known(false))
+            }
+            "get_builtin_costs" => {
+                let bc = self.concrete("BuiltinCosts", vec![])?;
+                non_branch(vec![], vec![out(bc, Deferred)], Known(false))
+            }
+            "alloc_local" => {
+                let t = self.single()?;
+                let z = self.zero(t)?;
+                let u = self.concrete("Uninitialized", vec![GenericArg::Type(t)])?;
+                non_branch(
+                    vec![],
+                    vec![out(u, if z { ZeroSized } else { NewLocalVar })],
+                    Known(true),
+                )
+            }
+            "store_local" => {
+                let t = self.single()?;
+                let i = self.info(t)?;
+                if !i.storable {
+                    return self.bad("type is not storable");
+                }
+                let u = self.concrete("Uninitialized", vec![GenericArg::Type(t)])?;
+                let r = if i.zero_sized { ZeroSized } else { NewLocalVar };
+                non_branch(vec![u, t], vec![out(t, r)], Known(true))
+            }
+            "finalize_locals" => non_branch(vec![], vec![], Known(false)),
+            "bounded_int_add" | "bounded_int_sub" => {
+                let (lhs, rhs, lr, rr) = self.bounded_args()?;
+                let (lo, hi) = if g == "bounded_int_add" {
+                    (&lr.lower + &rr.lower, (&lr.upper - 1) + (&rr.upper - 1))
+                } else {
+                    (&lr.lower - (&rr.upper - 1), (&lr.upper - 1) - &rr.lower)
+                };
+                let res = self.bounded_int(lo, hi)?;
+                non_branch(vec![lhs, rhs], vec![out(res, Deferred)], Known(true))
+            }
+            "bounded_int_mul" => {
+                let (lhs, rhs) = self.two()?;
+                let ln = self.nz_inner(lhs)?;
+                let rn = self.nz_inner(rhs)?;
+                if ln.is_some() != rn.is_some() {
+                    return self.bad("mixed NonZero operands");
+                }
+                let lr = self.range_of_type(ln.unwrap_or(lhs))?;
+                let rr = self.range_of_type(rn.unwrap_or(rhs))?;
+                let (l0, l1) = (lr.lower.clone(), &lr.upper - 1);
+                let (r0, r1) = (rr.lower.clone(), &rr.upper - 1);
+                let extremes = [&l0 * &r0, &l0 * &r1, &l1 * &r0, &l1 * &r1];
+                let lo = extremes.iter().min().cloned().unwrap_or_default();
+                let hi = extremes.iter().max().cloned().unwrap_or_default();
+                let res = self.bounded_int(lo, hi)?;
+                let o = if ln.is_none() { res } else { self.non_zero(res)? };
+                non_branch(vec![lhs, rhs], vec![out(o, Deferred)], Known(true))
+            }
+            "bounded_int_trim_min" | "bounded_int_trim_max" => {
+                let (t, lo, hi, trimmed) = self.trim_args(g == "bounded_int_trim_max")?;
+                let res = self.bounded_int(lo, hi)?;
+                let ch = Known(trimmed.is_zero());
+                Signature {
+                    params: vec![t],
+                    branches: vec![
+                        BranchSig { vars: vec![], ap_change: ch },
+                        BranchSig { vars: vec![out(res, SameAsParam(0))], ap_change: ch },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "bounded_int_div_rem" => {
+                let (lhs, rhs, lr, rr) = self.bounded_args()?;
+                if lr.lower.is_negative() || rr.lower.is_negative() {
+                    return self.bad("negative div_rem operand");
+                }
+                if div_rem_algorithm(&lr, &rr).is_none() {
+                    return self.bad("no div_rem algorithm");
+                }
+                if rr.upper < BigInt::from(2) {
+                    return self.bad("div_rem by a range below 2");
+                }
+                let q_min = &lr.lower / (&rr.upper - 1);
+                let q_max = (&lr.upper - 1) / rr.lower.clone().max(BigInt::one());
+                let rc = self.range_check()?;
+                let nz = self.non_zero(rhs)?;
+                let q = self.bounded_int(q_min, q_max)?;
+                let r = self.bounded_int(BigInt::zero(), &rr.upper - 2)?;
+                non_branch(
+                    vec![rc, lhs, nz],
+                    vec![out(rc, Deferred), out(q, SimpleDerefs), out(r, SimpleDerefs)],
+                    Known(false),
+                )
+            }
+            "bounded_int_constrain" => {
+                let (t, b, inner, rng) = self.constrain_args()?;
+                let rc = self.range_check()?;
+                let branch = |lo: BigInt, hi: BigInt| -> Spec<BranchSig> {
+                    let res0 = self.bounded_int(lo, hi - 1)?;
+                    let res = if inner.is_none() { res0 } else { self.non_zero(res0)? };
+                    Ok(BranchSig {
+                        vars: vec![out(rc, Deferred), out(res, SameAsParam(1))],
+                        ap_change: Known(false),
+                    })
+                };
+                Signature {
+                    params: vec![rc, t],
+                    branches: vec![
+                        branch(rng.lower.clone(), b.clone())?,
+                        branch(b, rng.upper.clone())?,
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "enum_from_bounded_int" => {
+                let e = self.single()?;
+                let n = self.enum_variants(e)?.len();
+                let input = self.bounded_int(BigInt::zero(), BigInt::from(n) - 1)?;
+                if n <= 2 {
+                    cast_sig(input, e)
+                } else {
+                    non_branch(vec![input], vec![out(e, Deferred)], Known(false))
+                }
+            }
+            "bitwise" => self.bitwise_sig(self.uint_of(UintWidth::U128)?)?,
+            "pedersen" => {
+                let p = self.concrete("Pedersen", vec![])?;
+                let f = self.felt()?;
+                non_branch(vec![p, f, f], vec![out(p, Deferred), out(f, Deferred)], Known(true))
+            }
+            "hades_permutation" => {
+                let p = self.concrete("Poseidon", vec![])?;
+                let f = self.felt()?;
+                non_branch(
+                    vec![p, f, f, f],
+                    vec![out(p, Deferred), out(f, Deferred), out(f, Deferred), out(f, Deferred)],
+                    Known(true),
+                )
+            }
+            "u256_safe_divmod" => {
+                let rc = self.range_check()?;
+                let u = self.u256()?;
+                let nz = self.non_zero(u)?;
+                let gty = self.concrete("U128MulGuarantee", vec![])?;
+                non_branch(
+                    vec![rc, u, nz],
+                    vec![
+                        out(rc, Deferred),
+                        out(u, SimpleDerefs),
+                        out(u, SimpleDerefs),
+                        out(gty, SimpleDerefs),
+                    ],
+                    Known(false),
+                )
+            }
+            "u512_safe_divmod_by_u256" => {
+                let rc = self.range_check()?;
+                let u = self.u256()?;
+                let nz = self.non_zero(u)?;
+                let w = self.uint_of(UintWidth::U128)?;
+                let u512 = self.concrete(
+                    "Struct",
+                    vec![
+                        u512_user_type(),
+                        GenericArg::Type(w),
+                        GenericArg::Type(w),
+                        GenericArg::Type(w),
+                        GenericArg::Type(w),
+                    ],
+                )?;
+                let gty = self.concrete("U128MulGuarantee", vec![])?;
+                let mut vars =
+                    vec![out(rc, Deferred), out(u512, SimpleDerefs), out(u, SimpleDerefs)];
+                vars.extend(std::iter::repeat_n(out(gty, SimpleDerefs), 5));
+                non_branch(vec![rc, u512, nz], vars, Known(false))
+            }
+            "u128s_from_felt252" => {
+                let rc = self.range_check()?;
+                let f = self.felt()?;
+                let u = self.uint_of(UintWidth::U128)?;
+                Signature {
+                    params: vec![rc, f],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(u, SameAsParam(1))],
+                            ap_change: Known(false),
+                        },
+                        BranchSig {
+                            vars: vec![
+                                out(rc, Deferred),
+                                out(u, NewTempVar(0)),
+                                out(u, NewTempVar(1)),
+                            ],
+                            ap_change: Known(false),
+                        },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "bool_not_impl" => {
+                let b = self.bool_ty()?;
+                non_branch(vec![b], vec![out(b, Deferred)], Known(false))
+            }
+            "array_pop_front" => {
+                let t = self.single()?;
+                pop_sig(self.array_of(t)?, self.box_of(t)?, PartialParam(0))
+            }
+            "array_snapshot_pop_front" | "array_snapshot_pop_back" => {
+                let t = self.single()?;
+                let sa = self.snapshot_of(self.array_of(t)?)?;
+                let bx = self.box_of(self.snapshot_of(t)?)?;
+                pop_sig(
+                    sa,
+                    bx,
+                    if g == "array_snapshot_pop_front" { PartialParam(0) } else { Deferred },
+                )
+            }
+            "array_get" => {
+                let t = self.single()?;
+                let rc = self.range_check()?;
+                let sa = self.snapshot_of(self.array_of(t)?)?;
+                let idx = self.uint_of(UintWidth::U32)?;
+                let bx = self.box_of(self.snapshot_of(t)?)?;
+                Signature {
+                    params: vec![rc, sa, idx],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(bx, Deferred)],
+                            ap_change: Known(false),
+                        },
+                        BranchSig { vars: vec![out(rc, Deferred)], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "array_len" => {
+                let t = self.single()?;
+                let sa = self.snapshot_of(self.array_of(t)?)?;
+                let idx = self.uint_of(UintWidth::U32)?;
+                non_branch(vec![sa], vec![out(idx, Deferred)], Known(false))
+            }
+            "array_slice" => {
+                let t = self.single()?;
+                let rc = self.range_check()?;
+                let sa = self.snapshot_of(self.array_of(t)?)?;
+                let idx = self.uint_of(UintWidth::U32)?;
+                Signature {
+                    params: vec![rc, sa, idx, idx],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(sa, Deferred)],
+                            ap_change: Known(false),
+                        },
+                        BranchSig { vars: vec![out(rc, Deferred)], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "unbox" => {
+                let t = self.single()?;
+                let r = if self.zero(t)? { ZeroSized } else { Deferred };
+                non_branch(vec![self.box_of(t)?], vec![out(t, r)], Known(true))
+            }
+            "const_as_box" => match self.args() {
+                [GenericArg::Type(c), GenericArg::Value(_)] => {
+                    let inner = match &self.entry(*c)?.core {
+                        CoreType::Const(inner, _) => *inner,
+                        _ => return self.bad("not a const type"),
+                    };
+                    non_branch(vec![], vec![out(self.box_of(inner)?, NewTempVar(0))], Known(false))
+                }
+                _ => return self.bad("expected a const type and a segment"),
+            },
+            "null" => {
+                let t = self.single()?;
+                non_branch(vec![], vec![out(self.nullable_of(t)?, Deferred)], Known(true))
+            }
+            "nullable_from_box" => {
+                let t = self.single()?;
+                cast_sig(self.box_of(t)?, self.nullable_of(t)?)
+            }
+            "match_nullable" => {
+                let t = self.single()?;
+                let n = self.nullable_of(t)?;
+                let bx = self.box_of(t)?;
+                Signature {
+                    params: vec![n],
+                    branches: vec![
+                        BranchSig { vars: vec![], ap_change: Known(true) },
+                        BranchSig { vars: vec![out(bx, SameAsParam(0))], ap_change: Known(true) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
+            "bytes31_try_from_felt252" => {
+                let rc = self.range_check()?;
+                let f = self.felt()?;
+                let b = self.concrete("bytes31", vec![])?;
+                Signature {
+                    params: vec![rc, f],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(b, SameAsParam(1))],
+                            ap_change: Known(false),
+                        },
+                        BranchSig { vars: vec![out(rc, Deferred)], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            _ if sint_op(g).is_some() => {
+                let Some((bits, op)) = sint_op(g) else { return self.unsupported() };
+                let t = self.sint_of(bits)?;
+                match op {
+                    "_const" => non_branch(vec![], vec![out(t, Deferred)], Known(true)),
+                    "_to_felt252" => cast_sig(t, self.felt()?),
+                    "_eq" => Signature {
+                        params: vec![t, t],
+                        branches: vec![
+                            BranchSig { vars: vec![], ap_change: Known(false) },
+                            BranchSig { vars: vec![], ap_change: Known(false) },
+                        ],
+                        fallthrough: Some(0),
+                    },
+                    "_wide_mul" if bits != 128 => {
+                        let res = self.sint_of(2 * bits)?;
+                        non_branch(vec![t, t], vec![out(res, Deferred)], Known(true))
+                    }
+                    "_diff" => {
+                        let rc = self.range_check()?;
+                        let u = self.uint_of(uint_of_bits(bits))?;
+                        let wrapping = if bits == 128 { NewTempVar(0) } else { Deferred };
+                        Signature {
+                            params: vec![rc, t, t],
+                            branches: vec![
+                                BranchSig {
+                                    vars: vec![out(rc, Deferred), out(u, NewTempVar(0))],
+                                    ap_change: Known(false),
+                                },
+                                BranchSig {
+                                    vars: vec![out(rc, Deferred), out(u, wrapping)],
+                                    ap_change: Known(false),
+                                },
+                            ],
+                            fallthrough: Some(0),
+                        }
+                    }
+                    "_overflowing_add_impl" | "_overflowing_sub_impl" => {
+                        let rc = self.range_check()?;
+                        let wrapping = BranchSig {
+                            vars: vec![out(rc, Deferred), out(t, Deferred)],
+                            ap_change: Known(false),
+                        };
+                        Signature {
+                            params: vec![rc, t, t],
+                            branches: vec![
+                                BranchSig {
+                                    vars: vec![out(rc, Deferred), out(t, SimpleDerefs)],
+                                    ap_change: Known(false),
+                                },
+                                wrapping.clone(),
+                                wrapping,
+                            ],
+                            fallthrough: Some(0),
+                        }
+                    }
+                    _ => return self.unsupported(),
+                }
+            }
             _ => match uint_op(g) {
                 Some((w, op)) => {
                     let t = self.uint_of(w)?;
@@ -1193,6 +2034,7 @@ impl Specializer<'_> {
                             )
                         }
                         "_to_felt252" => cast_sig(t, self.felt()?),
+                        "_bitwise" if w != UintWidth::U128 => self.bitwise_sig(t)?,
                         _ => return self.unsupported(),
                     }
                 }

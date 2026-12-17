@@ -2,28 +2,28 @@
 //! upstream `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `annotations.rs` and
 //! `relocations.rs` (cited, not copied).
 //!
-//! Differences from upstream, none of which changes the bytes of an accepted program: gas, locals
-//! and constant segments are outside the subset (programs using them are declined before any
-//! code is produced), so the gas wallet, frame state and data tail are not modelled; upstream
-//! panics are reported as errors.
+//! Differences from upstream, none of which changes the bytes of an accepted program: the gas
+//! wallet upstream threads through annotations (and only ever checks against the solved gas
+//! metadata) is not modelled, and upstream panics are reported as errors. The frame state, the
+//! end-of-program and constant-segment relocations and the constant data tail are modelled.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm};
+use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm, ResOperand};
 use hc_sierra::{
-    BranchTarget, FunctionId, Invocation, SierraProgram, Statement, VarId, next_statement,
+    BranchTarget, FunctionId, Invocation, SierraProgram, Statement, TypeId, VarId, next_statement,
 };
 use num_bigint::BigInt;
 
 use crate::ap_change::{Metadata, compute_metadata};
 use crate::expression::{ApChange, CellExpr};
 use crate::invocation::{
-    ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, Intro, IntroPoint, RefValue,
-    TrackingChange, references_on_stack,
+    ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, FrameState, Intro, IntroPoint,
+    RefValue, RelocTarget, TrackingChange, references_on_stack,
 };
 use crate::libfuncs::compile_invocation;
-use crate::registry::{Registry, RegistryError, Signature};
+use crate::registry::{Kind, Registry, RegistryError, Signature};
 
 /// Why compilation stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,8 +139,8 @@ struct Loop<'a> {
     annotations: BTreeMap<usize, Annotation>,
     instructions: Vec<CasmInstr>,
     offset: usize,
-    /// (program-wide instruction index, target statement).
-    relocs: Vec<(usize, usize)>,
+    /// (program-wide instruction index, target).
+    relocs: Vec<(usize, RelocTarget)>,
     infos: Vec<StatementInfo>,
     perturbation: Option<Perturbation>,
 }
@@ -199,6 +199,7 @@ fn compile_with(
             env: Environment {
                 ap_tracking: ApTracking::Enabled(0, ApTrackingBase::FunctionStart),
                 stack_size: 0,
+                frame: FrameState::BeforeAllocation,
             },
         };
         set_or_assert(&mut lp.annotations, f.entry, ann)?;
@@ -280,7 +281,7 @@ impl Loop<'_> {
     ) {
         let size: usize = instrs.iter().map(CasmInstr::size).sum();
         let base = self.instructions.len();
-        self.relocs.extend(relocs.iter().map(|r| (base + r.instruction, r.statement)));
+        self.relocs.extend(relocs.iter().map(|r| (base + r.instruction, r.target)));
         self.infos.push(StatementInfo { start: self.offset, end: self.offset + size, branches });
         self.instructions.extend(instrs);
         self.offset += size;
@@ -308,6 +309,12 @@ impl Loop<'_> {
                             "function ap change mismatch: expected {expected:?}, found {:?}",
                             ann.env.ap_tracking
                         ),
+                    );
+                }
+                if matches!(ann.env.frame, FrameState::Allocating(..)) {
+                    return stmt_err(
+                        idx,
+                        "locals were allocated but finalize_locals was not called",
                     );
                 }
                 let Some(f) = self.prog.functions.iter().find(|f| f.id == ann.function) else {
@@ -373,7 +380,7 @@ impl Loop<'_> {
                 }
             }
         }
-        let ann = Annotation { refs: remaining, ..ann.clone() };
+        let ann = Annotation { refs: remaining, env: compiled.environment, ..ann.clone() };
         for (bi, bc) in inv.branches.iter().zip(&compiled.branches) {
             self.propagate(idx, next_statement(idx, bi.target), &ann, &bi.results, bc, branching)?;
         }
@@ -453,13 +460,15 @@ impl Loop<'_> {
             refs,
             function: ann.function,
             convergence: !must_set,
-            env: Environment { ap_tracking: tracking, stack_size },
+            env: Environment { ap_tracking: tracking, stack_size, frame: ann.env.frame },
         };
         set_or_assert(&mut self.annotations, dst, new)
     }
 
     fn finish(self, metadata: Metadata) -> Compiling<CompiledProgram> {
         let starts: Vec<usize> = self.infos.iter().map(|s| s.start).collect();
+        let code_end = self.infos.last().map_or(0, |s| s.end);
+        let consts = const_segments(self.reg, self.prog).map_err(CompileError::Assembly)?;
         let mut instructions = self.instructions;
         let mut pcs = Vec::with_capacity(instructions.len());
         let mut pc = 0;
@@ -467,20 +476,46 @@ impl Loop<'_> {
             pcs.push(pc);
             pc += i.size();
         }
-        for (index, statement) in self.relocs {
-            let start = starts.get(statement).ok_or_else(|| {
-                CompileError::Assembly(format!("relocation to unknown statement #{statement}"))
-            })?;
-            let delta = BigInt::from(*start) - BigInt::from(pcs[index]);
-            let instr = &mut instructions[index];
-            let (Body::Call { relative: true, target }
-            | Body::Jump { relative: true, target }
-            | Body::Jnz { target, .. }) = &mut instr.body
-            else {
-                return Err(CompileError::Assembly("bad relocation".into()));
+        // Upstream `Relocation::apply`.
+        let target = |t: RelocTarget| -> Compiling<usize> {
+            let segment = |seg: usize| {
+                consts
+                    .segments
+                    .iter()
+                    .find(|(i, _)| *i == seg)
+                    .map(|(_, s)| s)
+                    .ok_or_else(|| CompileError::Assembly("unknown const segment".into()))
             };
-            let DerefOrImm::Imm(v) = target else {
-                return Err(CompileError::Assembly("bad relocation".into()));
+            match t {
+                RelocTarget::Statement(st) => starts.get(st).copied().ok_or_else(|| {
+                    CompileError::Assembly(format!("relocation to unknown statement #{st}"))
+                }),
+                RelocTarget::EndOfProgram => Ok(code_end + consts.total_size),
+                RelocTarget::Segment(seg) => Ok(code_end + segment(seg)?.offset),
+                RelocTarget::Const(seg, ty) => {
+                    let sg = segment(seg)?;
+                    let off = sg
+                        .const_offsets
+                        .iter()
+                        .find(|(t, _)| *t == ty)
+                        .map(|(_, o)| *o)
+                        .ok_or_else(|| {
+                            CompileError::Assembly("const type not found in its segment".into())
+                        })?;
+                    Ok(code_end + sg.offset + off)
+                }
+            }
+        };
+        for (index, t) in self.relocs {
+            let delta = BigInt::from(target(t)?) - BigInt::from(pcs[index]);
+            let instr = &mut instructions[index];
+            let inc_ap = instr.inc_ap;
+            let v = match &mut instr.body {
+                Body::Call { relative: true, target: DerefOrImm::Imm(v) } if !inc_ap => v,
+                Body::Jump { relative: true, target: DerefOrImm::Imm(v) }
+                | Body::Jnz { target: DerefOrImm::Imm(v), .. }
+                | Body::AssertEq(_, ResOperand::BinOp(_, _, DerefOrImm::Imm(v))) => v,
+                _ => return Err(CompileError::Assembly("bad relocation".into())),
             };
             *v += delta;
         }
@@ -488,8 +523,56 @@ impl Loop<'_> {
         for i in &instructions {
             bytecode.extend(i.words().map_err(CompileError::Assembly)?);
         }
+        let ret_word = CasmInstr::ret().words().map_err(CompileError::Assembly)?;
+        for (_, seg) in &consts.segments {
+            bytecode.extend(ret_word.iter().cloned());
+            bytecode.extend(seg.values.iter().cloned());
+        }
         Ok(CompiledProgram { instructions, statements: self.infos, bytecode, metadata })
     }
+}
+
+/// Upstream `ConstSegment`.
+struct ConstSegment {
+    values: Vec<BigInt>,
+    /// Latest first (a repeated type points at its last copy, as upstream's map insert does).
+    const_offsets: Vec<(TypeId, usize)>,
+    /// From the end of the code.
+    offset: usize,
+}
+
+/// Upstream `ConstsInfo` (without circuits, which are outside the subset).
+struct ConstsInfo {
+    segments: Vec<(usize, ConstSegment)>,
+    total_size: usize,
+}
+
+/// Upstream `ConstsInfo::new`: every `const_as_box` declaration, in declaration order, appends its
+/// constant to its segment; segments must be numbered in order of first use.
+fn const_segments(reg: &Registry, prog: &SierraProgram) -> Result<ConstsInfo, String> {
+    let mut segments: Vec<(usize, ConstSegment)> = Vec::new();
+    for d in &prog.libfuncs {
+        let Some(lf) = reg.libfunc(d.id) else { continue };
+        let Kind::ConstAsBox(seg, ty) = lf.kind else { continue };
+        let values = reg.const_values(ty)?;
+        match segments.iter_mut().find(|(i, _)| *i == seg) {
+            Some((_, sg)) => {
+                sg.const_offsets.insert(0, (ty, sg.values.len()));
+                sg.values.extend(values);
+            }
+            None => segments
+                .push((seg, ConstSegment { values, const_offsets: vec![(ty, 0)], offset: 0 })),
+        }
+    }
+    if segments.iter().enumerate().any(|(k, (i, _))| k != *i) {
+        return Err("const segments out of order".into());
+    }
+    let mut offset = 0;
+    for (_, sg) in &mut segments {
+        sg.offset = offset;
+        offset += 1 + sg.values.len();
+    }
+    Ok(ConstsInfo { segments, total_size: offset })
 }
 
 /// Upstream `check_basic_structure`.
@@ -546,6 +629,9 @@ fn set_or_assert(
     }
     if old.env.ap_tracking != new.env.ap_tracking {
         return stmt_err(idx, "inconsistent ap tracking at a merge");
+    }
+    if old.env.frame != new.env.frame {
+        return stmt_err(idx, "inconsistent frame state at a merge");
     }
     if old.refs.len() != new.refs.len() {
         return stmt_err(idx, "variable count mismatch at a merge");
