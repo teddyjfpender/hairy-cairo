@@ -9,8 +9,9 @@ module Main (main) where
 import Control.Monad (filterM)
 import Data.Aeson (FromJSON (..), eitherDecodeFileStrict, withObject, (.:))
 import qualified Data.ByteString as BS
-import Data.List (sort)
-import HairyCairo.Casm.Assembly (opSize, renderInstr)
+import Data.List (sort, stripPrefix)
+import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
+import HairyCairo.Casm.Hint (Hint (..))
 import HairyCairo.Compile
 import HairyCairo.Sierra.Registry (RegistryError (..))
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
@@ -34,13 +35,19 @@ expectedRejections =
   , ("u256_math", "bounded_int_trim_max")
   ]
 
--- | An upstream instruction: pc, size, and the body line of its text (hint lines dropped).
-data Placed = Placed Int Int String
+-- | An upstream instruction: pc, size, the body line of its text (hint lines dropped) and the
+-- names of its hints.
+data Placed = Placed Int Int String [String]
 
 instance FromJSON Placed where
   parseJSON = withObject "PlacedInstruction" $ \o -> do
     text <- o .: "text"
-    Placed <$> o .: "pc" <*> o .: "size" <*> pure (reverse (takeWhile (/= '\n') (reverse text)))
+    hints <- o .: "hints"
+    Placed <$> o .: "pc" <*> o .: "size" <*> pure (reverse (takeWhile (/= '\n') (reverse text))) <*> pure (map hintKind hints)
+    where
+      -- Upstream prints hints with Debug, e.g. @Core(Core(TestLessThan { lhs: ... }))@.
+      hintKind = takeWhile (`notElem` (" ({" :: String)) . stripCore
+      stripCore h = maybe h stripCore (stripPrefix "Core(" h)
 
 data Artifact = Artifact [String] [Placed]
 
@@ -70,15 +77,23 @@ golden name = unit ("corpus " <> name) $ ioProperty $ do
     compare' compiled (Right (Artifact bytecode placed)) =
       let instrs = cpInstructions compiled
           pcs = scanl (+) 0 (map opSize instrs)
-          ours = zipWith (\pc i -> (pc, opSize i, renderInstr i)) pcs instrs
-          theirs = [(pc, size, t) | Placed pc size t <- placed]
-          firstDiff = take 1 [(k, a, b) | (k, a, b) <- zip3 [0 :: Int ..] ours theirs, a /= b]
+          ours = zipWith (\pc i -> (pc, opSize i, renderInstr i, map hintName (instrHints i))) pcs instrs
+          theirs = [(pc, size, t, hs) | Placed pc size t hs <- placed]
+          firstDiff = take 1 [(k, x, y) | (k, x, y) <- zip3 [0 :: Int ..] ours theirs, x /= y]
           oursWords = cpBytecode compiled
           theirWords = map read bytecode :: [Integer]
        in counterexample ("first instruction difference: " <> show firstDiff <> " (" <> show (length ours) <> " vs " <> show (length theirs) <> ")") (ours == theirs)
             .&&. counterexample ("bytecode differs (" <> show (length oursWords) <> " vs " <> show (length theirWords) <> " words)") (oursWords == theirWords)
 
+-- | The rejection message names the generic libfunc and its first concrete declaration.
+rejectionMessage :: Test
+rejectionMessage = unit "rejections name the first unsupported libfunc" $ ioProperty $ do
+  sierra <- BS.readFile (corpusDir </> "bitwise_ops" </> "program.sierra.json")
+  pure $ case compileSierraJson sierra of
+    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc bitwise (first declared as bitwise)")
+    Right _ -> counterexample "compiled" False
+
 main :: IO ()
 main = do
   dirs <- programDirs
-  runTests (unit "corpus is present" (not (null dirs)) : map golden dirs)
+  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : map golden dirs)

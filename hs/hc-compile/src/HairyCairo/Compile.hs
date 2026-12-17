@@ -17,6 +17,8 @@
 module HairyCairo.Compile
   ( CompileError (..)
   , StatementInfo (..)
+  , Pre (..)
+  , BranchOut (..)
   , CompiledProgram (..)
   , compileProgram
   , compileSierraJson
@@ -56,8 +58,31 @@ data StatementInfo = StatementInfo
   , siEnd :: !Int
   , siInstruction :: !Int
   -- ^ Index of its first instruction.
-  , siLibfunc :: !(Maybe String)
-  -- ^ The invoked libfunc's debug name, or 'Nothing' for @return@.
+  , siLibfunc :: !(Maybe (String, String))
+  -- ^ The invoked libfunc's generic id and debug name, or 'Nothing' for @return@.
+  , siPre :: !Pre
+  , siBranches :: ![BranchOut]
+  , siRelocs :: ![Reloc]
+  -- ^ Instruction indices relative to 'siInstruction'.
+  }
+  deriving stock (Eq, Show)
+
+-- | The annotation before a statement (upstream @StatementAnnotations@, without the gas wallet
+-- and frame state, which the subset does not use).
+data Pre = Pre
+  { preRefs :: ![(VarId, RefValue)]
+  , preApTracking :: !ApTracking
+  , preStackSize :: !Int
+  }
+  deriving stock (Eq, Show)
+
+-- | One branch of an invocation, as compiled.
+data BranchOut = BranchOut
+  { boTarget :: !Int
+  -- ^ Target statement.
+  , boApChange :: !ApChange
+  , boRefs :: ![(VarId, [CellExpr])]
+  -- ^ Each result variable and its cells, relative to @ap@ at the target.
   }
   deriving stock (Eq, Show)
 
@@ -181,7 +206,7 @@ compileProgram prog = do
           unless (map rvType taken == retTypes) (Left (StatementError idx "return types do not match the signature"))
           mapM_ (validateSize reg idx) taken
           unless (checkReferencesOnStack taken) (Left (StatementError idx "return arguments are not on the stack"))
-          pure (emit lp0 Nothing [retInstr] [])
+          pure (emit lp0 Nothing (pre ann) [] [retInstr] [])
         Invoke inv -> do
           lf <- maybe (Left (StatementError idx "undeclared libfunc")) Right (lookupLibfunc reg (invLibfunc inv))
           (taken, remaining) <- takeVars idx (invArgs inv) (anRefs ann)
@@ -194,7 +219,18 @@ compileProgram prog = do
               compileInvocation (Ctx reg md idx inv lf taken (anEnv ann))
           unless (length (ciBranches compiled) == length (invBranches inv)) $
             Left (StatementError idx "branch count mismatch")
-          let lp1 = emit lp0 (Just (libfuncName prog (invLibfunc inv))) (ciInstructions compiled) (ciRelocations compiled)
+          let outs =
+                [ BranchOut (nextStatement idx (biTarget bi)) (bcApChange bc) (zip (biResults bi) (map orCells (bcRefs bc)))
+                | (bi, bc) <- zip (invBranches inv) (ciBranches compiled)
+                ]
+              lp1 =
+                emit
+                  lp0
+                  (Just (lfGeneric lf, libfuncName prog (invLibfunc inv)))
+                  (pre ann)
+                  outs
+                  (ciInstructions compiled)
+                  (ciRelocations compiled)
               branching = length (ciBranches compiled) > 1
           when branching $
             forM_ (invBranches inv) $ \bi -> do
@@ -207,14 +243,16 @@ compileProgram prog = do
 
     findFunction f = find ((== f) . fnId) (progFunctions prog)
 
-    emit lp name instrs relocs =
+    pre ann = Pre (Map.toList (anRefs ann)) (envApTracking (anEnv ann)) (envStackSize (anEnv ann))
+
+    emit lp name preAnn outs instrs relocs =
       let size = sum (map opSize instrs)
        in lp
             { lpInstructions = reverse instrs <> lpInstructions lp
             , lpCount = lpCount lp + length instrs
             , lpOffset = lpOffset lp + size
             , lpRelocs = reverse [Reloc (lpCount lp + relocInstruction r) (relocStatement r) | r <- relocs] <> lpRelocs lp
-            , lpInfos = StatementInfo (lpOffset lp) (lpOffset lp + size) (lpCount lp) name : lpInfos lp
+            , lpInfos = StatementInfo (lpOffset lp) (lpOffset lp + size) (lpCount lp) name preAnn outs relocs : lpInfos lp
             }
 
     -- Upstream @propagate_annotations@.
