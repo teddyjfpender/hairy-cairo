@@ -1,0 +1,202 @@
+type u32 = u32 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<u32, u32> = Struct<ut@Tuple, u32, u32> [storable: true, drop: true, dup: true, zero_sized: false];
+type Unit = Struct<ut@Tuple> [storable: true, drop: true, dup: true, zero_sized: true];
+type program::program::Shape = Enum<ut@program::program::Shape, u32, Tuple<u32, u32>, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type core::panics::Panic = Struct<ut@core::panics::Panic> [storable: true, drop: true, dup: true, zero_sized: true];
+type Array<felt252> = Array<felt252> [storable: true, drop: true, dup: false, zero_sized: false];
+type Const<felt252, 155785504323917466144735657540098748279> = Const<felt252, 155785504323917466144735657540098748279> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 155785504327651875780457110017927835511> = Const<felt252, 155785504327651875780457110017927835511> [storable: false, drop: false, dup: false, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<u32, 5> = Const<u32, 5> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u32, 3> = Const<u32, 3> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u32, 7> = Const<u32, 7> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u32, 0> = Const<u32, 0> [storable: false, drop: false, dup: false, zero_sized: false];
+type Tuple<core::panics::Panic, Array<felt252>> = Struct<ut@Tuple, core::panics::Panic, Array<felt252>> [storable: true, drop: true, dup: false, zero_sized: false];
+type Tuple<u32> = Struct<ut@Tuple, u32> [storable: true, drop: true, dup: true, zero_sized: false];
+type core::panics::PanicResult::<(core::integer::u32,)> = Enum<ut@core::panics::PanicResult::<(core::integer::u32,)>, Tuple<u32>, Tuple<core::panics::Panic, Array<felt252>>> [storable: true, drop: true, dup: false, zero_sized: false];
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+type u64 = u64 [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc enum_match<program::program::Shape> = enum_match<program::program::Shape>;
+libfunc branch_align = branch_align;
+libfunc dup<u32> = dup<u32>;
+libfunc u32_wide_mul = u32_wide_mul;
+libfunc store_temp<u64> = store_temp<u64>;
+libfunc downcast<u64, u32> = downcast<u64, u32>;
+libfunc struct_construct<Tuple<u32>> = struct_construct<Tuple<u32>>;
+libfunc enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0> = enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>;
+libfunc store_temp<RangeCheck> = store_temp<RangeCheck>;
+libfunc store_temp<core::panics::PanicResult::<(core::integer::u32,)>> = store_temp<core::panics::PanicResult::<(core::integer::u32,)>>;
+libfunc jump = jump;
+libfunc struct_deconstruct<Tuple<u32, u32>> = struct_deconstruct<Tuple<u32, u32>>;
+libfunc function_call<user@core::panic_with_const_felt252::<155785504327651875780457110017927835511>> = function_call<user@core::panic_with_const_felt252::<155785504327651875780457110017927835511>>;
+libfunc enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1> = enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>;
+libfunc drop<Unit> = drop<Unit>;
+libfunc const_as_immediate<Const<u32, 0>> = const_as_immediate<Const<u32, 0>>;
+libfunc const_as_immediate<Const<u32, 7>> = const_as_immediate<Const<u32, 7>>;
+libfunc enum_init<program::program::Shape, 0> = enum_init<program::program::Shape, 0>;
+libfunc store_temp<program::program::Shape> = store_temp<program::program::Shape>;
+libfunc function_call<user@program::program::area> = function_call<user@program::program::area>;
+libfunc enum_match<core::panics::PanicResult::<(core::integer::u32,)>> = enum_match<core::panics::PanicResult::<(core::integer::u32,)>>;
+libfunc const_as_immediate<Const<u32, 3>> = const_as_immediate<Const<u32, 3>>;
+libfunc const_as_immediate<Const<u32, 5>> = const_as_immediate<Const<u32, 5>>;
+libfunc struct_construct<Tuple<u32, u32>> = struct_construct<Tuple<u32, u32>>;
+libfunc enum_init<program::program::Shape, 1> = enum_init<program::program::Shape, 1>;
+libfunc struct_deconstruct<Tuple<u32>> = struct_deconstruct<Tuple<u32>>;
+libfunc u32_overflowing_add = u32_overflowing_add;
+libfunc struct_construct<Unit> = struct_construct<Unit>;
+libfunc enum_init<program::program::Shape, 2> = enum_init<program::program::Shape, 2>;
+libfunc drop<u32> = drop<u32>;
+libfunc function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>> = function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>;
+libfunc drop<Tuple<u32>> = drop<Tuple<u32>>;
+libfunc const_as_immediate<Const<felt252, 155785504327651875780457110017927835511>> = const_as_immediate<Const<felt252, 155785504327651875780457110017927835511>>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc function_call<user@core::panic_with_felt252> = function_call<user@core::panic_with_felt252>;
+libfunc const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>> = const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>;
+libfunc array_new<felt252> = array_new<felt252>;
+libfunc array_append<felt252> = array_append<felt252>;
+libfunc struct_construct<core::panics::Panic> = struct_construct<core::panics::Panic>;
+libfunc struct_construct<Tuple<core::panics::Panic, Array<felt252>>> = struct_construct<Tuple<core::panics::Panic, Array<felt252>>>;
+libfunc store_temp<Tuple<core::panics::Panic, Array<felt252>>> = store_temp<Tuple<core::panics::Panic, Array<felt252>>>;
+
+F0:
+enum_match<program::program::Shape>([1]) { fallthrough([2]) F0_B1([3]) F0_B4([4]) };
+branch_align() -> ();
+dup<u32>([2]) -> ([2], [5]);
+u32_wide_mul([5], [2]) -> ([6]);
+store_temp<u64>([6]) -> ([6]);
+downcast<u64, u32>([0], [6]) { fallthrough([7], [8]) F0_B0([9]) };
+branch_align() -> ();
+struct_construct<Tuple<u32>>([8]) -> ([10]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>([10]) -> ([11]);
+store_temp<RangeCheck>([7]) -> ([7]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([11]) -> ([11]);
+return([7], [11]);
+F0_B0:
+branch_align() -> ();
+store_temp<RangeCheck>([9]) -> ([12]);
+jump() { F0_B3() };
+F0_B1:
+branch_align() -> ();
+struct_deconstruct<Tuple<u32, u32>>([3]) -> ([13], [14]);
+u32_wide_mul([13], [14]) -> ([15]);
+store_temp<u64>([15]) -> ([15]);
+downcast<u64, u32>([0], [15]) { fallthrough([16], [17]) F0_B2([18]) };
+branch_align() -> ();
+struct_construct<Tuple<u32>>([17]) -> ([19]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>([19]) -> ([20]);
+store_temp<RangeCheck>([16]) -> ([16]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([20]) -> ([20]);
+return([16], [20]);
+F0_B2:
+branch_align() -> ();
+store_temp<RangeCheck>([18]) -> ([12]);
+F0_B3:
+function_call<user@core::panic_with_const_felt252::<155785504327651875780457110017927835511>>() -> ([21]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>([21]) -> ([22]);
+store_temp<RangeCheck>([12]) -> ([12]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([22]) -> ([22]);
+return([12], [22]);
+F0_B4:
+branch_align() -> ();
+drop<Unit>([4]) -> ();
+const_as_immediate<Const<u32, 0>>() -> ([23]);
+struct_construct<Tuple<u32>>([23]) -> ([24]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>([24]) -> ([25]);
+store_temp<RangeCheck>([0]) -> ([0]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([25]) -> ([25]);
+return([0], [25]);
+F1:
+const_as_immediate<Const<u32, 7>>() -> ([1]);
+enum_init<program::program::Shape, 0>([1]) -> ([2]);
+store_temp<RangeCheck>([0]) -> ([0]);
+store_temp<program::program::Shape>([2]) -> ([2]);
+function_call<user@program::program::area>([0], [2]) -> ([3], [4]);
+enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([4]) { fallthrough([5]) F1_B5([6]) };
+branch_align() -> ();
+const_as_immediate<Const<u32, 3>>() -> ([7]);
+const_as_immediate<Const<u32, 5>>() -> ([8]);
+struct_construct<Tuple<u32, u32>>([7], [8]) -> ([9]);
+enum_init<program::program::Shape, 1>([9]) -> ([10]);
+store_temp<RangeCheck>([3]) -> ([3]);
+store_temp<program::program::Shape>([10]) -> ([10]);
+function_call<user@program::program::area>([3], [10]) -> ([11], [12]);
+enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([12]) { fallthrough([13]) F1_B4([14]) };
+branch_align() -> ();
+struct_deconstruct<Tuple<u32>>([5]) -> ([15]);
+struct_deconstruct<Tuple<u32>>([13]) -> ([16]);
+u32_overflowing_add([11], [15], [16]) { fallthrough([17], [18]) F1_B2([19], [20]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([21]);
+enum_init<program::program::Shape, 2>([21]) -> ([22]);
+store_temp<RangeCheck>([17]) -> ([17]);
+store_temp<program::program::Shape>([22]) -> ([22]);
+function_call<user@program::program::area>([17], [22]) -> ([23], [24]);
+enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([24]) { fallthrough([25]) F1_B1([26]) };
+branch_align() -> ();
+struct_deconstruct<Tuple<u32>>([25]) -> ([27]);
+u32_overflowing_add([23], [18], [27]) { fallthrough([28], [29]) F1_B0([30], [31]) };
+branch_align() -> ();
+struct_construct<Tuple<u32>>([29]) -> ([32]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>([32]) -> ([33]);
+store_temp<RangeCheck>([28]) -> ([28]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([33]) -> ([33]);
+return([28], [33]);
+F1_B0:
+branch_align() -> ();
+drop<u32>([31]) -> ();
+store_temp<RangeCheck>([30]) -> ([34]);
+jump() { F1_B3() };
+F1_B1:
+branch_align() -> ();
+drop<u32>([18]) -> ();
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>([26]) -> ([35]);
+store_temp<RangeCheck>([23]) -> ([23]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([35]) -> ([35]);
+return([23], [35]);
+F1_B2:
+branch_align() -> ();
+drop<u32>([20]) -> ();
+store_temp<RangeCheck>([19]) -> ([34]);
+F1_B3:
+function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>() -> ([36]);
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>([36]) -> ([37]);
+store_temp<RangeCheck>([34]) -> ([34]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([37]) -> ([37]);
+return([34], [37]);
+F1_B4:
+branch_align() -> ();
+drop<Tuple<u32>>([5]) -> ();
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>([14]) -> ([38]);
+store_temp<RangeCheck>([11]) -> ([11]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([38]) -> ([38]);
+return([11], [38]);
+F1_B5:
+branch_align() -> ();
+enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>([6]) -> ([39]);
+store_temp<RangeCheck>([3]) -> ([3]);
+store_temp<core::panics::PanicResult::<(core::integer::u32,)>>([39]) -> ([39]);
+return([3], [39]);
+F2:
+const_as_immediate<Const<felt252, 155785504327651875780457110017927835511>>() -> ([0]);
+store_temp<felt252>([0]) -> ([0]);
+function_call<user@core::panic_with_felt252>([0]) -> ([1]);
+return([1]);
+F3:
+const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>() -> ([0]);
+store_temp<felt252>([0]) -> ([0]);
+function_call<user@core::panic_with_felt252>([0]) -> ([1]);
+return([1]);
+F4:
+array_new<felt252>() -> ([1]);
+array_append<felt252>([1], [0]) -> ([2]);
+struct_construct<core::panics::Panic>() -> ([3]);
+struct_construct<Tuple<core::panics::Panic, Array<felt252>>>([3], [2]) -> ([4]);
+store_temp<Tuple<core::panics::Panic, Array<felt252>>>([4]) -> ([4]);
+return([4]);
+
+program::program::area@F0([0]: RangeCheck, [1]: program::program::Shape) -> (RangeCheck, core::panics::PanicResult::<(core::integer::u32,)>);
+program::program::main@F1([0]: RangeCheck) -> (RangeCheck, core::panics::PanicResult::<(core::integer::u32,)>);
+core::panic_with_const_felt252::<155785504327651875780457110017927835511>@F2() -> (Tuple<core::panics::Panic, Array<felt252>>);
+core::panic_with_const_felt252::<155785504323917466144735657540098748279>@F3() -> (Tuple<core::panics::Panic, Array<felt252>>);
+core::panic_with_felt252@F4([0]: felt252) -> (Tuple<core::panics::Panic, Array<felt252>>);
