@@ -4,7 +4,7 @@
   "cost_table": "bench/cost-tables/stwo-cairo-v0.json",
   "provenance": {
     "command": "rs/target/release/hc-bench --programs bench/programs --programs conformance/corpus --cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.19.6.json --repeat 5",
-    "git_commit": "7c26350c73420545ce5bd6b4a3b7a8cfa1a4c977",
+    "git_commit": "36a0aed2c22840fa2139b12e005bfb0ffbafddb8",
     "git_dirty": false,
     "os": "macos",
     "arch": "aarch64",
@@ -42,8 +42,8 @@
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 27928468,
-        "sierra_to_casm": 35990
+        "cairo_to_sierra": 27675356,
+        "sierra_to_casm": 35661
       }
     },
     "bench/programs": {
@@ -69,8 +69,8 @@
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 4679428,
-        "sierra_to_casm": 6903
+        "cairo_to_sierra": 4705551,
+        "sierra_to_casm": 6828
       }
     },
     "conformance/corpus": {
@@ -99,8 +99,8 @@
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 23249040,
-        "sierra_to_casm": 29087
+        "cairo_to_sierra": 22969805,
+        "sierra_to_casm": 28833
       }
     }
   },
@@ -130,11 +130,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 483638,
+          "median_us": 489461,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1015,
+          "median_us": 997,
           "n": 5
         }
       }
@@ -164,11 +164,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464278,
+          "median_us": 470265,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 869,
+          "median_us": 837,
           "n": 5
         }
       }
@@ -199,11 +199,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 461956,
+          "median_us": 466170,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 555,
+          "median_us": 542,
           "n": 5
         }
       }
@@ -233,11 +233,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 461672,
+          "median_us": 465114,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 465,
+          "median_us": 468,
           "n": 5
         }
       }
@@ -267,11 +267,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464741,
+          "median_us": 467769,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 713,
+          "median_us": 718,
           "n": 5
         }
       }
@@ -302,11 +302,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465074,
+          "median_us": 464964,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 348,
+          "median_us": 369,
           "n": 5
         }
       }
@@ -337,11 +337,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465971,
+          "median_us": 464871,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 373,
+          "median_us": 383,
           "n": 5
         }
       }
@@ -372,11 +372,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 475951,
+          "median_us": 477577,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1092,
+          "median_us": 1036,
           "n": 5
         }
       }
@@ -406,11 +406,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466970,
+          "median_us": 468640,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 713,
+          "median_us": 719,
           "n": 5
         }
       }
@@ -440,11 +440,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469177,
+          "median_us": 470720,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 760,
+          "median_us": 759,
           "n": 5
         }
       }
@@ -474,11 +474,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468452,
+          "median_us": 469819,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 651,
+          "median_us": 678,
           "n": 5
         }
       }
@@ -508,11 +508,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 460119,
+          "median_us": 461797,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 176,
+          "median_us": 175,
           "n": 5
         }
       }
@@ -543,11 +543,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464832,
+          "median_us": 466250,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 533,
+          "median_us": 540,
           "n": 5
         }
       }
@@ -577,11 +577,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478421,
+          "median_us": 482266,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1431,
+          "median_us": 1388,
           "n": 5
         }
       }
@@ -611,11 +611,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469421,
+          "median_us": 473405,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 812,
+          "median_us": 816,
           "n": 5
         }
       }
@@ -647,11 +647,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470289,
+          "median_us": 471906,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 533,
+          "median_us": 549,
           "n": 5
         }
       }
@@ -681,11 +681,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 467095,
+          "median_us": 468906,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 561,
+          "median_us": 581,
           "n": 5
         }
       }
@@ -715,11 +715,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 462608,
+          "median_us": 465989,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 303,
+          "median_us": 300,
           "n": 5
         }
       }
@@ -749,11 +749,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468394,
+          "median_us": 471929,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 805,
+          "median_us": 804,
           "n": 5
         }
       }
@@ -783,11 +783,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471075,
+          "median_us": 471762,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 760,
+          "median_us": 734,
           "n": 5
         }
       }
@@ -817,11 +817,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466917,
+          "median_us": 470888,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 327,
+          "median_us": 344,
           "n": 5
         }
       }
@@ -851,11 +851,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 463083,
+          "median_us": 465008,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 270,
+          "median_us": 262,
           "n": 5
         }
       }
@@ -885,11 +885,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471272,
+          "median_us": 473069,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 706,
+          "median_us": 741,
           "n": 5
         }
       }
@@ -917,11 +917,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464364,
+          "median_us": 464432,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 171,
+          "median_us": 177,
           "n": 5
         }
       }
@@ -951,11 +951,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469802,
+          "median_us": 470076,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 551,
+          "median_us": 541,
           "n": 5
         }
       }
@@ -985,11 +985,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465015,
+          "median_us": 465930,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 323,
+          "median_us": 336,
           "n": 5
         }
       }
@@ -1019,11 +1019,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473612,
+          "median_us": 470110,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 791,
+          "median_us": 770,
           "n": 5
         }
       }
@@ -1055,11 +1055,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 472963,
+          "median_us": 467123,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 467,
+          "median_us": 459,
           "n": 5
         }
       }
@@ -1089,11 +1089,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468299,
+          "median_us": 466499,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 581,
+          "median_us": 579,
           "n": 5
         }
       }
@@ -1123,11 +1123,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 483969,
+          "median_us": 468651,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 516,
+          "median_us": 475,
           "n": 5
         }
       }
@@ -1157,11 +1157,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 496115,
+          "median_us": 472925,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 821,
+          "median_us": 801,
           "n": 5
         }
       }
@@ -1191,11 +1191,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 467777,
+          "median_us": 463306,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 280,
+          "median_us": 258,
           "n": 5
         }
       }
@@ -1226,11 +1226,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478134,
+          "median_us": 475870,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1001,
+          "median_us": 993,
           "n": 5
         }
       }
@@ -1260,11 +1260,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 503841,
+          "median_us": 470551,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 910,
+          "median_us": 875,
           "n": 5
         }
       }
@@ -1294,11 +1294,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 484971,
+          "median_us": 464784,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 517,
+          "median_us": 482,
           "n": 5
         }
       }
@@ -1328,11 +1328,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 467728,
+          "median_us": 462933,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 368,
+          "median_us": 362,
           "n": 5
         }
       }
@@ -1362,11 +1362,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 472766,
+          "median_us": 466674,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 583,
+          "median_us": 577,
           "n": 5
         }
       }
@@ -1396,11 +1396,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478491,
+          "median_us": 473772,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1239,
+          "median_us": 1263,
           "n": 5
         }
       }
@@ -1430,11 +1430,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 472089,
+          "median_us": 465744,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 469,
+          "median_us": 472,
           "n": 5
         }
       }
@@ -1464,11 +1464,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 476956,
+          "median_us": 470572,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 778,
+          "median_us": 794,
           "n": 5
         }
       }
@@ -1498,11 +1498,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 502328,
+          "median_us": 496558,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 2389,
+          "median_us": 2365,
           "n": 5
         }
       }
@@ -1530,11 +1530,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471847,
+          "median_us": 465045,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 220,
+          "median_us": 245,
           "n": 5
         }
       }
@@ -1565,11 +1565,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471375,
+          "median_us": 462996,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 306,
+          "median_us": 304,
           "n": 5
         }
       }
@@ -1600,11 +1600,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473175,
+          "median_us": 465455,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 420,
+          "median_us": 429,
           "n": 5
         }
       }
@@ -1634,11 +1634,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470440,
+          "median_us": 463922,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 409,
+          "median_us": 397,
           "n": 5
         }
       }
@@ -1669,11 +1669,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 485339,
+          "median_us": 475939,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1050,
+          "median_us": 1014,
           "n": 5
         }
       }
@@ -1704,11 +1704,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 477890,
+          "median_us": 469148,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 588,
+          "median_us": 612,
           "n": 5
         }
       }
@@ -1738,11 +1738,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 477383,
+          "median_us": 468784,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 673,
+          "median_us": 672,
           "n": 5
         }
       }
@@ -1772,11 +1772,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473538,
+          "median_us": 464666,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 486,
+          "median_us": 464,
           "n": 5
         }
       }
@@ -1806,11 +1806,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473476,
+          "median_us": 465502,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 557,
+          "median_us": 549,
           "n": 5
         }
       }
@@ -1840,11 +1840,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 472945,
+          "median_us": 465984,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 355,
+          "median_us": 360,
           "n": 5
         }
       }
@@ -1874,11 +1874,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 477293,
+          "median_us": 468233,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 415,
+          "median_us": 431,
           "n": 5
         }
       }
@@ -1908,11 +1908,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478084,
+          "median_us": 467501,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 459,
+          "median_us": 466,
           "n": 5
         }
       }
@@ -1942,11 +1942,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478416,
+          "median_us": 468211,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 724,
+          "median_us": 678,
           "n": 5
         }
       }
@@ -1976,11 +1976,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 475662,
+          "median_us": 464383,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 289,
+          "median_us": 279,
           "n": 5
         }
       }
@@ -2010,11 +2010,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473531,
+          "median_us": 463700,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 541,
+          "median_us": 516,
           "n": 5
         }
       }
@@ -2044,11 +2044,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 484553,
+          "median_us": 470214,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 302,
+          "median_us": 304,
           "n": 5
         }
       }
@@ -2079,11 +2079,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 478436,
+          "median_us": 465171,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 397,
+          "median_us": 370,
           "n": 5
         }
       }
@@ -2113,11 +2113,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 474459,
+          "median_us": 465447,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 273,
+          "median_us": 252,
           "n": 5
         }
       }
