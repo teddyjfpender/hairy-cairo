@@ -1,0 +1,21 @@
+# HairyCairoChecker: certificate parsers and the `hc-check` executable.
+# Depends on the spec package and Lean core only (enforced by tools/lint_structure.py).
+name = "HairyCairoChecker"
+version = "0.0.0"
+defaultTargets = ["hc-check"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.missingDocs = true
+
+[[require]]
+name = "HairyCairoSpec"
+path = "../spec"
+
+[[lean_lib]]
+name = "HairyCairoChecker"
+
+[[lean_exe]]
+name = "hc-check"
+root = "Main"
