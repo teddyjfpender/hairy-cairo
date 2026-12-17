@@ -16,12 +16,33 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Opt.Cost
-  build-depends:   base >=4.18 && <5, containers, hc-core
+  exposed-modules:
+    HairyCairo.Opt.Certificate
+    HairyCairo.Opt.Cost
+    HairyCairo.Opt.Driver
+    HairyCairo.Opt.Loop
+    HairyCairo.Opt.Range
+    HairyCairo.Opt.Sierra
+  build-depends:
+    , aeson
+    , base        >=4.18 && <5
+    , bytestring
+    , containers
+    , hc-core
+    , hc-sierra
+    , text
+    , transformers
+
+-- The O1 pilot optimiser: Sierra JSON -> Sierra JSON + UNCHECKED certificate (bench/o1/README.md).
+executable hc-opt
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Main.hs
+  build-depends:  base, hc-opt
 
 test-suite hc-opt-test
   import:         warnings
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core
+  build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core, hc-sierra
