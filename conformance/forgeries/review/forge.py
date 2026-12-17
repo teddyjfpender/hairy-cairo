@@ -136,6 +136,9 @@ def code_prefix() -> None:
         {"pc": 2, "size": 1, "text": "ret", "hints": []},
     ] + casm["instructions"]
     cert["code_size"] += k
+    for f in cert["functions"]:
+        if f.get("entry_pc") is not None:
+            f["entry_pc"] += k
     for st in cert["statements"]:
         st["pc"] += k
         for h in st["hints"]:

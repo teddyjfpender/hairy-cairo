@@ -25,7 +25,7 @@
     "cert": "29fa2b1fe6374c89991b3a91d5f449ddc8f762704e93ef076800d0501e5f591f"
   },
   "execution": {
-    "verdict": "same",
-    "how": "identical-result"
+    "verdict": "changed",
+    "how": "gas"
   }
 }

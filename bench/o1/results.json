@@ -237,7 +237,7 @@
             "range_check_builtin": 1001
           },
           "gas_consumed": "1172770",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
         },
@@ -558,7 +558,7 @@
             "range_check_builtin": 1002
           },
           "gas_consumed": "1273840",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
         },
@@ -936,7 +936,7 @@
             "range_check_builtin": 1023
           },
           "gas_consumed": "637110",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
         },
@@ -1287,7 +1287,7 @@
             "range_check_builtin": 1802
           },
           "gas_consumed": "1809540",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.o1.sierra.json --arg 300 --available-gas 1000000000000"
         },
@@ -1611,7 +1611,7 @@
             "range_check_builtin": 2048
           },
           "gas_consumed": "1298160",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
         },
@@ -1928,7 +1928,7 @@
             "range_check_builtin": 65
           },
           "gas_consumed": "389650",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
         },
@@ -2246,7 +2246,7 @@
             "range_check_builtin": 65
           },
           "gas_consumed": "174674",
-          "certificate_gas_relation": "gas-bounded-excess",
+          "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
         },

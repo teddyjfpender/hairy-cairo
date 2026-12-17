@@ -1423,7 +1423,7 @@
     "cert": "96499c496485df8439366861be4e1135e3268662fc777440f2aa10ceff3ce4ec"
   },
   "execution": {
-    "verdict": "same",
-    "how": "identical-result"
+    "verdict": "changed",
+    "how": "gas"
   }
 }

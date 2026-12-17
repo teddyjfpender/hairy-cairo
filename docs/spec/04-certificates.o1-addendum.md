@@ -38,8 +38,8 @@ does not check: that `P'` computes what `P` computes.
   "status": "UNCHECKED",
   "checker": "none: hc-check has no sierra-opt entry yet",
   "inputs": {"source": "<path of P>", "optimised": "<path of P'>"},
-  "gas_relation": {"relation": "unmetered | gas-monotone | gas-bounded-excess",
-                   "excess_store_temps_per_loop_entry": 2},
+  "gas_relation": {"relation": "unmetered | gas-monotone | gas-excess",
+                   "entry_store_temps_per_loop_entry": 2, "bound": "none: ..."},
   "assumptions": ["..."],
   "obligations": [
     {"id": "OBL-O1-LOOP | OBL-O1-RANGE", "rule": "<rule>", "function": "<debug name>",
@@ -118,8 +118,14 @@ path is lost. A dropped branch was unreachable, not merged.
   `P'` with its own solver, and (ii) every rewrite removes or replaces work by work whose
   upstream table cost is not higher. The claim is UNCHECKED. OBL-GLUE-GAS (§4.3) is the
   obligation that would check it.
-- `gas-bounded-excess`: metered. `P'` charges at most `P` plus the cost of
-  `excess_store_temps_per_loop_entry` `store_temp`s per loop entry. Claimed for `entry-stores`.
+- `gas-excess`: metered. `P'` may charge *more* than `P`, by an amount hc-opt does not bound,
+  so a budget that suffices for `P` may run out for `P'`. Claimed for `entry-stores`.
+  `entry_store_temps_per_loop_entry` is informational, not a bound. It replaces
+  `gas-bounded-excess` (at most that many `store_temp`s per loop entry), which measurement
+  falsified on 4 of 7 pilot workloads: hc-opt does not lower, so it cannot cost what upstream's
+  gas solver adds (review 2, finding 8).
+- **Lowering.** With `--lower-with <hc-oracle>`, hc-opt lowers its output with upstream and
+  refuses (exit 3, nothing written) if upstream rejects it (review 2, finding 7).
 - **Refused.** A program that declares any gas-observing libfunc (`get_available_gas`,
   `get_unspent_gas`, `gas_reserve_create`, `gas_reserve_utilize`, `withdraw_gas_all`) is refused
   as a whole, whatever its loops are, since a rewrite that changes charges would change what it

@@ -88,6 +88,7 @@
  ],
  "inputs": {
   "casm": "../../../conformance/corpus/recursion_fib/program.casm.json",
+  "meta": "../fixtures/gas-meta/recursion_fib.json",
   "sierra": "../../../conformance/corpus/recursion_fib/program.sierra.json"
  },
  "scope": "partial",

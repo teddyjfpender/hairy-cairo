@@ -140,18 +140,21 @@ Step ratio against the best Cairo 0 variant, all hc-opt variants (`o1_loop` = lo
 
 | workload (n) | upstream steps / gas | o1 steps / gas (relation) | o1_peel steps / gas (relation) |
 |---|---:|---:|---:|
-| felt_loop (1000) | 13024 / 1372370 | 11028 / 1172770 (gas-bounded-excess) | 11024 / 1172370 (gas-monotone) |
-| fib (1000) | 13032 / 1373240 | 12038 / 1273840 (gas-bounded-excess) | 12032 / 1273240 (gas-monotone) |
-| recurrence (256) | 7436 / 850810 | 5656 / 637110 (gas-bounded-excess) | 5651 / 636610 (gas-monotone) |
-| u128_checked (300) | 21330 / 2748040 | 13835 / 1809540 (gas-bounded-excess) | 13830 / 1809040 (gas-monotone) |
-| div12289 (256) | 11798 / 1323060 | 11549 / 1298160 (gas-bounded-excess) | 11543 / 1297560 (gas-monotone) |
-| pedersen_chain (64) | 1383 / 401950 | 1260 / 389650 (gas-bounded-excess) | 1255 / 389150 (gas-monotone) |
-| poseidon_chain (64) | 1511 / 186974 | 1388 / 174674 (gas-bounded-excess) | 1383 / 174174 (gas-monotone) |
+| felt_loop (1000) | 13024 / 1372370 | 11028 / 1172770 (gas-excess) | 11024 / 1172370 (gas-monotone) |
+| fib (1000) | 13032 / 1373240 | 12038 / 1273840 (gas-excess) | 12032 / 1273240 (gas-monotone) |
+| recurrence (256) | 7436 / 850810 | 5656 / 637110 (gas-excess) | 5651 / 636610 (gas-monotone) |
+| u128_checked (300) | 21330 / 2748040 | 13835 / 1809540 (gas-excess) | 13830 / 1809040 (gas-monotone) |
+| div12289 (256) | 11798 / 1323060 | 11549 / 1298160 (gas-excess) | 11543 / 1297560 (gas-monotone) |
+| pedersen_chain (64) | 1383 / 401950 | 1260 / 389650 (gas-excess) | 1255 / 389150 (gas-monotone) |
+| poseidon_chain (64) | 1511 / 186974 | 1388 / 174674 (gas-excess) | 1383 / 174174 (gas-monotone) |
 
 The metered programs keep one `withdraw_gas` per iteration: gas *batching* (A.7) is not
 implemented, because upstream's gas solver needs a withdrawal on every cycle. Gas consumed was
-below upstream in all 14 runs, consistent with the claimed relation (`gas-monotone` for peel,
-`gas-bounded-excess` for stores). That is one input per workload, not a proof (UNCHECKED).
+below upstream in all 14 runs at the scoreboard n (`gas-monotone` for peel; `gas-excess`, no
+bound, for stores). That is one input per workload, not a proof (UNCHECKED). At small n,
+`stores` consumes up to 600 gas more than upstream and runs out of gas at upstream's smallest
+sufficient budget in 14 of 28 workload/n pairs (n <= 3; review 2 findings 8 and 9,
+`docs/milestones/O1-status.md` §3).
 
 ## Reproducing
 

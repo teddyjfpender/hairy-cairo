@@ -107,8 +107,11 @@ def main() -> int:
                              json.loads(casm_path.read_text()))
         claimed = scratch_dir / f"{case.name}.claimed.json"
         claimed.write_text(json.dumps(cert, sort_keys=True, separators=(",", ":")))
-        r = subprocess.run([hc_check, "sierra-casm", str(sierra_path), str(casm_path), str(claimed)],
-                           capture_output=True, text=True)
+        # Gas amounts are upstream's metadata, an input of the checker (never the certificate's).
+        meta = scratch_dir / f"{case.name}.gas-meta.json"
+        subprocess.run([hc_oracle, "gas-meta", str(sierra_path), "-o", str(meta)], check=True)
+        r = subprocess.run([hc_check, "sierra-casm", str(sierra_path), str(casm_path), str(claimed),
+                            "--meta", str(meta)], capture_output=True, text=True)
         ok = r.returncode == 0
         failures += not ok
         for g, n in counts.items():

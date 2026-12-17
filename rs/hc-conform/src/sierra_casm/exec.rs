@@ -5,8 +5,8 @@
 //!
 //! | Verdict | How | Meaning |
 //! |---------|-----|---------|
-//! | `changed` | `values`, `status`, `vm-error`, `step-limit`, `runner-panic` | the forged CASM observably behaves differently: a real miscompile |
-//! | `same` | `identical-result` | it runs to the same status and values (steps may differ) on the corpus input |
+//! | `changed` | `values`, `status`, `gas`, `vm-error`, `step-limit`, `runner-panic` | the forged CASM observably behaves differently: a real miscompile (`gas`: same status and values, a different gas counter left at return, i.e. it charges or refunds a different amount) |
+//! | `same` | `identical-result` | it runs to the same status, values and remaining gas (steps may differ) on the corpus input |
 //! | `same` | `identical-casm` | the forgery edits only the certificate; the CASM is the genuine one |
 //! | `not-run` | `programs-swapped` | the forgery presents another program; there is nothing to compare |
 //!
@@ -78,16 +78,18 @@ impl Runs {
             self.genuine.insert(case.to_owned(), r.clone());
             r
         };
-        let CasmRun::Returned { status, values, steps } = &reference else {
+        let CasmRun::Returned { status, values, steps, gas } = &reference else {
             anyhow::bail!("{case}: the genuine CASM does not return: {reference:?}");
         };
         let limit = usize::try_from(*steps)?.saturating_mul(10).saturating_add(100_000);
         Ok(match run_casm(&program, ENTRY, &theirs, limit)? {
-            CasmRun::Returned { status: s, values: v, .. } => {
+            CasmRun::Returned { status: s, values: v, gas: g, .. } => {
                 if s != *status {
                     Execution::new("changed", "status")
                 } else if v != *values {
                     Execution::new("changed", "values")
+                } else if g != *gas {
+                    Execution::new("changed", "gas")
                 } else {
                     Execution::new("same", "identical-result")
                 }
@@ -118,7 +120,7 @@ mod tests {
             .unwrap();
         let pinned: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(case.join("run.json")).unwrap()).unwrap();
-        let hc_oracle::run::CasmRun::Returned { status, values, steps } = run else {
+        let hc_oracle::run::CasmRun::Returned { status, values, steps, .. } = run else {
             panic!("genuine run did not return: {run:?}")
         };
         assert_eq!(status, pinned["status"]);

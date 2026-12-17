@@ -214,9 +214,17 @@ def families : List (String × Family) :=
    ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
-metadata knows. Each is only a guess at a parameter: any value is sound (the proofs hold for
-every value) and byte equality with the program, or equality with the builder's output
-references, pins it. -/
+metadata knows.
+
+* `align`, `outs` and `code` come from the artifact under check. They fix *layout* only (an `ap`
+  amount, a local's frame slot, the size of the locals frame): no `Impl.sem` depends on them
+  (`implFor_sem`), so the artifact cannot choose what a statement means through them. Any value
+  is sound for the per-statement proofs, and byte equality with the program, or equality with
+  the builder's output references, pins it.
+* `gas` is the one amount that changes a statement's *meaning* (`withdraw_gas k`,
+  `redeposit_gas k`). It never comes from the artifact: it is upstream's gas metadata for the
+  statement (`Meta`, an explicit input of the checker), and without it the gas libfuncs are not
+  certifiable. -/
 structure ImplCtx where
   /-- The certificate's `align` (`branch_align`'s and `finalize_locals`' `ap` amount). -/
   align : Nat
@@ -224,6 +232,8 @@ structure ImplCtx where
   outs : List (List RefExpr)
   /-- The program's words from the statement's first word on. -/
   code : List Int
+  /-- Upstream's constant gas amount for the statement (`Meta.gas`), when the checker has it. -/
+  gas : Option Nat := none
 
 /-- The registry implementation for a libfunc, re-derived from its declaration; amounts only the
 metadata knows come from `ctx` (see `ImplCtx`). -/
@@ -269,10 +279,21 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       | _ => 0
     pure (.allocLocal slot n)
   | .finalizeLocals => pure (.finalizeLocals ((ctx.code[1]?).getD 0).toNat)
-  | .redepositGas =>
-    pure (.redepositGas (match ctx.outs with
-      | [[[.binOp .add _ (.imm k)]]] => k.toNat
-      | _ => 0))
-  | .withdrawGas => pure (.withdrawGas (((2 : Int) ^ 128 - (ctx.code[3]?).getD 0).toNat))
+  -- The amounts come from upstream's metadata only (`ImplCtx.gas`), never from the code or the
+  -- certificate: the builder then emits the code and output references for that amount, and
+  -- byte equality (or reference equality) rejects any other.
+  | .redepositGas => .redepositGas <$> ctx.gas
+  | .withdrawGas => .withdrawGas <$> ctx.gas
+
+/-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
+amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and
+`code` only fix layout. -/
+theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx} (h : ctx.gas = ctx'.gas) :
+    (p.implFor d ctx).map Impl.sem = (p.implFor d ctx').map Impl.sem := by
+  unfold Sierra.implFor
+  rw [h]
+  rcases families.lookup d.generic with _ | fam
+  · rfl
+  · cases fam <;> simp [Impl.sem, Function.comp_def, Option.map_bind]
 
 end HairyCairoChecker.V1

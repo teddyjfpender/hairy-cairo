@@ -61,6 +61,10 @@ enum Command {
         /// Scratch directory for compiled outputs.
         #[arg(long)]
         scratch: PathBuf,
+        /// Coverage floor (`conformance/expected-support.json`): a listed program an
+        /// implementation no longer compiles is a failure.
+        #[arg(long)]
+        expect: Option<PathBuf>,
     },
     /// Write Sierra->CASM forgery recipes for every corpus case (replaces existing recipes).
     Forge {
@@ -100,15 +104,19 @@ fn main() -> Result<ExitCode> {
     let failures = match Cli::parse().command {
         Command::Pin { corpus } => corpus::pin(&corpus)?,
         Command::Verify { corpus } => corpus::verify(&corpus)?,
-        Command::Differential { corpus, rust, haskell, checker, scratch } => differential::run(
-            &corpus,
-            &[
-                Implementation { name: "rust", binary: rust },
-                Implementation { name: "haskell", binary: haskell },
-            ],
-            &Checker::new(checker),
-            &scratch,
-        )?,
+        Command::Differential { corpus, rust, haskell, checker, scratch, expect } => {
+            let expected = expect.as_deref().map(differential::read_expected).transpose()?;
+            differential::run(
+                &corpus,
+                &[
+                    Implementation { name: "rust", binary: rust },
+                    Implementation { name: "haskell", binary: haskell },
+                ],
+                &Checker::new(checker),
+                &scratch,
+                expected.as_ref(),
+            )?
+        }
         Command::Forge { corpus, out, per_operator } => {
             sierra_casm::recipes::forge(&corpus, &out, per_operator)?;
             0

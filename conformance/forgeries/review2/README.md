@@ -1,8 +1,10 @@
 # Review 2 counterexamples (adversarial review of `main` 8e1dd38)
 
-Branch `review/m1x`. Each item below stands at 8e1dd38. `run.py` reproduces all of them and
-exits 1 while any stands. It is **not** part of `make check`, which stays green; run it by hand
-after `make rs hs lean`:
+Branch `review/m1x` (merged into `main`). Each item below stood at 8e1dd38. **They are now
+fixed or documented, and `run.py` is a regression gate.** Each section checks the fixed
+behaviour and exits 1 if a counterexample stands again. `make conform`, and therefore
+`make check`, runs sections A to E. Section F needs `O1_RUN`. The status of each finding is in
+`docs/milestones/M1-status.md` §9. Run it by hand after `make rs hs lean`:
 
 ```
 python3 -I conformance/forgeries/review2/run.py            # sections A-E
@@ -11,7 +13,14 @@ python3 -I conformance/forgeries/review2/run.py --write    # regenerate recipes/
 ```
 
 Measured at 8e1dd38 (macOS aarch64, 2026-12-18): `run.py` with `O1_RUN` set, exit 1, real
-14.82 s, "34 counterexample(s) standing" (A 4, B 16, C 1, D 1, E 5, F 7).
+14.82 s, "34 counterexample(s) standing" (A 4, B 16, C 1, D 1, E 5, F 7). After the fixes it
+reports 0. The sections below describe the original findings; the fixes are:
+- A: gas amounts come from `hc-check --meta`, upstream's metadata; OBL-GLUE-FRAME.
+- B: the M1-status text is corrected, and the 16 are pinned.
+- C: `entry_pc` is required for every complete certificate.
+- D: `--expect conformance/expected-support.json`.
+- E: `hc-opt --lower-with`.
+- F: the `gas-excess` relation, and a small-n budget sweep.
 
 ## A. Claimed forgeries the checker accepts (`recipes/`, replayed by `hc-conform forgeries`)
 

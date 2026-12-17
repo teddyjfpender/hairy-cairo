@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow};
 use cairo_lang_casm::ap_change::ApChange;
 use cairo_lang_casm::hints::Hint;
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
-use cairo_lang_sierra::extensions::gas::CostTokenMap;
+use cairo_lang_sierra::extensions::gas::{CostTokenMap, CostTokenType};
 use cairo_lang_sierra::program::{BranchTarget, Program, Statement};
 use cairo_lang_sierra_to_casm::compiler::{SierraStatementDebugInfo, StatementKindDebugInfo};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
@@ -26,6 +26,47 @@ pub mod v1;
 
 /// Format tag of the certificate this module emits.
 pub const FORMAT: &str = "hc-cert/sierra-casm/v1-draft";
+
+/// Format tag of [`gas_meta`].
+pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
+
+/// Upstream's gas metadata for the checker (`hc-check --meta`): for every `withdraw_gas` and
+/// `redeposit_gas` statement, the constant amount upstream's gas solver assigns it
+/// (`gas_info.variable_values[(idx, CostTokenType::Const)]`, 0 when absent, exactly as
+/// `token_usages` reads it in `cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs`).
+///
+/// This is the one input the checker takes from upstream rather than re-deriving: the gas
+/// amounts change what those statements mean, so they must not come from the certificate or the
+/// code under check (review2 finding 1).
+pub fn gas_meta(program: &Program) -> Result<Value> {
+    let builder =
+        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    let values = &builder.metadata().gas_info.variable_values;
+    let mut gas = Vec::new();
+    for (idx, statement) in program.statements.iter().enumerate() {
+        let Statement::Invocation(invocation) = statement else { continue };
+        let generic = program
+            .libfunc_declarations
+            .iter()
+            .find(|d| d.id == invocation.libfunc_id)
+            .map(|d| d.long_id.generic_id.to_string())
+            .ok_or_else(|| anyhow!("undeclared libfunc at statement {idx}"))?;
+        if generic != "withdraw_gas" && generic != "redeposit_gas" {
+            continue;
+        }
+        let amount = values
+            .get(&(cairo_lang_sierra::program::StatementIdx(idx), CostTokenType::Const))
+            .copied()
+            .unwrap_or(0);
+        let amount = u64::try_from(amount).context("negative gas amount")?;
+        gas.push(json!({ "statement": idx, "amount": amount }));
+    }
+    Ok(json!({
+        "format": GAS_META_FORMAT,
+        "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
+        "gas": gas,
+    }))
+}
 
 /// Builds the oracle certificate of `program` (canonicalise with `hc_core::to_canonical`).
 pub fn sierra_casm(program: &Program) -> Result<Value> {

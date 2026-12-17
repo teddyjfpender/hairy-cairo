@@ -38,12 +38,12 @@ def jumpOffset (cert : Cert) (i : Nat) (brs : List SBranch) : Int :=
   | none => 0
 
 /-- The registry implementation of invocation `i`, its arguments and branches. -/
-def instAt (p : Sierra) (c : Casm) (cert : Cert) (i : Nat) :
+def instAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) :
     Option (Impl × List Nat × List SBranch) :=
   match p.stmts[i]? with
   | some (.invoke lf args brs) =>
     match p.libfuncs.lookup lf with
-    | some decl => (p.implFor decl (implCtx c cert i)).map fun impl => (impl, args, brs)
+    | some decl => (p.implFor decl (implCtx md c cert i)).map fun impl => (impl, args, brs)
     | none => none
   | _ => none
 
@@ -52,35 +52,69 @@ def branchTargets (i : Nat) (brs : List SBranch) : List (Nat × List Nat) :=
   brs.map fun b => (b.target.getD (i + 1), b.results)
 
 /-- **The Sierra meaning of statement `i`.** A return, or the relation of the registry
-implementation the declaration derives (`Sierra.implFor`, `Impl.sem`); gas amounts in it are
-the ones the program's code and the certificate fix (`ImplCtx`). `none` for anything else, in
-particular `function_call`. -/
-def meaning (p : Sierra) (c : Casm) (cert : Cert) (i : Nat) : Option PStmt :=
+implementation the declaration derives (`Sierra.implFor`, `Impl.sem`). It depends on the program
+and on upstream's metadata `md` only (the gas amounts, `metaCtx`): nothing the compiler under
+check writes, code or certificate, can change what a statement means. `none` for anything else,
+in particular `function_call`. -/
+def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
   match p.stmts[i]? with
   | some (.ret args) => some (.ret args)
-  | some (.invoke _ _ _) =>
-    (instAt p c cert i).map fun (impl, args, brs) => .invoke impl.sem args (branchTargets i brs)
+  | some (.invoke lf args brs) =>
+    match p.libfuncs.lookup lf with
+    | some decl =>
+      (p.implFor decl (metaCtx md i)).map fun impl => .invoke impl.sem args (branchTargets i brs)
+    | none => none
   | none => none
+
+/-- The implementation the checker builds from the artifact's layout means what `meaning` says. -/
+theorem meaning_of_instAt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {i : Nat}
+    {impl : Impl} {args : List Nat} {brs : List SBranch}
+    (h : instAt p c cert md i = some (impl, args, brs)) :
+    meaning p md i = some (.invoke impl.sem args (branchTargets i brs)) := by
+  unfold instAt at h
+  unfold meaning
+  split at h
+  · rename_i lf args' brs' hs
+    rw [hs]
+    split at h
+    · rename_i decl hd
+      simp only [hd]
+      have hsem := Sierra.implFor_sem p decl (implCtx_gas md c cert i)
+      cases hi : p.implFor decl (implCtx md c cert i) with
+      | none => rw [hi] at h; cases h
+      | some impl' =>
+        rw [hi] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        rw [hi] at hsem
+        cases hm : p.implFor decl (metaCtx md i) with
+        | none => rw [hm] at hsem; cases hsem
+        | some impl'' =>
+          rw [hm] at hsem
+          simp only [Option.map_some, Option.some.injEq] at hsem
+          simp [hsem]
+    · cases h
+  · cases h
 
 /-- The references the glue computed at statement `i`. -/
 def envAt (envs : Array (Option Env)) (i : Nat) : Option Env := (envs[i]?).bind id
 
 /-- The code the registry builds for invocation `i` from the annotation. -/
-def compAt (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) (i : Nat) :
+def compAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) (i : Nat) :
     Option Compiled := do
-  let (impl, args, brs) ← instAt p c cert i
+  let (impl, args, brs) ← instAt p c cert md i
   let E ← envAt envs i
   let ins ← Refine.Env.get E args
   impl.build (jumpOffset cert i brs) ins
 
 /-- The annotated program the kernel checks. -/
-def annotOf (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) : Annot where
+def annotOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Annot where
   n := p.stmts.size
-  stmt := meaning p c cert
+  stmt := meaning p md
   pcOf := pcOfCert cert
   words := c.bytecode.toList
   env := envAt envs
-  comp := compAt p c cert envs
+  comp := compAt p c cert md envs
 
 /-! ## The kernel's checks -/
 
@@ -108,8 +142,8 @@ def branchOkB (A : Annot) (i : Nat) (comp : Compiled) (E : Env) (args : List Nat
     | none => false
 
 /-- Statement `i` keeps its promise and its successor starts where it ends. -/
-def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) (i : Nat) : Bool :=
-  let A := annotOf p c cert envs
+def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) (i : Nat) : Bool :=
+  let A := annotOf p c cert md envs
   match p.stmts[i]? with
   | none => false
   | some (.ret args) =>
@@ -120,7 +154,7 @@ def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) (i
       | none => false
       | some rs => rs.flatten == stackRef rs.flatten.length && A.pcOf (i + 1) == A.pcOf i + 1
   | some (.invoke _ _ _) =>
-    match instAt p c cert i, A.env i with
+    match instAt p c cert md i, A.env i with
     | some (impl, args, brs), some E =>
       match Refine.Env.get E args with
       | none => false
@@ -140,9 +174,9 @@ def paramCells (n : Nat) : RefExpr :=
 
 /-- Function `f`'s entry: its annotation is within the parameters' references, which are the
 documented layout split by the parameter sizes. -/
-def entryOkB (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) (f : SFunc)
+def entryOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) (f : SFunc)
     (refs : List RefExpr) : Bool :=
-  let A := annotOf p c cert envs
+  let A := annotOf p c cert md envs
   f.entry < A.n && refs.flatten == paramCells refs.flatten.length &&
     (match p.sizesOf (f.params.map (·.2)) with
      | .ok sizes => refs.map List.length == sizes
@@ -160,11 +194,11 @@ def entriesOkB (p : Sierra) (cert : Cert) (required : Bool) : Bool :=
       | (_, none) => !required
 
 /-- **The kernel.** Every statement, the code's extent, and every function's entry. -/
-def kernel (p : Sierra) (c : Casm) (cert : Cert) (envs : Array (Option Env)) : Bool :=
-  (List.range p.stmts.size).all (stmtOkB p c cert envs) &&
+def kernel (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
+  (List.range p.stmts.size).all (stmtOkB p c cert md envs) &&
     pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
     p.funcs.length == cert.params.length &&
-    (p.funcs.zip cert.params).all fun (f, refs) => entryOkB p c cert envs f refs
+    (p.funcs.zip cert.params).all fun (f, refs) => entryOkB p c cert md envs f refs
 
 /-- No statement is a `function_call`. -/
 def Sierra.callFree (p : Sierra) : Bool :=
@@ -174,16 +208,18 @@ def Sierra.callFree (p : Sierra) : Bool :=
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate of
 a call-free program, the kernel. -/
-def check (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
-  let r ← checkGlue p c cert
+def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
+  let r ← checkGlue p c cert md
   -- M1-5: every entry the certificate gives is its function's entry statement's pc; a complete
-  -- certificate of a call-free program must give all of them (the kernel requires it).
+  -- certificate must give all of them, with or without calls (`CheckSound` quantifies over the
+  -- table's rows, so a complete certificate without them would make it vacuous).
   unless entriesOkB p cert false do
     throw "OBL-GLUE-ENTRY: the entry table disagrees with the functions' entry statements"
-  if cert.complete && p.callFree then
+  if cert.complete then
     unless entriesOkB p cert true do
       throw "OBL-GLUE-ENTRY: a complete certificate must give every function's entry_pc"
-    if kernel p c cert r.envs then pure { r with kernel := true }
+  if cert.complete && p.callFree then
+    if kernel p c cert md r.envs then pure { r with kernel := true }
     else throw "OBL-SOUND: the soundness kernel rejects the annotation the glue accepted"
   else pure r
 
@@ -217,11 +253,11 @@ theorem branchOkB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : L
   · rename_i E' hE'; exact ⟨E', hE', subB_sub henv⟩
   · cases henv
 
-theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option Env)} {i : Nat}
-    (h : stmtOkB p c cert envs i = true) :
-    (annotOf p c cert envs).StmtOk i ∧
-      (annotOf p c cert envs).pcOf (i + 1) =
-        (annotOf p c cert envs).pcOf i + (annotOf p c cert envs).size i := by
+theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)} {i : Nat}
+    (h : stmtOkB p c cert md envs i = true) :
+    (annotOf p c cert md envs).StmtOk i ∧
+      (annotOf p c cert md envs).pcOf (i + 1) =
+        (annotOf p c cert md envs).pcOf i + (annotOf p c cert md envs).size i := by
   unfold stmtOkB at h
   dsimp only at h
   split at h
@@ -235,7 +271,7 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option E
       · cases h
       · rename_i rs hrs
         simp only [Bool.and_eq_true, beq_iff_eq] at h
-        have hst : (annotOf p c cert envs).stmt i = some (.ret args) := by
+        have hst : (annotOf p c cert md envs).stmt i = some (.ret args) := by
           simp [annotOf, meaning, hs]
         refine ⟨?_, ?_⟩
         · unfold Annot.StmtOk; rw [hst]; exact ⟨E, rs, hE, hrs, h.1⟩
@@ -252,10 +288,10 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option E
         · rename_i comp hcomp
           simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
           obtain ⟨⟨⟨hslice, hlen⟩, hpc⟩, hbrs⟩ := h
-          have hst : (annotOf p c cert envs).stmt i =
+          have hst : (annotOf p c cert md envs).stmt i =
               some (.invoke impl.sem args (branchTargets i brs)) := by
-            simp [annotOf, meaning, hs, hinst]
-          have hc : (annotOf p c cert envs).comp i = some comp := by
+            simpa [annotOf] using meaning_of_instAt hinst
+          have hc : (annotOf p c cert md envs).comp i = some comp := by
             have hE' : envAt envs i = some E := hE
             simp [annotOf, compAt, hinst, hE', hins, hcomp]
           refine ⟨?_, ?_⟩
@@ -272,8 +308,8 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option E
           · rw [hpc]; simp [Annot.size, hst, hc]
     · cases h
 
-theorem kernel_valid {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option Env)}
-    (h : kernel p c cert envs = true) : (annotOf p c cert envs).Valid := by
+theorem kernel_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    (h : kernel p c cert md envs = true) : (annotOf p c cert md envs).Valid := by
   simp only [kernel, Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
     beq_iff_eq] at h
   obtain ⟨⟨⟨hstmts, hwords⟩, -⟩, -⟩ := h
@@ -297,17 +333,17 @@ theorem evalRefs_of_flatten {mem : Memory} {s : Registers} :
     obtain ⟨rfl, rfl⟩ := List.append_inj hab hal
     exact evalRefs_cons.mpr ⟨a, vs, ha, evalRefs_of_flatten hl.2 hb, rfl⟩
 
-theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {r : Report}
-    (h : check p c cert = .ok r) (hcomplete : cert.complete = true) (hfree : p.callFree = true) :
-    kernel p c cert r.envs = true ∧ entriesOkB p cert true = true := by
+theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : p.callFree = true) :
+    kernel p c cert md r.envs = true ∧ entriesOkB p cert true = true := by
   unfold check at h
-  cases hg : checkGlue p c cert with
+  cases hg : checkGlue p c cert md with
   | error e => rw [hg] at h; cases h
   | ok r' =>
     rw [hg] at h
     by_cases he : entriesOkB p cert false = true
     · by_cases he' : entriesOkB p cert true = true
-      · by_cases hk : kernel p c cert r'.envs = true
+      · by_cases hk : kernel p c cert md r'.envs = true
         · exact ⟨by simp [hcomplete, hfree, he, he', hk, bind, Except.bind, pure,
             Except.pure] at h; subst h; exact hk, he'⟩
         · simp [hcomplete, hfree, he, he', hk, bind, Except.bind] at h
@@ -321,8 +357,8 @@ theorem entry_pc {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) 
   have := h.2 _ hfe
   simpa using this
 
-theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option Env)}
-    (hk : kernel p c cert envs = true) {f : SFunc} (hf : f ∈ p.funcs) {args : List Refine.Value}
+theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    (hk : kernel p c cert md envs = true) {f : SFunc} (hf : f ∈ p.funcs) {args : List Refine.Value}
     (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
     {mem : Memory} {s₀ : Registers}
     (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten) :
@@ -357,8 +393,53 @@ theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {envs : Array (Option 
 
 /-! ## The theorems -/
 
-/-- **What `hc-check` must guarantee (REQ-SND-1), stated for every program.** If the checker
-accepts a `complete` certificate, then every run of the code from a function's entry, as the
+/-- A complete certificate the checker accepts gives every function's entry, with or without
+calls: `CheckSound`'s hypothesis on the entry table is satisfiable for every function of it. -/
+theorem check_entries {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
+    entriesOkB p cert true = true := by
+  unfold check at h
+  cases hg : checkGlue p c cert md with
+  | error e => rw [hg] at h; cases h
+  | ok r' =>
+    rw [hg] at h
+    by_cases he : entriesOkB p cert false = true
+    · by_cases he' : entriesOkB p cert true = true
+      · exact he'
+      · simp [hcomplete, he, he', bind, Except.bind] at h
+    · simp [he, bind, Except.bind] at h
+
+/-- Every row of a required entry table is given. -/
+theorem entries_given {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) {f : SFunc}
+    (hf : f ∈ p.funcs) : ∃ e, (f, some e) ∈ p.funcs.zip cert.entries := by
+  simp only [entriesOkB, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  obtain ⟨hlen, hall⟩ := h
+  obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
+  have hb' : b < cert.entries.length := by omega
+  have hmem : (p.funcs[b], cert.entries[b]) ∈ p.funcs.zip cert.entries := by
+    apply List.mem_of_getElem?
+    rw [List.getElem?_zip_eq_some]
+    exact ⟨List.getElem?_eq_getElem hb, List.getElem?_eq_getElem hb'⟩
+  cases he : cert.entries[b] with
+  | none => have := hall _ hmem; rw [he] at this; simp at this
+  | some e => exact ⟨e, he ▸ hmem⟩
+
+/-- **What `hc-check` must guarantee (REQ-SND-1), stated for every program.**
+
+*The semantics is not the artifact's.* `meaning p md` depends on the Sierra program and on
+upstream's metadata `md` only (`meaning_of_instAt`, `Sierra.implFor_sem`): the gas amounts of
+`withdraw_gas` and `redeposit_gas` are `md`'s, never a code word or a certificate field. `md` is
+an explicit input of `check` and therefore a hypothesis here: the theorem is about the program
+*as upstream's gas solver costs it* (`hc-oracle gas-meta`), and says nothing if `md` is not
+upstream's. The layout amounts the artifact does supply (`align`, a local's slot, the locals
+frame size) change no statement's meaning.
+
+*The entry table is not empty.* `check` requires `entry_pc` for every function of every
+`complete` certificate (`check_entries`, `entries_given`), so the quantification over
+`(f, some e) ∈ p.funcs.zip cert.entries` covers every function. The table is bound to the
+certificate's own pcs only; binding it to a deployed class's entry-point table is open (M1-5).
+
+If the checker accepts a `complete` certificate, then every run of the code from a function's entry, as the
 certificate's entry table (`entry_pc`) gives it, with the
 arguments at the documented layout `[fp - n - 2] .. [fp - 3]`, that reaches a `return` (before
 any `ret` executes) is matched by a Sierra execution of the function returning exactly the
@@ -367,7 +448,7 @@ The execution hypotheses are those of `HairyCairoSpec.Refine.Annot.sound`.
 
 Proved for call-free programs (`check_sound_callFree`). Not proved for programs with calls. -/
 def CheckSound : Prop :=
-  ∀ (p : Sierra) (c : Casm) (cert : Cert) (r : Report), check p c cert = .ok r →
+  ∀ (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report), check p c cert md = .ok r →
     cert.complete = true →
     ∀ (f : SFunc) (e : Nat), (f, some e) ∈ p.funcs.zip cert.entries → ∀ (args : List Refine.Value),
       p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) →
@@ -375,20 +456,20 @@ def CheckSound : Prop :=
       Loaded mem base c.bytecode.toList → base + c.bytecode.size < 2 ^ 64 →
       (∀ a, (mem a).isSome) → s₀.pc = base + e →
       RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten →
-      RunIn mem ((annotOf p c cert r.envs).Body base) N s₀ t →
-      (∃ k, k < p.stmts.size ∧ (annotOf p c cert r.envs).IsRet k ∧
+      RunIn mem ((annotOf p c cert md r.envs).Body base) N s₀ t →
+      (∃ k, k < p.stmts.size ∧ (annotOf p c cert md r.envs).IsRet k ∧
         t.pc = base + pcOfCert cert k) →
-      (∀ m u, RunIn mem ((annotOf p c cert r.envs).Body base) m s₀ u → u.ap < 2 ^ 64) →
-      (∀ m u i comp, RunIn mem ((annotOf p c cert r.envs).Body base) m s₀ u →
+      (∀ m u, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u → u.ap < 2 ^ 64) →
+      (∀ m u i comp, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u →
         u.pc = base + pcOfCert cert i → i < p.stmts.size →
-        compAt p c cert r.envs i = some comp → RcHyp mem u comp) →
-      (∃ vs, Returns (meaning p c cert) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+        compAt p c cert md r.envs i = some comp → RcHyp mem u comp) →
+      (∃ vs, Returns (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
         (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-      IllTyped (meaning p c cert) f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
+      IllTyped (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
 /-- **`CheckSound` for call-free programs.** -/
-theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {r : Report}
-    (hcheck : check p c cert = .ok r) (hcomplete : cert.complete = true)
+theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
     (hfree : p.callFree = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
     {args : List Refine.Value}
     (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
@@ -396,16 +477,16 @@ theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {r : Report}
     (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size < 2 ^ 64)
     (htotal : ∀ a, (mem a).isSome) (hpc₀ : s₀.pc = base + e)
     (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
-    (hrun : RunIn mem ((annotOf p c cert r.envs).Body base) N s₀ t)
-    (hfinal : ∃ k, k < p.stmts.size ∧ (annotOf p c cert r.envs).IsRet k ∧
+    (hrun : RunIn mem ((annotOf p c cert md r.envs).Body base) N s₀ t)
+    (hfinal : ∃ k, k < p.stmts.size ∧ (annotOf p c cert md r.envs).IsRet k ∧
       t.pc = base + pcOfCert cert k)
-    (hap : ∀ m u, RunIn mem ((annotOf p c cert r.envs).Body base) m s₀ u → u.ap < 2 ^ 64)
-    (hrc : ∀ m u i comp, RunIn mem ((annotOf p c cert r.envs).Body base) m s₀ u →
+    (hap : ∀ m u, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u → u.ap < 2 ^ 64)
+    (hrc : ∀ m u i comp, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u →
       u.pc = base + pcOfCert cert i → i < p.stmts.size →
-      compAt p c cert r.envs i = some comp → RcHyp mem u comp) :
-    (∃ vs, Returns (meaning p c cert) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      compAt p c cert md r.envs i = some comp → RcHyp mem u comp) :
+    (∃ vs, Returns (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped (meaning p c cert) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
+    IllTyped (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
   obtain ⟨hk, hent⟩ := check_kernel hcheck hcomplete hfree
   have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀

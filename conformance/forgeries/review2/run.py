@@ -1,30 +1,30 @@
-"""Review 2 counterexamples (adversarial review of main 8e1dd38, branch review/m1x).
+"""Review 2 counterexamples (adversarial review of main 8e1dd38), kept as regression tests.
 
-Every section below is a *failing* check at 8e1dd38: it prints what it found and the runner
-exits 1 while any counterexample still stands. It is not wired into `make check` (that gate must
-stay green); run it by hand:
+Each section reproduced a finding at 8e1dd38 (34 counterexamples standing, README.md). After
+the fixes every section checks the fixed behaviour and counts what still stands; the runner
+exits 1 if anything does. `make conform` runs sections A-E; section F needs the O1 runner:
 
     make rs hs lean
-    python3 -I conformance/forgeries/review2/run.py              # every section
-    python3 -I conformance/forgeries/review2/run.py --write      # regenerate recipes/ first
-    O1_RUN=<o1-run> python3 -I conformance/forgeries/review2/run.py   # also section F
+    python3 -I conformance/forgeries/review2/run.py --only ABCDE
+    O1_RUN=<o1-run> python3 -I conformance/forgeries/review2/run.py      # every section
+    python3 -I conformance/forgeries/review2/run.py --write              # regenerate recipes/ first
 
-Sections (README.md has the findings they support):
-
-A  claimed forgeries (recipes/, replayed by `hc-conform forgeries`, with D-EXEC): the oracle
-   certificate is made to claim every statement the merged registry certifies (the
-   `checker/test/claim_registry.py` claims), then one parameter that `ImplCtx` takes from the
-   artifact is forged: the withdraw_gas amount, the redeposit_gas amount, the alloc_local slot.
-B  the 64 unclaimed-accepted sierra-casm recipes replayed against registry-claimed certificates:
-   which of the 18 execution-confirmed miscompiles become claimed and rejected.
-C  the entry table: a `complete` certificate of a program with calls and no `entry_pc` is
-   accepted, so the hypothesis `(f, some e) ∈ p.funcs.zip cert.entries` of `CheckSound` is
-   unsatisfiable for it.
-D  the differential gate: a Rust compiler that declines every program passes `hc-conform
-   differential` (exit 0).
-E  hc-opt over the corpus: programs whose optimised Sierra upstream's Sierra->CASM rejects.
-F  (needs O1_RUN) gas exhaustion: inputs and gas budgets where the o1 arm panics out of gas and
-   upstream's build succeeds.
+A  (findings 1, 3) claimed forgeries of a gas amount or a local's slot (recipes/): rejected by
+   `hc-conform forgeries` (no metadata: the gas libfuncs are not certifiable) and by `hc-check
+   --meta <upstream gas metadata>` for the expected reason; the same claims on the genuine
+   programs are accepted with the metadata (positive control).
+B  (finding 4) the 18 execution-confirmed unclaimed forgeries, replayed on registry-claimed
+   certificates with upstream's gas metadata: exactly the documented 16 stay accepted (their
+   statements are not in the registry) and M1-status no longer says claiming rejects them.
+C  (finding 5) a `complete` certificate with calls and no `entry_pc` is rejected (OBL-GLUE-ENTRY);
+   the same certificate with its entry table is accepted.
+D  (finding 6) a Rust compiler that declines every program fails `hc-conform differential
+   --expect conformance/expected-support.json`.
+E  (finding 7) `hc-opt --lower-with hc-oracle` over the corpus: every output it reports is
+   lowered by upstream; every other program is refused with nothing written.
+F  (findings 8, 9; needs O1_RUN) the o1 certificates' gas relations against measurement at small
+   n: `gas-monotone` (peel) must hold at upstream's smallest sufficient budget; entry stores must
+   not claim a bound (`gas-excess`), since they need more gas than upstream there.
 """
 
 from __future__ import annotations
@@ -227,20 +227,77 @@ def conform_recipes(tools, scratch: Path) -> str:
     return p.stdout + p.stderr
 
 
+def gas_meta(tools, case: str, scratch: Path) -> Path:
+    out = scratch / f"{case}.gas-meta.json"
+    if not out.exists():
+        subprocess.run([tools.hc_oracle, "gas-meta", str(CORPUS / case / "program.sierra.json"), "-o", str(out)],
+                       check=True)
+    return out
+
+
+def replay(tools, recipe: dict, scratch: Path, name: str, claim: bool = False):
+    """Applies a recipe's edits to the corpus triple (with the oracle certificate, registry-claimed
+    if `claim`); returns the hc-check verdict with upstream's gas metadata, or None if an edit kind
+    cannot be replayed here."""
+    case = recipe["case"]
+    sierra = json.loads((CORPUS / case / "program.sierra.json").read_text())
+    casm = json.loads((CORPUS / case / "program.casm.json").read_text())
+    cert = oracle_cert(tools, case, scratch)
+    if claim:
+        cert, _ = claim_registry().claim(cert, sierra, casm)
+    for e in recipe["edits"]:
+        if e["op"] == "set-word":
+            casm["bytecode"][e["pc"]] = e["to"]
+        elif e["op"] == "set-hint":
+            next(p for p in casm["instructions"] if p["pc"] == e["pc"])["hints"][e["index"]] = e["to"]
+        elif e["op"] == "set-cert":
+            ptr_set(cert, e["pointer"], e["from"], e["to"])
+        else:
+            return None
+    d = scratch / "replay" / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "cert.json").write_text(canonical(cert))
+    (d / "casm.json").write_text(json.dumps(casm))
+    p = subprocess.run([tools.hc_check, "sierra-casm", str(CORPUS / case / "program.sierra.json"),
+                        str(d / "casm.json"), str(d / "cert.json"), "--meta", str(gas_meta(tools, case, scratch))],
+                       capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+# What each recipe must be rejected for, with upstream's metadata.
+A_EXPECT = {
+    "loop_sum.withdraw-gas-undercharge": "statement 40",
+    "loop_sum.withdraw-gas-overcharge": "statement 40",
+    "loop_sum.redeposit-gas-mint": "statement 81",
+    "generics_traits.local-slot-1": "OBL-GLUE-FRAME",
+}
+
+
 def section_a(tools, scratch: Path) -> int:
     out = conform_recipes(tools, scratch)
     accepted = re.findall(r"ACCEPTED FORGERY \(([^,]+), expected ([^)]+)\): (\S+)", out)
     stale = re.findall(r"STALE .*", out)
-    print("A  claimed forgeries (hc-conform forgeries over review2/recipes):")
+    standing = len(accepted) + len(stale)
+    print("A  claimed forgeries: hc-conform forgeries (no metadata), then hc-check --meta (upstream's):")
     for path in sorted(RECIPES.rglob("*.json")):
         r = json.loads(path.read_text())
         hit = any(Path(a[2]).resolve() == path.resolve() for a in accepted)
         ex = r.get("execution", {})
-        print(f"   {'ACCEPTED' if hit else 'rejected'}  {path.relative_to(HERE)}  "
-              f"(D-EXEC: {ex.get('verdict')}/{ex.get('how')})")
+        code, why = replay(tools, r, scratch, path.stem)
+        want = A_EXPECT[path.stem]
+        ok = code == 1 and want in why
+        standing += not ok
+        print(f"   {'ACCEPTED' if hit else 'rejected'} / {'ok ' if ok else 'BAD'} with --meta: "
+              f"{path.relative_to(HERE)} (D-EXEC: {ex.get('verdict')}/{ex.get('how')})")
+        print(f"      {why.split('rejected: ')[-1][:150]}")
     for s in stale:
         print("   " + s)
-    return len(accepted) + len(stale)
+    # Positive control: the registry claims on the genuine programs stay certifiable with metadata.
+    for case in sorted({json.loads(p.read_text())["case"] for p in RECIPES.rglob("*.json")}):
+        code, why = replay(tools, {"case": case, "edits": []}, scratch, f"{case}.genuine", claim=True)
+        standing += code != 0
+        print(f"   {'ok ' if code == 0 else 'BAD'} genuine {case}, registry-claimed, --meta: {why.split(': ', 1)[-1][:120]}")
+    return standing
 
 
 # --------------------------------------------------------------------------------------------
@@ -256,44 +313,42 @@ def ptr_set(doc, pointer: str, frm, to) -> None:
     doc[last] = to
 
 
+# The 16 execution-confirmed forgeries that stay accepted after claiming the registry: their
+# statements are not in the registry (M1-status §5 records this).
+B_DOCUMENTED = {
+    "bitwise_u256.perturb-gas-constant", "pedersen_hash.perturb-gas-constant", "bitwise_u256.swap-hint-kind",
+    "conversions.swap-hint-kind", "ec_ops.drop-hint-assert", "hash_mix.swap-hint-kind",
+    "i128_math.drop-hint-assert", "i128_math.swap-hint-kind", "i8_math.swap-hint-kind", "panic_path.swap-hint-kind",
+    "poseidon_hash.swap-hint-kind", "sha256_words.swap-hint-kind", "shifts_pow2.drop-hint-assert",
+    "shifts_pow2.swap-hint-kind", "u16_math.drop-hint-assert", "u16_math.swap-hint-kind",
+}
+FALSE_CLAIM = "becomes claimed, and must then be rejected, once the producers"
+
+
 def section_b(tools, scratch: Path) -> int:
-    cr = claim_registry()
     rows = []
     for path in sorted((REPO / "conformance/forgeries/sierra-casm").rglob("*.json")):
         r = json.loads(path.read_text())
-        if r["claimed"] or r.get("execution", {}).get("verdict") != "changed":
+        # The 18 of the review: unclaimed, accepted, and a vm-error under D-EXEC.
+        if r["claimed"] or r.get("execution", {}).get("how") != "vm-error":
             continue
-        case = r["case"]
-        sierra = json.loads((CORPUS / case / "program.sierra.json").read_text())
-        casm = json.loads((CORPUS / case / "program.casm.json").read_text())
-        cert, _ = cr.claim(oracle_cert(tools, case, scratch), sierra, casm)
-        ok = True
-        for e in r["edits"]:
-            if e["op"] == "set-word":
-                casm["bytecode"][e["pc"]] = e["to"]
-            elif e["op"] == "set-hint":
-                next(p for p in casm["instructions"] if p["pc"] == e["pc"])["hints"][e["index"]] = e["to"]
-            elif e["op"] == "set-cert":
-                ptr_set(cert, e["pointer"], e["from"], e["to"])
-            else:
-                ok = False
-        stmt = int(re.search(r"statement (\d+)", r["description"]).group(1))
-        if not ok:
-            rows.append((path.stem, cert["statements"][stmt]["impl"], "not replayed (edit kind)"))
-            continue
-        d = scratch / "B" / path.stem
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "cert.json").write_text(canonical(cert))
-        (d / "casm.json").write_text(json.dumps(casm))
-        p = subprocess.run([tools.hc_check, "sierra-casm", str(CORPUS / case / "program.sierra.json"),
-                            str(d / "casm.json"), str(d / "cert.json")], capture_output=True, text=True)
-        rows.append((path.stem, cert["statements"][stmt]["impl"], "ACCEPTED" if p.returncode == 0 else "rejected"))
-    print("B  execution-confirmed unclaimed forgeries, replayed on registry-claimed certificates:")
-    for name, impl, verdict in rows:
-        print(f"   {verdict:24} {name}  (edited statement now: {impl})")
-    still = sum(v == "ACCEPTED" for _, _, v in rows)
-    print(f"   {still} of {len(rows)} still accepted (M1-status §5 says each becomes claimed and rejected)")
-    return still
+        verdict = replay(tools, r, scratch, path.stem, claim=True)
+        rows.append((path.stem, "not replayed (edit kind)" if verdict is None
+                     else "ACCEPTED" if verdict[0] == 0 else "rejected"))
+    print("B  execution-confirmed (vm-error) unclaimed forgeries, replayed on registry-claimed certificates:")
+    for name, verdict in rows:
+        print(f"   {verdict:24} {name}")
+    still = {n for n, v in rows if v == "ACCEPTED"}
+    standing = 0
+    if still != B_DOCUMENTED:
+        standing += len(still ^ B_DOCUMENTED)
+        print(f"   BAD: differs from the documented set: {sorted(still ^ B_DOCUMENTED)}")
+    m1 = (REPO / "docs/milestones/M1-status.md").read_text()
+    if FALSE_CLAIM in m1:
+        standing += 1
+        print("   BAD: M1-status.md still says each becomes claimed and rejected once producers claim")
+    print(f"   {len(still)} of {len(rows)} still accepted, as documented: {still == B_DOCUMENTED}")
+    return standing
 
 
 # --------------------------------------------------------------------------------------------
@@ -304,19 +359,25 @@ def section_c(tools, scratch: Path) -> int:
     case = REPO / "conformance/forgeries/review/call-ap-change-complete"
     cert = json.loads((case / "cert.json").read_text())
     sierra = json.loads((case / "program.sierra.json").read_text())
-    gens = claim_registry().generic_of_statements(sierra)
-    p = subprocess.run([tools.hc_check, "sierra-casm", str(case / "program.sierra.json"),
-                        str(case / "program.casm.json"), str(case / "cert.json")], capture_output=True, text=True)
-    entries = [f.get("entry_pc") for f in cert["functions"]]
-    calls = gens.count("function_call")
-    vacuous = p.returncode == 0 and cert["scope"] == "complete" and calls > 0 and all(e is None for e in entries)
-    print("C  entry table:")
-    print(f"   review/call-ap-change-complete: scope={cert['scope']}, {calls} function_call statements, "
-          f"entry_pc={entries}, hc-check exit {p.returncode}: {(p.stdout + p.stderr).strip()[-120:]}")
-    if vacuous:
-        print("   CheckSound's hypothesis (f, some e) ∈ p.funcs.zip cert.entries is unsatisfiable for this "
-              "accepted complete certificate: the stated theorem constrains none of its runs")
-    return int(vacuous)
+    calls = claim_registry().generic_of_statements(sierra).count("function_call")
+    stripped = copy.deepcopy(cert)
+    for f in stripped["functions"]:
+        f.pop("entry_pc", None)
+    (scratch / "C").mkdir(exist_ok=True)
+    (scratch / "C" / "cert.json").write_text(canonical(stripped))
+
+    def check(path):
+        p = subprocess.run([tools.hc_check, "sierra-casm", str(case / "program.sierra.json"),
+                            str(case / "program.casm.json"), str(path)], capture_output=True, text=True)
+        return p.returncode, (p.stdout + p.stderr).strip()
+
+    with_table, without = check(case / "cert.json"), check(scratch / "C" / "cert.json")
+    print("C  entry table of review/call-ap-change-complete "
+          f"(scope={cert['scope']}, {calls} function_call statements):")
+    print(f"   with entry_pc {[f.get('entry_pc') for f in cert['functions']]}: exit {with_table[0]}")
+    print(f"   without entry_pc: exit {without[0]}: {without[1].split('rejected: ')[-1][:120]}")
+    ok = with_table[0] == 0 and without[0] == 1 and "OBL-GLUE-ENTRY" in without[1]
+    return int(not ok)
 
 
 # --------------------------------------------------------------------------------------------
@@ -328,14 +389,17 @@ def section_d(tools, scratch: Path) -> int:
     stub.write_text("#!/bin/bash\necho 'unsupported libfunc felt252_const (simulated regression)' >&2\nexit 3\n")
     stub.chmod(0o755)
     p = subprocess.run([tools.hc_conform, "differential", "--corpus", str(CORPUS), "--rust", str(stub),
-                        "--haskell", tools.hc_hs, "--checker", tools.hc_check, "--scratch", str(scratch / "D")],
+                        "--haskell", tools.hc_hs, "--checker", tools.hc_check, "--scratch", str(scratch / "D"),
+                        "--expect", str(REPO / "conformance/expected-support.json")],
                        capture_output=True, text=True)
-    rust = [line.strip() for line in p.stdout.splitlines() if line.strip().startswith(("casm (rust", "certificate (rust"))]
-    print("D  differential with a Rust compiler that declines all 49 programs:")
+    rust = [line.strip() for line in p.stdout.splitlines()
+            if line.strip().startswith(("casm (rust", "certificate (rust", "coverage floor"))]
+    floor = p.stderr.count("FAIL coverage (rust)")
+    print("D  differential --expect with a Rust compiler that declines all 49 programs:")
     for line in rust:
         print("   " + line)
-    print(f"   hc-conform differential exit {p.returncode} (a regression from 8/49 to 0/49 passes the gate)")
-    return int(p.returncode == 0)
+    print(f"   hc-conform differential exit {p.returncode}, {floor} coverage-floor failures for rust")
+    return int(p.returncode == 0 or floor == 0)
 
 
 # --------------------------------------------------------------------------------------------
@@ -343,23 +407,31 @@ def section_d(tools, scratch: Path) -> int:
 
 
 def section_e(tools, scratch: Path) -> int:
-    bad = []
-    rewritten = 0
+    bad, refused, rewritten = [], [], 0
     for case in sorted(p.name for p in CORPUS.iterdir() if (p / "program.sierra.json").exists()):
         out, cert = scratch / "E" / f"{case}.sierra.json", scratch / "E" / f"{case}.cert.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         p = subprocess.run([tools.hc_opt, str(CORPUS / case / "program.sierra.json"), "-o", str(out), "--cert", str(cert),
-                            "--loop", "stores", "--range", "on", "--allow-metered"], capture_output=True, text=True)
+                            "--loop", "stores", "--range", "on", "--allow-metered", "--lower-with", tools.hc_oracle],
+                           capture_output=True, text=True)
+        if p.returncode == 3:
+            if "upstream's Sierra->CASM rejects" in p.stderr:
+                refused.append(case)
+            if cert.exists() or ("upstream" in p.stderr and out.exists()):
+                bad.append((case, "refused but wrote output"))
+            continue
         if p.returncode:
+            bad.append((case, f"hc-opt exit {p.returncode}: {p.stderr.strip()[:100]}"))
             continue
         if json.loads(cert.read_text())["obligations"]:
             rewritten += 1
         q = subprocess.run([tools.hc_oracle, "casm", str(out), "-o", str(scratch / "E" / f"{case}.casm.json")],
                            capture_output=True, text=True)
         if q.returncode:
-            bad.append((case, (q.stderr.strip().splitlines() or [""])[0][:110]))
-    print(f"E  hc-opt --loop stores --range on --allow-metered over the corpus: {rewritten} programs rewritten, "
-          f"{len(bad)} whose output upstream's Sierra->CASM rejects:")
+            bad.append((case, "reported, but upstream rejects: " + (q.stderr.strip().splitlines() or [""])[0][:90]))
+    print(f"E  hc-opt --loop stores --range on --allow-metered --lower-with hc-oracle over the corpus: "
+          f"{rewritten} rewritten and lowered, {len(refused)} refused because upstream rejects the rewrite "
+          f"({', '.join(refused)}), {len(bad)} bad:")
     for case, why in bad:
         print(f"   {case}: {why}")
     return len(bad)
@@ -382,45 +454,57 @@ def section_f(tools, scratch: Path) -> int:
         p = subprocess.run([o1_run, "run", str(path), "--arg", str(n), "--available-gas", str(gas)],
                            capture_output=True, text=True)
         if p.returncode:
-            return ("error", [])
+            return ("error", [], None)
         r = json.loads(p.stdout.strip().splitlines()[-1])
-        return (r["status"], r["values"])
+        return (r["status"], r["values"], int(r["gas_consumed"]))
 
-    def consumed(path, n):
-        p = subprocess.run([o1_run, "run", str(path), "--arg", str(n), "--available-gas", str(10 ** 9)],
-                           capture_output=True, text=True, check=True)
-        return int(json.loads(p.stdout.strip().splitlines()[-1])["gas_consumed"])
-
-    built = {}
-    for name in ("felt_loop", "fib", "recurrence", "u128_checked", "div12289", "pedersen_chain", "poseidon_chain"):
-        src = d / f"{name}.gas.sierra.json"
-        opt = d / f"{name}.gas.o1.sierra.json"
-        cert = d / f"{name}.o1.cert.json"
-        subprocess.run([o1_run, "sierra", str(REPO / "bench/o1/workloads" / f"{name}.cairo"), "--corelib", corelib,
-                        "--gas", "-o", str(src)], check=True, capture_output=True)
-        subprocess.run([tools.hc_opt, str(src), "-o", str(opt), "--cert", str(cert),
-                        "--range", "on", "--loop", "stores", "--allow-metered"], check=True, capture_output=True)
-        built[name] = (src, opt, json.loads(cert.read_text())["gas_relation"])
+    def min_budget(path, n):
+        """The smallest budget with which the run returns what it returns with ample gas."""
+        want = run(path, n, 10 ** 9)[:2]
+        lo, hi = 0, 10 ** 7
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if run(path, n, mid)[:2] == want:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
 
     found = 0
-    print("F  metered arm, o1 (`--loop stores`, the scoreboard mode) against upstream, small budgets:")
-    for name, n, gas in (("fib", 3, 9600), ("div12289", 2, 18500), ("felt_loop", 0, 4600)):
-        src, opt, _ = built[name]
-        up, o1 = run(src, n, gas), run(opt, n, gas)
-        diverge = up != o1
-        found += diverge
-        print(f"   {name} n={n} available_gas={gas}: upstream {up[0]} {up[1]}, o1 {o1[0]} {o1[1]}"
-              f"{'  <-- differs' if diverge else ''}")
-    # The certificate's gas relation: o1 charges at most upstream plus k store_temps (100 gas each,
-    # one step) per loop entry. Each n below enters the loop once.
-    print("   gas-bounded-excess claims (excess = o1 gas_consumed - upstream gas_consumed, ample gas):")
-    for name, (src, opt, rel) in built.items():
-        k = rel.get("excess_store_temps_per_loop_entry")
-        worst = max((consumed(opt, n) - consumed(src, n), n) for n in (0, 1, 2))
-        bad = k is not None and worst[0] > 100 * k
-        found += bad
-        print(f"   {name}: claimed {rel['relation']} k={k} (<= {100 * k if k is not None else '-'}), "
-              f"measured worst excess {worst[0]} at n={worst[1]}{'  <-- claim false' if bad else ''}")
+    print("F  metered o1 arms against upstream at small n (smallest sufficient budget, gas consumed):")
+    for name in ("felt_loop", "fib", "recurrence", "u128_checked", "div12289", "pedersen_chain", "poseidon_chain"):
+        src = d / f"{name}.gas.sierra.json"
+        subprocess.run([o1_run, "sierra", str(REPO / "bench/o1/workloads" / f"{name}.cairo"), "--corelib", corelib,
+                        "--gas", "-o", str(src)], check=True, capture_output=True)
+        arms = {}
+        for label, loop in (("o1", "stores"), ("o1_peel", "peel")):
+            opt, cert = d / f"{name}.gas.{label}.sierra.json", d / f"{name}.{label}.cert.json"
+            subprocess.run([tools.hc_opt, str(src), "-o", str(opt), "--cert", str(cert), "--range", "on",
+                            "--loop", loop, "--allow-metered", "--lower-with", tools.hc_oracle],
+                           check=True, capture_output=True)
+            arms[label] = (opt, json.loads(cert.read_text())["gas_relation"])
+        for n in (0, 1, 2, 3):
+            budget = min_budget(src, n)
+            up = run(src, n, budget)
+            line = f"   {name} n={n}: upstream needs {budget}, consumes {up[2]}"
+            for label, (opt, rel) in arms.items():
+                at = run(opt, n, budget)
+                ample = run(opt, n, 10 ** 9)
+                fits = at[:2] == up[:2]
+                excess = ample[2] - up[2]
+                k = rel.get("excess_store_temps_per_loop_entry")
+                if rel["relation"] == "gas-monotone":
+                    bad = not fits or excess > 0
+                elif rel["relation"] == "gas-bounded-excess":
+                    bad = k is None or excess > 100 * k
+                elif rel["relation"] == "gas-excess":
+                    bad = "bound" not in rel or not rel["bound"].startswith("none")
+                else:
+                    bad = True
+                found += bad
+                line += (f"; {label} ({rel['relation']}) excess {excess:+d}, "
+                         f"{'fits' if fits else 'OUT OF GAS'} at upstream's budget{'  <-- claim false' if bad else ''}")
+            print(line)
     return found
 
 

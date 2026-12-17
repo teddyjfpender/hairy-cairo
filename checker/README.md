@@ -53,10 +53,25 @@ which must now be rejected by a named obligation.
 
 The CASM artifact has no entry table, so the certificate carries one: each `functions[i]` may
 give `entry_pc`, the pc of function `i`'s entry. The checker rejects (OBL-GLUE-ENTRY) any given
-`entry_pc` that is not the pc of the function's entry statement, and, for a `complete`
-certificate of a call-free program, a missing one. `check_sound_callFree` starts runs at the
-table's pc. Complete certificates of programs with calls may still omit it (the fixtures in
-`conformance/forgeries/review/` do; requiring it there is open).
+`entry_pc` that is not the pc of the function's entry statement, and, for every `complete`
+certificate (with or without calls), a missing one (`check_entries`, `entries_given`), so the
+soundness statements quantify over every function (review2 finding 5). The table is bound to
+the certificate's own pcs only: binding it to a deployed class's entry-point table is open.
+
+## Upstream gas metadata (`--meta`)
+
+`hc-check sierra-casm <sierra> <casm> <cert> --meta <gas-meta.json>` (or `inputs.meta` in a
+certificate file) gives the checker upstream's gas amount for every `withdraw_gas` and
+`redeposit_gas` statement (`hc-meta/gas/v1`, written by `hc-oracle gas-meta` from upstream's
+gas solver). These amounts change what the statements *mean*, so they are never read from the
+code or the certificate: the builder emits the code for the metadata's amount and byte
+equality rejects any other (review2 finding 1). Without `--meta` the gas libfuncs are not
+certifiable and a claim of one is rejected (OBL-LF-COST). The metadata is trusted input, like
+the Sierra program: nothing checks it against a cost model yet (OBL-LF-COST / OBL-GLUE-GAS).
+
+OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its function's
+`finalize_locals` reserves, without overlapping another, and every `alloc_local` and
+`finalize_locals` of such a function must be certified (review2 finding 3).
 
 ## Soundness
 
@@ -72,11 +87,17 @@ kernel after the glue (`OBL-SOUND` if it disagrees) and the summary says so; the
 trusted. `CheckSound` states the same for every program; it is not proved for programs with
 calls, so the README sentence required by REQ-SND-1 stays.
 
+Both statements are about `meaning p md`: the Sierra semantics of the program `p` under
+upstream's metadata `md` (the gas amounts), an explicit input and so a hypothesis. Nothing the
+compiler under check writes changes it (`Sierra.implFor_sem`, `meaning_of_instAt`): the layout
+amounts it supplies (`align`, a local's slot, the locals frame size) change no statement's
+meaning (review2 finding 2).
+
 Partial certificates: the registry's newer entries (locals, structs, gas, identities) are not in
 the producers' claim tables yet; a `partial` certificate may leave such a statement
 `uncertified`, and the summary counts these as "certifiable, left unclaimed".
 
-Not checked yet: gas and cost claims (F-COST; `withdraw_gas`'s constant is read from the code and
-`redeposit_gas`'s from the certificate), the sizes of values `return` hands back, canonical JSON,
+Not checked yet: gas and cost claims (F-COST; the gas amounts are upstream's metadata, trusted,
+not re-derived), the sizes of values `return` hands back, canonical JSON,
 and the whole-program composition theorem for programs with calls (`check_sound`, REQ-SND-1):
 until it is proved the glue in `SierraCasm/Glue.lean` is part of the trusted base.

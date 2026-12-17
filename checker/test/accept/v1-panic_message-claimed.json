@@ -519,6 +519,7 @@
  ],
  "inputs": {
   "casm": "../../../conformance/corpus/panic_message/program.casm.json",
+  "meta": "../fixtures/gas-meta/panic_message.json",
   "sierra": "../../../conformance/corpus/panic_message/program.sierra.json"
  },
  "scope": "partial",

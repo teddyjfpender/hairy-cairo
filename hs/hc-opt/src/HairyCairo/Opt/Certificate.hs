@@ -23,9 +23,12 @@ data GasRelation
     Unmetered
   | -- | Metered; per path the optimised program charges at most what the source charges.
     GasMonotone
-  | -- | Metered; per path the optimised program charges at most the source's charge plus the
-    -- stated excess (cost units of the given number of @store_temp@s per loop entry).
-    GasBoundedExcess !Int
+  | -- | Metered; the optimised program may charge /more/ than the source on some paths, by an
+    -- amount hc-opt does not bound (it does not lower, so it cannot cost what upstream's gas
+    -- solver adds around the new loop entry). The 'Int' is the number of @store_temp@s the entry
+    -- adds per loop entry, recorded for information only: it is not a bound (review2 finding 8
+    -- measured excesses of one @store_temp@ more than it on 4 of 7 workloads).
+    GasExcess !Int
   deriving stock (Eq, Show)
 
 -- | The relation's name in the certificate.
@@ -33,7 +36,7 @@ gasRelationName :: GasRelation -> String
 gasRelationName = \case
   Unmetered -> "unmetered"
   GasMonotone -> "gas-monotone"
-  GasBoundedExcess _ -> "gas-bounded-excess"
+  GasExcess _ -> "gas-excess"
 
 -- | One proof obligation of an applied rewrite.
 data Obligation = Obligation
@@ -69,7 +72,12 @@ certificateJson c =
     ]
   where
     gasJson g = case g of
-      GasBoundedExcess k -> object ["relation" .= gasRelationName g, "excess_store_temps_per_loop_entry" .= k]
+      GasExcess k ->
+        object
+          [ "relation" .= gasRelationName g
+          , "entry_store_temps_per_loop_entry" .= k
+          , "bound" .= ("none: the optimised program may charge more than the source by an amount hc-opt does not bound; it needs a larger gas budget than the source on small inputs" :: String)
+          ]
       _ -> object ["relation" .= gasRelationName g]
     obligation o =
       object

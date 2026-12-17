@@ -12,7 +12,8 @@ checks whose interval facts prove they cannot fail. The design is in
 [04 O1 addendum](../spec/04-certificates.o1-addendum.md).
 
 **Verdict:**
-- No workload reaches Cairo 0 step parity.
+- No workload reaches Cairo 0 step parity. That depends on `#[inline(never)]` in `div12289`
+  (§2, review 2 finding 11).
 - Steps geomean against Cairo 0: upstream 1.668, the fork 1.532, o1 1.324.
 - Range checks are at or below Cairo 0 on every workload.
 - **No win is certified.** Every `hc-cert/sierra-opt/v0` certificate is UNCHECKED: no
@@ -80,12 +81,23 @@ Steps ratio against Cairo 0, for every arm:
 - *The `jnz` + `jump` pair.* Sierra cannot express a conditional backward branch.
 - *Holes.* u128_checked still has 2701 holes against 0 in Cairo 0.
 
+**Benchmark caveat (review 2, finding 11).** `bench/o1/workloads/div12289.cairo` marks
+`reduce` `#[inline(never)]`, while the Cairo 0 variant keeps its call. Without the attribute,
+at n = 256 with the same values (`[44560970, 1632310]`):
+- upstream takes 8976 steps, 0.945 of Cairo 0's 9499;
+- o1 takes 8726 steps, 0.919.
+
+Both would then be at parity. The attribute makes parity harder, so the scoreboard does not
+inflate a win. But the "no workload reaches parity" verdict rests on it. The scoreboard keeps
+the attribute until both sides are inlined alike.
+
 **Regressions:**
 - *Against the fork.* o1 is slower on div12289 (+2.6 %) and on u128_checked (+4 steps).
   `peel` ties the fork on u128_checked at 12624.
 - *`stores` mode at n = 0 or 1.* o1 is slower than upstream on every looping workload (for
   example fib 23 → 27 steps at n = 0). `peel` is never slower than upstream on any
   differential input.
+- *`stores` mode needs more gas than upstream on small inputs.* See §3.
 - *Bytecode growth.* It grows by +0 to +4 words with `stores` and by +11 to +110 with `peel`
   (div12289: 261 → 371).
 
@@ -93,18 +105,61 @@ Steps ratio against Cairo 0, for every arm:
 
 | workload (n) | upstream | o1 (relation) | o1_peel (relation) |
 |---|---:|---:|---:|
-| felt_loop (1000) | 13024 / 1372370 | 11028 / 1172770 (gas-bounded-excess) | 11024 / 1172370 (gas-monotone) |
-| fib (1000) | 13032 / 1373240 | 12038 / 1273840 (gas-bounded-excess) | 12032 / 1273240 (gas-monotone) |
-| recurrence (256) | 7436 / 850810 | 5656 / 637110 (gas-bounded-excess) | 5651 / 636610 (gas-monotone) |
-| u128_checked (300) | 21330 / 2748040 | 13835 / 1809540 (gas-bounded-excess) | 13830 / 1809040 (gas-monotone) |
-| div12289 (256) | 11798 / 1323060 | 11549 / 1298160 (gas-bounded-excess) | 11543 / 1297560 (gas-monotone) |
-| pedersen_chain (64) | 1383 / 401950 | 1260 / 389650 (gas-bounded-excess) | 1255 / 389150 (gas-monotone) |
-| poseidon_chain (64) | 1511 / 186974 | 1388 / 174674 (gas-bounded-excess) | 1383 / 174174 (gas-monotone) |
+| felt_loop (1000) | 13024 / 1372370 | 11028 / 1172770 (gas-excess) | 11024 / 1172370 (gas-monotone) |
+| fib (1000) | 13032 / 1373240 | 12038 / 1273840 (gas-excess) | 12032 / 1273240 (gas-monotone) |
+| recurrence (256) | 7436 / 850810 | 5656 / 637110 (gas-excess) | 5651 / 636610 (gas-monotone) |
+| u128_checked (300) | 21330 / 2748040 | 13835 / 1809540 (gas-excess) | 13830 / 1809040 (gas-monotone) |
+| div12289 (256) | 11798 / 1323060 | 11549 / 1298160 (gas-excess) | 11543 / 1297560 (gas-monotone) |
+| pedersen_chain (64) | 1383 / 401950 | 1260 / 389650 (gas-excess) | 1255 / 389150 (gas-monotone) |
+| poseidon_chain (64) | 1511 / 186974 | 1388 / 174674 (gas-excess) | 1383 / 174174 (gas-monotone) |
 
-Gas consumed was at or below upstream's in all 14 metered o1 runs. That is one input per
-workload, not a proof. The relation in parentheses is what each certificate *claims*; nothing
-checks it. Gas batching (07 addendum A.7) is not implemented: each iteration keeps one
-`withdraw_gas`.
+At the scoreboard n, with 10^12 gas, gas consumed was at or below upstream's in all 14 metered
+o1 runs. **That does not hold at small n** (review 2, finding 9).
+
+`conformance/forgeries/review2/run.py` section F measures n ∈ {0, 1, 2, 3} on all 7 workloads.
+For each, it bisects upstream's smallest sufficient budget, then runs both o1 arms at that
+budget:
+
+| Arm (relation) | Excess gas consumed over upstream | At upstream's smallest budget |
+|---|---|---|
+| o1 / `stores` (`gas-excess`) | up to +600, for example fib n=0 and div12289 n=1. It becomes negative once the loop runs a few times | **out of gas in 14 / 28** (for example fib n=3 needs 9520 upstream; o1 panics out of gas there) |
+| o1_peel / `peel` (`gas-monotone`) | ≤ 0 in 28 / 28 | fits in 28 / 28 |
+
+So `stores` is a **gas regression on short loops**: a budget that suffices for upstream's
+build can run out with o1's. The certificate's relation now says so.
+
+**Correction of the relation (review 2, finding 8).** The `stores` certificates used to claim
+`gas-bounded-excess`: at most `k` extra `store_temp`s per loop entry, 100 gas each. Measurement
+showed one `store_temp` more than `k` on 4 of 7 workloads:
+- fib: claimed k = 5, measured 600 at n = 0;
+- recurrence: k = 4, measured 500 at n = 1;
+- u128_checked: k = 4, measured 500 at n = 0;
+- div12289: k = 5, measured 600 at n = 1.
+
+`hc-opt` does not lower Sierra, so it cannot cost what upstream's gas solver adds around the new
+loop entry. The claim is therefore withdrawn. The relation is now **`gas-excess`**: no bound,
+with the entry-store count kept for information only. `peel` keeps `gas-monotone`, which the
+sweep above supports at small n. It remains UNCHECKED in general.
+
+The relation in parentheses is what each certificate *claims*; no checker reads it. Gas
+batching (07 addendum A.7) is not implemented: each iteration keeps one `withdraw_gas`.
+
+**Upstream lowering is now a precondition (review 2, finding 7).** Over the 49 corpus programs,
+`hc-opt --loop stores --range on --allow-metered` rewrote 22. On 5 of them upstream rejected
+the output, while hc-opt reported success and wrote a certificate:
+- `byte_array` and `u16_math`: "Inconsistent references annotations";
+- `loop_break`, `mutual_recursion` and `nested_arrays`: "Unknown ap change".
+
+`hc-opt --lower-with <hc-oracle>` now lowers each output with upstream. If upstream rejects it,
+hc-opt refuses: exit 3, with no output and no certificate. Over the corpus that gives 17
+rewritten and lowered, 5 refused, 0 reported-but-rejected.
+
+The seven O1 workloads are a set on which the pass happens to work. They are not evidence that
+it works in general.
+
+`bench/o1/run.py` passes `--lower-with` in the metered arm. It cannot in the unmetered arm,
+because `hc-oracle casm` computes gas metadata; there `o1-run` lowers every output, and the
+bench aborts if that fails.
 
 ## 4. What is certified and what is UNCHECKED
 
@@ -127,7 +182,10 @@ The pipeline has two steps, and they are in different states:
 - **Remaining step gap.** It comes from per-iteration re-push (A.5, or path C) and from loop
   rotation, which path S cannot express.
 - **Unaddressed.** Gas batching (A.7), holes, and a cost-based choice between `stores` and
-  `peel` per loop.
+  `peel` per loop. Peel avoids the small-n gas regression of §3.
+- **hc-opt refuses whole programs.** It refuses a program when upstream rejects any of its
+  rewrites, instead of dropping only the offending loop rewrite. The corpus is not in
+  `hc-opt-test`; it is covered by `make conform` (review2 run.py section E).
 - **Rust gap.** `make bench`'s hairy-cairo arm uses the Rust compiler, which supports only
   felt_loop of the 11 parity workloads. hc-opt output is not scored there.
 - **Fork runner path.** `bench/o1/runner/fork/Cargo.toml` points at the read-only fork clone by
@@ -146,9 +204,24 @@ The pipeline has two steps, and they are in different states:
 |---------|--------|
 | `cd bench/o1/runner && CARGO_TARGET_DIR=<scratch>/o1-target cargo build --release --offline`, and the same in `runner/fork` | both finished |
 | `python3 -I bench/o1/run.py` (after `make check` built `hc-opt`) | exit 0, real 17.61 s. It reproduced `bench/o1/results.json` byte for byte (`git status` clean afterwards); §2 and §3 tables |
+| The same after the review 2 fixes | exit 0, real 15.99 s. The only change to `results.json`: the 7 `certificate_gas_relation` values `gas-bounded-excess` → `gas-excess`. Every step, range-check and gas number is unchanged |
+| `O1_RUN=<o1-run> python3 -I conformance/forgeries/review2/run.py --only F` | the §3 small-n sweep: 28 workload × n rows; o1 out of gas at upstream's budget in 14, o1_peel fits in 28 |
+| `run.py --only E` | 17 rewritten and lowered, 5 refused (`byte_array`, `loop_break`, `mutual_recursion`, `nested_arrays`, `u16_math`), 0 bad |
+| `div12289` without `#[inline(never)]`, upstream and o1 at n = 256 (`o1-run sierra`, `hc-opt --range on --loop stores`, `o1-run run`) | 8976 and 8726 steps |
 | `make check` (includes `hc-opt-test`) | exit 0; see [M1-status](M1-status.md) |
 | For each workload `w` and variant `v` ∈ {`.gas`, `.gas.o1`, `.gas.o1_peel`}: `hc-oracle casm <w><v>.sierra.json`, `hc-oracle cert`, `hc-check sierra-casm` | 21 / 21 accepted, all `partial` |
 | The same for `w` and `w.o1` without gas | 14 / 14 fail in `hc-oracle casm` ("found an unexpected cycle during cost computation") |
+
+## Review 2 findings that concern O1
+
+| # | Finding | Status |
+|---|---------|--------|
+| 7 | hc-opt emits Sierra that upstream rejects on 5 corpus programs | **fixed**: `--lower-with` refuses such output (§3) |
+| 8 | `gas-bounded-excess` is false on 4 of 7 workloads | **fixed**: the claim is withdrawn and the relation is now `gas-excess` (§3) |
+| 9 | On small budgets, o1 runs out of gas where upstream succeeds | **documented** and gated: §3 and run.py F (`peel` must fit; `stores` may not claim a bound) |
+| 11 | `#[inline(never)]` decides the div12289 parity verdict | **documented** (§2) |
+
+The full table is in [M1-status §9](M1-status.md).
 
 Logs and work files are in the session scratch directory, not in the repository.
 

@@ -112,7 +112,7 @@ conform: rs hs lean
 	$(HC_CONFORM) verify --corpus $(CORPUS)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
-	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential
+	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
 	mkdir -p $(CERTS)
 	find $(CERTS) -name '*.json' -delete
 	for dir in $(CORPUS)/*/; do \
@@ -124,6 +124,7 @@ conform: rs hs lean
 	  --envelopes $(FORGERIES)/encoding --envelopes $(FORGERIES)/envelope \
 	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done) \
 	  --recipes $(RECIPES) --corpus $(CORPUS)
+	$(PYTHON) $(FORGERIES)/review2/run.py $(if $(O1_RUN),,--only ABCDE)
 
 ## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
 ## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)

@@ -6,6 +6,10 @@ Environment (defaults are the paths used for the committed results):
   O1_RUN        o1-run built from bench/o1/runner (cairo-lang =2.19.6)
   O1_RUN_FORK   o1-run-fork built from bench/o1/runner/fork (starknet-innovation/cairo)
   HC_OPT        the hc-opt executable (cabal list-bin hc-opt:exe:hc-opt in hs/)
+  HC_ORACLE     hc-oracle (rs/target/release), passed to hc-opt --lower-with in the metered arm
+                so an output upstream does not lower is refused rather than scored (`hc-oracle
+                casm` computes gas metadata, so it cannot lower the unmetered arm; there o1-run
+                lowers every output and the run fails if upstream rejects it)
   C0_PYTHON     Python of the isolated venv with cairo-lang 0.14.0.1 (Cairo 0)
   UPSTREAM_CORELIB, FORK_CORELIB   matching corelib/src directories
   O1_WORK       scratch directory for Sierra, optimised Sierra and certificates
@@ -29,6 +33,7 @@ SCRATCH = "/private/tmp/claude-501/s/832703196465/scratchpad"
 O1_RUN = os.environ.get("O1_RUN", f"{SCRATCH}/o1-target/release/o1-run")
 O1_RUN_FORK = os.environ.get("O1_RUN_FORK", f"{SCRATCH}/snin/fork-target/release/o1-run-fork")
 HC_OPT = os.environ.get("HC_OPT", "")
+HC_ORACLE = os.environ.get("HC_ORACLE", str(REPO / "rs/target/release/hc-oracle"))
 C0_PYTHON = os.environ.get("C0_PYTHON", f"{SCRATCH}/snin/venv-cairo0/env/bin/python")
 UPSTREAM_CORELIB = os.environ.get(
     "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src")
@@ -147,7 +152,7 @@ def main():
                 paths[str(k)][label] = res["steps"]
         # Metered arm (--allow-metered): upstream's gas solver re-costs the rewritten program.
         # The run must agree in status and values; gas consumed is recorded against the relation
-        # the certificate claims (gas-monotone for peel, gas-bounded-excess for entry stores).
+        # the certificate claims (gas-monotone for peel; gas-excess, no bound, for entry stores).
         gas_src = WORK / f"{name}.gas.sierra.json"
         run([O1_RUN, "sierra", src, "--corelib", UPSTREAM_CORELIB, "--gas", "-o", gas_src], json_out=False)
         gas_ref = run([O1_RUN, "run", gas_src, "--arg", n, "--available-gas", GAS])
@@ -155,7 +160,7 @@ def main():
         for label, args in (("o1", VARIANTS["o1"]), ("o1_peel", VARIANTS["o1_peel"])):
             out = WORK / f"{name}.gas.{label}.sierra.json"
             cert = WORK / f"{name}.gas.{label}.cert.json"
-            run([opt, gas_src, "-o", out, "--cert", cert, *args, "--allow-metered"], json_out=False)
+            run([opt, gas_src, "-o", out, "--cert", cert, *args, "--allow-metered", "--lower-with", HC_ORACLE], json_out=False)
             res = run([O1_RUN, "run", out, "--arg", n, "--available-gas", GAS])
             if (res["status"], res["values"]) != (gas_ref["status"], gas_ref["values"]):
                 raise RuntimeError(f"{name}/metered {label}: {res['status']} {res['values']} != {gas_ref['values']}")

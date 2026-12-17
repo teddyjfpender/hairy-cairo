@@ -3,7 +3,7 @@
 id = "redeposit_gas"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Locals"
-notes = "Only the form without a cost-table fetch (no code, gas + k). k is read from the certificate, not tied to upstream gas metadata."
+notes = "Only the form without a cost-table fetch (no code, gas + k). k is upstream's gas metadata (hc-oracle gas-meta, passed as hc-check --meta), never the certificate; without it the statement is not certifiable (review2 finding 1). Certified conditionally on that metadata: no checked gas solver yet (OBL-LF-COST / OBL-GLUE-GAS)."
 
 [upstream]
 version = "2.19.6"

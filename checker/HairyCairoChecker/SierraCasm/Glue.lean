@@ -214,14 +214,90 @@ def exitOffset (size : Nat) : Exit → Int
   | .fallthrough => size
   | .jump j k => j + k
 
-/-- The context `Sierra.implFor` reads for statement `i`. -/
-def implCtx (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
+/-- **Upstream's metadata: an input of the checker, never read from the artifact under check.**
+`gas` lists `(statement, amount)`: the constant gas amount (`CostTokenType::Const`
+`variable_values` of upstream's gas solver) that statement `statement` withdraws
+(`withdraw_gas`) or refunds (`redeposit_gas`). `hc-oracle gas-meta` writes it from upstream's
+own lowering. The checker cannot re-derive it (there is no checked gas solver yet,
+OBL-LF-COST / OBL-GLUE-GAS), so it is a hypothesis of every soundness statement, not something
+a certificate can choose; with the empty `Meta` the gas libfuncs are not certifiable. -/
+structure Meta where
+  /-- `(statement, amount)`. -/
+  gas : List (Nat × Nat) := []
+  deriving Inhabited
+
+/-- The context the *meaning* of statement `i` depends on: the metadata's gas amount only. -/
+def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i⟩
+
+/-- The context `Sierra.implFor` reads for statement `i`: layout from the artifact, gas from the
+metadata. -/
+def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
-  | some cs => ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 8⟩
-  | none => ⟨0, [], []⟩
+  | some cs =>
+    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 8, md.gas.lookup i⟩
+  | none => ⟨0, [], [], md.gas.lookup i⟩
+
+theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
+    (implCtx md c cert i).gas = (metaCtx md i).gas := by
+  unfold implCtx metaCtx; split <;> rfl
+
+/-- The statements a function's body reaches from its entry (a `function_call` falls through). -/
+def Sierra.body (p : Sierra) (entry : Nat) : List Nat := Id.run do
+  let succs (i : Nat) : List Nat := match p.stmts[i]? with
+    | some (.invoke _ _ brs) => brs.map fun b => b.target.getD (i + 1)
+    | _ => []
+  let fuel := p.stmts.toList.foldl (fun a st => a + match st with
+    | .invoke _ _ brs => brs.length
+    | .ret _ => 0) 2
+  let mut seen : Array Bool := Array.replicate p.stmts.size false
+  let mut stack : List Nat := [entry]
+  let mut out : List Nat := []
+  for _ in [0:fuel] do
+    match stack with
+    | [] => break
+    | i :: rest =>
+      stack := rest
+      if i < p.stmts.size && !seen[i]! then
+        seen := seen.set! i true
+        out := i :: out
+        stack := succs i ++ stack
+  pure out
+
+/-- **OBL-GLUE-FRAME.** Every certified `alloc_local` lies inside the frame its function's
+`finalize_locals` reserves (`[fp + 0] .. [fp + k - 1]`), no two overlap, and every
+`alloc_local` and `finalize_locals` of such a function is certified (else the frame size or a
+slot would be the artifact's unchecked word). Without this a local can alias a stack cell
+(review2 `f-frame/generics_traits.local-slot-1`, a vm-error upstream). -/
+def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List (Nat × Nat)) :
+    Except String Unit := do
+  if allocs.isEmpty then return
+  for f in p.funcs do
+    let body := p.body f.entry
+    let as := allocs.filter fun (i, _) => body.contains i
+    if as.isEmpty then continue
+    let fs := finals.filter fun (i, _) => body.contains i
+    for i in body do
+      if let some (.invoke lf _ _) := p.stmts[i]? then
+        if let some d := p.libfuncs.lookup lf then
+          if d.generic == "alloc_local" && !(as.any (·.1 == i)) ||
+              d.generic == "finalize_locals" && !(fs.any (·.1 == i)) then
+            throw s!"OBL-GLUE-FRAME: function {f.id}: statement {i} (`{d.generic}`) is \
+              uncertified while the function certifies a local"
+    let some (_, k) := fs.head?
+      | throw s!"OBL-GLUE-FRAME: function {f.id}: a certified local without finalize_locals"
+    unless fs.all (·.2 == k) do
+      throw s!"OBL-GLUE-FRAME: function {f.id}: finalize_locals reserves different sizes"
+    for (i, slot, n) in as do
+      unless slot + n ≤ k do
+        throw s!"OBL-GLUE-FRAME: statement {i}: the local [fp + {slot}] .. [fp + {slot + n - 1}] \
+          is outside the {k} cells finalize_locals reserves"
+    for (i, s, n) in as do
+      for (j, s', n') in as do
+        if i < j && s < s' + n' && s' < s + n then
+          throw s!"OBL-GLUE-FRAME: statements {i} and {j}: locals overlap"
 
 /-- Runs every glue check; the first failure is reported with its obligation id. -/
-def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
+def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
   let n := p.stmts.size
   unless cert.stmts.size == n do
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"
@@ -261,6 +337,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
   let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
   let mut flows : Array Flow := Array.replicate n .ret
   let mut calls : List PendingCall := []
+  let mut allocs : List (Nat × Nat × Nat) := []  -- certified alloc_local: statement, slot, size
+  let mut finals : List (Nat × Nat) := []  -- certified finalize_locals: statement, size
   for i in [0:n] do
     let cs := cert.stmts[i]!
     let some env := envs[i]!
@@ -331,14 +409,18 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
         -- A partial certificate may leave a statement the registry could certify uncertified:
         -- that claims less, never more (it is counted in the report). Producers adopt a new
         -- registry entry when they choose to; until then their certificates stay valid.
-        let impl? := match p.implFor decl (implCtx c cert i) with
+        let impl? := match p.implFor decl (implCtx md c cert i) with
           | some impl => if cs.impl == "uncertified" && !cert.complete then none else some impl
           | none => none
-        if impl?.isNone && (p.implFor decl (implCtx c cert i)).isSome then
+        if impl?.isNone && (p.implFor decl (implCtx md c cert i)).isSome then
           report := { report with unclaimed := report.unclaimed + 1 }
         match impl? with
         | none =>
           unless cs.impl == "uncertified" do
+            if (decl.generic == "withdraw_gas" || decl.generic == "redeposit_gas") &&
+                (md.gas.lookup i).isNone then
+              throw s!"OBL-LF-COST: statement {i}: `{decl.generic}` is claimed, but the checker \
+                has no upstream gas amount for it (pass upstream's metadata: hc-check --meta)"
             throw s!"statement {i}: `{decl.generic}` is not in the registry"
           outs := cs.branches.map fun b => (b.apChange, b.refsOut)
           flows := flows.set! i (.edges ((cs.branches.zip sbranches).map fun (b, sb) =>
@@ -387,6 +469,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
           flows := flows.set! i (.edges ((comp.branches.zip sbranches).map fun (br, sb) =>
             (sb.target.getD (i + 1), if revokes then .unknown else .known br.apChange)))
           claimed := (cs.pc, cs.pc + size, some impl.lemmaName) :: claimed
+          match impl with
+          | .allocLocal slot k => allocs := (i, slot, k) :: allocs
+          | .finalizeLocals k => finals := (i, k) :: finals
+          | _ => pure ()
           report := { report with certified := report.certified + 1 }
       -- Layout: fallthrough is adjacent; certified code fills the statement.
       unless next == cs.pc + size do
@@ -410,6 +496,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) : Except String Report := do
   if cert.complete && !report.uncertified.isEmpty then
     throw s!"scope is complete but statement {report.uncertified.head!.1} \
       (`{report.uncertified.head!.2}`) is uncertified"
+  checkFrames p allocs finals
   -- ap changes across calls: the claim is the callee's, derived, or "unknown".
   let apOf := functionApChanges p flows
   for call in calls.reverse do

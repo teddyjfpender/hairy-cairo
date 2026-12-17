@@ -186,6 +186,7 @@
  ],
  "inputs": {
   "casm": "../../../conformance/corpus/closures/program.casm.json",
+  "meta": "../fixtures/gas-meta/closures.json",
   "sierra": "../../../conformance/corpus/closures/program.sierra.json"
  },
  "scope": "partial",

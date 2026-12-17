@@ -26,8 +26,14 @@
 //! other disagreement or error is a failure. CASM identical to the oracle's runs identically, so
 //! `run` passes exactly when `casm` does; running CASM that differs from the oracle's is not
 //! implemented yet (TODO(M3), D-EXEC).
+//!
+//! **Coverage floor.** Pending and unsupported are not failures, so on their own nothing stops an
+//! implementation from regressing to declining everything (review2 finding 6). With `--expect`
+//! (`conformance/expected-support.json`: per implementation, the programs it must compile), a
+//! listed program that does not pass `casm`, `certificate` and `checked` is a failure. A program
+//! that passes and is not listed is reported (`NEW`) so the list can be raised; it never fails.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -151,15 +157,70 @@ fn oracle_certificate(dir: &Path) -> Result<Vec<u8>> {
     Ok((hc_core::to_canonical(&cert)? + "\n").into_bytes())
 }
 
+/// The coverage floor: per implementation name, the programs it must compile (`--expect`).
+pub type Expected = BTreeMap<String, BTreeSet<String>>;
+
+/// Reads `conformance/expected-support.json`: `{"<implementation>": ["<program>", ...], ...}`.
+pub fn read_expected(path: &Path) -> Result<Expected> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let value: Value = serde_json::from_str(&text)?;
+    let object = value.as_object().context("expected-support: not a JSON object")?;
+    let mut expected = Expected::new();
+    for (name, programs) in object {
+        if name.starts_with('_') {
+            continue;
+        }
+        let list = programs.as_array().with_context(|| format!("expected-support: {name}"))?;
+        let set = list
+            .iter()
+            .map(|p| p.as_str().map(str::to_owned).context("expected-support: program name"))
+            .collect::<Result<BTreeSet<_>>>()?;
+        expected.insert(name.clone(), set);
+    }
+    Ok(expected)
+}
+
+/// Fails every program of the floor an implementation no longer compiles; reports new ones.
+fn floor(expected: &Expected, supported: &BTreeMap<&'static str, BTreeSet<String>>) -> usize {
+    let mut failures = 0;
+    for (name, want) in expected {
+        let empty = BTreeSet::new();
+        let got = supported.get(name.as_str()).unwrap_or(&empty);
+        for program in want.difference(got) {
+            eprintln!(
+                "FAIL coverage ({name}) {program}: listed in the expected-support floor, but no \
+                 longer compiled byte-identically with an equal, accepted certificate"
+            );
+            failures += 1;
+        }
+        let new: Vec<_> = got.difference(want).collect();
+        println!(
+            "  coverage floor ({name}): {} / {} listed programs pass, {} not listed{}",
+            want.intersection(got).count(),
+            want.len(),
+            new.len(),
+            if new.is_empty() {
+                String::new()
+            } else {
+                format!(" (NEW, raise the floor: {new:?})")
+            }
+        );
+    }
+    failures
+}
+
 /// Runs every stage for every implementation on every corpus program. Returns the failure count.
 pub fn run(
     corpus: &Path,
     implementations: &[Implementation],
     checker: &Checker,
     scratch: &Path,
+    expected: Option<&Expected>,
 ) -> Result<usize> {
     let dirs = programs(corpus)?;
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
+    let mut supported: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
     std::fs::create_dir_all(scratch)?;
 
     for dir in &dirs {
@@ -232,11 +293,16 @@ pub fn run(
 
             let stage = format!("certificate ({name} = oracle)");
             let written = compiled.then(|| Ok(Outcome::Output(std::fs::read(&cert)?)))?;
-            let expected = match written {
+            let expected_cert = match written {
                 Outcome::Output(_) => oracle_certificate(dir)?,
                 _ => Vec::new(),
             };
-            tallies.entry(stage.clone()).or_default().check(&stage, &program, written, &expected);
+            let cert_equal = tallies.entry(stage.clone()).or_default().check(
+                &stage,
+                &program,
+                written,
+                &expected_cert,
+            );
 
             let stage = format!("checked ({name}, hc-check sierra-casm)");
             let verdict = compiled.then(|| {
@@ -246,7 +312,11 @@ pub fn run(
                     Verdict::Pending(why) => Outcome::Pending(why),
                 })
             })?;
-            tallies.entry(stage.clone()).or_default().check(&stage, &program, verdict, &[]);
+            let accepted =
+                tallies.entry(stage.clone()).or_default().check(&stage, &program, verdict, &[]);
+            if identical && cert_equal && accepted {
+                supported.entry(name).or_default().insert(program.clone());
+            }
             compiled_by.push((name, compiled, out, cert));
         }
         if let [first, second] = compiled_by.as_slice() {
@@ -255,7 +325,8 @@ pub fn run(
     }
 
     println!("differential over {} programs:", dirs.len());
-    Ok(report(&tallies))
+    let failures = report(&tallies);
+    Ok(failures + expected.map_or(0, |e| floor(e, &supported)))
 }
 
 /// D-HS-RS: the two implementations' CASM and certificates against each other, and their

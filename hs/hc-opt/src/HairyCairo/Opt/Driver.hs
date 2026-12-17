@@ -21,7 +21,9 @@ import HairyCairo.Sierra.Json (decodeProgram)
 import qualified Data.ByteString as BS
 import Data.Aeson (eitherDecodeStrict')
 import HairyCairo.Sierra.Program
+import System.Directory (doesFileExist, removeFile)
 import System.Environment (getArgs)
+import System.Process (readProcessWithExitCode)
 import System.Exit (exitWith, ExitCode (..))
 import System.IO (hPutStrLn, stderr)
 
@@ -65,12 +67,12 @@ optimise opts src out p0 = do
       gas
         | not metered = Unmetered
         | optLoop opts == LoopOn EntryPeel || null applied = GasMonotone
-        | otherwise = GasBoundedExcess stores
+        | otherwise = GasExcess stores
       assumptions =
         [ "Sierra semantics of function_call/return and of every rewritten libfunc as in cairo-lang 2.19.6 (NEEDS-VERIFICATION: no Lean statement yet)"
         , "the optimised Sierra is lowered by the upstream 2.19.6 Sierra->CASM compiler, which re-checks references, types and ap changes at every merge"
         ]
-          <> [ "no gas observer anywhere in the transaction and sufficient gas (ADR 0009 decision 8); gas-monotone and bounded-excess are not observation-equivalent"
+          <> [ "no gas observer anywhere in the transaction and sufficient gas (ADR 0009 decision 8); gas-monotone and gas-excess are not observation-equivalent, and under gas-excess a budget the source fits in may run out"
              | metered
              ]
       cert =
@@ -104,9 +106,16 @@ optimise opts src out p0 = do
 usage :: String
 usage =
   "usage: hc-opt <in.sierra.json> -o <out.sierra.json> --cert <cert.json> \
-  \[--loop stores|peel|off] [--range on|off] [--allow-metered]"
+  \[--loop stores|peel|off] [--range on|off] [--allow-metered] [--lower-with <hc-oracle>]"
 
-data Cli = Cli {cliIn :: Maybe FilePath, cliOut :: Maybe FilePath, cliCert :: Maybe FilePath, cliOpts :: Options}
+data Cli = Cli
+  { cliIn :: Maybe FilePath
+  , cliOut :: Maybe FilePath
+  , cliCert :: Maybe FilePath
+  , cliOpts :: Options
+  , cliLower :: Maybe FilePath
+  -- ^ @--lower-with <hc-oracle>@: refuse any output upstream's Sierra->CASM does not lower
+  }
 
 parse :: [String] -> Cli -> Either String Cli
 parse args c = case args of
@@ -127,15 +136,22 @@ parse args c = case args of
       _ -> Left usage
     parse rest c {cliOpts = (cliOpts c) {optRange = on}}
   "--allow-metered" : rest -> parse rest c {cliOpts = (cliOpts c) {optAllowMetered = True}}
+  "--lower-with" : f : rest -> parse rest c {cliLower = Just f}
   f : rest | cliIn c == Nothing, take 1 f /= "-" -> parse rest c {cliIn = Just f}
   _ -> Left usage
 
 -- | Entry point. Exit 0 on success, 3 when the program is refused (nothing written), 1 on errors.
+--
+-- With @--lower-with <hc-oracle>@ the optimised program is lowered by upstream's Sierra->CASM
+-- (@hc-oracle casm@) before anything is reported: if upstream rejects it (an inconsistent
+-- reference annotation or an unknown ap change at a merge the rewrite created), the output is
+-- deleted, no certificate is written and the program is refused (exit 3). Without it, hc-opt
+-- cannot know: it does not model references (review2 finding 7).
 main :: IO ()
 main = do
   args <- getArgs
-  case parse args (Cli Nothing Nothing Nothing defaultOptions) of
-    Right (Cli (Just input) (Just out) (Just certPath) opts) -> do
+  case parse args (Cli Nothing Nothing Nothing defaultOptions Nothing) of
+    Right (Cli (Just input) (Just out) (Just certPath) opts lower) -> do
       bytes <- BS.readFile input
       case (,) <$> decodeProgram bytes <*> eitherDecodeStrict' bytes of
         Left err -> die 1 ("cannot read " <> input <> ": " <> err)
@@ -143,9 +159,29 @@ main = do
           Left why -> die 3 why
           Right (p', cert, report) -> do
             writeProgramFile (userTypeNames raw) out p'
-            BL.writeFile certPath (encode (certificateJson cert) <> "\n")
-            BL.putStrLn (encode report)
+            lowered <- maybe (pure (Right ())) (lowerWith out) lower
+            case lowered of
+              Left why -> do
+                removeFile out
+                die 3 ("refused: upstream's Sierra->CASM rejects the optimised program: " <> why)
+              Right () -> do
+                BL.writeFile certPath (encode (certificateJson cert) <> "\n")
+                BL.putStrLn (encode report)
     Right _ -> die 2 usage
     Left err -> die 2 err
   where
     die code msg = hPutStrLn stderr msg >> exitWith (if code == 0 then ExitSuccess else ExitFailure code)
+
+-- | Lowers @sierra@ with upstream (@<oracle> casm@) into a scratch file next to it; the first
+-- line of upstream's error if it rejects the program.
+lowerWith :: FilePath -> FilePath -> IO (Either String ())
+lowerWith sierra oracle = do
+  let casm = sierra <> ".lowered.casm.json"
+  (code, _, err) <- readProcessWithExitCode oracle ["casm", sierra, "-o", casm] ""
+  exists <- doesFileExist casm
+  if exists then removeFile casm else pure ()
+  pure $ case code of
+    ExitSuccess -> Right ()
+    ExitFailure _ -> Left (case lines err of
+      l : _ -> l
+      [] -> "exit " <> show code)

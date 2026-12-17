@@ -49,6 +49,13 @@ enum Command {
         #[arg(long)]
         draft: bool,
     },
+    /// Write upstream's gas metadata (`hc-meta/gas/v1`, canonical JSON): the constant amount of
+    /// every `withdraw_gas` / `redeposit_gas` statement, the input of `hc-check --meta`.
+    GasMeta {
+        sierra: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
@@ -92,6 +99,11 @@ fn main() -> Result<()> {
             };
             let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;
+        }
+        Command::GasMeta { sierra: input, output } => {
+            let program = sierra::read_json(&input)?;
+            let meta = hc_core::to_canonical(&certificate::gas_meta(&program)?)?;
+            write(&output, &(meta + "\n"))?;
         }
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;

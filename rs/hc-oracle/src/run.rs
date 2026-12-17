@@ -1,7 +1,7 @@
 //! Running a Sierra entry point on the upstream VM and reporting resources.
 
 use anyhow::{Context, Result, anyhow};
-use cairo_lang_runner::{RunResultValue, SierraCasmRunner, StarknetState};
+use cairo_lang_runner::{RunResultStarknet, RunResultValue, SierraCasmRunner, StarknetState};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
@@ -109,6 +109,8 @@ pub enum CasmRun {
         values: Vec<String>,
         /// VM steps of the program (header and footer excluded).
         steps: u64,
+        /// The gas counter left when the entry point returned (decimal), if the program has one.
+        gas: Option<String>,
     },
     /// The VM stopped with an error (an assertion failed, an unknown hint, ...).
     VmError(String),
@@ -222,17 +224,21 @@ pub fn run_casm(
                 CasmRun::VmError(text.lines().next().unwrap_or_default().to_owned())
             }
         }
-        Ok(Ok(result)) => {
-            let (status, values) = match &result.value {
-                RunResultValue::Success(values) => ("success", values),
-                RunResultValue::Panic(values) => ("panic", values),
-            };
-            CasmRun::Returned {
-                status,
-                values: values.iter().map(ToString::to_string).collect(),
-                steps: u64::try_from(result.used_resources.basic_resources.n_steps)?,
-            }
-        }
+        Ok(Ok(result)) => returned(&result)?,
+    })
+}
+
+/// The outcome of a run that returned: status, values, steps and the gas counter left.
+fn returned(result: &RunResultStarknet) -> Result<CasmRun> {
+    let (status, values) = match &result.value {
+        RunResultValue::Success(values) => ("success", values),
+        RunResultValue::Panic(values) => ("panic", values),
+    };
+    Ok(CasmRun::Returned {
+        status,
+        values: values.iter().map(ToString::to_string).collect(),
+        steps: u64::try_from(result.used_resources.basic_resources.n_steps)?,
+        gas: result.gas_counter.as_ref().map(ToString::to_string),
     })
 }
 

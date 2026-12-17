@@ -5,7 +5,10 @@ import HairyCairoChecker
 * `hc-check <certificate.json>...`: each file is either an M0 envelope (`format_version` 0) or
   an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra and CASM files
   (paths relative to the certificate).
-* `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>`.
+* `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>
+  [--meta <gas-meta.json>]`: `--meta` is upstream's gas metadata (`hc-oracle gas-meta`), the
+  checker's only source for `withdraw_gas` / `redeposit_gas` amounts; without it those libfuncs
+  are not certifiable. A certificate file may name it as `inputs.meta`.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -20,16 +23,31 @@ def readJson (path : System.FilePath) : IO Json := do
   | .ok j => pure j
   | .error e => throw (IO.userError s!"{path}: {e}")
 
-/-- Checks a v1 certificate against its two programs. -/
-def checkV1 (sierra casm cert : System.FilePath) : IO (Except String String) := do
+/-- Parses upstream's metadata (`hc-meta/gas/v1`, written by `hc-oracle gas-meta`):
+`{"format": "hc-meta/gas/v1", "gas": [{"statement": i, "amount": k}, ...]}`. -/
+def parseMeta (j : Json) : Except String V1.Meta := do
+  let fmt ← j.getObjValAs? String "format"
+  unless fmt == "hc-meta/gas/v1" do throw s!"metadata format {fmt}, expected hc-meta/gas/v1"
+  let rows ← j.getObjValAs? (Array Json) "gas"
+  let gas ← rows.toList.mapM fun r => do
+    pure ((← r.getObjValAs? Nat "statement"), (← r.getObjValAs? Nat "amount"))
+  pure { gas }
+
+/-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
+def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none) :
+    IO (Except String String) := do
   let sj ← readJson sierra
   let cj ← readJson casm
   let tj ← readJson cert
+  let mj ← meta?.mapM readJson
   pure do
     let p ← V1.Sierra.parse sj
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
-    let r ← V1.check p c t
+    let md ← match mj with
+      | some j => parseMeta j
+      | none => pure {}
+    let r ← V1.check p c t md
     pure (r.summary t.complete)
 
 /-- Checks one file; `true` iff accepted. -/
@@ -40,8 +58,9 @@ def checkFile (path : System.FilePath) : IO Bool := do
       if (j.getObjVal? "format").isOk then do
         let dir := path.parent.getD "."
         match (j.getObjVal? "inputs").bind fun i => do
-            pure (← i.getObjValAs? String "sierra", ← i.getObjValAs? String "casm") with
-        | .ok (s, c) => checkV1 (dir / s) (dir / c) path
+            pure (← i.getObjValAs? String "sierra", ← i.getObjValAs? String "casm",
+              (i.getObjValAs? String "meta").toOption) with
+        | .ok (s, c, m) => checkV1 (dir / s) (dir / c) path (m.map (dir / ·))
         | .error e => pure (.error s!"inputs: {e}")
       else pure (checkText text)
     | .error e => pure (.error e)
@@ -54,7 +73,7 @@ def main (args : List String) : IO UInt32 := do
   try
     match args with
     | [] =>
-      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert> \
+      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] \
         | hc-check type-sizes <sierra>"
       return 2
     | ["type-sizes", s] =>
@@ -64,8 +83,12 @@ def main (args : List String) : IO UInt32 := do
         IO.println (Json.mkObj (sized.map fun (k, n) => (k, Json.num n))).compress
         return 0
       | .error e => IO.eprintln s!"{s}: {e}"; return 1
-    | ["sierra-casm", s, c, t] =>
-      match ← checkV1 s c t with
+    | "sierra-casm" :: s :: c :: t :: rest =>
+      let meta? ← match rest with
+        | [] => pure none
+        | ["--meta", m] => pure (some (System.FilePath.mk m))
+        | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>]")
+      match ← checkV1 s c t meta? with
       | .ok summary => IO.println s!"{t}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | files =>

@@ -3,6 +3,7 @@
  "format": "hc-cert/sierra-casm/v1",
  "functions": [
   {
+   "entry_pc": 0,
    "params": [
     [
      {
@@ -15,6 +16,7 @@
    ]
   },
   {
+   "entry_pc": 2,
    "params": [
     [
      {
@@ -27,6 +29,7 @@
    ]
   },
   {
+   "entry_pc": 4,
    "params": []
   }
  ],
