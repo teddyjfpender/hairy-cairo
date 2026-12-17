@@ -42,12 +42,16 @@ enum Command {
     },
     /// Write the oracle's `hc-cert/sierra-casm/v1` certificate (canonical JSON) for a Sierra
     /// JSON program; with `--draft`, the draft that records upstream's layout and gas metadata.
+    /// `--claims registry` claims every statement the checker's registry certifies and adds the
+    /// entry table and the gas metadata input (`certificate::v1::Claims`).
     Cert {
         sierra: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
         #[arg(long)]
         draft: bool,
+        #[arg(long, value_enum, default_value = "baseline")]
+        claims: ClaimsArg,
     },
     /// Write upstream's gas metadata (`hc-meta/gas/v1`, canonical JSON): the constant amount of
     /// every `withdraw_gas` / `redeposit_gas` statement, the input of `hc-check --meta`.
@@ -63,6 +67,13 @@ enum Command {
     Libfuncs,
     /// Print the pinned upstream version.
     Version,
+}
+
+/// The claim table of `hc-oracle cert`.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum ClaimsArg {
+    Baseline,
+    Registry,
 }
 
 fn write(path: &Path, contents: &str) -> Result<()> {
@@ -90,12 +101,16 @@ fn main() -> Result<()> {
             let report = run::run(&program, &entry, bytecode_len)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::Cert { sierra: input, output, draft } => {
+        Command::Cert { sierra: input, output, draft, claims } => {
             let program = sierra::read_json(&input)?;
+            let claims = match claims {
+                ClaimsArg::Baseline => certificate::v1::Claims::Baseline,
+                ClaimsArg::Registry => certificate::v1::Claims::Registry,
+            };
             let cert = if draft {
                 certificate::sierra_casm(&program)?
             } else {
-                certificate::v1::sierra_casm(&program)?
+                certificate::v1::sierra_casm_with(&program, claims)?
             };
             let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;

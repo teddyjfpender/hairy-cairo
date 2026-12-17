@@ -3,6 +3,8 @@
 -- | Commands of the @hc-hs@ executable.
 module HairyCairo.Cli
   ( Command (..)
+  , CompileOutputs (..)
+  , Claims (..)
   , Failure (..)
   , parseCommand
   , runCommand
@@ -11,13 +13,14 @@ module HairyCairo.Cli
 
 import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
 import qualified Data.ByteString.Lazy as LBS
+import Data.Foldable (traverse_)
 import qualified Data.ByteString.Lazy.Char8 as LBS8
 import Data.Digest.Pure.SHA (sha256, showDigest)
 import qualified Data.Text as Text
 import HairyCairo.Casm.Encoding (decode, encode)
 import HairyCairo.Casm.Instruction (instructionSize)
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
-import HairyCairo.Cert.SierraCasm (canonicalJson, encodingCertificate, v1Certificate)
+import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1CertificateWith)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileSierraJson, renderCompileError)
@@ -29,12 +32,25 @@ import HairyCairo.Sierra.Text (parseSections)
 
 -- | A parsed command line.
 data Command
-  = Compile FilePath FilePath (Maybe FilePath) (Maybe FilePath)
-  -- ^ Sierra JSON input, CASM output, optional M0 certificate, optional v1 certificate.
+  = Compile FilePath FilePath CompileOutputs
+  -- ^ Sierra JSON input, CASM output, the optional outputs.
   | CertCasm FilePath FilePath FilePath
   -- ^ Sierra JSON input, CASM artifact, certificate output.
   | SierraSections FilePath
   | Version
+  deriving stock (Eq, Show)
+
+-- | What @compile@ writes besides the CASM.
+data CompileOutputs = CompileOutputs
+  { coM0 :: Maybe FilePath
+  -- ^ The M0 envelope.
+  , coV1 :: Maybe FilePath
+  -- ^ The v1 certificate.
+  , coClaims :: Claims
+  -- ^ Which statements the v1 certificate claims (@--claims baseline|registry@).
+  , coGasMeta :: Maybe FilePath
+  -- ^ This compiler's gas metadata, in the shape of @hc-oracle gas-meta@.
+  }
   deriving stock (Eq, Show)
 
 -- | Usage text.
@@ -42,6 +58,7 @@ usage :: String
 usage =
   unlines
     [ "usage: hc-hs compile <sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
+    , "         [--claims baseline|registry] [--gas-meta <gas-meta.json>]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json>"
     , "       hc-hs sierra-sections <program.sierra>"
     , "       hc-hs version"
@@ -50,17 +67,21 @@ usage =
 -- | Parses arguments.
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
-  ("compile" : sierra : "-o" : out : rest) -> compileOptions (Compile sierra out Nothing Nothing) rest
+  ("compile" : sierra : "-o" : out : rest) ->
+    Compile sierra out <$> compileOptions (CompileOutputs Nothing Nothing Baseline Nothing) rest
   ["cert-casm", sierra, casm, "-o", out] -> Just (CertCasm sierra casm out)
   ["sierra-sections", path] -> Just (SierraSections path)
   ["version"] -> Just Version
   _ -> Nothing
 
-compileOptions :: Command -> [String] -> Maybe Command
-compileOptions cmd = \case
-  [] -> Just cmd
-  ("--cert" : path : rest) | Compile s o Nothing d <- cmd -> compileOptions (Compile s o (Just path) d) rest
-  ("--cert-v1" : path : rest) | Compile s o c Nothing <- cmd -> compileOptions (Compile s o c (Just path)) rest
+compileOptions :: CompileOutputs -> [String] -> Maybe CompileOutputs
+compileOptions outs = \case
+  [] -> Just outs
+  ("--cert" : path : rest) | Nothing <- coM0 outs -> compileOptions outs {coM0 = Just path} rest
+  ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions outs {coV1 = Just path} rest
+  ("--claims" : "baseline" : rest) -> compileOptions outs {coClaims = Baseline} rest
+  ("--claims" : "registry" : rest) -> compileOptions outs {coClaims = RegistryClaims} rest
+  ("--gas-meta" : path : rest) | Nothing <- coGasMeta outs -> compileOptions outs {coGasMeta = Just path} rest
   _ -> Nothing
 
 data Placed = Placed Int Int
@@ -85,7 +106,7 @@ data Failure = Unsupported String | Failure String
 runCommand :: Command -> IO (Either Failure ())
 runCommand = \case
   Version -> Right () <$ putStrLn "hc-hs 0.0.0 (reference Sierra->CASM compiler, M1 subset, upstream cairo-lang 2.19.6)"
-  Compile sierra out cert v1 -> do
+  Compile sierra out (CompileOutputs cert v1 claims metaOut) -> do
     bytes <- BS.readFile sierra
     case (decodeProgram bytes, compileSierraJson bytes) of
       (_, Left err@(RegistryFailure (Registry.Unsupported _ _))) -> pure (Left (Unsupported (renderCompileError err)))
@@ -94,7 +115,7 @@ runCommand = \case
       (Left err, _) -> pure (Left (Failure err))
       (Right prog, Right compiled) -> either (pure . Left . Failure) id $ do
         artifact <- casmArtifact compiled
-        certificate <- traverse (const (v1Certificate prog compiled)) v1
+        certificate <- traverse (const (v1CertificateWith claims prog compiled)) v1
         pure $ do
           LBS.writeFile out (Data.Aeson.encode artifact <> "\n")
           inputSha <- digest sierra
@@ -104,6 +125,7 @@ runCommand = \case
             Just path -> case encodingCertificate inputSha outputSha compiled of
               Left err -> pure (Left (Failure err))
               Right v -> Right () <$ LBS.writeFile path (Data.Aeson.encode v <> "\n")
+          traverse_ (\path -> LBS.writeFile path (canonicalJson (gasMeta prog compiled) <> "\n")) metaOut
           case (v1, certificate) of
             (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
             _ -> pure written
