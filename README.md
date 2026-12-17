@@ -1,4 +1,52 @@
 # hairy-cairo
 
-A certifying Cairo → Sierra → CASM compiler: Haskell reference, Rust production, Lean-checked certificates.
-See SPEC.md.
+A certifying compiler for Cairo: Cairo → Core → Lowered IR → Sierra → CASM.
+
+Each compilation stage emits a certificate. A small checker written in Lean validates
+the certificate against a Lean specification of the source and target languages. The
+trusted base is therefore the Lean spec and the checker, not either compiler.
+
+There are two implementations, cross-checked by differential testing and byte-identical
+output:
+
+| Tree   | Language | Role |
+| ------ | -------- | ---- |
+| `hs/`  | Haskell  | Reference compiler, cost-driven optimiser, independent certificate producer |
+| `rs/`  | Rust     | Production compiler (Scarb / language-server compatible) and the wrapper around the upstream oracle |
+| `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and the IRs; the certificate checker `hc-check` |
+
+The pinned upstream oracle is `cairo-lang` 2.19.6, used as a cargo dependency and never
+vendored.
+
+## Where to read next
+
+- [SPEC.md](SPEC.md): engineering specification, goals, non-goals, chapter map, glossary.
+- [REQUIREMENTS.md](REQUIREMENTS.md): numbered requirements with verification methods and milestones.
+- [docs/spec/](docs/spec/): the specification chapters (00 to 14).
+- [docs/adr/](docs/adr/): architecture decision records.
+
+## Layout
+
+```
+hairy-cairo/
+  README.md  SPEC.md  REQUIREMENTS.md  Makefile
+  docs/spec/      numbered specification chapters
+  docs/adr/       architecture decision records
+  spec/           Lean package HairyCairoSpec (semantics; depends on nothing in the repo)
+  checker/        Lean package; depends only on spec/; builds the hc-check executable
+  libfuncs/<id>/  per-libfunc data: signature, upstream source, cost, lower bound, proof module
+  hs/             cabal project (hc-core, hc-sierra, hc-casm, hc-compile, hc-cert, hc-opt, hc-front, hc-cli)
+  rs/             cargo workspace (hc-core, hc-sierra, hc-casm, hc-oracle, hc-conform, hc-bench, hc-cli)
+  conformance/    corpus (sources + pinned oracle outputs) and forgeries (must be rejected)
+  bench/          benchmark programs, versioned cost tables, scoreboard results
+  tools/          lint and structure checks (python3 -I, stdlib only)
+```
+
+The dependency rules between these trees are in
+[docs/spec/11-layout-and-dependency-rules.md](docs/spec/11-layout-and-dependency-rules.md)
+and are enforced by `tools/`.
+
+## Status
+
+Milestone M0 (scaffold). Nothing compiles Cairo yet. See
+[docs/spec/13-roadmap.md](docs/spec/13-roadmap.md).
