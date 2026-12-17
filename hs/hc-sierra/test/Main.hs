@@ -1,7 +1,7 @@
 module Main (main) where
 
-import HairyCairo.Sierra.Program
-import HairyCairo.Sierra.Text (parseProgram)
+import HairyCairo.Sierra.Sections
+import HairyCairo.Sierra.Text (parseSections)
 import TestKit (runTests, unit)
 
 sample :: String
@@ -40,15 +40,15 @@ labelled =
 main :: IO ()
 main =
   runTests
-    [ unit "splits sections" $ case parseProgram sample of
+    [ unit "splits sections" $ case parseSections sample of
         Left _ -> False
         Right p ->
-          length (programTypes p) == 1
-            && map genericLibfuncId (programLibfuncs p) == ["felt252_add", "store_temp", "function_call"]
-            && length (programStatements p) == 4
-            && programFunctions p == [FunctionDecl "demo::add" 0, FunctionDecl "demo::id<(u32, u32)>" 4]
-    , unit "resolves labels" $ case parseProgram labelled of
+          length (sectionTypes p) == 1
+            && map genericLibfuncId (sectionLibfuncs p) == ["felt252_add", "store_temp", "function_call"]
+            && length (sectionStatements p) == 4
+            && sectionFunctions p == [FunctionDecl "demo::add" 0, FunctionDecl "demo::id<(u32, u32)>" 4]
+    , unit "resolves labels" $ case parseSections labelled of
         Left _ -> False
-        Right p -> length (programStatements p) == 3 && map functionEntry (programFunctions p) == [0, 2]
-    , unit "rejects a declaration without `=`" (either (const True) (const False) (parseProgram "type felt252;"))
+        Right p -> length (sectionStatements p) == 3 && map functionEntry (sectionFunctions p) == [0, 2]
+    , unit "rejects a declaration without `=`" (either (const True) (const False) (parseSections "type felt252;"))
     ]

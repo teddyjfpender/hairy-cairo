@@ -2,13 +2,13 @@
 -- can be differentially tested.
 module HairyCairo.Sierra.Text
   ( ParseError (..)
-  , parseProgram
+  , parseSections
   ) where
 
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isSpace)
 import qualified Data.Map.Strict as Map
 import Data.List (isPrefixOf, stripPrefix)
-import HairyCairo.Sierra.Program
+import HairyCairo.Sierra.Sections
 
 -- | A line that does not fit its section.
 data ParseError = ParseError
@@ -64,13 +64,13 @@ function = go []
     go _ [] = Nothing
 
 -- | Splits the textual Sierra format into its sections.
-parseProgram :: String -> Either ParseError Program
-parseProgram source = do
-  (program, labels, pending) <- go (emptyProgram, Map.empty, []) (zip [1 ..] (lines source))
+parseSections :: String -> Either ParseError Sections
+parseSections source = do
+  (program, labels, pending) <- go (emptySections, Map.empty, []) (zip [1 ..] (lines source))
   functions <- traverse (resolve labels) (reverse pending)
-  pure (finish program) {programFunctions = functions}
+  pure (finish program) {sectionFunctions = functions}
   where
-    finish (Program ts ls ss fs) = Program (reverse ts) (reverse ls) (reverse ss) (reverse fs)
+    finish (Sections ts ls ss fs) = Sections (reverse ts) (reverse ls) (reverse ss) (reverse fs)
     resolve labels (n, fid, entry) = case Map.lookup entry labels of
       Just idx -> Right (FunctionDecl fid idx)
       Nothing
@@ -82,12 +82,12 @@ parseProgram source = do
       body
         | Just decl <- stripPrefix "type " body -> do
             (i, rhs) <- declaration n decl
-            go (acc {programTypes = TypeDecl i rhs : programTypes acc}, labels, pending) rest
+            go (acc {sectionTypes = TypeDecl i rhs : sectionTypes acc}, labels, pending) rest
         | Just decl <- stripPrefix "libfunc " body -> do
             (i, rhs) <- declaration n decl
             let generic = takeWhile (`notElem` "< ") rhs
-            go (acc {programLibfuncs = LibfuncDecl i generic : programLibfuncs acc}, labels, pending) rest
+            go (acc {sectionLibfuncs = LibfuncDecl i generic : sectionLibfuncs acc}, labels, pending) rest
         | Just name <- label body ->
-            go (acc, Map.insert name (length (programStatements acc)) labels, pending) rest
+            go (acc, Map.insert name (length (sectionStatements acc)) labels, pending) rest
         | Just (fid, entry) <- function body -> go (acc, labels, (n, fid, entry) : pending) rest
-        | otherwise -> go (acc {programStatements = body : programStatements acc}, labels, pending) rest
+        | otherwise -> go (acc {sectionStatements = body : sectionStatements acc}, labels, pending) rest

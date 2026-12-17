@@ -16,12 +16,15 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Cert
-  build-depends:   base >=4.18 && <5, aeson, text
+  exposed-modules: HairyCairo.Cert, HairyCairo.Cert.SierraCasm
+  build-depends:
+    base >=4.18 && <5, aeson, containers, text, hc-casm, hc-compile, hc-sierra
 
 test-suite hc-cert-test
   import:         warnings
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-cert, aeson, bytestring
+  build-depends:
+    base, QuickCheck, hc-core:test-kit, hc-cert, hc-compile, hc-sierra, aeson, bytestring,
+    directory, filepath, process, text

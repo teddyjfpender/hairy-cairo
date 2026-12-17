@@ -23,6 +23,7 @@ library
     , bytestring
     , hc-casm
     , hc-cert
+    , hc-compile
     , hc-sierra
     , SHA
     , text

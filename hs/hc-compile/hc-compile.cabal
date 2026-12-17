@@ -1,7 +1,7 @@
 cabal-version: 3.0
 name:          hc-compile
 version:       0.0.0
-synopsis:      Reference Sierra to CASM compiler (skeleton).
+synopsis:      Reference Sierra to CASM compiler, byte-identical to upstream on its subset.
 license:       Apache-2.0
 build-type:    Simple
 
@@ -16,12 +16,18 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Compile
-  build-depends:   base >=4.18 && <5, hc-sierra, hc-casm
+  exposed-modules:
+    HairyCairo.Compile
+    HairyCairo.Compile.ApChange
+    HairyCairo.Compile.Invocation
+    HairyCairo.Compile.Libfuncs
+  build-depends:   base >=4.18 && <5, bytestring, containers, hc-sierra, hc-casm
 
 test-suite hc-compile-test
   import:         warnings
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-compile, hc-sierra, hc-casm
+  build-depends:
+    base, QuickCheck, aeson, bytestring, directory, filepath, hc-core:test-kit, hc-compile,
+    hc-sierra, hc-casm

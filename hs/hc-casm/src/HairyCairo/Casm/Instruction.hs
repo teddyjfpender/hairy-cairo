@@ -17,7 +17,7 @@ import Data.Int (Int16)
 
 -- | An address register.
 data Register = Ap | Fp
-  deriving stock (Eq, Show, Enum, Bounded)
+  deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 -- | Source of the second operand.
 data Op1Addr = Op1Imm | Op1Ap | Op1Fp | Op1Op0
