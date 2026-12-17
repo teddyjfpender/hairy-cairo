@@ -1,0 +1,28 @@
+[package]
+name = "hc-oracle"
+description = "The upstream oracle: wraps cairo-lang 2.19.6 to compile Cairo, lower Sierra to CASM and run with resource counts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hc-oracle"
+path = "src/bin/hc-oracle.rs"
+
+[dependencies]
+hc-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+cairo-lang-compiler.workspace = true
+cairo-lang-filesystem.workspace = true
+cairo-lang-runner.workspace = true
+cairo-lang-runnable-utils.workspace = true
+cairo-lang-sierra.workspace = true
+cairo-lang-sierra-to-casm.workspace = true
+cairo-lang-utils.workspace = true
+
+[lints]
+workspace = true

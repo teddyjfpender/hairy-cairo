@@ -1,0 +1,80 @@
+//! `hc-oracle`: command-line access to the pinned upstream compiler and runner.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use hc_oracle::{casm, compile, corelib, libfuncs, run, sierra};
+
+#[derive(Debug, Parser)]
+#[command(about = "Upstream cairo-lang 2.19.6 as an oracle")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Compile a .cairo file to Sierra JSON (and optionally Sierra text).
+    Compile {
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Also write the textual Sierra rendering here.
+        #[arg(long)]
+        text: Option<PathBuf>,
+        /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
+        #[arg(long)]
+        corelib: Option<PathBuf>,
+    },
+    /// Lower Sierra JSON to the CASM artifact (JSON).
+    Casm {
+        sierra: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Run an entry point and print resources as JSON.
+    Run {
+        sierra: PathBuf,
+        /// Suffix of the entry function name.
+        #[arg(long, default_value = "::main")]
+        entry: String,
+    },
+    /// Print every generic libfunc id upstream supports, as a JSON array.
+    Libfuncs,
+    /// Print the pinned upstream version.
+    Version,
+}
+
+fn write(path: &Path, contents: &str) -> Result<()> {
+    std::fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().command {
+        Command::Compile { source, output, text, corelib } => {
+            let corelib = corelib::resolve(corelib)?;
+            let program = compile::cairo_to_sierra(&source, &corelib)?;
+            write(&output, &sierra::to_json(&program)?)?;
+            if let Some(text) = text {
+                write(&text, &program.to_string())?;
+            }
+        }
+        Command::Casm { sierra: input, output } => {
+            let program = sierra::read_json(&input)?;
+            let artifact = casm::sierra_to_casm(&program)?;
+            write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
+        }
+        Command::Run { sierra: input, entry } => {
+            let program = sierra::read_json(&input)?;
+            let bytecode_len = u64::try_from(casm::sierra_to_casm(&program)?.bytecode.len())?;
+            let report = run::run(&program, &entry, bytecode_len)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Libfuncs => {
+            println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);
+        }
+        Command::Version => println!("cairo-lang {}", hc_oracle::UPSTREAM_VERSION),
+    }
+    Ok(())
+}

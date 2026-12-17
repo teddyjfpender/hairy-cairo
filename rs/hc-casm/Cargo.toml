@@ -1,0 +1,12 @@
+[package]
+name = "hc-casm"
+description = "CASM instruction model and its encoding to and from felt252 words (mirrors spec/HairyCairoSpec/Casm)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
