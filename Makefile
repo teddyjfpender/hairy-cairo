@@ -142,3 +142,4 @@ clean:
 	cd spec && $(LAKE) clean
 	cd checker && $(LAKE) clean
 	find build -type f -delete 2>/dev/null || true
+	rm -rf tools/__pycache__

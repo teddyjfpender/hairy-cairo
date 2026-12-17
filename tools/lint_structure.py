@@ -36,6 +36,7 @@ CORE = [
     "spec/lean-toolchain",
     "spec/HairyCairoSpec.lean",
     "spec/HairyCairoSpec/Felt.lean",
+    "spec/README.md",
     "spec/HairyCairoSpec/Casm",
     "spec/HairyCairoSpec/Sierra",
     "spec/HairyCairoSpec/Core",
@@ -46,6 +47,9 @@ CORE = [
     "checker/HairyCairoChecker.lean",
     "checker/HairyCairoChecker",
     "checker/Main.lean",
+    "checker/README.md",
+    "checker/test/accept",
+    "checker/test/reject",
     "libfuncs/index.json",
     "libfuncs/README.md",
     "hs/cabal.project",
@@ -53,6 +57,7 @@ CORE = [
     "rs/Cargo.lock",
     "rs/rustfmt.toml",
     "rs/clippy.toml",
+    "rs/rust-toolchain.toml",
     "conformance/README.md",
     "conformance/corpus/MANIFEST.sha256",
     "conformance/corpus/PROVENANCE.json",
@@ -62,7 +67,12 @@ CORE = [
     "bench/cost-tables",
     "bench/results",
     "tools/lint_structure.py",
+    "tools/axiom_audit.lean",
+    "tools/run_checker_tests.py",
+    "tools/gen_libfuncs.py",
+    "tools/fetch_corelib.py",
     "tools/lean-allowlist.txt",
+    "tools/README.md",
 ]
 # Top-level entries the canonical tree allows (11 §11.1); `build/` is ignored build output.
 TOP_LEVEL = {
