@@ -15,14 +15,14 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
 /-- `jmp rel target`. -/
 def jumpImpl (target : Int) (ins : List RefExpr) : Option Compiled :=
-  if ins = [] then some ⟨[⟨.jump (.imm target) true, false⟩], [⟨.jump 0 target, 0, 1, []⟩], 0⟩
+  if ins = [] then some ⟨[⟨.jump (.imm target) true, false⟩], [⟨.jump 0 target, 0, 1, []⟩], 0, none⟩
   else none
 
 /-- `ap += k` when `k > 0`, nothing otherwise (`k` is the ap-change fix from the metadata). -/
 def branchAlignImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=
   if ins = [] then
-    if k = 0 then some ⟨[], [⟨.fallthrough, 0, 0, []⟩], 0⟩
-    else if k < 2 ^ 32 then some ⟨[⟨.addAp (.imm k), false⟩], [⟨.fallthrough, k, 1, []⟩], 0⟩
+    if k = 0 then some ⟨[], [⟨.fallthrough, 0, 0, []⟩], 0, none⟩
+    else if k < 2 ^ 32 then some ⟨[⟨.addAp (.imm k), false⟩], [⟨.fallthrough, k, 1, []⟩], 0, none⟩
     else none
   else none
 
@@ -33,7 +33,7 @@ def felt252IsZeroImpl (target : Int) (ins : List RefExpr) : Option Compiled :=
     let c ← r.asDeref
     let i : Instr := ⟨.jnz (.imm target) c, false⟩
     if i.valid then
-      some ⟨[i], [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref c]]⟩], 0⟩
+      some ⟨[i], [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref c]]⟩], 0, none⟩
     else none
   | _ => none
 
@@ -44,7 +44,7 @@ theorem jumpImpl_sound {target : Int} {ins : List RefExpr} {c : Compiled}
   · rename_i hins; cases h; subst hins
     intro mem s u n vals hs hrun hout
     have hin : InRange s.pc (Compiled.size ⟨[⟨.jump (.imm target) true, false⟩],
-        [⟨.jump 0 target, 0, 1, []⟩], 0⟩) s.pc := by
+        [⟨.jump 0 target, 0, 1, []⟩], 0, none⟩) s.pc := by
       simp [InRange, Compiled.size, codeSize, Instr.size, Instr.repr, ResOperand.desc,
         DerefOrImm.toRes]
     have hl := (loaded_cons.mp hs.loaded).1
@@ -54,7 +54,7 @@ theorem jumpImpl_sound {target : Int} {ins : List RefExpr} {c : Compiled}
     simp only [DerefOrImm.eval, Option.some.injEq] at hv; subst hv
     have hex := hs.exitsOutside _ (List.mem_singleton_self _)
     have htpc : t.pc = Exit.pc s.pc
-        (Compiled.size ⟨[⟨.jump (.imm target) true, false⟩], [⟨.jump 0 target, 0, 1, []⟩], 0⟩)
+        (Compiled.size ⟨[⟨.jump (.imm target) true, false⟩], [⟨.jump 0 target, 0, 1, []⟩], 0, none⟩)
         (.jump 0 target) := by
       rw [hpc]; simp [jumpTarget, Exit.pc]
     obtain ⟨rfl, rfl⟩ := hrest.stop (htpc ▸ hex)
@@ -79,7 +79,7 @@ theorem branchAlignImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
         intro mem s u n vals hs hrun hout
         have hsz : Instr.size ⟨.addAp (.imm k), false⟩ = 2 := rfl
         have hin : InRange s.pc (Compiled.size ⟨[⟨.addAp (.imm k), false⟩],
-            [⟨.fallthrough, k, 1, []⟩], 0⟩) s.pc := by
+            [⟨.fallthrough, k, 1, []⟩], 0, none⟩) s.pc := by
           simp [InRange, Compiled.size, codeSize, hsz]
         have hl := (loaded_cons.mp hs.loaded).1
         have hv : Instr.valid ⟨.addAp (.imm k), false⟩ = true := by
@@ -87,7 +87,7 @@ theorem branchAlignImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
         obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv hl
         obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
         simp only [ResOperand.eval, Option.some.injEq] at hv; subst hv
-        rw [apAdd_small hs.apBound (by omega) (by omega)] at hap
+        rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at hap
         have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
         obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
         cases hs.typed
@@ -109,7 +109,7 @@ theorem felt252IsZeroImpl_sound {target : Int} {ins : List RefExpr} {c : Compile
       intro mem s u n vals hs hrun hout
       have hsz : Instr.size ⟨.jnz (.imm target) cell, false⟩ = 2 := rfl
       have hin : InRange s.pc (Compiled.size ⟨[⟨.jnz (.imm target) cell, false⟩],
-          [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0⟩) s.pc := by
+          [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0, none⟩) s.pc := by
         simp [InRange, Compiled.size, codeSize, hsz]
       have hl := (loaded_cons.mp hs.loaded).1
       obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hvalid hl
@@ -130,7 +130,7 @@ theorem felt252IsZeroImpl_sound {target : Int} {ins : List RefExpr} {c : Compile
         simp only [DerefOrImm.eval, Option.some.injEq] at hv; subst hv
         have hex := hs.exitsOutside ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩ (by simp)
         have htpc : t.pc = Exit.pc s.pc (Compiled.size ⟨[⟨.jnz (.imm target) cell, false⟩],
-            [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0⟩)
+            [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0, none⟩)
             (.jump 0 target) := by
           rw [hpc]; simp [Exit.pc]
         obtain ⟨rfl, rfl⟩ := hrest.stop (htpc ▸ hex)

@@ -25,7 +25,6 @@ def uintOverflowingAdd (limit : Nat) : LibfuncSem where
   rel br ins outs := ∃ rc a b r, ins = [[rc], [a], [b]] ∧ outs = [[rc + 1], [r]] ∧
     ((br = 0 ∧ a.val + b.val < limit ∧ r.val = a.val + b.val) ∨
      (br = 1 ∧ limit ≤ a.val + b.val ∧ r.val = a.val + b.val - limit))
-  rangeCheck := some 0
 
 /-- `uN_overflowing_sub` with `limit = 2^N`. -/
 def uintOverflowingSub (limit : Nat) : LibfuncSem where
@@ -34,7 +33,6 @@ def uintOverflowingSub (limit : Nat) : LibfuncSem where
   rel br ins outs := ∃ rc a b r, ins = [[rc], [a], [b]] ∧ outs = [[rc + 1], [r]] ∧
     ((br = 0 ∧ b.val ≤ a.val ∧ r.val = a.val - b.val) ∨
      (br = 1 ∧ a.val < b.val ∧ r.val = a.val + limit - b.val))
-  rangeCheck := some 0
 
 /-- `uN_eq`: branch 0 when different, branch 1 when equal. -/
 def uintEq : LibfuncSem where

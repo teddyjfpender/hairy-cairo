@@ -22,7 +22,8 @@ branch and on every output value.
 Hypotheses the glue discharges (`Refine/Glue.lean`, certificate checks):
 * `s.pc` and `s.ap` are below `2^64` (addresses are real addresses);
 * every exit lies outside the fragment (branch targets are the starts of other statements);
-* the range-check cells consumed are range-checked (`RcValid`).
+* the range-check cells the code reads are range-checked (`RcHyp`): the pointer's segment
+  holds values below `2^128` up to where the code reads.
 -/
 
 namespace HairyCairoSpec.Refine
@@ -62,6 +63,9 @@ structure Compiled where
   branches : List BranchImpl
   /-- Range-check cells consumed (the maximum over branches). -/
   rcUses : Nat := 0
+  /-- The range-check pointer argument, as upstream's `buffer`: the cell holding the pointer and
+  the offset already added to it, so the code reads `[[cell] + offset + j]` for `j < rcUses`. -/
+  rcBase : Option (CellRef × Nat) := none
   deriving DecidableEq, Repr
 
 /-- Size of the code in words. -/
@@ -71,9 +75,10 @@ def Compiled.size (c : Compiled) : Nat := codeSize c.code
 def RcValid (mem : Memory) (p : Felt) (k : Nat) : Prop :=
   ∀ j, j < k → ∀ v, mem (p.val + j) = some v → v.val < 2 ^ 128
 
-/-- The range-check hypothesis for a given libfunc and input values. -/
-def RcHyp (mem : Memory) (sem : LibfuncSem) (vals : List Value) (k : Nat) : Prop :=
-  ∀ i p, sem.rangeCheck = some i → vals[i]? = some [p] → RcValid mem p k
+/-- The range-check hypothesis of an implementation at entry state `s`: the cells it may read
+through its range-check pointer were range-checked by the builtin. -/
+def RcHyp (mem : Memory) (s : Registers) (c : Compiled) : Prop :=
+  ∀ cell k, c.rcBase = some (cell, k) → ∀ p, cell.read mem s = some p → RcValid mem p (k + c.rcUses)
 
 /-- The conclusion for one run: it left through branch `b`, as declared. -/
 def Compiled.Outcome (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s t : Registers) (n : Nat)
@@ -98,7 +103,7 @@ structure Compiled.Setting (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr
   /-- The inputs are well typed. -/
   typed : sem.pre vals
   /-- The consumed range-check cells were checked by the builtin. -/
-  rc : RcHyp mem sem vals c.rcUses
+  rc : RcHyp mem s c
 
 /-- **OBL-LF-REFINE, -AP and the step count of -COST.** -/
 def Compiled.Implements (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) : Prop :=
@@ -131,9 +136,9 @@ theorem hintsConstrained {c : Compiled} {sem : LibfuncSem} {ins : List RefExpr}
 theorem implements_of_noCode {outs : List RefExpr} {sem : LibfuncSem} {ins : List RefExpr}
     (h : ∀ mem s vals, evalRefs mem s ins = some vals → sem.pre vals →
       ∃ ovs, evalRefs mem s outs = some ovs ∧ sem.rel 0 vals ovs) :
-    (Compiled.mk [] [⟨.fallthrough, 0, 0, outs⟩] 0).Implements sem ins := by
+    (Compiled.mk [] [⟨.fallthrough, 0, 0, outs⟩] 0 none).Implements sem ins := by
   intro mem s t n vals hs hrun _
-  have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, outs⟩], 0⟩) s.pc := by
+  have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, outs⟩], 0, none⟩) s.pc := by
     simp [InRange, Compiled.size, codeSize_nil]
   obtain ⟨ovs, hovs, hrel⟩ := h mem s vals hs.inputs hs.typed
   obtain ⟨rfl, rfl⟩ := hrun.stop hout

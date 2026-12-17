@@ -35,6 +35,15 @@ def addr (base : Nat) (off : Int) : Option Nat :=
   let a : Int := base + off
   if a < 0 then none else some a.toNat
 
+/-- `addr` at a non-negative address. -/
+theorem addr_eq {base : Nat} {off : Int} (h : 0 ≤ (base : Int) + off) :
+    addr base off = some ((base : Int) + off).toNat := by
+  unfold addr
+  simp only
+  split
+  · omega
+  · rfl
+
 /-- `ws` is laid out in memory from `pc`, each word read as the VM reads it (`Felt.ofInt`). -/
 def Loaded (mem : Memory) (pc : Nat) (ws : List Int) : Prop :=
   ∀ k (h : k < ws.length), mem (pc + k) = some (Felt.ofInt ws[k])

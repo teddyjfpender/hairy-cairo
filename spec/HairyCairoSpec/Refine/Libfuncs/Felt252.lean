@@ -26,12 +26,12 @@ def felt252BinOpImpl (op : CellOp) (ins : List RefExpr) : Option Compiled :=
     let a ← ra.asDeref
     let b ← rb.asDerefOrImm
     if op = .div then none else
-    pure ⟨[], [⟨.fallthrough, 0, 0, [[.binOp op a b]]⟩], 0⟩
+    pure ⟨[], [⟨.fallthrough, 0, 0, [[.binOp op a b]]⟩], 0, none⟩
   | _ => none
 
 /-- Upstream `Felt252Concrete::Const`: an immediate. -/
 def felt252ConstImpl (c : Int) (ins : List RefExpr) : Option Compiled :=
-  if ins = [] then some ⟨[], [⟨.fallthrough, 0, 0, [[.imm c]]⟩], 0⟩ else none
+  if ins = [] then some ⟨[], [⟨.fallthrough, 0, 0, [[.imm c]]⟩], 0, none⟩ else none
 
 theorem CellExpr.eval_binOp {mem : Memory} {s : Registers} {op : CellOp} (hop : op ≠ .div)
     (a : CellRef) (b : DerefOrImm) :

@@ -17,6 +17,9 @@ theorem PRIME_eq :
     PRIME = 3618502788666131213697322783095070105623107215331596699973092056135872020481 := by
   decide
 
+/-- The prime is above `2^251`, so sums of a few 128-bit values never wrap. -/
+theorem two_pow_251_lt_PRIME : 2 ^ 251 < PRIME := by rw [PRIME_eq]; decide
+
 /-- The prime is nonzero, so `Fin PRIME` has `0`, `1` and reduction. -/
 instance : NeZero PRIME := ⟨by decide⟩
 
@@ -69,6 +72,28 @@ theorem val_ofInt_of_neg {i : Int} (h0 : i < 0) (h1 : -(PRIME : Int) ≤ i) :
 /-- `ofNat'` and `ofInt` agree on naturals. -/
 theorem ofInt_natCast (n : Nat) : ofInt (n : Int) = ofNat' n := by
   apply Fin.ext; rw [val_ofInt, val_ofNat']; omega
+
+
+/-- No wrap-around: a sum below the prime is the sum of the values. -/
+theorem val_add_of_lt {a b : Felt} (h : a.val + b.val < PRIME) : (a + b).val = a.val + b.val := by
+  rw [val_add]; exact Nat.mod_eq_of_lt h
+
+/-- Field addition is associative. -/
+theorem add_assoc' (a b c : Felt) : a + b + c = a + (b + c) := by
+  apply Fin.ext
+  simp only [val_add]
+  have := a.isLt; have := b.isLt; have := c.isLt
+  simp only [PRIME_eq] at *
+  omega
+
+/-- An immediate plus one. -/
+theorem ofInt_succ (k : Int) : ofInt (k + 1) = ofInt k + 1 := by
+  apply Fin.ext
+  rw [val_add, val_ofInt, val_ofInt]
+  have : (1 : Felt).val = 1 := by decide
+  rw [this]
+  simp only [PRIME_eq]
+  omega
 
 end Felt
 

@@ -44,13 +44,13 @@ theorem evalRefs_congr {mem : Memory} {s t : Registers} (hap : t.ap = s.ap)
   congr 1; funext r; congr 1; funext e; exact CellExpr.eval_congr hap hfp e
 
 /-- A relative jump by a small non-negative immediate from a real address lands where expected. -/
-theorem relJump_small {pc : Nat} {k : Int} (hpc : pc < 2 ^ 64) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
+theorem relJump_small {pc : Nat} {k : Int} (hpc : pc < 2 ^ 65) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
     (pc + (Felt.ofInt k).val) % PRIME = pc + k.toNat := by
   rw [Felt.val_ofInt_of_nonneg h0 (by rw [PRIME_eq]; omega), PRIME_eq]
   omega
 
 /-- `ap += k` for a small `k` from a real address. -/
-theorem apAdd_small {ap : Nat} {k : Int} (hap : ap < 2 ^ 64) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
+theorem apAdd_small {ap : Nat} {k : Int} (hap : ap < 2 ^ 65) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
     (ap + (Felt.ofInt k).val) % PRIME = ap + k.toNat := relJump_small hap h0 h1
 
 /-- Reading the value of a one-cell deref reference. -/
@@ -73,5 +73,54 @@ theorem evalRefs_cons {mem : Memory} {s : Registers} {r : RefExpr} {rs : List Re
   constructor
   · rintro ⟨v, hv, vs', hvs, rfl⟩; exact ⟨v, vs', hv, hvs, rfl⟩
   · rintro ⟨v, vs', hv, hvs, rfl⟩; exact ⟨v, hv, vs', hvs, rfl⟩
+
+end HairyCairoSpec.Refine
+
+namespace HairyCairoSpec.Refine
+
+open HairyCairoSpec.Casm
+
+/-- Reading a buffer reference `[c] + k`: the pointer value plus `k`. -/
+theorem RefExpr.eval_asBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef} {k : Nat}
+    {v : Value} (h : r.asBuffer = some (c, k)) (hv : r.eval mem s = some v) :
+    ∃ p, c.read mem s = some p ∧ v = [p + Felt.ofInt k] := by
+  unfold RefExpr.asBuffer at h
+  split at h
+  · cases h
+    simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, Option.bind_eq_bind,
+      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hv
+    obtain ⟨p, hp, _, rfl, rfl⟩ := hv
+    refine ⟨p, hp, ?_⟩
+    have : Felt.ofInt ((0 : Nat) : Int) = 0 := by decide
+    rw [this]; simp
+  · rename_i c' k'
+    split at h
+    · rename_i hk
+      cases h
+      simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, DerefOrImm.eval,
+        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+        Option.map_some] at hv
+      obtain ⟨_, ⟨p, hp, rfl⟩, _, rfl, rfl⟩ := hv
+      refine ⟨p, hp, ?_⟩
+      rw [Int.toNat_of_nonneg hk]
+    · cases h
+  · cases h
+
+theorem CellRef.read_ap0 (mem : Memory) (s : Registers) :
+    CellRef.read mem s ⟨.ap, 0⟩ = mem s.ap := by
+  simp only [CellRef.read, CellRef.addr, Registers.base]
+  rw [addr_eq (by omega)]
+  simp
+
+theorem read_ap (mem : Memory) (s : Registers) (o : Int) (h : 0 ≤ (s.ap : Int) + o) :
+    CellRef.read mem s ⟨.ap, o⟩ = mem ((s.ap : Int) + o).toNat := by
+  simp only [CellRef.read, CellRef.addr, Registers.base]
+  rw [addr_eq h]; rfl
+
+/-- The value of the output buffer `[c] + (k + j)`. -/
+theorem evalRefs_buffer {mem : Memory} {s : Registers} {c : CellRef} {p : Felt} {k : Int}
+    (hp : c.read mem s = some p) :
+    (RefExpr.eval mem s [.binOp .add c (.imm k)]) = some [p + Felt.ofInt k] := by
+  simp [RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hp]
 
 end HairyCairoSpec.Refine
