@@ -1,0 +1,74 @@
+# Review 2 counterexamples (adversarial review of `main` 8e1dd38)
+
+Branch `review/m1x`. Each item below stands at 8e1dd38. `run.py` reproduces all of them and
+exits 1 while any stands. It is **not** part of `make check`, which stays green; run it by hand
+after `make rs hs lean`:
+
+```
+python3 -I conformance/forgeries/review2/run.py            # sections A-E
+O1_RUN=<o1-run from bench/o1/runner> python3 -I conformance/forgeries/review2/run.py   # adds F
+python3 -I conformance/forgeries/review2/run.py --write    # regenerate recipes/ and their D-EXEC verdicts
+```
+
+Measured at 8e1dd38 (macOS aarch64, 2026-12-18): `run.py` with `O1_RUN` set, exit 1, real
+14.82 s, "34 counterexample(s) standing" (A 4, B 16, C 1, D 1, E 5, F 7).
+
+## A. Claimed forgeries the checker accepts (`recipes/`, replayed by `hc-conform forgeries`)
+
+Each recipe starts from the oracle certificate, makes it claim every statement the merged
+registry certifies (the edits of `checker/test/claim_registry.py`), then forges one parameter
+that `Sierra.implFor` takes from the artifact under check (`ImplCtx`,
+`checker/HairyCairoChecker/SierraCasm/Sierra.lean:216-276`). The registry's builder, run with
+the forged parameter, reproduces the forged bytes, so every glue and instance check passes.
+
+| Recipe | Forged | hc-check | D-EXEC |
+|---|---|---|---|
+| `f-gas/loop_sum.withdraw-gas-undercharge` | `withdraw_gas` charges 1, not 1840 (hint and both immediates) | **accepted** | same (D-EXEC ignores gas) |
+| `f-gas/loop_sum.withdraw-gas-overcharge` | `withdraw_gas` charges 2^100 | **accepted** | **changed** (status: out-of-gas panic) |
+| `f-gas/loop_sum.redeposit-gas-mint` | `redeposit_gas` refunds 2540 + 10^9 (certificate reference and the store_temp immediate) | **accepted** | same (D-EXEC ignores gas) |
+| `f-frame/generics_traits.local-slot-1` | the local moves from `[fp + 0]` to `[fp + 1]`, outside the one cell `finalize_locals` reserves | **accepted** | **changed** (vm-error) |
+
+## B. The 18 execution-confirmed accepted forgeries do not become rejected by claiming
+
+M1-status §5 says each of the 18 "becomes claimed, and must then be rejected, once the producers
+claim the newly certified libfuncs". Replaying the 17 replayable ones (all but
+`bitwise_ops.truncate-body`, a `remove-instruction` edit) against registry-claimed
+certificates: **16 are still accepted**, because their statements (`withdraw_gas` cost-table
+forms, `withdraw_gas_all`, `downcast`, `bounded_int_constrain`, `u*_safe_divmod`, `array_new`,
+`ec_state_init`, `u128_mul_guarantee_verify`, `i64_overflowing_sub_impl`, ...) are not in the
+registry. Only `recursion_fib.swap-hint-kind` becomes claimed and rejected.
+
+## C. `CheckSound` is vacuous for complete certificates without `entry_pc`
+
+`check` requires the entry table only for complete *call-free* certificates
+(`Kernel.lean:181-184`). `review/call-ap-change-complete` is complete, has calls, gives no
+`entry_pc`, and is accepted. `CheckSound` (`Kernel.lean:369`) quantifies over
+`(f, some e) ∈ p.funcs.zip cert.entries`, which is empty for it: once proved, the theorem would
+say nothing about such a certificate.
+
+## D. The differential gate has no coverage floor
+
+With `--rust` a stub that exits 3 on every program, `hc-conform differential` exits 0
+(rust = oracle 0 pass / 49 unsupported; rust = haskell 42 pending). Since `b0a4f0d`, nothing
+fails if the Rust port regresses from 8 programs to 0.
+
+## E. hc-opt emits Sierra that upstream's Sierra->CASM rejects
+
+`hc-opt --loop stores --range on --allow-metered` over the 49 corpus programs rewrites 22; on
+5 of them (`byte_array`, `loop_break`, `mutual_recursion`, `nested_arrays`, `u16_math`)
+`hc-oracle casm` rejects the output ("Inconsistent references annotations" or "Unknown ap
+change"). hc-opt reports success and writes a certificate for each.
+
+## F. Gas behaviour of the o1 arm (needs `O1_RUN`)
+
+- With a small gas budget, the o1 arm panics out of gas where upstream's build of the same
+  program succeeds: fib n=3 with 9600 gas, div12289 n=2 with 18500, felt_loop n=0 with 4600.
+- The `gas-bounded-excess` relation each o1 certificate claims (at most `k` extra `store_temp`s,
+  100 gas each, per loop entry) is false on 4 of 7 workloads: fib (claimed k=5, measured excess
+  600 at n=0), recurrence (k=4, 500 at n=1), u128_checked (k=4, 500 at n=0), div12289 (k=5,
+  600 at n=1). The 100-gas price of a `store_temp` is inferred from felt_loop, pedersen_chain
+  and poseidon_chain, where the measured excess is exactly 100k.
+
+These results need human review before anyone relies on them. Starknet readings (whether an
+under-charging or minting `withdraw_gas`/`redeposit_gas` matters on-chain, and how the sequencer
+treats out-of-gas behaviour) are NEEDS-VERIFICATION.

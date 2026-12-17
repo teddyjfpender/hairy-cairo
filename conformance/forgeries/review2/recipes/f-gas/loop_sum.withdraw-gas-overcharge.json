@@ -1,0 +1,1429 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-LF-COST",
+  "operator": "forge-withdraw-amount",
+  "case": "loop_sum",
+  "claimed": true,
+  "description": "statement 40 (withdraw_gas, claimed): the charge 1840 (upstream's gas solver) becomes 1267650600228229401496703205376 in the hint and both immediates; the first withdrawal fails (out of gas)",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/0",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 0
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 0
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/6",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 6
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 6
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/7",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 6
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_deconstruct",
+        "pc": 6
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/10",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 6
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 6
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/22",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 21
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 21
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/23",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -4,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -4,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 21
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -4,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -4,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [
+          {
+            "constrained_by": {
+              "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+            },
+            "pc": 21
+          }
+        ],
+        "impl": "withdraw_gas",
+        "pc": 21
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/25",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 31
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 31
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/39",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 49
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 49
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/40",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -5,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -5,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 49
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -5,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -5,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [
+          {
+            "constrained_by": {
+              "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+            },
+            "pc": 49
+          }
+        ],
+        "impl": "withdraw_gas",
+        "pc": 49
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/62",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 90
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 90
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/65",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -3,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 90
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -3,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 90
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/81",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -2,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "2540"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 109
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -2,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "2540"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 109
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/83",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 109
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 109
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/84",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "imm": "0"
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 109
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "imm": "0"
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 109
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/106",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 139
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": []
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 139
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/107",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -6,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -6,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 139
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -6,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 2,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -6,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [
+          {
+            "constrained_by": {
+              "lemma": "HairyCairoSpec.Refine.withdrawGasImpl_sound"
+            },
+            "pc": 139
+          }
+        ],
+        "impl": "withdraw_gas",
+        "pc": 139
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/124",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -9,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "770"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 182
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -9,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "770"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 182
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/129",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -9,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 188
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -9,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 188
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/132",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -3,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 188
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -3,
+                      "reg": "fp"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "passthrough",
+        "pc": 188
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/142",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -8,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "970"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 197
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -8,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "970"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 197
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/161",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -2,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "3010"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 220
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -2,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "3010"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "redeposit_gas",
+        "pc": 220
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/162",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 220
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 220
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/163",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "fp"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 220
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "fp"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "fp"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 220
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/184",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 247
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              []
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 247
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/185",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "binop": {
+                    "a": {
+                      "off": -1,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 247
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "binop": {
+                    "a": {
+                      "off": -1,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "1"
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "struct_construct",
+        "pc": 247
+      }
+    },
+    {
+      "op": "set-hint",
+      "pc": 49,
+      "index": 0,
+      "from": "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 1840 }), rhs: Deref(CellRef { register: FP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 1267650600228229401496703205376 }), rhs: Deref(CellRef { register: FP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+    },
+    {
+      "op": "set-word",
+      "pc": 52,
+      "from": "340282366920938463463374607431768209616",
+      "to": "340282365653287863235145205935065006080"
+    },
+    {
+      "op": "set-word",
+      "pc": 57,
+      "from": "1840",
+      "to": "1267650600228229401496703205376"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "36f23c6cc83b0254efa369ca9bd5253544404cc12536accf1adb657e0619b56f",
+    "cert": "2241f7d8f34ba7edcd16c2e95b2e377e92a2aaee0e0dc4be8387504d2c58d59e"
+  },
+  "forged_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "9bb8feaca6f3bbe90e1c57951ee0528590040b65b2f4443684db74ea6301c941",
+    "cert": "96499c496485df8439366861be4e1135e3268662fc777440f2aa10ceff3ce4ec"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "status"
+  }
+}
