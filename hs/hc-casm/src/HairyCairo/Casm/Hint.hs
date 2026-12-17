@@ -71,6 +71,7 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
   ("AllocSegment", [], [dst]) -> Just (memory dst <> " = segments.add()")
   ("TestLessThan", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " < " <> int rhs)
   ("TestLessThanOrEqual", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " <= " <> int rhs)
+  ("TestLessThanOrEqualAddress", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> address lhs <> " <= " <> address rhs)
   ("WideMul128", [lhs, rhs], [high, low]) ->
     Just (pair high low <> " = divmod(" <> int lhs <> " * " <> int rhs <> ", 2**128)")
   ("DivMod", [lhs, rhs], [quotient, remainder]) ->

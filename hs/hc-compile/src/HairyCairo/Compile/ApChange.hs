@@ -75,6 +75,7 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KEcTryNew -> known [6, 6]
   KEcUnwrap -> one 0
   KSyscall {} -> known [2, 2]
+  KArrayMultiPopFront _ -> known [3, 3]
   KU128ByteReverse -> one 16
   KEcStateInit -> one 7
   KEcStateAddMul -> one 0

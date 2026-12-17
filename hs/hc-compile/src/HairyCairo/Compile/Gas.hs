@@ -158,7 +158,8 @@ libfuncCosts reg lf = case lfKind lf of
   KEcTryNew -> pure [regular (steps 7), regular (steps 7)]
   KEcUnwrap -> zero
   -- Upstream @syscall_cost@: @SYSTEM_CALL_STEPS + 5 + arg_size@ on both branches.
-  KSyscall _ ins _ -> let c = regular (steps (100 + 5 + sum ins)) in pure [c, c]
+  KSyscall _ _ _ argSize -> let c = regular (steps (100 + 5 + argSize)) in pure [c, c]
+  KArrayMultiPopFront _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
   KU128ByteReverse -> pure [builtin TBitwise 4 (steps 24)]
   KEcStateInit -> pure [regular (steps 7)]
   KEcStateAddMul -> pure [builtin TEcOp 1 (steps 5)]

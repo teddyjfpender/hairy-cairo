@@ -117,6 +117,7 @@ data CoreType
   | TyNullable !TypeId
   | TyEcPoint
   | TyEcState
+  | TySha256StateHandle
   deriving stock (Eq, Show)
 
 -- | A declared type.
@@ -220,8 +221,11 @@ data Kind
   | KEcStateInit
   | KEcStateAddMul
   | KEcStateFinalize
-  | KSyscall !String ![Int] ![Int]
-  -- ^ Upstream @build_syscalls@: the selector, the input sizes and the success output sizes.
+  | KSyscall !String ![Int] ![Int] !Int
+  -- ^ Upstream @build_syscalls@: the selector, the input sizes and the success output sizes; and
+  -- the @arg_size@ of its @syscall_cost@.
+  | KArrayMultiPopFront !Int
+  -- ^ The popped size.
   | KU128ByteReverse
   deriving stock (Eq, Show)
 
@@ -323,6 +327,8 @@ supportedGenericLibfuncs =
     , "nullable_from_box", "match_nullable", "bytes31_to_felt252", "bytes31_try_from_felt252"
     , "u256_sqrt", "ec_point_try_new_nz", "ec_point_unwrap", "ec_state_init", "ec_state_add_mul"
     , "ec_state_try_finalize_nz", "keccak_syscall", "u128_byte_reverse"
+    , "sha256_process_block_syscall", "sha256_state_handle_init", "sha256_state_handle_digest"
+    , "array_snapshot_multi_pop_front"
     ]
       <> concat
         [ [ w <> "_const", w <> "_overflowing_add", w <> "_overflowing_sub", w <> "_eq"
@@ -401,6 +407,7 @@ coreType name (LongId g args) = case (g, args) of
   ("Nullable", [ArgType t]) -> pure (TyNullable t)
   ("EcPoint", []) -> pure TyEcPoint
   ("EcState", []) -> pure TyEcState
+  ("Sha256StateHandle", []) -> pure TySha256StateHandle
   _ -> Left (UnsupportedType name)
   where
     member = \case
@@ -424,6 +431,7 @@ sizeOf known core info = case core of
   TyNullable _ -> Just 1
   TyEcPoint -> Just 2
   TyEcState -> Just 3
+  TySha256StateHandle -> Just 1
   TyEnum vs -> (+ 1) . maximum . (0 :) <$> traverse dep vs
   TyStruct ms
     | infoStorable info -> sum <$> traverse dep ms
@@ -707,7 +715,15 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       "u256_safe_divmod" -> noArgs >> pure KU256Divmod
       "u256_sqrt" -> noArgs >> pure KU256Sqrt
       "ec_point_try_new_nz" -> noArgs >> pure KEcTryNew
-      "keccak_syscall" -> noArgs >> pure (KSyscall "Keccak" [2] [2])
+      "keccak_syscall" -> noArgs >> pure (KSyscall "Keccak" [2] [2] 2)
+      "sha256_process_block_syscall" -> noArgs >> pure (KSyscall "Sha256ProcessBlock" [1, 1] [1] 2)
+      -- @build_identity@, no cost, no ap change: the same as an integer's @to_felt252@.
+      "sha256_state_handle_init" -> noArgs >> pure KUintToFelt
+      "sha256_state_handle_digest" -> noArgs >> pure KUintToFelt
+      "array_snapshot_multi_pop_front" -> do
+        popped <- single
+        _ <- fixedArrayElem popped
+        maybe (bad "unsized popped type") (pure . KArrayMultiPopFront) (typeSize r popped)
       "u128_byte_reverse" -> noArgs >> pure KU128ByteReverse
       "ec_point_unwrap" -> noArgs >> pure KEcUnwrap
       "ec_state_init" -> noArgs >> pure KEcStateInit
@@ -959,6 +975,32 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
         nz <- nonZero u
         gty <- concrete "U128MulGuarantee" []
         pure (nonBranch [rc, u, nz] [builtinOut rc, OutVar u SimpleDerefs, OutVar u SimpleDerefs, OutVar gty SimpleDerefs] (SApKnown False))
+      "sha256_process_block_syscall" -> do
+        h <- concrete "Sha256StateHandle" []
+        block <- u32FixedArrayBox 16
+        syscallSig [h, block] [h]
+      "sha256_state_handle_init" -> do
+        h <- concrete "Sha256StateHandle" []
+        st <- u32FixedArrayBox 8
+        pure (nonBranch [st] [OutVar h (Deferred DGeneric)] (SApKnown False))
+      "sha256_state_handle_digest" -> do
+        h <- concrete "Sha256StateHandle" []
+        st <- u32FixedArrayBox 8
+        pure (nonBranch [h] [OutVar st (Deferred DGeneric)] (SApKnown False))
+      "array_snapshot_multi_pop_front" -> do
+        popped <- single
+        t <- fixedArrayElem popped
+        rc <- rangeCheck
+        sa <- arrayOf t >>= snapshotOf
+        bx <- boxOf popped >>= snapshotOf
+        pure
+          ( Signature
+              [rc, sa]
+              [ BranchSig [builtinOut rc, OutVar sa SimpleDerefs, OutVar bx (PartialParam 1)] (SApKnown False)
+              , BranchSig [builtinOut rc, OutVar sa (SameAsParam 1)] (SApKnown False)
+              ]
+              (Just 0)
+          )
       "keccak_syscall" -> do
         u64 <- uintOf U64
         spanTy <- arrayOf u64 >>= snapshotOf >>= \sa -> concrete "Struct" [ArgUserType spanU64UserType, ArgType sa]
@@ -1148,6 +1190,14 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
             _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
+    -- Upstream @fixed_size_array_ty@ boxed: @Box<[u32; n]>@.
+    u32FixedArrayBox n = do
+      u <- u32Ty
+      concrete "Struct" (ArgUserType tupleUserType : replicate n (ArgType u)) >>= boxOf
+    -- Upstream @validate_tuple_and_fetch_ty@: a tuple of one repeated member type.
+    fixedArrayElem t = entry t >>= \e -> case teCore e of
+      TyStruct (m : ms) | all (== m) ms -> pure m
+      _ -> bad "expected a tuple of a single repeated type"
     -- Upstream @SyscallGenericLibfunc@'s signature: gas and system, then the inputs; success
     -- returns the outputs, failure a revert reason.
     syscallSig ins outs = do

@@ -60,7 +60,8 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KUintSqrt -> uintSqrt ctx
   KU256Sqrt -> u256Sqrt ctx
   KEcTryNew -> ecTryNew ctx
-  KSyscall selector ins outs -> syscall ctx selector ins outs
+  KSyscall selector ins outs _ -> syscall ctx selector ins outs
+  KArrayMultiPopFront size -> arrayMultiPopFront ctx size
   KU128ByteReverse -> u128ByteReverse ctx
   KEcUnwrap -> ecUnwrap ctx
   KEcStateInit -> ecStateInit ctx
@@ -1429,6 +1430,37 @@ arrayPop ctx t front = case refCells ctx of
           newEnd <- binOp CSub end sizeV
           pure [("Fallthrough", [[start, newEnd], [newEnd]], Nothing), ("Failure", [[start, end]], Just target)]
   _ -> Left (InvalidArgument "array pop arguments")
+
+-- | Upstream @build_multi_pop_front@ with @extend_multi_pop_failure_checks@.
+arrayMultiPopFront :: Ctx -> Int -> Result
+arrayMultiPopFront ctx popped = case refCells ctx of
+  [[rc0], [s0, e0]] -> do
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      rc <- inputBuffer 1 rc0
+      start <- inputDeref s0
+      end <- inputDeref e0
+      poppedMinus1 <- constVar (toInteger popped - 1)
+      poppedC <- constVar (toInteger popped)
+      startPopped <- binOp CAdd start poppedC
+      hasEnough <- tempvar
+      hint "TestLessThanOrEqualAddress" [("lhs", startPopped), ("rhs", end)] [("dst", hasEnough)]
+      jumpNz hasEnough "HasEnoughElements"
+      minusSize <- tempBinOp CSub start end
+      rcValue <- tempBinOp CAdd minusSize poppedMinus1
+      writeRc rc rcValue
+      jump "Failure"
+      label "HasEnoughElements"
+      poppedSize <- constVar (toInteger popped)
+      rcV <- tempvar
+      newStart <- tempBinOp CAdd start poppedSize
+      assertBinOp rcV CSub end newStart
+      writeRc rc rcV
+      pure
+        [ ("Fallthrough", [[rc], [newStart, end], [start]], Nothing)
+        , ("Failure", [[rc], [start, end]], Just target)
+        ]
+  _ -> Left (InvalidArgument "array_snapshot_multi_pop_front takes a range check and an array")
 
 -- | Upstream @build_array_get@.
 arrayGet :: Ctx -> TypeId -> Result

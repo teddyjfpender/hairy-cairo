@@ -28,7 +28,6 @@ expectedRejections =
   [ ("circuit_modmul", "try_into_circuit_modulus")
   , ("dict_entry", "felt252_dict_new")
   , ("dict_felt", "felt252_dict_new")
-  , ("sha256_words", "sha256_state_handle_init")
   ]
 
 -- | An upstream instruction: pc, size, text (hint lines included) and hints (Rust @Debug@).
