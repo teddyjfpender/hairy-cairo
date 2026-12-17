@@ -76,7 +76,7 @@ CORE = [
 ]
 # Top-level entries the canonical tree allows (11 §11.1); `build/` is ignored build output.
 TOP_LEVEL = {
-    "README.md", "SPEC.md", "REQUIREMENTS.md", "Makefile", ".gitignore", ".git", "build",
+    "README.md", "SPEC.md", "REQUIREMENTS.md", "REQUIREMENTS.addendum.md", "Makefile", ".gitignore", ".git", "build",
     "docs", "spec", "checker", "libfuncs", "hs", "rs", "conformance", "bench", "tools",
 }
 IGNORED_TOP_LEVEL = {".DS_Store"}

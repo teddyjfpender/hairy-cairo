@@ -1,0 +1,1172 @@
+{
+ "assumed_fractions": {
+  "fact_domain": [
+   [
+    "range_check",
+    "bounded_int",
+    "bounds_check"
+   ],
+   0.25,
+   0.75
+  ],
+  "global_layout": [
+   [
+    "copies_align"
+   ],
+   0.25,
+   0.75
+  ],
+  "limb_fusion": [
+   [
+    "u256_limbs"
+   ],
+   0.0,
+   0.3
+  ],
+  "loop_native": [
+   [
+    "frame.loop_recursion"
+   ],
+   1.0,
+   1.0
+  ],
+  "panic_outlining": [
+   [
+    "panic"
+   ],
+   0.0,
+   1.0
+  ]
+ },
+ "geomean": {
+  "fork": 1.139,
+  "projected_best_ESTIMATE": 0.741,
+  "projected_worst_ESTIMATE": 1.015,
+  "upstream": 1.268
+ },
+ "rows": [
+  {
+   "cairo0": {
+    "builtins": {},
+    "bytecode": 30,
+    "holes": 0,
+    "range_checks": 0,
+    "steps": 5014
+   },
+   "cairo0_variant": "felt_loop_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.997,
+    "projected_ratio_worst": 0.997,
+    "projected_steps_best": 4997,
+    "projected_steps_worst": 5000,
+    "removed": {
+     "fact_domain": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "global_layout": {
+      "high": 4,
+      "low": 1,
+      "pool": 5
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 2002,
+      "low": 2002,
+      "pool": 2002
+     },
+     "panic_outlining": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 38,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 7003
+   },
+   "frame_loop_recursion": 2002,
+   "gap_steps_fork": 1989,
+   "gap_steps_upstream": 1989,
+   "gas_arm_extra_steps": 5013,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 1001
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 5,
+    "enum_encoding": 0,
+    "frame": 2003,
+    "gas": 5009,
+    "panic": 4,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 4995
+   },
+   "ratio_fork": 1.397,
+   "ratio_upstream": 1.397,
+   "target_shape": {
+    "bytecode": 51,
+    "file": "shapes/felt_loop_unroll8.cairo",
+    "holes": 0,
+    "ratio_vs_cairo0": 0.501,
+    "steps": 2513
+   },
+   "upstream": {
+    "bytecode": 38,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 7003
+   },
+   "upstream_gas": {
+    "range_checks": 1001,
+    "steps": 12016
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 5,
+    "enum_encoding": 0,
+    "frame": 2003,
+    "gas": 0,
+    "panic": 0,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 4995
+   },
+   "workload": "felt_loop"
+  },
+  {
+   "cairo0": {
+    "builtins": {},
+    "bytecode": 25,
+    "holes": 0,
+    "range_checks": 0,
+    "steps": 4013
+   },
+   "cairo0_variant": "fib_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 1.124,
+    "projected_ratio_worst": 1.375,
+    "projected_steps_best": 4511,
+    "projected_steps_worst": 5518,
+    "removed": {
+     "fact_domain": {
+      "high": 2,
+      "low": 1,
+      "pool": 3
+     },
+     "global_layout": {
+      "high": 1509,
+      "low": 503,
+      "pool": 2012
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 2002,
+      "low": 2002,
+      "pool": 2002
+     },
+     "panic_outlining": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 51,
+    "holes": 1,
+    "range_checks": 1,
+    "steps": 8024
+   },
+   "frame_loop_recursion": 2002,
+   "gap_steps_fork": 4011,
+   "gap_steps_upstream": 4011,
+   "gas_arm_extra_steps": 5009,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 1001
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 2011,
+    "enum_encoding": 0,
+    "frame": 2003,
+    "gas": 5009,
+    "panic": 4,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 4006
+   },
+   "ratio_fork": 2.0,
+   "ratio_upstream": 2.0,
+   "target_shape": {
+    "bytecode": 31,
+    "file": "shapes/fib_unroll8.cairo",
+    "holes": 0,
+    "ratio_vs_cairo0": 0.315,
+    "steps": 1263
+   },
+   "upstream": {
+    "bytecode": 51,
+    "holes": 1,
+    "range_checks": 1,
+    "steps": 8024
+   },
+   "upstream_gas": {
+    "range_checks": 1002,
+    "steps": 13033
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 2012,
+    "enum_encoding": 0,
+    "frame": 2003,
+    "gas": 0,
+    "panic": 0,
+    "range_check": 3,
+    "u256_limbs": 0,
+    "useful": 4006
+   },
+   "workload": "fib"
+  },
+  {
+   "cairo0": {
+    "builtins": {},
+    "bytecode": 38,
+    "holes": 10946,
+    "range_checks": 0,
+    "steps": 177718
+   },
+   "cairo0_variant": "fib_rec",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.815,
+    "projected_ratio_worst": 0.938,
+    "projected_steps_best": 144870,
+    "projected_steps_worst": 166762,
+    "removed": {
+     "fact_domain": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "global_layout": {
+      "high": 32838,
+      "low": 10946,
+      "pool": 43784
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "panic_outlining": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 40,
+    "holes": 10947,
+    "range_checks": 0,
+    "steps": 177708
+   },
+   "frame_loop_recursion": 0,
+   "gap_steps_fork": -10,
+   "gap_steps_upstream": -10,
+   "gas_arm_extra_steps": 218909,
+   "gas_arm_holes_by_class": {
+    "copies_align": 10946
+   },
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 21891
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 43784,
+    "enum_encoding": 0,
+    "frame": 43783,
+    "gas": 153237,
+    "panic": 65672,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 90141
+   },
+   "ratio_fork": 1.0,
+   "ratio_upstream": 1.0,
+   "upstream": {
+    "bytecode": 41,
+    "holes": 10947,
+    "range_checks": 0,
+    "steps": 177708
+   },
+   "upstream_gas": {
+    "range_checks": 21891,
+    "steps": 396617
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 43784,
+    "enum_encoding": 0,
+    "frame": 43783,
+    "gas": 0,
+    "panic": 0,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 90141
+   },
+   "workload": "fib_rec"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 1200
+    },
+    "bytecode": 68,
+    "holes": 0,
+    "range_checks": 1200,
+    "steps": 9617
+   },
+   "cairo0_variant": "u128_checked",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 1.079,
+    "projected_ratio_worst": 1.819,
+    "projected_steps_best": 10375,
+    "projected_steps_worst": 17495,
+    "removed": {
+     "fact_domain": {
+      "high": 3827,
+      "low": 1276,
+      "pool": 5103
+     },
+     "global_layout": {
+      "high": 2257,
+      "low": 752,
+      "pool": 3009
+     },
+     "limb_fusion": {
+      "high": 2160,
+      "low": 0,
+      "pool": 7200
+     },
+     "loop_native": {
+      "high": 602,
+      "low": 602,
+      "pool": 602
+     },
+     "panic_outlining": {
+      "high": 904,
+      "low": 0,
+      "pool": 904
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 224,
+    "holes": 2701,
+    "range_checks": 1501,
+    "steps": 12625
+   },
+   "frame_loop_recursion": 602,
+   "gap_steps_fork": 3008,
+   "gap_steps_upstream": 10508,
+   "gas_arm_extra_steps": 1206,
+   "gas_arm_holes_by_class": {
+    "copies_align": 2700
+   },
+   "gas_arm_range_check_cells_by_class": {
+    "bounded_int": 600,
+    "gas": 301,
+    "range_check": 900,
+    "u256_limbs": 2700
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 1800,
+    "bounds_check": 0,
+    "copies_align": 3009,
+    "enum_encoding": 0,
+    "frame": 1203,
+    "gas": 1266,
+    "panic": 904,
+    "range_check": 3243,
+    "u256_limbs": 7200,
+    "useful": 2706
+   },
+   "ratio_fork": 1.313,
+   "ratio_upstream": 2.093,
+   "upstream": {
+    "bytecode": 274,
+    "holes": 2701,
+    "range_checks": 4201,
+    "steps": 20125
+   },
+   "upstream_gas": {
+    "range_checks": 4502,
+    "steps": 21331
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 1800,
+    "bounds_check": 0,
+    "copies_align": 3009,
+    "enum_encoding": 0,
+    "frame": 1203,
+    "gas": 0,
+    "panic": 904,
+    "range_check": 3303,
+    "u256_limbs": 7200,
+    "useful": 2706
+   },
+   "workload": "u128_checked"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 1120
+    },
+    "bytecode": 203,
+    "holes": 0,
+    "range_checks": 1120,
+    "steps": 8280
+   },
+   "cairo0_variant": "u256_arith",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.364,
+    "projected_ratio_worst": 0.585,
+    "projected_steps_best": 3010,
+    "projected_steps_worst": 4841,
+    "removed": {
+     "fact_domain": {
+      "high": 446,
+      "low": 149,
+      "pool": 595
+     },
+     "global_layout": {
+      "high": 832,
+      "low": 278,
+      "pool": 1110
+     },
+     "limb_fusion": {
+      "high": 912,
+      "low": 0,
+      "pool": 3040
+     },
+     "loop_native": {
+      "high": 66,
+      "low": 66,
+      "pool": 66
+     },
+     "panic_outlining": {
+      "high": 68,
+      "low": 0,
+      "pool": 68
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 426,
+    "holes": 362,
+    "range_checks": 1089,
+    "steps": 5038
+   },
+   "frame_loop_recursion": 66,
+   "gap_steps_fork": -3242,
+   "gap_steps_upstream": -2946,
+   "gas_arm_extra_steps": 134,
+   "gas_arm_holes_by_class": {
+    "copies_align": 393
+   },
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 33,
+    "range_check": 96,
+    "u256_limbs": 992
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 1110,
+    "enum_encoding": 0,
+    "frame": 195,
+    "gas": 143,
+    "panic": 68,
+    "range_check": 586,
+    "u256_limbs": 3040,
+    "useful": 326
+   },
+   "ratio_fork": 0.608,
+   "ratio_upstream": 0.644,
+   "upstream": {
+    "bytecode": 443,
+    "holes": 394,
+    "range_checks": 1089,
+    "steps": 5334
+   },
+   "upstream_gas": {
+    "range_checks": 1122,
+    "steps": 5468
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 1110,
+    "enum_encoding": 0,
+    "frame": 195,
+    "gas": 0,
+    "panic": 68,
+    "range_check": 595,
+    "u256_limbs": 3040,
+    "useful": 326
+   },
+   "workload": "u256_arith"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 1280
+    },
+    "bytecode": 72,
+    "holes": 2,
+    "range_checks": 1280,
+    "steps": 7961
+   },
+   "cairo0_variant": "div12289_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.563,
+    "projected_ratio_worst": 1.047,
+    "projected_steps_best": 4486,
+    "projected_steps_worst": 8334,
+    "removed": {
+     "fact_domain": {
+      "high": 4030,
+      "low": 1343,
+      "pool": 5373
+     },
+     "global_layout": {
+      "high": 1735,
+      "low": 578,
+      "pool": 2313
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 514,
+      "low": 514,
+      "pool": 514
+     },
+     "panic_outlining": {
+      "high": 4,
+      "low": 0,
+      "pool": 4
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 261,
+    "holes": 1,
+    "range_checks": 1791,
+    "steps": 10257
+   },
+   "frame_loop_recursion": 514,
+   "gap_steps_fork": 2296,
+   "gap_steps_upstream": 2808,
+   "gas_arm_extra_steps": 1030,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "bounded_int": 256,
+    "gas": 257,
+    "range_check": 1534
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 768,
+    "bounds_check": 0,
+    "copies_align": 2313,
+    "enum_encoding": 0,
+    "frame": 1027,
+    "gas": 1127,
+    "panic": 4,
+    "range_check": 4508,
+    "u256_limbs": 0,
+    "useful": 2052
+   },
+   "ratio_fork": 1.288,
+   "ratio_upstream": 1.353,
+   "upstream": {
+    "bytecode": 263,
+    "holes": 1,
+    "range_checks": 1791,
+    "steps": 10769
+   },
+   "upstream_gas": {
+    "range_checks": 2048,
+    "steps": 11799
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 768,
+    "bounds_check": 0,
+    "copies_align": 2313,
+    "enum_encoding": 0,
+    "frame": 1027,
+    "gas": 0,
+    "panic": 4,
+    "range_check": 4605,
+    "u256_limbs": 0,
+    "useful": 2052
+   },
+   "workload": "div12289"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 768
+    },
+    "bytecode": 44,
+    "holes": 2,
+    "range_checks": 768,
+    "steps": 3857
+   },
+   "cairo0_variant": "recurrence_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.681,
+    "projected_ratio_worst": 1.246,
+    "projected_steps_best": 2628,
+    "projected_steps_worst": 4805,
+    "removed": {
+     "fact_domain": {
+      "high": 2489,
+      "low": 830,
+      "pool": 3319
+     },
+     "global_layout": {
+      "high": 772,
+      "low": 258,
+      "pool": 1030
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 514,
+      "low": 514,
+      "pool": 514
+     },
+     "panic_outlining": {
+      "high": 4,
+      "low": 0,
+      "pool": 4
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 152,
+    "holes": 1,
+    "range_checks": 1276,
+    "steps": 5897
+   },
+   "frame_loop_recursion": 514,
+   "gap_steps_fork": 2040,
+   "gap_steps_upstream": 2550,
+   "gas_arm_extra_steps": 1030,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "bounded_int": 255,
+    "gas": 257,
+    "range_check": 1020
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 765,
+    "bounds_check": 0,
+    "copies_align": 1030,
+    "enum_encoding": 0,
+    "frame": 515,
+    "gas": 1073,
+    "panic": 4,
+    "range_check": 2511,
+    "u256_limbs": 0,
+    "useful": 1539
+   },
+   "ratio_fork": 1.529,
+   "ratio_upstream": 1.661,
+   "upstream": {
+    "bytecode": 154,
+    "holes": 1,
+    "range_checks": 1276,
+    "steps": 6407
+   },
+   "upstream_gas": {
+    "range_checks": 1533,
+    "steps": 7437
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 765,
+    "bounds_check": 0,
+    "copies_align": 1030,
+    "enum_encoding": 0,
+    "frame": 515,
+    "gas": 0,
+    "panic": 4,
+    "range_check": 2554,
+    "u256_limbs": 0,
+    "useful": 1539
+   },
+   "workload": "recurrence"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 3907
+    },
+    "bytecode": 200,
+    "holes": 62,
+    "range_checks": 3907,
+    "steps": 100923
+   },
+   "cairo0_variant": "array_sort",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.455,
+    "projected_ratio_worst": 0.723,
+    "projected_steps_best": 45898,
+    "projected_steps_worst": 72933,
+    "removed": {
+     "fact_domain": {
+      "high": 14065,
+      "low": 4688,
+      "pool": 18753
+     },
+     "global_layout": {
+      "high": 26470,
+      "low": 8823,
+      "pool": 35293
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 8450,
+      "low": 8450,
+      "pool": 8450
+     },
+     "panic_outlining": {
+      "high": 11,
+      "low": 0,
+      "pool": 11
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 485,
+    "holes": 2,
+    "range_checks": 4099,
+    "steps": 69040
+   },
+   "frame_loop_recursion": 8450,
+   "gap_steps_fork": -31883,
+   "gap_steps_upstream": -6029,
+   "gas_arm_extra_steps": 21064,
+   "gas_arm_holes_by_class": {
+    "copies_align": 2946
+   },
+   "gas_arm_range_check_cells_by_class": {
+    "bounded_int": 64,
+    "bounds_check": 63,
+    "gas": 4225,
+    "range_check": 4033
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 8449,
+    "bounded_int": 192,
+    "bounds_check": 315,
+    "copies_align": 35293,
+    "enum_encoding": 0,
+    "frame": 8451,
+    "gas": 25004,
+    "panic": 137,
+    "range_check": 14180,
+    "u256_limbs": 0,
+    "useful": 23937
+   },
+   "ratio_fork": 0.684,
+   "ratio_upstream": 0.94,
+   "upstream": {
+    "bytecode": 526,
+    "holes": 2947,
+    "range_checks": 4161,
+    "steps": 94894
+   },
+   "upstream_gas": {
+    "range_checks": 8386,
+    "steps": 115958
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 8449,
+    "bounded_int": 192,
+    "bounds_check": 315,
+    "copies_align": 35293,
+    "enum_encoding": 0,
+    "frame": 8451,
+    "gas": 0,
+    "panic": 11,
+    "range_check": 18246,
+    "u256_limbs": 0,
+    "useful": 23937
+   },
+   "workload": "array_sort"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "range_check_builtin": 416
+    },
+    "bytecode": 438,
+    "holes": 0,
+    "range_checks": 416,
+    "steps": 8075
+   },
+   "cairo0_variant": "dict_transfers",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.747,
+    "projected_ratio_worst": 0.924,
+    "projected_steps_best": 6028,
+    "projected_steps_worst": 7463,
+    "removed": {
+     "fact_domain": {
+      "high": 829,
+      "low": 276,
+      "pool": 1105
+     },
+     "global_layout": {
+      "high": 597,
+      "low": 199,
+      "pool": 796
+     },
+     "limb_fusion": {
+      "high": 461,
+      "low": 0,
+      "pool": 1536
+     },
+     "loop_native": {
+      "high": 198,
+      "low": 198,
+      "pool": 198
+     },
+     "panic_outlining": {
+      "high": 23,
+      "low": 0,
+      "pool": 23
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 879,
+    "holes": 937,
+    "range_checks": 628,
+    "steps": 6664
+   },
+   "frame_loop_recursion": 198,
+   "gap_steps_fork": -1411,
+   "gap_steps_upstream": 61,
+   "gas_arm_extra_steps": 404,
+   "gas_arm_holes_by_class": {
+    "copies_align": 759,
+    "useful": 1
+   },
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 99,
+    "range_check": 327,
+    "u256_limbs": 576
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 807,
+    "enum_encoding": 0,
+    "frame": 201,
+    "gas": 504,
+    "panic": 25,
+    "range_check": 1095,
+    "u256_limbs": 1536,
+    "useful": 4372
+   },
+   "ratio_fork": 0.825,
+   "ratio_upstream": 1.008,
+   "upstream": {
+    "bytecode": 911,
+    "holes": 761,
+    "range_checks": 1204,
+    "steps": 8136
+   },
+   "upstream_gas": {
+    "range_checks": 1303,
+    "steps": 8540
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 796,
+    "enum_encoding": 0,
+    "frame": 201,
+    "gas": 103,
+    "panic": 23,
+    "range_check": 1105,
+    "u256_limbs": 1536,
+    "useful": 4372
+   },
+   "workload": "dict_transfers"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "pedersen_builtin": 64
+    },
+    "bytecode": 34,
+    "holes": 0,
+    "range_checks": 0,
+    "steps": 465
+   },
+   "cairo0_variant": "pedersen_chain_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.865,
+    "projected_ratio_worst": 0.944,
+    "projected_steps_best": 402,
+    "projected_steps_worst": 439,
+    "removed": {
+     "fact_domain": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "global_layout": {
+      "high": 55,
+      "low": 18,
+      "pool": 73
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 130,
+      "low": 130,
+      "pool": 130
+     },
+     "panic_outlining": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 36,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 586
+   },
+   "frame_loop_recursion": 130,
+   "gap_steps_fork": 121,
+   "gap_steps_upstream": 122,
+   "gas_arm_extra_steps": 731,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 65
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 72,
+    "enum_encoding": 0,
+    "frame": 131,
+    "gas": 725,
+    "panic": 4,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 386
+   },
+   "ratio_fork": 1.26,
+   "ratio_upstream": 1.262,
+   "upstream": {
+    "bytecode": 38,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 587
+   },
+   "upstream_gas": {
+    "range_checks": 65,
+    "steps": 1318
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 73,
+    "enum_encoding": 0,
+    "frame": 131,
+    "gas": 0,
+    "panic": 0,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 383
+   },
+   "workload": "pedersen_chain"
+  },
+  {
+   "cairo0": {
+    "builtins": {
+     "poseidon_builtin": 64
+    },
+    "bytecode": 39,
+    "holes": 0,
+    "range_checks": 0,
+    "steps": 531
+   },
+   "cairo0_variant": "poseidon_chain_expert",
+   "estimate": {
+    "note": "ESTIMATE: assumed fractions, not measured",
+    "projected_ratio_best": 0.913,
+    "projected_ratio_worst": 1.041,
+    "projected_steps_best": 485,
+    "projected_steps_worst": 553,
+    "removed": {
+     "fact_domain": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "global_layout": {
+      "high": 102,
+      "low": 34,
+      "pool": 136
+     },
+     "limb_fusion": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     },
+     "loop_native": {
+      "high": 130,
+      "low": 130,
+      "pool": 130
+     },
+     "panic_outlining": {
+      "high": 0,
+      "low": 0,
+      "pool": 0
+     }
+    }
+   },
+   "fork": {
+    "bytecode": 42,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 714
+   },
+   "frame_loop_recursion": 130,
+   "gap_steps_fork": 183,
+   "gap_steps_upstream": 186,
+   "gas_arm_extra_steps": 729,
+   "gas_arm_holes_by_class": {},
+   "gas_arm_range_check_cells_by_class": {
+    "gas": 65
+   },
+   "gas_arm_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 136,
+    "enum_encoding": 0,
+    "frame": 131,
+    "gas": 725,
+    "panic": 4,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 450
+   },
+   "ratio_fork": 1.345,
+   "ratio_upstream": 1.35,
+   "upstream": {
+    "bytecode": 31,
+    "holes": 1,
+    "range_checks": 0,
+    "steps": 717
+   },
+   "upstream_gas": {
+    "range_checks": 65,
+    "steps": 1446
+   },
+   "upstream_no_gas_steps_by_class": {
+    "array_box": 0,
+    "bounded_int": 0,
+    "bounds_check": 0,
+    "copies_align": 136,
+    "enum_encoding": 0,
+    "frame": 131,
+    "gas": 0,
+    "panic": 0,
+    "range_check": 0,
+    "u256_limbs": 0,
+    "useful": 450
+   },
+   "workload": "poseidon_chain"
+  }
+ ],
+ "schema": "hairy-cairo/cairo0-gap/v1"
+}
