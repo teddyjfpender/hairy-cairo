@@ -15,13 +15,17 @@ def Registers.base (s : Registers) : Register → Nat
   | .ap => s.ap
   | .fp => s.fp
 
+/-- Address of the second operand from its source, the first operand's value and `off2`. -/
+def op1AddressOf (src : Op1Addr) (s : Registers) (op0 : Felt) (off2 : Int) : Option Nat :=
+  match src with
+  | .imm => addr s.pc off2
+  | .ap => addr s.ap off2
+  | .fp => addr s.fp off2
+  | .op0 => addr op0.val off2
+
 /-- Address of the second operand, given the value of the first operand. -/
 def op1Address (i : Instruction) (s : Registers) (op0 : Felt) : Option Nat :=
-  match i.op1Addr with
-  | .imm => addr s.pc i.off2.val
-  | .ap => addr s.ap i.off2.val
-  | .fp => addr s.fp i.off2.val
-  | .op0 => addr op0.val i.off2.val
+  op1AddressOf i.op1Addr s op0 i.off2.val
 
 /-- The result value, if the result logic defines one. -/
 def computeRes (r : Res) (op0 op1 : Felt) : Option Felt :=

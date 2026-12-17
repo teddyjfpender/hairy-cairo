@@ -1,44 +1,37 @@
-import HairyCairoSpec.Sierra.Types
+import HairyCairoSpec.Felt
 
 /-! # Libfunc semantics
 
-A libfunc is specified as a relation between its input cells and, for each branch, its output
-cells. Implementations (CASM code) are then proved to refine that relation
-(`Refine/SierraCasm.lean`). One directory per generic libfunc under `libfuncs/` names the Lean
-module that holds its relation and proof.
+A Sierra value is represented by a list of field elements, one per cell of its type
+(`Sierra/Types.lean` gives the sizes). A libfunc is specified as a relation between its input
+values and, for each branch, its output values; `pre` is the typing of the inputs (what a
+well-typed Sierra program guarantees). The relations for the M1 libfuncs live in
+`Sierra/Libfuncs/`; their CASM implementations are proved to refine them in `Refine/Libfuncs/`.
+
+A `RangeCheck` input is one cell, the builtin pointer; a libfunc that consumes `k` checks
+returns the pointer plus `k`. The builtin's contract (every cell it covers holds a value below
+`2^128`) is a hypothesis of the refinement (`Refine/Implements.lean`, `RcHyp`).
 -/
 
 namespace HairyCairoSpec.Sierra
 
-/-- The semantics of a libfunc: for each branch, which input/output pairs are allowed. -/
+/-- A value: one field element per cell. -/
+abbrev Value := List Felt
+
+/-- The semantics of a libfunc. -/
 structure LibfuncSem where
   /-- Number of branches. -/
   branches : Nat
+  /-- Typing of the inputs. -/
+  pre : List Value → Prop
   /-- `rel b ins outs`: branch `b` may map `ins` to `outs`. -/
-  rel : Fin branches → List Felt → List Felt → Prop
+  rel : Nat → List Value → List Value → Prop
 
-/-- `felt252_add`: one branch, `c = a + b`. -/
-def felt252Add : LibfuncSem where
-  branches := 1
-  rel := fun _ ins outs => ∃ a b, ins = [a, b] ∧ outs = [a + b]
-
-/-- `felt252_sub`: one branch, `c = a - b`. -/
-def felt252Sub : LibfuncSem where
-  branches := 1
-  rel := fun _ ins outs => ∃ a b, ins = [a, b] ∧ outs = [a - b]
-
-/-- `felt252_mul`: one branch, `c = a * b`. -/
-def felt252Mul : LibfuncSem where
-  branches := 1
-  rel := fun _ ins outs => ∃ a b, ins = [a, b] ∧ outs = [a * b]
-
-/-- `u128_overflowing_add` (ignoring the range-check pointer): branch 0 = no overflow,
-branch 1 = overflow, result wraps modulo `2^128`. -/
-def u128OverflowingAdd : LibfuncSem where
-  branches := 2
-  rel := fun b ins outs => ∃ x y : Felt, ins = [x, y] ∧ x.val < 2 ^ 128 ∧ y.val < 2 ^ 128 ∧
-    match b.val with
-    | 0 => x.val + y.val < 2 ^ 128 ∧ outs = [Felt.ofNat' (x.val + y.val)]
-    | _ => 2 ^ 128 ≤ x.val + y.val ∧ outs = [Felt.ofNat' (x.val + y.val - 2 ^ 128)]
+/-- A libfunc is deterministic when the inputs fix the branch and the outputs. Every M1 libfunc
+is; a deterministic relation plus a refinement proof is what makes every hint observably
+constrained (`Refine.hintsConstrained`). -/
+def LibfuncSem.Deterministic (sem : LibfuncSem) : Prop :=
+  ∀ ins b b' outs outs', sem.pre ins → sem.rel b ins outs → sem.rel b' ins outs' →
+    b = b' ∧ outs = outs'
 
 end HairyCairoSpec.Sierra

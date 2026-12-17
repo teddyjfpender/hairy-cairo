@@ -1,27 +1,68 @@
 import HairyCairoChecker
 
-/-! `hc-check <certificate.json>...`: exit 0 iff every certificate is accepted.
+/-! `hc-check`: exit 0 iff every certificate is accepted.
+
+* `hc-check <certificate.json>...`: each file is either an M0 envelope (`format_version` 0) or
+  an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra and CASM files
+  (paths relative to the certificate).
+* `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>`.
+
 Exit codes: 0 accepted, 1 rejected, 2 usage or I/O error. -/
 
 open HairyCairoChecker
+open Lean (Json)
+
+/-- Parses JSON text or fails with a message. -/
+def readJson (path : System.FilePath) : IO Json := do
+  match Json.parse (← IO.FS.readFile path) with
+  | .ok j => pure j
+  | .error e => throw (IO.userError s!"{path}: {e}")
+
+/-- Checks a v1 certificate against its two programs. -/
+def checkV1 (sierra casm cert : System.FilePath) : IO (Except String String) := do
+  let sj ← readJson sierra
+  let cj ← readJson casm
+  let tj ← readJson cert
+  pure do
+    let p ← V1.Sierra.parse sj
+    let c ← V1.Casm.parse cj
+    let t ← V1.Cert.parse tj
+    let r ← V1.check p c t
+    pure (r.summary t.complete)
 
 /-- Checks one file; `true` iff accepted. -/
 def checkFile (path : System.FilePath) : IO Bool := do
   let text ← IO.FS.readFile path
-  match checkText text with
+  let result ← match Json.parse text with
+    | .ok j =>
+      if (j.getObjVal? "format").isOk then do
+        let dir := path.parent.getD "."
+        match (j.getObjVal? "inputs").bind fun i => do
+            pure (← i.getObjValAs? String "sierra", ← i.getObjValAs? String "casm") with
+        | .ok (s, c) => checkV1 (dir / s) (dir / c) path
+        | .error e => pure (.error s!"inputs: {e}")
+      else pure (checkText text)
+    | .error e => pure (.error e)
+  match result with
   | .ok summary => IO.println s!"{path}: {summary}"; pure true
   | .error reason => IO.eprintln s!"{path}: rejected: {reason}"; pure false
 
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
-  if args.isEmpty then
-    IO.eprintln "usage: hc-check <certificate.json>..."
-    return 2
-  let mut allAccepted := true
-  for arg in args do
-    try
-      unless (← checkFile arg) do allAccepted := false
-    catch e =>
-      IO.eprintln s!"{arg}: error: {e}"
+  try
+    match args with
+    | [] =>
+      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert>"
       return 2
-  return if allAccepted then 0 else 1
+    | ["sierra-casm", s, c, t] =>
+      match ← checkV1 s c t with
+      | .ok summary => IO.println s!"{t}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
+    | files =>
+      let mut allAccepted := true
+      for f in files do
+        unless (← checkFile f) do allAccepted := false
+      return if allAccepted then 0 else 1
+  catch e =>
+    IO.eprintln s!"error: {e}"
+    return 2

@@ -22,43 +22,83 @@
 
 ## 4.2 Sierra→CASM certificate (`hc-cert/sierra-casm/v1`, M1)
 
-Top-level shape:
+Implemented by `checker/HairyCairoChecker/SierraCasm.lean` (refined at M1 from the earlier
+draft: the checker re-derives the implementation, the input references and the code, so the
+certificate carries only what it cannot recompute).
+
+Interface: `hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>`, or
+`hc-check <cert.json>` when the certificate's `inputs` names the two programs (paths relative
+to the certificate; the programs are still separate inputs, never embedded or hashed).
 
 ```json
 {
   "format": "hc-cert/sierra-casm/v1",
   "upstream": "cairo-lang-2.19.6",
-  "libfunc_registry": "<registry version id, see libfuncs/>",
-  "functions": [ FunctionCert ],
-  "statements": [ StatementCert ],
-  "consts": [ ConstSegmentCert ]
+  "scope": "complete" | "partial",
+  "code_size": 25,
+  "inputs": { "sierra": "program.sierra.json", "casm": "program.casm.json" },
+  "functions": [ { "params": [ RefExpr, ... ] } ],
+  "statements": [ StatementCert ]
 }
 ```
 
-`FunctionCert` (one per Sierra function, in program order):
+| Field | Meaning | Checked |
+|-------|---------|---------|
+| `scope` | `complete`: every statement is claimed; `partial`: only statements whose libfunc is in the registry are claimed. | A complete certificate with an uncertified statement, or with words after `code_size`, is rejected. |
+| `code_size` | Words of code (constant segments follow). | At most the bytecode length; equal to it when complete. |
+| `functions[i].params` | Reference of each parameter of Sierra function `i` at entry. | Cells are exactly `[fp - n - 2] .. [fp - 3]` in order; sizes match the parameter types (OBL-GLUE-ENTRY). |
 
-| Field | Meaning |
-|-------|---------|
-| `id` | Sierra function id. |
-| `entry_statement`, `entry_pc` | Where the function starts in Sierra and CASM. |
-| `params` | For each parameter: type id and the `[fp - k]` cells it occupies on entry. |
-| `returns` | For each return value: type id and the `[ap - k]` cells it occupies at `ret`. |
-| `ap_change` | `known n` or `unknown`; must agree with the ap-change metadata. |
-| `gas` | Per cost token, the function's declared cost (from gas metadata). |
+`StatementCert` (one per Sierra statement, in order):
 
-`StatementCert` (one per Sierra statement):
+| Field | Meaning | Checked |
+|-------|---------|---------|
+| `pc` | First word of the statement. | Statement `i + 1` starts where statement `i`'s code ends (fallthrough adjacency, OBL-GLUE-BRANCH). |
+| `impl` | Registry implementation name (`store_temp`, `u128_overflowing_add`, `small_overflowing_add`, `overflowing_sub`, `uint_eq`, `enum_init`, `enum_match`, `felt252_binop`, `const`, `felt252_is_zero`, `jump`, `branch_align`, `rename`, `dup`, `drop`), or `function_call`, `return`, `uncertified`. | Must equal what the checker derives from the libfunc declaration (generic id, generic arguments, type sizes). |
+| `align` | `branch_align` amount. | Any amount is proved sound; byte equality pins it. |
+| `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. For `function_call` and `uncertified` statements this is the only source and is **not** verified beyond shape (see open items). |
+| `hints[k]` | `pc` and `constrained_by: {"lemma": "<Lean name>"}` (§4.4). | See OBL-GLUE-HINT below. |
 
-| Field | Meaning |
-|-------|---------|
-| `idx` | Sierra statement index. |
-| `pc_range` | `[start, end)` in the CASM program. |
-| `pre` | The annotation before the statement: `refs` (Sierra var ↦ cell expressions, type, stack index), `ap_tracking` (`disabled` or `enabled {base, ap_change}`), `stack_size`, `frame_state`, `gas_wallet`. This mirrors upstream `StatementAnnotations` and `Environment` (`cairo-lang-sierra-to-casm-2.19.6/src/annotations.rs` line 135, `environment/mod.rs` line 45). |
-| `impl` | For invocations: `{ "libfunc": "<generic id>", "variant": "<impl name>", "args": … }` naming the implementation in `libfuncs/<id>/` and the specialisation. For returns: `"return"`. |
-| `branches` | Per branch: `target_pc`, `ap_change`, `gas_cost` (per token), `refs_out`. |
-| `hints` | Per hint in the range: `pc`, `kind`, `outputs` (cells), `constrained_by` (§4.4). |
-| `relocs` | Per relocation: instruction index and upstream kind (`RelativeStatementId`, `SegmentStart`, `ConstStart`, `CircuitStart`, `EndOfProgram`; `relocations.rs` line 15). |
+A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,
+`{"double_deref": [cell, k]}`, `{"imm": "<decimal>"}`,
+`{"binop": {"op": "add"|"sub"|"mul"|"div", "a": cell, "b": {"deref": cell} | {"imm": "<decimal>"}}}`
+(the shape of upstream `CellExpression`, `cairo-lang-sierra-to-casm-2.19.6/src/references.rs`).
+
+What the M1 checker does per program:
+
+1. **Environment propagation (OBL-GLUE-REFS).** Starting from each function entry, every
+   statement's argument references are looked up in the environment (they are never read from
+   the certificate). After a branch, consumed variables leave, `ap`-based references are
+   shifted by a known `ap` change or dropped by an unknown one, and results enter with the
+   branch's output references. At a join point the environments must be identical.
+2. **Instance (OBL-GLUE-INSTANCE).** The checker runs `Impl.build` from
+   `checker/HairyCairoChecker/Registry.lean` with the derived parameters and the jump offset
+   computed from the layout, and compares the assembled words with the bytecode.
+   `Impl.build_sound` proves every result implements the libfunc's Sierra relation for every
+   memory (`HairyCairoSpec.Refine.Compiled.Implements`).
+3. **Glue.** `function_call` must be `call rel k` with `k` the callee's entry offset and the
+   arguments at `[ap - n] .. [ap - 1]`; results must be at `[ap - m] .. [ap - 1]` with the
+   signature's sizes. `return` must be `ret` with the values at `[ap - n] .. [ap - 1]` and no
+   other live variable (`HairyCairoSpec.Refine.Glue`).
+4. **Hints (OBL-GLUE-HINT).** Every instruction with hints lies in a certified statement and
+   the certificate cites exactly that implementation's soundness lemma; a cited hint that does
+   not exist, or lies in glue or uncertified code, is rejected. In a `partial` certificate,
+   hints inside uncertified statements are outside the claim and need no entry.
+
+Rejections name the obligation (`OBL-…`), the statement and, where relevant, the pc.
+
+Departures from §4.1 still open: immediates and the CASM bytecode are signed decimal strings as
+upstream prints them (not `0x` hex), and the parser does not yet reject non-canonical JSON
+(principle 3).
 
 ## 4.3 Obligations the checker discharges (Sierra→CASM)
+
+Status at M1: OBL-LF-REFINE, OBL-LF-HINT and OBL-LF-AP are proved for the registry
+implementations (`Impl.build_sound`, `hintsConstrained`; the `ap` change is part of
+`Compiled.Outcome`). OBL-GLUE-INSTANCE, -REFS, -BRANCH, -HINT and -ENTRY (parameters, call
+results) and the stack part of -STACK are checked as described in §4.2. Not yet checked:
+OBL-LF-COST and OBL-GLUE-GAS (no gas accounting), OBL-GLUE-AP for `function_call` (the callee's
+`ap` change is taken from the certificate), OBL-GLUE-RELOC beyond relative jumps and calls,
+`FrameState`, and the composition theorem of the last paragraph below.
 
 Per-libfunc obligations are proved **once** in Lean, in the module named by
 `libfuncs/<id>/libfunc.toml` (`lean_module`). The checker only needs to confirm the
@@ -155,7 +195,8 @@ Producers: `hc-hs cert-casm` (Haskell, `hs/hc-cert`) and the envelope type in
 `rs/hc-core`. Interface: `hc-check <certificate.json>...`, exit 0 all accepted, 1 any
 rejected, 2 usage or I/O error.
 
-Known departures from §4.1, all removed by the v1 format at M1 (TODO(M1)):
+Known departures from §4.1 (the v1 format of §4.2 removes them; the envelope is kept for the
+M0 producers):
 
 - Principle 2: the envelope names its artifacts by digest instead of taking them as
   inputs, and the checker does not read them, so F-BIND is not caught.
