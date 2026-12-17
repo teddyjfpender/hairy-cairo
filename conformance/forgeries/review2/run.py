@@ -14,8 +14,9 @@ A  (findings 1, 3) claimed forgeries of a gas amount or a local's slot (recipes/
    --meta <upstream gas metadata>` for the expected reason; the same claims on the genuine
    programs are accepted with the metadata (positive control).
 B  (finding 4) the 18 execution-confirmed unclaimed forgeries, replayed on registry-claimed
-   certificates with upstream's gas metadata: exactly the documented 15 stay accepted (their
-   statements are not in the registry; 16 at review 2, `array_new` has since been certified) and M1-status no longer says claiming rejects them.
+   certificates with upstream's gas metadata: exactly the documented 13 stay accepted (their
+   statements are not in the registry; 16 at review 2, `array_new` and `u8..u64_safe_divmod`
+   have since been certified) and M1-status no longer says claiming rejects them.
 C  (finding 5) a `complete` certificate with calls and no `entry_pc` is rejected (OBL-GLUE-ENTRY);
    the same certificate with its entry table is accepted.
 D  (finding 6) a Rust compiler that declines every program fails `hc-conform differential
@@ -313,15 +314,16 @@ def ptr_set(doc, pointer: str, frm, to) -> None:
     doc[last] = to
 
 
-# The 15 execution-confirmed forgeries that stay accepted after claiming the registry: their
+# The 13 execution-confirmed forgeries that stay accepted after claiming the registry: their
 # statements are not in the registry (M1-status §5 records this). Review 2 pinned 16;
-# `panic_path.swap-hint-kind` (`array_new`) is rejected since `array_new` was certified.
+# `panic_path.swap-hint-kind` (`array_new`) and both `u16_math` ones (`u16_safe_divmod`) are
+# rejected since those libfuncs were certified.
 B_DOCUMENTED = {
     "bitwise_u256.perturb-gas-constant", "pedersen_hash.perturb-gas-constant", "bitwise_u256.swap-hint-kind",
     "conversions.swap-hint-kind", "ec_ops.drop-hint-assert", "hash_mix.swap-hint-kind",
     "i128_math.drop-hint-assert", "i128_math.swap-hint-kind", "i8_math.swap-hint-kind",
     "poseidon_hash.swap-hint-kind", "sha256_words.swap-hint-kind", "shifts_pow2.drop-hint-assert",
-    "shifts_pow2.swap-hint-kind", "u16_math.drop-hint-assert", "u16_math.swap-hint-kind",
+    "shifts_pow2.swap-hint-kind",
 }
 FALSE_CLAIM = "becomes claimed, and must then be rejected, once the producers"
 

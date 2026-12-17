@@ -74,6 +74,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .redepositGas _ => "redeposit_gas"
   | .withdrawGas _ => "withdraw_gas"
   | .arrayNew => "array_new"
+  | .divmod _ => "uint_safe_divmod"
 
 /-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
 def onStackTop (rs : List RefExpr) : Bool :=
