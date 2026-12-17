@@ -6,13 +6,17 @@ Each compilation stage emits a certificate. A small checker written in Lean vali
 the certificate against a Lean specification of the source and target languages. The
 trusted base is therefore meant to be the Lean spec and the checker, not either compiler.
 
-**Status: the trust-base claim is a target, not yet a fact.** Each certified libfunc
-implementation is proved in Lean, but the checker's glue (layout, references, calls, ap
-changes, hints) is executable code with no proof that acceptance implies refinement:
-REQ-SND-1 (`check_sound`) is open. Until it is proved, the glue is trusted; the M1 adversarial
-review found five forgeries it accepted (fixed, and kept as regression tests; see
-[docs/milestones/M1-status.md](docs/milestones/M1-status.md)). `tools/lint_structure.py` keeps
-this paragraph here until `check_sound` exists.
+**Status: `check_sound` (REQ-SND-1) is proved, under stated hypotheses, and only for `complete`
+certificates; no corpus certificate is complete yet.** If `hc-check` accepts a `complete`
+`sierra-casm` certificate, every run of each function (calls, recursion and loops included) that
+returns in its own frame is matched by a Sierra execution of the function under `meaning p md`
+(`checker/HairyCairoChecker/SierraCasm/Kernel.lean`). The hypotheses: upstream's gas metadata `md`
+is trusted (no checked gas solver), memory is total, `ap < 2^64`, the range-check builtin's
+contract (`RcHyp`) at each certified statement, and the conclusion keeps an "ill-typed invocation"
+disjunct. For `partial` certificates the glue (layout, references, calls, ap changes, hints) is
+still trusted for the uncertified statements; the M1 adversarial reviews found forgeries it
+accepted (fixed, kept as regression tests; see
+[docs/milestones/M1-status.md](docs/milestones/M1-status.md)).
 
 There are two implementations, cross-checked by differential testing and byte-identical
 output:

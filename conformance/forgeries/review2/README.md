@@ -47,6 +47,11 @@ forms, `withdraw_gas_all`, `downcast`, `bounded_int_constrain`, `u*_safe_divmod`
 `ec_state_init`, `u128_mul_guarantee_verify`, `i64_overflowing_sub_impl`, ...) are not in the
 registry. Only `recursion_fib.swap-hint-kind` becomes claimed and rejected.
 
+Update (`m1c/lean`): `array_new` is certified and claimed by `checker/test/claim_registry.py`, so
+`panic_path.swap-hint-kind` is rejected too. `u8/u16/u32/u64_safe_divmod` are certified and
+claimed as well, so `u16_math.drop-hint-assert` and `u16_math.swap-hint-kind` are rejected; 13 stay
+accepted, and `run.py` pins those 13.
+
 ## C. `CheckSound` is vacuous for complete certificates without `entry_pc`
 
 `check` requires the entry table only for complete *call-free* certificates

@@ -73,6 +73,8 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .finalizeLocals _ => "finalize_locals"
   | .redepositGas _ => "redeposit_gas"
   | .withdrawGas _ => "withdraw_gas"
+  | .arrayNew => "array_new"
+  | .divmod _ => "uint_safe_divmod"
 
 /-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
 def onStackTop (rs : List RefExpr) : Bool :=
@@ -533,7 +535,7 @@ def Report.summary (r : Report) (complete : Bool) : String :=
     else s!"{r.certified} certified (conditional on {u} uncertified statements)"
   let unclaimed := if r.unclaimed == 0 then ""
     else s!" ({r.unclaimed} of them certifiable, left unclaimed by the producer)"
-  let kernel := if r.kernel then "; soundness kernel: check_sound_callFree applies" else ""
+  let kernel := if r.kernel then "; soundness kernel: check_sound applies" else ""
   s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified{unclaimed}, \
     {r.hints} hints constrained{kernel}"
 

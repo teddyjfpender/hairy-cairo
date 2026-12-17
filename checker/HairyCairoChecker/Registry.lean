@@ -5,6 +5,8 @@ import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Libfuncs.Enum
 import HairyCairoSpec.Refine.Libfuncs.Locals
 import HairyCairoSpec.Refine.Libfuncs.Gas
+import HairyCairoSpec.Refine.Libfuncs.Array
+import HairyCairoSpec.Refine.Libfuncs.Divmod
 
 /-! # Registry of certified libfunc implementations
 
@@ -76,6 +78,10 @@ inductive Impl where
   | redepositGas (k : Nat)
   /-- `withdraw_gas` charging `k` (no cost-table fetch). -/
   | withdrawGas (k : Nat)
+  /-- `array_new<T>`. -/
+  | arrayNew
+  /-- `uN_safe_divmod` with `limit = 2^N`, `N ≤ 64` (`KnownSmallRhs`). -/
+  | divmod (L : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -104,6 +110,8 @@ def Impl.sem : Impl → LibfuncSem
   | .finalizeLocals _ => nothing
   | .redepositGas k => Sierra.redepositGas k
   | .withdrawGas k => Sierra.withdrawGas k
+  | .arrayNew => Sierra.arrayNew
+  | .divmod L => uintSafeDivmod L
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -135,6 +143,8 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .finalizeLocals k => finalizeLocalsImpl k ins
   | .redepositGas k => redepositGasImpl k ins
   | .withdrawGas k => withdrawGasImpl k T ins
+  | .arrayNew => arrayNewImpl ins
+  | .divmod L => if L ≤ 2 ^ 64 then uintSafeDivmodImpl ins else none
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -178,6 +188,13 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | finalizeLocals k => exact finalizeLocalsImpl_sound h
   | redepositGas k => exact redepositGasImpl_sound h
   | withdrawGas k => exact withdrawGasImpl_sound h
+  | arrayNew => exact arrayNewImpl_sound h
+  | divmod L =>
+    simp only [Impl.build] at h
+    split at h
+    · rename_i hL
+      exact uintSafeDivmodImpl_sound hL h
+    · cases h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -210,6 +227,8 @@ def Impl.lemmaName : Impl → Lean.Name
   | .finalizeLocals _ => ``HairyCairoSpec.Refine.finalizeLocalsImpl_sound
   | .redepositGas _ => ``HairyCairoSpec.Refine.redepositGasImpl_sound
   | .withdrawGas _ => ``HairyCairoSpec.Refine.withdrawGasImpl_sound
+  | .arrayNew => ``HairyCairoSpec.Refine.arrayNewImpl_sound
+  | .divmod _ => ``HairyCairoSpec.Refine.uintSafeDivmodImpl_sound
 
 /-! ## Hints
 
@@ -256,6 +275,13 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     match rg.asDeref with
     | some g => [(0, renderWithdrawGas k g)]
     | none => []
+  | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
+  | .divmod _, [_, ra, rb] =>
+    match ra.asDeref, rb.asDeref with
+    | some a, some b =>
+      [(0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+        quotient: {renderCell ⟨.ap, 3⟩}, remainder: {renderCell ⟨.ap, 4⟩} }))")]
+    | _, _ => []
   | _, _ => []
 
 end HairyCairoChecker

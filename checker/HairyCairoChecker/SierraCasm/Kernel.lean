@@ -1,5 +1,5 @@
 import HairyCairoChecker.SierraCasm.Glue
-import HairyCairoSpec.Refine.Soundness
+import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
 
@@ -11,15 +11,16 @@ acceptance is *proved* to make the annotation valid in the sense of
 a call-free program, acceptance of a `complete` certificate implies that every run of each
 function's code refines the Sierra function (`docs/spec/05-lean-spec.md` §5.3).
 
-`check` runs the kernel whenever the certificate is `complete` and the program has no
-`function_call` statement, and rejects (`OBL-SOUND`) if the kernel does. The glue checks still
-run first and still give the precise obligation of a rejection; the kernel is what the theorem
-is about.
+`kernelC` does the same for every program, calls included: it re-checks
+`HairyCairoSpec.Refine.Annot.ValidC` (per-statement frame facts, `call rel k` to the callee's
+entry, arguments at the stack top, results and surviving references after the call), and with
+`Annot.soundC` that gives `check_sound`, i.e. `CheckSound` (REQ-SND-1).
 
-`CheckSound` states the theorem we owe for every program (REQ-SND-1). It is not proved:
-programs with calls need the call/return frame lemmas of `HairyCairoSpec.Refine.Glue` composed
-into the simulation, and gas, builtin pointers and typing remain hypotheses (see
-`HairyCairoSpec.Refine.Soundness`).
+`check` runs both kernels (the call-free one only for call-free programs) whenever the
+certificate is `complete`, and rejects (`OBL-SOUND`) if either does. The glue checks still run
+first and still give the precise obligation of a rejection; the kernels are what the theorems
+are about. Gas amounts (upstream's metadata), the range-check contract and typing remain
+hypotheses (see `HairyCairoSpec.Refine.Calls`).
 -/
 
 namespace HairyCairoChecker.V1
@@ -51,18 +52,32 @@ def instAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) :
 def branchTargets (i : Nat) (brs : List SBranch) : List (Nat × List Nat) :=
   brs.map fun b => (b.target.getD (i + 1), b.results)
 
-/-- **The Sierra meaning of statement `i`.** A return, or the relation of the registry
-implementation the declaration derives (`Sierra.implFor`, `Impl.sem`). It depends on the program
-and on upstream's metadata `md` only (the gas amounts, `metaCtx`): nothing the compiler under
-check writes, code or certificate, can change what a statement means. `none` for anything else,
-in particular `function_call`. -/
+/-- The user function a `function_call<f>` declaration names. -/
+def calleeOf (p : Sierra) (decl : Decl) : Option SFunc :=
+  if decl.generic == "function_call" then
+    match decl.args.head?.bind fun a => ((a.getObjVal? "UserFunc").bind idOf).toOption with
+    | some fid => p.funcs.find? (·.id == fid)
+    | none => none
+  else none
+
+/-- **The Sierra meaning of statement `i`.** A return; the relation of the registry
+implementation the declaration derives (`Sierra.implFor`, `Impl.sem`); or, for
+`function_call<f>` with its single fall-through branch, a call of `f` (its entry statement and
+parameter variables, from the program). It depends on the program and on upstream's metadata
+`md` only (the gas amounts, `metaCtx`): nothing the compiler under check writes, code or
+certificate, can change what a statement means. `none` for anything else. -/
 def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
   match p.stmts[i]? with
   | some (.ret args) => some (.ret args)
   | some (.invoke lf args brs) =>
     match p.libfuncs.lookup lf with
     | some decl =>
-      (p.implFor decl (metaCtx md i)).map fun impl => .invoke impl.sem args (branchTargets i brs)
+      match p.implFor decl (metaCtx md i) with
+      | some impl => some (.invoke impl.sem args (branchTargets i brs))
+      | none =>
+        match calleeOf p decl, brs with
+        | some f, [⟨none, xs⟩] => some (.call f.entry (f.params.map (·.1)) args xs)
+        | _, _ => none
     | none => none
   | none => none
 
@@ -168,10 +183,6 @@ def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
               branchOkB A i comp E args br t xs
     | _, _ => false
 
-/-- `[fp - n - 2] .. [fp - 3]`. -/
-def paramCells (n : Nat) : RefExpr :=
-  (List.range n).map fun (i : Nat) => .deref ⟨.fp, (i : Int) - (n : Int) - 2⟩
-
 /-- Function `f`'s entry: its annotation is within the parameters' references, which are the
 documented layout split by the parameter sizes. -/
 def entryOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) (f : SFunc)
@@ -200,14 +211,219 @@ def kernel (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opti
     p.funcs.length == cert.params.length &&
     (p.funcs.zip cert.params).all fun (f, refs) => entryOkB p c cert md envs f refs
 
+/-! ## The kernel for programs with calls
+
+`Refine.Annot.ValidC` adds, per statement, the frame facts `Frm` (the cell counts of the values
+the enclosing function returns, its `ap` change if known, `ap - fp` if known) and the call
+obligations. The facts are computed here by unverified code (`frmsOf`); only the checks below
+(`stmtOkCB`) are proved, so a wrong computation can make the kernel reject, never accept. -/
+
+/-- The edges of statement `i` within its function and the `ap` change along each, when known:
+a registry invocation's branches, or a call's fall-through (`2 +` the callee's change). -/
+def edgesOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (apc : Nat → Option Nat) (i : Nat) : List (Nat × Option Nat) :=
+  match meaning p md i with
+  | some (.call entry _ _ _) => [(i + 1, (apc entry).map (· + 2))]
+  | some (.invoke _ _ brs) =>
+    match compAt p c cert md envs i with
+    | some comp => (comp.branches.zip brs).map fun (br, t, _) => (t, some br.apChange)
+    | none => brs.map fun (t, _) => (t, none)
+  | _ => []
+
+/-- `ap - fp` at each statement reachable from `entry` (`some none`: reachable, offset unknown).
+A worklist; every value moves at most twice (unset, known, unknown). -/
+def offsetsFrom (n entry : Nat) (edges : Nat → List (Nat × Option Nat)) :
+    Array (Option (Option Nat)) := Id.run do
+  let mut st : Array (Option (Option Nat)) := Array.replicate n none
+  if entry < n then st := st.set! entry (some (some 0))
+  let mut work : List Nat := [entry]
+  for _ in [0:4 * n + 4] do
+    match work with
+    | [] => break
+    | i :: rest =>
+      work := rest
+      let o : Option Nat := match st[i]? with
+        | some (some o) => o
+        | _ => none
+      for (t, d) in edges i do
+        if t < n then
+          let new : Option Nat := match o, d with
+            | some a, some e => some (a + e)
+            | _, _ => none
+          match st[t]? with
+          | some none => st := st.set! t (some new); work := t :: work
+          | some (some (some old)) =>
+            if new != some old then
+              st := st.set! t (some none); work := t :: work
+          | _ => pure ()
+  pure st
+
+/-- The offset `offsetsFrom` found at `i`. -/
+def offAt (st : Array (Option (Option Nat))) (i : Nat) : Option Nat :=
+  match st[i]? with
+  | some (some o) => o
+  | _ => none
+
+/-- Every function's `ap` change, keyed by its entry statement: callees first; a function that
+can reach itself through calls stays unknown. -/
+def funcApChanges (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
+    List (Nat × Option Nat) := Id.run do
+  let n := p.stmts.size
+  let mut known : List (Nat × Option Nat) := []
+  for _ in [0:p.funcs.length + 1] do
+    for f in p.funcs do
+      if (known.lookup f.entry).isNone then
+        let body := p.body f.entry
+        let callees := body.filterMap fun i => match meaning p md i with
+          | some (.call e _ _ _) => some e
+          | _ => none
+        if callees.all fun e => (known.lookup e).isSome then
+          let apc := fun e => (known.lookup e).getD none
+          let st := offsetsFrom n f.entry (edgesOf p c cert md envs apc)
+          let rets := body.filter fun i => match meaning p md i with
+            | some (.ret _) => true
+            | _ => false
+          let d := match rets.map (offAt st) with
+            | some a :: rest => if rest.all (· == some a) then some a else none
+            | _ => none
+          known := (f.entry, d) :: known
+  pure known
+
+/-- The frame facts of every statement (first function to reach it wins). -/
+def frmsOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
+    Array (Option Frm) := Id.run do
+  let n := p.stmts.size
+  let known := funcApChanges p c cert md envs
+  let apc := fun e => (known.lookup e).getD none
+  let mut out : Array (Option Frm) := Array.replicate n none
+  for f in p.funcs do
+    let R := match p.sizesOf f.rets with
+      | .ok s => s
+      | .error _ => []
+    let st := offsetsFrom n f.entry (edgesOf p c cert md envs apc)
+    for i in [0:n] do
+      if let some (some o) := st[i]? then
+        if (out[i]?.bind id).isNone then out := out.set! i (some ⟨R, apc f.entry, o⟩)
+  pure out
+
+/-- The frame facts at statement `i`. -/
+def frmAt (frms : Array (Option Frm)) (i : Nat) : Option Frm := (frms[i]?).bind id
+
+/-- The annotated program with frame facts. -/
+def annotOfF (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (frms : Array (Option Frm)) : Annot :=
+  { annotOf p c cert md envs with frm := frmAt frms }
+
+/-- `OffStep`, decided. -/
+def offStepB (o d o' : Option Nat) : Bool :=
+  match o' with
+  | none => true
+  | some b => match o, d with
+    | some a, some e => b == a + e
+    | _, _ => false
+
+/-- `Annot.FrmStep`, decided. -/
+def frmStepB (A : Annot) (i t : Nat) (d : Option Nat) : Bool :=
+  match A.frm i, A.frm t with
+  | some f, some f' => f'.ret == f.ret && f'.apRet == f.apRet && offStepB f.apOff d f'.apOff
+  | _, _ => false
+
+/-- The parameter references the certificate gives the function entered at `entry`. -/
+def calleeParams (p : Sierra) (cert : Cert) (entry : Nat) : List RefExpr :=
+  (((p.funcs.zip cert.params).find? (·.1.entry == entry)).map (·.2)).getD []
+
+/-- The result references the certificate gives statement `i`'s single branch. -/
+def callOuts (cert : Cert) (i : Nat) : List RefExpr :=
+  ((cert.stmts[i]?.bind (·.branches.head?)).map (·.refsOut)).getD []
+
+/-- A `return` statement, with frame facts. -/
+def retOkB (A : Annot) (i : Nat) (args : List Nat) : Bool :=
+  match A.env i, A.frm i with
+  | some E, some f =>
+    match Refine.Env.get E args with
+    | none => false
+    | some rs => rs.flatten == stackRef rs.flatten.length && A.pcOf (i + 1) == A.pcOf i + 1 &&
+        sliceB A.words (A.pcOf i) retInstr.words && rs.map List.length == f.ret &&
+        (match f.apRet with
+         | some d => f.apOff == some d
+         | none => true)
+  | _, _ => false
+
+/-- A `function_call` statement (`Annot.StmtOkC`'s call case, decided). -/
+def callOkB (A : Annot) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs : List Nat) : Bool :=
+  match A.env i, A.env entry, A.env (i + 1), A.frm entry with
+  | some E, some Ee, some E', some fe =>
+    match Refine.Env.get E args with
+    | none => false
+    | some rs =>
+      let k : Int := (A.pcOf entry : Int) - A.pcOf i
+      let ps' := calleeParams p cert entry
+      let outs := callOuts cert i
+      rs.flatten == stackRef rs.flatten.length && (callInstr k).valid &&
+        sliceB A.words (A.pcOf i) (callInstr k).words && decide (entry < A.n) &&
+        decide (i + 1 < A.n) &&
+        ps'.flatten == paramCells ps'.flatten.length && ps'.map List.length == rs.map List.length &&
+        subB Ee (Refine.Env.ofList ps ps') &&
+        (fe.apOff == none || fe.apOff == some 0) &&
+        frmStepB A i (i + 1) (fe.apRet.map (· + 2)) &&
+        outs.flatten == stackRef outs.flatten.length && outs.map List.length == fe.ret &&
+        outs.length == xs.length &&
+        subB E' (Refine.Env.setAll (Refine.Env.keepAcross fe.apRet (Refine.Env.drop E args)) xs
+          outs) &&
+        A.pcOf (i + 1) == A.pcOf i + 2
+  | _, _, _, _ => false
+
+/-- A registry invocation, with frame facts. -/
+def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i : Nat) : Bool :=
+  match instAt p c cert md i, A.env i with
+  | some (impl, args, brs), some E =>
+    match Refine.Env.get E args with
+    | none => false
+    | some ins =>
+      match impl.build (jumpOffset cert i brs) ins with
+      | none => false
+      | some comp =>
+        sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
+          A.pcOf (i + 1) == A.pcOf i + comp.size &&
+          (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
+            branchOkB A i comp E args br t xs && frmStepB A i t (some br.apChange)
+  | _, _ => false
+
+/-- Statement `i` keeps its promise (`Annot.StmtOkC`) and its successor starts where it ends. -/
+def stmtOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (frms : Array (Option Frm)) (i : Nat) : Bool :=
+  let A := annotOfF p c cert md envs frms
+  match meaning p md i with
+  | none => false
+  | some (.ret args) => retOkB A i args
+  | some (.call entry ps args xs) => callOkB A p cert i entry ps args xs
+  | some (.invoke _ _ _) => invokeOkB p c cert md A i
+
+/-- Function `f`'s entry: as `entryOkB`, and its frame facts start at offset 0 (or unknown). -/
+def entryOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (frms : Array (Option Frm)) (f : SFunc) (refs : List RefExpr) : Bool :=
+  entryOkB p c cert md envs f refs &&
+    match frmAt frms f.entry with
+    | some fe => fe.apOff == none || fe.apOff == some 0
+    | none => false
+
+/-- **The kernel, calls included.** -/
+def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
+  let frms := frmsOf p c cert md envs
+  (List.range p.stmts.size).all (stmtOkCB p c cert md envs frms) &&
+    pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
+    p.funcs.length == cert.params.length &&
+    (p.funcs.zip cert.params).all fun (f, refs) => entryOkCB p c cert md envs frms f refs
+
 /-- No statement is a `function_call`. -/
 def Sierra.callFree (p : Sierra) : Bool :=
   p.stmts.toList.all fun
     | .invoke lf _ _ => (p.libfuncs.lookup lf).all (·.generic != "function_call")
     | .ret _ => true
 
-/-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate of
-a call-free program, the kernel. -/
+/-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
+the soundness kernel with calls (`kernelC`, `check_sound`), and for a call-free program also the
+call-free kernel (`kernel`, `check_sound_callFree`). -/
 def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
   let r ← checkGlue p c cert md
   -- M1-5: every entry the certificate gives is its function's entry statement's pc; a complete
@@ -218,9 +434,11 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
   if cert.complete then
     unless entriesOkB p cert true do
       throw "OBL-GLUE-ENTRY: a complete certificate must give every function's entry_pc"
-  if cert.complete && p.callFree then
-    if kernel p c cert md r.envs then pure { r with kernel := true }
-    else throw "OBL-SOUND: the soundness kernel rejects the annotation the glue accepted"
+    unless !p.callFree || kernel p c cert md r.envs do
+      throw "OBL-SOUND: the soundness kernel rejects the annotation the glue accepted"
+    unless kernelC p c cert md r.envs do
+      throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
+    pure { r with kernel := true }
   else pure r
 
 /-! ## The kernel is sound -/
@@ -320,35 +538,41 @@ theorem kernel_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : A
 
 /-! ## Entries -/
 
-theorem evalRefs_of_flatten {mem : Memory} {s : Registers} :
-    ∀ {rs : List RefExpr} {vs : List Refine.Value}, rs.map List.length = vs.map List.length →
-      RefExpr.eval mem s rs.flatten = some vs.flatten → evalRefs mem s rs = some vs
-  | [], [], _, _ => rfl
-  | r :: rs, v :: vs, hl, he => by
-    simp only [List.map_cons, List.cons.injEq] at hl
-    simp only [RefExpr.eval, List.flatten_cons, List.mapM_append, Option.bind_eq_bind,
-      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at he
-    obtain ⟨a, ha, b, hb, hab⟩ := he
-    have hal : a.length = v.length := by rw [mapM_length ha, hl.1]
-    obtain ⟨rfl, rfl⟩ := List.append_inj hab hal
-    exact evalRefs_cons.mpr ⟨a, vs, ha, evalRefs_of_flatten hl.2 hb, rfl⟩
-
-theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
-    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : p.callFree = true) :
-    kernel p c cert md r.envs = true ∧ entriesOkB p cert true = true := by
+theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
+    ∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
+      (p.callFree = true → kernel p c cert md r'.envs = true) ∧
+      kernelC p c cert md r'.envs = true := by
   unfold check at h
   cases hg : checkGlue p c cert md with
   | error e => rw [hg] at h; cases h
   | ok r' =>
     rw [hg] at h
+    refine ⟨r', rfl, ?_⟩
     by_cases he : entriesOkB p cert false = true
     · by_cases he' : entriesOkB p cert true = true
-      · by_cases hk : kernel p c cert md r'.envs = true
-        · exact ⟨by simp [hcomplete, hfree, he, he', hk, bind, Except.bind, pure,
-            Except.pure] at h; subst h; exact hk, he'⟩
-        · simp [hcomplete, hfree, he, he', hk, bind, Except.bind] at h
-      · simp [hcomplete, hfree, he, he', bind, Except.bind] at h
+      · by_cases hk : (!p.callFree || kernel p c cert md r'.envs) = true
+        · by_cases hkc : kernelC p c cert md r'.envs = true
+          · simp [hcomplete, he, he', hk, hkc, bind, Except.bind, pure, Except.pure] at h
+            subst h
+            refine ⟨rfl, he', ?_, hkc⟩
+            intro hf; simpa [hf] using hk
+          · simp [hcomplete, he, he', hk, hkc, bind, Except.bind] at h
+        · simp [hcomplete, he, he', hk, bind, Except.bind] at h
+      · simp [hcomplete, he, he', bind, Except.bind] at h
     · simp [he, bind, Except.bind] at h
+
+theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : p.callFree = true) :
+    kernel p c cert md r.envs = true ∧ entriesOkB p cert true = true := by
+  obtain ⟨r', -, henv, he, hk, -⟩ := check_complete h hcomplete
+  rw [henv]; exact ⟨hk hfree, he⟩
+
+theorem check_kernelC {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
+    kernelC p c cert md r.envs = true ∧ entriesOkB p cert true = true := by
+  obtain ⟨r', -, henv, he, -, hk⟩ := check_complete h hcomplete
+  rw [henv]; exact ⟨hk, he⟩
 
 /-- A row of a required entry table is its function's entry statement's pc. -/
 theorem entry_pc {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) {f : SFunc}
@@ -357,15 +581,15 @@ theorem entry_pc {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) 
   have := h.2 _ hfe
   simpa using this
 
-theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
-    (hk : kernel p c cert md envs = true) {f : SFunc} (hf : f ∈ p.funcs) {args : List Refine.Value}
+theorem entry_agree_of {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
+    {envs : Array (Option Env)} (hlen : p.funcs.length = cert.params.length)
+    (hentries : ∀ x ∈ p.funcs.zip cert.params, entryOkB p c cert md envs x.1 x.2 = true)
+    {f : SFunc} (hf : f ∈ p.funcs) {args : List Refine.Value}
     (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
     {mem : Memory} {s₀ : Registers}
     (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten) :
     f.entry < p.stmts.size ∧ ∃ E, envAt envs f.entry = some E ∧
       Agree mem s₀ E (Refine.Env.ofList (f.params.map (·.1)) args) := by
-  simp only [kernel, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hk
-  obtain ⟨⟨-, hlen⟩, hentries⟩ := hk
   obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
   have hb' : b < cert.params.length := by omega
   have hmem : (p.funcs[b], cert.params[b]) ∈ p.funcs.zip cert.params := by
@@ -390,6 +614,17 @@ theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
       rw [hcells, hl]; exact hparams
     exact (Agree.setAll (E := []) (V := []) (fun _ _ h => by cases h) hev).sub (subB_sub hE)
   · cases hE
+
+theorem entry_agree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    (hk : kernel p c cert md envs = true) {f : SFunc} (hf : f ∈ p.funcs) {args : List Refine.Value}
+    (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    {mem : Memory} {s₀ : Registers}
+    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten) :
+    f.entry < p.stmts.size ∧ ∃ E, envAt envs f.entry = some E ∧
+      Agree mem s₀ E (Refine.Env.ofList (f.params.map (·.1)) args) := by
+  simp only [kernel, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hk
+  obtain ⟨⟨-, hlen⟩, hentries⟩ := hk
+  exact entry_agree_of hlen (fun x hx => hentries x hx) hf hsizes hparams
 
 /-! ## The theorems -/
 
@@ -439,14 +674,21 @@ frame size) change no statement's meaning.
 `(f, some e) ∈ p.funcs.zip cert.entries` covers every function. The table is bound to the
 certificate's own pcs only; binding it to a deployed class's entry-point table is open (M1-5).
 
-If the checker accepts a `complete` certificate, then every run of the code from a function's entry, as the
-certificate's entry table (`entry_pc`) gives it, with the
-arguments at the documented layout `[fp - n - 2] .. [fp - 3]`, that reaches a `return` (before
-any `ret` executes) is matched by a Sierra execution of the function returning exactly the
-values the run leaves at `[ap - m] .. [ap - 1]`, or by one that reaches an ill-typed invocation.
-The execution hypotheses are those of `HairyCairoSpec.Refine.Annot.sound`.
+*Calls.* `meaning p md` gives `function_call<f>` the semantics of a call of `f` (`PStmt.call`,
+`Returns.call`): the callee's whole execution, recursion included.
 
-Proved for call-free programs (`check_sound_callFree`). Not proved for programs with calls. -/
+If the checker accepts a `complete` certificate, then every run of the code from a function's
+entry, as the certificate's entry table (`entry_pc`) gives it, with `ap = fp` (as a `call` leaves
+them) and the arguments at the documented layout `[fp - n - 2] .. [fp - 3]`, that stays in the
+code and ends when a `return` executes in the entry's own frame (`Annot.Live`, `Annot.RetPc`,
+`t.fp = s₀.fp`; the callees' `ret`s run in deeper frames), is matched by a Sierra execution of
+the function returning exactly the values the run leaves at `[ap - m] .. [ap - 1]`, or by one
+that reaches an ill-typed invocation. The execution hypotheses are those of
+`HairyCairoSpec.Refine.Annot.soundC`: memory total, code below `2^64`, `ap < 2^64` and the
+range-check hypothesis at every state the run visits.
+
+Proved: `check_sound`. (`check_sound_callFree` is the earlier call-free form, over runs that
+stop at the first `ret`.) -/
 def CheckSound : Prop :=
   ∀ (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report), check p c cert md = .ok r →
     cert.complete = true →
@@ -454,13 +696,12 @@ def CheckSound : Prop :=
       p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) →
     ∀ (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat),
       Loaded mem base c.bytecode.toList → base + c.bytecode.size < 2 ^ 64 →
-      (∀ a, (mem a).isSome) → s₀.pc = base + e →
+      (∀ a, (mem a).isSome) → s₀.pc = base + e → s₀.ap = s₀.fp →
       RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten →
-      RunIn mem ((annotOf p c cert md r.envs).Body base) N s₀ t →
-      (∃ k, k < p.stmts.size ∧ (annotOf p c cert md r.envs).IsRet k ∧
-        t.pc = base + pcOfCert cert k) →
-      (∀ m u, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u → u.ap < 2 ^ 64) →
-      (∀ m u i comp, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u →
+      RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) N s₀ t →
+      (annotOf p c cert md r.envs).RetPc base t.pc → t.fp = s₀.fp →
+      (∀ m u, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u → u.ap < 2 ^ 64) →
+      (∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u →
         u.pc = base + pcOfCert cert i → i < p.stmts.size →
         compAt p c cert md r.envs i = some comp → RcHyp mem u comp) →
       (∃ vs, Returns (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
@@ -496,5 +737,147 @@ theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     simp only [kernel, Bool.and_eq_true, decide_eq_true_eq] at hk; exact hk.1.1.2
   exact Annot.sound hv hload (by simp only [annotOf]; omega) htotal hentry hpc₀ ⟨E, hE, hag⟩
     hrun hfinal hap hrc
+
+/-! ## The kernel with calls is sound -/
+
+theorem offStepB_ok {o d o' : Option Nat} (h : offStepB o d o' = true) : OffStep o d o' := by
+  unfold offStepB at h; unfold OffStep
+  split at h
+  · left; rfl
+  · split at h
+    · rename_i a e
+      simp only [beq_iff_eq] at h
+      right; exact ⟨a, e, rfl, rfl, by rw [h]⟩
+    · cases h
+
+theorem frmStepB_ok {A : Annot} {i t : Nat} {d : Option Nat} (h : frmStepB A i t d = true) :
+    A.FrmStep i t d := by
+  unfold frmStepB at h
+  split at h
+  · rename_i f f' hf hf'
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨f, f', hf, hf', h.1.1, h.1.2, offStepB_ok h.2⟩
+  · cases h
+
+theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    {frms : Array (Option Frm)} {i : Nat} (h : stmtOkCB p c cert md envs frms i = true) :
+    (annotOfF p c cert md envs frms).StmtOkC i ∧
+      (annotOfF p c cert md envs frms).pcOf (i + 1) =
+        (annotOfF p c cert md envs frms).pcOf i + (annotOfF p c cert md envs frms).size i := by
+  have hst : (annotOfF p c cert md envs frms).stmt i = meaning p md i := rfl
+  unfold stmtOkCB at h
+  dsimp only at h
+  split at h
+  · cases h
+  · -- return
+    rename_i args hm
+    unfold retOkB at h
+    split at h
+    · rename_i E f hE hf
+      split at h
+      · cases h
+      · rename_i rs hrs
+        simp only [Bool.and_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨⟨⟨hstk, hpc⟩, hsl⟩, hsz⟩, hap⟩ := h
+        refine ⟨?_, ?_⟩
+        · unfold Annot.StmtOkC; rw [hst, hm]
+          refine ⟨E, rs, f, hE, hrs, hstk, sliceB_slice hsl, hf, hsz, ?_⟩
+          intro d hd; rw [hd] at hap; simpa using hap
+        · rw [hpc]; simp [Annot.size, hst, hm]
+    · cases h
+  · -- function_call
+    rename_i entry ps args xs hm
+    unfold callOkB at h
+    split at h
+    · rename_i E Ee E' fe hE hEe hE' hfe
+      split at h
+      · cases h
+      · rename_i rs hrs
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Bool.or_eq_true] at h
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hstk, hcv⟩, hsl⟩, hent⟩, hi1⟩, hps⟩, hpsl⟩, hsub⟩, hfe0⟩, hfs⟩,
+          hostk⟩, hosz⟩, holen⟩, hsub'⟩, hpc⟩ := h
+        refine ⟨?_, ?_⟩
+        · unfold Annot.StmtOkC; rw [hst, hm]
+          exact ⟨E, rs, _, calleeParams p cert entry, fe, callOuts cert i, E', hE, hrs, hstk, hcv,
+            sliceB_slice hsl, by omega, hent, hi1, hps, hpsl, ⟨Ee, hEe, subB_sub hsub⟩, hfe, hfe0,
+            frmStepB_ok hfs, hostk, hosz, holen, hE', subB_sub hsub'⟩
+        · rw [hpc]; simp [Annot.size, hst, hm]
+    · cases h
+  · -- a registry invocation
+    unfold invokeOkB at h
+    split at h
+    · rename_i impl args brs E hinst hE
+      split at h
+      · cases h
+      · rename_i ins hins
+        split at h
+        · cases h
+        · rename_i comp hcomp
+          simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+          obtain ⟨⟨⟨hslice, hlen⟩, hpc⟩, hbrs⟩ := h
+          have hst' : (annotOfF p c cert md envs frms).stmt i =
+              some (.invoke impl.sem args (branchTargets i brs)) := by
+            rw [hst]; exact meaning_of_instAt hinst
+          have hc : (annotOfF p c cert md envs frms).comp i = some comp := by
+            have hE' : envAt envs i = some E := hE
+            simp [annotOfF, annotOf, compAt, hinst, hE', hins, hcomp]
+          refine ⟨?_, ?_⟩
+          · unfold Annot.StmtOkC; rw [hst']
+            refine ⟨E, comp, ins, hE, hc, hins, Impl.build_sound hcomp, sliceB_slice hslice,
+              by simp [branchTargets, hlen], ?_⟩
+            intro b br t xs hb htx
+            have hmem : (br, (t, xs)) ∈ comp.branches.zip (branchTargets i brs) := by
+              apply List.mem_of_getElem?
+              rw [List.getElem?_zip_eq_some]
+              exact ⟨hb, htx⟩
+            have h2 := hbrs _ hmem
+            exact ⟨branchOkB_ok h2.1, frmStepB_ok h2.2⟩
+          · rw [hpc]; simp [Annot.size, hst', hc]
+    · cases h
+
+theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    (h : kernelC p c cert md envs = true) :
+    (annotOfF p c cert md envs (frmsOf p c cert md envs)).ValidC := by
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
+    beq_iff_eq] at h
+  obtain ⟨⟨⟨hstmts, hwords⟩, -⟩, -⟩ := h
+  exact {
+    layout := fun i hi => (stmtOkCB_ok (hstmts i hi)).2
+    inWords := by simpa [annotOfF, annotOf] using hwords
+    stmts := fun i hi => (stmtOkCB_ok (hstmts i hi)).1 }
+
+/-- **`CheckSound`, for every program: calls, recursion and loops included.** -/
+theorem check_sound : CheckSound := by
+  intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
+    hpc₀ hap₀ hparams hrun hfinal htfp hap hrc
+  obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
+  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
+  rw [entry_pc hent hfe] at hpc₀
+  have hv := kernelC_valid hk
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
+  obtain ⟨⟨⟨-, hwords⟩, hlen⟩, hentries⟩ := hk
+  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hlen
+    (fun x hx => by
+      have := hentries x hx
+      simp only [entryOkCB, Bool.and_eq_true] at this
+      exact this.1) hf hsizes hparams
+  obtain ⟨fe, hfe', hoff⟩ : ∃ fe, frmAt (frmsOf p c cert md r.envs) f.entry = some fe ∧
+      (fe.apOff = none ∨ fe.apOff = some 0) := by
+    obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
+    have hb' : b < cert.params.length := by omega
+    have hmem : (p.funcs[b], cert.params[b]) ∈ p.funcs.zip cert.params := by
+      apply List.mem_of_getElem?
+      rw [List.getElem?_zip_eq_some]
+      exact ⟨List.getElem?_eq_getElem hb, List.getElem?_eq_getElem hb'⟩
+    have h1 := hentries _ hmem
+    simp only [entryOkCB, Bool.and_eq_true] at h1
+    have h2 := h1.2
+    split at h2
+    · rename_i fe hfe
+      exact ⟨fe, hfe, by simpa using h2⟩
+    · cases h2
+  exact Annot.soundC (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)) hv hload
+    (by simp only [annotOfF, annotOf]; omega) htotal hentry hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff hrun
+    hfinal htfp hap hrc
 
 end HairyCairoChecker.V1

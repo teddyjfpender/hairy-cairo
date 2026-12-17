@@ -14,7 +14,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 |--------|----------|
 | `HairyCairoChecker/Registry` | the certified implementations: `Impl.build` (runs the proved builders), `Impl.sem`, `Impl.build_sound` (every built fragment implements its Sierra relation), the lemma each hint must cite |
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
-| `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and the theorems `CheckSound` (stated) and `check_sound_callFree` (proved) |
+| `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `Main` | the executable |
 
@@ -75,17 +75,25 @@ OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its func
 
 ## Soundness
 
-`check_sound_callFree` (`SierraCasm/Kernel.lean`; axioms: `propext`, `Classical.choice`,
-`Quot.sound`): if `check` accepts a `complete` certificate of a program with no `function_call`,
-then for every function `f` with table entry `e` and arguments of `f`'s parameter sizes laid out
-at `[fp - n - 2] .. [fp - 3]`, every run of the loaded code from `base + e` that stays in the
-code and reaches a `return` statement's pc is matched by a Sierra execution of `f` returning
-exactly the values at `[ap - m] .. [ap - 1]` (with `fp` unchanged), or the Sierra execution
-reaches an ill-typed invocation. Hypotheses: memory total; code below `2^64`; `ap < 2^64` and
-the range-check hypothesis at every state the run visits. For such certificates `check` runs the
-kernel after the glue (`OBL-SOUND` if it disagrees) and the summary says so; the glue is then not
-trusted. `CheckSound` states the same for every program; it is not proved for programs with
-calls, so the README sentence required by REQ-SND-1 stays.
+`check_sound : CheckSound` (`SierraCasm/Kernel.lean`; axioms: `propext`, `Classical.choice`,
+`Quot.sound`): if `check` accepts a `complete` certificate, then for every function `f` with table
+entry `e`, every entry state with `ap = fp` and arguments of `f`'s parameter sizes laid out at
+`[fp - n - 2] .. [fp - 3]`, every run of the loaded code from `base + e` that stays in the code
+and ends when a `return` executes in `f`'s own frame (`fp` back at the entry's; callees' `ret`s
+run in deeper frames) is matched by a Sierra execution of `f`, callees included (`Returns.call`),
+returning exactly the values at `[ap - m] .. [ap - 1]`, or by one that reaches an ill-typed
+invocation. Recursion is covered: the induction is on the run's length, and a callee's run is a
+strict part of its caller's. Hypotheses: memory total; code below `2^64`; `ap < 2^64` and the
+range-check hypothesis at every state the run visits. For such certificates `check` runs
+`kernelC` after the glue (`OBL-SOUND` if it disagrees) and the summary says "check_sound
+applies"; the glue is then not trusted. `check_sound_callFree` is the earlier call-free form
+(runs that stop at the first `ret`), kept proved.
+
+The call kernel needs per-statement frame facts (`Frm`: the returned values' cell counts, the
+function's `ap` change if known, `ap - fp` if known). `frmsOf` computes them by unverified code;
+only their check (`stmtOkCB`) is proved, so a wrong computation can only cause a rejection.
+After a call, `ap`-based references survive shifted by `2 + d` when the callee's `ap` change `d`
+is known, and are dropped otherwise (`Env.keepAcross`).
 
 Both statements are about `meaning p md`: the Sierra semantics of the program `p` under
 upstream's metadata `md` (the gas amounts), an explicit input and so a hypothesis. Nothing the

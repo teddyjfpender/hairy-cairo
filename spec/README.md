@@ -24,6 +24,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Refine/Env` | variable environments, `Agree` (references evaluate to the variables' values), `RunIn.split`/`append` |
 | `Refine/Soundness` | whole-function refinement: annotated programs (`Annot`, `Annot.Valid`), the Sierra meaning (`Returns`, `IllTyped`), and `Annot.sound` |
 | `Refine/Glue` | `call`/`ret` frame lemmas for `function_call` and `return` |
+| `Refine/Calls` | whole-program refinement with calls and recursion: runs over register predicates (`RunS`), frames told apart by `fp` (`Annot.Live`), frame facts (`Frm`), `Annot.ValidC` and `Annot.soundC` |
 | `Refine/Golden` | templates instantiated as in corpus programs equal upstream's words (`decide`) |
 
 Rules (enforced by `tools/lint_structure.py`): no `sorry`, `admit`, `axiom`, `native_decide`,
@@ -52,8 +53,13 @@ values; `k` is the constant in the emitted code (or certificate), and that it eq
 gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved. Neither is any
 claim that the counter bounds execution steps.
 
-Open: calls in the whole-program theorem (`function_call` needs a frame/stack argument; the
-per-statement `Refine/Glue` lemmas exist), discharging `RcHyp` from the range-check segment and
+`Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
+(with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a
+Sierra execution in which every call runs its callee (`Returns.call`), recursion included
+(induction on the run length). `ap`-based references survive a call when the callee's `ap` change
+is known. The checker instantiates it as `check_sound`.
+
+Open: discharging `RcHyp` from the range-check segment and
 the typing gap (`IllTyped`) from Sierra type checking, the memory-totality hypothesis,
 `u128s_from_felt252`, `get_builtin_costs` (a `call` to the end of the program, outside the
 fragment model) and the cost-table forms of `withdraw_gas`/`redeposit_gas`, enums with more than

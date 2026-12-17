@@ -54,6 +54,8 @@ NEW_CLAIMS.update({
     "finalize_locals": ("finalize_locals", "finalizeLocalsImpl_sound"),
     "redeposit_gas": ("redeposit_gas", "redepositGasImpl_sound"),
     "withdraw_gas": ("withdraw_gas", "withdrawGasImpl_sound"),
+    "array_new": ("array_new", "arrayNewImpl_sound"),
+    **{f"u{n}_safe_divmod": ("uint_safe_divmod", "uintSafeDivmodImpl_sound") for n in (8, 16, 32, 64)},
 })
 
 

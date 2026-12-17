@@ -1,5 +1,7 @@
 import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Glue
+import HairyCairoSpec.Refine.Libfuncs.Array
+import HairyCairoSpec.Refine.Libfuncs.Divmod
 
 /-! # Golden words
 
@@ -57,5 +59,15 @@ theorem golden_u32Eq :
 /-- `call rel 3` and `ret` (`checker/test/fixtures/u128_add_call`, pcs 3 and 5). -/
 theorem golden_callRet :
     wordsOf [callInstr 3, retInstr] = [1226245742482522112, 3, 2345108766317314046] := by decide
+
+/-- `panic_path`, statement 40 (pc 55): `array_new<felt252>`. -/
+theorem golden_arrayNew : wordsOf [arrayNewInstr] = [290341444919459839, 1] := by decide
+
+/-- `panic_path`, pc 22: `u32_safe_divmod` with `range_check = [fp - 5]`, `a = [fp - 4]`,
+`b = [fp - 3]`. -/
+theorem golden_divmod :
+    wordsOf (divmodCode ⟨.fp, -5⟩ 0 ⟨.fp, -4⟩ ⟨.fp, -3⟩) =
+      [5188850460319776772, 5198420613823430655, 1, 5202079775635505149, 5188850464614744062,
+       5188850468909711359, 4634907697563402237, 4625619027626917884] := by decide
 
 end HairyCairoSpec.Refine
