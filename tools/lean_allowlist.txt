@@ -1,0 +1,3 @@
+# Reviewed exceptions to the Lean trust rule, one `<path>:<keyword>` per line.
+# Adding a line requires review: each entry widens the trusted base.
+# Keywords: sorry admit axiom native_decide implemented_by extern unsafe
