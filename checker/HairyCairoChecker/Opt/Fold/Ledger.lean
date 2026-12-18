@@ -82,7 +82,9 @@ private def consume (p : Sierra) (facts : Facts) (event : Event) (d : Decl)
       return facts
     unless !(facts.calls.any (fun x => x.2 == id)) do throw "shared transfer role"
     return {facts with calls := (event.op,id) :: facts.calls}
-  unless event.op == d.generic do throw s!"expected {event.op}, found {d.generic}"
+  if event.op == "enum_match" then
+    let some (_, 2) := binaryMatch p d | throw "expected an unboxed panic result"
+  else unless event.op == d.generic do throw s!"expected {event.op}, found {d.generic}"
   if d.generic == "enum_init" then
     let [_,idx] := d.args | throw "enum arguments"
     unless valueArg idx == some 0 do throw "unexpected panic return"

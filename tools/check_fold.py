@@ -125,10 +125,44 @@ def wide_limits(vm, src, new):
     return len(cases)
 
 
+def dispatch_cases(check, loc, source, cert):
+    """Hold the payloads fixed for legacy dispatch and reject other match layouts."""
+    matches = {"enum_match", "enum_match_v2"}
+    for name in (*sorted(matches), "Box", "Snapshot", "extra"):
+        program = deepcopy(source)
+        types = program["type_declarations"]
+        fresh = max(t["id"]["id"] for t in types) + 1
+        for item in program["libfunc_declarations"]:
+            decl = item["long_id"]
+            if decl["generic_id"] not in matches:
+                continue
+            if name in matches:
+                decl["generic_id"] = name
+            elif name == "extra":
+                decl["generic_args"] *= 2
+            else:
+                # A boxed or borrowed match needs a different input and result
+                # model, even when the payload cells happen to be the same.
+                types.append({"id": {"id": fresh}, "long_id": {
+                    "generic_id": name, "generic_args": decl["generic_args"]}})
+                decl.update(generic_id="enum_match_v2", generic_args=[{"Type": {"id": fresh}}])
+                fresh += 1
+        path = loc / f"dispatch-{name}.json"
+        path.write_text(json.dumps(program))
+        if name in matches:
+            if json.loads(run(check, "plan-fold", path)) != cert:
+                raise ValueError("ordinary dispatch changed the fold plan")
+        else:
+            run(check, "plan-fold", path, expect=3)
+            yield 0, program
+
+
 def mutations(check, loc, docs):
     s, before, after, cert = [json.loads(p.read_bytes()) for p in docs]
     n = len(after["instructions"]) - len(before["instructions"])
     edits = []
+    if cert["kind"] in ("wide", "merge", "ledger"):
+        edits.extend(dispatch_cases(check, loc, s, cert))
 
     def edit(i, path, val):
         obj = deepcopy((s, before, after, cert)[i])
