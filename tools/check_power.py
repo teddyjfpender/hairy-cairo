@@ -223,9 +223,14 @@ def check_layout(check, work):
     old.write_text(json.dumps(doc))
     proof.write_text(json.dumps({"format": "hc-cert/casm-o2/v0", "pc_map": [], "loops": []}))
     run(check, "casm-o2", old, old, proof)
+    short = deepcopy(doc)
+    del short["instructions"][0]["pc"], short["instructions"][0]["text"]
+    candidate.write_text(json.dumps(short))
+    run(check, "casm-o2", old, candidate, proof)
     edits = [
         lambda d: d.update(code_size=3),
         lambda d: d["instructions"][0].update(pc=1),
+        lambda d: d["instructions"][0].pop("pc"),
         lambda d: d["functions"][0].update(entry=1),
         lambda d: d["functions"].append(fn),
         lambda d: d["functions"][0].update(returns=1),

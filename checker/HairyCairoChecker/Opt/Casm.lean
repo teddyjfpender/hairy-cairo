@@ -229,8 +229,13 @@ def parseDoc (j : Json) : Except String Doc := do
   let rows ← j.getObjValAs? (Array Json) "instructions"
   let mut pc := 0
   let mut code : Array (Nat × Ins) := #[]
+  -- The compact fixtures omit both display fields on every instruction.
+  -- Never mix implicit positions with declared ones in the same document.
+  let compact := rows.all fun row =>
+    !(row.getObjVal? "pc").isOk && !(row.getObjVal? "text").isOk
   for row in rows do
-    unless (← row.getObjValAs? Nat "pc") == pc do throw s!"bad program counter at {pc}"
+    unless compact do
+      unless (← row.getObjValAs? Nat "pc") == pc do throw s!"bad program counter at {pc}"
     let i ← parseIns row
     code := code.push (pc, i)
     pc := pc + i.size
