@@ -489,6 +489,7 @@ numeric op t xs = case (op,xs) of
     pure (if op == "div" then q else r)
   (_, [a,b]) | op `elem` ["add","sub","mul"] -> arith Panicking op a b
   (_, [a,b]) | Just n <- T.stripPrefix "overflowing_" op -> arith Overflowing n a b
+  (_, [a,b]) | Just n <- T.stripPrefix "result_overflowing_" op -> withOverflow n a b (enum t)
   (_, [a,b]) | Just n <- T.stripPrefix "wrapping_" op -> arith Wrapping n a b
   (_, [a,b]) | Just n <- T.stripPrefix "checked_" op -> arith Checked n a b
   _ -> refuse ("operation " <> op <> " returning " <> tyName t)

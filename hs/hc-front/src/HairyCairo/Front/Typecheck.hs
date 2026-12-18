@@ -48,7 +48,8 @@ checkInstance table prog q args = runTC $ do
     S.ItemFunction sp attrs _ fn body -> do
       policy <- inlinePolicy attrs fn
       let names = argumentNames (Traits.instanceParams table q item)
-          env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args)}
+          env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args),
+                                 activeFeatures = enabledFeatures table ns attrs}
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
       (ps, ret, e) <- checkBody prog base fn body

@@ -31,6 +31,7 @@ class Case:
     source: str
     inputs: tuple[tuple[int, ...], ...] = ((),)
     valid: bool = True
+    oracle_diagnostic: str = "error"
 
 
 def unary(*values):
@@ -48,6 +49,9 @@ def gas_cases():
     cases = (
         ("literal", "", felt, felt, "x + 1"),
         ("multiply", "", felt, felt, "x * x + x * 6 + 9"),
+        ("withdraw", "", felt, felt, "{ core::gas::withdraw_gas().expect('gas'); x + 2 }"),
+        ("withdraw_all", "", felt, felt,
+         "{ core::gas::withdraw_gas_all(core::gas::get_builtin_costs()).expect('gas'); x + 2 }"),
         ("call", "#[inline(never)] fn square(x: felt252) -> felt252 { x*x }",
          felt, felt, "square(x) + 3"),
         ("box", "#[inline(never)] fn first(x: Box<(u32,u64)>) -> u32 { let (a,_) = x.unbox(); a }",
@@ -439,6 +443,36 @@ def generate(seed: int):
             let y: u256 = x.into();
             (y.low, y.high, y.try_into())
         }""", unary(0, 1, 2**128 - 1, 2**128, PRIME - 1))
+    yield Case("gas_costs_parameter", """
+        use core::gas::{BuiltinCosts, withdraw_gas_all, get_builtin_costs};
+        fn request(table: BuiltinCosts) -> Option<()> nopanic { withdraw_gas_all(table) }
+        fn main() -> bool { request(get_builtin_costs()).is_some() }
+        """, ((),))
+    yield Case("gas_explicit_recursive", """
+        fn chain(n: felt252) -> felt252 {
+            if n == 0 { return 0; }
+            core::gas::withdraw_gas_all(core::gas::get_builtin_costs()).expect('Out of gas');
+            core::pedersen::pedersen(chain(n - 1), n)
+        }
+        fn main(n: felt252) -> felt252 { chain(n) }
+        """, unary(0, 1, 7, 14))
+    yield Case("legacy_checked", """
+        use core::integer::{u128_checked_add, u128_checked_sub, u128_checked_mul};
+        fn main(x: u128) -> Option<u128> {
+            let y = u128_checked_add(x, 11)?;
+            let z = u128_checked_sub(y, 30)?;
+            u128_checked_mul(z, 3)
+        }
+        """, unary(0, 18, 19, 20, 2**127, 2**128 - 1))
+    yield Case("legacy_overflow", """
+        #[feature("corelib-internal-use")]
+        mod arithmetic {
+            pub fn checked(x: u32) -> (Result<u32, u32>, u32) nopanic {
+                (core::integer::u32_overflowing_add(x, 1), core::integer::u32_wrapping_sub(x, 2))
+            }
+        }
+        fn main(x: u32) -> (Result<u32, u32>, u32) { arithmetic::checked(x) }
+        """, unary(0, 1, 2, 2**32 - 1))
     yield Case("specialize_ref", """
         fn step(ref n: u8, v: u8, factor: u8) -> u8 {
             if n == 0 {
@@ -617,6 +651,9 @@ def generate(seed: int):
             (get(BoxTrait::new(Num::Small(7))), get(BoxTrait::new(Num::Pair((1, 55)))),
              get(BoxTrait::new(Num::Zero)), second - first)
         }""", unary(0, 1, 100, 2**64 - 1))
+    # The pinned compiler denies this deprecation warning at its CLI.
+    yield Case("legacy_deprecated", "fn main() -> u32 { core::integer::u32_wrapping_add(1, 2) }",
+               (), False, "warning[E2066]")
     negatives = {
         "sha512_wrong_tail_type": """
             fn main(n: u32) -> [u64; 8] {
@@ -627,6 +664,8 @@ def generate(seed: int):
                 core::sha256::compute_sha256_u32_array_safe(array![], 0, 4)
             }""",
         "bad_inline_policy": "#[inline(sometimes)] fn main() {}",
+        "legacy_checked_width": "fn main(x: u64) -> Option<u32> { core::integer::u32_checked_add(x, 7) }",
+        "gas_bad_costs": "fn main() -> Option<()> { core::gas::withdraw_gas_all(()) }",
         "bad_inline_repeat": "#[inline] #[inline(never)] fn main() {}",
         "inline_recursive": "#[inline(always)] fn f(n:u32)->u32 { if n==0 {0} else {f(n-1)} } fn main()->u32 {f(3)}",
         "moved_into_match": """
@@ -663,7 +702,7 @@ class Failed(Exception):
     pass
 
 
-def command(*args, native=False, reject=False):
+def command(*args, native=False, reject=False, diagnostic="error"):
     env = dict(os.environ, HC_ORACLE="/nonexistent/hc-oracle") if native else None
     run = subprocess.run(args, capture_output=True, timeout=45, env=env)
     compiler = Path(args[0]).name
@@ -671,7 +710,7 @@ def command(*args, native=False, reject=False):
     if reject:
         if not run.returncode:
             raise Failed(f"{compiler} accepted invalid source")
-        marker = "FE-" if native else "error"
+        marker = "FE-" if native else diagnostic
         if run.returncode < 0 or marker not in detail:
             raise Failed(f"{compiler} failed without a diagnostic ({run.returncode}) {detail}")
     elif run.returncode:
@@ -689,7 +728,7 @@ def check(args, folder, case, metered):
     flags = [] if metered else ["--no-gas"]
     ref = [args.oracle, "compile", source, "-o", reference, *flags]
     ours = [args.hs, "compile-cairo", source, "-o", native, "--frontend", "native", *flags]
-    command(*ref, reject=not case.valid)
+    command(*ref, reject=not case.valid, diagnostic=case.oracle_diagnostic)
     command(*ours, native=True, reject=not case.valid)
     if not case.valid:
         return 0

@@ -7,7 +7,7 @@ module HairyCairo.Front.Types
   ( pattern Named, pattern App, pattern App2, pattern IndexEnum
   , nameText, lastName, tyName, genericName, instantiate, nameOf
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
-  , array, box, option, result, nonzero, panicData, panicResult
+  , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
   , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
   , copyable, droppable, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
   , execution, curveName
@@ -113,6 +113,11 @@ usize = uint 32
 rc = Named "RangeCheck"
 gas = Named "GasBuiltin"
 
+-- With gas disabled the extern table becomes a zero-field struct.
+builtinCosts :: Bool -> Ty
+builtinCosts True = Named "BuiltinCosts"
+builtinCosts False = TyCon (QualName ["core","gas","BuiltinCosts"]) []
+
 bounded :: Integer -> Integer -> Ty
 bounded lo hi = TyCon (QualName ["BoundedInt"]) [GConst (ConstInt lo), GConst (ConstInt hi)]
 
@@ -202,6 +207,7 @@ shape types = \case
   TyTuple ts -> Just (False, fields ts)
   TyFixedArray t n | n >= 0 && n <= 32767 -> Just (False, fields (replicate (fromInteger n) t))
   TySnapshot t -> fmap (map (fmap TySnapshot)) <$> shape types t
+  TyCon (QualName ["core","gas","BuiltinCosts"]) [] -> Just (False, [])
   Named "u256" -> Just (False, [("low", uint 128), ("high", uint 128)])
   Named "u384" -> Just (False, [("limb" <> decimal k, u96) | k <- [0 .. 3 :: Int]])
   App "CircuitElement" _ -> Just (False, [])

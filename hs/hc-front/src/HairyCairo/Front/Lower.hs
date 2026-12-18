@@ -86,11 +86,30 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
   ESeq a b -> expression a >> tailExpression b
   EIf cond yes no -> condition cond (emitResult yes) (emitResult no)
   EMatch value arms -> matchExpression emitResult value arms
+  EIntrinsic op _ [value] | op `elem` ["is_some","is_none","is_ok","is_err"] -> do
+    let positive = op `elem` ["is_some","is_ok"]
+        answer b _ = boolValue b >>= finish
+    v <- expression value
+    enumCase v [answer positive,answer (not positive)]
   ECall (CallFn q []) args -> arguments args >>= functionCall True q args
   _ -> expression e
 
 emitResult :: Expr -> Build LVar
 emitResult e = tailExpression e >>= finish
+
+-- A source withdrawal returns Option<()>. When the very next operation
+-- inspects the result, the two Sierra successors can be used directly.
+-- Preserve argument evaluation, including a computed cost table. A
+-- nonliteral panic message still follows the normal eager argument path.
+withdrawal :: Expr -> Maybe (Build LVar -> Build LVar -> Build LVar)
+withdrawal (Expr _ _ (EIntrinsic op _ args))
+  | op `elem` ["try_withdraw_gas","withdraw_gas_all","disabled_withdraw_gas"] =
+      Just $ \yes no -> do
+        xs <- arguments args
+        if op == "disabled_withdraw_gas" then yes
+        else split [rc,gas] (plain (if null xs then "withdraw_gas" else "withdraw_gas_all")) xs
+               [([], const yes), ([], const no)]
+withdrawal _ = Nothing
 
 expression :: Expr -> Build LVar
 expression (Expr ty sp kind) = at sp $ case kind of
@@ -123,6 +142,10 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
     v <- expression value
     enumCase v [pure,const (expression fallback)]
+  EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] | Just test <- withdrawal value ->
+    test unitValue (panicLiteral n)
+  EIntrinsic "unwrap" _ [value] | Just test <- withdrawal value ->
+    test unitValue (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [Expr t _ (ELit n)])]
     | nonzero t == ty, Just (False,_) <- integerWidth t, n > 0 -> literalValue ty n
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
@@ -303,6 +326,13 @@ intrinsic op gs t raw xs = do
       split [rc] (typed "int_range_try_new" item) [lo,hi] [keep,keep]
     ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
       [([], const unitValue), ([], const (panic "Out of gas"))]
+    ("get_builtin_costs",_,[]) -> one (plain op) [] t
+    ("disabled_builtin_costs",_,[]) -> construct t []
+    ("disabled_withdraw_gas",_,_) -> unitValue >>= some
+    (_,_,_) | op `elem` ["try_withdraw_gas","withdraw_gas_all"] ->
+      split [rc,gas] (plain (if null xs then "withdraw_gas" else "withdraw_gas_all")) xs
+        [([], const (unitValue >>= some)), ([], const none)]
+    ("redeposit_gas",_,[]) -> effect [gas] (plain op) [] [] >> unitValue
     ("assert",_,[cond,msg]) -> branchBool cond unitValue (panicFelt msg)
     ("panic_with_felt252",_,[msg]) -> panicFelt msg
     ("unwrap",_,[a]) -> unwrap a (const (panic (nameOf firstTy <> "::unwrap failed.")))

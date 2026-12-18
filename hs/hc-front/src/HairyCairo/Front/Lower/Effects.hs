@@ -104,7 +104,8 @@ effects e = case exprKind e of
         integer = case integerWidth ty of Just _ -> True; _ -> False
         arithmetic = op `elem` ["add", "sub", "mul", "div", "mod", "neg"]
         math = arithmetic || op `elem` ["le","lt","ge","gt","sqrt","div_rem","wide_mul"]
-              || any (`T.isPrefixOf` op) ["checked_", "wrapping_", "overflowing_"]
+              || any (`T.isPrefixOf` op) ["checked_", "wrapping_", "overflowing_", "result_overflowing_"]
+        withdrawals' = op `elem` ["try_withdraw_gas","withdraw_gas_all"]
         syscall = ("_syscall" `T.isSuffixOf` op && op /= "unwrap_syscall") || op `elem` ["execution_info","secp_generator"]
         dict = "dict_" `T.isPrefixOf` op || nameOf (exprTy e) == "Felt252Dict"
         checkedStep = case unitStep op args of Just _ -> True; Nothing -> False
@@ -114,10 +115,10 @@ effects e = case exprKind e of
              || (op == "try_into" && case exprTy e of App "Option" (App "NonZero" _) -> False; _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)
              || op `elem` ["ec_point_from_x_nz", "qm31_unpack"]
-             || dict
+             || dict || withdrawals'
         builtins = [rc | check]
           <> [Named "SegmentArena" | dict]
-          <> [gas | syscall || dict || op `elem` ["withdraw_gas","get_available_gas","get_unspent_gas","gas_reserve_create","gas_reserve_utilize"]]
+          <> [gas | syscall || dict || withdrawals' || op `elem` ["withdraw_gas","redeposit_gas","get_available_gas","get_unspent_gas","gas_reserve_create","gas_reserve_utilize"]]
           <> [Named "Bitwise" | op == "u128_byte_reverse" || (ty /= bool && op `elem` ["and","or","xor"])]
           <> [Named "Pedersen" | op `elem` ["pedersen","pedersen_update"]]
           <> [Named "Poseidon" | op `elem` ["hades","poseidon_hash_span","poseidon_update","poseidon_finalize"]]

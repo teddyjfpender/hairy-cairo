@@ -6,7 +6,7 @@ module HairyCairo.Front.Lower.Builder
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
-  , arrayOf, panic, panicFelt, panicArray, propagatePanic, functionCall, takeRef
+  , arrayOf, panic, panicLiteral, panicFelt, panicArray, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns
   ) where
 
@@ -277,7 +277,7 @@ deconstruct v = do
   t <- varType v
   ds <- typesOf
   ts <- maybe (failAt ("expected a product " <> tyName t)) pure (members ds t)
-  let op = if peel t /= t then "struct_snapshot_deconstruct" else "struct_deconstruct"
+  let op = if peel t /= t && not (sierraCopy ds (peel t)) then "struct_snapshot_deconstruct" else "struct_deconstruct"
   invoke (typed op (peel t)) [v] ts
 
 enum :: Ty -> Int -> LVar -> Build LVar
@@ -289,7 +289,7 @@ enumCase v arms = do
   ds <- typesOf
   ts <- maybe (failAt ("expected an enum " <> tyName t)) pure (variants ds t)
   unless (length ts == length arms) (failAt "incorrect number of enum arms")
-  let op = if peel t /= t then "enum_snapshot_match" else "enum_match"
+  let op = if peel t /= t && not (sierraCopy ds (peel t)) then "enum_snapshot_match" else "enum_match"
   split [] (typed op (peel t)) [v] [([u], \xs -> do [x] <- pure xs; arm x) | (u,arm) <- zip ts arms]
 
 branchBool :: LVar -> Build LVar -> Build LVar -> Build LVar
@@ -354,7 +354,10 @@ panicCall request args = do
   one (Op "function_call" [UserFn (panicName request)]) args panicData >>= propagatePanic
 
 panic :: Text -> Build a
-panic msg = panicCall (Just (shortString msg)) []
+panic = panicLiteral . shortString
+
+panicLiteral :: Integer -> Build a
+panicLiteral n = panicCall (Just n) []
 
 panicFelt :: LVar -> Build a
 panicFelt code = panicCall Nothing [code]

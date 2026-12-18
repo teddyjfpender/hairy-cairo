@@ -8,7 +8,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
-import HairyCairo.Front.Resolve (itemScope)
+import HairyCairo.Front.Resolve (itemScope, visibleFrom, withdrawGas)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
@@ -27,6 +27,7 @@ builtin env sp q raw args = do
   tys <- traverse (walk . exprTy) args
   let owner = lastName (QualName (itemScope q))
       n = lastName q
+      metered = withdrawGas (index env)
       typed op ret = pure (intrinsic sp op ret args)
       exact op inputs ret = unifyList sp tys inputs >> typed op ret
       unary op expected ret = exact op [expected] ret
@@ -293,6 +294,26 @@ builtin env sp q raw args = do
     ("u256_inv_mod", _) -> exact "inv_mod" [uint 256, nonzero (uint 256)] (option (nonzero (uint 256)))
     ("u256_mul_mod_n", _) -> exact "mul_mod_n" [uint 256, uint 256, nonzero (uint 256)] (uint 256)
     ("u256_div_mod_n", _) -> exact "div_mod_n" [uint 256, uint 256, nonzero (uint 256)] (option (uint 256))
+    (op,[_,_]) | q == QualName ["core","integer",op], (word, rest) <- T.breakOn "_" op
+               , let t = Named word
+               , Just (False,w) <- integerWidth t, w <= 256
+               , let suffix = T.drop 1 rest ->
+      let binary name ty = do
+            if "checked_" `T.isPrefixOf` suffix
+              then unless (visibleFrom (index env) (scope env) ["core","integer"] S.VisDefault)
+                     (semError sp ("private function " <> nameText q))
+              else unless ("corelib-internal-use" `elem` activeFeatures env)
+                     (semError sp ("deprecated function " <> nameText q <> " requires feature corelib-internal-use"))
+            exact name [t,t] ty
+      in case suffix of
+        _ | suffix `elem` ["checked_add","checked_sub"] || (w >= 128 && suffix == "checked_mul") ->
+              binary suffix (option t)
+          | w <= 128 && suffix `elem` ["wrapping_add","wrapping_sub"] -> binary suffix t
+          | w <= 128 && suffix `elem` ["overflowing_add","overflowing_sub"] ->
+              binary ("result_" <> suffix) (result t t)
+          | (w == 256 && suffix `elem` ["overflowing_add","overflowing_sub"])
+              || (w >= 128 && suffix == "overflowing_mul") -> binary suffix (TyTuple [t,bool])
+          | otherwise -> notSupported
     (op,[a,b]) | op `elem` [mode <> "_" <> kind | mode <- ["checked","wrapping","overflowing"], kind <- ["add","sub","mul"]] -> do
       unify sp a b
       typed op (if "checked" `T.isPrefixOf` op then option a else if "wrapping" `T.isPrefixOf` op then a else TyTuple [a, bool])
@@ -314,6 +335,11 @@ builtin env sp q raw args = do
       pure (Expr unit sp (EIntrinsic "trace" [GConst (ConstInt i)] []))
     ("get_available_gas", []) -> typed n (uint 128)
     ("get_unspent_gas", []) -> typed n (uint 128)
+    ("get_builtin_costs", []) -> typed (if metered then n else "disabled_builtin_costs") (builtinCosts metered)
+    ("withdraw_gas", []) -> typed (if metered then "try_withdraw_gas" else "disabled_withdraw_gas") (option unit)
+    ("withdraw_gas_all", _) -> exact (if metered then "withdraw_gas_all" else "disabled_withdraw_gas")
+                                [builtinCosts metered] (option unit)
+    ("redeposit_gas", []) -> typed n unit
     ("gas_reserve_create", _) -> exact n [uint 128] (option (Named "GasReserve"))
     ("gas_reserve_utilize", _) -> exact n [Named "GasReserve"] unit
     ("get", [App "Felt252Dict" a, key]) -> unify sp key felt >> byRef "dict_get" a

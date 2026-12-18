@@ -3,7 +3,7 @@
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix
-  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows
+  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures
   ) where
 
 import Control.Applicative ((<|>))
@@ -414,6 +414,17 @@ validateImports table = do
   where
     external target = packageOf target == "core" && not (isJust (corelib table))
 
+-- | Features declared directly on an item or one of its enclosing
+-- modules, including modules whose bodies are in separate files.
+enabledFeatures :: Index -> [Text] -> [Attribute Span] -> Set Text
+enabledFeatures table scope attrs = Set.fromList
+  [feature | Attribute _ key (Just [Arg _ [] (ArgUnnamed (EString _ raw))]) <- attrs <> inherited,
+             pathIdents key == ["feature"], Right feature <- [decodeString raw]]
+  where
+    inherited = [a | prefix <- inits scope
+                   , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName prefix) (items table)]
+                   , a <- as]
+
 -- | Impl items live under the impl's name. A default body keeps the trait's
 -- lexical scope and is instantiated with the impl's concrete trait arguments
 -- during type checking. Do this after collecting all declarations so forward
@@ -423,14 +434,9 @@ installDefaults table = foldM install table (impls table)
   where
     install acc (owner@(QualName ns), Definition scope (ItemImpl sp attrs _ _ _ path body) _) = do
       target <- resolve table scope sp (pathIdents path)
-      forM_ (Operator.legacy target) $ \(feature, _) -> do
-        let inherited = [a | prefix <- inits scope
-                           , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName prefix) (items table)]
-                           , a <- as]
-            enabled (Attribute _ key (Just [Arg _ [] (ArgUnnamed (EString _ raw))])) =
-              pathIdents key == ["feature"] && decodeString raw == Right feature
-            enabled _ = False
-        unless (any enabled (attrs <> inherited)) (semError sp ("deprecated trait requires feature " <> feature))
+      forM_ (Operator.legacy target) $ \(feature, _) ->
+        unless (Set.member feature (enabledFeatures table scope attrs))
+          (semError sp ("deprecated trait requires feature " <> feature))
       case lookupTrait table target of
         Nothing -> pure acc -- Corelib trait signatures may be loaded separately.
         Just (Definition traitScope (ItemTrait _ _ _ _ _ members) _) -> do

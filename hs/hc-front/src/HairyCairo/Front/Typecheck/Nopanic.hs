@@ -113,5 +113,10 @@ builtin q op = op `elem`
     , "ec_state_init", "ec_state_add", "ec_state_add_mul", "ec_state_try_finalize_nz"
     , "pedersen", "hades", "get_available_gas", "get_unspent_gas"
     , "gas_reserve_create", "gas_reserve_utilize", "unsafe_panic"
+    , "get_builtin_costs", "disabled_builtin_costs", "try_withdraw_gas", "withdraw_gas_all"
+    , "disabled_withdraw_gas", "redeposit_gas", "result_overflowing_add", "result_overflowing_sub"
     , "upcast", "is_zero_result", "storage_base_address_from_felt252"
     ] || "_syscall" `T.isSuffixOf` lastName q && lastName q /= "unwrap_syscall"
+      || itemScope q == ["core","integer"] && ("_" <> op) `T.isSuffixOf` lastName q
+         && any (`T.isPrefixOf` op) ["checked_", "wrapping_", "overflowing_"]
+         && lastName q `notElem` ["u256_checked_mul","u256_overflowing_mul"]
