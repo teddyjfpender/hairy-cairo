@@ -191,6 +191,39 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_portfolio(args, work, env):
+    """Exercise real pipeline ceilings, independent selection and proof-mode wrappers."""
+    search = ROOT / "bench/portfolio/search.py"
+    for name in ("fib", "felt_loop"):
+        output = work / f"{name}-portfolio"
+        src = ROOT / f"bench/o1/workloads/{name}.cairo"
+        invoke(sys.executable, "-I", search, src, "--out", output, "--inputs", "0", "1", "7", "1000",
+               "--export", "--hc", args.hc, "--oracle", args.oracle, "--vm", args.runner, env=env)
+        result = json.loads((output / "results.json").read_bytes())
+        rows = result["candidates"]
+        if [r["stage"] for r in rows] != ["base", "o1", "o2", "power"]:
+            raise ValueError(f"{name}: missing candidate or incorrect duplicate handling")
+        for row, stages in zip(rows, [[], ["o1-loop"], ["o1-loop", "o2"], ["o1-loop", "o2", "power"]]):
+            if row["rewrites"] != stages:
+                raise ValueError(f"{name}: incorrect prefix {row['rewrites']}")
+            for sample in row["samples"]:
+                exported = output / f"{row['stage']}-{sample['input']}.executable.json"
+                if sha256(exported.read_bytes()).hexdigest() != sample["executable_sha256"]:
+                    raise ValueError("wrong standalone executable")
+        if result["winner"] != "power":
+            raise ValueError(f"{name}: unexpected selection for long inputs")
+        chosen = output / result["winner"]
+        invoke(args.hc, "verify", chosen, "--against", src, "--no-gas", "--through", "o2",
+               "--require-complete", env=env, success=False)
+        bad = output / "incorrect-result.json"
+        invoke(args.runner, "standalone", chosen / "base.sierra.json", "--casm", chosen / "output.ir.json",
+               "--arg", "0", "--expected", "1", "-o", bad, success=False)
+        if bad.exists():
+            raise ValueError("published an invalid return assertion")
+    print("portfolio: both scalar ABIs, 8 distinct checked candidates, 32 proof-mode executions, "
+          "two invalid ceilings and two wrong return assertions rejected")
+
+
 def check_proposals(args, work):
     # Seed 1000 used to lose a carried value across a call with unknown AP
     # change. Seed 1032 has different references reaching a common merge.
@@ -248,6 +281,7 @@ def main():
         rows = {key: future.result() for key, future in futures.items()}
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
+        check_portfolio(args, work, env)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")
