@@ -276,6 +276,15 @@ checkIntrinsic owner at op out xs = do
     ("gas_reserve_utilize",_) -> check [Named "GasReserve"] unit
     ("pedersen",_) -> check [felt,felt] felt
     ("hades",_) -> check (replicate 3 felt) (TyTuple (replicate 3 felt))
+    -- Lowering chooses the concrete syscall from the inferred return
+    -- curve. The generic names are never standalone Sierra libfuncs.
+    ("secp_generator",_) -> arity 0 >> assert (curveName out /= Nothing)
+    _ | Just second <- lookup op [("secp256_ec_new_syscall",uint 256),
+                                   ("secp256_ec_get_point_from_x_syscall",bool)] ->
+          case out of
+            App2 "Result" (App "Option" point) _ | Just _ <- curveName point ->
+              check [uint 256,second] (result (option point) (array felt))
+            _ -> failType
     ("felt252_div",_) -> check [felt,nonzero felt] felt
     ("byte_length_dec",_) -> check [bounded 0 31] (option (bounded 0 31))
     ("byte_index_inc",_) -> check [bounded 0 30] (option (bounded 0 30))

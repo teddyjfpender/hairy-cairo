@@ -165,7 +165,7 @@ lirDocuments (Recorded target gas (LProgram _ fns) emission program) = do
     (lowError unknownSpan "inconsistent function layout table")
   ts <- traverse typeRow (S.progTypes program)
   pairs <- sequence [function (typeSlots emission) ids i fn layout | (i,fn,layout) <- zip3 [0..] fns layouts]
-  let doc = object (header <> ["format" .= ("hc-lir/v1" :: Text),"types" .= ts,"functions" .= map fst pairs])
+  let doc = object (header <> ["format" .= ("hc-lir/placed/v1" :: Text),"types" .= ts,"functions" .= map fst pairs])
       cert input output = object (header <>
         ["format" .= ("hc-cert/lir-sierra/v1" :: Text),"lir_sha256" .= input,
          "sierra_sha256" .= output,"functions" .= map snd pairs])
