@@ -245,6 +245,10 @@ builtinCall method env sp q raw args = do
     ("append", [a, v]) -> unify sp a (array v) >> byRef "array_append" unit
     ("span", [t]) | App "Box" (TySnapshot (TyFixedArray a k)) <- peel t, k > 0 ->
       bySnap "boxed_span" (App "Span" a)
+    -- SpanToSpan in Cairo 2.22 returns a copy of the span. Reusing the
+    -- array-to-span intrinsic here would create a nested span payload.
+    ("span", [t]) | App "Span" _ <- peel t, [value] <- args ->
+      pure (if t == peel t then value else Expr (peel t) sp (EDesnap value))
     ("span", [t]) -> do
       a <- asCollection t
       case peel t of

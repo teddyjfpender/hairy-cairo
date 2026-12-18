@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
+from _common import UPSTREAM_VERSION
 from _project_language import Project
 
 
@@ -71,6 +72,18 @@ def builtins() -> Iterator[Project]:
     yield Project("reject/builtin_ec_trait", """
         fn main()->felt252{core::ec::EcPointTrait::new_nz_from_x(1).unwrap().x()}
     """, error="E0002")
+    span_view = "fn main()->u32 {array![1_u32].span().span().len()}"
+    if UPSTREAM_VERSION == "2.22.0":
+        yield Project("builtin/span_view", span_view, (1,))
+        yield Project("builtin/span_view_qualified", """
+            fn main()->(u32,u32,u32) {
+                let s=array![2_u32,3].span();
+                let t=ToSpanTrait::<Span<u32>, u32>::span(@s);
+                (*t.at(0), *(@s).span().at(1), s.len())
+            }
+        """, (2, 3, 2), indexed=True)
+    else:
+        yield Project("reject/builtin_span_view", span_view, error="E0002")
     for label, expression, code in (
         ("free", "let xs=array![1_u32];len(@xs)", "E0006"),
         ("owner", "let xs=array![1_u32];Array::len(@xs)", "E2086"),
@@ -91,7 +104,6 @@ def builtins() -> Iterator[Project]:
         ("arity", "array![1_u32].len(1)", "E2030"),
         ("slice", "array![1_u32].slice(0,1).len()", "E0002"),
         ("fixed_len", "[1_u32,2].len()", "E0002"),
-        ("span_view", "array![1_u32].span().span().len()", "E0002"),
         ("box_payload", "BoxTrait::<u64>::unbox(BoxTrait::new(1_u32))", "E2041"),
         ("bare_default", "default()", "E0006"),
         ("static_default", "u32::default()", "E2086"),
