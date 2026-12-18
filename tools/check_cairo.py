@@ -107,6 +107,49 @@ def unmetered_queries(oracle: Path, compilers: tuple[Path, Path], checker: Path,
                     raise ValueError(f"expected refusal on {case} with {opts}: {result}")
 
 
+def output_controls(work: Path, project: Path, compilers: tuple[Path, Path]) -> int:
+    """A later failure must leave earlier artifacts and every loaded input intact."""
+    count = 0
+    module = project / "src/calc.cairo"
+    manifest = project / "cairo_project.toml"
+    link = work / "module-link"
+    hardlink = work / "module-alias"
+    link.symlink_to(module)
+    os.link(module, hardlink)
+    for compiler in compilers:
+        prefix = work / ("staging-" + compiler.name)
+        prefix.mkdir()
+        main, casm_path, ir, cert = (prefix / x for x in ("sierra", "casm", "ir", "cert"))
+        for dest in (main, casm_path, ir, cert):
+            dest.write_text("previous contents\n")
+        alias = prefix / "other"
+        os.link(main, alias)
+        snapshot = {p: p.read_bytes() for p in (module, manifest, main, casm_path, ir, cert, alias)}
+        cmd = [compiler, "compile-cairo", project, "-o", main, "--casm", casm_path, "--cert-v1", cert]
+
+        def refusal(*args):
+            nonlocal count
+            p = subprocess.run(args, capture_output=True, timeout=60)
+            if p.returncode not in (1, 2, 3):
+                raise ValueError(f"expected a clean refusal for {args}: {p.returncode}")
+            if any(f.read_bytes() != data for f, data in snapshot.items()):
+                raise ValueError(f"{compiler.name} overwrote an input or previous artifact")
+            if any(p.name.startswith(".hc") for p in prefix.iterdir()):
+                raise ValueError(f"{compiler.name} left an unfinished output")
+            count += 1
+
+        for path in (module, manifest, link, hardlink, alias, prefix / "missing/sub"):
+            refusal(*cmd, "--o2-ir", path)
+        refusal(compiler, "compile-cairo", CORPUS / "blake_blocks/program.cairo",
+                "-o", main, "--frontend", "upstream", "--casm", casm_path, "--o2-ir", ir)
+        run(*cmd, "--o2-ir", ir)
+        for path in (main, casm_path, ir, cert):
+            json.loads(path.read_bytes())
+        if any(p.read_bytes() != snapshot[p] for p in (module, manifest, alias)):
+            raise ValueError(f"{compiler.name} failed to isolate replacements")
+    return count
+
+
 def main() -> None:
     if len(sys.argv) not in (5, 6) or (len(sys.argv) == 6 and sys.argv[5] != "--full"):
         sys.exit(__doc__)
@@ -125,6 +168,7 @@ def main() -> None:
         cli_case(oracle, compilers, checker, work / "project", project, True)
         negative_tests(work, compilers)
         unmetered_queries(oracle, compilers, checker, work)
+        staged = output_controls(work, project, compilers)
 
         def check(path: Path) -> bool:
             pinned = path.name == "program.cairo"
@@ -142,7 +186,7 @@ def main() -> None:
             loop_complete = sum(pool.map(check, loops))
         print(f"explicit upstream frontend, both backends: 1 multi-file project, {len(cases)} pinned "
               f"({complete} complete), {len(loops)} unmetered ({loop_complete} complete), "
-              "3 AP-only gas controls, 10 rejection controls")
+              f"3 AP-only gas controls, 10 rejection controls, {staged} staging refusals")
 
 
 if __name__ == "__main__":

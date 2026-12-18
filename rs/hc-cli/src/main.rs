@@ -4,11 +4,13 @@
 //! uses for differential testing. `compile` exits 3 when the program lies outside the supported
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod output;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, ExitCode};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow};
 use clap::{Parser, Subcommand};
 
 /// Exit status for a program outside the supported subset.
@@ -107,30 +109,13 @@ impl From<anyhow::Error> for Failure {
     }
 }
 
-/// Reject colliding destinations before any output is written.
-fn distinct_paths(source: &Path, outputs: &[Option<&Path>]) -> Result<()> {
-    let mut seen = BTreeSet::from([source
-        .canonicalize()
-        .with_context(|| format!("opening {}", source.display()))?]);
-    for path in outputs.iter().flatten() {
-        let full = if path.exists() {
-            ensure!(path.is_file(), "output is not a file: {}", path.display());
-            path.canonicalize()?
-        } else {
-            let name = path.file_name().context("expected an output file name")?;
-            std::path::absolute(path)?
-                .parent()
-                .context("expected an output directory")?
-                .canonicalize()?
-                .join(name)
-        };
-        ensure!(seen.insert(full), "overlapping input and output paths: {}", path.display());
-    }
-    Ok(())
+struct FrontInput {
+    bytes: Vec<u8>,
+    sources: Vec<PathBuf>,
 }
 
 /// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
-fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<Vec<u8>, Failure> {
+fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput, Failure> {
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
@@ -160,6 +145,9 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<Vec<u8>, F
     proc.arg(subcommand)
         .arg(std::path::absolute(source).context("resolving Cairo input")?)
         .args(["-o", "-"]);
+    if matches!(mode, Frontend::Native) {
+        proc.arg("--with-sources");
+    }
     if !gas {
         proc.arg("--no-gas");
     }
@@ -171,7 +159,18 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<Vec<u8>, F
         }
         return Err(anyhow!("{command} failed ({}): {message}", output.status).into());
     }
-    Ok(output.stdout)
+    let mut sources = vec![source.to_path_buf()];
+    if matches!(mode, Frontend::Native) {
+        let report = output
+            .stderr
+            .split(|&b| b == b'\n')
+            .find_map(|line| line.strip_prefix(b"hc-sources "))
+            .context("hc-hs omitted the native source list")?;
+        let files: Vec<PathBuf> =
+            serde_json::from_slice(report).context("hc-hs returned invalid source paths")?;
+        sources.extend(files);
+    }
+    Ok(FrontInput { bytes: output.stdout, sources })
 }
 
 fn compile_cairo(
@@ -190,22 +189,23 @@ fn compile_cairo(
     {
         return Err(anyhow!("--cert-v1, --gas-meta, --o2-ir and --claims require --casm").into());
     }
-    let json = (out != Path::new("-")).then_some(out);
-    distinct_paths(source, &[json, text, casm, cert, meta, ir])?;
-    let bytes = frontend_bytes(source, frontend, !options.no_gas)?;
+    let FrontInput { bytes, sources } = frontend_bytes(source, frontend, !options.no_gas)?;
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
-    if let Some(dst) = casm {
-        compile(&bytes, &program, dst, options, ClaimsArg::Registry)?;
-    }
+    let mut files = match casm {
+        Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry)?,
+        None => Vec::new(),
+    };
     if let Some(path) = text {
-        std::fs::write(path, hc_sierra::render(&program))
-            .with_context(|| format!("writing {}", path.display()))?;
+        files.push((path.to_owned(), hc_sierra::render(&program).into_bytes()));
     }
-    if let Some(path) = json {
-        std::fs::write(path, bytes).with_context(|| format!("writing {}", path.display()))?;
-    } else {
+    let root = (matches!(frontend, Frontend::Upstream) && source.is_dir()).then_some(source);
+    if out == Path::new("-") {
         use std::io::Write;
+        output::write(&sources, files, root)?;
         std::io::stdout().lock().write_all(&bytes).context("writing Sierra JSON")?;
+    } else {
+        files.push((out.to_path_buf(), bytes));
+        output::write(&sources, files, root)?;
     }
     Ok(())
 }
@@ -216,7 +216,7 @@ fn compile(
     out: &Path,
     options: &Backend,
     default_claims: ClaimsArg,
-) -> Result<(), Failure> {
+) -> Result<Vec<output::Artifact>, Failure> {
     let cert = options.cert_v1.as_deref();
     let gas_meta = options.gas_meta.as_deref();
     let claims = options.claims.unwrap_or(default_claims);
@@ -248,40 +248,32 @@ fn compile(
         }
         None => None,
     };
-    std::fs::write(out, serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n")
-        .with_context(|| format!("writing {}", out.display()))?;
+    let bytes_out = serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n";
+    let mut files = vec![(out.to_owned(), bytes_out.into_bytes())];
     if let (Some(path), Some(doc)) = (&options.o2_ir, ir) {
         let text = hc_core::to_canonical(&doc).map_err(|e| anyhow!("{e}"))?;
-        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+        files.push((path.clone(), (text + "\n").into_bytes()));
     }
     if let Some(path) = gas_meta {
         let meta = hc_compile::certificate::gas_meta(program, &compiled, bytes);
         let text = hc_core::to_canonical(&meta).map_err(|e| anyhow!("{e}"))?;
-        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+        files.push((path.to_path_buf(), (text + "\n").into_bytes()));
     }
     if let (Some(path), Some(c)) = (cert, certificate) {
         let text = hc_core::to_canonical(&c).map_err(|e| anyhow!("{e}"))?;
-        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+        files.push((path.to_path_buf(), (text + "\n").into_bytes()));
     }
-    Ok(())
+    Ok(files)
 }
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         Command::Compile { sierra, out, options } => {
-            distinct_paths(
-                &sierra,
-                &[
-                    Some(&out),
-                    options.cert_v1.as_deref(),
-                    options.gas_meta.as_deref(),
-                    options.o2_ir.as_deref(),
-                ],
-            )?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
             let program = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
-            compile(&bytes, &program, &out, &options, ClaimsArg::Baseline)?;
+            let files = compile(&bytes, &program, &out, &options, ClaimsArg::Baseline)?;
+            output::write(&[sierra], files, None)?;
         }
         Command::CompileCairo { source, out, frontend, text, casm, options } => {
             compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
