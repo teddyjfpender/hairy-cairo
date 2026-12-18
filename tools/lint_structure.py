@@ -32,7 +32,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO, sha256_file  # noqa: E402
+from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 CORE = [
     "README.md",
@@ -63,6 +63,8 @@ CORE = [
     "bench/o2/runner/Cargo.lock",
     "rs/Cargo.toml",
     "rs/Cargo.lock",
+    "rs/oracle-219/Cargo.toml",
+    "rs/oracle-219/Cargo.lock",
     "rs/rustfmt.toml",
     "rs/clippy.toml",
     "rs/rust-toolchain.toml",
@@ -128,7 +130,10 @@ RS_ALLOWED = {
     "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
 }
 RS_UPSTREAM_LINKER = "hc-oracle"
-UPSTREAM_PIN = "=2.19.6"
+RS_WORKSPACES = {
+    "rs": (RS_CRATES, UPSTREAM_VERSION),
+    "rs/oracle-219": (["hc-oracle", "hc-bench", "hc-conform"], LEGACY_VERSION),
+}
 # DEP-7: text that marks a file as copied from upstream cairo-lang.
 UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
 # Anything that lets a definition or proof bypass the kernel (review finding M1-9 added the last
@@ -214,16 +219,17 @@ def check_layout() -> None:
             fail("LAYOUT", f"missing {cabal.relative_to(REPO)}")
         elif "test-suite" not in cabal.read_text():
             fail("LAYOUT", f"{package} has no test-suite")
-    for crate in RS_CRATES:
-        if not (REPO / "rs" / crate / "Cargo.toml").is_file():
-            fail("LAYOUT", f"missing rs/{crate}/Cargo.toml")
     project = (REPO / "hs" / "cabal.project").read_text()
     listed = re.findall(r"^\s+(hc-[a-z-]+)\s*$", project, re.MULTILINE)
     if sorted(listed) != sorted(HS_PACKAGES):
         fail("LAYOUT", f"hs/cabal.project packages {listed} != {HS_PACKAGES}")
-    members = tomllib.loads((REPO / "rs" / "Cargo.toml").read_text())["workspace"]["members"]
-    if sorted(members) != sorted(RS_CRATES):
-        fail("LAYOUT", f"rs workspace members {members} != {RS_CRATES}")
+    for root, (crates, _) in RS_WORKSPACES.items():
+        for crate in crates:
+            if not (REPO / root / crate / "Cargo.toml").is_file():
+                fail("LAYOUT", f"missing {root}/{crate}/Cargo.toml")
+        members = tomllib.loads((REPO / root / "Cargo.toml").read_text())["workspace"]["members"]
+        if sorted(members) != sorted(crates):
+            fail("LAYOUT", f"{root} workspace members {members} != {crates}")
 
 
 def check_lean_deps() -> None:
@@ -253,20 +259,37 @@ def check_impl_deps() -> None:
 
 
 def check_upstream_pin() -> None:
-    workspace = tomllib.loads((REPO / "rs" / "Cargo.toml").read_text())
-    for name, spec in workspace["workspace"].get("dependencies", {}).items():
-        if name.startswith("cairo-lang-"):
-            version = spec if isinstance(spec, str) else spec.get("version")
-            if version != UPSTREAM_PIN:
-                fail("DEP-6", f"rs/Cargo.toml pins {name} at {version!r}; must be {UPSTREAM_PIN!r}")
-    for crate in RS_CRATES:
-        upstream = {d for d in crate_deps(crate) if d.startswith("cairo-lang-")}
-        if upstream and crate != RS_UPSTREAM_LINKER:
-            fail("DEP-6", f"rs/{crate} links {sorted(upstream)}; only {RS_UPSTREAM_LINKER} may")
+    for root, (crates, release) in RS_WORKSPACES.items():
+        workspace = tomllib.loads((REPO / root / "Cargo.toml").read_text())
+        deps = workspace["workspace"]["dependencies"]
+        for name, spec in deps.items():
+            if name.startswith("cairo-lang-"):
+                version = spec if isinstance(spec, str) else spec.get("version")
+                if version != f"={release}":
+                    fail("DEP-6", f"{root} pins {name} at {version!r}, expected ={release}")
+        # Check transitive versions too. A mixed lockfile can silently
+        # mislabel the compiler, cost tables and the selected corelib.
+        locked = tomllib.loads((REPO / root / "Cargo.lock").read_text())["package"]
+        for package in locked:
+            name, version = package["name"], package["version"]
+            # The lexer token crate has its own semver line, shared by
+            # the 2.19.6 and 2.22.0 compiler workspaces.
+            expected = "1.0.0" if name == "cairo-lang-primitive-token" else release
+            if name.startswith("cairo-lang-") and version != expected:
+                fail("DEP-6", f"{root}/Cargo.lock contains {name} {version}, expected {expected}")
+        for crate in crates:
+            upstream = {d for d in crate_deps(root, crate) if d.startswith("cairo-lang-")}
+            if upstream and crate != RS_UPSTREAM_LINKER:
+                fail("DEP-6", f"{root}/{crate} links {sorted(upstream)}, only {RS_UPSTREAM_LINKER} may")
+            if crate == RS_UPSTREAM_LINKER:
+                declared = tomllib.loads((REPO / root / crate / "Cargo.toml").read_text())["dependencies"]
+                for dep in upstream:
+                    if dep not in deps or not isinstance(declared[dep], dict) or not declared[dep].get("workspace"):
+                        fail("DEP-6", f"{root}/{crate} must inherit the pinned {dep} from the workspace")
 
 
-def crate_deps(crate: str) -> set[str]:
-    manifest = tomllib.loads((REPO / "rs" / crate / "Cargo.toml").read_text())
+def crate_deps(root: str, crate: str) -> set[str]:
+    manifest = tomllib.loads((REPO / root / crate / "Cargo.toml").read_text())
     return set(manifest.get("dependencies", {})) | set(manifest.get("dev-dependencies", {}))
 
 
@@ -284,10 +307,11 @@ def check_package_graphs() -> None:
         extra = cabal_deps(package) - HS_ALLOWED[package]
         if extra:
             fail("DEP-9", f"hs/{package} depends on {sorted(extra)}; allowed {sorted(HS_ALLOWED[package])}")
-    for crate in RS_CRATES:
-        extra = {d for d in crate_deps(crate) if d.startswith("hc-")} - RS_ALLOWED[crate]
-        if extra:
-            fail("DEP-10", f"rs/{crate} depends on {sorted(extra)}; allowed {sorted(RS_ALLOWED[crate])}")
+    for root, (crates, _) in RS_WORKSPACES.items():
+        for crate in crates:
+            extra = {d for d in crate_deps(root, crate) if d.startswith("hc-")} - RS_ALLOWED[crate]
+            if extra:
+                fail("DEP-10", f"{root}/{crate} depends on {sorted(extra)}, allowed {sorted(RS_ALLOWED[crate])}")
 
 
 TRUST_TARGET = "the trust-base claim is a target, not yet a fact"
