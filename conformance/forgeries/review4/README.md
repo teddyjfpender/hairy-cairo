@@ -1,7 +1,14 @@
 # Review 4 counterexamples (adversarial review of the r4 integration, `main` 1a3aeb2)
 
-Branch `review/r4`. `run.py` reproduces every finding below and counts what still stands; it exits
-1 while anything does. It is **not** wired into `make conform`, because findings 1 to 4 are open.
+Branch `review/r4`, merged into `main`. `run.py` reproduces every finding below and counts what
+still stands; it exits 1 while anything does (about 20 minutes, not in the gate).
+
+**Status after the fixes** (`docs/milestones/O2-status.md`, "Review 4 findings"): 1 to 6 fixed
+(4 by making O2-RANGE opt-in, `hc-o2 --range`), 7 documented, 8 to 10 open. `regress.py` replays
+the fixed counterexamples in their fast form and is part of `make conform` (findings 1, 4, 5, 6 and
+the static half of D always; D's re-measurement when `C0_PYTHON` is set). Since the fixes, `run.py`'s
+B and C configurations run hc-o2 without O2-RANGE unless a configuration passes `--range`.
+
 Run it after `make rs hs lean runners`:
 
 ```

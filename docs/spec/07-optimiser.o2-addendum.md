@@ -151,6 +151,14 @@ Readers then read `x`. A copy whose position is referenced before it (a cell wri
 refused by the write-ahead rule of O2.4. This removes the argument and result copies that
 O2-INLINE leaves around an inlined body. Obligation OBL-O2-COPY.
 
+**Induction-variable slots (review 4, finding 1).** The IV rewrite redefines its slot (it holds
+`d`, not `s`) and, with an affine accumulator, the accumulator's slot (`w`, not `acc`); only the
+instructions the IV rewrite renders (step, exit copies, the affine multiply and add) translate
+back. A deleted copy or folded increment that reads one of those slots, or that is one of those
+instructions, is refused (`plan`), so its push stays. Before this,
+`for i in 0..n { a = kernel(a, i) }` with the kernel inlined deleted the argument copy of `i` and
+the kernel read `d` (n = 1: 4 instead of 3).
+
 ### O2-PTR: pointer increments folded into offsets (r4)
 
 A push `q = p + k` (an immediate `k < 2^14`, `p` known before `q`) whose readers after it use `q`
@@ -213,6 +221,12 @@ it has none. After a call whose callee has no fixed ap change, the code must rea
 the callee's return cells (checked). Obligation OBL-O2-RANGE.
 
 **Assumption (stated in every certificate):** the caller passes a value of the declared type.
+**Opt-in (review 4, finding 4).** Nothing in the CASM enforces the assumption: `main(n: u32)` run
+with the raw felt `n = P - 1` returns `success [0]` in 24 steps upstream, while the rewritten code
+never finished (20 s and 60 s timeouts; one run reached 21 GB). O2-RANGE is therefore off by
+default and enabled with `hc-o2 --range` (`--no-range` is kept as a no-op); bench/o2 reports it as
+the separate `o2_range` arm, never in the headline. Whether Starknet entry-point Serde
+deserialisation guarantees the declared type for contract entry points is NEEDS-VERIFICATION.
 Upstream's own code assumes this of every typed value (a `u32` add checks the sum, not the
 operands). Without `--sierra` the rewrite never applies.
 

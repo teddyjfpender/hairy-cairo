@@ -317,12 +317,25 @@ def tailReturn (doc : Doc) (r : Nat) (pc0 : Nat) : Except String Unit := do
 /-- A leaf. -/
 def leafOf (st : St) (out : Out) : Tree := .leaf st.cs.reverse st.evs.reverse out
 
-/-- Every path from `st`: the tree, and the memory at each `next` leaf. -/
-def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int × Poly)))
-  | 0, st => throw s!"path too long at pc {st.pc}"
-  | fuel + 1, st0 => do
+/-- Instructions `explore` may visit over all paths of one segment. Paths double at every
+symbolic `jnz` whose sides meet again; without a bound a 66-instruction u64 loop took 49 GB
+before it was killed (review 4, finding 6). Past the bound the lift is refused (incomplete, never
+unsound: a refused lift accepts nothing). -/
+def exploreBudget : Nat := 1000000
+
+/-- Every path from `st`: the tree, and the memory at each `next` leaf. The budget counts the
+instructions visited over every path so far; past it the lift is refused. -/
+def explore (cx : Ctx) : Nat → St → Nat → Except String (Tree × List (List (Int × Poly)) × Nat)
+  | 0, st, _ => throw s!"path too long at pc {st.pc}"
+  | _, st, 0 => throw s!"too many paths: the lift visited {exploreBudget} instructions (at pc {st.pc})"
+  | fuel + 1, st0, budget + 1 => do
     if st0.steps > 0 && st0.pc == cx.cut then
-      return (leafOf st0 (.next (nextCells cx st0)), [st0.mem])
+      return (leafOf st0 (.next (nextCells cx st0)), [st0.mem], budget)
+    -- every segment is acyclic (entry to cut, cut to cut, entry to tail call): a path longer
+    -- than the function's code revisits a pc, i.e. loops without passing the cut. Refused
+    -- before the symbolic values it would carry round grow (review 4, finding 6).
+    if st0.steps > cx.hi - cx.lo then
+      throw s!"a path loops without reaching the cut point (at pc {st0.pc})"
     unless cx.lo ≤ st0.pc && st0.pc < cx.hi do throw s!"the path leaves the function at pc {st0.pc}"
     let some ins := cx.doc.at? st0.pc | throw s!"no instruction at pc {st0.pc}"
     let mut st := { st0 with steps := st0.steps + 1 }
@@ -332,20 +345,20 @@ def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int �
     match ins.body with
     | .assert a r =>
       let st1 ← doAssert cx st a r
-      explore cx fuel { st1 with pc := fall, ap := st1.ap + inc }
+      explore cx fuel { st1 with pc := fall, ap := st1.ap + inc } budget
     | .jump (.imm k) true =>
-      explore cx fuel { st with pc := (st.pc + k).toNat, ap := st.ap + inc }
+      explore cx fuel { st with pc := (st.pc + k).toNat, ap := st.ap + inc } budget
     | .jnz (.imm k) c =>
       let v ← known cx st c
       let st1 := { st with ap := st.ap + inc }
       let taken := { st1 with pc := (st1.pc + k).toNat }
       let notTaken := { st1 with pc := fall }
       match asConst v with
-      | some x => if x == 0 then explore cx fuel notTaken else explore cx fuel taken
+      | some x => if x == 0 then explore cx fuel notTaken budget else explore cx fuel taken budget
       | none =>
-        let (nz, m1) ← explore cx fuel taken
-        let (z, m2) ← explore cx fuel notTaken
-        pure (.branch v nz z, m1 ++ m2)
+        let (nz, m1, b1) ← explore cx fuel taken budget
+        let (z, m2, b2) ← explore cx fuel notTaken b1
+        pure (.branch v nz z, m1 ++ m2, b2)
     | .call (.imm k) true =>
       let target := (st.pc + k).toNat
       if cx.mode == .frame && cx.self == some target then
@@ -354,7 +367,7 @@ def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int �
         let mut cells : List (Int × Poly) := []
         for i in List.range cx.params do
           cells := cells ++ [(-(2 + (cx.params : Int)) + i, ← known cx st ⟨.ap, -((cx.params : Int)) + i⟩)]
-        return (leafOf st (.next cells), [])
+        return (leafOf st (.next cells), [], budget)
       let some fn := cx.doc.fnAt? target | throw s!"call to pc {target}, not a function entry"
       let delta ← apChange cx.doc 32 target
       let mut args : List Poly := []
@@ -365,16 +378,16 @@ def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int �
       for j in List.range delta.toNat do
         mem := (st.ap + 2 + j, Poly.atom (.ev s!"{key}.{j}")) :: mem
       explore cx fuel { st' with mem, blocked := st.ap :: (st.ap + 1) :: st.blocked,
-                                  ap := st.ap + 2 + delta, pc := fall }
+                                  ap := st.ap + 2 + delta, pc := fall } budget
     | .ret =>
       let mut vals : List Poly := []
       for i in List.range cx.returns do
         vals := vals ++ [← known cx st ⟨.ap, -((cx.returns : Int)) + i⟩]
-      pure (leafOf st (.exit vals), [])
+      pure (leafOf st (.exit vals), [], budget)
     | .addAp (.imm k) =>
       -- `ap` never moves down: cells at and above `ap` stay unwritten (LIFT-1)
       if k < 0 then throw s!"ap += {k} at pc {st.pc}"
-      explore cx fuel { st with pc := fall, ap := st.ap + k }
+      explore cx fuel { st with pc := fall, ap := st.ap + k } budget
     | _ => throw s!"unsupported instruction at pc {st.pc}"
 
 /-- The empty path state. -/
@@ -392,12 +405,12 @@ def liftLoop (doc : Doc) (f : Fn) (cut : Nat) (window : Nat := 256) : Except Str
   let (lo, hi) := doc.range f
   let base : Ctx := { doc, mode := .entry, params := f.params, returns := f.returns, lo, hi, cut,
                       fpVals := [], window }
-  let (entry, mems) ← explore base 100000 (St.init f.entry)
+  let (entry, mems, _) ← explore base 100000 (St.init f.entry) exploreBudget
   let fpVals ← match mems with
     | [m] => pure m
     | [] => throw s!"{f.name}: the entry never reaches the cut point {cut}"
     | _ => throw s!"{f.name}: {mems.length} entry paths reach the cut point"
-  let (body, _) ← explore { base with mode := .loop, fpVals } 100000 (St.init cut)
+  let (body, _, _) ← explore { base with mode := .loop, fpVals } 100000 (St.init cut) exploreBudget
   pure { prog := { entry, body }, fpVals }
 
 /-- Lifts a tail-recursive function: each call is one iteration, from its entry to a tail call
@@ -407,7 +420,7 @@ def liftRec (doc : Doc) (f : Fn) : Except String LoopProg := do
   let (lo, hi) := doc.range f
   let cx : Ctx := { doc, mode := .frame, params := f.params, returns := f.returns, lo, hi,
                     cut := doc.size + 1, fpVals := [], window := 0, self := some f.entry }
-  let (body, _) ← explore cx 100000 (St.init f.entry)
+  let (body, _, _) ← explore cx 100000 (St.init f.entry) exploreBudget
   let argCells := (List.range f.params).map fun (i : Nat) => (-(2 + (f.params : Int)) + i)
   pure { entry := .leaf [] [] (.next (argCells.map fun c => (c, Poly.atom (.arg c)))), body }
 

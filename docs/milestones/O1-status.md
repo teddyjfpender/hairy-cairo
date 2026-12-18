@@ -27,6 +27,13 @@ Cairo 0 column: steps geomean against Cairo 0 is now upstream 1.954, fork 1.794,
 1.668, 1.532, 1.324), still 0 / 7 at parity. The tables in §2 below are the earlier run; the
 current ones are in `bench/o1/results.json`.
 
+**Update after review 4 (findings 2 and 3).** Cairo 0 steps now exclude output I/O
+(`bench/o1/c0_run.py` measures each program with `serialize_word(x)` replaced by a tempvar; values
+still come from the program as written), and u128_checked gained the hand-inlined variant
+`u128_checked_inline` (6614 steps). `python3 -I bench/o1/run.py` (exit 0, real 19.1 s) changed only
+the Cairo 0 column: steps geomean against Cairo 0 is now upstream 2.097, fork 1.925, o1 1.663
+(o1_peel 1.66), 0 / 7 at parity.
+
 **What was built.** `hs/hc-opt` rewrites upstream's Sierra. The result is then compiled and run
 by the **unmodified** upstream 2.19.6 Sierra→CASM compiler and VM (path S, ADR 0010). It
 implements two rules: O1-LOOP turns self tail calls into backward jumps, and O1-RANGE removes

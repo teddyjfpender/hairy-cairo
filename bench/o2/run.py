@@ -50,7 +50,7 @@ WORKLOADS = {
     "felt_loop": (1000, [0, 1, 2, 7, 64], ["felt_loop_affine"]),
     "fib": (1000, [0, 1, 2, 7, 64], ["fib_ap3"]),
     "recurrence": (256, [0, 1, 2, 7, 64], ["recurrence_expert", "recurrence_loop"]),
-    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked", "u128_checked_loop"]),
+    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked", "u128_checked_loop", "u128_checked_inline"]),
     # n = 257 overflows u32 in 16777213 * i + 12345: the failure path.
     "div12289": (256, [0, 1, 2, 7, 257], ["div12289_expert", "div12289_loop"]),
     "pedersen_chain": (64, [0, 1, 2, 7], ["pedersen_chain_expert"]),
@@ -62,16 +62,19 @@ O1_ARGS = ["--range", "on", "--loop", "stores"]
 # added on r4/o2perf (O2-EXITDUP, O2-BOUND, O2-RANGE, O2-INLINE, O2-COPY, O2-PTR, O2-DEADRET); o2_r3 is the
 # O2 of review 3 (every R4 rewrite off), o2_local adds the ones that need no inlining (EXITDUP,
 # BOUND, RANGE), o2_checked is every rewrite hc-check casm-o2 accepts (no INLINE, RANGE,
-# DEADRET), o2 is everything.
+# DEADRET), o2_range is o2 plus O2-RANGE, and o2 (the headline) is hc-o2's default: everything but
+# O2-RANGE, which assumes the entry's caller passes a value of the declared type (review 4,
+# finding 4: on a raw felt above it upstream returns an empty range where O2-RANGE runs on).
 R4_OFF = ["--no-exit-dup", "--no-bound", "--no-inline", "--no-mid-copies", "--no-ptr", "--no-range", "--no-dead-ret"]
 O2_VARIANTS = {
     "o2_rotate": ["--no-copies", "--no-iv", "--no-const", *R4_OFF],
     "o2_frame": ["--no-iv", "--no-const", *R4_OFF],
     "o2_noiv": ["--no-iv", *R4_OFF],
     "o2_r3": R4_OFF,
-    "o2_local": ["--no-inline", "--no-mid-copies", "--no-ptr", "--no-dead-ret"],
+    "o2_local": ["--no-inline", "--no-mid-copies", "--no-ptr", "--no-dead-ret", "--range"],
     # every rewrite `hc-check casm-o2` has a rule for: O2-INLINE, O2-RANGE and O2-DEADRET off
     "o2_checked": ["--no-inline", "--no-range", "--no-dead-ret"],
+    "o2_range": ["--range"],
     "o2": [],
 }
 METRICS = ("steps", "range_check", "memory_holes", "bytecode_len")
@@ -234,7 +237,7 @@ def main():
                 "input": {"n": n},
                 "outputs": expected["values"],
                 "cairo0_best_variant": best,
-                "cairo0": {v: shape(r) | {"command": r["command"]} for v, r in cairo0.items()},
+                "cairo0": {v: shape(r) | {k: r[k] for k in ("output_io", "steps_with_io") if k in r} | {"command": r["command"]} for v, r in cairo0.items()},
                 "arms": {a: shape(r) | {"command": r["command"]} for a, r in arms.items()},
                 "hc_o2": reports,
                 "differential_steps": paths,
@@ -255,7 +258,9 @@ def main():
         "only (ADR 0010 path C). Every figure was produced by the command recorded next to it. "
         "hc-opt and hc-o2 certificates are UNCHECKED: nothing here is certified.",
         "runners": {
-            "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input",
+            "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; "
+            "steps, holes and builtins of the program with each serialize_word(x) replaced by a tempvar (no output I/O, "
+            "as the modern arm returns its value to the runner; bench/o1/c0_run.py), values from the program as written",
             "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
             "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
             "o1": "hc-opt --range on --loop stores on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM",

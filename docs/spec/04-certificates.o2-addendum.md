@@ -101,6 +101,14 @@ symbolic execution, not by replaying the obligations one at a time:
    - LIFT-5: a read of memory not written on the path (`[[c] + k]`) is an event.
    - LIFT-6: the CASM model is the felt252 field with the VM's instruction semantics as decoded
      by `o2-casm/v0`; nothing about `jnz`, `ret` or `call` encoding is proved here.
+   - LIFT-7 (review 4, finding 5): the `o2-casm/v0` IR is what upstream's assembler turns into the
+     executed words; casm-o2 never sees bytecode. The parser rejects the IR instructions the
+     assembler cannot encode and the lift would misread (`inc_ap` on a `call`, a `ret` or an
+     `ap +=`); the rest of the assembly step (offset ranges, word layout) is trusted.
+   - Bounds (review 4, finding 6): every lifted segment is acyclic, so a path longer than its
+     function's code (it revisits a pc without reaching the cut) refuses the lift, and one segment
+     may visit at most 1000000 instructions over all its paths. Both only refuse (incomplete,
+     never unsound); before them a 66-instruction u64 loop ran the checker to 49 GB.
 2. **State map** (`Opt/O2.lean`). From the witness: new header cells as polynomials over the old
    ones (frame relocation; IV `d = sign·(s − e)`; affine `w = acc + c` with `c` in an fp home),
    and invariant cells (`fp` homes, folded constants) as values. Every new body cell read must be

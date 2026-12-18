@@ -1,6 +1,6 @@
 {
  "seed": 1321,
- "class": "MISCOMPILE-O2",
+ "class": "ok",
  "checker": "rejected",
  "upstream": {
   "0": {

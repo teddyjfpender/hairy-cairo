@@ -63,6 +63,7 @@ data O2Options = O2Options
   -- ^ O2-PTR: pointer increments folded into dereference offsets
   , o2Range :: !Bool
   -- ^ O2-RANGE: an entry's @int_range_try_new(0, end)@ test dropped by @end@'s unsigned type
+  -- (off by default: an assumption about the entry's caller, see 'defaultO2Options')
   , o2DeadRet :: !Bool
   -- ^ O2-DEADRET: return cells the only caller never reads are not pushed
   , o2ParamTypes :: !(Map.Map String [String])
@@ -70,8 +71,12 @@ data O2Options = O2Options
   }
   deriving stock (Eq, Show)
 
+-- | Every rewrite on except O2-RANGE, which assumes the entry's caller passes a value of the
+-- declared type (nothing in the CASM enforces it: on a raw felt above the type's range upstream
+-- returns an empty range where the rewritten code runs on; review 4, finding 4). It is opt-in
+-- (@hc-o2 --range@) and its savings are reported apart from the default.
 defaultO2Options :: O2Options
-defaultO2Options = O2Options True True True True True True True True True True True True Map.empty
+defaultO2Options = O2Options True True True True True True True True True True False True Map.empty
 
 type P a = Either String a
 
@@ -503,6 +508,20 @@ plan p opts l consts hoisted fuses = do
   iv <- case iv0 of
     Just v -> (\ok -> if ok then Just v else Nothing) <$> positionalFree p l (ivTestPc v)
     Nothing -> pure Nothing
+  -- The IV rewrite redefines its slot (it holds d, not s) and, with an affine accumulator, the
+  -- accumulator's slot (w, not acc); only the instructions the rewrite renders know that. A
+  -- deleted copy or folded increment (O2-COPY, O2-PTR) that reads one of those slots, or that is
+  -- one of those instructions, would hand its readers d or w instead of s or acc (review 4:
+  -- @for i in 0..n { a = kernel(a, i) }@ with the kernel inlined read the counter as d).
+  case iv of
+    Just v -> do
+      let af = ivAffine v
+          ivPcs = ivStepPc v : ivExitCopies v <> maybe [] (\a -> afMulPc a : afAddPc a : afExitCopies a) af
+          slots = OldAp (ivSlot v) : maybe [] (\a -> [OldAp (afSlot a)]) af
+          readsSlot = \case RLoc x -> x `elem` slots; ROff x _ -> x `elem` slots; _ -> False
+          bad = [pc | (pc, r) <- Map.toList consts, pc `elem` ivPcs || readsSlot r]
+      unless (null bad) (Left ("a deleted push reads the induction variable's redefined slot at pc " <> show (head bad)))
+    Nothing -> pure ()
   let ivDel = Map.union consts (maybe Map.empty (\v -> Map.singleton (ivTestPc v) (RLoc (OldAp (ivSlot v)))) iv)
   settle live iv ivDel copies (0 :: Int)
   where

@@ -1,30 +1,31 @@
 {
   "description": "O2 pilot (bench/o2/README.md). Runtime inputs; unmetered (no gas); off-chain only (ADR 0010 path C). Every figure was produced by the command recorded next to it. hc-opt and hc-o2 certificates are UNCHECKED: nothing here is certified.",
   "runners": {
-    "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input",
+    "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; steps, holes and builtins of the program with each serialize_word(x) replaced by a tempvar (no output I/O, as the modern arm returns its value to the runner; bench/o1/c0_run.py), values from the program as written",
     "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
     "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
     "o1": "hc-opt --range on --loop stores on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM",
     "o2*": "o1's Sierra lowered by upstream 2.19.6, CASM rewritten by hc-o2, run by o2-run (upstream entry wrapper, hint processor and VM)"
   },
   "geomean_step_ratio_vs_cairo0": {
-    "upstream": 1.9545,
-    "fork": 1.7945,
-    "o1": 1.5505,
-    "o2_rotate": 1.4095,
-    "o2_frame": 1.2789,
-    "o2_noiv": 1.2143,
-    "o2_r3": 1.1165,
-    "o2_local": 1.1014,
-    "o2_checked": 1.1021,
-    "o2": 1.0383
+    "upstream": 2.0965,
+    "fork": 1.9248,
+    "o1": 1.6631,
+    "o2_rotate": 1.5118,
+    "o2_frame": 1.3718,
+    "o2_noiv": 1.3025,
+    "o2_r3": 1.1976,
+    "o2_local": 1.1814,
+    "o2_checked": 1.1821,
+    "o2_range": 1.1137,
+    "o2": 1.1146
   },
   "sierra_casm_v1": {
     "felt_loop": {
       "status": "checked",
       "commands": [
-        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1.json",
-        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1.json"
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1.json"
       ],
       "verdict": "accepted: sierra-casm v1 (partial), 8 certified (conditional on 29 uncertified statements), 3 glue, 29 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
     },
@@ -47,16 +48,16 @@
     "pedersen_chain": {
       "status": "checked",
       "commands": [
-        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1.json",
-        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1.json"
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1.json"
       ],
       "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 30 uncertified statements), 3 glue, 30 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
     },
     "poseidon_chain": {
       "status": "checked",
       "commands": [
-        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1.json",
-        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1.json"
+        "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1.json",
+        "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1.json"
       ],
       "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 34 uncertified statements), 3 glue, 34 uncertified (33 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
     }
@@ -65,13 +66,14 @@
     "upstream": 0,
     "fork": 0,
     "o1": 0,
-    "o2_rotate": 1,
-    "o2_frame": 1,
-    "o2_noiv": 2,
-    "o2_r3": 3,
-    "o2_local": 4,
-    "o2_checked": 3,
-    "o2": 6
+    "o2_rotate": 0,
+    "o2_frame": 0,
+    "o2_noiv": 0,
+    "o2_r3": 0,
+    "o2_local": 1,
+    "o2_checked": 1,
+    "o2_range": 1,
+    "o2": 1
   },
   "rows": [
     {
@@ -85,11 +87,13 @@
       "cairo0_best_variant": "felt_loop_affine",
       "cairo0": {
         "felt_loop_affine": {
-          "steps": 4016,
+          "steps": 4011,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 33,
+          "bytecode_len": 30,
           "builtins": {},
+          "output_io": "excluded",
+          "steps_with_io": 4016,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/felt_loop_affine.cairo --input n=1000"
         }
       },
@@ -100,7 +104,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.sierra.json --arg 1000 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 8011,
@@ -108,7 +112,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 6013,
@@ -116,7 +120,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 5014,
@@ -124,7 +128,7 @@
           "memory_holes": 1,
           "bytecode_len": 27,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_rotate.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_rotate.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 5014,
@@ -132,7 +136,7 @@
           "memory_holes": 1,
           "bytecode_len": 27,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_frame.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_frame.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 5014,
@@ -140,7 +144,7 @@
           "memory_holes": 1,
           "bytecode_len": 27,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_noiv.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_noiv.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 4014,
@@ -148,7 +152,7 @@
           "memory_holes": 1,
           "bytecode_len": 27,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_r3.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_r3.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 4013,
@@ -156,7 +160,7 @@
           "memory_holes": 1,
           "bytecode_len": 28,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_local.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_local.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 4013,
@@ -164,7 +168,15 @@
           "memory_holes": 1,
           "bytecode_len": 28,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_checked.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_checked.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_checked"
+        },
+        "o2_range": {
+          "steps": 4013,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 28,
+          "builtins": {},
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_range.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_range"
         },
         "o2": {
           "steps": 4013,
@@ -172,12 +184,12 @@
           "memory_holes": 1,
           "bytecode_len": 28,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -197,7 +209,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -217,7 +229,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -237,7 +249,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -257,7 +269,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -277,7 +289,27 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "felt_loop::felt_loop::main[91-159]",
+              "applied": true,
+              "k_old": 4,
+              "k_new": 3,
+              "glue_cells": 3,
+              "rotated": true,
+              "induction_variable": true,
+              "affine": true,
+              "deleted_pushes": 1
+            }
+          ]
+        },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -297,7 +329,7 @@
           ]
         },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -318,8 +350,8 @@
           "sierra_casm_v1": {
             "status": "checked",
             "commands": [
-              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1.json",
-              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/felt_loop.o2.v1.json"
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/felt_loop.o2.v1.json"
             ],
             "verdict": "accepted: sierra-casm v1 (partial), 8 certified (conditional on 29 uncertified statements), 3 glue, 29 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
           }
@@ -336,6 +368,7 @@
           "o2_r3": 13,
           "o2_local": 13,
           "o2_checked": 13,
+          "o2_range": 13,
           "o2": 13
         },
         "1": {
@@ -348,6 +381,7 @@
           "o2_r3": 18,
           "o2_local": 17,
           "o2_checked": 17,
+          "o2_range": 17,
           "o2": 17
         },
         "2": {
@@ -360,6 +394,7 @@
           "o2_r3": 22,
           "o2_local": 21,
           "o2_checked": 21,
+          "o2_range": 21,
           "o2": 21
         },
         "7": {
@@ -372,6 +407,7 @@
           "o2_r3": 42,
           "o2_local": 41,
           "o2_checked": 41,
+          "o2_range": 41,
           "o2": 41
         },
         "64": {
@@ -384,69 +420,76 @@
           "o2_r3": 270,
           "o2_local": 269,
           "o2_checked": 269,
+          "o2_range": 269,
           "o2": 269
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.995,
+          "steps": 1.997,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "fork": {
-          "steps": 1.995,
+          "steps": 1.997,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o1": {
-          "steps": 1.497,
+          "steps": 1.499,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o2_rotate": {
-          "steps": 1.249,
+          "steps": 1.25,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.818
+          "bytecode_len": 0.9
         },
         "o2_frame": {
-          "steps": 1.249,
+          "steps": 1.25,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.818
+          "bytecode_len": 0.9
         },
         "o2_noiv": {
-          "steps": 1.249,
+          "steps": 1.25,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.818
+          "bytecode_len": 0.9
         },
         "o2_r3": {
+          "steps": 1.001,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.9
+        },
+        "o2_local": {
           "steps": 1.0,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.818
-        },
-        "o2_local": {
-          "steps": 0.999,
-          "range_check": null,
-          "memory_holes": null,
-          "bytecode_len": 0.848
+          "bytecode_len": 0.933
         },
         "o2_checked": {
-          "steps": 0.999,
+          "steps": 1.0,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.848
+          "bytecode_len": 0.933
+        },
+        "o2_range": {
+          "steps": 1.0,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.933
         },
         "o2": {
-          "steps": 0.999,
+          "steps": 1.0,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.848
+          "bytecode_len": 0.933
         }
       },
       "ratios_vs_upstream": {
@@ -504,6 +547,12 @@
           "memory_holes": 1.0,
           "bytecode_len": 1.167
         },
+        "o2_range": {
+          "steps": 0.501,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.167
+        },
         "o2": {
           "steps": 0.501,
           "range_check": null,
@@ -523,11 +572,13 @@
       "cairo0_best_variant": "fib_ap3",
       "cairo0": {
         "fib_ap3": {
-          "steps": 3017,
+          "steps": 3012,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 33,
+          "bytecode_len": 30,
           "builtins": {},
+          "output_io": "excluded",
+          "steps_with_io": 3017,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/fib_ap3.cairo --input n=1000"
         }
       },
@@ -540,7 +591,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.sierra.json --arg 1000 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 8023,
@@ -550,7 +601,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 7027,
@@ -560,7 +611,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 6028,
@@ -570,7 +621,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_rotate.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_rotate.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 4028,
@@ -580,7 +631,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_frame.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_frame.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 4028,
@@ -590,7 +641,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_noiv.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_noiv.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 3026,
@@ -600,7 +651,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_r3.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_r3.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 3020,
@@ -608,7 +659,7 @@
           "memory_holes": 1,
           "bytecode_len": 36,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_local.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_local.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 3025,
@@ -618,20 +669,30 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_checked.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_checked.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_checked"
         },
-        "o2": {
+        "o2_range": {
           "steps": 3017,
           "range_check": 0,
           "memory_holes": 1,
           "bytecode_len": 30,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_range.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2_range"
+        },
+        "o2": {
+          "steps": 3025,
+          "range_check": 1,
+          "memory_holes": 1,
+          "bytecode_len": 53,
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2.casm.json --arg 1000 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -651,7 +712,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -671,7 +732,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -691,7 +752,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -711,7 +772,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -731,7 +792,27 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "fib::fib::main[85-170]",
+              "applied": true,
+              "k_old": 5,
+              "k_new": 2,
+              "glue_cells": 3,
+              "rotated": true,
+              "induction_variable": true,
+              "affine": false,
+              "deleted_pushes": 3
+            }
+          ]
+        },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -751,7 +832,7 @@
           ]
         },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/fib.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/fib.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -786,7 +867,8 @@
           "o2_r3": 25,
           "o2_local": 20,
           "o2_checked": 25,
-          "o2": 17
+          "o2_range": 17,
+          "o2": 25
         },
         "1": {
           "status": "success",
@@ -798,7 +880,8 @@
           "o2_r3": 29,
           "o2_local": 23,
           "o2_checked": 28,
-          "o2": 20
+          "o2_range": 20,
+          "o2": 28
         },
         "2": {
           "status": "success",
@@ -810,7 +893,8 @@
           "o2_r3": 32,
           "o2_local": 26,
           "o2_checked": 31,
-          "o2": 23
+          "o2_range": 23,
+          "o2": 31
         },
         "7": {
           "status": "success",
@@ -822,7 +906,8 @@
           "o2_r3": 47,
           "o2_local": 41,
           "o2_checked": 46,
-          "o2": 38
+          "o2_range": 38,
+          "o2": 46
         },
         "64": {
           "status": "success",
@@ -834,69 +919,76 @@
           "o2_r3": 218,
           "o2_local": 212,
           "o2_checked": 217,
-          "o2": 209
+          "o2_range": 209,
+          "o2": 217
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.659,
+          "steps": 2.664,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.485
+          "bytecode_len": 1.633
         },
         "fork": {
-          "steps": 2.659,
+          "steps": 2.664,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.485
+          "bytecode_len": 1.633
         },
         "o1": {
-          "steps": 2.329,
+          "steps": 2.333,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.576
+          "bytecode_len": 1.733
         },
         "o2_rotate": {
-          "steps": 1.998,
+          "steps": 2.001,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.833
+        },
+        "o2_frame": {
+          "steps": 1.337,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.8
+        },
+        "o2_noiv": {
+          "steps": 1.337,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.8
+        },
+        "o2_r3": {
+          "steps": 1.005,
           "range_check": null,
           "memory_holes": null,
           "bytecode_len": 1.667
         },
-        "o2_frame": {
-          "steps": 1.335,
-          "range_check": null,
-          "memory_holes": null,
-          "bytecode_len": 1.636
-        },
-        "o2_noiv": {
-          "steps": 1.335,
-          "range_check": null,
-          "memory_holes": null,
-          "bytecode_len": 1.636
-        },
-        "o2_r3": {
+        "o2_local": {
           "steps": 1.003,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.515
-        },
-        "o2_local": {
-          "steps": 1.001,
-          "range_check": null,
-          "memory_holes": null,
-          "bytecode_len": 1.091
+          "bytecode_len": 1.2
         },
         "o2_checked": {
-          "steps": 1.003,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.606
+          "bytecode_len": 1.767
+        },
+        "o2_range": {
+          "steps": 1.002,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 1.0
         },
         "o2": {
-          "steps": 1.0,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.909
+          "bytecode_len": 1.767
         }
       },
       "ratios_vs_upstream": {
@@ -954,11 +1046,17 @@
           "memory_holes": 1.0,
           "bytecode_len": 1.082
         },
-        "o2": {
+        "o2_range": {
           "steps": 0.376,
           "range_check": 0.0,
           "memory_holes": 1.0,
           "bytecode_len": 0.612
+        },
+        "o2": {
+          "steps": 0.377,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.082
         }
       }
     },
@@ -973,23 +1071,27 @@
       "cairo0_best_variant": "recurrence_loop",
       "cairo0": {
         "recurrence_expert": {
-          "steps": 3858,
+          "steps": 3853,
           "range_check": 768,
           "memory_holes": 2,
-          "bytecode_len": 45,
+          "bytecode_len": 42,
           "builtins": {
             "range_check_builtin": 768
           },
+          "output_io": "excluded",
+          "steps_with_io": 3858,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_expert.cairo --input n=256"
         },
         "recurrence_loop": {
-          "steps": 2836,
+          "steps": 2831,
           "range_check": 768,
           "memory_holes": 0,
-          "bytecode_len": 47,
+          "bytecode_len": 44,
           "builtins": {
             "range_check_builtin": 768
           },
+          "output_io": "excluded",
+          "steps_with_io": 2836,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_loop.cairo --input n=256"
         }
       },
@@ -1002,7 +1104,7 @@
           "builtins": {
             "range_check_builtin": 1276
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.sierra.json --arg 256 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.sierra.json --arg 256 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 5896,
@@ -1012,7 +1114,7 @@
           "builtins": {
             "range_check_builtin": 1276
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 4625,
@@ -1022,7 +1124,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 4371,
@@ -1032,7 +1134,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_rotate.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_rotate.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 3860,
@@ -1042,7 +1144,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_frame.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_frame.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 3351,
@@ -1052,7 +1154,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_noiv.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_noiv.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 3095,
@@ -1062,7 +1164,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_r3.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_r3.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 2835,
@@ -1072,7 +1174,7 @@
           "builtins": {
             "range_check_builtin": 765
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_local.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_local.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 2840,
@@ -1082,9 +1184,9 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_checked.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_checked.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_checked"
         },
-        "o2": {
+        "o2_range": {
           "steps": 2835,
           "range_check": 765,
           "memory_holes": 1,
@@ -1092,12 +1194,22 @@
           "builtins": {
             "range_check_builtin": 765
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_range.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_range"
+        },
+        "o2": {
+          "steps": 2840,
+          "range_check": 766,
+          "memory_holes": 1,
+          "bytecode_len": 114,
+          "builtins": {
+            "range_check_builtin": 766
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1117,7 +1229,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1137,7 +1249,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1157,7 +1269,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1177,7 +1289,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1197,7 +1309,27 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "recurrence::recurrence::main[50-114]",
+              "applied": true,
+              "k_old": 14,
+              "k_new": 8,
+              "glue_cells": 5,
+              "rotated": true,
+              "induction_variable": true,
+              "affine": false,
+              "deleted_pushes": 6
+            }
+          ]
+        },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1217,7 +1349,7 @@
           ]
         },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/recurrence.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/recurrence.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1252,7 +1384,8 @@
           "o2_r3": 23,
           "o2_local": 18,
           "o2_checked": 23,
-          "o2": 18
+          "o2_range": 18,
+          "o2": 23
         },
         "1": {
           "status": "success",
@@ -1264,7 +1397,8 @@
           "o2_r3": 34,
           "o2_local": 30,
           "o2_checked": 35,
-          "o2": 30
+          "o2_range": 30,
+          "o2": 35
         },
         "2": {
           "status": "success",
@@ -1276,7 +1410,8 @@
           "o2_r3": 47,
           "o2_local": 41,
           "o2_checked": 46,
-          "o2": 41
+          "o2_range": 41,
+          "o2": 46
         },
         "7": {
           "status": "success",
@@ -1288,7 +1423,8 @@
           "o2_r3": 107,
           "o2_local": 96,
           "o2_checked": 101,
-          "o2": 96
+          "o2_range": 96,
+          "o2": 101
         },
         "64": {
           "status": "success",
@@ -1300,69 +1436,76 @@
           "o2_r3": 791,
           "o2_local": 723,
           "o2_checked": 728,
-          "o2": 723
+          "o2_range": 723,
+          "o2": 728
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.259,
+          "steps": 2.263,
           "range_check": 1.661,
           "memory_holes": null,
-          "bytecode_len": 3.234
+          "bytecode_len": 3.455
         },
         "fork": {
-          "steps": 2.079,
+          "steps": 2.083,
           "range_check": 1.661,
           "memory_holes": null,
-          "bytecode_len": 3.191
+          "bytecode_len": 3.409
         },
         "o1": {
-          "steps": 1.631,
+          "steps": 1.634,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.383
+          "bytecode_len": 2.545
         },
         "o2_rotate": {
-          "steps": 1.541,
+          "steps": 1.544,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.447
+          "bytecode_len": 2.614
         },
         "o2_frame": {
-          "steps": 1.361,
+          "steps": 1.363,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.383
+          "bytecode_len": 2.545
         },
         "o2_noiv": {
-          "steps": 1.182,
+          "steps": 1.184,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.362
+          "bytecode_len": 2.523
         },
         "o2_r3": {
-          "steps": 1.091,
+          "steps": 1.093,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.319
+          "bytecode_len": 2.477
         },
         "o2_local": {
-          "steps": 1.0,
+          "steps": 1.001,
           "range_check": 0.996,
           "memory_holes": null,
-          "bytecode_len": 2.064
+          "bytecode_len": 2.205
         },
         "o2_checked": {
-          "steps": 1.001,
+          "steps": 1.003,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.426
+          "bytecode_len": 2.591
         },
-        "o2": {
-          "steps": 1.0,
+        "o2_range": {
+          "steps": 1.001,
           "range_check": 0.996,
           "memory_holes": null,
-          "bytecode_len": 2.064
+          "bytecode_len": 2.205
+        },
+        "o2": {
+          "steps": 1.003,
+          "range_check": 0.997,
+          "memory_holes": null,
+          "bytecode_len": 2.591
         }
       },
       "ratios_vs_upstream": {
@@ -1420,11 +1563,17 @@
           "memory_holes": 1.0,
           "bytecode_len": 0.75
         },
-        "o2": {
+        "o2_range": {
           "steps": 0.443,
           "range_check": 0.6,
           "memory_holes": 1.0,
           "bytecode_len": 0.638
+        },
+        "o2": {
+          "steps": 0.443,
+          "range_check": 0.6,
+          "memory_holes": 1.0,
+          "bytecode_len": 0.75
         }
       }
     },
@@ -1436,27 +1585,43 @@
       "outputs": [
         "8955525376095528800"
       ],
-      "cairo0_best_variant": "u128_checked_loop",
+      "cairo0_best_variant": "u128_checked_inline",
       "cairo0": {
         "u128_checked": {
-          "steps": 11419,
+          "steps": 11414,
           "range_check": 1800,
           "memory_holes": 0,
-          "bytecode_len": 79,
+          "bytecode_len": 76,
           "builtins": {
             "range_check_builtin": 1800
           },
+          "output_io": "excluded",
+          "steps_with_io": 11419,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked.cairo --input n=300"
         },
         "u128_checked_loop": {
-          "steps": 10520,
+          "steps": 10515,
           "range_check": 1800,
           "memory_holes": 0,
-          "bytecode_len": 83,
+          "bytecode_len": 80,
           "builtins": {
             "range_check_builtin": 1800
           },
+          "output_io": "excluded",
+          "steps_with_io": 10520,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked_loop.cairo --input n=300"
+        },
+        "u128_checked_inline": {
+          "steps": 6614,
+          "range_check": 1800,
+          "memory_holes": 0,
+          "bytecode_len": 61,
+          "builtins": {
+            "range_check_builtin": 1800
+          },
+          "output_io": "excluded",
+          "steps_with_io": 6619,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked_inline.cairo --input n=300"
         }
       },
       "arms": {
@@ -1468,7 +1633,7 @@
           "builtins": {
             "range_check_builtin": 4201
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.sierra.json --arg 300 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.sierra.json --arg 300 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 12624,
@@ -1478,7 +1643,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.fork.sierra.json --arg 300 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.fork.sierra.json --arg 300 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 12628,
@@ -1488,7 +1653,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --arg 300 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --arg 300 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 12329,
@@ -1498,7 +1663,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_rotate.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_rotate.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 11430,
@@ -1508,7 +1673,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_frame.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_frame.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 10830,
@@ -1518,7 +1683,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_noiv.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_noiv.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 10830,
@@ -1528,7 +1693,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_r3.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_r3.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 10824,
@@ -1538,7 +1703,7 @@
           "builtins": {
             "range_check_builtin": 1500
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_local.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_local.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 10829,
@@ -1548,9 +1713,9 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_checked.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_checked.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_checked"
         },
-        "o2": {
+        "o2_range": {
           "steps": 9623,
           "range_check": 1500,
           "memory_holes": 2701,
@@ -1558,12 +1723,22 @@
           "builtins": {
             "range_check_builtin": 1500
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_range.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2_range"
+        },
+        "o2": {
+          "steps": 9629,
+          "range_check": 1501,
+          "memory_holes": 2701,
+          "bytecode_len": 312,
+          "builtins": {
+            "range_check_builtin": 1501
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2.casm.json --arg 300 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1583,7 +1758,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1603,7 +1778,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1623,7 +1798,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1643,7 +1818,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1663,7 +1838,7 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --no-inline --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1682,8 +1857,28 @@
             }
           ]
         },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json --range",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "u128_checked::u128_checked::main[54-121]",
+              "applied": true,
+              "k_old": 40,
+              "k_new": 32,
+              "glue_cells": 5,
+              "rotated": true,
+              "induction_variable": false,
+              "affine": false,
+              "deleted_pushes": 8
+            }
+          ]
+        },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/u128_checked.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/u128_checked.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -1718,7 +1913,8 @@
           "o2_r3": 29,
           "o2_local": 24,
           "o2_checked": 29,
-          "o2": 23
+          "o2_range": 23,
+          "o2": 29
         },
         "1": {
           "status": "success",
@@ -1730,7 +1926,8 @@
           "o2_r3": 66,
           "o2_local": 60,
           "o2_checked": 65,
-          "o2": 55
+          "o2_range": 55,
+          "o2": 61
         },
         "2": {
           "status": "success",
@@ -1742,7 +1939,8 @@
           "o2_r3": 102,
           "o2_local": 96,
           "o2_checked": 101,
-          "o2": 87
+          "o2_range": 87,
+          "o2": 93
         },
         "7": {
           "status": "success",
@@ -1754,7 +1952,8 @@
           "o2_r3": 282,
           "o2_local": 276,
           "o2_checked": 281,
-          "o2": 247
+          "o2_range": 247,
+          "o2": 253
         },
         "64": {
           "status": "success",
@@ -1766,69 +1965,76 @@
           "o2_r3": 2334,
           "o2_local": 2328,
           "o2_checked": 2333,
-          "o2": 2071
+          "o2_range": 2071,
+          "o2": 2077
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.913,
+          "steps": 3.043,
           "range_check": 2.334,
           "memory_holes": null,
-          "bytecode_len": 3.277
+          "bytecode_len": 4.459
         },
         "fork": {
-          "steps": 1.2,
+          "steps": 1.909,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.675
+          "bytecode_len": 3.639
         },
         "o1": {
-          "steps": 1.2,
+          "steps": 1.909,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.783
+          "bytecode_len": 3.787
         },
         "o2_rotate": {
-          "steps": 1.172,
+          "steps": 1.864,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.819
+          "bytecode_len": 3.836
         },
         "o2_frame": {
-          "steps": 1.087,
+          "steps": 1.728,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.819
+          "bytecode_len": 3.836
         },
         "o2_noiv": {
-          "steps": 1.029,
+          "steps": 1.637,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.807
+          "bytecode_len": 3.82
         },
         "o2_r3": {
-          "steps": 1.029,
+          "steps": 1.637,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.807
+          "bytecode_len": 3.82
         },
         "o2_local": {
-          "steps": 1.029,
+          "steps": 1.637,
           "range_check": 0.833,
           "memory_holes": null,
-          "bytecode_len": 2.663
+          "bytecode_len": 3.623
         },
         "o2_checked": {
-          "steps": 1.029,
+          "steps": 1.637,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.867
+          "bytecode_len": 3.902
         },
-        "o2": {
-          "steps": 0.915,
+        "o2_range": {
+          "steps": 1.455,
           "range_check": 0.833,
           "memory_holes": null,
-          "bytecode_len": 3.458
+          "bytecode_len": 4.705
+        },
+        "o2": {
+          "steps": 1.456,
+          "range_check": 0.834,
+          "memory_holes": null,
+          "bytecode_len": 5.115
         }
       },
       "ratios_vs_upstream": {
@@ -1886,11 +2092,17 @@
           "memory_holes": 1.0,
           "bytecode_len": 0.875
         },
-        "o2": {
+        "o2_range": {
           "steps": 0.478,
           "range_check": 0.357,
           "memory_holes": 1.0,
           "bytecode_len": 1.055
+        },
+        "o2": {
+          "steps": 0.478,
+          "range_check": 0.357,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.147
         }
       }
     },
@@ -1906,23 +2118,27 @@
       "cairo0_best_variant": "div12289_loop",
       "cairo0": {
         "div12289_expert": {
-          "steps": 9499,
+          "steps": 9491,
           "range_check": 1792,
           "memory_holes": 2,
-          "bytecode_len": 83,
+          "bytecode_len": 79,
           "builtins": {
             "range_check_builtin": 1792
           },
+          "output_io": "excluded",
+          "steps_with_io": 9499,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_expert.cairo --input n=256"
         },
         "div12289_loop": {
-          "steps": 4635,
+          "steps": 4627,
           "range_check": 1792,
           "memory_holes": 0,
-          "bytecode_len": 67,
+          "bytecode_len": 63,
           "builtins": {
             "range_check_builtin": 1792
           },
+          "output_io": "excluded",
+          "steps_with_io": 4635,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_loop.cairo --input n=256"
         }
       },
@@ -1935,7 +2151,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.sierra.json --arg 256 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.sierra.json --arg 256 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 10256,
@@ -1945,7 +2161,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 10518,
@@ -1955,7 +2171,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 10264,
@@ -1965,7 +2181,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_rotate.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_rotate.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 9500,
@@ -1975,7 +2191,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_frame.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_frame.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 8990,
@@ -1985,7 +2201,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_noiv.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_noiv.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 8990,
@@ -1995,7 +2211,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_r3.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_r3.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 8984,
@@ -2005,7 +2221,7 @@
           "builtins": {
             "range_check_builtin": 1790
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_local.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_local.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 8989,
@@ -2015,9 +2231,9 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_checked.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_checked.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_checked"
         },
-        "o2": {
+        "o2_range": {
           "steps": 6691,
           "range_check": 1790,
           "memory_holes": 1,
@@ -2025,12 +2241,22 @@
           "builtins": {
             "range_check_builtin": 1790
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_range.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2_range"
+        },
+        "o2": {
+          "steps": 6696,
+          "range_check": 1791,
+          "memory_holes": 1,
+          "bytecode_len": 289,
+          "builtins": {
+            "range_check_builtin": 1791
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2.casm.json --arg 256 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2050,7 +2276,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2070,7 +2296,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2090,7 +2316,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2110,7 +2336,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2130,7 +2356,7 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --no-inline --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2149,8 +2375,28 @@
             }
           ]
         },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json --range",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "div12289::div12289::main[83-194]",
+              "applied": true,
+              "k_old": 31,
+              "k_new": 19,
+              "glue_cells": 8,
+              "rotated": true,
+              "induction_variable": false,
+              "affine": false,
+              "deleted_pushes": 13
+            }
+          ]
+        },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/div12289.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/div12289.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2185,7 +2431,8 @@
           "o2_r3": 24,
           "o2_local": 19,
           "o2_checked": 24,
-          "o2": 19
+          "o2_range": 19,
+          "o2": 24
         },
         "1": {
           "status": "success",
@@ -2197,7 +2444,8 @@
           "o2_r3": 64,
           "o2_local": 59,
           "o2_checked": 64,
-          "o2": 61
+          "o2_range": 61,
+          "o2": 66
         },
         "2": {
           "status": "success",
@@ -2209,7 +2457,8 @@
           "o2_r3": 100,
           "o2_local": 94,
           "o2_checked": 99,
-          "o2": 87
+          "o2_range": 87,
+          "o2": 92
         },
         "7": {
           "status": "success",
@@ -2221,7 +2470,8 @@
           "o2_r3": 275,
           "o2_local": 269,
           "o2_checked": 274,
-          "o2": 217
+          "o2_range": 217,
+          "o2": 222
         },
         "257": {
           "status": "panic",
@@ -2233,69 +2483,76 @@
           "o2_r3": 9008,
           "o2_local": 9003,
           "o2_checked": 9008,
-          "o2": 6709
+          "o2_range": 6709,
+          "o2": 6714
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.323,
+          "steps": 2.327,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.896
+          "bytecode_len": 4.143
         },
         "fork": {
-          "steps": 2.213,
+          "steps": 2.217,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.866
+          "bytecode_len": 4.111
         },
         "o1": {
-          "steps": 2.269,
+          "steps": 2.273,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.955
+          "bytecode_len": 4.206
         },
         "o2_rotate": {
-          "steps": 2.214,
+          "steps": 2.218,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 4.0
+          "bytecode_len": 4.254
         },
         "o2_frame": {
-          "steps": 2.05,
+          "steps": 2.053,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 4.0
+          "bytecode_len": 4.254
         },
         "o2_noiv": {
-          "steps": 1.94,
+          "steps": 1.943,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.985
+          "bytecode_len": 4.238
         },
         "o2_r3": {
-          "steps": 1.94,
+          "steps": 1.943,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.985
+          "bytecode_len": 4.238
         },
         "o2_local": {
-          "steps": 1.938,
+          "steps": 1.942,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.821
+          "bytecode_len": 4.063
         },
         "o2_checked": {
-          "steps": 1.939,
+          "steps": 1.943,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 4.075
+          "bytecode_len": 4.333
+        },
+        "o2_range": {
+          "steps": 1.446,
+          "range_check": 0.999,
+          "memory_holes": null,
+          "bytecode_len": 4.317
         },
         "o2": {
-          "steps": 1.444,
+          "steps": 1.447,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 4.06
+          "bytecode_len": 4.587
         }
       },
       "ratios_vs_upstream": {
@@ -2353,11 +2610,17 @@
           "memory_holes": 1.0,
           "bytecode_len": 1.046
         },
-        "o2": {
+        "o2_range": {
           "steps": 0.621,
           "range_check": 0.999,
           "memory_holes": 1.0,
           "bytecode_len": 1.042
+        },
+        "o2": {
+          "steps": 0.622,
+          "range_check": 1.0,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.107
         }
       }
     },
@@ -2372,13 +2635,15 @@
       "cairo0_best_variant": "pedersen_chain_expert",
       "cairo0": {
         "pedersen_chain_expert": {
-          "steps": 468,
+          "steps": 463,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 43,
+          "bytecode_len": 40,
           "builtins": {
             "pedersen_builtin": 64
           },
+          "output_io": "excluded",
+          "steps_with_io": 468,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/pedersen_chain_expert.cairo --input n=64"
         }
       },
@@ -2391,7 +2656,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 654,
@@ -2401,7 +2666,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 529,
@@ -2411,7 +2676,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 466,
@@ -2421,7 +2686,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_rotate.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_rotate.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 466,
@@ -2431,7 +2696,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_frame.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_frame.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 466,
@@ -2441,7 +2706,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_noiv.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_noiv.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 466,
@@ -2451,7 +2716,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_r3.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_r3.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 465,
@@ -2461,7 +2726,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_local.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_local.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 465,
@@ -2471,7 +2736,17 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_checked.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_checked.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_checked"
+        },
+        "o2_range": {
+          "steps": 465,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 35,
+          "builtins": {
+            "pedersen_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_range.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_range"
         },
         "o2": {
           "steps": 465,
@@ -2481,12 +2756,12 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2506,7 +2781,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2526,7 +2801,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2546,7 +2821,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2566,7 +2841,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2586,7 +2861,27 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "pedersen_chain::pedersen_chain::main[90-159]",
+              "applied": true,
+              "k_old": 4,
+              "k_new": 4,
+              "glue_cells": 3,
+              "rotated": true,
+              "induction_variable": false,
+              "affine": false,
+              "deleted_pushes": 0
+            }
+          ]
+        },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2606,7 +2901,7 @@
           ]
         },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2627,8 +2922,8 @@
           "sierra_casm_v1": {
             "status": "checked",
             "commands": [
-              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1.json",
-              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/pedersen_chain.o2.v1.json"
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/pedersen_chain.o2.v1.json"
             ],
             "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 30 uncertified statements), 3 glue, 30 uncertified (29 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
           }
@@ -2645,6 +2940,7 @@
           "o2_r3": 17,
           "o2_local": 17,
           "o2_checked": 17,
+          "o2_range": 17,
           "o2": 17
         },
         "1": {
@@ -2657,6 +2953,7 @@
           "o2_r3": 25,
           "o2_local": 24,
           "o2_checked": 24,
+          "o2_range": 24,
           "o2": 24
         },
         "2": {
@@ -2669,6 +2966,7 @@
           "o2_r3": 32,
           "o2_local": 31,
           "o2_checked": 31,
+          "o2_range": 31,
           "o2": 31
         },
         "7": {
@@ -2681,69 +2979,76 @@
           "o2_r3": 67,
           "o2_local": 66,
           "o2_checked": 66,
+          "o2_range": 66,
           "o2": 66
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.397,
+          "steps": 1.413,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.674
+          "bytecode_len": 0.725
         },
         "fork": {
-          "steps": 1.397,
+          "steps": 1.413,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.674
+          "bytecode_len": 0.725
         },
         "o1": {
-          "steps": 1.13,
+          "steps": 1.143,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.698
+          "bytecode_len": 0.75
         },
         "o2_rotate": {
-          "steps": 0.996,
+          "steps": 1.006,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.767
+          "bytecode_len": 0.825
         },
         "o2_frame": {
-          "steps": 0.996,
+          "steps": 1.006,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.767
+          "bytecode_len": 0.825
         },
         "o2_noiv": {
-          "steps": 0.996,
+          "steps": 1.006,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.767
+          "bytecode_len": 0.825
         },
         "o2_r3": {
-          "steps": 0.996,
+          "steps": 1.006,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.767
+          "bytecode_len": 0.825
         },
         "o2_local": {
-          "steps": 0.994,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.814
+          "bytecode_len": 0.875
         },
         "o2_checked": {
-          "steps": 0.994,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.814
+          "bytecode_len": 0.875
+        },
+        "o2_range": {
+          "steps": 1.004,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.875
         },
         "o2": {
-          "steps": 0.994,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.814
+          "bytecode_len": 0.875
         }
       },
       "ratios_vs_upstream": {
@@ -2801,6 +3106,12 @@
           "memory_holes": 1.0,
           "bytecode_len": 1.207
         },
+        "o2_range": {
+          "steps": 0.711,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.207
+        },
         "o2": {
           "steps": 0.711,
           "range_check": null,
@@ -2820,13 +3131,15 @@
       "cairo0_best_variant": "poseidon_chain_expert",
       "cairo0": {
         "poseidon_chain_expert": {
-          "steps": 534,
+          "steps": 529,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 48,
+          "bytecode_len": 45,
           "builtins": {
             "poseidon_builtin": 64
           },
+          "output_io": "excluded",
+          "steps_with_io": 534,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/poseidon_chain_expert.cairo --input n=64"
         }
       },
@@ -2839,7 +3152,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 782,
@@ -2849,7 +3162,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
         },
         "o1": {
           "steps": 657,
@@ -2859,7 +3172,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o2_rotate": {
           "steps": 594,
@@ -2869,7 +3182,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_rotate.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_rotate"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_rotate.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_rotate"
         },
         "o2_frame": {
           "steps": 594,
@@ -2879,7 +3192,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_frame.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_frame"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_frame.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_frame"
         },
         "o2_noiv": {
           "steps": 531,
@@ -2889,7 +3202,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_noiv.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_noiv"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_noiv.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_noiv"
         },
         "o2_r3": {
           "steps": 531,
@@ -2899,7 +3212,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_r3.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_r3"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_r3.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_r3"
         },
         "o2_local": {
           "steps": 530,
@@ -2909,7 +3222,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_local.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_local"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_local.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_local"
         },
         "o2_checked": {
           "steps": 530,
@@ -2919,7 +3232,17 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_checked.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_checked"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_checked.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_checked"
+        },
+        "o2_range": {
+          "steps": 530,
+          "range_check": 0,
+          "memory_holes": 1,
+          "bytecode_len": 38,
+          "builtins": {
+            "poseidon_builtin": 64
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_range.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2_range"
         },
         "o2": {
           "steps": 530,
@@ -2929,12 +3252,12 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o2-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.casm.json --arg 64 --label hc-opt o1 + hc-o2 o2"
         }
       },
       "hc_o2": {
         "o2_rotate": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_rotate.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_rotate.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-copies --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2954,7 +3277,7 @@
           ]
         },
         "o2_frame": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_frame.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_frame.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-iv --no-const --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2974,7 +3297,7 @@
           ]
         },
         "o2_noiv": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_noiv.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_noiv.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-iv --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -2994,7 +3317,7 @@
           ]
         },
         "o2_r3": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_r3.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_r3.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-range --no-dead-ret",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -3014,7 +3337,7 @@
           ]
         },
         "o2_local": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_local.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_local.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-inline --no-mid-copies --no-ptr --no-dead-ret --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -3034,7 +3357,27 @@
           ]
         },
         "o2_checked": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_checked.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_checked.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --no-inline --no-range --no-dead-ret",
+          "certificate": {
+            "format": "hc-cert/casm-o2/v0",
+            "status": "UNCHECKED"
+          },
+          "loops": [
+            {
+              "function": "poseidon_chain::poseidon_chain::main[90-200]",
+              "applied": true,
+              "k_old": 5,
+              "k_new": 4,
+              "glue_cells": 4,
+              "rotated": true,
+              "induction_variable": false,
+              "affine": false,
+              "deleted_pushes": 1
+            }
+          ]
+        },
+        "o2_range": {
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_range.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2_range.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json --range",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -3054,7 +3397,7 @@
           ]
         },
         "o2": {
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json",
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.cert.json --sierra /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json",
           "certificate": {
             "format": "hc-cert/casm-o2/v0",
             "status": "UNCHECKED"
@@ -3075,8 +3418,8 @@
           "sierra_casm_v1": {
             "status": "checked",
             "commands": [
-              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1.json",
-              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/int_o2work/poseidon_chain.o2.v1.json"
+              "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-o2/build/hc-o2/hc-o2 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.casm.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1check.casm.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1check.cert.json --v1 /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.hs.cert.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1.json",
+              "checker/.lake/build/bin/hc-check sierra-casm /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o1.sierra.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.artifact.json /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o2work/poseidon_chain.o2.v1.json"
             ],
             "verdict": "accepted: sierra-casm v1 (partial), 10 certified (conditional on 34 uncertified statements), 3 glue, 34 uncertified (33 of them certifiable, left unclaimed by the producer), 0 hints constrained; no gas metadata"
           }
@@ -3093,6 +3436,7 @@
           "o2_r3": 18,
           "o2_local": 18,
           "o2_checked": 18,
+          "o2_range": 18,
           "o2": 18
         },
         "1": {
@@ -3105,6 +3449,7 @@
           "o2_r3": 27,
           "o2_local": 26,
           "o2_checked": 26,
+          "o2_range": 26,
           "o2": 26
         },
         "2": {
@@ -3117,6 +3462,7 @@
           "o2_r3": 35,
           "o2_local": 34,
           "o2_checked": 34,
+          "o2_range": 34,
           "o2": 34
         },
         "7": {
@@ -3129,69 +3475,76 @@
           "o2_r3": 75,
           "o2_local": 74,
           "o2_checked": 74,
+          "o2_range": 74,
           "o2": 74
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.464,
+          "steps": 1.478,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.667
+          "bytecode_len": 0.711
         },
         "fork": {
-          "steps": 1.464,
+          "steps": 1.478,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.667
+          "bytecode_len": 0.711
         },
         "o1": {
-          "steps": 1.23,
+          "steps": 1.242,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.688
+          "bytecode_len": 0.733
         },
         "o2_rotate": {
-          "steps": 1.112,
+          "steps": 1.123,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.75
+          "bytecode_len": 0.8
         },
         "o2_frame": {
-          "steps": 1.112,
+          "steps": 1.123,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.75
+          "bytecode_len": 0.8
         },
         "o2_noiv": {
-          "steps": 0.994,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.75
+          "bytecode_len": 0.8
         },
         "o2_r3": {
-          "steps": 0.994,
+          "steps": 1.004,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.75
+          "bytecode_len": 0.8
         },
         "o2_local": {
-          "steps": 0.993,
+          "steps": 1.002,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.792
+          "bytecode_len": 0.844
         },
         "o2_checked": {
-          "steps": 0.993,
+          "steps": 1.002,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.792
+          "bytecode_len": 0.844
+        },
+        "o2_range": {
+          "steps": 1.002,
+          "range_check": null,
+          "memory_holes": null,
+          "bytecode_len": 0.844
         },
         "o2": {
-          "steps": 0.993,
+          "steps": 1.002,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.792
+          "bytecode_len": 0.844
         }
       },
       "ratios_vs_upstream": {
@@ -3244,6 +3597,12 @@
           "bytecode_len": 1.188
         },
         "o2_checked": {
+          "steps": 0.678,
+          "range_check": null,
+          "memory_holes": 1.0,
+          "bytecode_len": 1.188
+        },
+        "o2_range": {
           "steps": 0.678,
           "range_check": null,
           "memory_holes": 1.0,

@@ -106,9 +106,10 @@ test-lean: lean
 
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
-## forgeries (every claimed one must be rejected). Stages an implementation lacks are PENDING and
+## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
+## review 4 needs the bench runners, D re-measures when C0_PYTHON is set). Stages an implementation lacks are PENDING and
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
-conform: rs hs lean
+conform: rs hs lean runners
 	$(HC_CONFORM) verify --corpus $(CORPUS)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
@@ -126,6 +127,7 @@ conform: rs hs lean
 	  --recipes $(RECIPES) --corpus $(CORPUS)
 	$(PYTHON) $(FORGERIES)/review2/run.py $(if $(O1_RUN),,--only ABCDE)
 	$(PYTHON) $(FORGERIES)/review3/run.py
+	$(PYTHON) $(FORGERIES)/review4/regress.py
 
 ## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
 ## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)

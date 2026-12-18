@@ -1,18 +1,18 @@
 {
   "description": "O1 parity pilot (bench/o1/README.md). Runtime inputs; unmetered (no gas). Every figure was produced by the command recorded next to it. hc-opt certificates are UNCHECKED: nothing here is certified.",
   "runners": {
-    "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input",
+    "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; steps exclude output I/O (each serialize_word(x) replaced by a tempvar; bench/o1/c0_run.py), values as written",
     "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
     "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
     "o1*": "hc-opt on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM"
   },
   "geomean_step_ratio_vs_cairo0": {
-    "upstream": 1.954,
-    "fork": 1.794,
-    "o1_loop": 1.722,
-    "o1_range": 1.764,
-    "o1": 1.55,
-    "o1_peel": 1.548
+    "upstream": 2.097,
+    "fork": 1.925,
+    "o1_loop": 1.848,
+    "o1_range": 1.893,
+    "o1": 1.663,
+    "o1_peel": 1.66
   },
   "workloads_at_step_parity": {
     "upstream": 0,
@@ -34,11 +34,13 @@
       "cairo0_best_variant": "felt_loop_affine",
       "cairo0": {
         "felt_loop_affine": {
-          "steps": 4016,
+          "steps": 4011,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 33,
+          "bytecode_len": 30,
           "builtins": {},
+          "output_io": "excluded",
+          "steps_with_io": 4016,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/felt_loop_affine.cairo --input n=1000"
         }
       },
@@ -49,7 +51,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.sierra.json --arg 1000 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 8011,
@@ -57,7 +59,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 6013,
@@ -65,7 +67,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 8011,
@@ -73,7 +75,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 6013,
@@ -81,7 +83,7 @@
           "memory_holes": 1,
           "bytecode_len": 24,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 6011,
@@ -89,7 +91,7 @@
           "memory_holes": 1,
           "bytecode_len": 35,
           "builtins": {},
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -113,7 +115,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -127,7 +129,7 @@
             "gas_relation": "unmetered",
             "obligations": []
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -149,7 +151,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -171,7 +173,7 @@
               "O1-LOOP/entry-peel"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -226,7 +228,7 @@
             "range_check_builtin": 1001
           },
           "gas_consumed": "1372370",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.gas.sierra.json --arg 1000 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 11028,
@@ -239,7 +241,7 @@
           "gas_consumed": "1172770",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 11024,
@@ -252,45 +254,45 @@
           "gas_consumed": "1172370",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/felt_loop.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/felt_loop.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.995,
+          "steps": 1.997,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "fork": {
-          "steps": 1.995,
+          "steps": 1.997,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o1_loop": {
-          "steps": 1.497,
+          "steps": 1.499,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o1_range": {
-          "steps": 1.995,
+          "steps": 1.997,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o1": {
-          "steps": 1.497,
+          "steps": 1.499,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.727
+          "bytecode_len": 0.8
         },
         "o1_peel": {
-          "steps": 1.497,
+          "steps": 1.499,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.061
+          "bytecode_len": 1.167
         }
       },
       "ratios_vs_upstream": {
@@ -343,11 +345,13 @@
       "cairo0_best_variant": "fib_ap3",
       "cairo0": {
         "fib_ap3": {
-          "steps": 3017,
+          "steps": 3012,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 33,
+          "bytecode_len": 30,
           "builtins": {},
+          "output_io": "excluded",
+          "steps_with_io": 3017,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/fib_ap3.cairo --input n=1000"
         }
       },
@@ -360,7 +364,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json --arg 1000 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.sierra.json --arg 1000 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 8023,
@@ -370,7 +374,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.fork.sierra.json --arg 1000 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 7027,
@@ -380,7 +384,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_loop.sierra.json --arg 1000 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 8023,
@@ -390,7 +394,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_range.sierra.json --arg 1000 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 7027,
@@ -400,7 +404,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1.sierra.json --arg 1000 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 7023,
@@ -410,7 +414,7 @@
           "builtins": {
             "range_check_builtin": 1
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_peel.sierra.json --arg 1000 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -434,7 +438,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -448,7 +452,7 @@
             "gas_relation": "unmetered",
             "obligations": []
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -470,7 +474,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -492,7 +496,7 @@
               "O1-LOOP/entry-peel"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -547,7 +551,7 @@
             "range_check_builtin": 1002
           },
           "gas_consumed": "1373240",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.gas.sierra.json --arg 1000 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 12038,
@@ -560,7 +564,7 @@
           "gas_consumed": "1273840",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.gas.o1.sierra.json --arg 1000 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 12032,
@@ -573,45 +577,45 @@
           "gas_consumed": "1273240",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/fib.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/fib.gas.o1_peel.sierra.json --arg 1000 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.659,
+          "steps": 2.664,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.485
+          "bytecode_len": 1.633
         },
         "fork": {
-          "steps": 2.659,
+          "steps": 2.664,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.485
+          "bytecode_len": 1.633
         },
         "o1_loop": {
-          "steps": 2.329,
+          "steps": 2.333,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.576
+          "bytecode_len": 1.733
         },
         "o1_range": {
-          "steps": 2.659,
+          "steps": 2.664,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.485
+          "bytecode_len": 1.633
         },
         "o1": {
-          "steps": 2.329,
+          "steps": 2.333,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.576
+          "bytecode_len": 1.733
         },
         "o1_peel": {
-          "steps": 2.328,
+          "steps": 2.332,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.909
+          "bytecode_len": 2.1
         }
       },
       "ratios_vs_upstream": {
@@ -664,23 +668,27 @@
       "cairo0_best_variant": "recurrence_loop",
       "cairo0": {
         "recurrence_expert": {
-          "steps": 3858,
+          "steps": 3853,
           "range_check": 768,
           "memory_holes": 2,
-          "bytecode_len": 45,
+          "bytecode_len": 42,
           "builtins": {
             "range_check_builtin": 768
           },
+          "output_io": "excluded",
+          "steps_with_io": 3858,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_expert.cairo --input n=256"
         },
         "recurrence_loop": {
-          "steps": 2836,
+          "steps": 2831,
           "range_check": 768,
           "memory_holes": 0,
-          "bytecode_len": 47,
+          "bytecode_len": 44,
           "builtins": {
             "range_check_builtin": 768
           },
+          "output_io": "excluded",
+          "steps_with_io": 2836,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_loop.cairo --input n=256"
         }
       },
@@ -693,7 +701,7 @@
           "builtins": {
             "range_check_builtin": 1276
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json --arg 256 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.sierra.json --arg 256 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 5896,
@@ -703,7 +711,7 @@
           "builtins": {
             "range_check_builtin": 1276
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 6155,
@@ -713,7 +721,7 @@
           "builtins": {
             "range_check_builtin": 1276
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 4876,
@@ -723,7 +731,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 4625,
@@ -733,7 +741,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 4621,
@@ -743,7 +751,7 @@
           "builtins": {
             "range_check_builtin": 766
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -767,7 +775,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -800,7 +808,7 @@
               "O1-RANGE/u32_overflowing_add-cannot-wrap"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -840,7 +848,7 @@
               "O1-RANGE/u32_overflowing_add-cannot-wrap"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -880,7 +888,7 @@
               "O1-RANGE/u32_overflowing_add-cannot-wrap"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -935,7 +943,7 @@
             "range_check_builtin": 1533
           },
           "gas_consumed": "850810",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.gas.sierra.json --arg 256 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 5656,
@@ -948,7 +956,7 @@
           "gas_consumed": "637110",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 5651,
@@ -961,45 +969,45 @@
           "gas_consumed": "636610",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/recurrence.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/recurrence.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.259,
+          "steps": 2.263,
           "range_check": 1.661,
           "memory_holes": null,
-          "bytecode_len": 3.234
+          "bytecode_len": 3.455
         },
         "fork": {
-          "steps": 2.079,
+          "steps": 2.083,
           "range_check": 1.661,
           "memory_holes": null,
-          "bytecode_len": 3.191
+          "bytecode_len": 3.409
         },
         "o1_loop": {
-          "steps": 2.17,
+          "steps": 2.174,
           "range_check": 1.661,
           "memory_holes": null,
-          "bytecode_len": 3.298
+          "bytecode_len": 3.523
         },
         "o1_range": {
-          "steps": 1.719,
+          "steps": 1.722,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.319
+          "bytecode_len": 2.477
         },
         "o1": {
-          "steps": 1.631,
+          "steps": 1.634,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 2.383
+          "bytecode_len": 2.545
         },
         "o1_peel": {
-          "steps": 1.629,
+          "steps": 1.632,
           "range_check": 0.997,
           "memory_holes": null,
-          "bytecode_len": 3.0
+          "bytecode_len": 3.205
         }
       },
       "ratios_vs_upstream": {
@@ -1049,27 +1057,43 @@
       "outputs": [
         "8955525376095528800"
       ],
-      "cairo0_best_variant": "u128_checked_loop",
+      "cairo0_best_variant": "u128_checked_inline",
       "cairo0": {
         "u128_checked": {
-          "steps": 11419,
+          "steps": 11414,
           "range_check": 1800,
           "memory_holes": 0,
-          "bytecode_len": 79,
+          "bytecode_len": 76,
           "builtins": {
             "range_check_builtin": 1800
           },
+          "output_io": "excluded",
+          "steps_with_io": 11419,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked.cairo --input n=300"
         },
         "u128_checked_loop": {
-          "steps": 10520,
+          "steps": 10515,
           "range_check": 1800,
           "memory_holes": 0,
-          "bytecode_len": 83,
+          "bytecode_len": 80,
           "builtins": {
             "range_check_builtin": 1800
           },
+          "output_io": "excluded",
+          "steps_with_io": 10520,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked_loop.cairo --input n=300"
+        },
+        "u128_checked_inline": {
+          "steps": 6614,
+          "range_check": 1800,
+          "memory_holes": 0,
+          "bytecode_len": 61,
+          "builtins": {
+            "range_check_builtin": 1800
+          },
+          "output_io": "excluded",
+          "steps_with_io": 6619,
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked_inline.cairo --input n=300"
         }
       },
       "arms": {
@@ -1081,7 +1105,7 @@
           "builtins": {
             "range_check_builtin": 4201
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json --arg 300 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.sierra.json --arg 300 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 12624,
@@ -1091,7 +1115,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.fork.sierra.json --arg 300 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.fork.sierra.json --arg 300 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 19828,
@@ -1101,7 +1125,7 @@
           "builtins": {
             "range_check_builtin": 4201
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.sierra.json --arg 300 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_loop.sierra.json --arg 300 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 12924,
@@ -1111,7 +1135,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.sierra.json --arg 300 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_range.sierra.json --arg 300 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 12628,
@@ -1121,7 +1145,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.sierra.json --arg 300 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1.sierra.json --arg 300 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 12624,
@@ -1131,7 +1155,7 @@
           "builtins": {
             "range_check_builtin": 1501
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.sierra.json --arg 300 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_peel.sierra.json --arg 300 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -1155,7 +1179,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -1179,7 +1203,7 @@
               "O1-RANGE/u128-mul-high-limb-zero"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -1210,7 +1234,7 @@
               "O1-RANGE/u128-mul-high-limb-zero"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -1241,7 +1265,7 @@
               "O1-RANGE/u128-mul-high-limb-zero"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -1296,7 +1320,7 @@
             "range_check_builtin": 4502
           },
           "gas_consumed": "2748040",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.sierra.json --arg 300 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.gas.sierra.json --arg 300 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 13835,
@@ -1309,7 +1333,7 @@
           "gas_consumed": "1809540",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.o1.sierra.json --arg 300 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.gas.o1.sierra.json --arg 300 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 13830,
@@ -1322,45 +1346,45 @@
           "gas_consumed": "1809040",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/u128_checked.gas.o1_peel.sierra.json --arg 300 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/u128_checked.gas.o1_peel.sierra.json --arg 300 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.913,
+          "steps": 3.043,
           "range_check": 2.334,
           "memory_holes": null,
-          "bytecode_len": 3.277
+          "bytecode_len": 4.459
         },
         "fork": {
-          "steps": 1.2,
+          "steps": 1.909,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.675
+          "bytecode_len": 3.639
         },
         "o1_loop": {
-          "steps": 1.885,
+          "steps": 2.998,
           "range_check": 2.334,
           "memory_holes": null,
-          "bytecode_len": 3.313
+          "bytecode_len": 4.508
         },
         "o1_range": {
-          "steps": 1.229,
+          "steps": 1.954,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.747
+          "bytecode_len": 3.738
         },
         "o1": {
-          "steps": 1.2,
+          "steps": 1.909,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.783
+          "bytecode_len": 3.787
         },
         "o1_peel": {
-          "steps": 1.2,
+          "steps": 1.909,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 3.723
+          "bytecode_len": 5.066
         }
       },
       "ratios_vs_upstream": {
@@ -1414,23 +1438,27 @@
       "cairo0_best_variant": "div12289_loop",
       "cairo0": {
         "div12289_expert": {
-          "steps": 9499,
+          "steps": 9491,
           "range_check": 1792,
           "memory_holes": 2,
-          "bytecode_len": 83,
+          "bytecode_len": 79,
           "builtins": {
             "range_check_builtin": 1792
           },
+          "output_io": "excluded",
+          "steps_with_io": 9499,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_expert.cairo --input n=256"
         },
         "div12289_loop": {
-          "steps": 4635,
+          "steps": 4627,
           "range_check": 1792,
           "memory_holes": 0,
-          "bytecode_len": 67,
+          "bytecode_len": 63,
           "builtins": {
             "range_check_builtin": 1792
           },
+          "output_io": "excluded",
+          "steps_with_io": 4635,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_loop.cairo --input n=256"
         }
       },
@@ -1443,7 +1471,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json --arg 256 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.sierra.json --arg 256 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 10256,
@@ -1453,7 +1481,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.fork.sierra.json --arg 256 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 10518,
@@ -1463,7 +1491,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_loop.sierra.json --arg 256 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 10768,
@@ -1473,7 +1501,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_range.sierra.json --arg 256 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 10518,
@@ -1483,7 +1511,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1.sierra.json --arg 256 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 10513,
@@ -1493,7 +1521,7 @@
           "builtins": {
             "range_check_builtin": 1791
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_peel.sierra.json --arg 256 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -1517,7 +1545,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -1531,7 +1559,7 @@
             "gas_relation": "unmetered",
             "obligations": []
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -1553,7 +1581,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -1575,7 +1603,7 @@
               "O1-LOOP/entry-peel"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -1630,7 +1658,7 @@
             "range_check_builtin": 2048
           },
           "gas_consumed": "1323060",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.gas.sierra.json --arg 256 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 11549,
@@ -1643,7 +1671,7 @@
           "gas_consumed": "1298160",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.gas.o1.sierra.json --arg 256 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 11543,
@@ -1656,45 +1684,45 @@
           "gas_consumed": "1297560",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/div12289.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/div12289.gas.o1_peel.sierra.json --arg 256 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 2.323,
+          "steps": 2.327,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.896
+          "bytecode_len": 4.143
         },
         "fork": {
-          "steps": 2.213,
+          "steps": 2.217,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.866
+          "bytecode_len": 4.111
         },
         "o1_loop": {
-          "steps": 2.269,
+          "steps": 2.273,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.955
+          "bytecode_len": 4.206
         },
         "o1_range": {
-          "steps": 2.323,
+          "steps": 2.327,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.896
+          "bytecode_len": 4.143
         },
         "o1": {
-          "steps": 2.269,
+          "steps": 2.273,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 3.955
+          "bytecode_len": 4.206
         },
         "o1_peel": {
-          "steps": 2.268,
+          "steps": 2.272,
           "range_check": 0.999,
           "memory_holes": null,
-          "bytecode_len": 5.537
+          "bytecode_len": 5.889
         }
       },
       "ratios_vs_upstream": {
@@ -1747,13 +1775,15 @@
       "cairo0_best_variant": "pedersen_chain_expert",
       "cairo0": {
         "pedersen_chain_expert": {
-          "steps": 468,
+          "steps": 463,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 43,
+          "bytecode_len": 40,
           "builtins": {
             "pedersen_builtin": 64
           },
+          "output_io": "excluded",
+          "steps_with_io": 468,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/pedersen_chain_expert.cairo --input n=64"
         }
       },
@@ -1766,7 +1796,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 654,
@@ -1776,7 +1806,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 529,
@@ -1786,7 +1816,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 654,
@@ -1796,7 +1826,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 529,
@@ -1806,7 +1836,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 526,
@@ -1816,7 +1846,7 @@
           "builtins": {
             "pedersen_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -1840,7 +1870,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -1854,7 +1884,7 @@
             "gas_relation": "unmetered",
             "obligations": []
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -1876,7 +1906,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -1898,7 +1928,7 @@
               "O1-LOOP/entry-peel"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -1946,7 +1976,7 @@
             "range_check_builtin": 65
           },
           "gas_consumed": "401950",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 1260,
@@ -1960,7 +1990,7 @@
           "gas_consumed": "389650",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 1255,
@@ -1974,45 +2004,45 @@
           "gas_consumed": "389150",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/pedersen_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/pedersen_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.397,
+          "steps": 1.413,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.674
+          "bytecode_len": 0.725
         },
         "fork": {
-          "steps": 1.397,
+          "steps": 1.413,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.674
+          "bytecode_len": 0.725
         },
         "o1_loop": {
-          "steps": 1.13,
+          "steps": 1.143,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.698
+          "bytecode_len": 0.75
         },
         "o1_range": {
-          "steps": 1.397,
+          "steps": 1.413,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.674
+          "bytecode_len": 0.725
         },
         "o1": {
-          "steps": 1.13,
+          "steps": 1.143,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.698
+          "bytecode_len": 0.75
         },
         "o1_peel": {
-          "steps": 1.124,
+          "steps": 1.136,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.0
+          "bytecode_len": 1.075
         }
       },
       "ratios_vs_upstream": {
@@ -2065,13 +2095,15 @@
       "cairo0_best_variant": "poseidon_chain_expert",
       "cairo0": {
         "poseidon_chain_expert": {
-          "steps": 534,
+          "steps": 529,
           "range_check": 0,
           "memory_holes": 0,
-          "bytecode_len": 48,
+          "bytecode_len": 45,
           "builtins": {
             "poseidon_builtin": 64
           },
+          "output_io": "excluded",
+          "steps_with_io": 534,
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/poseidon_chain_expert.cairo --input n=64"
         }
       },
@@ -2084,7 +2116,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.sierra.json --arg 64 --label cairo-lang 2.19.6"
         },
         "fork": {
           "steps": 782,
@@ -2094,7 +2126,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/o1-run-fork run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.fork.sierra.json --arg 64 --label starknet-innovation/cairo 953a81e"
         },
         "o1_loop": {
           "steps": 657,
@@ -2104,7 +2136,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_loop.sierra.json --arg 64 --label hc-opt o1_loop + cairo-lang 2.19.6"
         },
         "o1_range": {
           "steps": 782,
@@ -2114,7 +2146,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_range.sierra.json --arg 64 --label hc-opt o1_range + cairo-lang 2.19.6"
         },
         "o1": {
           "steps": 657,
@@ -2124,7 +2156,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1.sierra.json --arg 64 --label hc-opt o1 + cairo-lang 2.19.6"
         },
         "o1_peel": {
           "steps": 654,
@@ -2134,7 +2166,7 @@
           "builtins": {
             "poseidon_builtin": 64
           },
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_peel.sierra.json --arg 64 --label hc-opt o1_peel + cairo-lang 2.19.6"
         }
       },
       "hc_opt": {
@@ -2158,7 +2190,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_loop.cert.json --range off --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_loop.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_loop.cert.json --range off --loop stores"
         },
         "o1_range": {
           "certificate_status": "UNCHECKED",
@@ -2172,7 +2204,7 @@
             "gas_relation": "unmetered",
             "obligations": []
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_range.cert.json --range on --loop off"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_range.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_range.cert.json --range on --loop off"
         },
         "o1": {
           "certificate_status": "UNCHECKED",
@@ -2194,7 +2226,7 @@
               "O1-LOOP/entry-stores"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1.cert.json --range on --loop stores"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1.cert.json --range on --loop stores"
         },
         "o1_peel": {
           "certificate_status": "UNCHECKED",
@@ -2216,7 +2248,7 @@
               "O1-LOOP/entry-peel"
             ]
           },
-          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.o1_peel.cert.json --range on --loop peel"
+          "command": "hs/dist-newstyle/build/aarch64-osx/ghc-9.6.6/hc-opt-0.0.0/x/hc-opt/build/hc-opt/hc-opt /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.sierra.json -o /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_peel.sierra.json --cert /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.o1_peel.cert.json --range on --loop peel"
         }
       },
       "differential_steps": {
@@ -2264,7 +2296,7 @@
             "range_check_builtin": 65
           },
           "gas_consumed": "186974",
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.gas.sierra.json --arg 64 --available-gas 1000000000000"
         },
         "o1": {
           "steps": 1388,
@@ -2278,7 +2310,7 @@
           "gas_consumed": "174674",
           "certificate_gas_relation": "gas-excess",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.gas.o1.sierra.json --arg 64 --available-gas 1000000000000"
         },
         "o1_peel": {
           "steps": 1383,
@@ -2292,45 +2324,45 @@
           "gas_consumed": "174174",
           "certificate_gas_relation": "gas-monotone",
           "gas_not_above_upstream": true,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/o1/work/poseidon_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/o1-target/release/o1-run run /private/tmp/claude-501/s/832703196465/scratchpad/r4fix/o1work/poseidon_chain.gas.o1_peel.sierra.json --arg 64 --available-gas 1000000000000"
         }
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.464,
+          "steps": 1.478,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.667
+          "bytecode_len": 0.711
         },
         "fork": {
-          "steps": 1.464,
+          "steps": 1.478,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.667
+          "bytecode_len": 0.711
         },
         "o1_loop": {
-          "steps": 1.23,
+          "steps": 1.242,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.688
+          "bytecode_len": 0.733
         },
         "o1_range": {
-          "steps": 1.464,
+          "steps": 1.478,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.667
+          "bytecode_len": 0.711
         },
         "o1": {
-          "steps": 1.23,
+          "steps": 1.242,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 0.688
+          "bytecode_len": 0.733
         },
         "o1_peel": {
-          "steps": 1.225,
+          "steps": 1.236,
           "range_check": null,
           "memory_holes": null,
-          "bytecode_len": 1.021
+          "bytecode_len": 1.089
         }
       },
       "ratios_vs_upstream": {

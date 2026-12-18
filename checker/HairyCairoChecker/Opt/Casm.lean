@@ -188,7 +188,17 @@ def parseIns (j : Json) : Except String Ins := do
     | ("Ret", _) => pure Body.ret
     | ("AddAp", x) => pure (Body.addAp (← parseRes x))
     | (k, _) => throw s!"instruction {k}"
-  pure { body, incAp := ← j.getObjValAs? Bool "inc_ap", hints := (← j.getObjValAs? (Array Json) "hints").toList }
+  let incAp ← j.getObjValAs? Bool "inc_ap"
+  -- Upstream's assembler has no encoding for `ap++` on a call, a ret or an `ap += x` (it panics:
+  -- "A call instruction cannot have an ap++"); the lift (`explore`) would ignore the flag there,
+  -- so an IR instruction that cannot be assembled is rejected here (review 4, finding 5).
+  if incAp then
+    match body with
+    | .call .. => throw "a call cannot have ap++ (not encodable)"
+    | .ret => throw "a ret cannot have ap++ (not encodable)"
+    | .addAp .. => throw "an ap += cannot have ap++ (not encodable)"
+    | _ => pure ()
+  pure { body, incAp, hints := (← j.getObjValAs? (Array Json) "hints").toList }
 
 /-- An `o2-casm/v0` document. -/
 def parseDoc (j : Json) : Except String Doc := do

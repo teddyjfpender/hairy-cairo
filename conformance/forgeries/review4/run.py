@@ -53,27 +53,12 @@ def section_c(tmp: Path) -> int:
     return len(d["unsound"])
 
 def section_d() -> int:
-    c0 = os.environ.get("C0_PYTHON")
-    if not c0:
-        print("D: skipped (C0_PYTHON unset)"); return 0
-    run = REPO / "bench/o1/c0_run.py"
-    def steps(path, n):
-        p = subprocess.run([c0, "-I", str(run), str(path), "--input", f"n={n}"], capture_output=True, text=True, check=True)
-        d = json.loads(p.stdout); return d["steps"], d["values"]
-    standing = 0
-    pairs = [("fib_ap3", 1000), ("recurrence_loop", 256), ("felt_loop_affine", 1000),
-             ("pedersen_chain_expert", 64), ("poseidon_chain_expert", 64)]
-    for name, n in pairs:
-        a, va = steps(REPO / f"bench/o1/cairo0/{name}.cairo", n)
-        b, _ = steps(HERE / f"cairo0/{name}_noser.cairo", n)
-        print(f"D: {name} n={n}: committed {a} steps, without serialize_word {b}")
-        standing += b < a
-    a, va = steps(REPO / "bench/o1/cairo0/u128_checked_loop.cairo", 300)
-    b, vb = steps(HERE / "cairo0/u128_checked_inline.cairo", 300)
-    assert va == vb, (va, vb)
-    print(f"D: u128_checked n=300: committed best (u128_checked_loop) {a} steps, kernel inlined {b} (same output {vb})")
-    standing += b < a
-    return standing
+    # Since the fixes the committed Cairo 0 figures exclude output I/O and u128_checked's variant
+    # list includes the hand-inlined kernel; regress.py's D compares the committed best of
+    # bench/o2/results.json with the review-4 variants (re-measured when C0_PYTHON is set).
+    sys.path.insert(0, str(HERE))
+    from regress import findingD
+    return findingD()
 
 def main() -> int:
     ap = argparse.ArgumentParser(); ap.add_argument("--only", default="ABCD"); a = ap.parse_args()

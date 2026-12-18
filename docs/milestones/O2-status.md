@@ -24,6 +24,46 @@ upstream's own entry wrapper, hint processor and VM (`o2-run run --casm`). Desig
 
 Gas batching is not done: the pilot handles **unmetered programs only**.
 
+**Verdict (after review 4, supersedes the r4 verdict kept below):**
+- Steps geomean against the strongest Cairo 0 variant: **1.1146**, at parity on **1 / 7**
+  workloads as run.py rounds (felt_loop 4013 vs 4011, ratio 1.0005), **0 / 7 strictly**. The r4
+  figures (1.0383, 6 / 7) rested on a weaker u128_checked baseline (a call per iteration; the
+  hand-inlined kernel takes 6614 steps, not 10515) and on Cairo 0 counts that paid 5 steps of
+  `serialize_word` the modern arm does not (review 4 findings 2 and 3). Cairo 0 steps now exclude
+  output I/O (`bench/o1/c0_run.py`).
+- Per workload (O2 / Cairo 0 steps): felt_loop 4013 / 4011, fib 3025 / 3012, recurrence 2840 /
+  2831, u128_checked 9629 / 6614 (1.456), div12289 6696 / 4627 (1.447), pedersen_chain 465 / 463,
+  poseidon_chain 530 / 529.
+- O2-RANGE is **off by default** (finding 4: on a raw input outside the declared type it changed
+  behaviour). With `--range` (`o2_range`): geomean 1.1137 (fib 3017, recurrence 2835,
+  u128_checked 9623, div12289 6691); reported apart, not as the headline.
+- The INLINE + COPY miscompile is **fixed** (finding 1, below): the review's two shapes and the
+  four pinned fuzz seeds agree with upstream.
+- `hc-check casm-o2` accepts the default O2 on **5 / 7** workloads (all but u128_checked and
+  div12289, where O2-INLINE fired and casm-o2 has no INLINE rule); `o2_checked` on 7 / 7
+  (geomean 1.1821). **Nothing is certified end to end** (§3).
+
+## Review 4 findings (integration of r4, `1a3aeb2`)
+
+Counterexamples: `conformance/forgeries/review4/` (merged from `review/r4`, `9fd9b36`).
+`regress.py` replays the fixed ones in `make conform` (15 s without `C0_PYTHON`); `run.py` is the
+full adversarial run (about 20 minutes, not in the gate).
+
+| # | Severity | Finding | Status | Fix | Regression test (fails before, passes after) |
+|---|---|---|---|---|---|
+| 1 | HIGH | Full O2 miscompiles `for i in 0..n { a = kernel(a, i) }` (b12: n=1 gives 4, not 3) and a22 (u128_checked shape with a tuple return), every n >= 1; INLINE + COPY | **fixed** | O2-COPY deleted the kernel's argument copy of `i`, an IV exit copy; after the IV rewrite `i`'s slot holds `d`, so the kernel read `d`. `plan` (`Loop.hs`) now refuses any deleted copy or pointer fold that reads the IV or affine slot or is one of the IV's own instructions | `regress.py` 1: b12, a22 under `o2`, `--no-inline`, `--no-mid-copies` against upstream (before: b12 and a22 `o2` MISCOMPILE; after: agree). The four pinned fuzz seeds (163, 318, 1222, 1321) now agree for n in 0..40 under `o2-run` and are `ok` cases in `hc-opt-test` |
+| 2 | HIGH | u128_checked's Cairo 0 baseline keeps a call per iteration; inlined by hand it takes 6619 steps (6614 without I/O), not 10520 | **fixed** | `bench/o1/cairo0/u128_checked_inline.cairo` added to both runners' variant lists; status restated | `regress.py` D (static: the variant is in `bench/o2/results.json`; with `C0_PYTHON`: no review-4 variant beats the committed best) |
+| 3 | MEDIUM | Cairo 0 steps include `serialize_word` (5 steps) that the modern arm does not pay | **fixed** | `bench/o1/c0_run.py` reports steps of the program with each `serialize_word(x)` replaced by a tempvar (`--with-io` for the old count); values still from the program as written | `regress.py` D: every Cairo 0 row must say `output_io: excluded`; re-measured: fib 3012, recurrence 2831, felt_loop 4011, pedersen 463, poseidon 529, equal to the review's `_noser` files |
+| 4 | MEDIUM | O2-RANGE changes behaviour on raw inputs outside the declared type (a02, n = P - 1: upstream `success [0]` in 24 steps, O2 never finishes) | **fixed by default** (opt-in) | O2-RANGE off unless `hc-o2 --range`; bench reports it as `o2_range`. Whether Starknet entry-point Serde guarantees the type is NEEDS-VERIFICATION | `regress.py` 4: a02 under the default O2 configurations agrees with upstream at n = P - 1 and 2^128 (before: timeout after 20 s on all three) |
+| 5 | MEDIUM | casm-o2 accepts IR that cannot be assembled (`inc_ap` on `call` / `ap +=`) and its lift ignores that `ap++` | **fixed** | `parseIns` (`checker/.../Opt/Casm.lean`) rejects `inc_ap` on `call`, `ret` and `ap +=`; LIFT-7 in the 04 addendum states the remaining trusted assembly step | `regress.py` 5: `inc_ap` set on every call, ret and `ap +=` of the 7 workloads' `o2_checked` output, 87 mutants, all rejected "not encodable", genuine outputs accepted (before: 0 / 87 rejected that way; the review found 25 accepted that crash the assembler) |
+| 6 | MEDIUM | casm-o2 on b09 (66-instruction u64 loop) ran to 49 GB, killed after 119 s | **fixed** | `explore` (`Opt/Exec.lean`) refuses a path longer than its function's code (a segment is acyclic, so it loops without reaching the cut) and caps each segment at 1000000 visited instructions; both only refuse | `regress.py` 6: every b09 configuration gets a verdict within 60 s (now: rejected in 1.5 s at 41 MB, "a path loops without reaching the cut point"; before, measured this session with the visit cap alone: no verdict after 118.85 s, 51356499968 bytes RSS) |
+| 7 | LOW | `check_sound` on the 13 complete programs says nothing about array contents (11 contain `array_append`) | **documented** | caveat next to "check_sound applies" in M1-status | none (not exploitable: 17393 mutants rejected, review section A) |
+| 8 | LOW | casm-o2 rejects every function with a jump table (`enum_match` over 3+ variants) | **open** | none | none |
+| 9 | LOW | O1 emits Sierra upstream rejects (b02: "Inconsistent references annotations") | **open** (loud, review 2 finding 7 class) | none | none |
+| 10 | INFO | Gas metadata amounts are upstream's solver output, trusted (hash-bound) | **open** (known) | none | none |
+
+### Verdict (r4, superseded)
+
 **Verdict (r4):**
 - Steps geomean against the strongest Cairo 0 variant: **1.0383** (review 3's O2 1.1165, O1
   1.5505, fork 1.7945, upstream 1.9545). The <= 1.00 target is **not** met on the geomean,
@@ -210,9 +250,9 @@ annotations") is review 2 finding 7, loud, not a miscompile.
 
 ## 4. Open
 
-- **The INLINE + COPY miscompile** (seeds 163, 318, 1222, 1321): fix in hc-o2, then move the
-  cases to the ordinary class. Until then the full O2 (the 1.0383 row) is not trustworthy;
-  `o2_checked` is the configuration with a checker verdict.
+- ~~The INLINE + COPY miscompile~~: fixed (review 4 finding 1); the 1.0383 row is withdrawn
+  (review 4 findings 2 to 4). Review 4 findings 8 (jump tables in casm-o2) and 9 (O1
+  unlowerable Sierra) stay open.
 - A casm-o2 rule for O2-INLINE (unfold the call in the old program's lift: the CASM call rule
   once) and for O2-RANGE / O2-DEADRET (entry functions; RANGE needs the typing assumption as a
   stated hypothesis).
@@ -225,7 +265,7 @@ annotations") is review 2 finding 7, loud, not a miscompile.
   the panic path must be provable.
 - **Variant threading** after O2-INLINE: kernel's `PanicResult` tag is pushed and tested, and its
   `ap += 9` padding (2701 holes) stays.
-- An inlined Cairo 0 u128_checked baseline, so its lead is measured against a comparable shape.
+- ~~An inlined Cairo 0 u128_checked baseline~~: added (review 4 finding 2); O2 is 1.456 against it.
 - hc-o2 still writes `"status": "UNCHECKED"` per obligation; `hc-check casm-o2` checks them
   together, not one by one.
 - `int_range_try_new` in `hc-hs`, so v1 certificates cover the other four workloads.
@@ -252,6 +292,14 @@ Counterexamples: `conformance/forgeries/review3/` (merged from `review/m1c`, `15
 
 | Command | Result |
 |---|---|
+| review 4 fixes: `O2_WORK=<scratch>/r4fix/o2work HC_CHECK=checker/.lake/build/bin/hc-check python3 -I bench/o2/run.py` (runners as before) | exit 0, real 21.5 s; every variant matches upstream; o2 geomean 1.1146, parity 1; o2_range 1.1137; o2_checked 1.1821; `bench/o2/results.json` rewritten |
+| review 4 fixes: `hc-check casm-o2 <w>.o1.casm.json <w>.<v>.casm.json <w>.<v>.cert.json` for v in o2_r3, o2_local, o2_checked, o2_range, o2 | o2_r3 7 / 7 A; o2_local 3 / 7; o2_checked 7 / 7; o2_range 3 / 7; o2 5 / 7 (R: u128_checked, div12289) |
+| review 4 fixes: `python3 -I conformance/forgeries/review4/regress.py --only 1456` | exit 0, "0 counterexample(s) standing", real 15.5 s. Against the pre-fix `Loop.hs` and `Casm.lean` (`--only 145`): 1: b12 and a22 `o2` MISCOMPILE; 4: a02 timeouts; 5: 0 / 87 rejected as not encodable |
+| review 4 fixes: `C0_PYTHON=… python3 -I conformance/forgeries/review4/regress.py --only D` | exit 0, 0 standing (each committed best equals the review's `_noser` variant) |
+| review 4 fixes: `make check O1_RUN=build/runners/release/o1-run O2_RUN=… C0_PYTHON=…` | exit 0, "make check: all green", real 5:25.16; hc-opt-test 154 / 154; "60 programs with registry claims, 60 accepted, 13 complete"; review2, review3 and review4 regress 0 standing |
+| review 4 fixes: `make bench` | exit 0, real 2:58.81; `bench/results/` rewritten (parity scoreboard: hairy-cairo 0 / 4, geomean 1.349) |
+| review 4 fixes: `C0_PYTHON=… python3 -I conformance/forgeries/review4/run.py` (full) | A: 17393 mutants, 0 accepted; C: 3945 mutants, 1084 accepted, 0 accepted and changed (was 1109 / 25); B printed no standing row; real 15:28.98, then D crashed on the old `c0_run.py` call (fixed: D now uses `regress.py`'s check). Re-run `--only B`: exit 0, 0 standing, real 43.0 s; `--only D`: exit 0, 0 standing |
+| review 4 fixes: `o2fuzz.py --seeds S:S+1 --emit-corpus hs/hc-opt/test/fuzz/corpus` for S in 163, 318, 1222, 1321 | class `ok` each (casm-o2 rejects the full output: INLINE) |
 | integration: `make clean && make check` on integrated `main` (before the 4 miscompile cases were pinned) | exit 0, "make check: all green", real 443.00 s; `hc-opt-test` 144 / 144 |
 | integration: `HC_CHECK=… cabal test --offline hc-opt` after pinning s0163, s0318, s1222, s1321 | 154 / 154 passed |
 | integration: `O2_WORK=<scratch>/int_o2work HC_CHECK=checker/.lake/build/bin/hc-check python3 -I bench/o2/run.py` | exit 0; every variant matches upstream; geomeans as in §1 and §3; `bench/o2/results.json` rewritten (adds `o2_checked`) |

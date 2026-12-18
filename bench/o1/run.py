@@ -46,7 +46,7 @@ WORKLOADS = {
     "felt_loop": (1000, [0, 1, 2, 7, 64], ["felt_loop_affine"]),
     "fib": (1000, [0, 1, 2, 7, 64], ["fib_ap3"]),
     "recurrence": (256, [0, 1, 2, 7, 64], ["recurrence_expert", "recurrence_loop"]),
-    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked", "u128_checked_loop"]),
+    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked", "u128_checked_loop", "u128_checked_inline"]),
     # n = 257 overflows u32 in 16777213 * i + 12345: the failure path.
     "div12289": (256, [0, 1, 2, 7, 257], ["div12289_expert", "div12289_loop"]),
     "pedersen_chain": (64, [0, 1, 2, 7], ["pedersen_chain_expert"]),
@@ -183,7 +183,7 @@ def main():
                 "input": {"n": n},
                 "outputs": expected["values"],
                 "cairo0_best_variant": best,
-                "cairo0": {v: shape(r) | {"command": r["command"]} for v, r in cairo0.items()},
+                "cairo0": {v: shape(r) | {k: r[k] for k in ("output_io", "steps_with_io") if k in r} | {"command": r["command"]} for v, r in cairo0.items()},
                 "arms": {a: shape(r) | {"command": r["command"]} for a, r in arms.items()},
                 "hc_opt": reports,
                 "differential_steps": paths,
@@ -207,7 +207,8 @@ def main():
         "Every figure was produced by the command recorded next to it. hc-opt certificates are "
         "UNCHECKED: nothing here is certified.",
         "runners": {
-            "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input",
+            "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; "
+            "steps exclude output I/O (each serialize_word(x) replaced by a tempvar; bench/o1/c0_run.py), values as written",
             "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
             "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
             "o1*": "hc-opt on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM",
