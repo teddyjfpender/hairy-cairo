@@ -47,7 +47,7 @@ private def result (vs : List Val) : Except String (List E) := do
   | [.rc,.tag 0 (.tuple [.tuple [.num a,.num b]])] => return [a,b]
   | _ => throw "expected successful panic result with one or two fields"
 
-private def mainFn (p : Sierra) (s : Json) : Except String (String × SFunc × List Nat × Nat) := do
+private def mainFn (p : Sierra) (s : Json) (maxBits : Nat := 64) : Except String (String × SFunc × List Nat × Nat) := do
   let mut entries := []
   for j in ← s.getObjValAs? (Array Json) "funcs" do
     let id ← j.getObjVal? "id"
@@ -64,7 +64,7 @@ private def mainFn (p : Sierra) (s : Json) : Except String (String × SFunc × L
   unless out == rc && (k == 1 || k == 2) && p.typeSize ty == some 3 do
     throw "unexpected result layout"
   let some ws := ps.mapM (fun a => width p a.2) | throw "non-integer parameters"
-  unless 0 < ws.length && ws.length ≤ 12 && ws.all (· ≤ 64) do throw "unsupported input widths"
+  unless 0 < ws.length && ws.length ≤ 12 && ws.all (· ≤ maxBits) do throw "unsupported input widths"
   return (name,f,ws,k)
 
 private def rangeParam (p : Sierra) (f : SFunc) : Option Nat := do
@@ -149,6 +149,83 @@ def lift (s : Json) : Except String Loop := do
   for fn in p.funcs do
     if let some w := rangeParam p fn then
       match liftAt p name f ws k fn w with
+      | .ok a => return a
+      | .error e => why := e
+  throw why
+
+/-- Two-limb sums have one varying pair in the recursive state. The
+other pair is a multiplier whose high limb is zero. -/
+structure WideInputs where
+  /-- Main name. -/
+  name : String
+  /-- Entry statement of main. -/
+  entry : Nat
+  /-- Number of ABI cells including the range check pointer. -/
+  params : Nat
+  /-- Iteration limit. -/
+  count : Nat
+  /-- First low limb. -/
+  low : Nat
+  /-- Invariant high limb. -/
+  high : Nat
+  /-- Invariant multiplier. -/
+  factor : Nat
+
+private def wideAt (p : Sierra) (name : String) (f : SFunc) (ws : List Nat) (loop : SFunc) :
+    Except String WideInputs := do
+  let args := Val.rc :: (List.range ws.length).map fun i => Val.num (.arg (i+1))
+  let first ← run p loop.id true f args
+  let [.rc, .range (.lit 0) n, .num (.arg lo), .num (.arg hi),
+       .tuple [.num (.lit 0), .num (.lit 0)], .tuple [.num (.arg b), .num (.lit 0)]] :=
+    first.values | throw "expected invariant limbs and a zero accumulator"
+  unless !first.stack.isEmpty && first.pop.isNone && first.bounds.isEmpty &&
+      [n,lo,hi,b].all (fun i => i > 0 && ws[i-1]? == some 128) do
+    throw "invalid initial state for wide products"
+  let formal : List Val :=
+    [.rc, .range .idx n, .num (.arg lo), .num (.arg hi),
+     .tuple [.num (.slot 0), .num (.slot 1)], .tuple [.num (.arg b), .num (.lit 0)]]
+  let last ← run p loop.id false loop formal first.stack
+  unless last.stack.isEmpty && last.pop == some (.idx,n) && last.bounds.isEmpty &&
+      (← result last.values) == [.slot 0, .slot 1] do throw "wide exit is not the accumulator"
+  let x := E.add (.arg lo) .idx
+  let a := E.mul x (.arg b)
+  let h := E.mul (.arg hi) (.arg b)
+  let cross := E.add (.quo a (2^128)) (.lit 0)
+  let prod := E.add cross h
+  let top := E.add (.slot 1) prod
+  let bottom := E.rem (.add (.slot 0) (.rem a (2^128))) (2^128)
+  -- The high-limb test in the multiplication and the carry in the
+  -- addition are independent. Check the full transition for all four.
+  for nonzero in [false,true] do
+    for carry in [false,true] do
+      let mode : Split := ⟨.arg hi, a, nonzero, carry⟩
+      let body ← run p loop.id true loop formal [] (some mode)
+      let [c] := body.stack | throw "wide update is not direct recursion"
+      let some (.ret ys) := p.stmts[c.pc]? | throw "wide call not in tail position"
+      unless c.bind == ys && body.pop == some (.idx,n) do throw "wide back edge differs"
+      let [.rc, .range next j, .num u, .num v, .tuple [.num r,.num q],
+           .tuple [.num factor,.num (.lit 0)]] := body.values | throw "wide state layout differs"
+      unless next == .add .idx (.lit 1) && j == n && u == .arg lo && v == .arg hi &&
+          factor == .arg b do throw "modified invariant or index"
+      let high := if carry then E.add top (.lit 1) else top
+      unless r == bottom && q == high do throw "different wide accumulator update"
+      let checks : List Bound := [(128,top), (128,prod), (128,cross), (128,h), (128,x)]
+      unless body.bounds == (if carry then (128,high) :: checks else checks) do
+        throw "unmatched wide arithmetic obligation"
+  return ⟨name, f.entry, ws.length+1, n, lo, hi, b⟩
+
+/-- Recover the two-limb sum independently of callee names and PCs. -/
+def liftWide (s : Json) : Except String WideInputs := do
+  unless (← s.getObjValAs? Nat "version") == 1 && !(s.getObjVal? "sierra_program").isOk do
+    throw "expected Sierra v1"
+  let p ← Sierra.parse s
+  if p.types.any (fun (_,d) => d.generic == "GasBuiltin") then throw "metered Sierra"
+  let (name,f,ws,k) ← mainFn p s 128
+  unless k == 2 do throw "expected two result limbs"
+  let mut why := "no wide range"
+  for fn in p.funcs do
+    if rangeParam p fn == some 128 then
+      match wideAt p name f ws fn with
       | .ok a => return a
       | .error e => why := e
   throw why

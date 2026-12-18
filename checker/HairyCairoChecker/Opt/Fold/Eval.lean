@@ -39,6 +39,8 @@ inductive Val where
   | rc
   /-- Product verification token. -/
   | guarantee
+  /-- A dead result whose value is never used by an admitted transition. -/
+  | ignored
   /-- Start and end of a half-open range. -/
   | range (start : E) (stop : Nat)
   /-- Scalar. -/
@@ -77,7 +79,47 @@ private def castWidth (p : Sierra) (d : Decl) : Except String Nat := do
   unless 0 ≤ lo && lo < hi && (d.generic != "upcast" || hi ≤ 2^w) do throw "cast outside unsigned domain"
   return w
 
-private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except String Step := do
+/-- One of four paths through a two-limb product and addition. The
+caller checks both possible comparisons and both possible carries. -/
+structure Split where
+  /-- High input limb. -/
+  high : E
+  /-- Product of the two low limbs. -/
+  product : E
+  /-- Result of the high-limb test. -/
+  nonzero : Bool
+  /-- Overflow of the low-limb addition. -/
+  carry : Bool
+
+-- Only the actual product may be split without a no-overflow
+-- obligation. The zero cross term and comparison against zero are
+-- recognized independently of variable numbering and function layout.
+private def splitStep (s : Split) (op : String) (vs : List Val) : Option Step := do
+  match op, vs with
+  | "u128_guarantee_mul", [.num a, .num b] =>
+    if .mul a b == s.product then
+      return {out := [.num (.quo s.product (2^128)), .num (.rem s.product (2^128)), .guarantee]}
+    guard (a == .lit 0 || b == .lit 0)
+    return {out := [.num (.lit 0), .num (.lit 0), .guarantee]}
+  | "u128_overflowing_add", [.rc, .num (.slot 0), .num b] =>
+    guard (b == .rem s.product (2^128))
+    return {out := [.rc, .num (.rem (.add (.slot 0) b) (2^128))], branch := if s.carry then 1 else 0}
+  | "u128_is_zero", [.num b] =>
+    guard (b == s.high)
+    if s.nonzero then return {out := vs, branch := 1}
+    return {out := []}
+  | "u128_overflowing_sub", [.rc, .num (.lit 0), .num b] =>
+    if b == .lit 0 then return {out := [.rc,.num (.lit 0)]}
+    guard (b == s.high)
+    return {out := [.rc,.ignored], branch := if s.nonzero then 1 else 0}
+  | "bool_not_impl", [.tag i (.tuple [])] =>
+    guard (i < 2)
+    return {out := [.tag (1-i) (.tuple [])]}
+  | _, _ => none
+
+private def eval (p : Sierra) (more : Bool) (wide : Option Split) (d : Decl)
+    (vs : List Val) : Except String Step := do
+  if let some s := wide.bind (fun w => splitStep w d.generic vs) then return s
   match d.generic, vs with
   | "disable_ap_tracking", [] | "enable_ap_tracking", [] | "branch_align", [] | "jump", []
   | "drop", [_] => return {out := []}
@@ -92,7 +134,14 @@ private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except 
     return {out := [.tag i v]}
   | "const_as_immediate", [] =>
     let [a] := d.args | throw "constant argument"
-    let some (_, .ofNat v) := typeArg a >>= p.constValue 3 | throw "constant value"
+    let some c := typeArg a | throw "constant type"
+    if p.constCells 3 c == some [0,0] then
+      let some cd := p.types.lookup c | throw "unknown constant"
+      let some t := cd.args.head? >>= typeArg >>= (fun id => p.types.lookup id) | throw "unknown pair type"
+      unless t.generic == "Struct" && (t.args.drop 1).map (fun v => typeArg v >>= width p) ==
+          [some 128, some 128] do throw "expected a pair of u128 limbs"
+      return {out := [.tuple [.num (.lit 0),.num (.lit 0)]]}
+    let some (_, .ofNat v) := p.constValue 3 c | throw "constant value"
     unless v < 2^128 do throw "large constant"
     return {out := [.num (.lit v)]}
   | "int_range_try_new", [.rc, .num (.lit 0), .num (.arg n)] =>
@@ -109,7 +158,7 @@ private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except 
   | "bounded_int_add", [.num v, .num (.lit 1)] =>
     let [a,b] := d.args | throw "bounded increment arguments"
     let some (0,hi) := typeArg a >>= p.rangeOf | throw "bounded increment source"
-    unless (hi == 2^32-1 || hi == 2^64-1) && (typeArg b >>= p.rangeOf) == some (1,2) do
+    unless (hi == 2^32-1 || hi == 2^64-1 || (wide.isSome && hi == 2^128-1)) && (typeArg b >>= p.rangeOf) == some (1,2) do
       throw "expected trimmed integer and a singleton one"
     return {out := [.num (.add v (.lit 1))]}
   | "upcast", [.num v] =>
@@ -175,7 +224,7 @@ def callId (d : Decl) : Option Nat := do
 private def enter (f : SFunc) (vs : List Val) : Except String Env :=
   assign [] (f.params.map Prod.fst) vs
 
-private def walk (p : Sierra) (stop : Nat) (more : Bool) : Nat → Nat → Env → List Cont →
+private def walk (p : Sierra) (stop : Nat) (more : Bool) (wide : Option Split) : Nat → Nat → Env → List Cont →
     List Bound → Option (E × Nat) → Except String Path
   | 0, _, _, _, _, _ => throw "fold path exceeds fuel"
   | fuel+1, pc, env, stack, bounds, pop => do
@@ -187,7 +236,7 @@ private def walk (p : Sierra) (stop : Nat) (more : Bool) : Nat → Nat → Env �
     | .ret xs =>
       let vs ← args xs
       let c :: cs := stack | return ⟨vs, [], bounds, pop⟩
-      walk p stop more fuel c.pc (← assign c.env c.bind vs) cs bounds pop
+      walk p stop more wide fuel c.pc (← assign c.env c.bind vs) cs bounds pop
     | .invoke id xs bs =>
       let some d := p.libfuncs.lookup id | throw "unknown declaration"
       let vs ← args xs
@@ -196,17 +245,17 @@ private def walk (p : Sierra) (stop : Nat) (more : Bool) : Nat → Nat → Env �
         let cs := ⟨b.target.getD (pc+1), env, b.results⟩ :: stack
         if target == stop then return ⟨vs, cs, bounds, pop⟩
         let some f := p.funcs.find? (·.id == target) | throw "unknown callee"
-        walk p stop more fuel f.entry (← enter f vs) cs bounds pop
+        walk p stop more wide fuel f.entry (← enter f vs) cs bounds pop
       else
-        let s ← eval p more d vs
+        let s ← eval p more wide d vs
         let some b := bs[s.branch]? | throw "invalid branch"
         if s.pop.isSome && pop.isSome then throw "multiple range pops"
-        walk p stop more fuel (b.target.getD (pc+1)) (← assign env b.results s.out)
+        walk p stop more wide fuel (b.target.getD (pc+1)) (← assign env b.results s.out)
           stack (s.bound.toList ++ bounds) (s.pop <|> pop)
 
 /-- Evaluate a path, inlining helper calls up to a bounded depth. -/
 def run (p : Sierra) (stop : Nat) (more : Bool) (f : SFunc) (args : List Val)
-    (cs : List Cont := []) : Except String Path := do
-  walk p stop more 512 f.entry (← enter f args) cs [] none
+    (cs : List Cont := []) (wide : Option Split := none) : Except String Path := do
+  walk p stop more wide 512 f.entry (← enter f args) cs [] none
 
 end HairyCairoChecker.Opt.Fold

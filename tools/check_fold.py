@@ -29,6 +29,27 @@ def run(*cmd, expect=0):
 
 def cases():
     rng = Random(2301)
+    wide = (ROOT / "bench/parity/u256_arith/program.cairo").read_text()
+    radix, count, factor = 2**128, 2**16, 2**104
+    # Each guard independently misses, with both successful source
+    # executions and panics on the first and later iterations.
+    edges = [(0, radix-1, radix-1, radix-1), (1, radix-1, 127, factor-1),
+             (2, radix-1, 0, 0), (3, radix-2, 0, 1), (1, 1, 128, 1),
+             (1, 1, 0, factor), (1, radix-1, radix-1, 2),
+             (2, 1, 2**127, 1), (count, radix-1, 1, 1),
+             (radix-1, radix-1, 0, 0), (radix-1, 2, radix-1, 2)]
+    edges += [(n, lo, hi, b) for n in (1, 2, 31)
+              for lo in (0, radix-count, radix-count+1)
+              for hi in (0, 127) for b in (0, factor-1)]
+    randoms = [(rng.randrange(50), rng.randrange(radix-count), rng.randrange(128),
+                rng.randrange(factor)) for _ in range(28)]
+    yield "wide", wide, edges + randoms
+    # Change the order of the ABI slots, parameter names and helper name.
+    reordered = wide.replace("n: u128, a_low: u128, a_high: u128, b_low: u128",
+                             "b_low: u128, n: u128, a_high: u128, a_low: u128")
+    yield "reordered", reordered.replace("kernel", "combine").replace("a_low", "start"), [
+        (b, n, hi, lo) for n, lo, hi, b in edges[:11] + randoms[:10]]
+    rng = Random(2301)
     ordinary = (ROOT / "bench/o1/workloads/u128_checked.cairo").read_text()
     runtime = (ROOT / "bench/parity/u128_checked/program.cairo").read_text()
     yield "square", ordinary, [(n,) for n in (0, 1, 2, 3, 7, 29, 98, 300)]
@@ -87,6 +108,23 @@ def full_width(vm, src, new):
     return len(counts)
 
 
+def wide_limits(vm, src, new):
+    # Use unbounded Python integers as a second, independent oracle.
+    # The largest allowed inputs put the quotient close to 2^120.
+    radix = 2**128
+    cases = [(n, lo, hi, b) for n in (2**14, 2**16-2, 2**16-1)
+             for lo in (0, radix-2**16) for hi in (0, 127) for b in (1, 2**104-1)]
+    for n, lo, hi, b in cases:
+        value = sum(((hi << 128) + lo + i) * b for i in range(n))
+        argv = [a for v in (n, lo, hi, b) for a in ("--arg", str(v))]
+        got = json.loads(run(vm, "run", src, "--casm", new, "--standalone", *argv))
+        if (got["status"] != "success" or got["values"] != [str(value % radix), str(value // radix)]
+                or got["builtins"].get("range_check_builtin") != 7
+                or got["memory_holes"] != 0 or got["steps"] > 40):
+            raise RuntimeError(f"wide result or guard cost differs at {n, lo, hi, b}: {got}")
+    return len(cases)
+
+
 def mutations(check, loc, docs):
     s, before, after, cert = [json.loads(p.read_bytes()) for p in docs]
     n = len(after["instructions"]) - len(before["instructions"])
@@ -115,7 +153,10 @@ def mutations(check, loc, docs):
     for k in cert:
         edit(3, [k], None)
     for k, item in enumerate(s["libfunc_declarations"]):
-        if item["long_id"]["generic_id"] in {"u64_overflowing_add", "u32_safe_divmod", "int_range_pop_front"}:
+        if item["long_id"]["generic_id"] in {
+                "u64_overflowing_add", "u32_safe_divmod", "int_range_pop_front",
+                "u128_overflowing_add", "u128_guarantee_mul", "u128_mul_guarantee_verify",
+                "u128_overflowing_sub", "bool_not_impl"}:
             edit(0, ["libfunc_declarations", k, "long_id", "generic_id"], "unrecognized")
 
     def reject(pair):
@@ -158,19 +199,26 @@ def exercise(bins, root, item):
             raise RuntimeError(f"incorrect fold {name} {inputs}: {base} vs {fast}")
         panics += fast["status"] == "panic"
         wins += fast["steps"] < base["steps"]
-    if name in ("opaque", "division", "recurrence") and not (panics and wins):
+    if name in ("opaque", "division", "recurrence", "wide") and not (panics and wins):
         raise RuntimeError("expected both fast and panic paths")
-    checks = mutations(check, loc, docs) if name in ("opaque", "division", "recurrence") else 0
+    checks = mutations(check, loc, docs) if name in ("opaque", "division", "recurrence", "wide") else 0
     # An altered transition or gas policy must never obtain the original plan.
-    if name == "opaque":
-        for flags, source in (([], text), (["--no-gas"], text.replace("x * x", "x * 2"))):
+    full = full_width(vm, s, new) if name == "recurrence" else 0
+    if name == "wide":
+        full += wide_limits(vm, s, new)
+    if name in ("opaque", "wide"):
+        alterations = [("x * x", "x * 2")] if name == "opaque" else [
+            ("acc + a * b", "acc + a + b"), ("acc.low, acc.high", "acc.high, acc.low"),
+            ("a_low + i", "a_low + i + 1"), ("b_low, high: 0", "b_low, high: 1"),
+            ("acc: u256 = 0", "acc: u256 = 1"), ("0..n", "1..n")]
+        for flags, source in [([], text)] + [
+                (["--no-gas"], text.replace(a, b)) for a, b in alterations]:
             src.write_text(source)
             run(oracle, "compile", src, "-o", s, *flags)
             run(check, "plan-fold", s, expect=3)
             run(fold, s, old, "-o", loc / "declined", "--cert", loc / "unused", "--checker", check, expect=3)
             if (loc / "declined").exists() or (loc / "unused").exists():
                 raise RuntimeError("declined fold wrote output")
-    full = full_width(vm, s, new) if name == "recurrence" else 0
     return len(samples), panics, checks, full
 
 

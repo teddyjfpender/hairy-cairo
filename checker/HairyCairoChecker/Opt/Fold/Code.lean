@@ -106,6 +106,32 @@ private def square (p : Plan) (n : CellR) (step base : Input) (bias scale : Nat)
   let answer ← fresh ⟨.assert num (.bin true (ap 0) (.imm 6)),true,[]⟩
   emit (result (advance p (← get).rc) (.imm 0) (.cell answer))
 
+-- Sum each column separately. The last shifted range check bounds
+-- the quotient, so q*2^128 + r has a unique representative in the field.
+private def wide (p : Plan) (n : CellR) (low high factor : Nat) : Gen Unit := do
+  let lo := arg p low
+  let hi := arg p high
+  let b := arg p factor
+  guardLt p n (2^16)
+  guardLt p lo (2^128-2^16+1)
+  guardLt p hi (2^7)
+  guardLt p b (2^104)
+  let line ← plus (← times lo 2) (← add n (-1))
+  let twice ← mul (← mul n line) b
+  let x ← fresh ⟨.assert twice (.bin true (ap 0) (.imm 2)),true,[]⟩
+  let hint := Json.mkObj [("DivMod",Json.mkObj [
+    ("lhs",readCell x), ("rhs",rhs (2^128)),
+    ("quotient",cell (ap 0)), ("remainder",cell (ap 1))])]
+  let q ← fresh ⟨.assert (ap 2) (.bin true (ap 0) (.imm (2^128))),true,[hint]⟩
+  let r ← fresh ⟨.assert x (.bin false (ap 1) (.cell (ap 0))),true,[]⟩
+  let rc := (← get).rc
+  let _ ← fresh ⟨.assert q (.dd (arg p 0) rc),true,[]⟩
+  modify fun s => {s with rc := rc+1}
+  rangeCell p r
+  rangeCell p (← add q (2^128-2^120))
+  let upper ← plus q (← mul n (← mul hi b))
+  emit (result (advance p (← get).rc) (.cell r) (.cell upper))
+
 -- Immediate-divisor specialization. The extra comparison cell uses
 -- the constant gap from the divisor to 2^128.
 private def fixedDiv (p : Plan) (x : Int) (m : Nat) (k : Int) : List Ins :=
@@ -212,6 +238,7 @@ private def program (p : Plan) : Gen Unit := do
   let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
   emit (skip n (result (advance p 0) (.imm 0) zero))
   match p.rule with
+  | .wide lo hi b => wide p n lo hi b
   | .square s t bias scale => square p n s t bias scale
   | .division s t m => division p n s t m
   | .recurrence x a b m => recurrence p n x a b m

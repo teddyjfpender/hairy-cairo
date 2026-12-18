@@ -1,5 +1,6 @@
 import HairyCairoChecker.Opt.Fold.Lift
 import HairyCairoSpec.Opt.Recurrence
+import HairyCairoSpec.Opt.WideFold
 
 /-! # Admission conditions for the guarded fold rules
 
@@ -32,6 +33,8 @@ private def input (l : Loop) (w : Nat) (v : E) : Except String Input := do
 
 /-- Sum of scaled squares, paired division sums, or a modular transition. -/
 inductive Rule where
+  /-- Sum of checked products with two-limb accumulation. -/
+  | wide (low high factor : Nat)
   /-- Checked quadratic sum. -/
   | square (step base : Input) (bias scale : Nat)
   /-- Paired sums of quotients and remainders. -/
@@ -115,8 +118,12 @@ private def recognize (l : Loop) : Except String Rule := do
 
 /-- Reconstruct the only plan admissible for this source. -/
 def plan (s : Json) : Except String Plan := do
-  let l ← lift s
-  return ⟨l.name, l.entry, l.inputs.length + 1, l.count, ← recognize l⟩
+  match lift s with
+  | .ok l => return ⟨l.name, l.entry, l.inputs.length + 1, l.count, ← recognize l⟩
+  | .error reason =>
+    match liftWide s with
+    | .ok l => return ⟨l.name, l.entry, l.params, l.count, .wide l.low l.high l.factor⟩
+    | .error other => throw s!"{reason} / {other}"
 
 private def field : Input → Json
   | .param i => Json.mkObj [("param",toJson i)]
@@ -125,6 +132,8 @@ private def field : Input → Json
 /-- Canonical certificate. The proposal is checked by re-derivation. -/
 def Plan.json (p : Plan) : Json :=
   let rule := match p.rule with
+    | .wide a b c => [("kind",Json.str "wide"), ("low",toJson a), ("high",toJson b),
+                      ("factor",toJson c)]
     | .square a b c d => [("kind",Json.str "square"), ("step",field a), ("base",field b),
                           ("bias",toJson c), ("scale",toJson d)]
     | .division a b m => [("kind",Json.str "division"), ("step",field a), ("base",field b),

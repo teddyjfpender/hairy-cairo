@@ -32,3 +32,4 @@ except to mark them superseded.
 | [0025](0025-receipts.md) | Bind complete verification to the bytes being published | Accepted |
 | [0026](0026-circuit-and-vm.md) | Prove circuit constraints and isolate VM extensions | Proposed |
 | [0027](0027-unsigned-range.md) | Specialize a zero-based unsigned range at a pure loop entry | Accepted |
+| [0028](0028-wide-fold.md) | Guard a checked two-limb product sum | Accepted |

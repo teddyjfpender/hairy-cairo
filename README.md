@@ -103,7 +103,9 @@ loop can favor simpler code even when powering wins on large inputs.
 
 A [guarded integer fold](docs/adr/0023-guarded-integer-folds.md) can replace
 the entry to a checked sum, paired quotient and remainder sum or modular
-recurrence. The program retains the original lowering for inputs outside
+recurrence. A [two-limb sum](docs/adr/0028-wide-fold.md) keeps separate
+low and high products so its result can exceed the Cairo field.
+The program retains the original lowering for inputs outside
 the proved bounds. These rewrites can change range-check consumption,
 including on fallback, and can increase bytecode size. Their checker
 assumes the typed input ABI and trusts its Sierra and CASM interpretation.

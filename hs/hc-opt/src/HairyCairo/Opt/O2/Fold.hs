@@ -17,6 +17,7 @@ import HairyCairo.Opt.O2.Rewrite (sizeOf)
 data Input = Param Int | Constant Integer
 data Rule
   = Square Input Input Integer Integer
+  | Wide Int Int Int
   | Division Input Input Integer
   | Recurrence Input Integer Integer Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
@@ -33,6 +34,7 @@ parsePlan = withObject "fold" $ \o -> do
       unless (scale > 0) (fail "nonpositive scale")
       Square <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput)
              <*> o .: "bias" <*> pure scale
+    "wide" -> Wide <$> o .: "low" <*> o .: "high" <*> o .: "factor"
     "division" -> do
       m <- o .: "modulus"
       unless (m > 0) (fail "zero divisor")
@@ -171,6 +173,33 @@ divHint x divisor = object ["DivMod" .= object
   ["lhs" .= object ["Deref" .= cellJSON x], "rhs" .= divisor,
    "quotient" .= cellJSON (ap 0), "remainder" .= cellJSON (ap 1)]]
 
+-- Split the whole low sum once. Its quotient needs an additional
+-- eight-bit margin to prevent wrapping the split equation modulo PRIME.
+wide :: Plan -> Cell -> Int -> Int -> Int -> Gen ()
+wide p n low high factor = do
+  let lo = arg p low
+      hi = arg p high
+      b = arg p factor
+  guardLt p n (2 ^ (16 :: Int))
+  guardLt p lo (bound128 - 2 ^ (16 :: Int) + 1)
+  guardLt p hi (2 ^ (7 :: Int))
+  guardLt p b (2 ^ (104 :: Int))
+  doubled <- times lo 2
+  line <- add n (-1) >>= plus doubled
+  twice <- mul n line >>= flip mul b
+  x <- fresh (Instr (BAssert twice (RBin OMul (ap 0) (DImm 2))) True [])
+  q <- fresh (Instr (BAssert (ap 2) (RBin OMul (ap 0) (DImm bound128))) True
+              [divHint x (immJSON bound128)])
+  r <- fresh (Instr (BAssert x (RBin OAdd (ap 1) (DCell (ap 0)))) True [])
+  rc <- gets consumed
+  _ <- fresh (Instr (BAssert q (RDD (arg p 0) rc)) True [])
+  modify' $ \s -> s {consumed = rc+1}
+  rangeCell p r
+  add q (bound128 - 2 ^ (120 :: Int)) >>= rangeCell p
+  upper <- mul hi b >>= mul n >>= plus q
+  k <- gets consumed
+  emit (result (pointer p k) (RCell r) (RCell upper))
+
 -- Immediate divisor. The quotient and remainder are four and three
 -- cells behind the final AP respectively.
 fixedDiv :: Plan -> Int -> Integer -> Int -> [Instr]
@@ -289,6 +318,7 @@ program p = do
         _ -> RImm 0
   emit (skip n (result (pointer p 0) (RImm 0) zero))
   case rule p of
+    Wide lo hi b -> wide p n lo hi b
     Square a b c d -> square p n a b c d
     Division a b m -> division p n a b m
     Recurrence x a b m -> recurrence p n x a b m

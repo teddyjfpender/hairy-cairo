@@ -198,6 +198,35 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_wide_bundle(args, work, env):
+    """Both compilers must handle the carry and enter the original panic path on overflow."""
+    src = ROOT / "bench/parity/u256_arith/program.cairo"
+    regular = json.loads(src.with_name("inputs.json").read_bytes())["reference"]
+    samples = [regular, ["0", "1", "2", "3"], ["2", str(2**128-1), "0", "0"],
+               ["2", "1", str(2**127), "1"], ["3", "7", "2", str(2**104)]]
+    for mode in ("native", "upstream"):
+        bundle = work / f"wide-{mode}"
+        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
+        report = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        if report["rewrites"] != ["fold"] or report["lowering"] != {"base": "complete"}:
+            raise ValueError(f"{mode}: missing complete guarded product sum")
+        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        if json.loads(invoke(*replay, env=dict(setup, HC_FOLD="/disabled/fold"))) != report:
+            raise ValueError(f"{mode}: replay changed the product sum")
+        for values in samples:
+            cmd = [args.runner, "run", bundle / "base.sierra.json",
+                   *(a for value in values for a in ("--arg", value))]
+            ref = json.loads(invoke(*cmd))
+            got = json.loads(invoke(*cmd, "--casm", bundle / "output.ir.json", "--standalone"))
+            if any(got[k] != ref[k] for k in ("status", "values", "gas_consumed")):
+                raise ValueError(f"{mode}: wide output differs at {values}")
+            if values == regular and (got["steps"] >= ref["steps"] or got["memory_holes"] != 0
+                                      or got["builtins"] != {"range_check_builtin": 7}):
+                raise ValueError(f"{mode}: wide product sum resource regression")
+    print("wide product sum: both front ends replayed with complete lowering, 10 VM comparisons")
+
+
 def check_product_bundle(args, work, env):
     """The local substitution must work with complete lowering and no rewriter in replay."""
     src = work / "scale.cairo"
@@ -325,6 +354,7 @@ def main():
         rows = {key: future.result() for key, future in futures.items()}
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
+        check_wide_bundle(args, work, env)
         check_product_bundle(args, work, env)
         check_portfolio(args, work, env)
     if args.report:
