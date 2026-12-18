@@ -20,6 +20,17 @@ use store::Store;
 
 const PRODUCER: &str = "hc 0.0.0";
 
+/// A ceiling for independent portfolio candidates. Replay still checks every supplied file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
+enum Through {
+    Base,
+    O1,
+    O2,
+    Power,
+    Unroll,
+    Fold,
+}
+
 #[derive(Debug, clap::Args)]
 #[allow(clippy::struct_excessive_bools)] // Each flag is an independent CLI policy.
 pub(crate) struct Options {
@@ -38,6 +49,10 @@ pub(crate) struct Options {
     /// Refuse a build with no accepted optimization.
     #[arg(long)]
     require_rewrite: bool,
+    /// Limit the allowed rewrites. The default also considers a whole-entry
+    /// fold of the original program, which replaces the other stages on success.
+    #[arg(long, value_enum, default_value = "fold")]
+    through: Through,
 }
 
 pub(crate) fn run(
@@ -191,7 +206,8 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let mut passes = Vec::new();
     // A whole-entry fold retains the original code as its panic path.
     // Do not specialize that path or let a later pass move its targets.
-    let folded = if let Some(doc) = &base.ir
+    let folded = if options.through >= Through::Fold
+        && let Some(doc) = &base.ir
         && base.program.libfuncs.iter().any(|d| d.long.generic == "int_range_pop_front")
     {
         rewrite(store, "base.sierra.json", "base.ir.json", doc, "fold")?
@@ -200,6 +216,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     };
     let mut chosen = None;
     if folded.is_none()
+        && options.through >= Through::O1
         && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
     {
@@ -228,14 +245,17 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     };
     let mut casm = base.casm;
     let mut structured = false;
-    let stages: &[&str] = if folded.is_some() {
+    let stages: &[(Through, &str)] = if folded.is_some() {
         passes.push("fold");
         &[]
     } else {
-        &["o2", "power", "unroll"]
+        &[(Through::O2, "o2"), (Through::Power, "power"), (Through::Unroll, "unroll")]
     };
     if let Some(mut doc) = folded.or_else(|| chosen.and_then(|l| l.ir)).or(base.ir) {
-        for &stage in stages {
+        for &(level, stage) in stages {
+            if level > options.through {
+                break;
+            }
             if let Some(next) = rewrite(store, sierra, &current, &doc, stage)? {
                 passes.push(stage);
                 current = format!("{stage}.ir.json");

@@ -1,0 +1,333 @@
+{
+  "source_sha256": "db6f874a32af2738a252c6bfa622b18898f1296b69d98c9d37d28ed9c3e5dc07",
+  "reference_sha256": "37c6370a27f51fee80589624daf9cdef0a52e376389e571da9c7ce57fa962ee0",
+  "objective": "steps",
+  "winner": "power",
+  "candidates": [
+    {
+      "stage": "base",
+      "rewrites": [],
+      "base_sha256": "f0534bcfabb8b67ad18c02ed4b608435eb6450c625109393c1d5e65255a0fe9a",
+      "ir_sha256": "1785b874483d7a77c4cb430f7b5ac375ed1114d3c4eb1e718703f368ac3f60a4",
+      "words": 24,
+      "samples": [
+        {
+          "input": 0,
+          "reference_steps": 11,
+          "steps": 11,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 18,
+          "executable_sha256": "c45957f5cd893d5f1461ccfb2d757510534abb5600eb3328e3e0f4edbe7432b7"
+        },
+        {
+          "input": 1,
+          "reference_steps": 19,
+          "steps": 19,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 26,
+          "executable_sha256": "03a625446af34c10ad72df8e9a7ef5b539a85d6c151031f897f3402b3fb3fd23"
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 67,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "standalone_steps": 74,
+          "executable_sha256": "bfb3ca9bd6a7298b2e7d6e1ebf9c31233331e0fa9bbb75151aff010110a5b646"
+        },
+        {
+          "input": 64,
+          "reference_steps": 523,
+          "steps": 523,
+          "holes": 1,
+          "builtins": {},
+          "value": "858420955073128121164462272288",
+          "standalone_steps": 530,
+          "executable_sha256": "4dbc85622cc982dc6608baa6b3aa8379bb7cb7bfe90957c5ae20e7f3d7a190a5"
+        },
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 8011,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 8018,
+          "executable_sha256": "4727d717c0eb008d64cf477a067e6e378a3d041ffac9580e0c4c7bc826ee7f8d"
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 262147,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "standalone_steps": 262154,
+          "executable_sha256": "633388bcbaa3059466514d0e21288e9927454ad94edbc01fd0617aeb72f9e822"
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 524299,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 524306,
+          "executable_sha256": "873a70eeff4ba6b9fe6d6a539c97c7f031a28642218aee579f68b457f67b813a"
+        }
+      ]
+    },
+    {
+      "stage": "o1",
+      "rewrites": [
+        "o1-loop"
+      ],
+      "base_sha256": "f0534bcfabb8b67ad18c02ed4b608435eb6450c625109393c1d5e65255a0fe9a",
+      "ir_sha256": "2ed6e0d13cb5a1e8b9670289c936a9c00b25864c279889c1e84b9ec2da946a0d",
+      "words": 24,
+      "samples": [
+        {
+          "input": 0,
+          "reference_steps": 11,
+          "steps": 13,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 20,
+          "executable_sha256": "c2c935f8cc2e2958b22f3e5a1011eaa63a71b1a241faadd937999dccde547546"
+        },
+        {
+          "input": 1,
+          "reference_steps": 19,
+          "steps": 19,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 26,
+          "executable_sha256": "f9dce1c3ca232e2616c097f3809171181115bc5da18c6ecfa699336ffcb85d87"
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 55,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "standalone_steps": 62,
+          "executable_sha256": "46ee8b5f79d4589af46a78d25657d292919a50372f03061b1a76a11684ac20ca"
+        },
+        {
+          "input": 64,
+          "reference_steps": 523,
+          "steps": 397,
+          "holes": 1,
+          "builtins": {},
+          "value": "858420955073128121164462272288",
+          "standalone_steps": 404,
+          "executable_sha256": "6816414d0d768a67ee7b2f3c223b1fa20b1c71668178905dfb08e3f8733671e2"
+        },
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 6013,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 6020,
+          "executable_sha256": "e0a6b6cdb4672aea521fd561c5eda9cc3d818102124c84fce6150fbb2d8fc471"
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 196615,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "standalone_steps": 196622,
+          "executable_sha256": "f1a255cdadb151b2754a3d79177e9901c0ee8da32619cd70a7474758ca09f347"
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 393229,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 393236,
+          "executable_sha256": "58b7573e2dfcfddd1c052be5856dc85c324f44bc3e2b178358515f8d8e4fbf42"
+        }
+      ]
+    },
+    {
+      "stage": "o2",
+      "rewrites": [
+        "o1-loop",
+        "o2"
+      ],
+      "base_sha256": "f0534bcfabb8b67ad18c02ed4b608435eb6450c625109393c1d5e65255a0fe9a",
+      "ir_sha256": "4a5e62248508f83a02c4a660127a6c457da7d5c37ef82a51497d86621491a4be",
+      "words": 28,
+      "samples": [
+        {
+          "input": 0,
+          "reference_steps": 11,
+          "steps": 13,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 20,
+          "executable_sha256": "da68b6e73fb58e081a4d3ed13bf2efd95d9382deaac24dc08f9d51b9e3b9cff5"
+        },
+        {
+          "input": 1,
+          "reference_steps": 19,
+          "steps": 17,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 24,
+          "executable_sha256": "3ed8141f1bcb27ed16f6509e300d6d3baab1f1545637675e2b621aad72f3f39b"
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 41,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "standalone_steps": 48,
+          "executable_sha256": "be6c099d2b24b505c990d0fce472b0ba044536108e0478a9cfb5cab004745cb3"
+        },
+        {
+          "input": 64,
+          "reference_steps": 523,
+          "steps": 269,
+          "holes": 1,
+          "builtins": {},
+          "value": "858420955073128121164462272288",
+          "standalone_steps": 276,
+          "executable_sha256": "39a03b041c4558548f7c20486453856ce04cf110e1e21985448ec055f2a326ec"
+        },
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 4013,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 4020,
+          "executable_sha256": "1c76c20bc5663ceb5f4483cec6d2691c7543dd925d19c12c442278de59a6f53c"
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 131081,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "standalone_steps": 131088,
+          "executable_sha256": "f6d0e59cfb3d450741b2c84819c51ca5ac2a393064f64ba37fae3f3be9b06e2c"
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 262157,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 262164,
+          "executable_sha256": "790444ffdca276cb49d4207e17b6aa90433c789415c997555c75433233ef9da2"
+        }
+      ]
+    },
+    {
+      "stage": "power",
+      "rewrites": [
+        "o1-loop",
+        "o2",
+        "power"
+      ],
+      "base_sha256": "f0534bcfabb8b67ad18c02ed4b608435eb6450c625109393c1d5e65255a0fe9a",
+      "ir_sha256": "e7031c82fecba7810b5942130567967b7c43614a795782b5106d55e849ab9c8f",
+      "words": 102,
+      "samples": [
+        {
+          "input": 0,
+          "reference_steps": 11,
+          "steps": 13,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 20,
+          "executable_sha256": "0c951de9e11c086ec64fc3140806f62635ff342e648b9b3b77687e29997f4b16"
+        },
+        {
+          "input": 1,
+          "reference_steps": 19,
+          "steps": 62,
+          "holes": 1,
+          "builtins": {},
+          "value": "0",
+          "standalone_steps": 69,
+          "executable_sha256": "e0c344d4300dac007d942ed5f4d8a9d2b916425bd94052919c48f02e1b5766c4"
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 142,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "standalone_steps": 149,
+          "executable_sha256": "6f34839c4606bde9d830c05f2fa2f193e6f9e22eb215b79c143beb8db8dbb510"
+        },
+        {
+          "input": 64,
+          "reference_steps": 523,
+          "steps": 302,
+          "holes": 1,
+          "builtins": {},
+          "value": "858420955073128121164462272288",
+          "standalone_steps": 309,
+          "executable_sha256": "da5e04859ce41ec1ac69d32a45e55d13101b98b439737d4ad73cb1fa38dedc2b"
+        },
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 422,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 429,
+          "executable_sha256": "209d38196fcca85c5f97bfe1983a846b937c31deb7c2b6a4c3cb5aefdb7f55c8"
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 622,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "standalone_steps": 629,
+          "executable_sha256": "7260747cecc11d1239b21139a3b18be31b622c15b2dc7da44650fad6ed5d75fa"
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 702,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 709,
+          "executable_sha256": "41e988e5d377a6fdeda120577dd300d6e5030d179c029af6782a66a2440acdfa"
+        }
+      ]
+    }
+  ]
+}
