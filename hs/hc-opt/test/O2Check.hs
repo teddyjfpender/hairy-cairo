@@ -27,7 +27,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Certificate (o2CertificateJson)
-import HairyCairo.Opt.O2.Loop (LoopReport (..), O2Options (..), defaultO2Options, o2ProgramMap)
+import HairyCairo.Opt.O2.Loop (InlineReport, LoopReport (..), O2Options (..), defaultO2Options, o2ProgramMap)
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -58,12 +58,12 @@ loadDoc :: FilePath -> IO CasmDoc
 loadDoc f = either error id . (\b -> eitherDecodeStrict' b >>= decodeDoc) <$> BS.readFile f
 
 -- | Writes an O2 run's CASM and certificate; returns their paths.
-writeRun :: FilePath -> String -> FilePath -> CasmDoc -> [LoopReport] -> [(Int, Int)] -> IO (FilePath, FilePath)
-writeRun dir tag oldPath new loops pcMap = do
+writeRun :: FilePath -> String -> FilePath -> CasmDoc -> [LoopReport] -> [InlineReport] -> [(Int, Int)] -> IO (FilePath, FilePath)
+writeRun dir tag oldPath new loops inlines pcMap = do
   let casm = dir <> "/" <> tag <> ".o2.casm.json"
       cert = dir <> "/" <> tag <> ".o2.cert.json"
   BL.writeFile casm (encode (encodeDoc "hc-opt-test" new))
-  BL.writeFile cert (encode (o2CertificateJson oldPath casm Nothing loops pcMap))
+  BL.writeFile cert (encode (o2CertificateJson oldPath casm Nothing loops inlines pcMap))
   pure (casm, cert)
 
 fixtures :: [(String, String, Bool)]
@@ -77,14 +77,24 @@ fixtures =
   , ("acc_mul2", "acc_mul2::acc_mul2::main", False)
   ]
 
+-- | The fixtures where hc-o2 inlines a loop callee (O2-INLINE). casm-o2 has no rule for it (the
+-- call is an opaque event in the old loop and absent from the new one), so there the full output
+-- is rejected and the option sets are checked with INLINE off. When the checker learns INLINE,
+-- the "rejects" test below fails and this list should empty.
+inlineUnchecked :: [String]
+inlineUnchecked = ["u128_checked", "div12289"]
+
+-- | Every option set has O2-INLINE off (see 'inlineUnchecked'); "all" is every other rewrite.
 optionSets :: [(String, O2Options)]
 optionSets =
-  [ ("all", defaultO2Options)
-  , ("no-iv", defaultO2Options {o2InductionVar = False})
-  , ("no-const", defaultO2Options {o2ConstFold = False})
-  , ("no-copies", defaultO2Options {o2Copies = False})
-  , ("no-rotate", defaultO2Options {o2Rotate = False})
+  [ ("all", noInline)
+  , ("no-iv", noInline {o2InductionVar = False})
+  , ("no-const", noInline {o2ConstFold = False})
+  , ("no-copies", noInline {o2Copies = False})
+  , ("no-rotate", noInline {o2Rotate = False})
   ]
+  where
+    noInline = defaultO2Options {o2Inline = False}
 
 o2CheckTests :: IO [Test]
 o2CheckTests =
@@ -96,16 +106,26 @@ o2CheckTests =
         let oldPath = "test/fixtures/" <> w <> ".o1.casm.json"
         old <- loadDoc oldPath
         forM optionSets $ \(label, opts) -> do
-          let (new, loops, pcMap) = either error id (o2ProgramMap opts old)
-          (casm, cert) <- writeRun dir (w <> "." <> label) oldPath new loops pcMap
+          let (new, loops, pcMap, inlines) = either error id (o2ProgramMap opts old)
+          (casm, cert) <- writeRun dir (w <> "." <> label) oldPath new loops inlines pcMap
           (ok, out) <- runChecker chk oldPath casm cert
           pure (unit ("hc-check casm-o2 accepts O2 (" <> label <> ") on " <> w) (ok || error out))
+      full <- forM fixtures $ \(w, _, _) -> do
+        let oldPath = "test/fixtures/" <> w <> ".o1.casm.json"
+        old <- loadDoc oldPath
+        let (new, loops, pcMap, inlines) = either error id (o2ProgramMap defaultO2Options old)
+        (casm, cert) <- writeRun dir (w <> ".full") oldPath new loops inlines pcMap
+        (ok, out) <- runChecker chk oldPath casm cert
+        pure $
+          if w `elem` inlineUnchecked
+            then unit ("hc-check casm-o2 rejects O2 with O2-INLINE on " <> w <> " (INLINE unchecked)") (not ok && not (null inlines) && "does not simulate" `isIn` out)
+            else unit ("hc-check casm-o2 accepts the full O2 (every rewrite) on " <> w) (ok || error out)
       rejects <- forM ["two_acc", "acc_mul2"] $ \w -> do
         let pre = "test/fixtures/review3-prefix/" <> w
         (ok, out) <- runChecker chk ("test/fixtures/" <> w <> ".o1.casm.json") (pre <> ".o2.casm.json") (pre <> ".o2.cert.json")
         pure (unit ("hc-check casm-o2 rejects the pre-fix affine miscompile of " <> w <> " (review 3)") (not ok && "does not simulate" `isIn` out))
       mutants <- forM fixtures $ \(w, mainName, rc) -> mutationTest chk dir w mainName rc
-      pure (accepts <> rejects <> mutants)
+      pure (accepts <> full <> rejects <> mutants)
 
 isIn :: String -> String -> Bool
 isIn needle hay = any (\k -> take (length needle) (drop k hay) == needle) [0 .. length hay - length needle]
@@ -132,7 +152,7 @@ mutationTest :: FilePath -> FilePath -> String -> String -> Bool -> IO Test
 mutationTest chk dir w mainName rc = do
   let oldPath = "test/fixtures/" <> w <> ".o1.casm.json"
   old <- loadDoc oldPath
-  let (new, loops, pcMap) = either error id (o2ProgramMap defaultO2Options old)
+  let (new, loops, pcMap, inlines) = either error id (o2ProgramMap defaultO2Options {o2Inline = False} old)
       rewritten = [lrFunction l | l@(LoopReport _ (Right _)) <- loops]
       pcs = scanl (+) 0 (map instrSize (docInstrs new))
       ranges = [(fEntry f, end) | f <- docFunctions new, fName f `elem` rewritten, let end = minimum (last pcs : [fEntry g | g <- docFunctions new, fEntry g > fEntry f])]
@@ -142,7 +162,7 @@ mutationTest chk dir w mainName rc = do
       ref n = fmap oReturn (runMain old mainName (args n))
   results <- fmap concat . forM targets $ \(k, i) -> forM (zip [0 :: Int ..] (mutations i)) $ \(m, i') -> do
     let mutant = new {docInstrs = take k (docInstrs new) <> [i'] <> drop (k + 1) (docInstrs new)}
-    (casm, cert) <- writeRun dir (w <> ".mut") oldPath mutant loops pcMap
+    (casm, cert) <- writeRun dir (w <> ".mut") oldPath mutant loops inlines pcMap
     (ok, _) <- runChecker chk oldPath casm cert
     let agrees = and [fmap oReturn (runMain mutant mainName (args n)) == ref n | n <- [0 .. 30 :: Int]]
     pure (k, m, ok, agrees)

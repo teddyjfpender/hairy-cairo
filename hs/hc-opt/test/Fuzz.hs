@@ -9,8 +9,9 @@
 --   the test interpreter (an interpreter failure must happen on all three alike), except that
 --   O1-RANGE may use fewer range checks than upstream: the returned range-check pointer of O1
 --   is at most upstream's, and O2's equals O1's;
--- * if @HC_CHECK@ is set, @hc-check casm-o2@ accepts the O2 output (the checker is complete on
---   the corpus; a rejection fails the test so that a checker regression is noticed).
+-- * if @HC_CHECK@ is set, @hc-check casm-o2@ accepts the O2 output, or, when hc-o2 inlined a
+--   call (O2-INLINE, which the checker has no rule for), the O2 output with O2-INLINE off (a
+--   rejection fails the test so that a checker regression is noticed).
 --
 -- A case whose @expected.json@ says @"class": "MISCOMPILE-O2"@ pins an open hc-o2 bug the fuzzer
 -- found: there O2's output must differ from O1's for some n and the checker must reject it.
@@ -29,7 +30,7 @@ import qualified Data.ByteString.Lazy as BL
 import Data.List (isInfixOf, isSuffixOf, sort)
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Certificate (o2CertificateJson)
-import HairyCairo.Opt.O2.Loop (LoopReport (..), defaultO2Options, o2ProgramMap)
+import HairyCairo.Opt.O2.Loop (LoopReport (..), O2Options (..), defaultO2Options, o2ProgramMap)
 import O2Check (runChecker, runO1Checker, tmpDir)
 import System.Directory (doesDirectoryExist, listDirectory)
 import System.Environment (lookupEnv)
@@ -60,7 +61,7 @@ fuzzTests = do
         run d n = fmap oReturn (runMain d (fName mainFn) (args n))
     case o2ProgramMap defaultO2Options o1 of
       Left why -> pure [unit (c <> ": hc-o2 refuses the whole program: " <> why) False]
-      Right (o2, loops, pcMap) -> do
+      Right (o2, loops, pcMap, inlines) -> do
         let rc = fParams mainFn == 2
             agree a b = case (a, b) of
               (Left _, Left _) -> True
@@ -83,8 +84,23 @@ fuzzTests = do
             let casm = dir <> "/" <> c <> ".o2.casm.json"
                 cert = dir <> "/" <> c <> ".o2.cert.json"
             BL.writeFile casm (encode (encodeDoc "hc-opt-test" o2))
-            BL.writeFile cert (encode (o2CertificateJson (path <> "/o1.casm.json") casm Nothing loops pcMap))
-            (ok, out) <- runChecker exe (path <> "/o1.casm.json") casm cert
+            BL.writeFile cert (encode (o2CertificateJson (path <> "/o1.casm.json") casm Nothing loops inlines pcMap))
+            (okAll, outAll) <- runChecker exe (path <> "/o1.casm.json") casm cert
+            -- O2-INLINE has no checker rule (calls are opaque events to casm-o2): when the full
+            -- output is rejected, the output with INLINE off must be accepted.
+            (ok, out, inlineOff) <-
+              if okAll || knownBug || null inlines
+                then pure (okAll, outAll, False)
+                else case o2ProgramMap defaultO2Options {o2Inline = False} o1 of
+                  Left why -> pure (False, outAll <> "\nINLINE off: hc-o2 refuses: " <> why, True)
+                  Right (o2', loops', pcMap', inlines') -> do
+                    let casm' = dir <> "/" <> c <> ".noinline.o2.casm.json"
+                        cert' = dir <> "/" <> c <> ".noinline.o2.cert.json"
+                    BL.writeFile casm' (encode (encodeDoc "hc-opt-test" o2'))
+                    BL.writeFile cert' (encode (o2CertificateJson (path <> "/o1.casm.json") casm' Nothing loops' inlines' pcMap'))
+                    (ok', out') <- runChecker exe (path <> "/o1.casm.json") casm' cert'
+                    pure (ok', outAll <> "\nINLINE off: " <> out', True)
+            putStrLn ("  fuzz " <> c <> ": casm-o2 " <> (if okAll then "accepted" else "rejected") <> " the full O2 output" <> (if inlineOff then "; with O2-INLINE off " <> (if ok then "accepted" else "rejected") else ""))
             -- O1-LOOP: accepted wherever O1-RANGE has nothing to remove (no u32 in the program)
             src <- readFile (path <> "/program.cairo")
             (o1ok, o1out) <- runO1Checker exe (path <> "/base.casm.json") (path <> "/o1.casm.json")
@@ -93,7 +109,7 @@ fuzzTests = do
             pure $ o1test <>
               [ if knownBug
                   then unit ("fuzz " <> c <> ": hc-check casm-o2 rejects the miscompiled O2 output (open hc-o2 bug)") (not ok && "does not simulate" `isInfixOf` out)
-                  else unit ("fuzz " <> c <> ": hc-check casm-o2 accepts the O2 output") (ok || error out)
+                  else unit ("fuzz " <> c <> ": hc-check casm-o2 accepts the O2 output" <> (if inlineOff then " with O2-INLINE off (INLINE is unchecked)" else "")) (ok || error out)
               ]
         putStrLn ("  fuzz " <> c <> ": " <> show applied <> " loop(s) rewritten, " <> show ran <> "/41 runs completed in the interpreter")
         let vm
