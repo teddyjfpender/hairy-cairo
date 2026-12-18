@@ -32,6 +32,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Bounded
 import HairyCairoSpec.Sierra.Libfuncs.Box
 import HairyCairoSpec.Core.Syntax
 import HairyCairoSpec.Core.Lower
+import HairyCairoSpec.Core.Lir
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
 import HairyCairoSpec.Refine.Implements

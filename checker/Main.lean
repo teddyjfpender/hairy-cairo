@@ -11,6 +11,8 @@ import HairyCairoChecker
   amounts, a table of local costs for the Lean solver, or both for an exact comparison.
   The independent --no-gas option selects the unmetered semantics (zero charges).
   If all three options are omitted, withdrawals and redeposits remain unproved.
+* `hc-check lir-sierra <lir.json> <program.sierra.json> <certificate.json> [--json]`:
+  replay all post-placement blocks and verify the exact Sierra instruction stream.
 
 For a byte-bound receipt, invoke sierra-casm-complete with either --no-gas
 or both --meta and --costs, followed by --json. Acceptance requires the kernel.
@@ -97,6 +99,31 @@ private def parseBytes (path : System.FilePath) (bytes : ByteArray) : IO Json :=
 private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
   let bytes ← IO.FS.readBinFile path
   return (bytes, ← parseBytes path bytes)
+
+private def checkLir (lir sierra cert : String) (receipt : Bool) : IO UInt32 := do
+  let (lb,l) ← captureJson lir
+  let (sb,s) ← captureJson sierra
+  let (cb,c) ← captureJson cert
+  let lh := Sha256.hexDigest lb
+  let sh := Sha256.hexDigest sb
+  match LirSierra.check l s c lh sh with
+  | .error reason =>
+    IO.eprintln s!"{cert}: rejected: {reason}"
+    return 1
+  | .ok v =>
+    let src := v.source
+    if receipt then
+      IO.println (Json.mkObj [
+        ("format", .str "hc-check/lir-sierra/v1"), ("upstream", .str src.upstream.marker),
+        ("metered", .bool src.metered), ("lir_sha256", .str lh), ("sierra_sha256", .str sh),
+        ("certificate_sha256", .str (Sha256.hexDigest cb)), ("functions", .num src.functions.length),
+        ("blocks", .num src.blockCount), ("statements", .num src.rows.size),
+        ("fragment", .str "linear-blocks-v1"),
+        ("theorem", .str "HairyCairoChecker.LirSierra.backward"),
+        ("composition", .str "HairyCairoChecker.LirSierra.check_sound_typed")]).compress
+    else
+      IO.println s!"{cert}: accepted {src.functions.length} functions, {src.blockCount} blocks, {src.rows.size} statements"
+    return 0
 
 /-- A replayable record of complete acceptance. The verifier still needs the actual inputs. -/
 private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
@@ -216,6 +243,7 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-tail <source> <candidate> <cert> \
@@ -238,6 +266,11 @@ def main (args : List String) : IO UInt32 := do
         | hc-check casm-superopt <sierra> <old casm> <new casm> <cert> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
         | hc-check type-sizes <sierra>"
+      return 2
+    | ["lir-sierra", l, s, c] => checkLir l s c false
+    | ["lir-sierra", l, s, c, "--json"] => checkLir l s c true
+    | "lir-sierra" :: _ =>
+      IO.eprintln "usage: hc-check lir-sierra <lir> <sierra> <cert> [--json]"
       return 2
     | ["type-sizes", s] =>
       match V1.Sierra.parse (← readJson s) with
