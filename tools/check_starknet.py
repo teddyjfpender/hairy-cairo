@@ -298,6 +298,7 @@ pub mod Numbers {
         #[substorage(v0)] counter: Counter::Storage,
         signed: i32,
         active: bool,
+        owner: starknet::EthAddress,
         wide: u256,
         balances: Map<felt252, u64>,
         nested: Map<u32, Map<felt252, u16>>,
@@ -310,6 +311,7 @@ pub mod Numbers {
         self.counter.count.write(value);
         self.signed.write(-17);
         self.active.write(true);
+        self.owner.write(0x200000000000000000000000000000017_felt252.try_into().unwrap());
         self.wide.write(0x10000000000000000000000000000000a);
         self.balances.write(33, 600);
         self.nested.entry(1).write(5, 9);
@@ -326,6 +328,8 @@ pub mod Numbers {
     pub fn read(self: @ContractState) -> (u32, i32, bool, u256, u64, u64, u16, u16) {
         let Record { active, pair:(n, word) } = self.record.read();
         assert(active && n == 13 && word.low == 4 && word.high == 2, 'packed fields');
+        let owner: felt252 = self.owner.read().into();
+        assert(owner == 0x200000000000000000000000000000017, 'stored address');
         (self.counter.count.read(), self.signed.read(), self.active.read(), self.wide.read(),
         self.balances.read(33), self.balances.read(34),
         self.nested.entry(1).read(5), self.nested.entry(2).read(5))

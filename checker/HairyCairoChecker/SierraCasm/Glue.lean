@@ -202,7 +202,7 @@ inductive ApStep where
 
 /-- What `ap` does after a statement. -/
 inductive Flow where
-  /-- `return`. -/
+  /-- AP endpoint, including a function consisting of an empty match. -/
   | ret
   /-- Edges: target statement and the ap step to it. -/
   | edges (es : List (Nat × ApStep))
@@ -435,9 +435,9 @@ def inversionMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i :
   | some (.inverse, _, _) => false
   | _ => true
 
-/-- A unique incoming Sierra edge, excluding every direct function entry. -/
-private def soleIncoming (p : Sierra) (target : Nat) : Option (Nat × Nat × SBranch) := do
-  guard (!p.funcs.any (·.entry == target))
+/-- Each node on an empty-payload path has at most one incoming edge. -/
+private def uniqueIncoming (p : Sierra) (target : Nat) :
+    Option (Option (Nat × Nat × SBranch)) := do
   let mut result := none
   for i in [:p.stmts.size] do
     if let some (.invoke _ _ bs) := p.stmts[i]? then
@@ -445,28 +445,49 @@ private def soleIncoming (p : Sierra) (target : Nat) : Option (Nat × Nat × SBr
         if b.target.getD (i+1) == target then
           guard result.isNone
           result := some (i, k, b)
-  result
+  return result
 
-/-- Only a certified carrier match can supply the uninhabited payload.
-This checks provenance, not runtime typing of arbitrary caller data. -/
+/-- An uninhabited payload must be an explicit typed parameter or come from
+a certified carrier match. Intervening operations must be certified, have
+a single fallthrough, and preserve the payload. This checks provenance,
+not runtime typing of arbitrary caller data. -/
 private def emptyArm (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) :
     Option Unit := do
   let .invoke child [x] [] ← p.stmts[i]? | none
   let [ty] ← (← p.libfuncs.lookup child).args.mapM typeArg | none
-  let (align, _, edge) ← soleIncoming p i
-  let (.branchAlign n, [], [⟨none, []⟩]) ← sourceAt p md align | none
-  guard (edge.results.isEmpty && mark align (.branchAlign n))
-  let (parent, k, arm) ← soleIncoming p align
-  guard (arm.results == [x])
-  let .invoke lf [_] bs ← p.stmts[parent]? | none
-  let d ← p.libfuncs.lookup lf
-  guard (d.generic == "enum_match")
-  let [carrier] ← d.args.mapM typeArg | none
-  let user :: fields := (← p.types.lookup carrier).args | none
-  guard ((user.getObjVal? "UserType").isOk && fields.length == bs.length)
-  guard ((fields[k]? >>= typeArg) == some ty)
-  let (op, _, _) ← sourceAt p md parent
-  guard (mark parent op)
+  let mut target := i
+  let mut aligned := false
+  for _ in [:i+1] do
+    let edge ← uniqueIncoming p target
+    match p.funcs.filter (·.entry == target) with
+    | [f] =>
+      guard (target == i && edge.isNone && f.params.filter (·.1 == x) == [(x, ty)])
+      return ()
+    | [] => pure ()
+    | _ => none
+    let some (parent, k, arm) := edge | none
+    let .invoke lf args bs ← p.stmts[parent]? | none
+    let d ← p.libfuncs.lookup lf
+    let (op, _, _) ← sourceAt p md parent
+    guard (mark parent op)
+    if aligned then
+      guard (arm.results == [x] && args.length == 1)
+      guard (d.generic == "enum_match" || d.generic == "enum_snapshot_match")
+      let [carrier] ← d.args.mapM typeArg | none
+      let user :: fields := (← p.types.lookup carrier).args | none
+      guard ((user.getObjVal? "UserType").isOk && fields.length == bs.length)
+      guard ((fields[k]? >>= typeArg) == some ty)
+      return ()
+    let [⟨none, outs⟩] := bs | none
+    guard (!args.contains x && !outs.contains x)
+    if d.generic == "branch_align" then
+      guard (d.args.isEmpty && args.isEmpty && outs.isEmpty)
+      aligned := true
+    else
+      guard (["disable_ap_tracking", "store_temp", "redeposit_gas", "const_as_immediate",
+        "array_append"].contains d.generic)
+    target := parent
+  none
 
 /-- Source-level shape and variable checks. A partial certificate must
 also mark each required statement as certified. -/
@@ -792,8 +813,13 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           for (o, b) in outs.zip cs.branches do
             unless o.1 == b.apChange && o.2 == b.refsOut do
               throw s!"statement {i}: certificate branch disagrees with the implementation"
-          flows := flows.set! i (.edges ((comp.branches.zip sbranches).map fun (br, sb) =>
-            (sb.target.getD (i + 1), if revokes then .unknown else .known br.apChange)))
+          -- A standalone empty match has no instructions and no exits.
+          -- Upstream assigns its function an AP change of zero. This
+          -- concerns accounting only. Its Sierra meaning still has no return.
+          let terminal := impl == .enumMatchZero && p.funcs.any (·.entry == i)
+          let edges := (comp.branches.zip sbranches).map fun (br, sb) =>
+            (sb.target.getD (i + 1), if revokes then ApStep.unknown else .known br.apChange)
+          flows := flows.set! i (if terminal then .ret else .edges edges)
           claimed := (cs.pc, cs.pc + size, some impl.lemmaName) :: claimed
           match impl with
           | .allocLocal slot k => allocs := (i, slot, k) :: allocs

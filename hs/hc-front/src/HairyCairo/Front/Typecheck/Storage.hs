@@ -179,6 +179,7 @@ packingError t@(Named name)
       Just ("Store" <> T.toUpper (T.take 1 name) <> T.drop 1 name <> " - non " <> name)
   | name `elem` ["StorageAddress","ContractAddress","ClassHash"] = Just ("Non " <> name)
   | name == "bytes31" = Just "StoreBytes31 - non bytes31"
+  | name == "EthAddress" = Just "StoreEthAddress - non u160"
 packingError _ = Nothing
 
 unpack :: Span -> Ty -> Expr -> TC Expr

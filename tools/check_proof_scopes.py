@@ -1356,11 +1356,17 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         ("split_nz", split_number(True), "bounded_int_constrain", (1, 6)),
         ("cast_signed", split_number(False), "downcast", (3, 8)),
     ]
+    for name, target, offsets in (("unsigned", "u32", (5, 10, 16)),
+                                  ("positive", "BoundedInt<1, 63>", (5, 10, 15, 18)),
+                                  ("signed", "BoundedInt<-10, 19>", (5, 10, 15, 18))):
+        program = split_number(False).replace("u16", "i64").replace("i8", target)
+        cases.append(("two_sided_" + name, program, "downcast_both", offsets))
     count = 0
     for name, program, impl, offsets in cases:
         trial, _ = check(name, program)
         first = trial.cert["statements"][0]
-        if first["impl"] != impl or len(first["hints"]) != (2 if len(offsets) == 4 else 1):
+        hints = 2 if impl == "downcast_both" or len(offsets) == 4 else 1
+        if first["impl"] != impl or len(first["hints"]) != hints:
             raise ValueError(f"{name}: unexpected layout")
         trial.words(trial.ids[0], [(f"alter bound or split jump at word {i}", i, -1) for i in offsets])
         for hint in first["hints"]:
@@ -1386,6 +1392,39 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
     fields = program["type_declarations"][-1]["long_id"]["generic_args"]
     fields[2] = fields[1]
     reject_source(trial, program, "substitute an inhabited one-cell payload", "OBL-GLUE-EMPTY")
+    count += trial.count
+
+    snapshot = (empty_match().replace("= enum_match<E>", "= enum_snapshot_match<E>")
+                .replace("libfunc align", "libfunc disable = disable_ap_tracking;\nlibfunc align")
+                .replace("align() -> ();", "align() -> ();\ndisable() -> ();"))
+    trial, report = check("snapshot_arm", snapshot)
+    if b"external_empty_enum=1" not in report:
+        raise ValueError("unlabelled empty snapshot arm")
+    edited = deepcopy(trial.cert)
+    edited["scope"] = "partial"
+    edited["statements"][-2].update(impl="uncertified", hints=[])
+    trial.reject("omit the disjoint path certificate", "OBL-GLUE-EMPTY", cert=edited)
+    count += trial.count
+
+    entry = (empty_match().replace("libfunc align", "libfunc save = store_temp<Never>;\n"
+                                   "libfunc impossible = function_call<user@demo::dead>;\nlibfunc align")
+             .replace("absurd(y) { };", "save(y) -> (stored);\nimpossible(stored) -> (z);\n"
+                      "return(z);\nentry:\nabsurd(n) { };")
+             + "demo::dead@entry(n: Never) -> (felt252);\n")
+    trial, report = check("dead_helper", entry)
+    if b"external_empty_enum=1" not in report:
+        raise ValueError("unlabelled empty parameter")
+    edited = deepcopy(trial.cert)
+    call = edited["statements"][trial.ids.index("function_call")]
+    if call["branches"][0]["ap_change"] != 2:
+        raise ValueError("a standalone empty match must allocate no cells")
+    call["branches"][0]["ap_change"] = 3
+    trial.reject("invent AP growth for the empty callee", "OBL-GLUE-AP", cert=edited)
+    program = json.loads(trial.command[2].read_bytes())
+    func = program["funcs"][-1]
+    inhabited = program["type_declarations"][0]["id"]
+    func["params"][0]["ty"] = func["signature"]["param_types"][0] = inhabited
+    reject_source(trial, program, "replace uninhabited parameter by a felt", "OBL-GLUE-EMPTY")
     count += trial.count
 
     trial, report = check("postpone_inverse", delayed_inverse())

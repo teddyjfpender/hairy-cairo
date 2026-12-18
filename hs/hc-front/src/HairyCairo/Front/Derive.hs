@@ -101,7 +101,8 @@ build prog s method t q = do
       _ -> desnap (App "Span" u) (snap i)
     fields = shape (progTypes prog) t
     each xs f = zipWith f [0 ..] (map snd xs)
-    scalar = t == felt || nameOf t `elem` ["bytes31","ContractAddress","ClassHash","StorageAddress","BoundedInt"]
+    scalar = t `elem` [felt,Named "EthAddress"]
+      || nameOf t `elem` ["bytes31","ContractAddress","ClassHash","StorageAddress","BoundedInt"]
       || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
     write bad = case t of
       App n u | n `elem` ["Array","Span"] ->

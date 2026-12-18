@@ -31,7 +31,11 @@ remainder. The proof also covers the ordinary u128 implementation.
 
 A signed destination with nonpositive lower bound accepts nonnegative
 values below its upper bound. Its downcast proof uses the input bound
-on both paths. Constraining a `NonZero` number preserves the exact
+on both paths. For narrowing a signed range at both ends, the two
+failure arms prove underflow or overflow. The success path proves both
+bounds. When the lower bound is zero the first range check consumes
+the original input directly. This saves one temporary without weakening
+the inequality. Constraining a `NonZero` number preserves the exact
 input on either arm, so the nonzero invariant remains valid.
 
 Inversion may postpone verification across ordinary drops, stores or
@@ -48,9 +52,19 @@ identify a valid constructor. No such index exists. Its soundness
 conclusion exposes a typing obligation for the unreachable input.
 This code supplies no runtime trap. Report `external_empty_enum` for
 each such instance, so `--reject-external` refuses this assumption.
-The checker additionally requires a single dereferenced selector,
-a unique certified carrier arm producing exactly the declared empty
-payload, a certified alignment, and no direct entry into the arm.
+The checker additionally requires a single dereferenced selector.
+Its origin must be either a unique certified carrier arm producing the
+declared empty type or a direct function parameter of that type with no
+incoming statement edges. The former path requires a certified alignment
+and allows a small set of intervening bookkeeping instructions only if
+certified, single-fallthrough and disjoint from the payload. Entering the
+middle of that path is forbidden.
+
+A function consisting solely of such a match has AP change zero for
+upstream's accounting. Its callers still allocate the two call-frame
+cells. The frame inference treats this as an accounting endpoint only.
+The checked program has no return from the match. The verifier does
+not establish that a foreign caller actually supplies a typed input.
 The v2 proof continues to require the impossible assertion in CASM.
 
 ## Evidence

@@ -424,6 +424,11 @@ typeApplication env path = do
     _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
     _ | q == QualName ["core","pedersen","HashState"], null raw -> pure (App "PedersenState" felt)
     _ | q == QualName ["core","poseidon","HashState"], null raw -> pure (Named "PoseidonState")
+    _ | n == "EthAddress" -> do
+      unless (itemScope q `elem` [["core","starknet"],["core","starknet","eth_address"]])
+        (semError sp ("E0006: type not found " <> nameText q))
+      unless (null raw) (semError sp "EthAddress takes no type arguments")
+      pure (Named n)
     _ | q == QualName ["core","starknet","SyscallResult"] -> case raw of
       [ty] -> (`result` array felt) <$> parseType env ty
       _ -> semError sp "expected one type argument for SyscallResult"

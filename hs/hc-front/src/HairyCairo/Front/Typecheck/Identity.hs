@@ -32,7 +32,7 @@ canonical q
 
 supported :: Text -> Ty -> Bool
 supported name t = t == felt || t == Named "u384" ||
-  (name == "Zero" && t `elem` map Named ["ContractAddress","ClassHash","qm31"]) ||
+  (name == "Zero" && t `elem` map Named ["ContractAddress","ClassHash","EthAddress","qm31"]) ||
   case integerWidth t of Just (_,w) -> w <= 256; _ -> False
 
 imported :: Env -> Span -> Text -> Bool
@@ -107,6 +107,7 @@ materialize sp ty op witness = case witness of
     | ty == Named "qm31" -> pure (EIntrinsic "qm31_const" (replicate 4 (GConst (ConstInt 0))) [])
     | ty == Named "ContractAddress" -> constant "contract_address_const"
     | ty == Named "ClassHash" -> constant "class_hash_const"
+    | ty == Named "EthAddress" -> pure (EConstruct (QualName ["EthAddress"]) [Expr felt sp (ELit 0)])
     | supported name ty -> pure (ELit n)
     | otherwise -> outside sp ("numeric identity for " <> tyName ty)
   where

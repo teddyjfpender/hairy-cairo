@@ -98,6 +98,7 @@ tyName = \case
       , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
       , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
       , ("ContractAddress", "starknet::contract_address"), ("ClassHash", "starknet::class_hash")
+      , ("EthAddress", "starknet::eth_address")
       , ("Secp256k1Point", "starknet::secp256k1"), ("Secp256r1Point","starknet::secp256r1")
       , ("StorageAddress", "starknet::storage_access"), ("StorageBaseAddress", "starknet::storage_access")
       ]
@@ -236,6 +237,7 @@ shape types = \case
   Named "PoseidonState" -> Just (False, [("s0", felt),("s1",felt),("s2",felt),("odd",bool)])
   Named "Error" -> Just (False, [])
   Named "Formatter" -> Just (False, [("buffer", Named "ByteArray")])
+  Named "EthAddress" -> Just (False, [("address", felt)])
   Named "Panic" -> Just (False, [])
   App "PanicResult" t -> Just (True, [("Ok", t), ("Err", panicData)])
   App "FromNullableResult" t -> Just (True, [("Null", unit), ("NotNull", box t)])
