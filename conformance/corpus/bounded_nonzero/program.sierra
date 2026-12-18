@@ -1,0 +1,27 @@
+type BoundedInt<1, 42> = BoundedInt<1, 42> [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<BoundedInt<1, 42>, 17> = Const<BoundedInt<1, 42>, 17> [storable: false, drop: false, dup: false, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type NonZero<BoundedInt<1, 42>> = NonZero<BoundedInt<1, 42>> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc bounded_int_wrap_non_zero<BoundedInt<1, 42>> = bounded_int_wrap_non_zero<BoundedInt<1, 42>>;
+libfunc unwrap_non_zero<BoundedInt<1, 42>> = unwrap_non_zero<BoundedInt<1, 42>>;
+libfunc upcast<BoundedInt<1, 42>, felt252> = upcast<BoundedInt<1, 42>, felt252>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc const_as_immediate<Const<BoundedInt<1, 42>, 17>> = const_as_immediate<Const<BoundedInt<1, 42>, 17>>;
+libfunc store_temp<BoundedInt<1, 42>> = store_temp<BoundedInt<1, 42>>;
+libfunc function_call<user@program::program::known> = function_call<user@program::program::known>;
+
+F0:
+bounded_int_wrap_non_zero<BoundedInt<1, 42>>([0]) -> ([1]);
+unwrap_non_zero<BoundedInt<1, 42>>([1]) -> ([2]);
+upcast<BoundedInt<1, 42>, felt252>([2]) -> ([3]);
+store_temp<felt252>([3]) -> ([3]);
+return([3]);
+F1:
+const_as_immediate<Const<BoundedInt<1, 42>, 17>>() -> ([0]);
+store_temp<BoundedInt<1, 42>>([0]) -> ([0]);
+function_call<user@program::program::known>([0]) -> ([1]);
+return([1]);
+
+program::program::known@F0([0]: BoundedInt<1, 42>) -> (felt252);
+program::program::main@F1() -> (felt252);

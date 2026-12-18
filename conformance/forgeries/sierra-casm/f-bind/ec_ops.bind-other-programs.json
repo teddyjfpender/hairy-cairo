@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "ec_ops",
   "claimed": true,
-  "description": "the certificate of ec_ops presented with the Sierra and CASM of enum_payloads",
+  "description": "the certificate of ec_ops presented with the Sierra and CASM of ec_points",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "enum_payloads"
+      "with": "ec_points"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "0f3bf1388f6f74871a5d83060180e1f9cd2a08812e8a87ac701c5613ecff1482"
   },
   "forged_sha256": {
-    "sierra": "17eb26ada973d209d7b0257dd9d0c2b578b254e9f74d36107cb0455238c548bb",
-    "casm": "530dbd0f47c43de1256b7966a697f8d9492f85c42bb0fcacf5ba877684b3aae7",
+    "sierra": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+    "casm": "c750d1c59d59257eb842c26e9e71ba2e537a1c3695440c7f4b06bfc5b9009089",
     "cert": "0f3bf1388f6f74871a5d83060180e1f9cd2a08812e8a87ac701c5613ecff1482"
   },
   "execution": {

@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "conversions",
   "claimed": true,
-  "description": "the certificate of conversions presented with the Sierra and CASM of dict_entry",
+  "description": "the certificate of conversions presented with the Sierra and CASM of debug_branch",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "dict_entry"
+      "with": "debug_branch"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "7a52f0afd783745b8a81356ac945662d7444efb03c64c9bdcf30259949ec653b"
   },
   "forged_sha256": {
-    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
-    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
+    "sierra": "9e65c2baacef2fa0e7f67878b6c794af3d9db40ab4a952c97a8ec68f3cd1d037",
+    "casm": "0dd48d4ecb1fc9c82f5f0bccaf9d0098081970ed40eac3ab499e3a9597970d0c",
     "cert": "7a52f0afd783745b8a81356ac945662d7444efb03c64c9bdcf30259949ec653b"
   },
   "execution": {

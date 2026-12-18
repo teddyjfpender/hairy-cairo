@@ -1,0 +1,33 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<felt252, 6> = Const<felt252, 6> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 14> = Const<felt252, 14> [storable: false, drop: false, dup: false, zero_sized: false];
+
+libfunc revoke_ap_tracking = revoke_ap_tracking;
+libfunc dup<felt252> = dup<felt252>;
+libfunc felt252_mul = felt252_mul;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc felt252_add = felt252_add;
+libfunc disable_ap_tracking = disable_ap_tracking;
+libfunc const_as_immediate<Const<felt252, 14>> = const_as_immediate<Const<felt252, 14>>;
+libfunc const_as_immediate<Const<felt252, 6>> = const_as_immediate<Const<felt252, 6>>;
+libfunc function_call<user@program::program::preserve> = function_call<user@program::program::preserve>;
+
+F0:
+revoke_ap_tracking() -> ();
+dup<felt252>([0]) -> ([0], [2]);
+felt252_mul([2], [1]) -> ([3]);
+store_temp<felt252>([3]) -> ([3]);
+felt252_add([3], [0]) -> ([4]);
+store_temp<felt252>([4]) -> ([4]);
+return([4]);
+F1:
+disable_ap_tracking() -> ();
+const_as_immediate<Const<felt252, 14>>() -> ([0]);
+const_as_immediate<Const<felt252, 6>>() -> ([1]);
+store_temp<felt252>([0]) -> ([0]);
+store_temp<felt252>([1]) -> ([1]);
+function_call<user@program::program::preserve>([0], [1]) -> ([2]);
+return([2]);
+
+program::program::preserve@F0([0]: felt252, [1]: felt252) -> (felt252);
+program::program::main@F1() -> (felt252);

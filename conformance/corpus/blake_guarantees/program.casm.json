@@ -1,0 +1,518 @@
+{
+  "producer": "cairo-lang 2.19.6",
+  "bytecode": [
+    "290341444919459839",
+    "16",
+    "290341444919459839",
+    "3",
+    "5207427813077975037",
+    "4294967296",
+    "5202079788520210429",
+    "5207427813077909500",
+    "4294967296",
+    "5201798309248466941",
+    "5207427813078040571",
+    "4294967296",
+    "5201798304953434108",
+    "290341444919459839",
+    "3",
+    "5207427813077975037",
+    "4294967296",
+    "5202079788520210429",
+    "5207427813077909500",
+    "4294967296",
+    "5201798309248466941",
+    "5207427813078040571",
+    "4294967296",
+    "5201798304953434108",
+    "290341444919459839",
+    "3",
+    "5207427813077975037",
+    "4294967296",
+    "5202079788520210429",
+    "5207427813077909500",
+    "4294967296",
+    "5201798309248466941",
+    "5207427813078040571",
+    "4294967296",
+    "5201798304953434108",
+    "290341444919459839",
+    "3",
+    "5207427813077975037",
+    "4294967296",
+    "5202079788520210429",
+    "5207427813077909500",
+    "4294967296",
+    "5201798309248466941",
+    "5207427813078040571",
+    "4294967296",
+    "5201798304953434108",
+    "4617174649476710400",
+    "4617174653771677697",
+    "4617174658066644994",
+    "4617174662361612291",
+    "4617174688131416068",
+    "4617174692426383365",
+    "4617174696721350662",
+    "4617174701016317959",
+    "4617174726786121736",
+    "4617174731081089033",
+    "4617174735376056330",
+    "4617174739671023627",
+    "4617174765440827404",
+    "4617174769735794701",
+    "4617174774030761998",
+    "4617174778325729295",
+    "1226245742482522112",
+    "39",
+    "5193354051357474816",
+    "2345108766317314046",
+    "5189976364521848832",
+    "81985529216486895",
+    "1226245742482522112",
+    "-68",
+    "1226245742482522112",
+    "22",
+    "5198420613823168512",
+    "21",
+    "5189976364521848832",
+    "64",
+    "9804477106946473983",
+    "5189976364521848832",
+    "13",
+    "1226245742482522112",
+    "-79",
+    "5189976364521848832",
+    "128",
+    "19027849156682350591",
+    "5188287518956552192",
+    "5188287531841388544",
+    "4612389708016484350",
+    "4612389712311451647",
+    "5198983563776458752",
+    "5",
+    "5188850473204809728",
+    "2345108766317314046",
+    "2345108766317314046",
+    "5",
+    "6",
+    "7",
+    "8",
+    "13",
+    "14",
+    "15",
+    "16"
+  ],
+  "instructions": [
+    {
+      "pc": 0,
+      "size": 2,
+      "text": "ap += 16",
+      "hints": []
+    },
+    {
+      "pc": 2,
+      "size": 2,
+      "text": "%{ (memory[ap + 3], memory[ap + 5]) = divmod(memory[fp + -3], 4294967296) %}\n%{ (memory[ap + 4], memory[ap + 6]) = divmod(memory[ap + 3], 4294967296) %}\n%{ (memory[ap + 8], memory[ap + 7]) = divmod(memory[ap + 4], 4294967296) %}\nap += 3",
+      "hints": [
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: FP, offset: -3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 3 }, remainder: CellRef { register: AP, offset: 5 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 4 }, remainder: CellRef { register: AP, offset: 6 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 4 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 8 }, remainder: CellRef { register: AP, offset: 7 } }))"
+      ]
+    },
+    {
+      "pc": 4,
+      "size": 2,
+      "text": "[ap + -3] = [ap + 0] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 6,
+      "size": 1,
+      "text": "[fp + -3] = [ap + -4] + [ap + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 7,
+      "size": 2,
+      "text": "[ap + -4] = [ap + -1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 9,
+      "size": 1,
+      "text": "[ap + -3] = [ap + -5] + [ap + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 10,
+      "size": 2,
+      "text": "[ap + -5] = [ap + 1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 12,
+      "size": 1,
+      "text": "[ap + -4] = [ap + -6] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 13,
+      "size": 2,
+      "text": "%{ (memory[ap + 3], memory[ap + 5]) = divmod(memory[fp + -3], 4294967296) %}\n%{ (memory[ap + 4], memory[ap + 6]) = divmod(memory[ap + 3], 4294967296) %}\n%{ (memory[ap + 8], memory[ap + 7]) = divmod(memory[ap + 4], 4294967296) %}\nap += 3",
+      "hints": [
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: FP, offset: -3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 3 }, remainder: CellRef { register: AP, offset: 5 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 4 }, remainder: CellRef { register: AP, offset: 6 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 4 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 8 }, remainder: CellRef { register: AP, offset: 7 } }))"
+      ]
+    },
+    {
+      "pc": 15,
+      "size": 2,
+      "text": "[ap + -3] = [ap + 0] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 17,
+      "size": 1,
+      "text": "[fp + -3] = [ap + -4] + [ap + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 18,
+      "size": 2,
+      "text": "[ap + -4] = [ap + -1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 20,
+      "size": 1,
+      "text": "[ap + -3] = [ap + -5] + [ap + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 21,
+      "size": 2,
+      "text": "[ap + -5] = [ap + 1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 23,
+      "size": 1,
+      "text": "[ap + -4] = [ap + -6] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 24,
+      "size": 2,
+      "text": "%{ (memory[ap + 3], memory[ap + 5]) = divmod(memory[fp + -3], 4294967296) %}\n%{ (memory[ap + 4], memory[ap + 6]) = divmod(memory[ap + 3], 4294967296) %}\n%{ (memory[ap + 8], memory[ap + 7]) = divmod(memory[ap + 4], 4294967296) %}\nap += 3",
+      "hints": [
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: FP, offset: -3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 3 }, remainder: CellRef { register: AP, offset: 5 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 4 }, remainder: CellRef { register: AP, offset: 6 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 4 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 8 }, remainder: CellRef { register: AP, offset: 7 } }))"
+      ]
+    },
+    {
+      "pc": 26,
+      "size": 2,
+      "text": "[ap + -3] = [ap + 0] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 28,
+      "size": 1,
+      "text": "[fp + -3] = [ap + -4] + [ap + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 29,
+      "size": 2,
+      "text": "[ap + -4] = [ap + -1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 31,
+      "size": 1,
+      "text": "[ap + -3] = [ap + -5] + [ap + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 32,
+      "size": 2,
+      "text": "[ap + -5] = [ap + 1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 34,
+      "size": 1,
+      "text": "[ap + -4] = [ap + -6] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 35,
+      "size": 2,
+      "text": "%{ (memory[ap + 3], memory[ap + 5]) = divmod(memory[fp + -3], 4294967296) %}\n%{ (memory[ap + 4], memory[ap + 6]) = divmod(memory[ap + 3], 4294967296) %}\n%{ (memory[ap + 8], memory[ap + 7]) = divmod(memory[ap + 4], 4294967296) %}\nap += 3",
+      "hints": [
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: FP, offset: -3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 3 }, remainder: CellRef { register: AP, offset: 5 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 4 }, remainder: CellRef { register: AP, offset: 6 } }))",
+        "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 4 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 8 }, remainder: CellRef { register: AP, offset: 7 } }))"
+      ]
+    },
+    {
+      "pc": 37,
+      "size": 2,
+      "text": "[ap + -3] = [ap + 0] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 39,
+      "size": 1,
+      "text": "[fp + -3] = [ap + -4] + [ap + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 40,
+      "size": 2,
+      "text": "[ap + -4] = [ap + -1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 42,
+      "size": 1,
+      "text": "[ap + -3] = [ap + -5] + [ap + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 43,
+      "size": 2,
+      "text": "[ap + -5] = [ap + 1] * 4294967296, ap++",
+      "hints": []
+    },
+    {
+      "pc": 45,
+      "size": 1,
+      "text": "[ap + -4] = [ap + -6] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 46,
+      "size": 1,
+      "text": "[fp + 0] = [ap + -31]",
+      "hints": []
+    },
+    {
+      "pc": 47,
+      "size": 1,
+      "text": "[fp + 1] = [ap + -30]",
+      "hints": []
+    },
+    {
+      "pc": 48,
+      "size": 1,
+      "text": "[fp + 2] = [ap + -29]",
+      "hints": []
+    },
+    {
+      "pc": 49,
+      "size": 1,
+      "text": "[fp + 3] = [ap + -28]",
+      "hints": []
+    },
+    {
+      "pc": 50,
+      "size": 1,
+      "text": "[fp + 4] = [ap + -22]",
+      "hints": []
+    },
+    {
+      "pc": 51,
+      "size": 1,
+      "text": "[fp + 5] = [ap + -21]",
+      "hints": []
+    },
+    {
+      "pc": 52,
+      "size": 1,
+      "text": "[fp + 6] = [ap + -20]",
+      "hints": []
+    },
+    {
+      "pc": 53,
+      "size": 1,
+      "text": "[fp + 7] = [ap + -19]",
+      "hints": []
+    },
+    {
+      "pc": 54,
+      "size": 1,
+      "text": "[fp + 8] = [ap + -13]",
+      "hints": []
+    },
+    {
+      "pc": 55,
+      "size": 1,
+      "text": "[fp + 9] = [ap + -12]",
+      "hints": []
+    },
+    {
+      "pc": 56,
+      "size": 1,
+      "text": "[fp + 10] = [ap + -11]",
+      "hints": []
+    },
+    {
+      "pc": 57,
+      "size": 1,
+      "text": "[fp + 11] = [ap + -10]",
+      "hints": []
+    },
+    {
+      "pc": 58,
+      "size": 1,
+      "text": "[fp + 12] = [ap + -4]",
+      "hints": []
+    },
+    {
+      "pc": 59,
+      "size": 1,
+      "text": "[fp + 13] = [ap + -3]",
+      "hints": []
+    },
+    {
+      "pc": 60,
+      "size": 1,
+      "text": "[fp + 14] = [ap + -2]",
+      "hints": []
+    },
+    {
+      "pc": 61,
+      "size": 1,
+      "text": "[fp + 15] = [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 62,
+      "size": 2,
+      "text": "call rel 39",
+      "hints": []
+    },
+    {
+      "pc": 64,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 65,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 66,
+      "size": 2,
+      "text": "[ap + 0] = 81985529216486895, ap++",
+      "hints": []
+    },
+    {
+      "pc": 68,
+      "size": 2,
+      "text": "call rel -68",
+      "hints": []
+    },
+    {
+      "pc": 70,
+      "size": 2,
+      "text": "call rel 22",
+      "hints": []
+    },
+    {
+      "pc": 72,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] + 21, ap++",
+      "hints": []
+    },
+    {
+      "pc": 74,
+      "size": 2,
+      "text": "[ap + 0] = 64, ap++",
+      "hints": []
+    },
+    {
+      "pc": 76,
+      "size": 1,
+      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 8\n%}\nblake2s[state=[ap + -2], message=[ap + -5], byte_count=[ap + -1], finalize=false] => [ap + 0], ap++",
+      "hints": [
+        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 8 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 77,
+      "size": 2,
+      "text": "[ap + 0] = 13, ap++",
+      "hints": []
+    },
+    {
+      "pc": 79,
+      "size": 2,
+      "text": "call rel -79",
+      "hints": []
+    },
+    {
+      "pc": 81,
+      "size": 2,
+      "text": "[ap + 0] = 128, ap++",
+      "hints": []
+    },
+    {
+      "pc": 83,
+      "size": 1,
+      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 8\n%}\nblake2s[state=[ap + -60], message=[ap + -2], byte_count=[ap + -1], finalize=true] => [ap + 0], ap++",
+      "hints": [
+        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 8 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 84,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -1] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 85,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -2] + 5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 86,
+      "size": 1,
+      "text": "[ap + -2] = [[fp + -3] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 87,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -3] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 88,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -3] + 5, ap++",
+      "hints": []
+    },
+    {
+      "pc": 90,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 91,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    }
+  ]
+}

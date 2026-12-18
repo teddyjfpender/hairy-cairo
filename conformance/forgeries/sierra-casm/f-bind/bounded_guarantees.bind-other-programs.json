@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "bounded_guarantees",
   "claimed": true,
-  "description": "the certificate of bounded_guarantees presented with the Sierra and CASM of byte_array",
+  "description": "the certificate of bounded_guarantees presented with the Sierra and CASM of bounded_nonzero",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "byte_array"
+      "with": "bounded_nonzero"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "d2e6819b156a92448b7a7a2b07c3800f1fd5c64818f011385df7b3bd62b1439a"
   },
   "forged_sha256": {
-    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
-    "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
+    "sierra": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
+    "casm": "94deb28587b649c83abd6ae94b1e48ce6ec1621edc5251eee51d6638563d975a",
     "cert": "d2e6819b156a92448b7a7a2b07c3800f1fd5c64818f011385df7b3bd62b1439a"
   },
   "execution": {

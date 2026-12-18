@@ -3,7 +3,7 @@
 id = "u128s_from_felt252"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: byte_array, bytes31_ops, felt_compare, panic_message"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case byte_array."
 
 [upstream]
 version = "2.19.6"

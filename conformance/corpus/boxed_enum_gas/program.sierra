@@ -1,0 +1,103 @@
+type Box<program::program::E> = Box<program::program::E> [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<u128, 100> = Const<u128, 100> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<program::program::E, 1, Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>>> = Const<program::program::E, 1, Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>>> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 0> = Const<felt252, 0> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>> = Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 1> = Const<felt252, 1> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<u128, 4> = Const<u128, 4> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 3> = Const<felt252, 3> [storable: false, drop: false, dup: false, zero_sized: false];
+type GasReserve = GasReserve [storable: true, drop: true, dup: false, zero_sized: false];
+type GasBuiltin = GasBuiltin [storable: true, drop: false, dup: false, zero_sized: false];
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 7> = Const<felt252, 7> [storable: false, drop: false, dup: false, zero_sized: false];
+type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<felt252, u128> = Struct<ut@Tuple, felt252, u128> [storable: true, drop: true, dup: true, zero_sized: false];
+type Unit = Struct<ut@Tuple> [storable: true, drop: true, dup: true, zero_sized: true];
+type program::program::E = Enum<ut@program::program::E, felt252, Tuple<felt252, u128>, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type Box<Unit> = Box<Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type Box<Tuple<felt252, u128>> = Box<Tuple<felt252, u128>> [storable: true, drop: true, dup: true, zero_sized: false];
+type Box<felt252> = Box<felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc enum_boxed_match<program::program::E> = enum_boxed_match<program::program::E>;
+libfunc branch_align = branch_align;
+libfunc store_temp<Box<felt252>> = store_temp<Box<felt252>>;
+libfunc unbox<felt252> = unbox<felt252>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc store_temp<Box<Tuple<felt252, u128>>> = store_temp<Box<Tuple<felt252, u128>>>;
+libfunc unbox<Tuple<felt252, u128>> = unbox<Tuple<felt252, u128>>;
+libfunc struct_deconstruct<Tuple<felt252, u128>> = struct_deconstruct<Tuple<felt252, u128>>;
+libfunc drop<u128> = drop<u128>;
+libfunc drop<Box<Unit>> = drop<Box<Unit>>;
+libfunc const_as_immediate<Const<felt252, 7>> = const_as_immediate<Const<felt252, 7>>;
+libfunc gas_reserve_create = gas_reserve_create;
+libfunc redeposit_gas = redeposit_gas;
+libfunc store_temp<GasBuiltin> = store_temp<GasBuiltin>;
+libfunc gas_reserve_utilize = gas_reserve_utilize;
+libfunc const_as_immediate<Const<felt252, 1>> = const_as_immediate<Const<felt252, 1>>;
+libfunc store_temp<RangeCheck> = store_temp<RangeCheck>;
+libfunc const_as_immediate<Const<felt252, 0>> = const_as_immediate<Const<felt252, 0>>;
+libfunc const_as_box<Const<program::program::E, 1, Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>>>, 0> = const_as_box<Const<program::program::E, 1, Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>>>, 0>;
+libfunc function_call<user@program::program::bm> = function_call<user@program::program::bm>;
+libfunc const_as_immediate<Const<u128, 100>> = const_as_immediate<Const<u128, 100>>;
+libfunc store_temp<u128> = store_temp<u128>;
+libfunc function_call<user@program::program::reserve> = function_call<user@program::program::reserve>;
+libfunc felt252_add = felt252_add;
+
+F0:
+enum_boxed_match<program::program::E>([0]) { fallthrough([1]) F0_B0([2]) F0_B1([3]) };
+branch_align() -> ();
+store_temp<Box<felt252>>([1]) -> ([1]);
+unbox<felt252>([1]) -> ([4]);
+store_temp<felt252>([4]) -> ([4]);
+return([4]);
+F0_B0:
+branch_align() -> ();
+store_temp<Box<Tuple<felt252, u128>>>([2]) -> ([2]);
+unbox<Tuple<felt252, u128>>([2]) -> ([5]);
+struct_deconstruct<Tuple<felt252, u128>>([5]) -> ([6], [7]);
+drop<u128>([7]) -> ();
+store_temp<felt252>([6]) -> ([6]);
+return([6]);
+F0_B1:
+branch_align() -> ();
+drop<Box<Unit>>([3]) -> ();
+const_as_immediate<Const<felt252, 7>>() -> ([8]);
+store_temp<felt252>([8]) -> ([8]);
+return([8]);
+F1:
+gas_reserve_create([0], [1], [2]) { fallthrough([3], [4], [5]) F1_B0([6], [7]) };
+branch_align() -> ();
+redeposit_gas([4]) -> ([8]);
+store_temp<GasBuiltin>([8]) -> ([8]);
+gas_reserve_utilize([8], [5]) -> ([9]);
+const_as_immediate<Const<felt252, 1>>() -> ([10]);
+store_temp<RangeCheck>([3]) -> ([3]);
+store_temp<GasBuiltin>([9]) -> ([9]);
+store_temp<felt252>([10]) -> ([10]);
+return([3], [9], [10]);
+F1_B0:
+branch_align() -> ();
+redeposit_gas([7]) -> ([11]);
+const_as_immediate<Const<felt252, 0>>() -> ([12]);
+store_temp<RangeCheck>([6]) -> ([6]);
+store_temp<GasBuiltin>([11]) -> ([11]);
+store_temp<felt252>([12]) -> ([12]);
+return([6], [11], [12]);
+F2:
+const_as_box<Const<program::program::E, 1, Const<Tuple<felt252, u128>, Const<felt252, 3>, Const<u128, 4>>>, 0>() -> ([2]);
+function_call<user@program::program::bm>([2]) -> ([3]);
+const_as_immediate<Const<u128, 100>>() -> ([4]);
+store_temp<RangeCheck>([0]) -> ([0]);
+store_temp<GasBuiltin>([1]) -> ([1]);
+store_temp<u128>([4]) -> ([4]);
+function_call<user@program::program::reserve>([0], [1], [4]) -> ([5], [6], [7]);
+felt252_add([3], [7]) -> ([8]);
+store_temp<RangeCheck>([5]) -> ([5]);
+store_temp<GasBuiltin>([6]) -> ([6]);
+store_temp<felt252>([8]) -> ([8]);
+return([5], [6], [8]);
+
+program::program::bm@F0([0]: Box<program::program::E>) -> (felt252);
+program::program::reserve@F1([0]: RangeCheck, [1]: GasBuiltin, [2]: u128) -> (RangeCheck, GasBuiltin, felt252);
+program::program::main@F2([0]: RangeCheck, [1]: GasBuiltin) -> (RangeCheck, GasBuiltin, felt252);

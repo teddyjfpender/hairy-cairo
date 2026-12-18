@@ -34,13 +34,23 @@ def source_index(crate: Path, subdir: str) -> dict[str, str]:
 
 def find_source(libfunc_id: str, sources: dict[str, str]) -> str:
     literal = f'"{libfunc_id}"'
+    # Gas token display names also include "bitwise" and "pedersen".
     hits = [path for path, text in sources.items() if literal in text]
+    definitions = [path for path in hits if f'= {literal};' in sources[path]]
+    if definitions:
+        return definitions[0]
     return hits[0] if hits else "UNRESOLVED"
 
 
-def casm_source(sierra_source: str, casm_crate: Path) -> str:
+def casm_source(libfunc_id: str, sierra_source: str, casm_crate: Path) -> str:
     """The sierra-to-casm file with the same module path, else the invocation dispatcher."""
     relative = sierra_source.split("/src/extensions/modules/", 1)[-1]
+    if libfunc_id in {"bitwise", "u8_bitwise", "u16_bitwise", "u32_bitwise", "u64_bitwise"}:
+        relative = "bitwise.rs"
+    if libfunc_id in {"coupon_call", "dummy_function_call"}:
+        relative = "function_call.rs"
+    if libfunc_id.endswith("_syscall"):
+        relative = "starknet/mod.rs"
     candidate = casm_crate / "src" / "invocations" / relative
     if candidate.is_file():
         return str(candidate.relative_to(casm_crate.parent))
@@ -120,7 +130,7 @@ def main() -> int:
             "lean_module": "",
             "notes": "",
             "sierra_source": sierra_source,
-            "casm_source": casm_source(sierra_source, casm_crate)
+            "casm_source": casm_source(libfunc_id, sierra_source, casm_crate)
             if sierra_source != "UNRESOLVED"
             else "UNRESOLVED",
         }

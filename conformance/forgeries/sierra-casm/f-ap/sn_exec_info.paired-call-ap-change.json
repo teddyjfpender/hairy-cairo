@@ -1,0 +1,281 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "sn_exec_info",
+  "claimed": true,
+  "description": "statement 183 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 192,
+      "from": "5201798115971137536",
+      "to": "5201798111676104704"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/183",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 19,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 180
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 20,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 180
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/194",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -63,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 192
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -64,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 192
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/195",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -45,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 192
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -46,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 192
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/196",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -63,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -45,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 192
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -64,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -46,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 192
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
+    "casm": "085d03922c7d1d2a6f4174817ef7f42aec99278c956ae4d9240151ab053f7261",
+    "cert": "42b924a2129e89ebb42509e2af56505b3f628252f89db789da333f4695b3f378"
+  },
+  "forged_sha256": {
+    "sierra": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
+    "casm": "a8e70c18084a8297d667962809f2724daf1bb05f32615b76a43700d0aee0724e",
+    "cert": "fe45b1eb807c71930231d1e1f1615fe1abf18c4212e762119024410e9c00a003"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

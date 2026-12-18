@@ -1,0 +1,741 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "circuit_inverse",
+  "claimed": true,
+  "description": "statement 78 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 151,
+      "from": "5202361211956789248",
+      "to": "5202361207661821952"
+    },
+    {
+      "op": "set-word",
+      "pc": 156,
+      "from": "5207427813076992000",
+      "to": "5207427813076926464"
+    },
+    {
+      "op": "set-word",
+      "pc": 158,
+      "from": "5201798304952451072",
+      "to": "5201798304952385536"
+    },
+    {
+      "op": "set-word",
+      "pc": 162,
+      "from": "5201798223349448696",
+      "to": "5201798219054481400"
+    },
+    {
+      "op": "set-word",
+      "pc": 170,
+      "from": "4611826775242473451",
+      "to": "4611826775242473450"
+    },
+    {
+      "op": "set-word",
+      "pc": 171,
+      "from": "5201798219054481383",
+      "to": "5201798214759514086"
+    },
+    {
+      "op": "set-word",
+      "pc": 173,
+      "from": "4611826758062604238",
+      "to": "4611826758062604237"
+    },
+    {
+      "op": "set-word",
+      "pc": 174,
+      "from": "4611826762357571535",
+      "to": "4611826762357571534"
+    },
+    {
+      "op": "set-word",
+      "pc": 175,
+      "from": "4611826766652538832",
+      "to": "4611826766652538831"
+    },
+    {
+      "op": "set-word",
+      "pc": 176,
+      "from": "4611826770947506129",
+      "to": "4611826770947506128"
+    },
+    {
+      "op": "set-word",
+      "pc": 177,
+      "from": "4611826775242473449",
+      "to": "4611826775242473448"
+    },
+    {
+      "op": "set-word",
+      "pc": 180,
+      "from": "5201798292067418112",
+      "to": "5201798292067352576"
+    },
+    {
+      "op": "set-word",
+      "pc": 194,
+      "from": "5201798304953827276",
+      "to": "5201798304953827275"
+    },
+    {
+      "op": "set-word",
+      "pc": 197,
+      "from": "5201798296363892682",
+      "to": "5201798296363892681"
+    },
+    {
+      "op": "set-word",
+      "pc": 200,
+      "from": "5201798287773958088",
+      "to": "5201798287773958087"
+    },
+    {
+      "op": "set-word",
+      "pc": 203,
+      "from": "5201798279184023494",
+      "to": "5201798279184023493"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/78",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 8,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 147
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 9,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 147
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/83",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 12,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -16,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "6"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -15,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "7"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -55,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -54,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -53,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -52,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 156
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 12,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -16,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "6"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -15,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "imm": "7"
+                    },
+                    "op": "add"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -56,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -55,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -54,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -53,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 156
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/84",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -56,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -55,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -54,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 194
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -57,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -56,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -55,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 194
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/86",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -57,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -56,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 197
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -58,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -57,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 197
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/88",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -7,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -58,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 200
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -7,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -59,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "ap_change": 1,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 200
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/90",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -58,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -7,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "sub"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 203
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -59,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -7,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "sub"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 203
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dc5962ea924a4d8f7cc553f57bb3dfd1e7fd2a4c5d195b9d2b2a87615d9fc04f",
+    "casm": "aaf31f5b6006f740f816f8701ff39f53e60a8e172a85620e1bdd739787ed8290",
+    "cert": "817e5fc59958520c9c4a010406f959da1d39a6175e6791b43995d384e15ab5ba"
+  },
+  "forged_sha256": {
+    "sierra": "dc5962ea924a4d8f7cc553f57bb3dfd1e7fd2a4c5d195b9d2b2a87615d9fc04f",
+    "casm": "18edbaf1fc6386ec5930f41f45f9f74f1b8140ecb9b065c679b6469492fc43fb",
+    "cert": "19d57048cadac904b771bf6efeb204be75301664f9cbecce12ba1af15990a100"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

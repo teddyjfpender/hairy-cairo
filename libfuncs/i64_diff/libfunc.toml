@@ -3,7 +3,7 @@
 id = "i64_diff"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: struct_option, tuple_struct"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case sint_ops."
 
 [upstream]
 version = "2.19.6"

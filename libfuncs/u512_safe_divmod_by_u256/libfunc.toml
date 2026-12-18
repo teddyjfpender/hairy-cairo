@@ -3,7 +3,7 @@
 id = "u512_safe_divmod_by_u256"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: u512_divmod"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case u256_inv_mod."
 
 [upstream]
 version = "2.19.6"

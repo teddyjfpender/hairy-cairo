@@ -3,12 +3,12 @@
 id = "u8_bitwise"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: u8_math"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case u8_math."
 
 [upstream]
 version = "2.19.6"
 sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/bitwise.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

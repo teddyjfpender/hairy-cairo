@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "uint_narrow",
   "claimed": true,
-  "description": "the certificate of uint_narrow presented with the Sierra and CASM of wide_mul",
+  "description": "the certificate of uint_narrow presented with the Sierra and CASM of unreachable_branch",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "wide_mul"
+      "with": "unreachable_branch"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
   },
   "forged_sha256": {
-    "sierra": "2a1d57391515105773d001d151f33f8aba95979d95566c8b18547b034c7927a9",
-    "casm": "342fb40368893e7d807b766c091da7c6032026cb740217597492a6adb79fc4f2",
+    "sierra": "775a55d6146c10c10a3158d3e7686df8d7d8b36dccb6a53f8eb273d2de9b3ce1",
+    "casm": "4c9b5b34a905d5fbe08b597a49b58d9d0e09ca85d47932f548d166451fd1642f",
     "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
   },
   "execution": {

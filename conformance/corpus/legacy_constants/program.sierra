@@ -1,0 +1,17 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type bytes31 = bytes31 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<felt252, bytes31> = Struct<ut@Tuple, felt252, bytes31> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc felt252_const<-11> = felt252_const<-11>;
+libfunc bytes31_const<2309737967> = bytes31_const<2309737967>;
+libfunc struct_construct<Tuple<felt252, bytes31>> = struct_construct<Tuple<felt252, bytes31>>;
+libfunc store_temp<Tuple<felt252, bytes31>> = store_temp<Tuple<felt252, bytes31>>;
+
+F0:
+felt252_const<-11>() -> ([0]);
+bytes31_const<2309737967>() -> ([1]);
+struct_construct<Tuple<felt252, bytes31>>([0], [1]) -> ([2]);
+store_temp<Tuple<felt252, bytes31>>([2]) -> ([2]);
+return([2]);
+
+program::program::main@F0() -> (Tuple<felt252, bytes31>);

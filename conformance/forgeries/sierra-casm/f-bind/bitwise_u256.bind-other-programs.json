@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "bitwise_u256",
   "claimed": true,
-  "description": "the certificate of bitwise_u256 presented with the Sierra and CASM of bounded_guarantees",
+  "description": "the certificate of bitwise_u256 presented with the Sierra and CASM of blake_blocks",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "bounded_guarantees"
+      "with": "blake_blocks"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
   },
   "forged_sha256": {
-    "sierra": "3639da34adddd98e8dc9b240fb69bbe62ed7363618b06fd0c0fba4f5b15137d9",
-    "casm": "b9e67ffc31e1a655cfee71a5691a7319fcaefbad8cfbd7d38934bc9bf0e58053",
+    "sierra": "929a5132d8dd3a3623d88cd04a631f2eeffbe599281f1c70884f2e6234b62192",
+    "casm": "fa3503fc8d8a558abe8d23af807aa1f49686acda820af521a27e9012c350e8a5",
     "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
   },
   "execution": {

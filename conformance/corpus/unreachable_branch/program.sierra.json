@@ -1,0 +1,477 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 1055745,
+        "debug_name": "felt252"
+      },
+      "long_id": {
+        "generic_id": "felt252",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055749,
+        "debug_name": "Const<felt252, 13>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                13
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055746,
+        "debug_name": "NonZero<felt252>"
+      },
+      "long_id": {
+        "generic_id": "NonZero",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 1058828,
+        "debug_name": "dup<felt252>"
+      },
+      "long_id": {
+        "generic_id": "dup",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1058820,
+        "debug_name": "felt252_is_zero"
+      },
+      "long_id": {
+        "generic_id": "felt252_is_zero",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1058823,
+        "debug_name": "branch_align"
+      },
+      "long_id": {
+        "generic_id": "branch_align",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1058827,
+        "debug_name": "unsafe_panic"
+      },
+      "long_id": {
+        "generic_id": "unsafe_panic",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1058824,
+        "debug_name": "drop<NonZero<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "NonZero<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1058825,
+        "debug_name": "store_temp<felt252>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1058830,
+        "debug_name": "const_as_immediate<Const<felt252, 13>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055749,
+              "debug_name": "Const<felt252, 13>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1058829,
+        "debug_name": "function_call<user@program::program::expect_nonzero>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980663,
+              "debug_name": "program::program::expect_nonzero"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058828,
+          "debug_name": "dup<felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              },
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058820,
+          "debug_name": "felt252_is_zero"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          },
+          {
+            "target": {
+              "Statement": 4
+            },
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058823,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058827,
+          "debug_name": "unsafe_panic"
+        },
+        "args": [],
+        "branches": []
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058823,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058824,
+          "debug_name": "drop<NonZero<felt252>>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058825,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 0,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058830,
+          "debug_name": "const_as_immediate<Const<felt252, 13>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058825,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1058829,
+          "debug_name": "function_call<user@program::program::expect_nonzero>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 1,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 980663,
+        "debug_name": "program::program::expect_nonzero"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055745,
+            "debug_name": "felt252"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055745,
+            "debug_name": "felt252"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055745,
+            "debug_name": "felt252"
+          }
+        }
+      ],
+      "entry_point": 0
+    },
+    {
+      "id": {
+        "id": 980690,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [],
+        "ret_types": [
+          {
+            "id": 1055745,
+            "debug_name": "felt252"
+          }
+        ]
+      },
+      "params": [],
+      "entry_point": 8
+    }
+  ]
+}

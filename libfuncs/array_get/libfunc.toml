@@ -3,7 +3,7 @@
 id = "array_get"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: array_ops, byte_array, insertion_sort, nested_arrays"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case array_ops."
 
 [upstream]
 version = "2.19.6"

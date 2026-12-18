@@ -1,7 +1,8 @@
 # Memory and data probes
 
-These sources preserve exploratory libfunc work outside the pinned corpus. They do
-not contribute to conformance or certificate counts.
+These files preserve exploratory inputs. The first three have corresponding
+tests under `conformance/corpus/`. Only the pinned copies count towards
+coverage. [Direct Sierra](../../sierra/README.md) tests the coupon operations.
 
 | Source | Upstream 2.19.6 single-file oracle |
 | --- | --- |

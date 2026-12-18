@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 1053697,
+        "debug_name": "felt252"
+      },
+      "long_id": {
+        "generic_id": "felt252",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1053698,
+        "debug_name": "bytes31"
+      },
+      "long_id": {
+        "generic_id": "bytes31",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1053699,
+        "debug_name": "Tuple<felt252, bytes31>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1053697,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1053698,
+              "debug_name": "bytes31"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 1055747,
+        "debug_name": "felt252_const<-11>"
+      },
+      "long_id": {
+        "generic_id": "felt252_const",
+        "generic_args": [
+          {
+            "Value": [
+              -1,
+              [
+                11
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1055746,
+        "debug_name": "bytes31_const<2309737967>"
+      },
+      "long_id": {
+        "generic_id": "bytes31_const",
+        "generic_args": [
+          {
+            "Value": [
+              1,
+              [
+                2309737967
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1055745,
+        "debug_name": "struct_construct<Tuple<felt252, bytes31>>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1053699,
+              "debug_name": "Tuple<felt252, bytes31>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1055749,
+        "debug_name": "store_temp<Tuple<felt252, bytes31>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1053699,
+              "debug_name": "Tuple<felt252, bytes31>"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1055747,
+          "debug_name": "felt252_const<-11>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1055746,
+          "debug_name": "bytes31_const<2309737967>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1055745,
+          "debug_name": "struct_construct<Tuple<felt252, bytes31>>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1055749,
+          "debug_name": "store_temp<Tuple<felt252, bytes31>>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 2,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 980689,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [],
+        "ret_types": [
+          {
+            "id": 1053699,
+            "debug_name": "Tuple<felt252, bytes31>"
+          }
+        ]
+      },
+      "params": [],
+      "entry_point": 0
+    }
+  ]
+}

@@ -1,0 +1,2396 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 1055746,
+        "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+      },
+      "long_id": {
+        "generic_id": "BoundedIntGuarantee",
+        "generic_args": [
+          {
+            "Value": [
+              0,
+              []
+            ]
+          },
+          {
+            "Value": [
+              1,
+              [
+                4294967295
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055747,
+        "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055746,
+              "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055749,
+        "debug_name": "Uninitialized<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "Uninitialized",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055762,
+        "debug_name": "Bitwise"
+      },
+      "long_id": {
+        "generic_id": "Bitwise",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055750,
+        "debug_name": "u32"
+      },
+      "long_id": {
+        "generic_id": "u32",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055751,
+        "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055766,
+        "debug_name": "Const<u32, 128>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                128
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055765,
+        "debug_name": "Const<u128, 13>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                13
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055764,
+        "debug_name": "Const<u32, 64>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                64
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055761,
+        "debug_name": "Const<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>, Const<u32, 5>, Const<u32, 6>, Const<u32, 7>, Const<u32, 8>, Const<u32, 13>, Const<u32, 14>, Const<u32, 15>, Const<u32, 16>>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055751,
+              "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055753,
+              "debug_name": "Const<u32, 5>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055754,
+              "debug_name": "Const<u32, 6>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055755,
+              "debug_name": "Const<u32, 7>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055756,
+              "debug_name": "Const<u32, 8>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055757,
+              "debug_name": "Const<u32, 13>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055758,
+              "debug_name": "Const<u32, 14>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055759,
+              "debug_name": "Const<u32, 15>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055760,
+              "debug_name": "Const<u32, 16>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055752,
+        "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055751,
+              "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055760,
+        "debug_name": "Const<u32, 16>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                16
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055759,
+        "debug_name": "Const<u32, 15>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                15
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055758,
+        "debug_name": "Const<u32, 14>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                14
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055757,
+        "debug_name": "Const<u32, 13>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                13
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055756,
+        "debug_name": "Const<u32, 8>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                8
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055755,
+        "debug_name": "Const<u32, 7>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                7
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055754,
+        "debug_name": "Const<u32, 6>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                6
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055753,
+        "debug_name": "Const<u32, 5>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                5
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055763,
+        "debug_name": "Const<u128, 81985529216486895>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                2309737967,
+                19088743
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055748,
+        "debug_name": "Box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055745,
+        "debug_name": "u128"
+      },
+      "long_id": {
+        "generic_id": "u128",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 1057796,
+        "debug_name": "alloc_local<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "alloc_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057797,
+        "debug_name": "finalize_locals"
+      },
+      "long_id": {
+        "generic_id": "finalize_locals",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057798,
+        "debug_name": "dup<u128>"
+      },
+      "long_id": {
+        "generic_id": "dup",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "u128"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057794,
+        "debug_name": "u128_to_u32_guarantees"
+      },
+      "long_id": {
+        "generic_id": "u128_to_u32_guarantees",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057793,
+        "debug_name": "struct_construct<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057800,
+        "debug_name": "store_local<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "store_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057799,
+        "debug_name": "local_into_box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+      },
+      "long_id": {
+        "generic_id": "local_into_box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057801,
+        "debug_name": "store_temp<Box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055748,
+              "debug_name": "Box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057810,
+        "debug_name": "const_as_immediate<Const<u128, 81985529216486895>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055763,
+              "debug_name": "Const<u128, 81985529216486895>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057816,
+        "debug_name": "store_temp<u128>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "u128"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057808,
+        "debug_name": "function_call<user@program::program::message>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980664,
+              "debug_name": "program::program::message"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057804,
+        "debug_name": "const_as_box<Const<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>, Const<u32, 5>, Const<u32, 6>, Const<u32, 7>, Const<u32, 8>, Const<u32, 13>, Const<u32, 14>, Const<u32, 15>, Const<u32, 16>>, 0>"
+      },
+      "long_id": {
+        "generic_id": "const_as_box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055761,
+              "debug_name": "Const<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>, Const<u32, 5>, Const<u32, 6>, Const<u32, 7>, Const<u32, 8>, Const<u32, 13>, Const<u32, 14>, Const<u32, 15>, Const<u32, 16>>"
+            }
+          },
+          {
+            "Value": [
+              0,
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057811,
+        "debug_name": "const_as_immediate<Const<u32, 64>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055764,
+              "debug_name": "Const<u32, 64>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057817,
+        "debug_name": "store_temp<u32>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057809,
+        "debug_name": "blake2s_compress_guarantees"
+      },
+      "long_id": {
+        "generic_id": "blake2s_compress_guarantees",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057812,
+        "debug_name": "const_as_immediate<Const<u128, 13>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055765,
+              "debug_name": "Const<u128, 13>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057813,
+        "debug_name": "const_as_immediate<Const<u32, 128>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055766,
+              "debug_name": "Const<u32, 128>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057807,
+        "debug_name": "blake2s_finalize_guarantees"
+      },
+      "long_id": {
+        "generic_id": "blake2s_finalize_guarantees",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057814,
+        "debug_name": "unbox<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055751,
+              "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057806,
+        "debug_name": "struct_deconstruct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055751,
+              "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057815,
+        "debug_name": "drop<u32>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u32"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057805,
+        "debug_name": "u32_bitwise"
+      },
+      "long_id": {
+        "generic_id": "u32_bitwise",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057818,
+        "debug_name": "store_temp<Bitwise>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055762,
+              "debug_name": "Bitwise"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057796,
+          "debug_name": "alloc_local<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057797,
+          "debug_name": "finalize_locals"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057798,
+          "debug_name": "dup<u128>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057794,
+          "debug_name": "u128_to_u32_guarantees"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              },
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057798,
+          "debug_name": "dup<u128>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              },
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057794,
+          "debug_name": "u128_to_u32_guarantees"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              },
+              {
+                "id": 10,
+                "debug_name": null
+              },
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057798,
+          "debug_name": "dup<u128>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057794,
+          "debug_name": "u128_to_u32_guarantees"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              },
+              {
+                "id": 15,
+                "debug_name": null
+              },
+              {
+                "id": 16,
+                "debug_name": null
+              },
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057794,
+          "debug_name": "u128_to_u32_guarantees"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 18,
+                "debug_name": null
+              },
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              },
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057793,
+          "debug_name": "struct_construct<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          },
+          {
+            "id": 5,
+            "debug_name": null
+          },
+          {
+            "id": 6,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          },
+          {
+            "id": 9,
+            "debug_name": null
+          },
+          {
+            "id": 10,
+            "debug_name": null
+          },
+          {
+            "id": 11,
+            "debug_name": null
+          },
+          {
+            "id": 12,
+            "debug_name": null
+          },
+          {
+            "id": 14,
+            "debug_name": null
+          },
+          {
+            "id": 15,
+            "debug_name": null
+          },
+          {
+            "id": 16,
+            "debug_name": null
+          },
+          {
+            "id": 17,
+            "debug_name": null
+          },
+          {
+            "id": 18,
+            "debug_name": null
+          },
+          {
+            "id": 19,
+            "debug_name": null
+          },
+          {
+            "id": 20,
+            "debug_name": null
+          },
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057800,
+          "debug_name": "store_local<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057799,
+          "debug_name": "local_into_box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057801,
+          "debug_name": "store_temp<Box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 22,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057810,
+          "debug_name": "const_as_immediate<Const<u128, 81985529216486895>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057816,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057808,
+          "debug_name": "function_call<user@program::program::message>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057804,
+          "debug_name": "const_as_box<Const<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>, Const<u32, 5>, Const<u32, 6>, Const<u32, 7>, Const<u32, 8>, Const<u32, 13>, Const<u32, 14>, Const<u32, 15>, Const<u32, 16>>, 0>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057811,
+          "debug_name": "const_as_immediate<Const<u32, 64>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057817,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057809,
+          "debug_name": "blake2s_compress_guarantees"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          },
+          {
+            "id": 4,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057812,
+          "debug_name": "const_as_immediate<Const<u128, 13>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057816,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057808,
+          "debug_name": "function_call<user@program::program::message>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057813,
+          "debug_name": "const_as_immediate<Const<u32, 128>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057817,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057807,
+          "debug_name": "blake2s_finalize_guarantees"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          },
+          {
+            "id": 8,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057814,
+          "debug_name": "unbox<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057806,
+          "debug_name": "struct_deconstruct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              },
+              {
+                "id": 14,
+                "debug_name": null
+              },
+              {
+                "id": 15,
+                "debug_name": null
+              },
+              {
+                "id": 16,
+                "debug_name": null
+              },
+              {
+                "id": 17,
+                "debug_name": null
+              },
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057817,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057817,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057805,
+          "debug_name": "u32_bitwise"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 13,
+            "debug_name": null
+          },
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              },
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057815,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057818,
+          "debug_name": "store_temp<Bitwise>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057817,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 19,
+          "debug_name": null
+        },
+        {
+          "id": 21,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 980664,
+        "debug_name": "program::program::message"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055745,
+            "debug_name": "u128"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055748,
+            "debug_name": "Box<Tuple<BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>, BoundedIntGuarantee<0, 4294967295>>>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055745,
+            "debug_name": "u128"
+          }
+        }
+      ],
+      "entry_point": 0
+    },
+    {
+      "id": {
+        "id": 980694,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055762,
+            "debug_name": "Bitwise"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055762,
+            "debug_name": "Bitwise"
+          },
+          {
+            "id": 1055750,
+            "debug_name": "u32"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055762,
+            "debug_name": "Bitwise"
+          }
+        }
+      ],
+      "entry_point": 14
+    }
+  ]
+}

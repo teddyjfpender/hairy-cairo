@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "range_iterator",
+  "claimed": false,
+  "description": "statement 103 (withdraw_gas): the assertion at pc 116 (`[ap + -1] = [[fp + -7] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 112 on output [ap+0] of the TestLessThanOrEqual hint at pc 112",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 116,
+      "from": "4612389708016222207",
+      "to": "703689588834303"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "a8b9c174b853a57f18cae398961d4af349c1484edc2e36de2016e8366d7be2c6",
+    "casm": "ad9c0f76bf573dcd6ec135481c42d31c33c730d947e4f5f0ead41e4cdf638329",
+    "cert": "c0bece37c1f4957c747085df9c28250cdb602640990d35638ef8c96d0dcee023"
+  },
+  "forged_sha256": {
+    "sierra": "a8b9c174b853a57f18cae398961d4af349c1484edc2e36de2016e8366d7be2c6",
+    "casm": "70284056b74192e7b19a183eca6473bbf9cb4f6d288aa0e9ba34e8c2e6af963b",
+    "cert": "c0bece37c1f4957c747085df9c28250cdb602640990d35638ef8c96d0dcee023"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

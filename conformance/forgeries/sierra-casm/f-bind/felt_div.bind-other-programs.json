@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "felt_div",
   "claimed": true,
-  "description": "the certificate of felt_div presented with the Sierra and CASM of generics_traits",
+  "description": "the certificate of felt_div presented with the Sierra and CASM of forward_snapshots",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "generics_traits"
+      "with": "forward_snapshots"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   },
   "forged_sha256": {
-    "sierra": "9ce7bbfbeecbe48b0db6372704bc48d99c8d883cce7a28934d423cf0b40871e4",
-    "casm": "c273fc24554f86832326b97c0e5a38394fbe9554af257e603cb103f47abe4e84",
+    "sierra": "c44e6c704aaf99ede046205e1f9e59d083d00cae33bab5c289a892b6c30b3ad2",
+    "casm": "7bb15ef446f3e02840c6aab4a42b50864ebc33a3172db2103e5bf66155847299",
     "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
   },
   "execution": {

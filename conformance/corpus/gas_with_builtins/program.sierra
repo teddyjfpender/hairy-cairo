@@ -1,0 +1,47 @@
+type GasBuiltin = GasBuiltin [storable: true, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 7> = Const<felt252, 7> [storable: false, drop: false, dup: false, zero_sized: false];
+type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<u128, u128, felt252> = Struct<ut@Tuple, u128, u128, felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<felt252, 11> = Const<felt252, 11> [storable: false, drop: false, dup: false, zero_sized: false];
+type Pedersen = Pedersen [storable: true, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 2> = Const<felt252, 2> [storable: false, drop: false, dup: false, zero_sized: false];
+
+libfunc get_available_gas = get_available_gas;
+libfunc get_unspent_gas = get_unspent_gas;
+libfunc const_as_immediate<Const<felt252, 2>> = const_as_immediate<Const<felt252, 2>>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc pedersen = pedersen;
+libfunc const_as_immediate<Const<felt252, 11>> = const_as_immediate<Const<felt252, 11>>;
+libfunc struct_construct<Tuple<u128, u128, felt252>> = struct_construct<Tuple<u128, u128, felt252>>;
+libfunc store_temp<GasBuiltin> = store_temp<GasBuiltin>;
+libfunc store_temp<Pedersen> = store_temp<Pedersen>;
+libfunc store_temp<Tuple<u128, u128, felt252>> = store_temp<Tuple<u128, u128, felt252>>;
+libfunc const_as_immediate<Const<felt252, 7>> = const_as_immediate<Const<felt252, 7>>;
+libfunc function_call<user@program::program::measure> = function_call<user@program::program::measure>;
+
+F0:
+get_available_gas([0]) -> ([3], [4]);
+get_unspent_gas([3]) -> ([5], [6]);
+const_as_immediate<Const<felt252, 2>>() -> ([7]);
+store_temp<felt252>([7]) -> ([7]);
+pedersen([1], [2], [7]) -> ([8], [9]);
+const_as_immediate<Const<felt252, 11>>() -> ([10]);
+store_temp<felt252>([9]) -> ([9]);
+store_temp<felt252>([10]) -> ([10]);
+pedersen([8], [9], [10]) -> ([11], [12]);
+struct_construct<Tuple<u128, u128, felt252>>([4], [6], [12]) -> ([13]);
+store_temp<GasBuiltin>([5]) -> ([5]);
+store_temp<Pedersen>([11]) -> ([11]);
+store_temp<Tuple<u128, u128, felt252>>([13]) -> ([13]);
+return([5], [11], [13]);
+F1:
+const_as_immediate<Const<felt252, 7>>() -> ([2]);
+store_temp<GasBuiltin>([0]) -> ([0]);
+store_temp<Pedersen>([1]) -> ([1]);
+store_temp<felt252>([2]) -> ([2]);
+function_call<user@program::program::measure>([0], [1], [2]) -> ([3], [4], [5]);
+return([3], [4], [5]);
+
+program::program::measure@F0([0]: GasBuiltin, [1]: Pedersen, [2]: felt252) -> (GasBuiltin, Pedersen, Tuple<u128, u128, felt252>);
+program::program::main@F1([0]: GasBuiltin, [1]: Pedersen) -> (GasBuiltin, Pedersen, Tuple<u128, u128, felt252>);

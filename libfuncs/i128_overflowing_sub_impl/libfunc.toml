@@ -3,7 +3,7 @@
 id = "i128_overflowing_sub_impl"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: i128_math"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case i128_math."
 
 [upstream]
 version = "2.19.6"

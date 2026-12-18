@@ -1,0 +1,1322 @@
+{
+  "producer": "cairo-lang 2.19.6",
+  "bytecode": [
+    "5188850447434940416",
+    "5188850451729907712",
+    "5188850456024875008",
+    "4612389708016418813",
+    "5198420613823102976",
+    "1",
+    "4612389712311386111",
+    "4612389716606353406",
+    "5207427813077778432",
+    "3",
+    "5201798304953499648",
+    "5188287510366617600",
+    "5189976364521848832",
+    "8",
+    "4611826758063128575",
+    "5189976364521848832",
+    "51",
+    "4611826766652997631",
+    "5189976364521848832",
+    "8",
+    "4611826770947899391",
+    "5189976364521848832",
+    "13",
+    "4611826779537768447",
+    "5189976364521848832",
+    "3",
+    "4611826783832670207",
+    "5189976364521848832",
+    "27",
+    "4611826792422539263",
+    "5191102238658887680",
+    "5198983563776393216",
+    "3",
+    "5191102247248822272",
+    "5198420613822578688",
+    "9",
+    "1226245742482522112",
+    "9",
+    "5201798300658860031",
+    "5193354034177605632",
+    "5193354034177605632",
+    "5193354034177605632",
+    "5207427813077975036",
+    "3",
+    "2345108766317314046",
+    "5191102234363920384",
+    "5191102242953854976",
+    "5191102238658887680",
+    "5191102247248822272",
+    "1226245742482522112",
+    "4",
+    "74168662805676031",
+    "178",
+    "5189131922411651074",
+    "5189131926706618371",
+    "5189131931001585668",
+    "5189131935296421888",
+    "5198702088800010243",
+    "1",
+    "5199546509435174912",
+    "5188850464614678528",
+    "5207990763031396352",
+    "3",
+    "5202361254907379712",
+    "4612108241629839364",
+    "4612108237334872061",
+    "4612671182993129474",
+    "4612671187288096771",
+    "5198983563776917504",
+    "1",
+    "4612389716606353407",
+    "5198983563776262144",
+    "2",
+    "5188287510366486528",
+    "5191102247248822272",
+    "4626181973285634045",
+    "1226245742482522112",
+    "15",
+    "5201798304953827326",
+    "5202079779930537985",
+    "5207427813077975039",
+    "3",
+    "5207427813077909504",
+    "4050",
+    "5193354029882638336",
+    "5202361250611953664",
+    "5198983563776393216",
+    "3",
+    "5193354025587671040",
+    "5193354016997736448",
+    "2345108766317314046",
+    "5200390917185372157",
+    "290341444919459839",
+    "3",
+    "146226256843603968",
+    "6",
+    "5191102238658887680",
+    "5191102273018626048",
+    "5191102273018626048",
+    "2345108766317314046",
+    "5207709288054685696",
+    "3",
+    "722687009147027458",
+    "7",
+    "4612671182993063937",
+    "4622522811472904191",
+    "1",
+    "74168662805676031",
+    "3",
+    "4614641486355464191",
+    "5191102242953854976",
+    "5198702088799944701",
+    "1",
+    "5191102264428691456",
+    "5193354038472572928",
+    "5191102273018626048",
+    "5191102268723658752",
+    "1226245742482522112",
+    "4",
+    "5191102273018626048",
+    "2345108766317314046",
+    "5188850460319514626",
+    "5207427813078040578",
+    "3",
+    "5202361263496658948",
+    "5188287518956814340",
+    "5198983563776065540",
+    "1",
+    "5188568985343459322",
+    "5189131935296552954",
+    "5188287514661584893",
+    "5188850464614809596",
+    "4613515612218425339",
+    "0",
+    "145944781866893308",
+    "15",
+    "5188287510366617600",
+    "5198420613823168512",
+    "1",
+    "5207427813077909504",
+    "3",
+    "5201798304953434113",
+    "5188287514661650426",
+    "5188287518956552192",
+    "5188568985343262714",
+    "4621959861519286271",
+    "1",
+    "145944781866893308",
+    "-11",
+    "5202079771340603385",
+    "4611826758063128575",
+    "5199546470780403710",
+    "4612389716606353404",
+    "4626181977580601339",
+    "146226256843603969",
+    "7",
+    "5198420613823037440",
+    "1",
+    "5198983563776393216",
+    "3",
+    "2345108766317314046",
+    "146226256843603965",
+    "14",
+    "5198983563776262144",
+    "1",
+    "5202079779930537984",
+    "4611826762357899263",
+    "5198420613822906368",
+    "2",
+    "5191102225773985792",
+    "5191102230068953088",
+    "5191102260133724160",
+    "5191102264428691456",
+    "74168662805676031",
+    "50",
+    "5199827984411820026",
+    "145944781866893311",
+    "4",
+    "4622804286449876991",
+    "1",
+    "5188287514661388288",
+    "5188287518956290048",
+    "5207427813077909504",
+    "3544607988759775765608368578435044694",
+    "5201798304953630720",
+    "5188287523251060736",
+    "5188287527545962496",
+    "5207427813077909504",
+    "5316911983139663648412552867652567041",
+    "5201798304953630720",
+    "5201798304953499648",
+    "5210805499913207808",
+    "722405534170316800",
+    "12",
+    "5207990763031003136",
+    "-1",
+    "4621959861519745020",
+    "-1",
+    "5199827984411820026",
+    "5198983563776655360",
+    "1",
+    "4634344751905013755",
+    "74168662805676031",
+    "15",
+    "722405534170316800",
+    "10",
+    "5207990763031396352",
+    "-1",
+    "5198420613823168512",
+    "-1",
+    "4625900502603431930",
+    "4634907701858172923",
+    "74168662805676031",
+    "5",
+    "5191102260133724156",
+    "5199827958642016256",
+    "4634907701858172923",
+    "5198420613822054400",
+    "5",
+    "5191102225773985792",
+    "5191102230068953088",
+    "5191102260133724160",
+    "5191102264428691456",
+    "5198983563776393216",
+    "3",
+    "5191102247248822272",
+    "1226245742482522112",
+    "-105",
+    "2345108766317314046",
+    "5193354038472572928",
+    "5193354042767540224",
+    "5193354034177605632",
+    "5193354038472572928",
+    "5193354038472572928",
+    "2345108766317314046"
+  ],
+  "instructions": [
+    {
+      "pc": 0,
+      "size": 1,
+      "text": "%{\nif '__dict_manager' not in globals():\n    from starkware.cairo.common.dict import DictManager\n    __dict_manager = DictManager()\n\nif '__segment_index_to_arena_index' not in globals():\n    # A map from the relocatable value segment index to the index in the\n    # arena.\n    __segment_index_to_arena_index = {}\n\n# memory[fp + -4] is the address of the next SegmentArenaBuiltin.\n# memory[memory[fp + -4] - 2] is the number of allocated segments.\nindex = memory[memory[fp + -4] - 2]\n\nsegment_start = __dict_manager.new_default_dict(\n    segments, 0, temp_segment=index > 0\n)\n\n# Update '__segment_index_to_arena_index'.\n__segment_index_to_arena_index[segment_start.segment_index] = index\n\n# Update 'SegmentInfo::start'.\n# memory[memory[fp + -4] - 3] is the address of the segment arena infos\n# segment. index * 3 is added to get the address of the new SegmentInfo.\nmemory[memory[memory[fp + -4] - 3] + index * 3] = segment_start\n%}\n[ap + 0] = [[fp + -4] + -3], ap++",
+      "hints": [
+        "Core(Core(AllocFelt252Dict { segment_arena_ptr: Deref(CellRef { register: FP, offset: -4 }) }))"
+      ]
+    },
+    {
+      "pc": 1,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -4] + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 2,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -4] + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 3,
+      "size": 1,
+      "text": "[ap + -3] = [[fp + -4] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 4,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 6,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -4] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 7,
+      "size": 1,
+      "text": "[ap + -2] = [[fp + -4] + 2]",
+      "hints": []
+    },
+    {
+      "pc": 8,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -3] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 10,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 11,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -1] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 12,
+      "size": 2,
+      "text": "[ap + 0] = 8, ap++",
+      "hints": []
+    },
+    {
+      "pc": 14,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -2])\ndict_tracker.current_ptr += 3\nmemory[memory[ap + -2] + 1] = dict_tracker.data[memory[ap + -1]]\n%}\n[ap + -1] = [[ap + -2] + 0]",
+      "hints": [
+        "Core(Core(Felt252DictEntryInit { dict_ptr: Deref(CellRef { register: AP, offset: -2 }), key: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 15,
+      "size": 2,
+      "text": "[ap + 0] = 51, ap++",
+      "hints": []
+    },
+    {
+      "pc": 17,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -3] + 3)\ndict_tracker.data[memory[memory[ap + -3] + 3 - 3]] = memory[ap + -1]\n%}\n[ap + -1] = [[ap + -3] + 2]",
+      "hints": [
+        "Core(Core(Felt252DictEntryUpdate { dict_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -3 }, b: Immediate(BigIntAsHex { value: 3 }) }), value: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 18,
+      "size": 2,
+      "text": "[ap + 0] = 8, ap++",
+      "hints": []
+    },
+    {
+      "pc": 20,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -4] + 3)\ndict_tracker.current_ptr += 3\nmemory[memory[ap + -4] + 3 + 1] = dict_tracker.data[memory[ap + -1]]\n%}\n[ap + -1] = [[ap + -4] + 3]",
+      "hints": [
+        "Core(Core(Felt252DictEntryInit { dict_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -4 }, b: Immediate(BigIntAsHex { value: 3 }) }), key: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 21,
+      "size": 2,
+      "text": "[ap + 0] = 13, ap++",
+      "hints": []
+    },
+    {
+      "pc": 23,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -5] + 6)\ndict_tracker.data[memory[memory[ap + -5] + 6 - 3]] = memory[ap + -1]\n%}\n[ap + -1] = [[ap + -5] + 5]",
+      "hints": [
+        "Core(Core(Felt252DictEntryUpdate { dict_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -5 }, b: Immediate(BigIntAsHex { value: 6 }) }), value: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 24,
+      "size": 2,
+      "text": "[ap + 0] = 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 26,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -6] + 6)\ndict_tracker.current_ptr += 3\nmemory[memory[ap + -6] + 6 + 1] = dict_tracker.data[memory[ap + -1]]\n%}\n[ap + -1] = [[ap + -6] + 6]",
+      "hints": [
+        "Core(Core(Felt252DictEntryInit { dict_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -6 }, b: Immediate(BigIntAsHex { value: 6 }) }), key: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 27,
+      "size": 2,
+      "text": "[ap + 0] = 27, ap++",
+      "hints": []
+    },
+    {
+      "pc": 29,
+      "size": 1,
+      "text": "%{\ndict_tracker = __dict_manager.get_tracker(memory[ap + -7] + 9)\ndict_tracker.data[memory[memory[ap + -7] + 9 - 3]] = memory[ap + -1]\n%}\n[ap + -1] = [[ap + -7] + 8]",
+      "hints": [
+        "Core(Core(Felt252DictEntryUpdate { dict_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -7 }, b: Immediate(BigIntAsHex { value: 9 }) }), value: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 30,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 31,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 33,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 34,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -10] + 9, ap++",
+      "hints": []
+    },
+    {
+      "pc": 36,
+      "size": 2,
+      "text": "call rel 9",
+      "hints": []
+    },
+    {
+      "pc": 38,
+      "size": 1,
+      "text": "[ap + -1] = [ap + 0] + [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 39,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 40,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 41,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 42,
+      "size": 2,
+      "text": "[ap + -4] = [ap + 0] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 44,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 45,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 46,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 47,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 48,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 49,
+      "size": 2,
+      "text": "call rel 4",
+      "hints": []
+    },
+    {
+      "pc": 51,
+      "size": 2,
+      "text": "jmp rel 178",
+      "hints": []
+    },
+    {
+      "pc": 53,
+      "size": 1,
+      "text": "%{\nmemory[fp + 0] = __segment_index_to_arena_index[\n    memory[fp + -3].segment_index\n]\n%}\n[fp + 2] = [[fp + -4] + -3], ap++",
+      "hints": [
+        "Core(Core(GetSegmentArenaIndex { dict_end_ptr: Deref(CellRef { register: FP, offset: -3 }), dict_index: CellRef { register: FP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 54,
+      "size": 1,
+      "text": "[fp + 3] = [[fp + -4] + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 55,
+      "size": 1,
+      "text": "[fp + 4] = [[fp + -4] + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 56,
+      "size": 1,
+      "text": "[fp + 0] = [[fp + -6] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 57,
+      "size": 2,
+      "text": "[fp + 3] = [ap + 1] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 59,
+      "size": 1,
+      "text": "[ap + 0] = [ap + 1] + [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 60,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -6] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 61,
+      "size": 2,
+      "text": "[ap + 0] = [fp + 0] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 63,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 2] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 64,
+      "size": 1,
+      "text": "[fp + 4] = [[ap + -1] + 2]",
+      "hints": []
+    },
+    {
+      "pc": 65,
+      "size": 1,
+      "text": "[fp + -3] = [[ap + -1] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 66,
+      "size": 1,
+      "text": "[fp + 2] = [[fp + -4] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 67,
+      "size": 1,
+      "text": "[fp + 3] = [[fp + -4] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 68,
+      "size": 2,
+      "text": "[ap + 0] = [fp + 4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 70,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -4] + 2]",
+      "hints": []
+    },
+    {
+      "pc": 71,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -6] + 2, ap++",
+      "hints": []
+    },
+    {
+      "pc": 73,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -3] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 74,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 75,
+      "size": 1,
+      "text": "[fp + -3] = [fp + 1] + [ap + -2]",
+      "hints": []
+    },
+    {
+      "pc": 76,
+      "size": 2,
+      "text": "call rel 15",
+      "hints": []
+    },
+    {
+      "pc": 78,
+      "size": 1,
+      "text": "[ap + -2] = [ap + 0] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 79,
+      "size": 1,
+      "text": "[fp + 1] = [ap + 0] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 80,
+      "size": 2,
+      "text": "[ap + -1] = [ap + 0] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 82,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] * 4050, ap++",
+      "hints": []
+    },
+    {
+      "pc": 84,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -7], ap++",
+      "hints": []
+    },
+    {
+      "pc": 85,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -5] + [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 86,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 88,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -8], ap++",
+      "hints": []
+    },
+    {
+      "pc": 89,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -10], ap++",
+      "hints": []
+    },
+    {
+      "pc": 90,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 91,
+      "size": 1,
+      "text": "[fp + -3] = [fp + 0] + [fp + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 92,
+      "size": 2,
+      "text": "ap += 3",
+      "hints": []
+    },
+    {
+      "pc": 94,
+      "size": 2,
+      "text": "%{ memory[fp + 3] = segments.add() %}\njmp rel 6 if [fp + 0] != 0",
+      "hints": [
+        "Core(Core(AllocSegment { dst: CellRef { register: FP, offset: 3 } }))"
+      ]
+    },
+    {
+      "pc": 96,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 97,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 98,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 99,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 100,
+      "size": 2,
+      "text": "[fp + 0] = [ap + 0] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 102,
+      "size": 2,
+      "text": "%{\ndict_access_size = 3\naddress = memory[fp + -4]\nassert memory[fp + 0] % dict_access_size == 0, 'Accesses array size must be divisible by DictAccess.SIZE'\nn_accesses = memory[ap + -1]\nif '__squash_dict_max_size' in globals():\n    assert n_accesses <= __squash_dict_max_size, f'squash_dict() can only be used with n_accesses<={__squash_dict_max_size}. ' f'Got: n_accesses={n_accesses}.'\n# A map from key to the list of indices accessing it.\naccess_indices = {}\nfor i in range(n_accesses):\n    key = memory[address + dict_access_size * i]\n    access_indices.setdefault(key, []).append(i)\n# Descending list of keys.\nkeys = sorted(access_indices.keys(), reverse=True)\n# Are the keys used bigger than range_check bound.\nmemory[fp + 2] = 1 if keys[0] >= range_check_builtin.bound else 0\nmemory[fp + 1] = key = keys.pop()\n%}\njmp rel 7 if [fp + 2] != 0, ap++",
+      "hints": [
+        "Core(Core(InitSquashData { dict_accesses: Deref(CellRef { register: FP, offset: -4 }), ptr_diff: Deref(CellRef { register: FP, offset: 0 }), n_accesses: Deref(CellRef { register: AP, offset: -1 }), big_keys: CellRef { register: FP, offset: 2 }, first_key: CellRef { register: FP, offset: 1 } }))"
+      ]
+    },
+    {
+      "pc": 104,
+      "size": 1,
+      "text": "[fp + 1] = [[fp + -5] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 105,
+      "size": 2,
+      "text": "[ap + -1] = [fp + -5] + 1",
+      "hints": []
+    },
+    {
+      "pc": 107,
+      "size": 2,
+      "text": "jmp rel 3",
+      "hints": []
+    },
+    {
+      "pc": 109,
+      "size": 1,
+      "text": "[ap + -1] = [fp + -5]",
+      "hints": []
+    },
+    {
+      "pc": 110,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 111,
+      "size": 2,
+      "text": "[fp + -3] = [ap + 0] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 113,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 114,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 115,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 116,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 117,
+      "size": 2,
+      "text": "call rel 4",
+      "hints": []
+    },
+    {
+      "pc": 119,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 120,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 121,
+      "size": 1,
+      "text": "%{\ncurrent_access_indices = sorted(access_indices[key])[::-1]\ncurrent_access_index = current_access_indices.pop()\nmemory[memory[fp + -9]] = current_access_index\n%}\n[ap + 2] = [[fp + -9] + 0], ap++",
+      "hints": [
+        "Core(Core(GetCurrentAccessIndex { range_check_ptr: Deref(CellRef { register: FP, offset: -9 }) }))"
+      ]
+    },
+    {
+      "pc": 122,
+      "size": 2,
+      "text": "[ap + 2] = [ap + 1] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 124,
+      "size": 1,
+      "text": "[ap + 4] = [fp + -8] + [ap + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 125,
+      "size": 1,
+      "text": "[ap + 4] = [[ap + 3] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 126,
+      "size": 2,
+      "text": "[ap + 4] = [fp + -9] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 128,
+      "size": 1,
+      "text": "[fp + -6] = [[ap + 1] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 129,
+      "size": 1,
+      "text": "[fp + -6] = [[fp + -4] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 130,
+      "size": 1,
+      "text": "[ap + -3] = [[ap + -1] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 131,
+      "size": 1,
+      "text": "[ap + -4] = [[fp + -4] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 132,
+      "size": 2,
+      "text": "[ap + -5] = 0",
+      "hints": []
+    },
+    {
+      "pc": 134,
+      "size": 2,
+      "text": "%{ memory[ap + -4] = 0 if current_access_indices else 1 %}\njmp rel 15 if [ap + -4] != 0",
+      "hints": [
+        "Core(Core(ShouldSkipSquashLoop { should_skip_loop: CellRef { register: AP, offset: -4 } }))"
+      ]
+    },
+    {
+      "pc": 136,
+      "size": 1,
+      "text": "%{\nnew_access_index = current_access_indices.pop()\nmemory[ap + 0] = new_access_index - current_access_index - 1\ncurrent_access_index = new_access_index\n%}\n[ap + 0] = [[ap + -1] + 0], ap++",
+      "hints": [
+        "Core(Core(GetCurrentAccessDelta { index_delta_minus1: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 137,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 139,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] * 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 141,
+      "size": 1,
+      "text": "[ap + 1] = [ap + -6] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 142,
+      "size": 1,
+      "text": "[ap + -6] = [[ap + 0] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 143,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -1] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 144,
+      "size": 1,
+      "text": "[fp + -6] = [[ap + -2] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 145,
+      "size": 2,
+      "text": "[ap + -1] = [ap + -8] + 1",
+      "hints": []
+    },
+    {
+      "pc": 147,
+      "size": 2,
+      "text": "%{ memory[ap + -4] = 1 if current_access_indices else 0 %}\njmp rel -11 if [ap + -4] != 0",
+      "hints": [
+        "Core(Core(ShouldContinueSquashLoop { should_continue: CellRef { register: AP, offset: -4 } }))"
+      ]
+    },
+    {
+      "pc": 149,
+      "size": 1,
+      "text": "[fp + -7] = [ap + 0] + [ap + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 150,
+      "size": 1,
+      "text": "[ap + -1] = [[ap + -2] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 151,
+      "size": 1,
+      "text": "[ap + -2] = [ap + 0] + [fp + -9], ap++",
+      "hints": []
+    },
+    {
+      "pc": 152,
+      "size": 1,
+      "text": "[ap + -4] = [[fp + -4] + 2]",
+      "hints": []
+    },
+    {
+      "pc": 153,
+      "size": 1,
+      "text": "[fp + -5] = [fp + 1] + [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 154,
+      "size": 2,
+      "text": "jmp rel 7 if [fp + 1] != 0",
+      "hints": []
+    },
+    {
+      "pc": 156,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -3] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 158,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 160,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 161,
+      "size": 2,
+      "text": "%{ assert len(keys) > 0, 'No keys left but remaining_accesses > 0.'\nmemory[fp + 0] = key = keys.pop()\n %}\njmp rel 14 if [fp + -3] != 0",
+      "hints": [
+        "Core(Core(GetNextDictKey { next_key: CellRef { register: FP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 163,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -6] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 165,
+      "size": 1,
+      "text": "[fp + 0] = [ap + 0] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 166,
+      "size": 1,
+      "text": "[ap + -1] = [[ap + -5] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 167,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -5] + 2, ap++",
+      "hints": []
+    },
+    {
+      "pc": 169,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -8], ap++",
+      "hints": []
+    },
+    {
+      "pc": 170,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -7], ap++",
+      "hints": []
+    },
+    {
+      "pc": 171,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 172,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 173,
+      "size": 2,
+      "text": "jmp rel 50",
+      "hints": []
+    },
+    {
+      "pc": 175,
+      "size": 1,
+      "text": "[fp + -6] = [ap + 0] + [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 176,
+      "size": 2,
+      "text": "jmp rel 4 if [ap + -1] != 0",
+      "hints": []
+    },
+    {
+      "pc": 178,
+      "size": 2,
+      "text": "[fp + -1] = [fp + -1] + 1",
+      "hints": []
+    },
+    {
+      "pc": 180,
+      "size": 1,
+      "text": "%{\nimport itertools\n\nfrom starkware.cairo.common.math_utils import assert_integer\nassert_integer(memory[fp + -6])\nassert_integer(memory[fp + 0])\na = memory[fp + -6] % PRIME\nb = memory[fp + 0] % PRIME\nassert a <= b, f'a = {a} is not less than or equal to b = {b}.'\n\n# Find an arc less than PRIME / 3, and another less than PRIME / 2.\nlengths_and_indices = [(a, 0), (b - a, 1), (PRIME - 1 - b, 2)]\nlengths_and_indices.sort()\nassert lengths_and_indices[0][0] <= PRIME // 3 and lengths_and_indices[1][0] <= PRIME // 2\nexcluded = lengths_and_indices[2][1]\n\nmemory[memory[ap + -4] + 1 + 1], memory[memory[ap + -4] + 1 + 0] = (\n    divmod(lengths_and_indices[0][0], 3544607988759775765608368578435044694))\nmemory[memory[ap + -4] + 1 + 3], memory[memory[ap + -4] + 1 + 2] = (\n    divmod(lengths_and_indices[1][0], 5316911983139663648412552867652567041))\n%}\n[ap + 0] = [[ap + -4] + 1], ap++",
+      "hints": [
+        "Core(Core(AssertLeFindSmallArcs { range_check_ptr: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -4 }, b: Immediate(BigIntAsHex { value: 1 }) }), a: Deref(CellRef { register: FP, offset: -6 }), b: Deref(CellRef { register: FP, offset: 0 }) }))"
+      ]
+    },
+    {
+      "pc": 181,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -5] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 182,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] * 3544607988759775765608368578435044694, ap++",
+      "hints": []
+    },
+    {
+      "pc": 184,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -3] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 185,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -8] + 3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 186,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -9] + 4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 187,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] * 5316911983139663648412552867652567041, ap++",
+      "hints": []
+    },
+    {
+      "pc": 189,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -3] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 190,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 191,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -6] * [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 192,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 1 if excluded != 0 else 0 %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(AssertLeIsFirstArcExcluded { skip_exclude_a_flag: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 194,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -6] * -1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 196,
+      "size": 2,
+      "text": "[ap + -4] = [ap + -1] + -1",
+      "hints": []
+    },
+    {
+      "pc": 198,
+      "size": 1,
+      "text": "[fp + -6] = [ap + 0] + [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 199,
+      "size": 2,
+      "text": "[ap + 0] = [fp + 0] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 201,
+      "size": 1,
+      "text": "[ap + -5] = [ap + -2] * [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 202,
+      "size": 2,
+      "text": "jmp rel 15",
+      "hints": []
+    },
+    {
+      "pc": 204,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 1 if excluded != 1 else 0 %}\njmp rel 10 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(AssertLeIsSecondArcExcluded { skip_exclude_b_minus_a: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 206,
+      "size": 2,
+      "text": "[ap + 0] = [fp + 0] * -1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 208,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] + -1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 210,
+      "size": 1,
+      "text": "[ap + -6] = [fp + -6] + [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 211,
+      "size": 1,
+      "text": "[ap + -5] = [fp + -6] * [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 212,
+      "size": 2,
+      "text": "jmp rel 5",
+      "hints": []
+    },
+    {
+      "pc": 214,
+      "size": 1,
+      "text": "[ap + -4] = [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 215,
+      "size": 1,
+      "text": "[fp + 0] = [ap + 0] + [fp + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 216,
+      "size": 1,
+      "text": "[ap + -5] = [fp + -6] * [ap + -1]",
+      "hints": []
+    },
+    {
+      "pc": 217,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -18] + 5, ap++",
+      "hints": []
+    },
+    {
+      "pc": 219,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -8], ap++",
+      "hints": []
+    },
+    {
+      "pc": 220,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -7], ap++",
+      "hints": []
+    },
+    {
+      "pc": 221,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 222,
+      "size": 1,
+      "text": "[ap + 0] = [fp + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 223,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 225,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 226,
+      "size": 2,
+      "text": "call rel -105",
+      "hints": []
+    },
+    {
+      "pc": 228,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 229,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 230,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 231,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 232,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 233,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 234,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    }
+  ]
+}

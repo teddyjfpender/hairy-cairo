@@ -3,7 +3,7 @@
 id = "bounded_int_mul"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: byte_array, i128_math, i8_math, struct_option"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case byte_array."
 
 [upstream]
 version = "2.19.6"

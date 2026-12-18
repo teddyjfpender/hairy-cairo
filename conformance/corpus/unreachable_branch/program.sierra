@@ -1,0 +1,31 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<felt252, 13> = Const<felt252, 13> [storable: false, drop: false, dup: false, zero_sized: false];
+type NonZero<felt252> = NonZero<felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc dup<felt252> = dup<felt252>;
+libfunc felt252_is_zero = felt252_is_zero;
+libfunc branch_align = branch_align;
+libfunc unsafe_panic = unsafe_panic;
+libfunc drop<NonZero<felt252>> = drop<NonZero<felt252>>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc const_as_immediate<Const<felt252, 13>> = const_as_immediate<Const<felt252, 13>>;
+libfunc function_call<user@program::program::expect_nonzero> = function_call<user@program::program::expect_nonzero>;
+
+F0:
+dup<felt252>([0]) -> ([0], [1]);
+felt252_is_zero([1]) { fallthrough() F0_B0([2]) };
+branch_align() -> ();
+unsafe_panic() { };
+F0_B0:
+branch_align() -> ();
+drop<NonZero<felt252>>([2]) -> ();
+store_temp<felt252>([0]) -> ([0]);
+return([0]);
+F1:
+const_as_immediate<Const<felt252, 13>>() -> ([0]);
+store_temp<felt252>([0]) -> ([0]);
+function_call<user@program::program::expect_nonzero>([0]) -> ([1]);
+return([1]);
+
+program::program::expect_nonzero@F0([0]: felt252) -> (felt252);
+program::program::main@F1() -> (felt252);

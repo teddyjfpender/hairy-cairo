@@ -3,7 +3,7 @@
 id = "array_snapshot_pop_front"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: array_ops, enum_payloads, felt_compare, hash_mix, insertion_sort, nested_arrays, nullable_box, option_result, panic_message, poseidon_hash, span_slice"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case account_multisig."
 
 [upstream]
 version = "2.19.6"

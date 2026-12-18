@@ -2,12 +2,15 @@
 
 Everything hairy-cairo emits is compared against something it does not control.
 
-* `corpus/` — 76 small Cairo programs, one directory each (`<name>/program.cairo`), with the
+* `corpus/` — 100 Cairo programs, one directory each (`<name>/program.cairo`), with the
   pinned output of the upstream oracle (cairo-lang 2.19.6, see `corpus/PROVENANCE.json`):
   `program.sierra.json` (upstream versioned JSON), `program.sierra` (upstream text),
   `program.casm.json` (bytecode, per-instruction placement and hints) and `run.json` (status,
   return values, steps, memory holes, builtin counts). `corpus/MANIFEST.sha256` holds the
   SHA-256 of every pinned file. The lint requires at least 40 programs.
+* [Direct Sierra](sierra/README.md) exercises coupons, size-estimation calls and
+  all widths of the second limb verifier. Together the suites invoke the 287
+  generic IDs that the pinned oracle reports.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 
@@ -28,6 +31,12 @@ events, execution information and elliptic curve syscalls.
 The [breadth checkpoint](../docs/milestones/BREADTH-status.md) distinguishes libfunc
 invocations in the source Sierra from support in the compilers and checker.
 
+The additional 24 Cairo cases exercise AP revocation, gas reserves, both
+BLAKE2s opcodes, M31 and QM31, circuit inversion and failure, deferred array
+lengths, snapshot operations and diagnostics. The registry test runs both
+producers with `--claims registry`. The Lean gas solver recomputes the
+constant amounts using the verifier's local costs and token usages.
+
 ## `make conform`
 
 1. `hc-conform verify` — recompiles every corpus program with the oracle and requires byte
@@ -42,6 +51,7 @@ invocations in the source Sierra from support in the compilers and checker.
    | `sierra-sections` | `<bin> sierra-sections <program.sierra>` | the other implementation |
    | `sierra-text` | `<bin> sierra-text <program.sierra.json>` (Sierra text on stdout) | `program.sierra` |
    | `casm` | `<bin> compile <program.sierra.json> -o <out.casm.json> --cert-v1 <cert.json>` | `program.casm.json`, every field but `producer` |
+   | Sierra text input | `<bin> compile-sierra <program.sierra> -o <out> --cert-v1 <cert>` | same CASM and certificate as the JSON input |
    | `certificate` | the `<cert.json>` that `compile` wrote | the oracle's v1 certificate (`hc-oracle cert`), byte for byte |
    | `checked` | `hc-check sierra-casm <program.sierra.json> <out.casm.json> <cert.json>` | exit 0 |
    | `run` | follows `casm`: identical CASM runs identically | `run.json` |

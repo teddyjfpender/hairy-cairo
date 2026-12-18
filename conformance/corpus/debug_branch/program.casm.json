@@ -1,0 +1,128 @@
+{
+  "producer": "cairo-lang 2.19.6",
+  "bytecode": [
+    "146226256843603965",
+    "15",
+    "290341444919459839",
+    "0",
+    "290341444919459839",
+    "1",
+    "4612108233039904765",
+    "5193354055652442112",
+    "5198420613823102976",
+    "1",
+    "290341444919459839",
+    "0",
+    "5189976364521848832",
+    "0",
+    "2345108766317314046",
+    "290341444919459839",
+    "3",
+    "5198983563776458752",
+    "5",
+    "2345108766317314046",
+    "5189976364521848832",
+    "3",
+    "1226245742482522112",
+    "-22",
+    "2345108766317314046"
+  ],
+  "instructions": [
+    {
+      "pc": 0,
+      "size": 2,
+      "text": "jmp rel 15 if [fp + -3] != 0",
+      "hints": []
+    },
+    {
+      "pc": 2,
+      "size": 2,
+      "text": "%{ AddTrace { flag: 17 } %}\nap += 0",
+      "hints": [
+        "External(AddTrace { flag: Immediate(BigIntAsHex { value: 17 }) })"
+      ]
+    },
+    {
+      "pc": 4,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
+      "hints": [
+        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 6,
+      "size": 1,
+      "text": "[fp + -3] = [[ap + -1] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 7,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 8,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 10,
+      "size": 2,
+      "text": "%{\ncurr = memory[ap + -2]\nend = memory[ap + -1]\nwhile curr != end:\n    print(hex(memory[curr]))\n    curr += 1\n%}\nap += 0",
+      "hints": [
+        "Core(Core(DebugPrint { start: Deref(CellRef { register: AP, offset: -2 }), end: Deref(CellRef { register: AP, offset: -1 }) }))"
+      ]
+    },
+    {
+      "pc": 12,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 14,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 15,
+      "size": 2,
+      "text": "ap += 3",
+      "hints": []
+    },
+    {
+      "pc": 17,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -3] + 5, ap++",
+      "hints": []
+    },
+    {
+      "pc": 19,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 20,
+      "size": 2,
+      "text": "[ap + 0] = 3, ap++",
+      "hints": []
+    },
+    {
+      "pc": 22,
+      "size": 2,
+      "text": "call rel -22",
+      "hints": []
+    },
+    {
+      "pc": 24,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    }
+  ]
+}

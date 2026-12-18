@@ -3,7 +3,7 @@
 id = "downcast"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: conversions, match_enum, u32_math, u64_math"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case array_ops."
 
 [upstream]
 version = "2.19.6"

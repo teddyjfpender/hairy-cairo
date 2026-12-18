@@ -58,8 +58,13 @@ subset contains 43 recipes. This Python replay supports 41 of them. The two
 `truncate-body` cases run in the full Rust replay. The older Python table accepts
 36 cases, including 15 from the new programs. The current registry rejects the
 two downcast cases in `conversions` and `sha256_words`, leaving 34 accepted.
-Section B pins both sets and requires every current acceptance to be at an
-uncertified statement of a partial certificate.
+The 100-program suite adds structural checks for unproved statements and
+checks the constant part of builtin-priced withdrawals against the verifier's
+metadata. Section B now requires all 149 unclaimed mutations to fail on both
+claim tables with `--meta`. It requires the 75 corresponding genuine programs
+to pass. The replay includes instruction removals and checks the rebased
+CASM digest against the Rust mutation. This covers these operators on these
+programs. Unproved statements remain outside the refinement theorem.
 
 ## C. `CheckSound` is vacuous for complete certificates without `entry_pc`
 

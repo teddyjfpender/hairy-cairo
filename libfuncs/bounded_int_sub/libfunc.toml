@@ -3,7 +3,7 @@
 id = "bounded_int_sub"
 status = "reproduced"
 lean_module = ""
-notes = "byte-identical to upstream (hs/hc-compile) on corpus programs: byte_array, mutual_recursion, panic_message"
+notes = "Rust and Haskell match 2.19.6 on the Cairo case amm_swap."
 
 [upstream]
 version = "2.19.6"
