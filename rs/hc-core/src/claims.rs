@@ -68,6 +68,8 @@ pub fn lemma(implementation: &str) -> Option<&'static str> {
 /// A single-fallthrough statement that can discharge a pending guarantee.
 #[derive(Debug)]
 pub enum Consumer<'a, T> {
+    /// An empty branch alignment before a path of products.
+    Align,
     /// A discarded ordinary result before checking the product tokens.
     Drop(&'a T),
     /// Range-check argument, guarantee, and range-check result.
@@ -89,12 +91,13 @@ pub fn paired<'a, T: Eq + 'a>(
         "u128_to_u32_guarantees" => (0, 4, true, false),
         "u256_safe_divmod" => (3, 1, false, true),
         "u512_safe_divmod_by_u256" => (3, 5, false, true),
+        "u256_guarantee_inv_mod_n" => return false, // requires paired_inverse
         _ => return true,
     };
     let Some(outputs) = results.filter(|xs| xs.len() == offset + count) else {
         return false;
     };
-    let mut tokens = &outputs[offset..];
+    let tokens = &outputs[offset..];
     let mut index = 1;
     if division && let Some(Consumer::Drop(x)) = step(index) {
         if !outputs[1..offset].contains(x) || tokens.contains(x) {
@@ -102,8 +105,40 @@ pub fn paired<'a, T: Eq + 'a>(
         }
         index += 1;
     }
-    while let Some((token, rest)) =
-        if division { tokens.split_last() } else { tokens.split_first() }
+    verify(tokens, index, word, division, step)
+}
+
+/// Inversion requires the two exact paths in the source program. One
+/// starts at the fallthrough, the other at the explicit branch target.
+pub fn paired_inverse<'a, T: Eq + 'a>(
+    yes: (usize, &'a [T]),
+    no: (usize, &'a [T]),
+    mut step: impl FnMut(usize) -> Option<Consumer<'a, T>>,
+) -> bool {
+    [(yes, 2, 8), (no, 1, 2)].into_iter().all(|((i, outputs), offset, count)| {
+        if outputs.len() != offset + count || !matches!(step(i), Some(Consumer::Align)) {
+            return false;
+        }
+        let tokens = &outputs[offset..];
+        let mut index = i + 1;
+        while let Some(Consumer::Drop(x)) = step(index) {
+            if tokens.contains(x) {
+                return false;
+            }
+            index += 1;
+        }
+        verify(tokens, index, false, true, &mut step)
+    })
+}
+
+fn verify<'a, T: Eq + 'a>(
+    mut tokens: &'a [T],
+    mut index: usize,
+    word: bool,
+    reverse: bool,
+    mut step: impl FnMut(usize) -> Option<Consumer<'a, T>>,
+) -> bool {
+    while let Some((token, rest)) = if reverse { tokens.split_last() } else { tokens.split_first() }
     {
         let (rc, arg, out) = match step(index) {
             Some(Consumer::Word(r, t, w)) if word => (r, t, w),

@@ -73,13 +73,20 @@ def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
     | none => none
   | none => none
 
+/-- Replace the witness relation only when the source is an inversion. -/
+def withInversion (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
+  match sourceAt p md i with
+  | some (.inverse, args, brs) =>
+    some (.invoke (fun _ => Sierra.guaranteedInverse) args (branchTargets i brs))
+  | _ => meaning p md i
+
 /-- The final Sierra relation includes the arithmetic result at every
 producer, even when its local proof requires deferred verifiers. -/
 def strictMeaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
   match deferredAt p md i with
   | some (d, args, brs) =>
     some (.invoke (fun _ => d.strong) args (branchTargets i brs))
-  | none => meaning p md i
+  | none => withInversion p md i
 
 theorem meaning_of_sourceAt {p : Sierra} {md : Meta} {i : Nat}
     {impl : Impl} {args : List Nat} {brs : List SBranch}
@@ -132,13 +139,54 @@ theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
   simp only [Bool.and_eq_true] at h
   exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
 
+theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {i n : Nat} {xs : List Nat} (h : afterDrops p md mark xs n i = true) :
+    Chain.AfterDrops (meaning p md) xs i := by
+  induction n generalizing i with
+  | zero => exact .now (chainAt_sound h)
+  | succ n ih =>
+    rw [afterDrops] at h
+    split at h
+    · rename_i x src
+      simp only [Bool.and_eq_true] at h
+      exact .drop (by simpa using h.1.1) (meaning_of_sourceAt src) (ih h.2)
+    · exact .now (chainAt_sound h)
+
+theorem alignedAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {i n count : Nat} {xs : List Nat}
+    (h : alignedAt p md mark i xs n count = true) :
+    Chain.AlignedProducts (meaning p md) i xs n := by
+  unfold alignedAt at h
+  split at h
+  case h_2 => cases h
+  rename_i k source
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ⟨h.1.1.2, meaning_of_sourceAt source, afterDrops_sound h.2⟩
+
+theorem inversionMarked_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool} {i : Nat}
+    (base : deferredAt p md i = none)
+    (h : inversionMarked p md mark i = true) :
+    StrengthensAt (meaning p md) (strictMeaning p md) i := by
+  unfold inversionMarked at h
+  split at h
+  · rename_i args xs j ys src
+    obtain ⟨yes, no⟩ := Bool.and_eq_true _ _ |>.mp h
+    apply Chain.strengthen_inverse (args := args) (j := j) (xs := xs) (ys := ys)
+      (meaning_of_sourceAt src) (alignedAt_sound yes) (alignedAt_sound no)
+    simp only [strictMeaning, base, withInversion, src]
+    rfl
+  · cases h
+  · rename_i other
+    refine Or.inl ?_
+    simp only [strictMeaning, base, withInversion]
+
 theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     (h : pairedAt p md i = true) :
     StrengthensAt (meaning p md) (strictMeaning p md) i := by
   unfold pairedAt pairedMarked at h
   split at h
   · rename_i pair
-    exact Or.inl (by simp only [strictMeaning, pair])
+    exact inversionMarked_sound pair h
   · rename_i d args xs pair
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     apply Chain.strengthen (d := d) (xs := xs) (args := args)
@@ -979,7 +1027,7 @@ theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
   by_cases hi : i < p.stmts.size
   · exact pairedAt_sound (h.1.1.1.1 i hi)
   · have empty : p.stmts[i]? = none := Array.getElem?_eq_none (by omega)
-    exact Or.inl (by simp [strictMeaning, deferredAt, sourceAt, empty])
+    exact Or.inl (by simp [strictMeaning, deferredAt, withInversion, sourceAt, empty])
 
 /-- The original whole-program theorem followed by discharge of all deferred
 checks. The strengthened semantics applies to both execution outcomes. -/

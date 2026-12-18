@@ -49,6 +49,7 @@ import HairyCairoSpec.Refine.Libfuncs.Circuit
 import HairyCairoSpec.Refine.Libfuncs.Modulus
 import HairyCairoSpec.Refine.Libfuncs.Evaluate
 import HairyCairoSpec.Refine.Libfuncs.Failure
+import HairyCairoSpec.Refine.Libfuncs.ModInverse
 
 /-! # Registry of certified libfunc implementations
 
@@ -291,6 +292,8 @@ inductive Impl where
   | circuitEval (l : Circuit.Layout)
   /-- Check the failed gate, zero product and nonzero nullifier token. -/
   | circuitFailure
+  /-- Unsigned 256-bit modular inversion with two product verification paths. -/
+  | inverse
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -331,6 +334,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .inverse => fun _ => Sierra.inverseWitness
   | .circuitFailure => Sierra.Circuit.failure.atRun
   | .circuitEval l => (Sierra.Circuit.evaluate l).atRun
   | .circuitOutput offset => (Sierra.Circuit.output offset).atRun
@@ -446,6 +450,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .inverse => inverseImpl T ins
   | .circuitFailure => circuitFailureImpl ins
   | .circuitEval l => circuitEvalImpl l T ins
   | .circuitOutput offset => circuitOutputImpl offset ins
@@ -603,6 +608,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | inverse => intro _; exact (inverseImpl_sound h).heap
   | circuitFailure => intro _; exact circuitFailureImpl_sound h
   | circuitEval l => intro _; exact circuitEvalImpl_sound h
   | circuitOutput offset => intro _; exact circuitOutputImpl_sound h
@@ -745,6 +751,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .inverse => ``HairyCairoSpec.Refine.inverseImpl_sound
   | .circuitFailure => ``HairyCairoSpec.Refine.circuitFailureImpl_sound
   | .circuitEval _ => ``HairyCairoSpec.Refine.circuitEvalImpl_sound
   | .circuitOutput _ => ``HairyCairoSpec.Refine.circuitOutputImpl_sound
@@ -1038,6 +1045,21 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
      (18, mul 0 d 9), (18, mul 1 d 11), (18, mul 0 e 13), (18, mul 1 e 15), (18, mul 2 d 17),
      (47, renderOrder ((tmp 2).shift 37) (e.shift 37) (tmp 1)),
      (59, renderOrder ((tmp 3).shift 38) (d.shift 38) (tmp 0))]
+  | .inverse, [_, [.deref x, .deref y], [.deref d, .deref e]] =>
+    let mul := fun (a b : CellRef) i =>
+      renderWideMul (a.shift 24) (b.shift 24) ((tmp (i+1)).shift 24) ((tmp i).shift 24)
+    let fail := fun (b : CellRef) i (lo : CellRef) =>
+      renderWideMul ((tmp 0).shift 7) (b.shift 7) (tmp i) (lo.shift 7)
+    let order := fun i j k =>
+      renderTestLessThan s!"Deref({renderCell ((tmp i).shift j)})" (2 ^ 64) (tmp k)
+    [(0, s!"Core(Core(U256InvModN \{ b0: Deref({renderCell x}), b1: Deref({renderCell y}), \
+      n0: Deref({renderCell d}), n1: Deref({renderCell e}), \
+      g0_or_no_inv: {renderCell (tmp 0)}, g1_option: {renderCell (tmp 1)}, \
+      s_or_r0: {renderCell (tmp 2)}, s_or_r1: {renderCell (tmp 3)}, \
+      t_or_k0: {renderCell (tmp 4)}, t_or_k1: {renderCell (tmp 5)} }))"),
+     (18, mul (tmp 2) x 9), (18, mul (tmp 2) y 11), (18, mul (tmp 3) x 13), (18, mul (tmp 3) y 15),
+     (18, mul d (tmp 4) 17), (18, mul d (tmp 5) 19), (18, mul e (tmp 4) 21), (18, mul e (tmp 5) 23),
+     (71, fail (tmp 2) 0 x), (71, fail (tmp 4) 1 d), (75, order 0 10 2), (89, order 1 12 0)]
   | .doubleDiv, [_, [.deref x, .deref y], [.deref d, .deref e]] =>
     [(0, s!"Core(Core(Uint256DivMod \{ dividend0: Deref({renderCell x}), \
       dividend1: Deref({renderCell y}), divisor0: Deref({renderCell d}), \

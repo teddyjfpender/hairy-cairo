@@ -742,6 +742,69 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
             cert["scope"] = "partial"
             cert["statements"][i+j].update(impl="uncertified", hints=[])
             trials.reject(f"omit division obligation {j}", "OBL-GLUE-HINT", cert=cert)
+    elif source.name == "u256_inv_mod":
+        name = "u256_guarantee_inv_mod_n"
+        trials.words(name, [
+            ("swap inverse and factorization paths", 1, 1),
+            ("omit a residue limb bound", 2, 1),
+            ("shrink the reserved product workspace", 8, -1),
+            ("bypass strict residue comparison", 10, 1),
+            ("permit equality to the modulus", 13, -1),
+            ("remove the inverse identity constant", 19, -1),
+            ("alter lowest radix", 22, 1),
+            ("remove low carry bit check", 23, -(1 << 32)),
+            ("wrong middle product", 26, 1 << 32),
+            ("shift first carry lower bound", 33, 1),
+            ("shift first carry upper bound", 36, -1),
+            ("omit a high product", 42, 1 << 32),
+            ("change second carry radix", 45, 1),
+            ("change second carry width", 50, -1),
+            ("wrong highest product", 52, 1 << 32),
+            ("wrong success jump", 54, -1),
+            ("bind failure factor to another cell", 55, 1),
+            ("permit trivial common divisor", 64, -1),
+            ("constrain modulus to two on exceptional path", 70, 1),
+            ("skip a failure cross term", 72, 1),
+            ("ignore high factor limb", 85, 1 << 32),
+            ("weaken common-factor bound", 96, -1),
+            ("alter reconstructed modulus", 99, 1 << 32),
+            ("wrong failure jump", 101, 1),
+        ])
+        i = ids.index(name)
+        for edge in (0, 1):
+            outputs = trials.cert["statements"][i]["branches"][edge]["refs_out"]
+            for j in range(len(outputs)):
+                edited = deepcopy(trials.cert)
+                cell = edited["statements"][i]["branches"][edge]["refs_out"][j][-1]
+                if j:
+                    cell["deref"]["off"] -= 1
+                else:
+                    cell["binop"]["b"]["imm"] = str(7 if edge == 0 else 9)
+                trials.reject("change inversion result", "certificate branch disagrees", cert=edited)
+        for site, generic in enumerate(ids):
+            if generic != name:
+                continue
+            invocation = json.loads(sierra.read_bytes())["statements"][site]["Invocation"]
+            failure = invocation["branches"][1]["target"]["Statement"]
+            for start, count in ((site + 1, 8), (failure, 2)):
+                j = start + 1
+                while ids[j] == "drop":
+                    j += 1
+                if ids[start] != "branch_align" or ids[j:j+count] != ["u128_mul_guarantee_verify"] * count:
+                    raise ValueError("unexpected inversion verification path")
+                for index in range(start, j + count):
+                    edited = deepcopy(trials.cert)
+                    edited["scope"] = "partial"
+                    edited["statements"][index].update(impl="uncertified", hints=[])
+                    trials.reject(f"omit inversion obligation {index}", "OBL-GLUE-HINT", cert=edited)
+        pc = trials.cert["statements"][i]["pc"]
+        for offset in (0, 18, 71, 75, 89):
+            row = next(r for r in trials.casm["instructions"] if r["pc"] == pc + offset)
+            for j in range(len(row["hints"])):
+                asm = deepcopy(trials.casm)
+                hints = next(r for r in asm["instructions"] if r["pc"] == pc + offset)["hints"]
+                hints[j] = re.sub(r"offset: -?\d+", "offset: 37", hints[j], count=1)
+                trials.reject("wrong inversion hint input", "OBL-GLUE-HINT", casm=asm)
     elif source.name == "u512_divmod":
         name = "u512_safe_divmod_by_u256"
         trials.words(name, [
@@ -826,17 +889,21 @@ def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     return trial.count
 
 
-def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path):
+def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
+                     case: str, branch: int):
     """A valid program verifies all the products in a different order.
 
     The current theorem requires the exact reverse-order chain. Check the
-    producers refuse the stronger claim even when all five verifiers exist.
+    producers refuse the stronger claim even when all verifiers exist.
     """
-    program = json.loads((CORPUS / "u512_divmod/program.sierra.json").read_bytes())
+    program = json.loads((CORPUS / case / "program.sierra.json").read_bytes())
     ids = invoked_ids(program)
-    name = "u512_safe_divmod_by_u256"
+    name = "u512_safe_divmod_by_u256" if case == "u512_divmod" else "u256_guarantee_inv_mod_n"
     i = ids.index(name)
-    first, second = (program["statements"][i+j]["Invocation"]["args"] for j in (2, 3))
+    start = i + 2 if branch == 0 else (
+        program["statements"][i]["Invocation"]["branches"][1]["target"]["Statement"] + 1
+    )
+    first, second = (program["statements"][start+j]["Invocation"]["args"] for j in (0, 1))
     first[1], second[1] = second[1], first[1]
     sierra, casm = work / "program.sierra.json", work / "program.casm.json"
     cert, meta = work / "cert.json", work / "metadata.json"
@@ -854,10 +921,10 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     data = json.loads(cert.read_bytes())
     if (data["statements"][i]["impl"] != "uncertified" or data["scope"] != "partial"
             or b"left unclaimed" in report):
-        raise ValueError(f"reordered division treated as certifiable: {report!r}")
+        raise ValueError(f"reordered {case} path {branch} treated as certifiable: {report!r}")
     trial = Mutations(checker, work, work, data, ids)
     data["statements"][i]["impl"] = name
-    trial.reject("claim reordered division", "OBL-GLUE-HINT", cert=data)
+    trial.reject("claim reordered products", "OBL-GLUE-HINT", cert=data)
     return trial.count
 
 
@@ -1021,7 +1088,8 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         run(oracle, "casm", program, "-o", direct / "program.casm.json")
         direct_ids, direct_count = check_case(oracle, checker, direct, Path(tmp) / "widths", scopes)
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
-        delayed += reordered_checks(oracle, checker, compilers, Path(tmp))
+        for case, branch in (("u512_divmod", 0), ("u256_inv_mod", 0), ("u256_inv_mod", 1)):
+            delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch)
         # Inclusive bounds. Cover each omitted adjustment, signed encodings,
         # both sides far from zero and the largest width upstream accepts.
         intervals = [(0, 12), (-23, -1), (-19, 33), (11, 17), (2**128 - 13, 2**128 - 1),

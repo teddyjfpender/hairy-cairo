@@ -26,6 +26,7 @@ typing and lowering are outside this theorem.
 | `Felt.lean` | Field elements `Felt` are naturals below `2^251 + 17·2^192 + 1`. |
 | `Refine/Field.lean` | `CairoPrime.prime` proves that the Cairo modulus is prime. Consequences include no zero divisors, cancellation and `x² = x → x = 0 ∨ x = 1`. |
 | `Refine/Quotient.lean` | `CairoPrime.fermat` proves inversion succeeds for every nonzero denominator. `CairoPrime.div_iff` identifies the VM multiplication constraint with the unique quotient returned by `Felt.div?`. |
+| `Refine/ModArithmetic.lean` and `Refine/Libfuncs/ModInverse.lean` | Recover the four 128-bit columns of a modular inverse or prove a common factor obstruction. The two paths require different product verifiers. |
 | `Refine/Curve.lean` | A checked polynomial identity excludes zero ordinates. The module proves uniqueness of the canonical ordinate, secant closure and cancellation of the initial offset after one update. |
 | `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
 | `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |

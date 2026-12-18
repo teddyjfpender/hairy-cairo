@@ -335,11 +335,28 @@ v1CertificateWith claims prog compiled = do
       "u128_guarantee_mul" -> check 2 1 False productVerifier
       "u256_safe_divmod" -> check 3 1 True productVerifier
       "u512_safe_divmod_by_u256" -> check 3 5 True productVerifier
+      "u256_guarantee_inv_mod_n" -> case statementAt prog idx of
+        Just (Invoke inv)
+          | [BranchInfo Fallthrough xs, BranchInfo (ToStatement j) ys] <- invBranches inv ->
+              aligned (idx + 1) 2 8 xs && aligned j 1 2 ys
+        _ -> False
       "u128_to_u32_guarantees" -> check 0 4 False
         (LongId "bounded_int_guarantee_verify" [ArgValue 0, ArgValue (2 ^ (32 :: Int) - 1)])
       _ -> True
       where
         productVerifier = LongId "u128_mul_guarantee_verify" []
+        aligned i offset count xs = case adjacent i of
+          Just (inv, [])
+            | null (invArgs inv)
+            , Map.lookup (invLibfunc inv) decls == Just (LongId "branch_align" [])
+            , length xs == offset + count -> afterDrops (i + 1) (reverse (drop offset xs))
+          _ -> False
+        afterDrops i ts = case adjacent i of
+          Just (inv, [])
+            | [x] <- invArgs inv
+            , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
+            , x `notElem` ts -> afterDrops (i + 1) ts
+          _ -> verify productVerifier i ts
         check offset count division verifier = case adjacent idx of
           Just (_, xs) | length xs == offset + count ->
             let ts = drop offset xs

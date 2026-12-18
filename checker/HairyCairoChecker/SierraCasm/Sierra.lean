@@ -638,6 +638,7 @@ def families : List (String × Family) :=
    ("get_circuit_output", .circuit),
    ("eval_circuit", .circuit),
    ("circuit_failure_guarantee_verify", .noArgs .circuitFailure),
+   ("u256_guarantee_inv_mod_n", .noArgs .inverse),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

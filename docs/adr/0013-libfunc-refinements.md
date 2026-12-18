@@ -349,3 +349,25 @@ verified against the target's own derived change. Nonzero means the
 estimate must use unknown AP. Incompatible but well-formed estimates
 still compile and receive partial certificates. The baseline wire
 remains unchanged.
+
+## Modular inversion
+
+For `u256_guarantee_inv_mod_n` both targets start with alignment
+and can discard unused live variables before verification. The checker
+requires a plan for each target and refuses any discard that consumes
+a product token. `Chain.strengthen_inverse` inverts the selected
+continuation even if it ends with an ill-typed instruction.
+
+On success the eight verified products and the bounded signed carries
+give the natural identity `r * b = 1 + n * k`. The comparison proves
+`0 < r < n` together with this identity. On failure, two products and
+two bounded cross terms prove a nontrivial common divisor, or both
+limbs establish `n = 1`. `ModInverse.Failure.no_inverse` rules out every
+natural candidate. The hint need not compute the greatest common divisor.
+The range-check premise covers the maximum of nine cells. The failure
+arm advances by seven cells. No external inversion contract is required.
+
+Both branches, every hint argument and the product sequence have
+negative controls in `tools/check_proof_scopes.py`. The 100-program
+corpus has one program with two inversion sites, including a failure
+path with two intervening drops.

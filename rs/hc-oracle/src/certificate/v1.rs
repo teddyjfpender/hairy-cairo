@@ -173,17 +173,18 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
 /// Supply consecutive fallthrough statements to the shared guarantee checker.
 fn paired(program: &Program, idx: usize, name: &str) -> bool {
     use hc_core::claims::Consumer;
-    let at = |delta: usize| {
-        let Statement::Invocation(inv) = program.statements.get(idx + delta)? else { return None };
+    let at = |i: usize| {
+        let Statement::Invocation(inv) = program.statements.get(i)? else { return None };
         let [br] = inv.branches.as_slice() else { return None };
         matches!(br.target, cairo_lang_sierra::program::BranchTarget::Fallthrough)
             .then_some((inv, br.results.as_slice()))
     };
-    hc_core::claims::paired(name, at(0).map(|(_, xs)| xs), |delta| {
-        let (inv, outputs) = at(delta)?;
+    let step = |i| {
+        let (inv, outputs) = at(i)?;
         let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
         let (id, args) = (long.generic_id.0.as_str(), long.generic_args.as_slice());
         match (id, args, inv.args.as_slice(), outputs) {
+            ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
@@ -198,7 +199,22 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
             }
             _ => None,
         }
-    })
+    };
+    if name == "u256_guarantee_inv_mod_n" {
+        let Some(Statement::Invocation(producer)) = program.statements.get(idx) else {
+            return false;
+        };
+        let [yes, no] = producer.branches.as_slice() else { return false };
+        let (
+            cairo_lang_sierra::program::BranchTarget::Fallthrough,
+            cairo_lang_sierra::program::BranchTarget::Statement(StatementIdx(j)),
+        ) = (&yes.target, &no.target)
+        else {
+            return false;
+        };
+        return hc_core::claims::paired_inverse((idx + 1, &yes.results), (*j, &no.results), step);
+    }
+    hc_core::claims::paired(name, at(idx).map(|(_, xs)| xs), |delta| step(idx + delta))
 }
 
 /// A dummy declaration is for size estimation. Claim only the subcase

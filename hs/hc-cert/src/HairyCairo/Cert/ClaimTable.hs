@@ -272,6 +272,7 @@ families =
   , ("get_circuit_output", "circuit", "get_circuit_output")
   , ("eval_circuit", "circuit", "eval_circuit")
   , ("circuit_failure_guarantee_verify", "noArgs", "circuit_failure_guarantee_verify")
+  , ("u256_guarantee_inv_mod_n", "noArgs", "u256_guarantee_inv_mod_n")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -366,6 +367,7 @@ lemmas =
   , ("u128_safe_divmod", "HairyCairoSpec.Refine.uint128DivmodImpl_sound")
   , ("u128_to_u32_guarantees", "HairyCairoSpec.Refine.wordWitnessImpl_sound")
   , ("u128s_from_felt252", "HairyCairoSpec.Refine.uint128sFromFeltImpl_sound")
+  , ("u256_guarantee_inv_mod_n", "HairyCairoSpec.Refine.inverseImpl_sound")
   , ("u256_is_zero", "HairyCairoSpec.Refine.doubleIsZeroImpl_sound")
   , ("u256_safe_divmod", "HairyCairoSpec.Refine.doubleDivImpl_sound")
   , ("u256_sqrt", "HairyCairoSpec.Refine.doubleRootImpl_sound")

@@ -86,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .inverse => "u256_guarantee_inv_mod_n"
   | .circuitFailure => "circuit_failure_guarantee_verify"
   | .circuitEval _ => "eval_circuit"
   | .circuitOutput _ => "get_circuit_output"
@@ -290,7 +291,7 @@ structure Report where
 /-- An additional assumption or a restriction on what the refinement establishes.
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
-  | .mulWitness | .wordWitness | .doubleDiv | .quadDiv => some "deferred"
+  | .mulWitness | .wordWitness | .doubleDiv | .quadDiv | .inverse => some "deferred"
   | .syscallFrame _ => some "external_system"
   | .diagnostic _ => some "external_debug"
   | .dictNew => some "external_arena"
@@ -383,11 +384,40 @@ def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
     !ts.contains x && ordinary.contains x && mark i .drop && chainAt p md mark k (i+1) ts
   | _ => false
 
+/-- Follow a prefix of ordinary drops. Source size bounds the traversal
+even on malformed programs. -/
+def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : List Nat) :
+    Nat → Nat → Bool
+  | 0, i => chainAt p md mark .product i xs
+  | n+1, i =>
+    match sourceAt p md i with
+    | some (.drop, [x], [⟨none, []⟩]) =>
+      !xs.contains x && mark i .drop && afterDrops p md mark xs n (i+1)
+    | _ => chainAt p md mark .product i xs
+
+/-- Inversion has a different producer arity on each branch. The
+alignment and every verifier must be claimed even in partial mode. -/
+def alignedAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
+    (i : Nat) (xs : List Nat) (n count : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.branchAlign k, [], [⟨none, []⟩]) =>
+    xs.length == n + count && decide (xs.drop n).Nodup && mark i (.branchAlign k) &&
+      afterDrops p md mark (xs.drop n).reverse p.stmts.size (i+1)
+  | _ => false
+
+/-- The two product paths are both mandatory. -/
+def inversionMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.inverse, _, [⟨none, xs⟩, ⟨some j, ys⟩]) =>
+    alignedAt p md mark (i+1) xs 2 8 && alignedAt p md mark j ys 1 2
+  | some (.inverse, _, _) => false
+  | _ => true
+
 /-- Source-level shape and variable checks. A partial certificate must
 also mark each required statement as certified. -/
 def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) : Bool :=
   match deferredAt p md i with
-  | none => true
+  | none => inversionMarked p md mark i
   | some (d, _, [⟨none, xs⟩]) =>
     let ids := xs.drop d.offset
     let ts := if d.back then ids.reverse else ids
