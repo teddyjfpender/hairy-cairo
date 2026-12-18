@@ -85,10 +85,24 @@ main :: IO ()
 main = runTests
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
   , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
-  , unit "loop debug spans include UTF-8 trivia relative to the function" (case compileSource
+  , unit "Cairo 2.19.6 loop debug spans include function-relative UTF-8 trivia" (case compileSourceFor Cairo219
       ("// α proof\n/// Counts a loop.\n#[inline(never)]\nfn main(mut n: u32) -> u32 {\n"
       <> "    // λ\n    while n != 0 {\n        n -= 1;\n    } // end\n    n\n}\n") True of
         Right p -> "program::program::main[65-123]" `elem` map (functionName p . fnId) (progFunctions p)
+        Left _ -> False)
+  , unit "Cairo 2.22.0 numbers loops per scope, independently of closures" (case compileSourceFor Cairo222
+      ("fn main(mut n:u32) -> u32 { "
+      <> "let first = |x:u32| { let mut m = 0; while m < x {m += 1;}; m }; "
+      <> "let mut acc = first(n); while n != 0 { for _k in 0..n {acc += 1;}; n -= 1; }; "
+      <> "for k in 0..acc { if k == 8 { break; }; n += k; }; acc + n }") False of
+        Right p -> all (\suffix -> ("program::program::main" <> suffix) `elem` map (functionName p . fnId) (progFunctions p))
+          ["::{closure#0}::{loop#0}", "::{loop#0}", "::{loop#0}::{loop#0}", "::{loop#1}"]
+        Left _ -> False)
+  , unit "Cairo 2.22.0 indexes a for-loop before its iterable in the same scope" (case compileSourceFor Cairo222
+      ("fn main(mut n:u32) -> u32 { let mut acc = 0_u32; "
+      <> "for i in 0..({ while n > 10 { n -= 1; }; n }) { acc += i; }; acc }") False of
+        Right p -> take 3 (map (functionName p . fnId) (progFunctions p)) ==
+          ["program::program::main","program::program::main::{loop#1}","program::program::main::{loop#0}"]
         Left _ -> False)
   , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
       Right p -> "withdraw_gas" `notElem` operations p

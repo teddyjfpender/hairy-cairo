@@ -84,10 +84,9 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               output = exprTy outer
               nonlocal = any (\e -> case exprKind e of EReturn _ -> True; _ -> False) (descendants body)
               ret = if nonlocal then App2 "LoopResult" output (fnReturn fn) else output
-              named label = QualName [nameText (fnName fn) <> "[" <> label <> "]"]
               fnId = case Map.lookup sp (fnLoopLabels fn) of
-                Just label | all ((/= named label) . fnName) generated -> named label
-                _ -> named (decimal i)
+                Just label | all ((/= QualName [label]) . fnName) generated -> QualName [label]
+                _ -> QualName [nameText (fnName fn) <> "[" <> decimal i <> "]"]
               writes = written body
               byRef v t = Set.member v writes || not (copyable p t)
               free = captures body

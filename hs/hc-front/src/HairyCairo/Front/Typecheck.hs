@@ -17,7 +17,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Resolve.Source (loopLabel)
+import HairyCairo.Front.Resolve.Source (generatedLoopPaths, loopLabel)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -43,6 +43,7 @@ import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Storage qualified as Storage
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..))
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
 checkFunction table prog q args = fst <$> checkInstance table prog q args
@@ -62,14 +63,16 @@ checkInstance table prog q args = runTC $ do
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
       (ps, ret, e) <- checkBody prog base fn body
-      top <- checked base sp (instantiate q args) (S.fnNoPanic fn) policy ps ret e
+      let outer = instantiate q args
+          paths = Map.map (nameText outer <>) (generatedLoopPaths body)
+      top <- checked paths base sp outer (S.fnNoPanic fn) policy ps ret e
       nested <- localFunctions >>= traverse (\cl ->
-        checked base (closureSite cl) (closureName cl) False InlineDefault
+        checked paths base (closureSite cl) (closureName cl) False InlineDefault
           (Closure.arguments cl) (closureOutput cl) (closureBody cl))
       pure (top,nested)
     _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
   where
-    checked env sp name noPanic policy ps ret e = do
+    checked paths env sp name noPanic policy ps ret e = do
       let linear t = not (copyable prog t && droppable prog t)
       staged <- Clone.materialize env prog e
       closed <- Fields.separate prog linear ps staged >>= finish env prog
@@ -78,8 +81,12 @@ checkInstance table prog q args = runTC $ do
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       checkLayout prog sp ret'
       forM_ ps' $ \(Param _ t _) -> checkLayout prog sp t
-      let labels = Map.fromList [(s,label) | Expr _ s (ELoop _) <- descendants closed,
-                        Just label <- [loopLabel (sourceRanges table) (scope env) sp s]]
+      let label s = case indexTarget table of
+            Cairo222 -> Map.lookup s paths
+            Cairo219 -> do
+              location <- loopLabel (sourceRanges table) (scope env) sp s
+              pure (nameText name <> "[" <> location <> "]")
+          labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [label s]]
       pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
