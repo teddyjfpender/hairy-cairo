@@ -28,6 +28,8 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "withdrawGas",
     "trim",
     "downcast",
+    "elemSize",
+    "unitElem",
 ];
 
 /// The registry family of a generic libfunc: `(kind, certificate impl name)`.

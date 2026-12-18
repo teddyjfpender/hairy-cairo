@@ -62,6 +62,10 @@ fn registry_only(
                     .all(|m| type_arg(Some(m)).and_then(|t| reg.type_size(t)).is_some())
         }
         "allocLocal" => reg.type_size(first?).is_some(),
+        // `unbox`, the array pops: the element type's size (the checker's `elemSize`).
+        "elemSize" => reg.type_size(first?).is_some(),
+        // `array_len` of a one-cell element (the checker's `unitElem`).
+        "unitElem" => reg.type_size(first?) == Some(1),
         "redepositGas" | "withdrawGas" => !cost_table,
         // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`); the
         // plain form is the baseline's.

@@ -118,6 +118,10 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog) ->
           claimIf (isJust (traverse memberSize members))
     "allocLocal" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
+    -- @unbox@, the array pops: the element type's size (the checker's @elemSize@).
+    "elemSize" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
+    -- @array_len@ of a one-cell element (the checker's @unitElem@).
+    "unitElem" | ArgType t : _ <- args -> claimIf (typeSize registry t == Just 1)
     "finalizeLocals" -> claimIf True
     "redepositGas" -> claimIf (not costTable)
     "withdrawGas" -> claimIf (not costTable)

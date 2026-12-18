@@ -42,7 +42,7 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 /-- A Sierra statement with its meaning: an invocation of a libfunc relation, or a return. -/
 inductive PStmt where
   /-- `libfunc(args) { branch_b(results_b) -> target_b }`. -/
-  | invoke (sem : LibfuncSem) (args : List Nat) (branches : List (Nat × List Nat))
+  | invoke (sem : HeapSem) (args : List Nat) (branches : List (Nat × List Nat))
   /-- `return(args)`. -/
   | ret (args : List Nat)
   /-- `function_call<f>(args) -> (xs)`: the function whose entry statement is `entry` and whose
@@ -50,53 +50,55 @@ inductive PStmt where
   returned values in `xs`. -/
   | call (entry : Nat) (params : List Nat) (args : List Nat) (xs : List Nat)
 
-/-- A Sierra execution from statement `i` in environment `V` that returns `vs`. Every libfunc it
-invokes gets inputs satisfying its typing precondition, and produces outputs its relation
-allows; a branch's results replace any earlier values of the same variables. -/
-inductive Returns (P : Nat → Option PStmt) : Nat → Env Value → List Value → Prop where
+/-- A Sierra execution from statement `i` in environment `V`, over heap `H`, that returns `vs`.
+Every libfunc it invokes gets inputs satisfying its typing precondition, and produces outputs its
+relation (at `H`) allows; a branch's results replace any earlier values of the same variables.
+The heap is one write-once map for the whole execution (`Sierra.Heap`): what a libfunc reads
+from it at an address is what was written there. -/
+inductive Returns (P : Nat → Option PStmt) (H : Heap) : Nat → Env Value → List Value → Prop where
   /-- `return(args)`. -/
   | ret {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value} :
-      P i = some (.ret args) → V.get args = some vs → Returns P i V vs
+      P i = some (.ret args) → V.get args = some vs → Returns P H i V vs
   /-- An invocation taking branch `b`, then the rest of the execution. -/
-  | invoke {i : Nat} {V : Env Value} {sem : LibfuncSem} {args : List Nat}
+  | invoke {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
       {xs : List Nat} {vs : List Value} :
-      P i = some (.invoke sem args brs) → V.get args = some vals → sem.pre vals →
-      sem.rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
-      Returns P t ((V.drop args).setAll xs outs) vs → Returns P i V vs
+      P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
+      (sem H).rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+      Returns P H t ((V.drop args).setAll xs outs) vs → Returns P H i V vs
   /-- A call that returns `rets`, then the rest of the caller's execution. The callee starts in
   the environment binding its parameters to the arguments' values. -/
   | call {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals rets : List Value}
       {vs : List Value} :
       P i = some (.call entry ps args xs) → V.get args = some vals →
-      Returns P entry (Env.ofList ps vals) rets → rets.length = xs.length →
-      Returns P (i + 1) ((V.drop args).setAll xs rets) vs → Returns P i V vs
+      Returns P H entry (Env.ofList ps vals) rets → rets.length = xs.length →
+      Returns P H (i + 1) ((V.drop args).setAll xs rets) vs → Returns P H i V vs
 
 /-- A Sierra execution from statement `i` that reaches an invocation whose inputs violate the
 libfunc's typing precondition. -/
-inductive IllTyped (P : Nat → Option PStmt) : Nat → Env Value → Prop where
+inductive IllTyped (P : Nat → Option PStmt) (H : Heap) : Nat → Env Value → Prop where
   /-- This invocation's inputs are ill-typed. -/
-  | here {i : Nat} {V : Env Value} {sem : LibfuncSem} {args : List Nat}
+  | here {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {vals : List Value} :
-      P i = some (.invoke sem args brs) → V.get args = some vals → ¬ sem.pre vals →
-      IllTyped P i V
+      P i = some (.invoke sem args brs) → V.get args = some vals → ¬ (sem H).pre vals →
+      IllTyped P H i V
   /-- A well-typed invocation, then an ill-typed one later. -/
-  | invoke {i : Nat} {V : Env Value} {sem : LibfuncSem} {args : List Nat}
+  | invoke {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
       {xs : List Nat} :
-      P i = some (.invoke sem args brs) → V.get args = some vals → sem.pre vals →
-      sem.rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
-      IllTyped P t ((V.drop args).setAll xs outs) → IllTyped P i V
+      P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
+      (sem H).rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+      IllTyped P H t ((V.drop args).setAll xs outs) → IllTyped P H i V
   /-- A call whose callee reaches an ill-typed invocation. -/
   | callIn {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals : List Value} :
       P i = some (.call entry ps args xs) → V.get args = some vals →
-      IllTyped P entry (Env.ofList ps vals) → IllTyped P i V
+      IllTyped P H entry (Env.ofList ps vals) → IllTyped P H i V
   /-- A call that returns, then an ill-typed invocation later in the caller. -/
   | callRet {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat}
       {vals rets : List Value} :
       P i = some (.call entry ps args xs) → V.get args = some vals →
-      Returns P entry (Env.ofList ps vals) rets → rets.length = xs.length →
-      IllTyped P (i + 1) ((V.drop args).setAll xs rets) → IllTyped P i V
+      Returns P H entry (Env.ofList ps vals) rets → rets.length = xs.length →
+      IllTyped P H (i + 1) ((V.drop args).setAll xs rets) → IllTyped P H i V
 
 /-! ## Annotated programs -/
 
@@ -166,7 +168,7 @@ def Annot.StmtOk (A : Annot) (i : Nat) : Prop :=
   | some (.ret args) => ∃ E rs, A.env i = some E ∧ E.get args = some rs ∧
       rs.flatten = stackRef rs.flatten.length
   | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
-      E.get args = some ins ∧ c.Implements sem ins ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
+      E.get args = some ins ∧ c.ImplementsH sem ins ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
       c.branches.length = brs.length ∧
       ∀ (b : Nat) br t xs, c.branches[b]? = some br → brs[b]? = some (t, xs) →
         A.BranchOk i c E args br t xs
@@ -271,8 +273,8 @@ structure Annot.At (i : Nat) (u : Registers) (V : Env Value) : Prop where
 
 /-- What the theorem concludes at statement `i` in environment `V`. -/
 def Annot.Concl (i : Nat) (V : Env Value) : Prop :=
-  (∃ vs, Returns A.stmt i V vs ∧ (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
-    t.fp = s₀.fp) ∨ IllTyped A.stmt i V
+  (∃ vs, Returns A.stmt mem i V vs ∧ (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
+    t.fp = s₀.fp) ∨ IllTyped A.stmt mem i V
 
 theorem stackRef_flatten_eval {mem : Memory} {t : Registers} {rs : List RefExpr}
     {vs : List Value} (hst : rs.flatten = stackRef rs.flatten.length)
@@ -321,7 +323,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
     rw [hE] at hE'; cases hE'
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     obtain ⟨vals, hvals, hevals⟩ := hag.get hins
-    by_cases hpre : sem.pre vals
+    by_cases hpre : (sem mem).pre vals
     case neg => exact Or.inr (.here hst hvals hpre)
     have hend := hv.end_le hi
     rw [hsize] at hend
@@ -364,7 +366,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
         rw [hsize] at this
         simp only [InRange, hpc, htr] at hin
         omega
-    have hsetting : c.Setting sem ins mem u vals := {
+    have hsetting : c.Setting (sem mem) ins mem u vals := {
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
       apBound := hap m₀ u hreach
@@ -430,9 +432,9 @@ theorem Annot.sound {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀
     (hap : ∀ m u, RunIn mem (A.Body base) m s₀ u → u.ap < 2 ^ 64)
     (hrc : ∀ m u i c, RunIn mem (A.Body base) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
       A.comp i = some c → RcHyp mem u c) :
-    (∃ vs, Returns A.stmt entry V₀ vs ∧
+    (∃ vs, Returns A.stmt mem entry V₀ vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped A.stmt entry V₀ :=
+    IllTyped A.stmt mem entry V₀ :=
   Annot.sim hv hbase hload htotal hfinal hap hrc N _ entry s₀ V₀ rfl
     ⟨hentry, hpc₀, rfl, hagree, ⟨0, .done s₀⟩⟩ hrun
 

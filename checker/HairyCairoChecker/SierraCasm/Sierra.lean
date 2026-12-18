@@ -200,6 +200,11 @@ inductive Family where
   | downcast
   /-- `bounded_int_trim_max<T>` (`max = true`) or `_min<T>`: the trimmed value from `T`'s range. -/
   | trim (max : Bool)
+  /-- A libfunc on `T` (the first generic argument) whose implementation needs `T`'s size:
+  `unbox`, `array_pop_front`, `array_pop_front_consume`, `array_snapshot_pop_front`. -/
+  | elemSize (mk : Nat → Impl)
+  /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
+  | unitElem (i : Impl)
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
 def families : List (String × Family) :=
@@ -264,7 +269,13 @@ def families : List (String × Family) :=
    ("bounded_int_trim_min", .trim false), ("bounded_int_trim_max", .trim true),
    -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
    ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
-   ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64)))]
+   ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64))),
+   -- Boxes and arrays (the heap, `Sierra.Heap`).
+   ("unbox", .elemSize .unbox),
+   ("array_pop_front", .elemSize fun n => .arrayPopFront n false),
+   ("array_pop_front_consume", .elemSize fun n => .arrayPopFront n true),
+   ("array_snapshot_pop_front", .elemSize fun n => .arrayPopFront n false),
+   ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
 metadata knows.
@@ -356,6 +367,13 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let ty ← d.args.head? >>= typeArg
     let (lo, hi) ← p.rangeOf ty
     pure (.trim (if max then hi - 1 else lo))
+  | .elemSize f =>
+    let ty ← d.args.head? >>= typeArg
+    f <$> p.typeSize ty
+  | .unitElem i =>
+    let ty ← d.args.head? >>= typeArg
+    guard (p.typeSize ty == some 1)
+    pure i
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
 amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and

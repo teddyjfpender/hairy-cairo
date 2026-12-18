@@ -9,6 +9,8 @@ import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
 import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
+import HairyCairoSpec.Refine.Libfuncs.Box
+import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 
 /-! # Registry of certified libfunc implementations
 
@@ -97,42 +99,51 @@ inductive Impl where
   /-- `enum_match` for an enum with more than two variants (`build_enum_match_long`); `tbl` is
   the jump table's offsets as the code holds them (checked against the code and the targets). -/
   | enumMatchN (innerLen : Nat) (sizes : List Nat) (tbl : List Int)
+  /-- `unbox<T>` for `T` of `n` cells: reads the heap. -/
+  | unbox (n : Nat)
+  /-- `array_pop_front<T>` (`consume`) / `array_snapshot_pop_front<T>`, `T` of `n` cells. -/
+  | arrayPopFront (n : Nat) (consume : Bool)
+  /-- `array_len<T>` for `T` of one cell. -/
+  | arrayLen
   deriving Repr, DecidableEq
 
-/-- The Sierra relation an implementation refines. -/
-def Impl.sem : Impl → LibfuncSem
-  | .feltBinOp op => felt252BinOp op.fn
-  | .const c => felt252Const c
-  | .rename => identity
-  | .dup => duplicate
-  | .drop => dropValue
-  | .storeTemp => identity
-  | .jump => nothing
-  | .branchAlign _ => nothing
-  | .feltIsZero => felt252IsZero
-  | .u128Add => uintOverflowingAdd (2 ^ 128)
-  | .smallAdd L => uintOverflowingAdd L
-  | .sub L => uintOverflowingSub L
-  | .eq => uintEq
-  | .enumInit sel pad => Sierra.enumInit sel pad
-  | .enumMatch n s₀ s₁ => enumMatch2 n s₀ s₁
-  | .passthrough => Sierra.passthrough
-  | .revokeAp => Sierra.passthrough
-  | .structConstruct => Sierra.structConstruct
-  | .structDeconstruct sizes => Sierra.structDeconstruct sizes
-  | .allocLocal _ n => Sierra.allocLocal n
-  | .storeLocal => Sierra.storeLocal
-  | .finalizeLocals _ => nothing
-  | .redepositGas k => Sierra.redepositGas k
-  | .withdrawGas k => Sierra.withdrawGas k
-  | .arrayNew => Sierra.arrayNew
-  | .divmod L => uintSafeDivmod L
-  | .arrayAppend => Sierra.arrayAppend
-  | .feltDiv => felt252Div
-  | .wideMul L => uintWideMul L
-  | .downcast F T => Sierra.downcast F T
-  | .trim t => boundedTrim t
-  | .enumMatchN n sizes _ => Sierra.enumMatchN n sizes
+/-- The Sierra relation an implementation refines, at a heap (`HeapSem`); only `unbox` reads it. -/
+def Impl.sem : Impl → HeapSem
+  | .feltBinOp op => fun _ => felt252BinOp op.fn
+  | .const c => fun _ => felt252Const c
+  | .rename => fun _ => identity
+  | .dup => fun _ => duplicate
+  | .drop => fun _ => dropValue
+  | .storeTemp => fun _ => identity
+  | .jump => fun _ => nothing
+  | .branchAlign _ => fun _ => nothing
+  | .feltIsZero => fun _ => felt252IsZero
+  | .u128Add => fun _ => uintOverflowingAdd (2 ^ 128)
+  | .smallAdd L => fun _ => uintOverflowingAdd L
+  | .sub L => fun _ => uintOverflowingSub L
+  | .eq => fun _ => uintEq
+  | .enumInit sel pad => fun _ => Sierra.enumInit sel pad
+  | .enumMatch n s₀ s₁ => fun _ => enumMatch2 n s₀ s₁
+  | .passthrough => fun _ => Sierra.passthrough
+  | .revokeAp => fun _ => Sierra.passthrough
+  | .structConstruct => fun _ => Sierra.structConstruct
+  | .structDeconstruct sizes => fun _ => Sierra.structDeconstruct sizes
+  | .allocLocal _ n => fun _ => Sierra.allocLocal n
+  | .storeLocal => fun _ => Sierra.storeLocal
+  | .finalizeLocals _ => fun _ => nothing
+  | .redepositGas k => fun _ => Sierra.redepositGas k
+  | .withdrawGas k => fun _ => Sierra.withdrawGas k
+  | .arrayNew => fun _ => Sierra.arrayNew
+  | .divmod L => fun _ => uintSafeDivmod L
+  | .arrayAppend => fun _ => Sierra.arrayAppend
+  | .feltDiv => fun _ => felt252Div
+  | .wideMul L => fun _ => uintWideMul L
+  | .downcast F T => fun _ => Sierra.downcast F T
+  | .trim t => fun _ => boundedTrim t
+  | .enumMatchN n sizes _ => fun _ => Sierra.enumMatchN n sizes
+  | .unbox n => Sierra.unbox n
+  | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
+  | .arrayLen => fun _ => Sierra.arrayLen
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -172,77 +183,87 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
   | .trim t => trimImpl t T ins
   | .enumMatchN n sizes tbl => enumMatchNImpl n sizes tbl ins
+  | .unbox n => unboxImpl n ins
+  | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
+  | .arrayLen => arrayLenImpl ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (h : i.build T ins = some c) : c.Implements i.sem ins := by
+    (h : i.build T ins = some c) : c.ImplementsH i.sem ins := by
   cases i with
-  | feltBinOp op => exact felt252BinOpImpl_sound h
-  | const v => exact felt252ConstImpl_sound h
-  | rename => exact renameImpl_sound h
-  | dup => exact dupImpl_sound h
-  | drop => exact dropImpl_sound h
-  | storeTemp => exact storeTempImpl_sound h
-  | jump => exact jumpImpl_sound h
-  | branchAlign k => exact branchAlignImpl_sound h
-  | feltIsZero => exact felt252IsZeroImpl_sound h
-  | u128Add => exact u128OverflowingAddImpl_sound h
+  | feltBinOp op => exact (felt252BinOpImpl_sound h).heap
+  | const v => exact (felt252ConstImpl_sound h).heap
+  | rename => exact (renameImpl_sound h).heap
+  | dup => exact (dupImpl_sound h).heap
+  | drop => exact (dropImpl_sound h).heap
+  | storeTemp => exact (storeTempImpl_sound h).heap
+  | jump => exact (jumpImpl_sound h).heap
+  | branchAlign k => exact (branchAlignImpl_sound h).heap
+  | feltIsZero => exact (felt252IsZeroImpl_sound h).heap
+  | u128Add => exact (u128OverflowingAddImpl_sound h).heap
   | smallAdd L =>
     simp only [Impl.build] at h
     split at h
-    · exact smallOverflowingAddImpl_sound (by simp_all [limitOk]) h
+    · exact (smallOverflowingAddImpl_sound (by simp_all [limitOk]) h).heap
     · cases h
   | sub L =>
     simp only [Impl.build] at h
     split at h
     · rename_i hL
       simp only [limitOk, Bool.and_eq_true, decide_eq_true_eq] at hL
-      exact uintOverflowingSubImpl_sound hL.1 hL.2 h
+      exact (uintOverflowingSubImpl_sound hL.1 hL.2 h).heap
     · cases h
-  | eq => exact uintEqImpl_sound h
-  | enumInit sel pad => exact enumInitImpl_sound h
-  | enumMatch n s₀ s₁ => exact enumMatch2Impl_sound h
-  | passthrough => exact passthroughImpl_sound h
+  | eq => exact (uintEqImpl_sound h).heap
+  | enumInit sel pad => exact (enumInitImpl_sound h).heap
+  | enumMatch n s₀ s₁ => exact (enumMatch2Impl_sound h).heap
+  | passthrough => exact (passthroughImpl_sound h).heap
   | revokeAp =>
     simp only [Impl.build] at h
     split at h
-    · exact passthroughImpl_sound h
+    · exact (passthroughImpl_sound h).heap
     · cases h
-  | structConstruct => exact structConstructImpl_sound h
-  | structDeconstruct sizes => exact structDeconstructImpl_sound h
-  | allocLocal slot n => exact allocLocalImpl_sound h
-  | storeLocal => exact storeLocalImpl_sound h
-  | finalizeLocals k => exact finalizeLocalsImpl_sound h
-  | redepositGas k => exact redepositGasImpl_sound h
-  | withdrawGas k => exact withdrawGasImpl_sound h
-  | arrayNew => exact arrayNewImpl_sound h
+  | structConstruct => exact (structConstructImpl_sound h).heap
+  | structDeconstruct sizes => exact (structDeconstructImpl_sound h).heap
+  | allocLocal slot n => exact (allocLocalImpl_sound h).heap
+  | storeLocal => exact (storeLocalImpl_sound h).heap
+  | finalizeLocals k => exact (finalizeLocalsImpl_sound h).heap
+  | redepositGas k => exact (redepositGasImpl_sound h).heap
+  | withdrawGas k => exact (withdrawGasImpl_sound h).heap
+  | arrayNew => exact (arrayNewImpl_sound h).heap
   | divmod L =>
     simp only [Impl.build] at h
     split at h
     · rename_i hL
-      exact uintSafeDivmodImpl_sound hL h
+      exact (uintSafeDivmodImpl_sound hL h).heap
     · cases h
-  | arrayAppend => exact arrayAppendImpl_sound h
-  | feltDiv => exact felt252DivImpl_sound h
+  | arrayAppend => exact (arrayAppendImpl_sound h).heap
+  | feltDiv => exact (felt252DivImpl_sound h).heap
   | wideMul L =>
     simp only [Impl.build] at h
     split at h
     · rename_i hL
-      exact uintWideMulImpl_sound hL h
+      exact (uintWideMulImpl_sound hL h).heap
     · cases h
   | downcast F Tb =>
     simp only [Impl.build] at h
     split at h
     · rename_i hL
-      exact downcastImpl_sound hL.1 hL.2 h
+      exact (downcastImpl_sound hL.1 hL.2 h).heap
     · cases h
-  | trim t => exact trimImpl_sound h
-  | enumMatchN n sizes tbl => exact enumMatchNImpl_sound h
+  | trim t => exact (trimImpl_sound h).heap
+  | enumMatchN n sizes tbl => exact (enumMatchNImpl_sound h).heap
+  | unbox n => exact unboxImpl_sound h
+  | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
+  | arrayLen => exact (arrayLenImpl_sound h).heap
 
-/-- Hints inside built code are constrained whenever the relation is deterministic. -/
+/-- Hints inside built code are constrained whenever the relation ignores the heap and is
+deterministic (the relations that read the heap, `unbox`, have no hints). -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (hdet : i.sem.Deterministic) (h : i.build T ins = some c) : c.HintsConstrained i.sem ins :=
-  hintsConstrained hdet (Impl.build_sound h)
+    {sem : LibfuncSem} (hsem : i.sem = fun _ => sem) (hdet : sem.Deterministic)
+    (h : i.build T ins = some c) : c.HintsConstrained sem ins := by
+  have himpl := Impl.build_sound h
+  rw [hsem] at himpl
+  exact hintsConstrained hdet himpl
 
 /-- The Lean lemma a certificate cites in `constrained_by` for hints in this implementation. -/
 def Impl.lemmaName : Impl → Lean.Name
@@ -278,6 +299,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
   | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
   | .enumMatchN _ _ _ => ``HairyCairoSpec.Refine.enumMatchNImpl_sound
+  | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
+  | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
+  | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
 
 /-! ## Hints
 
