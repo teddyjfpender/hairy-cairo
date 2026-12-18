@@ -287,6 +287,7 @@ families =
   , ("blake2s_compress_guarantees", "noArgs", "blake2s")
   , ("blake2s_finalize", "noArgs", "blake2s")
   , ("blake2s_finalize_guarantees", "noArgs", "blake2s")
+  , ("felt252_dict_squash", "unitElem", "dict_squash")
   , ("array_len", "positiveSize", "array_len")
   ]
 
@@ -318,6 +319,7 @@ lemmas =
   , ("dict_finalize", "HairyCairoSpec.Refine.dictFinalizeImpl_sound")
   , ("dict_get", "HairyCairoSpec.Refine.dictGetImpl_sound")
   , ("dict_new", "HairyCairoSpec.Refine.dictNewImpl_sound")
+  , ("dict_squash", "HairyCairoSpec.Refine.dictSquashImpl_sound")
   , ("downcast", "HairyCairoSpec.Refine.downcastImpl_sound")
   , ("downcast_both", "HairyCairoSpec.Refine.downcastBothImpl_sound")
   , ("downcast_field", "HairyCairoSpec.Refine.fieldDowncastImpl_sound")

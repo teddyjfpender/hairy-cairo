@@ -100,6 +100,11 @@ What the M1 checker does per program:
    function's ap change is derived from its statements (known, or unknown when paths disagree
    or the function can reach itself through calls), and a call's claimed ap change must be
    `2 +` the callee's, or `"unknown"` (review finding M1-3).
+   Dictionary squash has a data-dependent AP effect. Its certificate must say
+   `"unknown"`. The dynamic proof derives both steps and AP growth from the
+   executed access groups. Only AP-independent references can survive the call.
+   The reported `external_squash` scope records the runner conditions for
+   the [abstract map result](../adr/0032-dictionary-squash.md).
 5. **Hints (OBL-GLUE-HINT).** Inside a certified statement the program's hints must be exactly
    the builder's (`Impl.hints`: position *and* text, upstream's `Debug` rendering); every
    instruction with hints lies in a certified statement and the certificate cites exactly that

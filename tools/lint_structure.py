@@ -147,6 +147,7 @@ DICTIONARY_SCOPES = {
     "felt252_dict_new": "external_arena",
     "felt252_dict_entry_get": "external_dictionary",
     "felt252_dict_entry_finalize": "external_dictionary",
+    "felt252_dict_squash": "external_squash",
 }
 PROOF_SCOPES = {
     *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",

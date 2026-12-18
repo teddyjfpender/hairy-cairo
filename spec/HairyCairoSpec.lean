@@ -51,6 +51,7 @@ import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 import HairyCairoSpec.Refine.Libfuncs.Squash
+import HairyCairoSpec.Refine.Squash.Arena
 import HairyCairoSpec.Refine.Libfuncs.Stride
 import HairyCairoSpec.Refine.Libfuncs.Blake
 import HairyCairoSpec.Refine.Libfuncs.Packed

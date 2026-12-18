@@ -140,8 +140,14 @@ For dictionaries the VM proof binds each allocation, lookup and
 finalization to its actual heap records. The abstract map theorem uses
 `Dictionary.Contract` for a consistent history. The allocation theorem
 uses `Dictionary.ArenaContract` for address bounds and distinct starts.
-The checker reports the two scopes separately. The squash protocol
-remains unproved.
+The checker reports these scopes separately. A completed squash operation
+can discharge the history premise for each access within its input
+segment. The [squash proof](../adr/0032-dictionary-squash.md) reconstructs
+the input in chronological order, proves that each position occurs
+exactly once and identifies the strictly ordered output with the final
+map. Its `external_squash` scope requires canonical address and wallet
+bounds, the arena registration link and range checks over the interval
+actually used. No consistency premise is needed for the squash input.
 
 ## 5.4 Axiom and tactic policy
 

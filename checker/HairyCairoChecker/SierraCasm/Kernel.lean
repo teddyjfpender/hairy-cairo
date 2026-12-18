@@ -293,7 +293,7 @@ def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
         match impl.build (jumpOffset cert i brs) ins with
         | none => false
         | some comp =>
-          impl.helper == none && sliceB A.words (A.pcOf i) (wordsOf comp.code) &&
+          impl.helper == none && impl.account.isNone && sliceB A.words (A.pcOf i) (wordsOf comp.code) &&
             comp.branches.length == brs.length &&
             A.pcOf (i + 1) == A.pcOf i + comp.size &&
             (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
@@ -342,9 +342,10 @@ def edgesOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
   match meaning p md i with
   | some (.call entry _ _ _) => [(i + 1, (apc entry).map (· + 2))]
   | some (.invoke _ _ brs) =>
-    match compAt p c cert md envs i with
-    | some comp => (comp.branches.zip brs).map fun (br, t, _) => (t, some br.apChange)
-    | none => brs.map fun (t, _) => (t, none)
+    match instAt p c cert md i, compAt p c cert md envs i with
+    | some (impl, _, _), some comp =>
+      (comp.branches.zip brs).map fun (br, t, _) => (t, apDelta impl.account br)
+    | _, _ => brs.map fun (t, _) => (t, none)
   | _ => []
 
 /-- `ap - fp` at each statement reachable from `entry` (`some none`: reachable, offset unknown).
@@ -496,6 +497,15 @@ def callOkB (A : Annot) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs :
         A.pcOf (i + 1) == A.pcOf i + 2
   | _, _, _, _ => false
 
+/-- Branch references after an invocation. A dynamic operation drops
+all AP-dependent references surviving from before the invocation. -/
+def branchOkCB (A : Annot) (i : Nat) (comp : Compiled) (E : Env) (args : List Nat)
+    (br : BranchImpl) (t : Nat) (xs : List Nat) (d : Option Nat) : Bool :=
+  t < A.n && exitToB A i comp br t && br.outs.length == xs.length &&
+    match A.env t with
+    | some E' => subB E' ((Refine.Env.afterInvoke d (Refine.Env.drop E args)).setAll xs br.outs)
+    | none => false
+
 /-- A registry invocation, with frame facts. -/
 def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i : Nat) : Bool :=
   match instAt p c cert md i, A.env i with
@@ -510,7 +520,8 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
           sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
           A.pcOf (i + 1) == A.pcOf i + comp.size &&
           (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
-            branchOkB A i comp E args br t xs && frmStepB A i t (some br.apChange)
+            let d := apDelta impl.account br
+            branchOkCB A i comp E args br t xs d && frmStepB A i t d
   | _, _ => false
 
 /-- Statement `i` keeps its promise (`Annot.StmtOkC`) and its successor starts where it ends. -/
@@ -547,7 +558,7 @@ def Sierra.callFree (p : Sierra) (md : Meta) : Bool :=
     | .invoke lf _ _ => (p.libfuncs.lookup lf).all (!·.calls)
     | .ret _ => true) &&
   (List.range p.stmts.size).all fun i =>
-    (sourceAt p md i).all (fun (impl, _, _) => impl.helper.isNone)
+    (sourceAt p md i).all (fun (impl, _, _) => impl.helper.isNone && impl.account.isNone)
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
 the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
@@ -599,6 +610,18 @@ theorem branchOkB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : L
   · rename_i E' hE'; exact ⟨E', hE', subB_sub henv⟩
   · cases henv
 
+theorem branchOkCB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : List Nat}
+    {br : BranchImpl} {t : Nat} {xs : List Nat} {d : Option Nat}
+    (h : branchOkCB A i comp E args br t xs d = true) :
+    A.BranchOkC i comp E args br t xs d := by
+  unfold branchOkCB at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨ht, hex⟩, hlen⟩, henv⟩ := h
+  refine ⟨ht, exitToB_exitTo hex, hlen, ?_⟩
+  split at henv
+  · rename_i E' hE'; exact ⟨E', hE', subB_sub henv⟩
+  · cases henv
+
 theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)} {i : Nat}
     (h : stmtOkB p c cert md envs i = true) :
     (annotOf p c cert md envs).StmtOk i ∧
@@ -642,7 +665,7 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Arr
             simp [annotOf, compAt, hinst, hE', hins, hcomp]
           refine ⟨?_, ?_⟩
           · unfold Annot.StmtOk; rw [hst]
-            refine ⟨E, comp, ins, hE, hc, hins, Impl.direct_sound hsite hcomp, sliceB_slice hslice,
+            refine ⟨E, comp, ins, hE, hc, hins, Impl.direct_sound hsite.1 (Option.isNone_iff_eq_none.mp hsite.2) hcomp, sliceB_slice hslice,
               by simp [branchTargets, hlen], ?_⟩
             intro b br t xs hb htx
             apply branchOkB_ok
@@ -959,7 +982,7 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
             simp [annotOfF, annotOf, compAt, hinst, hE', hins, hcomp]
           refine ⟨?_, ?_⟩
           · unfold Annot.StmtOkC; rw [hst']
-            refine ⟨E, comp, ins, hE, hc, hins, ⟨_, hsite, Impl.build_sound hcomp⟩,
+            refine ⟨E, comp, ins, impl.account, hE, hc, hins, ⟨_, hsite, Impl.build_sound hcomp⟩,
               sliceB_slice hslice,
               by simp [branchTargets, hlen], ?_⟩
             intro b br t xs hb htx
@@ -968,7 +991,7 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
               rw [List.getElem?_zip_eq_some]
               exact ⟨hb, htx⟩
             have h2 := hbrs _ hmem
-            exact ⟨branchOkB_ok h2.1, frmStepB_ok h2.2⟩
+            exact ⟨branchOkCB_ok h2.1, frmStepB_ok h2.2⟩
           · rw [hpc]; simp [Annot.size, hst', hc]
     · cases h
 

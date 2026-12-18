@@ -1,6 +1,6 @@
 # 0032 Check the dictionary squash subroutine
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 
 ## Context
@@ -46,10 +46,33 @@ group adds 31, 44 or 46 steps plus 9r, and 22 or 35 AP cells plus
 7r, depending on the comparison. All these counts follow from the
 taken instruction paths.
 
+The map theorem `dict_squash_correct` takes the actual Sierra result
+and a `Conditions` record. Range checks bound the two short arcs
+between adjacent keys. Their sum and product determine them up to
+permutation, which gives strict order even when keys exceed 128 bits.
+Within each group the checked gaps yield strictly increasing input
+indices. Distinct keys cannot refer to the same heap position. The
+indices form a permutation of the complete input interval by their
+bounds, distinctness and count. Swapping adjacent updates to different
+keys preserves all previous values. This recovers chronological replay
+and the final map, including keys whose last update wrote zero.
+The theorem `contract_at` supplies the history prefixes for any entry
+position in the checked interval.
+
+The registry gate covers both corpus clients and a direct Sierra
+program that keeps nonzero arena and input offsets. It compares the
+three certificates, the CASM words and instructions and the proof
+scopes. Rejection tests alter the pushed pointers, arena indexing,
+counter arithmetic, recursive calls, access order, comparison arcs,
+refund, hints, output references and AP claim.
+
 ## Limits
 
 The field equations alone leave pointer relocation, range checks and
 the correspondence of the arena to the registered dictionary segment
-as separate obligations. The local protocol proof accounts for the
+as separate obligations. The map theorem assumes 64-bit starting
+addresses and arena metadata, a 128-bit input wallet, the link between
+the registered segment start and end, and range checks over the
+returned interval. The checker reports `external_squash`. The local protocol proof accounts for the
 actual path. It supplies no assumption of correct hint execution,
 allocation freshness or a successful run.

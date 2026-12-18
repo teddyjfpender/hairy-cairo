@@ -655,6 +655,7 @@ def families : List (String × Family) :=
    ("blake2s_compress_guarantees", .noArgs (.blake false)),
    ("blake2s_finalize", .noArgs (.blake true)),
    ("blake2s_finalize_guarantees", .noArgs (.blake true)),
+   ("felt252_dict_squash", .unitElem .dictSquash),
    ("array_len", .positiveSize .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

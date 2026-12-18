@@ -1,0 +1,152 @@
+import HairyCairoSpec.Refine.Squash.Summary
+
+/-! # Segment binding and the map-level dictionary theorem
+
+The arena interface supplies canonical counters and identifies which
+registered input segment ends at the dictionary pointer. It gives no
+claim about keys, reads, updates, the RC index or the output records.
+The actual RC interval is the only builtin assumption for ordering.
+-/
+
+namespace HairyCairoSpec.Refine.Squash
+
+open HairyCairoSpec.Sierra HairyCairoSpec.Sierra.Dictionary
+
+/-- Conditions supplied by the runner for the arena. In a relocated
+heap the segment identity is otherwise lost. -/
+def Registered (H : Heap) (arena last start : Felt) : Prop :=
+  ∃ info count closed : Felt,
+    H (arena.val-3) = some info ∧ H (arena.val-2) = some count ∧ H (arena.val-1) = some closed ∧
+    info.val < 2^64 ∧ count.val < 2^64 ∧ closed.val < count.val ∧
+    ∀ i, i < count.val → H (info.val + i*3 + 1) = some last →
+      H (info.val + i*3) = some start
+
+/-- The finalized arena entry and the exact incremented counter,
+expressed at natural addresses. -/
+def Indexed (H : Heap) (rc arena last start : Felt) : Prop :=
+  ∃ info count closed index : Felt,
+    H (arena.val-3) = some info ∧ H (arena.val-2) = some count ∧ H (arena.val-1) = some closed ∧
+    H arena.val = some info ∧ H (arena.val+1) = some count ∧ H (arena.val+2) = some (closed+1) ∧
+    (closed+1).val = closed.val+1 ∧ closed.val+1 ≤ count.val ∧
+    H rc.val = some index ∧ index.val < count.val ∧
+    H (info.val + index.val*3) = some start ∧ H (info.val + index.val*3 + 1) = some last ∧
+    H (info.val + index.val*3 + 2) = some closed
+
+variable {H : Heap} {rc gas arena last start endRc endGas endArena out stop : Felt} {u : Usage}
+
+private theorem indexed {actual : Felt}
+    (record : Finalize H rc arena last actual) (link : Registered H arena last start)
+    (valid : Checked H rc.val (rc.val+2)) :
+    actual = start ∧ Indexed H rc arena last start := by
+  obtain ⟨info, count, closed, idx, gap, _, hi, hn, hc, io, no, co, hidx, hgap, neq, first, end', fin⟩ :=
+    record
+  obtain ⟨_, _, _, hi', hn', hc', base, small, order, ident⟩ := link
+  cases hi.symm.trans hi'
+  cases hn.symm.trans hn'
+  cases hc.symm.trans hc'
+  have idxSmall := valid rc.val (by omega) (by omega) idx hidx
+  have gapSmall := valid _ (by omega) (by omega) gap hgap
+  have prime := PRIME_eq
+  have countEq : count.val = gap.val + idx.val + 1 := by
+    rw [neq, Felt.val_add, Felt.val_add, show (1 : Felt).val = 1 by decide,
+      Nat.mod_eq_of_lt (show gap.val + idx.val < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
+  have index : idx.val < count.val := by omega
+  have address : (info+idx*3).val = info.val + idx.val*3 := by
+    rw [Felt.val_add, Felt.val_mul, show (3 : Felt).val = 3 by decide,
+      Nat.mod_eq_of_lt (show idx.val*3 < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
+  rw [address] at first end' fin
+  have found := ident idx.val index end'
+  exact ⟨Option.some.inj (first.symm.trans found), _, _, _, _, hi, hn, hc, io, no, co,
+    plus_one (by omega), by omega, hidx, index, found, end', fin⟩
+
+private theorem used {p : Felt} (core : Core H p start last endRc out stop u)
+    (room : p.val + u.space < PRIME) :
+    p.val ≤ endRc.val ∧ endRc.val ≤ p.val + u.space ∧ u.count ≤ u.space := by
+  rcases core with ⟨_, rfl, _, rfl⟩ | ⟨_, _, _, q, v, init, groups, _, rfl⟩
+  · simp [Usage.count]
+  dsimp only [Usage.count] at *
+  have next : p.val ≤ q.val ∧ q.val ≤ p.val + 1 := by
+    rcases init with ⟨_, _, rfl⟩ | ⟨_, rfl⟩
+    · rw [plus_one (by omega)]; omega
+    omega
+  have h := groups_advance groups (by omega)
+  unfold Usage.count at h
+  omega
+
+/-- Conditions on real addresses, the starting wallet and the actual
+segment arena and RC span. No input history or sorted output premise. -/
+structure Conditions (H : Heap) (rc gas arena last start endRc out : Felt) : Prop where
+  /-- Starting range-check address. -/
+  rcBound : rc.val < 2^64
+  /-- Starting segment arena address. -/
+  arenaBound : arena.val < 2^64
+  /-- Canonical start of the dictionary input segment. -/
+  inputBound : start.val < 2^64
+  /-- Canonical output allocation. -/
+  outputBound : out.val < 2^64
+  /-- Gas is representable as a Cairo u128. -/
+  gasBound : gas.val < 2^128
+  /-- The arena identifies the registered dictionary segment. -/
+  registered : Registered H arena last start
+  /-- The range-check builtin validates every cell in the returned interval. -/
+  valid : Checked H rc.val endRc.val
+
+/-- A map-level result on the registered segment, exact gas credit,
+real arena indexing and pointer advancement, and chronological history. -/
+theorem trace_correct (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (ok : Conditions H rc gas arena last start endRc out) :
+    Indexed H rc arena last start ∧ rc.val + 2 ≤ endRc.val ∧ endArena.val = arena.val+3 ∧
+    endGas.val = gas.val + u.repeated*4050 ∧ Correct H start last out stop u := by
+  obtain ⟨bound, actual, v, final, core, refund, rfl, rfl⟩ := trace
+  obtain ⟨rcBound, arenaBound, inputBound, outputBound, gasBound, link, valid⟩ := ok
+  dsimp only at bound
+  have prime := PRIME_eq
+  have next := plus_two (x := rc) (by omega)
+  have room : (rc+2).val + v.space < PRIME := by omega
+  obtain ⟨lo, hi, size⟩ := used core room
+  obtain ⟨rfl, arenaRecord⟩ := indexed final link (valid.sub (by omega) (by omega))
+  have complete := core_summary core inputBound outputBound (by omega) room
+    (valid.sub (by omega) (Nat.le_refl _))
+  refine ⟨arenaRecord, by omega, plus_three (by omega), ?_, complete⟩
+  unfold Usage.count at size
+  rw [refund, Felt.val_add, Felt.val_mul, Felt.val_ofNat',
+    show (4050 : Felt).val = 4050 by decide, Nat.mod_eq_of_lt (show v.repeated < PRIME by omega),
+    Nat.mod_eq_of_lt (show v.repeated*4050 < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
+
+/-- Every index of the checked interval supplies the two adjacent
+prefixes required by the separate entry-get and entry-finalize proofs. -/
+private theorem history_prefix {n i : Nat} {state : State}
+    (history : History H start.val n state) (prior : i ≤ n) :
+    ∃ before, History H start.val i before := by
+  induction history with
+  | empty =>
+    have : i = 0 := by omega
+    subst i
+    exact ⟨_, .empty⟩
+  | @next j s k v prev read write ih =>
+    by_cases same : i = j+1
+    · subst i; exact ⟨_, .next prev read write⟩
+    exact ih (by omega)
+
+theorem contract_at {i : Nat} (correct : Correct H start last out stop u) (inside : i < u.count) :
+    ∃ s t, Contract H (start.val + i*3) (start.val + i*3 + 3) s t := by
+  obtain ⟨_, _, state, _, history, _⟩ := correct
+  obtain ⟨s, a⟩ := history_prefix (i := i) history (by omega)
+  obtain ⟨t, b⟩ := history_prefix (i := i+1) history (by omega)
+  exact ⟨s, t, _, i, rfl, rfl, a, b⟩
+
+/-- The user-facing theorem starts at the actual Sierra relation.
+The trace also discloses how many accesses and distinct keys occurred. -/
+theorem dict_squash_correct
+    (result : (dictSquash H).rel 0 [[rc], [gas], [arena], [last]]
+      [[endRc], [endGas], [endArena], [out, stop]])
+    (ok : Conditions H rc gas arena last start endRc out) :
+    ∃ u, Trace H rc gas arena last endRc endGas endArena out stop u ∧
+      Indexed H rc arena last start ∧ rc.val + 2 ≤ endRc.val ∧ endArena.val = arena.val+3 ∧
+      endGas.val = gas.val + u.repeated*4050 ∧ Correct H start last out stop u := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, u, vs, ws, trace⟩ := result
+  cases vs
+  cases ws
+  exact ⟨u, trace, trace_correct trace ok⟩
+
+end HairyCairoSpec.Refine.Squash

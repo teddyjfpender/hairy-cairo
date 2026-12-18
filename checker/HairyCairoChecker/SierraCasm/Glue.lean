@@ -86,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen _ => "array_len"
+  | .dictSquash => "dict_squash"
   | .blake _ => "blake2s"
   | .qmUnpack => "qm31_unpack"
   | .qmPack => "qm31_pack"
@@ -299,6 +300,7 @@ def proofScope : Impl → Option String
   | .syscallFrame _ => some "external_system"
   | .diagnostic _ => some "external_debug"
   | .dictNew => some "external_arena"
+  | .dictSquash => some "external_squash"
   | .dictGet | .dictFinalize => some "external_dictionary"
   | .builtin _ | .byteReverse | .ecAddMul => some "external_air"
   | .ecInit => some "external_random"
@@ -702,7 +704,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
               {decl.generic}"
           -- `revoke_ap_tracking` changes `ap` by 0, but upstream treats the change as unknown:
           -- references based on `ap` are forgotten after it, as after any unknown change.
-          let revokes := impl == .revokeAp
+          let revokes := impl == .revokeAp || impl.account.isSome
           outs := comp.branches.map fun br => (if revokes then none else some br.apChange, br.outs)
           for (o, b) in outs.zip cs.branches do
             unless o.1 == b.apChange && o.2 == b.refsOut do

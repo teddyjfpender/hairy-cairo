@@ -53,6 +53,7 @@ import HairyCairoSpec.Refine.Libfuncs.ModInverse
 import HairyCairoSpec.Refine.Libfuncs.Packed
 import HairyCairoSpec.Refine.Libfuncs.Blake
 import HairyCairoSpec.Refine.Libfuncs.Stride
+import HairyCairoSpec.Refine.Libfuncs.Squash
 
 /-! # Registry of certified libfunc implementations
 
@@ -305,6 +306,8 @@ inductive Impl where
   | qmUnpack
   /-- Ten BLAKE2s compression rounds with the opcode-specific final mask. -/
   | blake (last : Bool)
+  /-- Inlined dictionary squash with data-dependent AP and step counts. -/
+  | dictSquash
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -345,6 +348,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen n => fun _ => Sierra.arrayLength n
+  | .dictSquash => Sierra.dictSquash.atRun
   | .blake last => (Sierra.Blake2s.update last).atRun
   | .qmUnpack => fun _ => Sierra.Qm.unpack
   | .qmPack => fun _ => Sierra.Qm.pack
@@ -465,6 +469,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen n => arrayLengthImpl n ins
+  | .dictSquash => dictSquashImpl ins
   | .blake last => blakeImpl last ins
   | .qmUnpack => qmUnpackImpl ins
   | .qmPack => qmPackImpl ins
@@ -552,9 +557,15 @@ def Impl.helper : Impl → Option RetSite
   | .getBuiltinCosts d | .pricedWithdrawal d _ _ | .pricedRefund _ d _ _ => some ⟨d, .runtime⟩
   | _ => none
 
+/-- Only a recursive implementation can replace fixed deltas by
+an independently proved execution trace. -/
+def Impl.account : Impl → Option Accounting
+  | .dictSquash => some Squash.account
+  | _ => none
+
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (h : i.build T ins = some c) : c.Realizes i.helper i.sem ins := by
+    (h : i.build T ins = some c) : c.Certified i.account i.helper i.sem ins := by
   cases i with
   | feltBinOp op => intro _; exact (felt252BinOpImpl_sound h).heap
   | const v => intro _; exact (felt252ConstImpl_sound h).heap
@@ -627,6 +638,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen n => intro _; exact (arrayLengthImpl_sound h).heap
+  | dictSquash => exact ⟨rfl, dictSquashImpl_sound h⟩
   | blake last => intro _; exact blakeImpl_sound h
   | qmUnpack => intro _; exact (qmUnpackImpl_sound h).heap
   | qmPack => intro _; exact (qmPackImpl_sound h).heap
@@ -717,22 +729,22 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unspentGas k => intro _; exact (unspentGasImpl_sound h).heap
   | feltOpConst op k => intro _; exact (feltOpConstImpl_sound h).heap
 
-/-- The original local contract for any implementation without a helper. -/
+/-- The original local contract for any fixed implementation without a helper. -/
 theorem Impl.direct_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (direct : i.helper = none) (h : i.build T ins = some c) :
+    (direct : i.helper = none) (fixed : i.account = none) (h : i.build T ins = some c) :
     ∀ limit, c.ImplementsH (fun H => i.sem ⟨H, limit⟩) ins := by
   have proof := Impl.build_sound h
-  rw [direct] at proof
+  rw [direct, fixed] at proof
   exact proof
 
 /-- Hints inside built code are constrained whenever the relation ignores the heap and is
 deterministic. Allocation choices may supply an arbitrary address. For boxes the returned
 address must store the full payload (`Sierra.intoBox_unbox`). -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    {sem : LibfuncSem} (direct : i.helper = none) (hsem : i.sem = fun _ => sem)
+    {sem : LibfuncSem} (direct : i.helper = none) (fixed : i.account = none) (hsem : i.sem = fun _ => sem)
     (hdet : sem.Deterministic)
     (h : i.build T ins = some c) : c.HintsConstrained sem ins := by
-  have himpl := Impl.direct_sound direct h 0
+  have himpl := Impl.direct_sound direct fixed h 0
   rw [hsem] at himpl
   exact hintsConstrained hdet himpl
 
@@ -774,6 +786,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen _ => ``HairyCairoSpec.Refine.arrayLengthImpl_sound
+  | .dictSquash => ``HairyCairoSpec.Refine.dictSquashImpl_sound
   | .blake _ => ``HairyCairoSpec.Refine.blakeImpl_sound
   | .qmUnpack => ``HairyCairoSpec.Refine.qmUnpackImpl_sound
   | .qmPack => ``HairyCairoSpec.Refine.qmPackImpl_sound
@@ -929,6 +942,35 @@ def renderAllocation (n : Nat) : List (Nat × String) :=
     [(0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: {n} }), \
       dst: {renderCell ⟨.ap, 0⟩} }))")]
 
+/-- The fixed subroutine starts after the specialized input pushes.
+Every hint is checked at its actual word offset, including the nested
+loop, key comparison and arena hints. -/
+def squashHints (k : Nat) : List (Nat × String) :=
+  [(k+4, "Core(Core(GetSegmentArenaIndex { dict_end_ptr: Deref(CellRef { register: FP, offset: \
+      -3 }), dict_index: CellRef { register: FP, offset: 0 } }))"),
+   (k+45, "Core(Core(AllocSegment { dst: CellRef { register: FP, offset: 3 } }))"),
+   (k+53, "Core(Core(InitSquashData { dict_accesses: Deref(CellRef { register: FP, offset: -4 \
+      }), ptr_diff: Deref(CellRef { register: FP, offset: 0 }), n_accesses: Deref(CellRef { \
+      register: AP, offset: -1 }), big_keys: CellRef { register: FP, offset: 2 }, \
+      first_key: CellRef { register: FP, offset: 1 } }))"),
+   (k+72, "Core(Core(GetCurrentAccessIndex { range_check_ptr: Deref(CellRef { register: FP, \
+      offset: -9 }) }))"),
+   (k+85, "Core(Core(ShouldSkipSquashLoop { should_skip_loop: CellRef { register: AP, offset: -4 \
+      } }))"),
+   (k+87, "Core(Core(GetCurrentAccessDelta { index_delta_minus1: CellRef { register: AP, offset: \
+      0 } }))"),
+   (k+98, "Core(Core(ShouldContinueSquashLoop { should_continue: CellRef { register: AP, offset: \
+      -4 } }))"),
+   (k+112, "Core(Core(GetNextDictKey { next_key: CellRef { register: FP, offset: 0 } }))"),
+   (k+131, "Core(Core(AssertLeFindSmallArcs { range_check_ptr: BinOp(BinOpOperand { op: Add, a: \
+      CellRef { register: AP, offset: -4 }, b: Immediate(BigIntAsHex { value: 1 }) }), a: \
+      Deref(CellRef { register: FP, offset: -6 }), b: Deref(CellRef { register: FP, offset: \
+      0 }) }))"),
+   (k+143, "Core(Core(AssertLeIsFirstArcExcluded { skip_exclude_a_flag: CellRef { register: AP, \
+      offset: 0 } }))"),
+   (k+155, "Core(Core(AssertLeIsSecondArcExcluded { skip_exclude_b_minus_a: CellRef { register: \
+      AP, offset: 0 } }))")]
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
@@ -975,6 +1017,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
      (21, renderDivMod (tmp 2) (2 ^ 128) ⟨.ap, -1⟩ (lo.shift 12))]
+  | .dictSquash, rs =>
+    match Squash.inputs rs with
+    | some x => squashHints x.width
+    | none => []
   | .dictNew, [r] =>
     match r.asBuffer with
     | some (p, k) =>

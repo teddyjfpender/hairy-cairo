@@ -57,6 +57,7 @@ proof_scope field records these additional limits in libfunc.toml.
 | external_rc96 | The addressed 96-bit range-check record | A valid RangeCheck96 segment |
 | comparison_token | Actual shorter token or difference | Follow the v1 token to its final range check, with the equality limitation in ADR 0026 |
 | external_arena | Arena counter update and indexed start | Bounded counters, address bounds and distinct starts |
+| external_squash | Recursive finalization, grouped records, ordering and refund | Address and gas bounds, arena registration and actual range-check cells for the map theorem |
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
 | gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
@@ -101,9 +102,9 @@ same history at the actual addresses of the get and finalize. Under this
 assumption dict_result proves lookup and update. History.unique proves
 that a prefix determines the abstract map. The no_skip, no_stale and
 consecutive theorems rule out skipped or duplicated positions and stale
-reads. Dictionary consistency remains external until the separate
-felt252_dict_squash implementation is proved. Programs containing that
-operation still receive partial certificates.
+reads. The separate [squash theorem](0032-dictionary-squash.md)
+derives these prefixes for every index of its registered input segment.
+A standalone entry operation still requires its history contract.
 
 Negative controls change the arena stride, segment pointer, key,
 previous and new values, and final entry pointer. They remove or repeat

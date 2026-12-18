@@ -644,8 +644,83 @@ class Mutations:
             out = cert["statements"][self.ids.index(name)]["branches"][0]["refs_out"]
             out[1][0]["double_deref"][1] += 1
             self.reject(f"return wrong {name} heap cell", "certificate branch disagrees", cert=cert)
-        if self.cert["statements"][self.ids.index("felt252_dict_squash")]["impl"] != "uncertified":
-            raise ValueError("dictionary records must not imply a proof of squash")
+        self.squash()
+
+    def squash(self):
+        generic = "felt252_dict_squash"
+        i = self.ids.index(generic)
+        stmt = self.cert["statements"][i]
+        if stmt["impl"] != "dict_squash" or len(stmt["hints"]) != 11:
+            raise ValueError("missing recursive dictionary proof")
+        self.words(generic, [
+            ("push incorrect RC pointer", 0, 1 << 32),
+            ("push incorrect arena", 2, -(1 << 32)),
+            ("skip the arena update", 5, 38),
+            ("jump into the body on return", 7, -1),
+            ("reuse previous arena index", 11, 1 << 32),
+            ("wrong dictionary segment stride", 17, 1),
+            ("wrong finalization count", 19, -(1 << 32)),
+            ("read the wrong last position", 20, -(1 << 32)),
+            ("skip an arena finalization", 24, 1),
+            ("change the input start", 28, 1 << 32),
+            ("call the wrong procedure", 32, 1),
+            ("miscount refunded entries", 36, -1),
+            ("inflate gas refund", 38, 1),
+            ("charge a different wallet", 40, 1 << 16),
+            ("treat nonempty as empty", 50, -4),
+            ("count partial records", 56, 1),
+            ("omit first-key bound", 59, 1 << 32),
+            ("skip first access", 73, 1),
+            ("incorrect first access stride", 78, -1),
+            ("substitute the first key", 84, -1),
+            ("omit first previous value", 85, 1 << 32),
+            ("allow a nonzero initial value", 88, 1),
+            ("omit repeated accesses", 90, 1),
+            ("duplicate one position", 93, -1),
+            ("skip a position", 93, 1),
+            ("incorrect delta stride", 95, 1),
+            ("reuse stale previous value", 97, -1),
+            ("switch key during repeated accesses", 99, 1),
+            ("bypass delta check", 103, 1),
+            ("check another slack", 105, 1 << 32),
+            ("use a different access count", 106, 1 << 32),
+            ("return the wrong final value", 107, -1),
+            ("ignore remaining accesses", 108, 1 << 32),
+            ("return prematurely", 110, -5),
+            ("lose one summary field", 114, -1),
+            ("omit strict small-key order", 119, -1),
+            ("range check a different key gap", 121, 1 << 32),
+            ("permit an equal large key", 134, -1),
+            ("alter the first arc bound", 138, 1),
+            ("alter the second arc bound", 143, 1),
+            ("repeat one arc in the product", 146, -(4 << 32)),
+            ("lose an arc product constraint", 156, 1),
+            ("change the excluded region", 162, 1),
+            ("substitute the wrong upper arc", 169, 1),
+            ("incorrect large-key RC advance", 173, -1),
+            ("overlap two summary records", 179, -1),
+            ("skip an index in recursion", 182, 1),
+            ("alter the recursive RET", 183, -1),
+        ])
+        for hint in stmt["hints"]:
+            pc = hint["pc"]
+            for change in ("omit", "duplicate", "offset"):
+                asm = deepcopy(self.casm)
+                row = next(r for r in asm["instructions"] if r["pc"] == pc)
+                if change == "offset":
+                    row["hints"][0] = re.sub(r"offset: -?[0-9]+", "offset: 41", row["hints"][0])
+                else:
+                    row["hints"] *= 0 if change == "omit" else 2
+                self.reject(f"{change} squash hint at {pc}", "OBL-GLUE-HINT", casm=asm)
+        for slot, cell in ((0, 0), (1, 0), (2, 0), (3, 0), (3, 1)):
+            cert = deepcopy(self.cert)
+            outs = cert["statements"][i]["branches"][0]["refs_out"]
+            outs[slot][cell]["deref"]["off"] -= 1
+            self.reject("wrong squash result cell", "certificate branch disagrees", cert=cert)
+        for fixed in (0, 37, 45):
+            cert = deepcopy(self.cert)
+            cert["statements"][i]["branches"][0]["ap_change"] = fixed
+            self.reject("invent a fixed squash AP change", "certificate branch disagrees", cert=cert)
 
     def reversal(self):
         self.words("u128_byte_reverse", [
@@ -1140,6 +1215,48 @@ def field_cast(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: P
     return trial.count
 
 
+def squash_offsets(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path) -> int:
+    """Keep the arena and dictionary as buffer expressions on the call to squash."""
+    work.mkdir()
+    source = (CORPUS / "dict_entries/program.sierra").read_text()
+    text, sierra = work / "program.sierra", work / "program.sierra.json"
+    casm, cert = work / "program.casm.json", work / "cert.json"
+    meta, costs = work / "metadata.json", work / "costs.json"
+    text.write_text(source[:source.index("store_temp<RangeCheck>([0])")]
+                    + "felt252_dict_squash<felt252>([0], [2], [3], [19]) -> ([20], [22], [21], [23]);\n"
+                    + source[source.index("squashed_felt252_dict_entries<felt252>([23])"):])
+    run(oracle, "assemble", text, "-o", sierra)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "gas-costs", sierra, "-o", costs)
+    data = json.loads(cert.read_bytes())
+    ids = invoked_ids(json.loads(sierra.read_bytes()))
+    trial = Mutations(checker, work, work, data, ids)
+    for compiler in compilers:
+        generated, output = work / "compiled.json", work / "compiled.casm.json"
+        run(compiler, "compile", sierra, "-o", output, "--cert-v1", generated, "--claims", "registry")
+        asm = json.loads(output.read_bytes())
+        if (generated.read_bytes() != cert.read_bytes()
+                or any(asm[k] != trial.casm[k] for k in ("bytecode", "instructions"))):
+            raise ValueError(f"{compiler}: different squash output on nonzero buffer offsets")
+    report = run(checker, "sierra-casm-complete", sierra, casm, cert, "--meta", meta, "--costs", costs)
+    if b"check_sound applies" not in report or b"external_squash=2" not in report:
+        raise ValueError(f"unverified squash with offsets: {report!r}")
+    generic = "felt252_dict_squash"
+    pc = data["statements"][ids.index(generic)]["pc"]
+    words = trial.casm["bytecode"]
+    if (words[pc + 3], words[pc + 5]) != ("3", "9"):
+        raise ValueError("expected nonzero arena and dictionary offsets")
+    trial.words(generic, [
+        ("read prior arena record", 3, -3),
+        ("omit last access", 5, -3),
+        ("invent one more access", 5, 3),
+        ("misplace inner call after immediate words", 7, -2),
+    ])
+    return trial.count
+
+
 def main(oracle: Path, checker: Path, *compilers: Path):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
@@ -1169,6 +1286,7 @@ def main(oracle: Path, checker: Path, *compilers: Path):
                  for name in ("coupons", "coupon_gas", "estimation", "estimate_signature",
                               "wrong_types", "wrong_ap")]
         delayed += sum(f.result() for f in calls)
+        delayed += squash_offsets(oracle, checker, compilers, Path(tmp) / "offsets")
     missing = set(scopes).difference(*claimed, direct_ids)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")

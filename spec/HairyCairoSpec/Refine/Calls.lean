@@ -176,6 +176,30 @@ def Annot.FrmStep (A : Annot) (i t : Nat) (d : Option Nat) : Prop :=
   ∃ f f', A.frm i = some f ∧ A.frm t = some f' ∧ f'.ret = f.ret ∧ f'.apRet = f.apRet ∧
     OffStep f.apOff d f'.apOff
 
+/-- A fixed AP advance shifts the old references. A dynamic advance
+keeps only references independent of AP, with the same shadowing
+filter used by an unknown callee. -/
+def Env.afterInvoke (d : Option Nat) (E : Env RefExpr) : Env RefExpr :=
+  match d with
+  | some k => E.map (RefExpr.shift k)
+  | none => Env.keepAcross none E
+
+theorem Agree.afterInvoke {mem : Memory} {s t : Registers} {E : Env RefExpr} {V : Env Value}
+    (h : Agree mem s E V) (fp : t.fp = s.fp) {d : Option Nat}
+    (ap : ∀ k, d = some k → t.ap = s.ap + k) :
+    Agree mem t (Env.afterInvoke d E) V := by
+  cases d with
+  | some k => exact h.shift (ap k rfl) fp
+  | none => exact h.keepAcross fp none (fun _ e => by cases e)
+
+/-- The successor is checked against exactly the references that
+survive a fixed or dynamic invocation. -/
+def Annot.BranchOkC (A : Annot) (i : Nat) (c : Compiled) (E : Env RefExpr) (args : List Nat)
+    (br : BranchImpl) (t : Nat) (xs : List Nat) (d : Option Nat) : Prop :=
+  t < A.n ∧ A.ExitTo i c br t ∧ br.outs.length = xs.length ∧
+    ∃ E', A.env t = some E' ∧
+      E'.Sub ((Env.afterInvoke d (E.drop args)).setAll xs br.outs)
+
 /-- What the annotation promises about statement `i`, calls included. -/
 def Annot.StmtOkC (A : Annot) (i : Nat) : Prop :=
   match A.stmt i with
@@ -183,14 +207,14 @@ def Annot.StmtOkC (A : Annot) (i : Nat) : Prop :=
   | some (.ret args) => ∃ E rs f, A.env i = some E ∧ E.get args = some rs ∧
       rs.flatten = stackRef rs.flatten.length ∧ Slice A.words (A.pcOf i) retInstr.words ∧
       A.frm i = some f ∧ rs.map List.length = f.ret ∧ ∀ d, f.apRet = some d → f.apOff = some d
-  | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
+  | some (.invoke sem args brs) => ∃ E c ins account, A.env i = some E ∧ A.comp i = some c ∧
       E.get args = some ins ∧
       (∃ helper : Option RetSite, helper.all (fun r => r.placed (A.pcOf A.n) (A.pcOf i) A.words) = true ∧
-        c.Realizes helper sem ins) ∧
+        c.Certified account helper sem ins) ∧
       Slice A.words (A.pcOf i) (wordsOf c.code) ∧
       c.branches.length = brs.length ∧
       ∀ (b : Nat) br t xs, c.branches[b]? = some br → brs[b]? = some (t, xs) →
-        A.BranchOk i c E args br t xs ∧ A.FrmStep i t (some br.apChange)
+        A.BranchOkC i c E args br t xs (apDelta account br) ∧ A.FrmStep i t (apDelta account br)
   | some (.call entry ps args xs) => ∃ E rs k ps' fe outs E',
       A.env i = some E ∧ E.get args = some rs ∧ rs.flatten = stackRef rs.flatten.length ∧
       (callInstr k).valid = true ∧ Slice A.words (A.pcOf i) (callInstr k).words ∧
@@ -322,7 +346,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       exact absurd ⟨⟨i, hi, ⟨args, hst⟩, hpc⟩, hfp⟩ hin.2.2
   · -- An invocation.
     rename_i sem args brs hst
-    obtain ⟨E', c, ins, hE', hc, hins, ⟨helper, place, himpl⟩, hslice, hlen, hbr⟩ := hok
+    obtain ⟨E', c, ins, account, hE', hc, hins, ⟨helper, place, himpl⟩, hslice, hlen, hbr⟩ := hok
     rw [hE] at hE'; cases hE'
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     obtain ⟨vals, hvals, hevals⟩ := hag.get hins
@@ -331,7 +355,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     have hend := hv.end_le hi
     rw [hsize] at hend
     have hexit : ∀ (b : Nat) br, c.branches[b]? = some br → ∃ t' xs, brs[b]? = some (t', xs) ∧
-        A.BranchOk i c E args br t' xs ∧ A.FrmStep i t' (some br.apChange) ∧
+        A.BranchOkC i c E args br t' xs (apDelta account br) ∧ A.FrmStep i t' (apDelta account br) ∧
         br.exit.pc u.pc c.size = base + A.pcOf t' := by
       intro b br hb
       have hb' : b < brs.length := by
@@ -403,30 +427,32 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
             ⟨Nat.le_refl _, by omega⟩)) hwout'
         | step h _ _ => exact h.2.1
       exact hap (m₀+1) v (hreach.append (.step live step (.done v)))
-    obtain ⟨b, outs, br, hb, hwpc, hwap, hwfp, -, houts, hrel⟩ :=
-      himpl.outcome (enabled := enabled) place hpc hload hbase hsetting
+    have path := hp.bounded (live := A.Live mem enabled base s₀.fp) (fun _ h => h.2.1)
+      (fun k v trail => hap (m₀+k) v (hreach.append trail))
+    obtain ⟨b, outs, br, hb, hwpc, advance, hwap, hwfp, houts, hrel⟩ :=
+      himpl.transfer (enabled := enabled) place hpc hload hbase (by omega) hsetting
         (by have := hsetting.apBound; omega) hafter
-        (hp.toRunIn fun _ h => ⟨h.1, h.2.1.1⟩) hwout'
+        (path.mono fun _ h => ⟨⟨h.1.1, h.1.2.1.1⟩, h.2⟩) hwout'
     obtain ⟨t', xs, hbrs, ⟨ht', hex, hxs, E', hE', hsub⟩, hfs, hpc'⟩ := hexit b br hb
     obtain ⟨f₁, f', hf₁, hf', hret', hapr', hoffs⟩ := hfs
     rw [hfrm] at hf₁; cases hf₁
     have hwpc' : w.pc = base + A.pcOf t' := hwpc.trans hpc'
     have hag' : Agree mem w E' ((V.drop args).setAll xs outs) :=
-      (((hag.drop args).shift hwap hwfp).setAll houts).sub hsub
+      (((hag.drop args).afterInvoke hwfp hwap).setAll houts).sub hsub
     have hlen' : outs.length = xs.length := by rw [evalRefs_length houts, hxs]
     have hat' : A.AtC mem enabled base s₀ t' w ((V.drop args).setAll xs outs) F f' := {
       lt := ht'
       pc := hwpc'
       fp := by rw [hwfp, hfp]
-      apLe := by rw [hwap]; omega
+      apLe := by omega
       agree := ⟨E', hE', hag'⟩
       frm := hf'
       off := by
         intro a ha
         rcases hoffs with h | ⟨a₀, e, ha₀, he, h⟩
         · rw [h] at ha; cases ha
-        · rw [h] at ha; cases ha; cases he
-          rw [hwap, hoff a₀ ha₀]; omega
+        · rw [h] at ha; cases ha
+          rw [hwap e he, hoff a₀ ha₀]; omega
       reached := ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2.1)⟩ }
     have hconcl : A.ConclC mem base t F f'.ret f'.apRet t' ((V.drop args).setAll xs outs) := by
       by_cases hm : m = 0
