@@ -1,0 +1,190 @@
+-- | Ownership is checked on the control-flow graph. Backward demand determines
+-- where values need duplication or destruction, and which temporaries must
+-- survive a call with unknown ap change. Local slots participate in the same
+-- analysis, so a path which skips a store drops its Uninitialized token.
+module HairyCairo.Front.Lower.Ownership (linearise) where
+
+import Control.Monad (forM, unless)
+import Control.Monad.State.Strict (StateT, get, put, runStateT)
+import Data.List (foldl')
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Set (Set)
+import Data.Set qualified as Set
+import HairyCairo.Front.Core (Program, Ty)
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Types
+
+type Live = Set LVar
+type Demand = Map BlockId Live
+
+live :: Demand -> BlockId -> Live
+live d b = Map.findWithDefault Set.empty b d
+
+survivors :: Demand -> [MatchArmL] -> Live
+survivors demand arms = Set.unions [live demand b Set.\\ Set.fromList vs | MatchArmL b vs <- arms]
+
+-- A dead block parameter does not demand its corresponding argument.
+bindings :: Demand -> BlockId -> [(LVar, LVar)] -> [(LVar, LVar)]
+bindings demand to pairs =
+  let subst = Map.fromList pairs
+  in [(v, Map.findWithDefault v v subst) | v <- Set.toAscList (live demand to)]
+
+endLive :: Demand -> BlockEnd -> Live
+endLive d = \case
+  EndReturn xs -> Set.fromList xs
+  EndGoto to pairs -> Set.fromList (map snd (bindings d to pairs))
+  EndMatch _ xs arms -> survivors d arms <> Set.fromList xs
+
+before :: LStatement -> Live -> Live
+before (Invoke _ args outs) next = Set.fromList args <> (next Set.\\ Set.fromList outs)
+
+demandOf :: LFunction -> Demand
+demandOf fn = foldr visit Map.empty (blockOrder fn)
+  where
+    visit b d = case Map.lookup b (lfnBlocks fn) of
+      Just (LBlock ss end) -> Map.insert b (foldr before (endLive d end) ss) d
+      Nothing -> d
+
+-- Unknown ap changes destroy ap-relative references. An argument already
+-- resides at a fixed fp offset. A temporary surviving a join must likewise
+-- have a stable address, or be a freshly packed block parameter.
+locals :: LFunction -> Demand -> Live
+locals fn d = foldMap scan (lfnBlocks fn) Set.\\ Set.fromList (lfnParams fn)
+  where
+    scan (LBlock ss end) =
+      let cross = case end of
+            EndGoto b pairs -> Set.fromList [v | (v, w) <- bindings d b pairs, v == w]
+            _ -> Set.empty
+          visit stmt@(Invoke (Op name _) _ outs) (next, needed) =
+            let save = if name `elem` ["function_call", "revoke_ap_tracking", "felt252_dict_squash"]
+                  then next Set.\\ Set.fromList outs
+                  else Set.empty
+            in (before stmt next, save <> needed)
+      in snd (foldr visit (endLive d end, cross) ss)
+
+nextId :: Map LVar LVarInfo -> Int
+nextId vs = case Map.lookupMax vs of
+  Just (LVar i, _) -> i + 1
+  Nothing -> 0
+
+insertLocals :: LFunction -> LFunction
+insertLocals fn =
+  let vs = lfnVars fn
+      needed = Set.toAscList (locals fn (demandOf fn))
+      slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
+      slotInfo = Map.fromList
+        [ (slot, LVarInfo (App "Uninitialized" t) sp)
+        | (v, slot) <- Map.toList slots, Just (LVarInfo t sp) <- [Map.lookup v vs]]
+      alloc = [Invoke (typed "alloc_local" (lvarTy info)) [] [slot]
+              | (v, slot) <- Map.toList slots, Just info <- [Map.lookup v vs]]
+      prologue = alloc <> [Invoke (plain "finalize_locals") [] [] | not (null alloc)]
+      incoming = Map.fromList $ concatMap (\b -> case lblockEnd b of
+        EndGoto to pairs -> [(to, map fst pairs)]
+        EndMatch _ _ arms -> [(to, outs) | MatchArmL to outs <- arms]
+        EndReturn _ -> []) (Map.elems (lfnBlocks fn))
+      stores outs = [Invoke (typed "store_local" (lvarTy info)) [slot, v] [v]
+                    | v <- outs, Just slot <- [Map.lookup v slots], Just info <- [Map.lookup v vs]]
+      wrap stmt@(Invoke _ args outs) = stmt : stores (filter (`notElem` args) outs)
+      insert b (LBlock ss end) =
+        let pre = if b == lfnEntry fn then prologue else stores (Map.findWithDefault [] b incoming)
+        in LBlock (pre <> concatMap wrap ss) end
+  in fn {lfnVars = vs <> slotInfo, lfnBlocks = Map.mapWithKey insert (lfnBlocks fn)}
+
+type Check = StateT (Map LVar LVarInfo) (Either FrontError)
+
+varInfo :: LVar -> Check LVarInfo
+varInfo v = get >>= maybe (lowError unknownSpan ("unknown lowered value " <> decimal v)) pure . Map.lookup v
+
+ty :: LVar -> Check Ty
+ty v = lvarTy <$> varInfo v
+
+destruct :: Program -> Live -> Check [LStatement]
+destruct prog vars = forM (Set.toAscList vars) $ \v -> do
+  LVarInfo t sp <- varInfo v
+  unless (droppable prog t) (semError sp ("value of type " <> tyName t <> " must be consumed (missing Drop)"))
+  pure (Invoke (typed "drop" t) [v] [])
+
+-- A value used more than once in one call also needs a dup. The original
+-- name remains live until the last consumption, matching Sierra's variable
+-- reuse convention.
+consume :: Program -> Live -> [LVar] -> Check ([LStatement], [LVar])
+consume prog = go
+  where
+    go _ [] = pure ([], [])
+    go after (v : rest) = do
+      (dup, value) <- if Set.member v after || v `elem` rest
+        then do
+          info@(LVarInfo t sp) <- varInfo v
+          unless (copyable prog t) (semError sp ("use after move of " <> tyName t <> " (missing Copy)"))
+          vs <- get
+          let w = LVar (nextId vs)
+          put (Map.insert w info vs)
+          pure ([Invoke (typed "dup" t) [v] [v, w]], w)
+        else pure ([], v)
+      (ss, values) <- go after rest
+      pure (dup <> ss, value : values)
+
+pack :: [(LVar, LVar)] -> Check [LStatement]
+pack = traverse $ \(dst, src) -> do
+  t <- ty src
+  pure (Invoke (typed "store_temp" t) [src] [dst])
+
+-- Materialise potentially deferred references before operations requiring
+-- concrete dereferences. Structural operations accept deferred operands.
+prepare :: Live -> Op -> [LVar] -> Check [LStatement]
+prepare direct (Op name _) args
+  | name `elem` ["store_local", "store_temp", "struct_construct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
+  | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = pack (zip args args)
+  | otherwise = do
+      stores <- forM args $ \v -> do
+        t <- ty v
+        let builtin = nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "SegmentArena", "EcOp", "System", "AddMod", "MulMod"]
+        pure [(v,v) | not builtin && v `Set.notMember` direct]
+      pack (concat stores)
+
+linearise :: Program -> LFunction -> Either FrontError LFunction
+linearise prog raw = do
+  let fn = insertLocals raw
+      d = demandOf fn
+      direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
+                        , Invoke (Op op _) _ outs <- statements
+                        , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box"]
+                        , v <- outs])
+      incoming = Map.fromList ((lfnEntry fn, Set.fromList (lfnParams fn)) :
+        [(to, survivors d arms <> Set.fromList outs)
+        | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn), MatchArmL to outs <- arms])
+      block bid (LBlock ss end) = do
+        let required = live d bid
+            available = Map.findWithDefault required bid incoming
+            afters = drop 1 (scanr before (endLive d end) ss)
+        dead <- destruct prog (available Set.\\ required)
+        body <- fmap concat $ forM (zip ss afters) $ \(Invoke op args outs, after) -> do
+          (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
+          prefix <- prepare direct op values
+          drops <- destruct prog (Set.fromList outs Set.\\ after)
+          pure (dups <> prefix <> [Invoke op values outs] <> drops)
+        (suffix, end') <- case end of
+          EndReturn args -> do
+            (dups, values) <- consume prog Set.empty args
+            let onStack = case reverse ss of
+                  Invoke (Op "function_call" _) _ returned : _ -> returned == values
+                  _ -> False
+            stores <- if onStack then pure [] else pack (zip values values)
+            pure (dups <> stores, EndReturn values)
+          EndMatch op args arms -> do
+            (dups, values) <- consume prog (survivors d arms) args
+            stores <- prepare direct op values
+            pure (dups <> stores, EndMatch op values arms)
+          EndGoto to pairs -> do
+            let (unchanged, changed) = foldl' split (Set.empty, []) (bindings d to pairs)
+                split (keep, pushed) pair@(dst, src)
+                  | dst == src = (Set.insert dst keep, pushed)
+                  | otherwise = (keep, pair : pushed)
+            (dups, values) <- consume prog unchanged (map snd changed)
+            stores <- pack (zip (map fst changed) values)
+            pure (dups <> stores, EndGoto to [])
+        pure (LBlock (dead <> body <> suffix) end')
+  (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
+  pure fn {lfnBlocks = bs, lfnVars = vs}

@@ -1,14 +1,58 @@
--- | The Cairo front end. Deliberately a placeholder: the roadmap certifies Sierra to CASM first,
--- then lowers upward (see @docs/spec/13-roadmap.md@). Until then Cairo is compiled by the oracle.
+-- | Independent Cairo source to Sierra pipeline. The public native entry
+-- points never execute an upstream compiler, read pinned Sierra, or consult
+-- corpus fixtures. The gas flag selects the metered recursive ABI.
 module HairyCairo.Front
-  ( FrontError (..)
-  , parseCairo
+  ( FrontError (..), parseCairo, compileCairo, compileSource, compileCrate
+  , checkCrate, compileWithCorelib, renderFrontError, unsupported
   ) where
 
--- | Why the front end could not produce Core.
-data FrontError = NotYetImplemented
-  deriving stock (Eq, Show)
+import Data.Bifunctor (first)
+import Data.Text (Text)
+import HairyCairo.Front.Core qualified as Core
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Expand (expandWith)
+import HairyCairo.Front.Lower (lower)
+import HairyCairo.Front.Mono (monomorphise)
+import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
+import HairyCairo.Front.Resolve (Index, collect, collectWithCorelib)
+import HairyCairo.Front.Resolve.Corelib (loadCorelib)
+import HairyCairo.Front.Resolve.Project (loadProjectWith)
+import HairyCairo.Front.Sierra (generate)
+import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Syntax.Crate (Crate, sourceCrate)
+import HairyCairo.Sierra.Program (Program)
+import System.Environment (lookupEnv)
 
--- | Parses Cairo source. Not implemented yet.
-parseCairo :: String -> Either FrontError ()
-parseCairo _ = Left NotYetImplemented
+fromSyntax :: SyntaxError -> FrontError
+fromSyntax (SyntaxError code sp msg) = FrontError code sp msg
+
+checkCrate :: Crate Span -> Either FrontError Core.Program
+checkCrate = checkWith True
+
+checkWith :: Bool -> Crate Span -> Either FrontError Core.Program
+checkWith gas crate = first fromSyntax (expandWith gas crate) >>= collect >>= monomorphise
+
+compileCrate :: Crate Span -> Bool -> Either FrontError Program
+compileCrate crate gas = checkWith gas crate >>= lower gas >>= generate
+
+compileSource :: Text -> Bool -> Either FrontError Program
+compileSource source gas = do
+  tree <- first fromSyntax (parseCairo source)
+  compileCrate (sourceCrate "program.cairo" source tree) gas
+
+compileCairo :: FilePath -> Bool -> IO (Either FrontError Program)
+compileCairo path gas = do
+  tree <- loadProjectWith gas path
+  library <- lookupEnv "HC_CORELIB" >>= \case
+    Nothing -> pure (Right Nothing)
+    Just _ -> fmap Just <$> loadCorelib gas
+  pure $ do
+    crate <- first fromSyntax tree
+    core <- library
+    maybe (compileCrate crate gas) (\idx -> compileWithCorelib idx crate gas) core
+
+-- | Reuse a pre-indexed corelib across a batch of crates.
+compileWithCorelib :: Index -> Crate Span -> Bool -> Either FrontError Program
+compileWithCorelib idx crate gas = do
+  expanded <- first fromSyntax (expandWith gas crate)
+  collectWithCorelib idx expanded >>= monomorphise >>= lower gas >>= generate

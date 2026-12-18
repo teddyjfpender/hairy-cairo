@@ -1,0 +1,387 @@
+-- | Integer lowering uses checked Sierra operations, including explicit
+-- verification of every wide-multiply and division guarantee. No arithmetic
+-- is performed on the compiler host except decomposition of source literals.
+module HairyCairo.Front.Lower.Numeric
+  ( numeric, equal, zeroCase, cast, divmodValue, verify, add128, mul128
+  ) where
+
+import Control.Monad (foldM, forM_, unless, zipWithM)
+import Data.List (findIndex)
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core
+import HairyCairo.Front.Lower.Builder
+import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Types
+import HairyCairo.Sierra.Registry (primeP)
+
+u128, u256, u512, guarantee :: Ty
+u128 = uint 128
+u256 = uint 256
+u512 = uint 512
+guarantee = Named "U128MulGuarantee"
+
+zeroCase :: LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
+zeroCase x zero non = do
+  t <- varType x
+  let op = case nameOf t of
+        "BoundedInt" -> typed "bounded_int_is_zero" t
+        "EcPoint" -> plain "ec_point_is_zero"
+        _ | Just (True,_) <- integerWidth t -> typed "bounded_int_is_zero" t
+        n -> plain (n <> "_is_zero")
+  split [] op [x] [([], const zero), ([nonzero t], \vs -> do [v] <- pure vs; non v)]
+
+binaryOp :: Text -> Ty -> LVar -> LVar -> Build LVar
+binaryOp n t x y = one (plain n) [x,y] t
+
+invert :: LVar -> Build LVar
+invert b = one (plain "bool_not_impl") [b] bool
+
+equal :: LVar -> LVar -> Build LVar
+equal a b = do
+  t <- varType a
+  ds <- typesOf
+  case t of
+    Named "felt252" -> do
+      x <- binaryOp "felt252_sub" felt a b
+      zeroCase x (boolValue True) (const (boolValue False))
+    Named "bool" -> binaryOp "bool_xor_impl" bool a b >>= invert
+    _ | Just _ <- members ds t -> do
+          xs <- deconstruct a
+          ys <- deconstruct b
+          comparisons <- zipWithM equal xs ys
+          case comparisons of
+            [] -> boolValue True
+            z : zs -> foldM (binaryOp "bool_and_impl" bool) z zs
+      | Just variants' <- variants ds t ->
+          enumCase a [\x -> enumCase b [\y -> if i == j then equal x y else boolValue False
+                                       | j <- [0 .. length variants' - 1]]
+                     | i <- [0 .. length variants' - 1]]
+      | Just _ <- integerWidth t ->
+          split [] (plain (nameOf t <> "_eq")) [a,b] [([], const (boolValue False)), ([], const (boolValue True))]
+      | otherwise -> refuse ("equality for " <> tyName t)
+
+less :: LVar -> LVar -> Build LVar
+less a b = do
+  t <- varType a
+  case integerWidth t of
+    Just (False,256) -> do
+      [lo1,hi1] <- deconstruct a
+      [lo2,hi2] <- deconstruct b
+      same <- equal hi1 hi2
+      branchBool same (less lo1 lo2) (less hi1 hi2)
+    Just (signed,w) | w <= 128 -> do
+      let op = nameOf t <> (if signed then "_diff" else "_overflowing_sub")
+          resultTy = uint w
+      split [rc] (plain op) [a,b] [([resultTy], const (boolValue False)), ([resultTy], const (boolValue True))]
+    _ -> refuse ("ordering for " <> tyName t)
+
+-- | Casting passes success and failure continuations explicitly. In
+-- particular a failed TryInto produces None, not an unconditional panic.
+cast :: Text -> Ty -> LVar -> Build LVar
+cast op ret v = case (op,ret) of
+  ("try_into", App "Option" target) -> convert target v (enum ret 0) (unitValue >>= enum ret 1)
+  ("try_into", _) -> failAt "TryInto result is not an option"
+  _ -> convert ret v pure (invalid "fallible conversion requires try_into")
+
+convert :: Ty -> LVar -> (LVar -> Build LVar) -> Build LVar -> Build LVar
+convert target v ok no = do
+  src <- varType v
+  let direct op = one (plain op) [v] target >>= ok
+      narrow op = split [rc] op [v]
+        [([target], \xs -> do [x] <- pure xs; ok x), ([], const no)]
+      toFelt = one (plain (nameOf src <> "_to_felt252")) [v] felt
+      widen = one (Op "upcast" [Type src,Type target]) [v] target >>= ok
+      addresses = [("StorageAddress","storage_address"),("ContractAddress","contract_address"),("ClassHash","class_hash")]
+      signedWidth x = case integerWidth x of Just (True,_) -> True; _ -> False
+  case (src,target) of
+    _ | src == target -> ok v
+    (App "NonZero" t, _) | t == target -> one (typed "unwrap_non_zero" t) [v] t >>= ok
+    (_,App "NonZero" t) | t == src -> zeroCase v no ok
+    (_,Named "qm31") | src == m31 -> direct "qm31_from_m31"
+    (Named "bool", Named "felt252") -> direct "bool_to_felt252"
+    (Named "bytes31", Named "felt252") -> direct "bytes31_to_felt252"
+    (Named "felt252", Named "bytes31") -> narrow (plain "bytes31_try_from_felt252")
+    (Named "felt252", Named "u128") -> split [rc] (plain "u128s_from_felt252") [v]
+      [([u128], \xs -> do [x] <- pure xs; ok x), ([u128,u128], const no)]
+    (Named "felt252", Named "u256") -> do
+      word <- split [rc] (plain "u128s_from_felt252") [v]
+        [ ([u128], \xs -> do [lo] <- pure xs; z <- literalValue u128 0; construct u256 [lo,z])
+        , ([u128,u128], \xs -> do [hi,lo] <- pure xs; construct u256 [lo,hi])]
+      ok word
+    (Named "u256", Named "felt252") -> do
+      [lo,hi] <- deconstruct v
+      -- Compare the full 256-bit value with P before reducing it in felt252.
+      bound <- literalValue u256 primeP
+      fits <- less v bound
+      branchBool fits (do
+        l <- one (plain "u128_to_felt252") [lo] felt
+        h <- one (plain "u128_to_felt252") [hi] felt
+        radix <- literalValue felt (2 ^ (128 :: Int))
+        top <- binaryOp "felt252_mul" felt h radix
+        binaryOp "felt252_add" felt l top >>= ok) no
+    (Named "u256", _) | Just _ <- integerWidth target -> do
+      [lo,hi] <- deconstruct v
+      zeroCase hi (convert target lo ok no) (const no)
+    (_,Named "u256") | Just (False,w) <- integerWidth src, w <= 128 ->
+      convert u128 v (\lo -> do z <- literalValue u128 0; construct u256 [lo,z] >>= ok) no
+    (Named "felt252", Named n) | Just prefix <- lookup n addresses -> narrow (plain (prefix <> "_try_from_felt252"))
+    (Named n, Named "felt252") | Just prefix <- lookup n addresses -> direct (prefix <> "_to_felt252")
+    (Named "felt252", _) | Just _ <- integerWidth target -> narrow (plain (nameOf target <> "_try_from_felt252"))
+    (_,Named "felt252") | Just _ <- integerWidth src -> toFelt >>= ok
+    _ | Just (lo,hi) <- integerRange src, Just (lo',hi') <- integerRange target ->
+          if lo' <= lo && hi <= hi' then widen
+          else if signedWidth src /= signedWidth target then toFelt >>= \x -> convert target x ok no
+          else narrow (Op "downcast" [Type src, Type target])
+      | otherwise -> refuse ("conversion " <> tyName src <> " -> " <> tyName target)
+
+verify :: LVar -> Build ()
+verify token = do
+  [] <- effect [rc] (plain "u128_mul_guarantee_verify") [token] []
+  pure ()
+
+divmodValue :: LVar -> LVar -> Build (LVar, LVar)
+divmodValue a nz = do
+  t <- varType a
+  let (op,remTy,count) = case t of
+        Named "u256" -> ("u256_safe_divmod", u256, 1)
+        Named "u512" -> ("u512_safe_divmod_by_u256", u256, 5)
+        _ -> (nameOf t <> "_safe_divmod", t, 0)
+  q : r : tokens <- effect [rc] (plain op) [a,nz] ([t,remTy] <> replicate count guarantee)
+  forM_ tokens verify
+  pure (q,r)
+
+-- | Low limb first, as in the public u256 struct. The raw Sierra
+-- u128_guarantee_mul libfunc returns high, low, guarantee.
+mul128 :: LVar -> LVar -> Build (LVar,LVar)
+mul128 a b = do
+  [hi,lo,token] <- invoke (plain "u128_guarantee_mul") [a,b] [u128,u128,guarantee]
+  verify token
+  pure (lo,hi)
+
+-- | Return a word and its overflow flag. Signed instructions distinguish
+-- underflow (branch 1) and overflow (branch 2).
+withOverflow :: Text -> LVar -> LVar -> (Int -> LVar -> Build LVar) -> Build LVar
+withOverflow op a b k = do
+  t <- varType a
+  case integerWidth t of
+    Just (signed,w) | w <= 128 -> do
+      let lib = nameOf t <> "_overflowing_" <> op <> (if signed then "_impl" else "")
+      split [rc] (plain lib) [a,b]
+        [([t], \xs -> do [x] <- pure xs; k i x) | i <- if signed then [0,1,2] else [0,1]]
+    _ -> refuse ("overflowing " <> op <> " for " <> tyName t)
+
+wordOp :: Text -> LVar -> LVar -> Build (LVar,LVar)
+wordOp op a b = do
+  pair <- withOverflow op a b $ \i x -> do
+    carry <- literalValue u128 (if i == 0 then 0 else 1)
+    construct (TyTuple [u128,u128]) [x,carry]
+  [x,c] <- deconstruct pair
+  pure (x,c)
+
+add128 :: LVar -> LVar -> Build (LVar,LVar)
+add128 = wordOp "add"
+
+-- Every carry here is a bit or the sum of two bits. The final addition in
+-- a 512-bit product fits by the product's range, so it is safe to use the
+-- low word of the wrapping operation.
+wrapWord :: Text -> LVar -> LVar -> Build LVar
+wrapWord op a b = withOverflow op a b (const pure)
+
+wideMul :: LVar -> LVar -> Build LVar
+wideMul a b = do
+  t <- varType a
+  case integerWidth t of
+    Just (False,256) -> do
+      [a0,a1] <- deconstruct a
+      [b0,b1] <- deconstruct b
+      (w0,h00) <- mul128 a0 b0
+      (l01,h01) <- mul128 a0 b1
+      (l10,h10) <- mul128 a1 b0
+      (l11,h11) <- mul128 a1 b1
+      (s,c0) <- add128 h00 l01
+      (w1,c1) <- add128 s l10
+      (p,c2) <- add128 h01 h10
+      (q,c3) <- add128 p l11
+      carry <- wrapWord "add" c0 c1
+      (w2,c4) <- add128 q carry
+      w3 <- foldM (wrapWord "add") h11 [c2,c3,c4]
+      construct u512 [w0,w1,w2,w3]
+    Just (False,128) -> do
+      (lo,hi) <- mul128 a b
+      construct u256 [lo,hi]
+    Just (signed,w) | w < 128 ->
+      binaryOp (nameOf t <> "_wide_mul") ((if signed then sint else uint) (2*w)) a b
+    _ -> refuse ("wide multiplication for " <> tyName t)
+
+data Mode = Checked | Wrapping | Overflowing | Panicking
+  deriving stock (Eq)
+
+checked :: Mode -> Text -> Ty -> Int -> LVar -> Build LVar
+checked how op ty overflow value = case how of
+  Wrapping -> pure value
+  Overflowing -> do
+    flag <- boolValue (overflow /= 0)
+    construct (TyTuple [ty,bool]) [value,flag]
+  Checked | overflow == 0 -> enum (option ty) 0 value
+          | otherwise -> unitValue >>= enum (option ty) 1
+  Panicking | overflow == 0 -> pure value
+            | otherwise -> do
+                let under = case integerWidth ty of Just (True,_) -> overflow == 1; _ -> False
+                panic (nameOf ty <> "_" <> op <> if under then " Underflow" else " Overflow")
+
+arith :: Mode -> Text -> LVar -> LVar -> Build LVar
+arith how op a b = do
+  t <- varType a
+  let done = checked how op t
+      assertHighZero x hi = zeroCase hi (done 0 x) (const (done 1 x))
+  case t of
+    Named "felt252" | how == Panicking && op `elem` ["add","sub","mul"] -> binaryOp ("felt252_" <> op) felt a b
+    Named "u256" | op `elem` ["add","sub"] -> do
+      [a0,a1] <- deconstruct a
+      [b0,b1] <- deconstruct b
+      (lo,c0) <- wordOp op a0 b0
+      (z,c1) <- wordOp op a1 b1
+      (hi,c2) <- wordOp op z c0
+      carry <- wrapWord "add" c1 c2
+      word <- construct u256 [lo,hi]
+      assertHighZero word carry
+    Named "u256" | op == "mul" -> do
+      [w0,w1,w2,w3] <- wideMul a b >>= deconstruct
+      word <- construct u256 [w0,w1]
+      high <- construct u256 [w2,w3]
+      assertHighZero word high
+    Named "i128" | op == "mul", how == Panicking -> do
+      (ma,na) <- magnitude a
+      (mb,nb) <- magnitude b
+      negative <- binaryOp "bool_xor_impl" bool na nb
+      (lo,hi) <- mul128 ma mb
+      let failure = panic "i128_mul Overflow"
+      zeroCase hi (signedWord t lo negative failure) (const failure)
+    Named "u128" | op == "mul" -> do
+      (lo,hi) <- mul128 a b
+      assertHighZero lo hi
+    _ | op `elem` ["add","sub"] -> withOverflow op a b done
+      | op == "mul", Just (signed,w) <- integerWidth t, w < 128 -> do
+          wide <- wideMul a b
+          let failed = case how of
+                Panicking -> panic (nameOf t <> "_mul Overflow")
+                Checked -> unitValue >>= enum (option t) 1
+                _ | signed -> refuse "signed wrapping multiplication"
+                  | otherwise -> do
+                      modulus <- literalValue (nonzero (uint (2*w))) (2 ^ w)
+                      (_,r) <- divmodValue wide modulus
+                      convert t r (done 1) (panic "mul remainder")
+          convert t wide (done 0) failed
+      | otherwise -> refuse (op <> " for " <> tyName t)
+
+bits :: Text -> LVar -> LVar -> Build LVar
+bits op a b = do
+  t <- varType a
+  case t of
+    Named "bool" -> binaryOp ("bool_" <> op <> "_impl") bool a b
+    Named "u256" -> do
+      xs <- deconstruct a
+      ys <- deconstruct b
+      zipWithM (bits op) xs ys >>= construct t
+    _ | Just (False,w) <- integerWidth t, w <= 128 -> do
+          let lib = if w == 128 then "bitwise" else nameOf t <> "_bitwise"
+          outs <- effect [Named "Bitwise"] (plain lib) [a,b] [t,t,t]
+          case findIndex (== op) ["and","xor","or"] of
+            Just i -> pure (outs !! i)
+            Nothing -> failAt "bad bitwise operation"
+      | otherwise -> refuse ("bitwise " <> tyName t)
+
+numeric :: Text -> Ty -> [LVar] -> Build LVar
+numeric op t xs = case (op,xs) of
+  ("eq",[a,b]) -> equal a b
+  ("ne",[a,b]) -> equal a b >>= invert
+  ("lt",[a,b]) -> less a b
+  ("gt",[a,b]) -> less b a
+  ("ge",[a,b]) -> less a b >>= invert
+  ("le",[a,b]) -> less b a >>= invert
+  ("not",[a]) -> invert a
+  ("is_zero",[a]) -> zeroCase a (boolValue True) (const (boolValue False))
+  ("is_zero_result",[a]) -> zeroCase a (unitValue >>= enum t 0) (enum t 1)
+  ("neg",[a]) -> do
+    zero <- literalValue t 0
+    if t == felt then binaryOp "felt252_sub" t zero a else
+      withOverflow "sub" zero a (\i x -> if i == 0 then pure x else panic (nameOf t <> "_neg Underflow"))
+  ("bit_not",[a]) | Just (False,w) <- integerWidth t -> do
+    mask <- literalValue t (2 ^ w - 1)
+    arith Wrapping "sub" mask a
+  ("felt252_div",[a,b]) -> binaryOp "felt252_div" felt a b
+  ("sqrt",[a]) -> do
+    ty <- varType a
+    [x] <- effect [rc] (plain (nameOf ty <> "_sqrt")) [a] [t]
+    pure x
+  ("wide_mul",[a,b]) -> wideMul a b
+  (_, [a]) | op `elem` ["into","try_into","upcast"] -> cast op t a
+  (_, [a,b]) | op `elem` ["and","or","xor"] -> bits op a b
+  ("inv_mod",[a,n]) -> inverse a n (enum t 0) (unitValue >>= enum t 1)
+  ("div_mod_n",[a,b,n]) -> inverse b n (\inv -> do
+    word <- one (typed "unwrap_non_zero" u256) [inv] u256
+    product' <- wideMul a word
+    (_,r) <- divmodValue product' n
+    enum t 0 r) (unitValue >>= enum t 1)
+  ("div_rem",[a,b]) | TyTuple [w,_] <- t, Just (True,_) <- integerWidth w -> do
+    rhs <- one (typed "unwrap_non_zero" w) [b] w
+    (q,r) <- signedDivision w a rhs
+    construct t [q,r]
+  (_, [a,b]) | op `elem` ["div_rem","u512_div"] -> do
+    (q,r) <- divmodValue a b
+    construct t [q,r]
+  (_, [a,b]) | op `elem` ["div","mod"], Just (True,_) <- integerWidth t -> do
+    (q,r) <- signedDivision t a b
+    pure (if op == "div" then q else r)
+  (_, [a,b]) | op `elem` ["div","mod"] -> do
+    unless (case integerWidth t of Just (False,_) -> True; _ -> False) (refuse ("division for " <> tyName t))
+    nz <- zeroCase b (panic "Division by 0") pure
+    (q,r) <- divmodValue a nz
+    pure (if op == "div" then q else r)
+  (_, [a,b]) | op `elem` ["add","sub","mul"] -> arith Panicking op a b
+  (_, [a,b]) | Just n <- T.stripPrefix "overflowing_" op -> arith Overflowing n a b
+  (_, [a,b]) | Just n <- T.stripPrefix "wrapping_" op -> arith Wrapping n a b
+  (_, [a,b]) | Just n <- T.stripPrefix "checked_" op -> arith Checked n a b
+  _ -> refuse ("operation " <> op <> " returning " <> tyName t)
+
+-- Take the unsigned magnitude using an ordered difference. Unlike signed
+-- negation this is defined for MIN, including the i128 boundary.
+magnitude :: LVar -> Build (LVar,LVar)
+magnitude v = do
+  t <- varType v
+  Just (True,w) <- pure (integerWidth t)
+  z <- literalValue t 0
+  negative <- less v z
+  let diff a b = split [rc] (plain (nameOf t <> "_diff")) [a,b]
+        [([uint w], \xs -> do [u] <- pure xs; pure u),([uint w], \xs -> do [u] <- pure xs; pure u)]
+  absolute <- branchBool negative (diff z v) (diff v z)
+  pure (absolute,negative)
+
+signedWord :: Ty -> LVar -> LVar -> Build LVar -> Build LVar
+signedWord t v negative failure = do
+  u <- varType v
+  f <- one (plain (nameOf u <> "_to_felt252")) [v] felt
+  raw <- branchBool negative (literalValue felt 0 >>= (\z -> binaryOp "felt252_sub" felt z f)) (pure f)
+  convert t raw pure failure
+
+signedDivision :: Ty -> LVar -> LVar -> Build (LVar,LVar)
+signedDivision t a b = do
+  (ma,na) <- magnitude a
+  (mb,nb) <- magnitude b
+  negative <- binaryOp "bool_xor_impl" bool na nb
+  nz <- zeroCase mb (panic "Division by 0") pure
+  (quotient,remainder) <- divmodValue ma nz
+  let overflow = panic "attempt to divide with overflow"
+  q <- signedWord t quotient negative overflow
+  r <- signedWord t remainder na overflow
+  pure (q,r)
+
+inverse :: LVar -> LVar -> (LVar -> Build LVar) -> Build LVar -> Build LVar
+inverse a n ok no = split [rc] (plain "u256_guarantee_inv_mod_n") [a,n]
+  [ (nonzero u256 : replicate 8 guarantee, \vs -> do
+       value : tokens <- pure vs
+       mapM_ verify tokens
+       ok value)
+  , (replicate 2 guarantee, \tokens -> mapM_ verify tokens >> no)
+  ]

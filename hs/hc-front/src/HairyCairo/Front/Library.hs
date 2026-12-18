@@ -1,0 +1,201 @@
+-- | Small corelib operations expressed in the supported source language.
+-- They share the same resolver, inference, ownership checks and loop lowering
+-- as user code. These helpers are parsed once and instantiated only if used.
+module HairyCairo.Front.Library (install, helperName, helpers) where
+
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core (QualName (..))
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Parser (parseCairo, SyntaxError (..))
+import HairyCairo.Front.Resolve
+import HairyCairo.Front.Syntax qualified as S
+
+namespace :: [Text]
+namespace = ["core", "native"]
+
+helperName :: Text -> QualName
+helperName n = QualName (namespace <> [n])
+
+helpers :: [Text]
+helpers = ["format_unsigned", "format_signed", "format_bool", "format_text", "append_word", "format_panic_data"
+          , "poseidon_hash_span", "byte_at", "byte_array_at", "byte_array_len", "append_byte"
+          , "keccak_u256s_be_inputs","keccak_u256s_le_inputs","compute_sha256_u32_array"
+          , "compute_sha256_byte_array","compute_sha512_byte_array","compute_sha512_u64_array"]
+
+install :: Index -> Either FrontError Index
+install table = case library of
+  Left (SyntaxError _ sp msg) -> lowError sp ("invalid builtin definition: " <> msg)
+  Right (S.SyntaxFile _ contents) -> do
+    let entry item = case item of
+          S.ItemFunction _ _ _ fn _ -> [(helperName (S.identText (S.fnName fn)), Definition namespace item S.VisPub)]
+          _ -> []
+    pure table {items = items table <> Map.fromList (concatMap entry contents)}
+
+library :: Either SyntaxError (S.SyntaxFile S.Span)
+library = parseCairo $ T.unlines $
+  [ "fn poseidon_hash_span(mut input: Span<felt252>) -> felt252 {"
+  , "    let mut a: felt252 = 0; let mut b: felt252 = 0; let mut c: felt252 = 0;"
+  , "    loop {"
+  , "        match input.pop_front() {"
+  , "            Some(x) => { a += *x; },"
+  , "            None => { a += 1; break; },"
+  , "        }"
+  , "        match input.pop_front() {"
+  , "            Some(y) => { b += *y; },"
+  , "            None => { b += 1; break; },"
+  , "        }"
+  , "        let (x, y, z) = hades_permutation(a, b, c);"
+  , "        a = x; b = y; c = z;"
+  , "    };"
+  , "    let (digest, _, _) = hades_permutation(a, b, c);"
+  , "    digest"
+  , "}"
+  , "fn byte_at(word: bytes31, i: u32) -> u8 {"
+  , "    assert(i < 31, 'Index out of bounds');"
+  , "    let raw: felt252 = word.into();"
+  , "    let mut x: u256 = raw.into();"
+  , "    for _ in 0..(30 - i) { x /= 256; };"
+  , "    (x % 256).try_into().unwrap()"
+  , "}"
+  , "fn byte_array_len(s: @ByteArray) -> u32 { s.data.len() * 31 + *s.pending_word_len }"
+  , "fn byte_array_at(s: @ByteArray, i: u32) -> Option<u8> {"
+  , "    let len = s.data.len() * 31;"
+  , "    if i < len {"
+  , "        Some((*s.data.at(i / 31)).at(i % 31))"
+  , "    } else if i < len + *s.pending_word_len {"
+  , "        let w: bytes31 = (*s.pending_word).try_into().unwrap();"
+  , "        Some(w.at(31 - *s.pending_word_len + (i - len)))"
+  , "    } else { None }"
+  , "}"
+  , "fn append_byte(ref dest: ByteArray, x: u8) {"
+  , "    let ByteArray { mut data, pending_word, pending_word_len } = dest;"
+  , "    let v = pending_word * 256 + x.into();"
+  , "    if pending_word_len == 30 {"
+  , "        data.append(v.try_into().unwrap());"
+  , "        dest = ByteArray { data, pending_word: 0, pending_word_len: 0 };"
+  , "    } else {"
+  , "        dest = ByteArray { data, pending_word: v, pending_word_len: pending_word_len + 1 };"
+  , "    }"
+  , "}"
+  , "fn format_panic_data(err: @ByteArray) -> Array<felt252> {"
+  , "    let mut serialized: Array<felt252> = Default::default();"
+  , "    serialized.append(0x46a6158a16a947e5916b2a2ca68501a45e93d7110e81aa2d6438b1c57c879a3);"
+  , "    err.serialize(ref serialized);"
+  , "    serialized"
+  , "}"
+  , "fn append_word(ref dest: ByteArray, word: felt252, len: u32) {"
+  , "    assert(len <= 31, 'word too long');"
+  , "    append_bytes(ref dest, word.into(), len);"
+  , "}"
+  , "fn append_bytes(ref dest: ByteArray, word: u256, len: u32) {"
+  , "    if len != 0 {"
+  , "        append_bytes(ref dest, word / 256, len - 1);"
+  , "        let byte: u8 = (word % 256).try_into().unwrap();"
+  , "        dest.append_byte(byte);"
+  , "    }"
+  , "}"
+  , "fn append_digits(ref buf: ByteArray, value: u256, base: u256) {"
+  , "    if value >= base { append_digits(ref buf, value / base, base); }"
+  , "    let digit: u8 = (value % base).try_into().unwrap();"
+  , "    buf.append_byte(if digit < 10 { digit + 48 } else { digit + 87 });"
+  , "}"
+  , "fn format_unsigned(value: u256, ref fmt: Formatter, base: u256) -> Result<(), Error> {"
+  , "    let Formatter { mut buffer } = fmt;"
+  , "    append_digits(ref buffer, value, base);"
+  , "    fmt = Formatter { buffer };"
+  , "    Ok(())"
+  , "}"
+  , "fn format_signed(value: i128, ref fmt: Formatter) -> Result<(), Error> {"
+  , "    let Formatter { mut buffer } = fmt;"
+  , "    let x: felt252 = value.into();"
+  , "    let magnitude = if value < 0 { buffer.append_byte(45); 0 - x } else { x };"
+  , "    append_digits(ref buffer, magnitude.into(), 10);"
+  , "    fmt = Formatter { buffer };"
+  , "    Ok(())"
+  , "}"
+  , "fn format_text(value: @ByteArray, ref fmt: Formatter, debug: bool) -> Result<(), Error> {"
+  , "    let Formatter { mut buffer } = fmt;"
+  , "    if debug { buffer.append_byte(34); }"
+  , "    for i in 0..value.len() { buffer.append_byte(value.at(i).unwrap()); };"
+  , "    if debug { buffer.append_byte(34); }"
+  , "    fmt = Formatter { buffer };"
+  , "    Ok(())"
+  , "}"
+  , "fn format_bool(value: bool, ref fmt: Formatter) -> Result<(), Error> {"
+  , "    let text = if value { \"true\" } else { \"false\" };"
+  , "    format_text(@text, ref fmt, false)"
+  , "}"
+  , "fn append_half(ref input: Array<u64>, half: u128) {"
+  , "    input.append((half % 0x10000000000000000).try_into().unwrap());"
+  , "    input.append((half / 0x10000000000000000).try_into().unwrap());"
+  , "}"
+  , "fn finish_keccak(mut w: Array<u64>) -> u256 {"
+  , "    if w.len() % 17 == 16 {"
+  , "        w.append(0x8000000000000001);"
+  , "    } else {"
+  , "        w.append(1);"
+  , "        while w.len() % 17 != 16 { w.append(0); };"
+  , "        w.append(0x8000000000000000);"
+  , "    }"
+  , "    keccak_syscall(w.span()).unwrap_syscall()"
+  , "}"
+  , "fn keccak_u256s_be_inputs(words: Span<u256>) -> u256 {"
+  , "    let mut w: Array<u64> = Default::default();"
+  , "    for word in words {"
+  , "        append_half(ref w, u128_byte_reverse(*word.high));"
+  , "        append_half(ref w, u128_byte_reverse(*word.low));"
+  , "    };"
+  , "    finish_keccak(w)"
+  , "}"
+  , "fn keccak_u256s_le_inputs(words: Span<u256>) -> u256 {"
+  , "    let mut w: Array<u64> = Default::default();"
+  , "    for word in words {"
+  , "        append_half(ref w, *word.low);"
+  , "        append_half(ref w, *word.high);"
+  , "    };"
+  , "    finish_keccak(w)"
+  , "}"
+  ] <> shaSource "256" "u32" 4 [ "6a09e667","bb67ae85","3c6ef372","a54ff53a"
+                               , "510e527f","9b05688c","1f83d9ab","5be0cd19" ]
+    <> shaSource "512" "u64" 8 [ "6a09e667f3bcc908","bb67ae8584caa73b","3c6ef372fe94f82b","a54ff53a5f1d36f1"
+                               , "510e527fade682d1","9b05688c2b3e6c1f","1f83d9abfb41bd6b","5be0cd19137e2179" ]
+
+-- SHA-2 block preparation is shared across word widths. System calls execute
+-- at runtime in the VM; the compiler neither hashes inputs nor simulates them.
+shaSource :: Text -> Text -> Int -> [Text] -> [Text]
+shaSource bits word width iv =
+  let prefix = "sha" <> bits
+      f = "compute_" <> prefix <> "_" <> word <> "_array"
+      n = T.pack (show width)
+      initWords = T.intercalate ", " (map ("0x" <>) iv)
+      chunk = T.intercalate ", " (replicate 16 "input.pop_front().unwrap()")
+  in [ "fn compute_" <> prefix <> "_byte_array(s: @ByteArray) -> [" <> word <> ";8] {"
+     , "    let mut input: Array<" <> word <> "> = Default::default();"
+     , "    let mut tail: " <> word <> " = 0; let mut bytes: u32 = 0;"
+     , "    for i in 0..s.len() {"
+     , "        tail = tail * 256 + s.at(i).unwrap().into();"
+     , "        bytes += 1;"
+     , "        if bytes == " <> n <> " { input.append(tail); tail = 0; bytes = 0; }"
+     , "    };"
+     , "    " <> f <> "(input, tail, bytes)"
+     , "}"
+     , "fn " <> f <> "(mut input: Array<" <> word <> ">, tail: " <> word <> ", bytes: u32) -> [" <> word <> ";8] {"
+     , "    assert(bytes < " <> n <> ", '`last_input_num_bytes` > " <> T.pack (show (width-1)) <> "');"
+     , "    let size: " <> word <> " = input.len().into() * " <> T.pack (show (8*width)) <> " + bytes.into() * 8;"
+     , "    let mut marker: " <> word <> " = 128; let mut word = tail;"
+     , "    for i in bytes.." <> n <> " {"
+     , "        word = word.wrapping_mul(256) + marker; marker = 0;"
+     , "    };"
+     , "    input.append(word); input.append(0);"
+     , "    while input.len() % 16 != 15 { input.append(0); };"
+     , "    input.append(size);"
+     , "    let mut state = " <> prefix <> "_state_handle_init(BoxTrait::new([" <> initWords <> "]));"
+     , "    while input.len() != 0 {"
+     , "        let block = BoxTrait::new([" <> chunk <> "]);"
+     , "        state = " <> prefix <> "_process_block_syscall(state, block).unwrap_syscall();"
+     , "    };"
+     , "    " <> prefix <> "_state_handle_digest(state).unbox()"
+     , "}"
+     ]

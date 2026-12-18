@@ -1,0 +1,516 @@
+-- | Resolve names and trait witnesses, infer types across each body, and
+-- produce monomorphic Core for a requested function instance.
+module HairyCairo.Front.Typecheck (checkFunction) where
+
+import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
+import Data.ByteString qualified as BS
+import Data.List (findIndex, nub)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
+import Data.Text.Encoding qualified as Utf8
+import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Library (helpers, helperName)
+import HairyCairo.Front.Parser qualified as Parser
+import HairyCairo.Front.Resolve
+import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Syntax.Literal (decodeString)
+import HairyCairo.Front.Typecheck.Builtin
+import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Pattern
+import HairyCairo.Front.Typecheck.Traits qualified as Traits
+import HairyCairo.Front.Types
+
+checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
+checkFunction table prog q args = runTC $ do
+  Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
+  case item of
+    S.ItemFunction sp _ _ fn body -> do
+      let names = argumentNames (Traits.instanceParams table q item)
+          env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args)}
+      unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
+      (base, _) <- Traits.complete prog env q item
+      ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
+      let ids = [S.identText i | S.Param _ _ i _ <- S.fnParams fn]
+      unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
+      (env', ps) <- foldM addArg (base {returnType = ret}, []) (S.fnParams fn)
+      e <- block env' body
+      unify sp (exprTy e) ret
+      defaultNumbers
+      obs <- obligations
+      forM_ obs $ \(Obligation s trait ts) -> do
+        _ <- Traits.selectImpl prog env' s trait ts
+        pure ()
+      closed <- finish e
+      ret' <- close sp ret
+      ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
+      pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) closed)
+    _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
+  where
+    addArg (env, ps) (S.Param s mods i ann) = do
+      t <- maybe (semError s "missing parameter type") (parseType env) ann
+      let ref = S.ModRef `elem` mods
+      (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
+      pure (env', ps <> [Param v t ref])
+
+-- | Substitute solved inference variables everywhere, including the generic
+-- arguments recorded at calls. No defaulting occurs during code generation.
+finish :: Expr -> TC Expr
+finish (Expr ty s kind) = do
+  t <- close s ty
+  let rec = finish
+      args = mapArgsM (close s)
+  e <- case kind of
+    ELet p a b -> ELet p <$> rec a <*> rec b
+    ESeq a b -> ESeq <$> rec a <*> rec b
+    ECall callee xs -> do
+      dst <- case callee of
+        CallFn n as -> CallFn n <$> args as
+        CallExtern n as -> CallExtern n <$> args as
+        CallImplVar {} -> semError s "unresolved impl"
+      ECall dst <$> traverse rec xs
+    EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
+    EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
+    EConstruct n xs -> EConstruct n <$> traverse rec xs
+    ETuple xs -> ETuple <$> traverse rec xs
+    EEnumVariant n i a -> EEnumVariant n i <$> rec a
+    EMember a i -> (\x -> EMember x i) <$> rec a
+    EMatch a arms -> EMatch <$> rec a <*> traverse (\(MatchArmC p b) -> MatchArmC p <$> rec b) arms
+    EIf c a b -> EIf <$> rec c <*> rec a <*> rec b
+    ELoop b -> ELoop <$> rec b
+    EBreak x -> EBreak <$> traverse rec x
+    EReturn x -> EReturn <$> rec x
+    EAssign v x -> EAssign v <$> rec x
+    ESnapshot x -> ESnapshot <$> rec x
+    EDesnap x -> do
+      a <- rec x
+      pure (EDesnap a)
+    EPanic x -> EPanic <$> rec x
+    _ -> pure kind
+  pure (Expr t s e)
+
+empty :: Span -> Expr
+empty s = Expr unit s (ETuple [])
+
+letExpr :: Span -> Pattern -> Expr -> Expr -> Expr
+letExpr s p val body = Expr (exprTy body) s (ELet p val body)
+
+seqExpr :: Span -> Expr -> Expr -> Expr
+seqExpr s a b = Expr (if exprTy a == never then never else exprTy b) s (ESeq a b)
+
+choose :: Span -> Expr -> Expr -> Expr -> TC Expr
+choose sp cond yes no = do
+  unify sp (exprTy cond) bool
+  t <- common sp [yes, no]
+  pure (Expr t sp (EIf cond yes no))
+
+common :: Span -> [Expr] -> TC Ty
+common s es = case filter (/= never) (map exprTy es) of
+  [] -> pure never
+  t : ts -> mapM_ (unify s t) ts >> pure t
+
+block :: Env -> S.Block Span -> TC Expr
+block e (S.Block sp statements) = go e statements
+  where
+    go _ [] = pure (empty sp)
+    go env (st : rest) = case st of
+      S.SLet _ _ (S.PPath p) Nothing (S.EClosure _ ps ret _ body) Nothing
+        | [name] <- S.pathIdents p ->
+          go env {closures = Map.insert name (Closure ps ret body env) (closures env), locals = Map.delete name (locals env)} rest
+      S.SLet s _ pat ann raw fallback -> do
+        val <- expression env raw
+        t <- maybe (pure (exprTy val)) (parseType env) ann
+        unify s (exprTy val) t
+        (env', p) <- bindPattern env t pat
+        body <- go env' rest
+        case fallback of
+          Nothing -> do
+            unless (irrefutable p) (semError s "refutable let pattern")
+            pure (letExpr s p val body)
+          Just f -> do
+            alt <- block env f
+            unless (exprTy alt == never) (semError s "let-else must diverge")
+            pure (Expr (exprTy body) s (EMatch val [MatchArmC p body, MatchArmC PWild alt]))
+      S.SExpr s _ raw semi -> do
+        val <- expression env raw
+        if null rest && not semi
+          then pure val
+          else seqExpr s val <$> go env rest
+      S.SContinue s _ -> do
+        unless (isJust (loopType env)) (semError s "continue outside a loop")
+        pure (Expr never s EContinue)
+      S.SBreak s _ x -> do
+        ty <- maybe (semError s "break outside a loop") pure (loopType env)
+        val <- traverse (expression env) x
+        unify s (maybe unit exprTy val) ty
+        pure (Expr never s (EBreak val))
+      S.SReturn s _ x -> do
+        val <- maybe (pure (empty s)) (expression env) x
+        unify s (exprTy val) (returnType env)
+        pure (Expr never s (EReturn val))
+      S.SItem s item -> case item of
+        S.ItemUse _ _ _ _ path -> go env {opened = Map.fromList [(n,q) | (Just n,q) <- importPaths path] <> opened env} rest
+        S.ItemConst _ _ _ i ann value -> do
+          t <- parseType env ann
+          val <- expression env value
+          unify s (exprTy val) t
+          (env', v) <- bindFresh env (S.identText i) t False
+          letExpr s (PBind v) val <$> go env' rest
+        S.ItemTypeAlias _ _ _ i Nothing ty -> do
+          t <- parseType env ty
+          go env {generics = Map.insert (S.identText i) (GType t) (generics env)} rest
+        _ -> outside s "local item"
+
+expression :: Env -> S.Expr Span -> TC Expr
+expression env raw = case raw of
+  S.EPath path -> ident env path
+  S.ELiteral _ text -> numeric False text 1
+  S.EShortString _ text -> numeric True text 1
+  S.EString _ text -> do
+    str <- withSpan s (decodeString text)
+    let bytes = Utf8.encodeUtf8 str
+        words31 b | BS.length b < 31 = ([], b)
+                  | otherwise = let (xs, end) = words31 (BS.drop 31 b) in (BS.take 31 b : xs, end)
+        (ws, remBytes) = words31 bytes
+        wordTy = Named "bytes31"
+    full <- traverse (number s wordTy . shortStringBytes) ws
+    pending <- number s felt (shortStringBytes remBytes)
+    size <- number s usize (toInteger (BS.length remBytes))
+    pure (Expr (Named "ByteArray") s (EConstruct (QualName ["ByteArray"]) [intrinsic s "array_init" (array wordTy) full, pending, size]))
+  S.EFalse _ -> pure (truth False)
+  S.ETrue _ -> pure (truth True)
+  S.EParenthesized _ x -> rec x
+  S.EUnary _ S.UMinus (S.ELiteral _ text) -> numeric False text (-1)
+  S.EUnary _ op x -> do
+    a <- rec x
+    case op of
+      S.UAt -> pure (borrow a)
+      S.UDesnap -> do
+        t <- freshType
+        unify s (exprTy a) (TySnapshot t)
+        require s "Copy" [t]
+        pure (Expr t s (EDesnap a))
+      S.UNot -> unify s (exprTy a) bool >> pure (intrinsic s "not" bool [a])
+      S.UBitNot -> pure (intrinsic s "bit_not" (exprTy a) [a])
+      S.UMinus -> pure (intrinsic s "neg" (exprTy a) [a])
+      S.URef -> outside s "reference expression"
+  S.EBinary _ lhs S.BDot (S.EFunctionCall _ path args) -> do
+    receiver <- rec lhs
+    call env s (Just receiver) path args
+  S.EBinary _ lhs S.BDot (S.EPath path) -> do
+    receiver <- rec lhs
+    x <- walk (exprTy receiver) >>= \case
+      App "Box" inner -> pure (intrinsic s "unbox" inner [receiver])
+      _ -> pure receiver
+    fs <- productFields env s (exprTy x)
+    let n = lastName (QualName (S.pathIdents path))
+    i <- maybe (semError s ("unknown field " <> n)) pure (findIndex ((== n) . fst) fs)
+    pure (Expr (snd (fs !! i)) s (EMember x i))
+  S.EBinary _ lhs op rhs -> do
+    a <- rec lhs
+    b <- rec rhs
+    case lookup op assignments of
+      Just operator -> do
+        ref <- mutableRef env a
+        val <- maybe (pure b) (\bin -> binary s bin a b) operator
+        unify s (exprTy val) (exprTy a)
+        case exprKind ref of
+          ERef v -> pure (Expr unit s (EAssign v val))
+          _ -> semError s "invalid assignment"
+      Nothing -> binary s op a b
+  S.ETuple _ xs -> do
+    es <- traverse rec xs
+    pure (Expr (TyTuple (map exprTy es)) s (ETuple es))
+  S.EFunctionCall _ path args -> call env s Nothing path args
+  S.EStructCtor _ path args -> construct env s path args
+  S.EBlock body -> block env body
+  S.EMatch _ value arms -> do
+    x <- rec value
+    cases <- fmap concat $ forM arms $ \(S.MatchArm _ pats body) -> forM pats $ \pat -> do
+      (env', p) <- bindPattern env (exprTy x) pat
+      MatchArmC p <$> expression env' body
+    t <- common s [b | MatchArmC _ b <- cases]
+    pure (Expr t s (EMatch x cases))
+  S.EIf node -> ifExpr env node
+  S.ELoop _ body -> do
+    t <- freshType
+    e <- block env {loopType = Just t} body
+    unify s (exprTy e) unit
+    pure (Expr t s (ELoop e))
+  S.EWhile _ cs body -> do
+    let env' = env {loopType = Just unit}
+    branch <- conditions env' s cs (\e -> block e body) (Expr never s (EBreak Nothing))
+    unify s (exprTy branch) unit
+    pure (Expr unit s (ELoop branch))
+  S.EFor _ pat iterable body -> forExpr env s pat iterable body
+  S.EClosure {} -> outside s "closure outside a local binding"
+  S.EErrorPropagate _ x -> rec x >>= propagate env s
+  S.EIndexed _ a k -> do
+    xs <- rec a
+    i <- rec k
+    builtin env s (QualName ["at"]) [] [xs,i]
+  S.EInlineMacro _ path (S.TTNode _ _ ts) | S.pathIdents path == ["array"] -> do
+    args <- syntax (Parser.parseArgTokens (concatMap Parser.treeTokens ts))
+    es <- traverse (arg env) args
+    t <- freshType
+    forM_ es (unify s t . exprTy)
+    pure (intrinsic s "array_init" (array t) es)
+  S.EInlineMacro _ path _ -> outside s ("macro " <> nameText (QualName (S.pathIdents path)))
+  S.EFixedSizeArray _ xs count -> do
+    es <- traverse rec xs
+    ys <- case (es, count) of
+      (_, Nothing) -> pure es
+      ([one], Just size) -> do
+        n <- constInteger env size
+        unless (n > 0 && n <= 32767) (outside s "fixed array size")
+        require s "Copy" [exprTy one]
+        pure (replicate (fromInteger n) one)
+      _ -> semError s "invalid fixed-size array"
+    t <- common s ys
+    pure (Expr (TyFixedArray t (toInteger (length ys))) s (ETuple ys))
+  S.EUnderscore _ -> semError s "unexpected placeholder"
+  where
+    s = S.exprAnn raw
+    rec = expression env
+    numeric short text sign = do
+      (n, suffix) <- literal s short text
+      t <- maybe freshType (\name -> ctor s name []) suffix
+      number s t (sign * n)
+    truth b = variant bool (if b then 1 else 0) (empty s) s
+    assignments = [(S.BEq, Nothing), (S.BPlusEq, Just S.BPlus), (S.BMinusEq, Just S.BMinus)
+                  , (S.BMulEq, Just S.BMul), (S.BDivEq, Just S.BDiv), (S.BModEq, Just S.BMod)]
+
+binary :: Span -> S.BinaryOp -> Expr -> Expr -> TC Expr
+binary s op a b = do
+  let t = exprTy a
+      cmp = [(S.BEqEq,"eq"), (S.BNeq,"ne"), (S.BLE,"le"), (S.BLT,"lt"), (S.BGE,"ge"), (S.BGT,"gt")]
+      arith = [(S.BPlus,"add"), (S.BMinus,"sub"), (S.BMul,"mul"), (S.BDiv,"div"), (S.BMod,"mod")
+              , (S.BAnd,"and"), (S.BOr,"or"), (S.BXor,"xor")]
+  unify s (exprTy b) t
+  case op of
+    S.BAndAnd -> choose s a b (variant bool 0 (empty s) s)
+    S.BOrOr -> choose s a (variant bool 1 (empty s) s) b
+    _ | Just tag <- lookup op cmp -> do
+          when (tag `elem` ["eq","ne"]) (require s "PartialEq" [t])
+          pure (intrinsic s tag bool [a,b])
+      | Just tag <- lookup op arith -> pure (intrinsic s tag t [a,b])
+      | otherwise -> outside s ("binary operator " <> decimal op)
+
+ident :: Env -> S.Path Span -> TC Expr
+ident env path = do
+  let sp = S.pathAnn path
+  q <- lookupName env path
+  let n = lastName q
+      local = case S.pathIdents path of [one] -> Map.lookup one (locals env); _ -> Nothing
+  case local of
+    Just (Binding v t _) -> pure (Expr t sp (EVar v))
+    Nothing -> case Map.lookup q (items (index env)) of
+      Just (Definition ns (S.ItemConst _ _ _ _ ann raw) _) -> do
+        when (q `elem` expanding env) (semError sp "recursive constant")
+        let env' = env {scope = ns, expanding = q : expanding env, locals = mempty, generics = mempty}
+        t <- parseType env' ann
+        val <- expression env' raw
+        unify sp (exprTy val) t
+        pure val
+      _ | lastName (QualName (itemScope q)) == "stark_curve", n == "GEN_X" ->
+            number sp felt 0x1ef15c18599971b7beced415a40f0c7deacfd9b0d1819e03d723d8bc943cfca
+        | lastName (QualName (itemScope q)) == "stark_curve", n == "GEN_Y" ->
+            number sp felt 0x5668060aa49730b7be4801df46ec62de53ecd11abe43a32873000c36e8dc1f
+        | Just (GConst (ConstInt k)) <- Map.lookup n (generics env) -> freshType >>= \t -> number sp t k
+        | n `elem` ["MAX", "MIN"], lastName (QualName (itemScope q)) == "Bounded" -> do
+            t <- freshType
+            pure (intrinsic sp n t [])
+        | otherwise -> constructor env path >>= \case
+            Just (ty, i, payload) -> unify sp payload unit >> pure (variant ty i (empty sp) sp)
+            Nothing -> semError sp ("unresolved identifier " <> nameText q)
+
+arg :: Env -> S.Arg Span -> TC Expr
+arg env (S.Arg sp mods clause) = do
+  val <- case clause of
+    S.ArgUnnamed e -> expression env e
+    S.ArgNamed _ _ e -> expression env e
+    S.ArgFieldInitShorthand _ n -> ident env (S.Path sp False [S.Segment sp n Nothing])
+  if S.ModRef `elem` mods then mutableRef env val else pure val
+
+call :: Env -> Span -> Maybe Expr -> S.Path Span -> [S.Arg Span] -> TC Expr
+call env sp receiver path raw = do
+  q <- lookupName env path
+  es <- traverse (arg env) raw
+  let n = lastName q
+      args = maybe es (: es) receiver
+      explicit = genericArgs path
+      table = index env
+      user q' = case Map.lookup q' (items table) of
+        Just def@(Definition _ S.ItemFunction{} _) -> Just def
+        Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
+        _ -> Nothing
+  case (receiver, S.pathIdents path, Map.lookup n (closures env)) of
+    (Nothing, [_], Just (Closure ps ret body captured)) -> do
+      unless (length ps == length es) (semError sp "closure argument count mismatch")
+      (env', bindings) <- foldM (\(ctx, acc) (S.Param s mods name ann, x) -> do
+        t <- maybe (pure (exprTy x)) (parseType ctx) ann
+        unify s (exprTy x) t
+        (ctx', v) <- bindFresh ctx (S.identText name) t (S.ModMut `elem` mods)
+        pure (ctx', acc <> [(v, x)])) (captured, []) (zip ps es)
+      val <- expression env' body
+      forM_ ret $ \ann -> parseType env' ann >>= unify sp (exprTy val)
+      pure (foldr (\(v, x) -> letExpr sp (PBind v) x) val bindings)
+    _ | Nothing <- receiver, Just def <- user q -> apply env sp q def path raw False args
+      | otherwise -> do
+          variantCtor <- if isJust receiver then pure Nothing else constructor env path
+          case variantCtor of
+            Just (ty, i, payload) -> case es of
+              [x] -> unify sp (exprTy x) payload >> pure (variant ty i x sp)
+              _ -> semError sp "expected one enum payload"
+            Nothing -> Traits.dispatch env sp q (isJust receiver)
+              (\name def -> apply env sp name def path raw (isJust receiver) args)
+              (builtin env sp q explicit args)
+
+apply :: Env -> Span -> QualName -> Definition -> S.Path Span -> [S.Arg Span] -> Bool -> [Expr] -> TC Expr
+apply env sp q (Definition ns item _) path raw method args = do
+  let explicit = genericArgs path
+  (fn, extern) <- case item of
+    S.ItemFunction _ _ _ header _ -> pure (header, False)
+    S.ItemExternFunction _ _ _ header -> pure (header, True)
+    _ -> semError sp "expected function"
+  let ps = S.fnParams fn
+  unless (length ps == length args) (semError sp ("incorrect number of arguments to " <> nameText q))
+  gs <- case (extern, lastName q, explicit, args) of
+    (True, "bounded_int_guarantee_verify", [], [x]) -> do
+      ty <- walk (exprTy x)
+      case ty of
+        TyCon (QualName ["BoundedIntGuarantee"]) bounds ->
+          pure (zip [S.identText i | S.GPConst _ i _ <- paramsOf item] bounds)
+        _ -> semError sp "expected a bounded integer guarantee"
+    (True, _, _, _) -> bindGenerics env sp (paramsOf item) explicit
+    _ -> Traits.bindCall env q item path
+  let local = (initial (index env)) {scope = ns, declarations = declarations env, generics = Map.fromList gs}
+  localEnv <- Traits.functionScope local q
+  let input (S.Param s mods name ann) x = do
+        t <- maybe (semError s "missing type") (Traits.parameterType localEnv local q item) ann
+        actual <- walk (exprTy x)
+        isSelf <- pure (method && S.identText name == "self")
+        let byRef = S.ModRef `elem` mods
+            hasRef = case exprKind x of ERef _ -> True; _ -> False
+        case () of
+          _ | byRef && (hasRef || isSelf) -> unify sp actual t >> mutableRef env x
+            | byRef || hasRef -> semError sp "incorrect ref modifier"
+            | isSelf, TySnapshot inner <- t -> case actual of
+                TySnapshot _ -> unify sp actual t >> pure x
+                _ -> unify sp actual inner >> pure (borrow x)
+            | otherwise -> unify sp actual t >> pure x
+  forM_ (zip (drop (if method then 1 else 0) ps) raw) $ \(S.Param _ _ i _, S.Arg s _ clause) -> do
+    let checkName n = when (S.identText i /= S.identText n) (semError s ("expected argument " <> S.identText i))
+    case clause of
+      S.ArgNamed _ n _ -> checkName n
+      S.ArgFieldInitShorthand _ n -> checkName n
+      _ -> pure ()
+  values <- zipWithM input ps args
+  (resolved, concrete) <- if extern then pure (localEnv, map snd gs)
+    else Traits.complete (Traits.programFor env) local q item
+  t <- maybe (pure unit) (parseType resolved) (S.fnReturn fn)
+  let callee = if extern then CallExtern (QualName [lastName q]) else CallFn q
+  pure (Expr t sp (ECall (callee concrete) values))
+
+construct :: Env -> Span -> S.Path Span -> [S.StructArg Span] -> TC Expr
+construct env sp path args = do
+  ty <- typeApplication env path
+  fields <- productFields env sp ty
+  let names = [S.identText i | S.StructArgSingle _ i _ <- args]
+  unless (length names == length (nub names) && all (`elem` map fst fields) names) (semError sp "duplicate or unknown struct member")
+  when (any (\case S.StructArgTail {} -> True; _ -> False) args) (outside sp "struct update")
+  unless (length names == length fields) (semError sp "missing struct member")
+  -- Evaluate in source order even when the struct layout differs.
+  values <- forM args $ \case
+    S.StructArgSingle s i raw -> do
+      let n = S.identText i
+      t <- maybe (semError s "unknown field") pure (lookup n fields)
+      value <- maybe (ident env (S.Path s False [S.Segment s i Nothing])) (expression env) raw
+      unify s (exprTy value) t
+      v <- newVar
+      pure (n, v, value)
+    S.StructArgTail s _ -> outside s "struct update"
+  let ordered = [Expr t sp (EVar v) | (n,t) <- fields, (m,v,_) <- values, m == n]
+      body = Expr ty sp (EConstruct (QualName [tyName ty]) ordered)
+  pure (foldr (\(_,v,x) -> letExpr sp (PBind v) x) body values)
+
+ifExpr :: Env -> S.IfExpr Span -> TC Expr
+ifExpr env (S.IfExpr sp cs yes alt) = do
+  no <- case alt of
+    Nothing -> pure (empty sp)
+    Just (S.ElseBlock _ b) -> block env b
+    Just (S.ElseIf _ e) -> ifExpr env e
+  conditions env sp cs (\e -> block e yes) no
+
+conditions :: Env -> Span -> [S.Condition Span] -> (Env -> TC Expr) -> Expr -> TC Expr
+conditions env sp cs yes no = case cs of
+  [] -> yes env
+  S.CondExpr _ raw : more -> do
+    cond <- expression env raw
+    body <- conditions env sp more yes no
+    choose sp cond body no
+  S.CondLet _ pats raw : more -> do
+    value <- expression env raw
+    cases <- forM pats $ \p -> do
+      (env', pat) <- bindPattern env (exprTy value) p
+      MatchArmC pat <$> conditions env' sp more yes no
+    t <- common sp (no : [x | MatchArmC _ x <- cases])
+    pure (Expr t sp (EMatch value (cases <> [MatchArmC PWild no])))
+
+propagate :: Env -> Span -> Expr -> TC Expr
+propagate env sp x = do
+  t <- walk (exprTy x)
+  target <- walk (returnType env)
+  (payload, errorType) <- case (t, target) of
+    (App "Option" a, App "Option" _) -> pure (a, unit)
+    (App2 "Result" a b, App2 "Result" _ c) -> unify sp b c >> pure (a,b)
+    _ -> semError sp "incompatible ? operand and return type"
+  a <- newVar
+  b <- newVar
+  let ok = MatchArmC (PVariant (QualName []) 0 (PBind a)) (Expr payload sp (EVar a))
+      failure = variant target 1 (Expr errorType sp (EVar b)) sp
+      err = MatchArmC (PVariant (QualName []) 1 (PBind b)) (Expr never sp (EReturn failure))
+  pure (Expr payload sp (EMatch x [ok,err]))
+
+forExpr :: Env -> Span -> S.Pattern Span -> S.Expr Span -> S.Block Span -> TC Expr
+forExpr env sp pat iterable body = do
+  iter <- newVar
+  let variable t v = Expr t sp (EVar v)
+      stop = Expr never sp (EBreak Nothing)
+      loop e = Expr unit sp (ELoop e)
+      user t = do
+        (env', p) <- bindPattern env t pat
+        unless (irrefutable p) (semError sp "refutable for pattern")
+        b <- block env' {loopType = Just unit} body
+        unify sp (exprTy b) unit
+        pure (p,b)
+  case iterable of
+    S.EBinary _ start S.BDotDot end -> do
+      lo <- expression env start
+      hi <- expression env end
+      let t = exprTy lo
+      unify sp t (exprTy hi)
+      bound <- newVar
+      (p,b) <- user t
+      let now = variable t iter
+      test <- binary sp S.BLT now (variable t bound)
+      one <- number sp t 1
+      inc <- binary sp S.BPlus now one
+      let advance = Expr unit sp (EAssign iter inc)
+          arm = letExpr sp p now (seqExpr sp advance b)
+      branch <- choose sp test arm stop
+      pure (letExpr sp (PBind iter) lo (letExpr sp (PBind bound) hi (loop branch)))
+    _ -> do
+      value <- expression env iterable
+      t <- walk (exprTy value)
+      (item, op) <- case t of
+        App "Span" a -> pure (TySnapshot a, "span_pop_front")
+        App "Array" a -> pure (a, "array_pop_front")
+        _ -> outside sp ("iterator " <> tyName t)
+      (p,b) <- user item
+      let next = intrinsic sp op (option item) [Expr t sp (ERef iter)]
+          match = Expr unit sp (EMatch next
+            [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
+            , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
+      pure (letExpr sp (PBind iter) value (loop match))

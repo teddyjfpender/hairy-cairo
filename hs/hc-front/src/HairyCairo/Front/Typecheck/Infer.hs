@@ -1,0 +1,369 @@
+-- | Inference variables are scoped to a monomorphic function instance.
+-- Numeric defaults are delayed until all uses, including loop bodies and
+-- later statements, have constrained the corresponding binding.
+module HairyCairo.Front.Typecheck.Infer
+  ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
+  , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
+  , number, require, obligations, withSpan, parseType, genericArgs, argExpr
+  , constInteger, literal, lookupName, paramsOf, bindGenerics
+  , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
+  , argumentNames, parentImpl, projectedBindings
+  ) where
+
+import Control.Monad (forM, forM_, unless, when, zipWithM_)
+import Control.Monad.Except (liftEither)
+import Control.Monad.State.Strict (StateT, evalStateT, gets, modify')
+import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as Utf8
+import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Parser (SyntaxError (..))
+import HairyCairo.Front.Resolve
+import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Syntax.Literal (decodeNumber, decodeString)
+import HairyCairo.Front.Types
+
+data Binding = Binding VarId Ty Bool
+
+data Closure = Closure [S.Param Span] (Maybe (S.Expr Span)) (S.Expr Span) Env
+
+data Env = Env
+  { index :: Index
+  , declarations :: Map QualName TypeDecl
+  , scope :: [Text]
+  , locals :: Map Text Binding
+  , generics :: Map Text GenericArgC
+  , closures :: Map Text Closure
+  , returnType :: Ty
+  , loopType :: Maybe Ty
+  , opened :: Map Text [Text]
+  , expanding :: [QualName]
+  }
+
+initial :: Index -> Env
+initial table = Env table mempty (root table) mempty mempty mempty unit Nothing mempty []
+
+data Obligation = Obligation Span Text [Ty]
+
+data Infer = Infer
+  { counter :: !Int
+  , links :: !(Map TyVarId Ty)
+  , numeric :: ![(Span, Ty, Integer)]
+  , pending :: ![Obligation]
+  }
+
+type TC = StateT Infer (Either FrontError)
+
+runTC :: TC a -> Either FrontError a
+runTC m = evalStateT m (Infer 0 mempty [] [])
+
+fresh :: TC Int
+fresh = do
+  i <- gets counter
+  modify' (\s -> s {counter = i + 1})
+  pure i
+
+freshType :: TC Ty
+freshType = TyVar . TyVarId <$> fresh
+
+newVar :: TC VarId
+newVar = VarId <$> fresh
+
+withSpan :: Span -> Either Text a -> TC a
+withSpan s = liftEither . first (FrontError "FE-SEM-1" s)
+
+syntax :: Either SyntaxError a -> TC a
+syntax = liftEither . first (\(SyntaxError code sp msg) -> FrontError code sp msg)
+
+walk :: Ty -> TC Ty
+walk t = case t of
+  TyVar v -> gets (Map.lookup v . links) >>= \case
+    Nothing -> pure t
+    Just dst -> do
+      target <- walk dst
+      modify' (\s -> s {links = Map.insert v target (links s)})
+      pure target
+  TyCon q as -> TyCon q <$> mapArgsM walk as
+  TyTuple ts -> TyTuple <$> traverse walk ts
+  TyFixedArray a n -> (\x -> TyFixedArray x n) <$> walk a
+  TySnapshot a -> TySnapshot <$> walk a
+  TyClosure n ts -> TyClosure n <$> traverse walk ts
+
+unifyList :: Span -> [Ty] -> [Ty] -> TC ()
+unifyList s xs ys = do
+  unless (length xs == length ys) (semError s ("expected " <> decimal (length ys) <> " elements, found " <> decimal (length xs)))
+  zipWithM_ (unify s) xs ys
+
+unify :: Span -> Ty -> Ty -> TC ()
+unify s actual expected = do
+  x <- walk actual
+  y <- walk expected
+  let mismatch = semError s ("expected " <> tyName y <> ", found " <> tyName x)
+      bind v dst = do
+        when (Set.member v (freeTypes dst)) (semError s "recursive type constraint")
+        modify' (\st -> st {links = Map.insert v dst (links st)})
+      arg (GType a) (GType b) = unify s a b
+      arg a b = unless (a == b) mismatch
+  case (x, y) of
+    _ | x == y || x == never || y == never -> pure ()
+    (TyVar v, dst) -> bind v dst
+    (src, TyVar v) -> bind v src
+    (TyCon a as, TyCon b bs) | a == b && length as == length bs -> zipWithM_ arg as bs
+    (TyTuple as, TyTuple bs) -> unifyList s as bs
+    (TySnapshot a, TySnapshot b) -> unify s a b
+    (TyFixedArray a i, TyFixedArray b j) | i == j -> unify s a b
+    _ -> mismatch
+
+close :: Span -> Ty -> TC Ty
+close sp t = do
+  x <- walk t
+  unless (Set.null (freeTypes x)) (semError sp ("cannot infer type " <> tyName x))
+  pure x
+
+number :: Span -> Ty -> Integer -> TC Expr
+number sp t n = do
+  modify' (\s -> s {numeric = (sp, t, n) : numeric s})
+  pure (Expr t sp (ELit n))
+
+defaultNumbers :: TC ()
+defaultNumbers = do
+  ns <- gets numeric
+  forM_ ns $ \(sp, t, _) -> walk t >>= \case
+    TyVar _ -> unify sp t felt
+    _ -> pure ()
+  forM_ ns $ \(sp, t, n) -> do
+    target <- close sp t
+    let check u = case integerRange u of
+          Just (lo, hi) -> unless (lo <= n && n <= hi) (semError sp ("literal " <> decimal n <> " out of range for " <> tyName u))
+          Nothing -> semError sp ("invalid numeric type " <> tyName target)
+    case target of
+      App "NonZero" inner -> when (n == 0) (semError sp "expected a nonzero literal") >> check inner
+      _ -> check target
+
+require :: Span -> Text -> [Ty] -> TC ()
+require sp n ts = modify' (\s -> s {pending = Obligation sp n ts : pending s})
+
+obligations :: TC [Obligation]
+obligations = gets pending >>= traverse (\(Obligation s n ts) -> Obligation s n <$> traverse (close s) ts)
+
+lookupName :: Env -> S.Path Span -> TC QualName
+lookupName env path = case S.pathIdents path of
+  -- A named impl witness is already a resolved item. In particular, a trait
+  -- may be implemented in a private module behind a public re-export.
+  n : rest | Just (GImpl (QualName q) _) <- Map.lookup n (generics env) -> pure (QualName (q <> rest))
+           | Just q <- Map.lookup n (opened env) -> resolveHere (q <> rest)
+  names -> resolveHere names
+  where
+    resolveHere = liftEither . resolve (index env) (scope env) (S.pathAnn path)
+
+genericArgs :: S.Path a -> [S.Expr a]
+genericArgs path = [argExpr a | seg <- S.pathSegments path, Just as <- [S.segGenerics seg], a <- S.gaArgs as]
+
+argExpr :: S.GenericArg a -> S.Expr a
+argExpr (S.GenericArgUnnamed _ e) = e
+argExpr (S.GenericArgNamed _ _ e) = e
+
+literal :: Span -> Bool -> Text -> TC (Integer, Maybe Text)
+literal sp short raw
+  | short = do
+      str <- withSpan sp (decodeString raw)
+      let suffix = snd (T.breakOnEnd "'" raw)
+      when (BS.length (Utf8.encodeUtf8 str) > 31) (semError sp "short string exceeds 31 bytes")
+      pure (shortString str, T.stripPrefix "_" suffix)
+  | otherwise = withSpan sp (decodeNumber raw)
+
+constInteger :: Env -> S.Expr Span -> TC Integer
+constInteger env expr = case expr of
+  S.ELiteral s text -> fst <$> literal s False text
+  S.EShortString s text -> fst <$> literal s True text
+  S.EUnary _ S.UMinus x -> negate <$> rec x
+  S.EParenthesized _ x -> rec x
+  S.EBinary sp x op y -> do
+    l <- rec x
+    r <- rec y
+    case op of
+      S.BPlus -> pure (l + r)
+      S.BMinus -> pure (l - r)
+      S.BMul -> pure (l * r)
+      S.BDiv | r /= 0 -> pure (quot l r)
+      S.BMod | r /= 0 -> pure (rem l r)
+      _ -> outside sp "constant operation"
+  S.EPath path -> do
+    q <- lookupName env path
+    let sp = S.pathAnn path
+    case Map.lookup (lastName q) (generics env) of
+      Just (GConst (ConstInt n)) -> pure n
+      _ -> case Map.lookup q (items (index env)) of
+        Just (Definition ns (S.ItemConst _ _ _ _ _ body) _) -> do
+          when (q `elem` expanding env) (semError sp "constant cycle")
+          constInteger env {scope = ns, expanding = q : expanding env} body
+        _ -> outside sp ("constant " <> nameText q)
+  _ -> outside (S.exprAnn expr) "expected a constant integer"
+  where
+    rec = constInteger env
+
+typeParamNames :: [S.GenericParam a] -> [Text]
+typeParamNames ps = [S.identText i | S.GPType _ i <- ps]
+
+paramsOf :: S.Item a -> [S.GenericParam a]
+paramsOf item = fromMaybe [] $ case item of
+  S.ItemStruct _ _ _ _ gs _ -> gs
+  S.ItemEnum _ _ _ _ gs _ -> gs
+  S.ItemExternType _ _ _ _ gs -> gs
+  S.ItemTypeAlias _ _ _ _ gs _ -> gs
+  S.ItemImpl _ _ _ _ gs _ _ -> gs
+  S.ItemImplAlias _ _ _ _ gs _ -> gs
+  S.ItemTrait _ _ _ _ gs _ -> gs
+  S.ItemFunction _ _ _ fn _ -> S.fnGenerics fn
+  S.ItemExternFunction _ _ _ fn -> S.fnGenerics fn
+  _ -> Nothing
+
+-- | A named witness is part of a concrete function instance. Distinct
+-- explicit impl arguments can have different bodies at the same types.
+argumentNames :: [S.GenericParam a] -> [Text]
+argumentNames = concatMap $ \case
+  S.GPType _ i -> [S.identText i]
+  S.GPConst _ i _ -> [S.identText i]
+  S.GPImplNamed _ i _ _ -> [S.identText i]
+  _ -> []
+
+parentImpl :: Index -> QualName -> Maybe (QualName, Definition)
+parentImpl table member = do
+  let q = QualName (itemScope member)
+  def@(Definition _ S.ItemImpl {} _) <- Map.lookup q (items table)
+  pure (q, def)
+
+-- | Split the arguments on Impl::<T>::item::<U>. When the prefix is a
+-- witness like I or Self, reuse its previously selected concrete arguments.
+projectedBindings :: Env -> QualName -> S.Path Span -> TC ([(Text, GenericArgC)], [S.Expr Span])
+projectedBindings env member path = case parentImpl (index env) member of
+  Nothing -> pure ([], genericArgs path)
+  Just (owner, Definition _ item _) -> do
+    let sp = S.pathAnn path
+        params = paramsOf item
+        names = argumentNames params
+        args seg = maybe [] (map argExpr . S.gaArgs) (S.segGenerics seg)
+        (prefix, suffix) = case reverse (S.pathSegments path) of
+          lastSeg : prev : _ -> (args prev, args lastSeg)
+          _ -> ([], genericArgs path)
+    bindings <- case S.pathIdents path of
+      firstName : _ | Just (GImpl impl values) <- Map.lookup firstName (generics env), impl == owner -> do
+        unless (length values == length names && null prefix) (semError sp "incorrect impl arguments")
+        pure (zip names values)
+      _ -> bindGenerics env sp params prefix
+    pure (bindings, suffix)
+
+-- | Positional type and const parameters. Anonymous trait witnesses are
+-- selected after inference from the concrete arguments.
+bindGenerics :: Env -> Span -> [S.GenericParam Span] -> [S.Expr Span] -> TC [(Text, GenericArgC)]
+bindGenerics env sp = go
+  where
+    go [] [] = pure []
+    go [] (_ : _) = semError sp "too many generic arguments"
+    go (gp : rest) args = case gp of
+      S.GPType _ i -> do
+        (ty, remaining) <- case args of
+          [] -> (,[]) <$> freshType
+          x : xs -> (,xs) <$> parseType env x
+        ((S.identText i, GType ty) :) <$> go rest remaining
+      S.GPConst _ i _ -> case args of
+        [] -> outside sp "const generic inference"
+        x : xs -> do
+          n <- constInteger env x
+          ((S.identText i, GConst (ConstInt n)) :) <$> go rest xs
+      _ -> go rest args
+
+parseType :: Env -> S.Expr Span -> TC Ty
+parseType env = \case
+  S.EPath path -> typeApplication env path
+  S.EUnary _ S.UAt ty -> TySnapshot <$> parseType env ty
+  S.ETuple _ ts -> TyTuple <$> traverse (parseType env) ts
+  S.EParenthesized _ t -> parseType env t
+  S.EFixedSizeArray s [ty] (Just size) -> do
+    n <- constInteger env size
+    unless (n > 0 && n <= 32767) (outside s "fixed array length outside 1..32767")
+    TyFixedArray <$> parseType env ty <*> pure n
+  S.EUnderscore _ -> freshType
+  x -> outside (S.exprAnn x) "expected a type"
+
+typeApplication :: Env -> S.Path Span -> TC Ty
+typeApplication env path = do
+  q <- lookupName env path
+  let n = lastName q
+      sp = S.pathAnn path
+      raw = genericArgs path
+  case (S.pathIdents path, Map.lookup n (generics env), Map.lookup q (items (index env))) of
+    ([_], Just (GType ty), _) -> do
+      unless (null raw) (semError sp "type parameter takes no arguments")
+      pure ty
+    (_, _, Just (Definition ns item _)) -> do
+      (inherited, own) <- projectedBindings env q path
+      gs <- bindGenerics env sp (paramsOf item) own
+      case item of
+        S.ItemTypeAlias _ _ _ _ _ ty -> do
+          when (q `elem` expanding env) (semError sp "recursive type alias")
+          parseType env {scope = ns, generics = Map.fromList (inherited <> gs), expanding = q : expanding env} ty
+        S.ItemExternType {} -> pure (TyCon (QualName [n]) (map snd gs))
+        S.ItemStruct {} -> pure (TyCon q (map snd gs))
+        S.ItemEnum {} -> pure (TyCon q (map snd gs))
+        _ -> semError sp (nameText q <> " is not a type")
+    _ | n == "CircuitInput", [x] <- raw -> do
+      k <- constInteger env x
+      when (k < 0 || k >= 32767) (semError sp "invalid circuit input number")
+      pure (TyCon (QualName ["CircuitInput"]) [GConst (ConstInt k)])
+    _ | n == "BoundedInt" && length raw == 2 -> do
+      ns <- traverse (constInteger env) raw
+      pure (TyCon (QualName [n]) (map (GConst . ConstInt) ns))
+    _ -> do
+      ts <- traverse (parseType env) raw
+      ctor sp n ts
+
+ctor :: Span -> Text -> [Ty] -> TC Ty
+ctor sp n ts = do
+  let primitive =
+        [ "felt252", "bool", "never", "bytes31", "ByteArray", "EcPoint", "EcState", "RangeCheck"
+        , "GasBuiltin", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "GasReserve", "System"
+        , "StorageBaseAddress", "StorageAddress", "ContractAddress", "ClassHash", "SegmentArena"
+        , "Formatter", "Error", "u384", "CircuitModulus", "qm31", "Sha256StateHandle", "Sha512StateHandle", "Secp256k1Point", "Secp256r1Point"
+        ]
+      unary = ["CircuitElement","Array", "Span", "Box", "NonZero", "Option", "Nullable", "Felt252Dict", "Felt252DictEntry", "SquashedFelt252Dict", "FromNullableResult", "IsZeroResult"]
+      arity k = unless (length ts == k) (semError sp ("incorrect type arguments for " <> n))
+  case n of
+    "usize" -> arity 0 >> pure usize
+    "m31" -> arity 0 >> pure m31
+    "u96" -> arity 0 >> pure u96
+    _ | Just _ <- integerWidth (Named n) -> arity 0 >> pure (Named n)
+      | n `elem` primitive -> arity 0 >> pure (Named n)
+      | n `elem` unary -> arity 1 >> pure (TyCon (QualName [n]) (map GType ts))
+      | n == "Result" -> arity 2 >> pure (TyCon (QualName [n]) (map GType ts))
+      | otherwise -> outside sp ("unresolved type " <> n)
+
+resolveTypes :: Index -> TC Program
+resolveTypes table = do
+  entries <- forM (Map.toList (items table)) $ \(q, Definition ns item _) -> do
+    let ps = paramsOf item
+        gs = typeParamNames ps
+        ids = take (length gs) (map TyVarId [-1, -2 ..])
+        env = (initial table) {scope = ns, generics = Map.fromList (zip gs (map (GType . TyVar) ids))}
+        save build attrs fs = do
+          when (length gs /= length ps) (outside (S.itemAnn item) "non-type parameter on user type")
+          when (length (Set.fromList (map fst fs)) /= length fs) (semError (S.itemAnn item) "duplicate member or variant")
+          pure [(q, build q ids fs, attributeNames attrs)]
+    case item of
+      S.ItemStruct _ attrs _ _ _ fields -> do
+        fs <- forM fields $ \(S.Member _ _ _ i t) -> (S.identText i,) <$> parseType env t
+        save StructDecl attrs fs
+      S.ItemEnum _ attrs _ _ _ fields -> do
+        fs <- forM fields $ \(S.Variant _ _ i t) -> (S.identText i,) <$> maybe (pure unit) (parseType env) t
+        save EnumDecl attrs fs
+      _ -> pure []
+  let defs = concat entries
+  pure (Program (Map.fromList [(q, decl) | (q, decl, _) <- defs]) (Map.fromList [(q, ds) | (q, _, ds) <- defs]) [])

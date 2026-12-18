@@ -22,6 +22,8 @@ module HairyCairo.Front.Core
   , Program (..)
   ) where
 
+import Data.Map.Strict (Map)
+import Data.Set (Set)
 import Data.Text (Text)
 import HairyCairo.Front.Syntax (Span)
 
@@ -77,11 +79,13 @@ data Expr = Expr {exprTy :: Ty, exprSpan :: Span, exprKind :: ExprKind}
 -- | Expression forms.
 data ExprKind
   = EVar VarId
+  | ERef VarId
   | ELit Integer
   | ELet Pattern Expr Expr
   | ESeq Expr Expr
   | ECall Callee [Expr]
   | EConstruct QualName [Expr]
+  | EIntrinsic Text [GenericArgC] [Expr]
   | EEnumVariant QualName Int Expr
   | ETuple [Expr]
   | EMember Expr Int
@@ -136,5 +140,9 @@ data TypeDecl
   deriving stock (Eq, Show)
 
 -- | A whole program.
-data Program = Program {progTypes :: [TypeDecl], progFns :: [FnDecl]}
+data Program = Program
+  { progTypes :: Map QualName TypeDecl
+  , progDerives :: Map QualName (Set Text)
+  , progFns :: [FnDecl]
+  }
   deriving stock (Eq, Show)

@@ -1,0 +1,367 @@
+-- | Structured Core to flat SSA. The mutable state is the compiler's current
+-- block cursor, not mutable target memory. Each branch starts from the same
+-- input environment. A join names new SSA values only where branches differ.
+module HairyCairo.Front.Lower.Builder
+  ( Build, lowerFn, failAt, refuse, invalid, at, source, currentFn, findFn
+  , varType, getVar, setVar, getImplicit, setImplicit, freshVar
+  , invoke, effect, one, split, enumCase, branchBool, finish, halt
+  , construct, deconstruct, enum, literalValue, unitValue, boolValue, snapshot
+  , arrayOf, panic, panicArray, propagatePanic, functionCall, takeRef
+  , typesOf, outputs, returns
+  ) where
+
+import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
+import Control.Monad.Except (ExceptT (..), MonadError, catchError, runExceptT, throwError)
+import Control.Monad.State.Strict (MonadState, StateT, gets, modify', runStateT)
+import Data.List (transpose)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes)
+import Data.Set (Set)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Ownership (linearise)
+import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Types
+
+data Key = Local VarId | Builtin Ty
+  deriving stock (Eq, Ord, Show)
+
+data Cursor = Cursor BlockId [LStatement] (Map Key LVar)
+
+data Context = Context
+  { program :: Program
+  , function :: FnDecl
+  , location :: Span
+  , nextBlock :: !Int
+  , variables :: !(Map LVar LVarInfo)
+  , blocks :: !(Map BlockId LBlock)
+  , resources :: !(Set LVar)
+  , cursor :: !Cursor
+  }
+
+-- The inner exception exits the current arm after emitting a terminator.
+-- A diagnostic uses the outer Either and cannot be caught by another arm.
+newtype Build a = Build (ExceptT () (StateT Context (Either FrontError)) a)
+  deriving newtype (Functor, Applicative, Monad, MonadState Context, MonadError ())
+
+instance MonadFail Build where
+  fail = failAt . T.pack
+
+failWith :: Text -> Text -> Build a
+failWith code msg = do
+  sp <- gets location
+  n <- gets (nameText . fnName . function)
+  Build (ExceptT (throwError (FrontError code sp (n <> ": " <> msg))))
+
+failAt, refuse, invalid :: Text -> Build a
+failAt = failWith "FE-LOW-1"
+refuse = failWith "FE-LOW-0"
+invalid = failWith "FE-SEM-1"
+
+source :: Build Program
+source = gets program
+
+typesOf :: Build (Map QualName TypeDecl)
+typesOf = gets (progTypes . program)
+
+currentFn :: Build FnDecl
+currentFn = gets function
+
+findFn :: QualName -> Build FnDecl
+findFn name = do
+  p <- source
+  case filter ((== name) . fnName) (progFns p) of
+    [f] -> pure f
+    _ -> failAt ("unresolved function " <> nameText name)
+
+at :: Span -> Build a -> Build a
+at sp action = do
+  old <- gets location
+  modify' (\s -> s {location = sp})
+  x <- action
+  modify' (\s -> s {location = old})
+  pure x
+
+outputs :: FnDecl -> [Ty]
+outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f]
+
+returns :: FnDecl -> [Ty]
+returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
+
+lowerFn :: Program -> FnDecl -> Build LVar -> Either FrontError LFunction
+lowerFn prog f action = do
+  let entry = BlockId 0
+      ps = fnImplicits f <> map paramTy (fnParams f)
+      vs = take (length ps) (map LVar [0 ..])
+      info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
+      inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
+      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) (Cursor entry [] inputs)
+      Build lower = action >>= finish
+  (_, ctx) <- runStateT (runExceptT lower) initial
+  let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
+  unless (length (blockOrder fn) == Map.size (blocks ctx))
+    (lowError (exprSpan (fnBody f)) "unreachable block in lowered function")
+  linearise prog fn
+
+freshVar :: Ty -> Build LVar
+freshVar ty = do
+  sp <- gets location
+  i <- gets (LVar . Map.size . variables)
+  modify' (\s -> s {variables = Map.insert i (LVarInfo ty sp) (variables s)})
+  pure i
+
+varType :: LVar -> Build Ty
+varType v = gets (Map.lookup v . variables) >>= maybe (failAt ("missing value " <> decimal v)) (pure . lvarTy)
+
+changeCursor :: (Cursor -> Cursor) -> Build ()
+changeCursor f = modify' (\s -> s {cursor = f (cursor s)})
+
+getKey :: Key -> Build LVar
+getKey k = do
+  Cursor _ _ env <- gets cursor
+  maybe (failAt ("missing input " <> decimal k)) pure (Map.lookup k env)
+
+setKey :: Key -> LVar -> Build ()
+setKey k v = changeCursor (\(Cursor b ss env) -> Cursor b ss (Map.insert k v env))
+
+getVar :: VarId -> Build LVar
+getVar = getKey . Local
+
+setVar :: VarId -> LVar -> Build ()
+setVar = setKey . Local
+
+getImplicit :: Ty -> Build LVar
+getImplicit = getKey . Builtin
+
+setImplicit :: Ty -> LVar -> Build ()
+setImplicit = setKey . Builtin
+
+takeRef :: Expr -> Build VarId
+takeRef (Expr _ _ (ERef v)) = pure v
+takeRef _ = failAt "ref argument was not resolved"
+
+newBlock :: Build BlockId
+newBlock = do
+  i <- gets nextBlock
+  modify' (\s -> s {nextBlock = i + 1})
+  pure (BlockId i)
+
+terminate :: Cursor -> BlockEnd -> Build ()
+terminate (Cursor b ss _) end = do
+  exists <- gets (Map.member b . blocks)
+  when exists (failAt "block terminated twice")
+  modify' (\s -> s {blocks = Map.insert b (LBlock (reverse ss) end) (blocks s)})
+
+halt :: BlockEnd -> Build a
+halt end = do
+  c <- gets cursor
+  terminate c end
+  throwError ()
+
+invoke :: Op -> [LVar] -> [Ty] -> Build [LVar]
+invoke op args tys = do
+  outs <- traverse freshVar tys
+  track args outs
+  changeCursor (\(Cursor b ss env) -> Cursor b (Invoke op args outs : ss) env)
+  pure outs
+
+effect :: [Ty] -> Op -> [LVar] -> [Ty] -> Build [LVar]
+effect builtins op args tys = do
+  inputs <- traverse getImplicit builtins
+  outputs' <- invoke op (inputs <> args) (builtins <> tys)
+  let (replaced, outs) = splitAt (length builtins) outputs'
+  zipWithM_ setImplicit builtins replaced
+  pure outs
+
+one :: Op -> [LVar] -> Ty -> Build LVar
+one op args t = do
+  [x] <- invoke op args [t]
+  pure x
+
+type Alternative = ([Ty], [LVar] -> Build LVar)
+
+split :: [Ty] -> Op -> [LVar] -> [Alternative] -> Build LVar
+split builtins op args alternatives = do
+  start@(Cursor _ _ initial) <- gets cursor
+  site <- gets location
+  active <- gets resources
+  bs <- traverse getImplicit builtins
+  arms <- forM alternatives $ \(ts, act) -> do
+    bid <- newBlock
+    outs <- traverse freshVar (builtins <> ts)
+    pure (MatchArmL bid outs, act)
+  terminate start (EndMatch op (bs <> args) (map fst arms))
+  exits <- fmap catMaybes $ forM arms $ \(MatchArmL b outs, act) -> do
+    modify' (\s -> s {cursor = Cursor b [] initial, location = site, resources = active})
+    track args outs
+    let (updates, values) = splitAt (length builtins) outs
+    zipWithM_ setImplicit builtins updates
+    (do v <- act values; c <- gets cursor; r <- gets resources; pure (Just (v,c,r))) `catchError` const (pure Nothing)
+  modify' (\s -> s {location = site})
+  case exits of
+    [] -> throwError ()
+    [(v, c, r)] -> modify' (\s -> s {cursor = c, resources = r}) >> pure v
+    _ -> do
+      join <- newBlock
+      -- Lexically local bindings of an arm do not escape its scope.
+      let keys = Map.keys initial
+          row (v, Cursor _ _ env, _) = v : [Map.findWithDefault old k env | (k, old) <- Map.toList initial]
+          rows = map row exits
+      merged <- forM (transpose rows) $ \case
+        [] -> failAt "empty join"
+        x : xs | all (== x) xs -> pure x
+               | otherwise -> do
+                   ty <- varType x
+                   others <- traverse varType xs
+                   unless (all (== ty) others) (failAt ("incompatible types at join " <> decimal (ty : others)))
+                   freshVar ty
+      let project ((_,_,r), incoming) =
+            let ids = Map.fromList (zip incoming merged)
+            in Set.map (\v -> Map.findWithDefault v v ids) r
+      case map project (zip exits rows) of
+        r : rs | all (== r) rs -> modify' (\s -> s {resources = r})
+        _ -> refuse "different dictionary ownership at branch join"
+      forM_ (zip exits rows) $ \((_, end, _), incoming) ->
+        terminate end (EndGoto join [(to, v) | (to,v) <- zip merged incoming, to /= v])
+      case merged of
+        out : values -> do
+          changeCursor (const (Cursor join [] (Map.fromList (zip keys values))))
+          pure out
+        _ -> failAt "missing result of join"
+
+snapshot :: LVar -> Build LVar
+snapshot v = do
+  t <- varType v
+  out <- freshVar (TySnapshot t)
+  changeCursor (\(Cursor b ss env) -> Cursor b (Invoke (typed "snapshot_take" t) [v] [v,out] : ss) env)
+  pure out
+
+construct :: Ty -> [LVar] -> Build LVar
+construct t args = one (typed "struct_construct" t) args t
+
+deconstruct :: LVar -> Build [LVar]
+deconstruct v = do
+  t <- varType v
+  ds <- typesOf
+  ts <- maybe (failAt ("expected a product " <> tyName t)) pure (members ds t)
+  let op = if peel t /= t then "struct_snapshot_deconstruct" else "struct_deconstruct"
+  invoke (typed op (peel t)) [v] ts
+
+enum :: Ty -> Int -> LVar -> Build LVar
+enum t i payload = one (Op "enum_init" [Type t, Value (toInteger i)]) [payload] t
+
+enumCase :: LVar -> [LVar -> Build LVar] -> Build LVar
+enumCase v arms = do
+  t <- varType v
+  ds <- typesOf
+  ts <- maybe (failAt ("expected an enum " <> tyName t)) pure (variants ds t)
+  unless (length ts == length arms) (failAt "incorrect number of enum arms")
+  let op = if peel t /= t then "enum_snapshot_match" else "enum_match"
+  split [] (typed op (peel t)) [v] [([u], \xs -> do [x] <- pure xs; arm x) | (u,arm) <- zip ts arms]
+
+branchBool :: LVar -> Build LVar -> Build LVar -> Build LVar
+branchBool cond yes no = enumCase cond [const no, const yes]
+
+literalValue :: Ty -> Integer -> Build LVar
+literalValue t n = case t of
+  Named "u256" -> limbs 2
+  Named "u512" -> limbs 4
+  App "NonZero" a -> do
+    when (n == 0) (invalid "zero value for NonZero")
+    let c = TyCon (QualName ["Const"]) [GType a, GConst (ConstInt n)]
+    immediate [GType c]
+  _ -> immediate [GConst (ConstInt n)]
+  where
+    immediate args = one (typed "const_as_immediate" (TyCon (QualName ["Const"]) (GType t : args))) [] t
+    limbs :: Int -> Build LVar
+    limbs k = do
+      let base = 2 ^ (128 :: Int)
+      parts <- traverse (literalValue (uint 128) . (\i -> n `div` (base ^ i) `mod` base)) [0 .. k - 1]
+      construct t parts
+
+unitValue :: Build LVar
+unitValue = construct unit []
+
+boolValue :: Bool -> Build LVar
+boolValue b = unitValue >>= enum bool (if b then 1 else 0)
+
+arrayOf :: Ty -> [LVar] -> Build LVar
+arrayOf t xs = do
+  a <- one (typed "array_new" t) [] (array t)
+  foldM (\arr item -> one (typed "array_append" t) [arr,item] (array t)) a xs
+
+panic :: Text -> Build a
+panic msg = do
+  code <- literalValue felt (shortString msg)
+  arrayOf felt [code] >>= panicArray
+
+panicArray :: LVar -> Build a
+panicArray dataArray = do
+  tag <- construct (Named "Panic") []
+  construct panicData [tag,dataArray] >>= propagatePanic
+
+propagatePanic :: LVar -> Build a
+propagatePanic dataVar = do
+  f <- currentFn
+  when (fnNoPanic f) (failAt "panic in a non-panicking function")
+  cleanup []
+  bs <- traverse getImplicit (fnImplicits f)
+  val <- enum (panicResult (outputs f)) 1 dataVar
+  halt (EndReturn (bs <> [val]))
+
+finish :: LVar -> Build a
+finish v = do
+  f <- currentFn
+  refs <- traverse (getVar . paramVar) (filter paramRef (fnParams f))
+  let args = refs <> [v]
+  cleanup args
+  bs <- traverse getImplicit (fnImplicits f)
+  ret <- if fnNoPanic f then pure args else do
+    pack <- construct (TyTuple (outputs f)) args
+    boxed <- enum (panicResult (outputs f)) 0 pack
+    pure [boxed]
+  halt (EndReturn (bs <> ret))
+
+functionCall :: QualName -> [Expr] -> [LVar] -> Build LVar
+functionCall q raw args = do
+  f <- findFn q
+  refs <- traverse (takeRef . fst) [(x,p) | (x,p) <- zip raw (fnParams f), paramRef p]
+  let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
+      consume outs = case reverse outs of
+        value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
+        [] -> failAt "function with no result"
+  outs <- effect (fnImplicits f) (Op "function_call" [UserFn q]) args rets
+  case outs of
+    [wrapped] | not (fnNoPanic f) -> enumCase wrapped [\v -> deconstruct v >>= consume, propagatePanic]
+    _ -> consume outs
+
+-- Dictionaries have a Destruct impl rather than Drop. Track their SSA
+-- ownership across calls, matches and early returns. An outstanding entry on
+-- a panic path must first be finalised with the value type's zero default.
+resource :: Ty -> Bool
+resource t = nameOf t `elem` ["Felt252Dict", "Felt252DictEntry"]
+
+track :: [LVar] -> [LVar] -> Build ()
+track consumed created = do
+  ts <- traverse varType created
+  let added = Set.fromList [v | (v,t) <- zip created ts, resource t]
+  modify' (\s -> s {resources = added <> (resources s Set.\\ Set.fromList consumed)})
+
+cleanup :: [LVar] -> Build ()
+cleanup returned = do
+  live <- gets resources
+  forM_ (Set.toAscList (live Set.\\ Set.fromList returned)) $ \v -> varType v >>= \case
+    App "Felt252Dict" item -> squash item v
+    App "Felt252DictEntry" item -> do
+      def <- if item == bool then boolValue False else literalValue item 0
+      one (typed "felt252_dict_entry_finalize" item) [v,def] (App "Felt252Dict" item) >>= squash item
+    _ -> failAt "invalid tracked dictionary"
+  where
+    squash item v = do
+      [_] <- effect [rc, gas, Named "SegmentArena"] (typed "felt252_dict_squash" item) [v] [App "SquashedFelt252Dict" item]
+      pure ()

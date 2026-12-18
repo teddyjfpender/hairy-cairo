@@ -1,7 +1,67 @@
 module Main (main) where
 
-import HairyCairo.Front (FrontError (..), parseCairo)
-import TestKit (runTests, unit)
+import Data.Either (isLeft, isRight)
+import Data.Text (Text)
+import HairyCairo.Front (compileSource)
+import HairyCairo.Sierra.Program (Program (..), ldLong, longGeneric)
+import TestKit (Test, runTests, unit)
+
+emits :: String -> Text -> [String] -> Test
+emits label source wanted = unit label $ case compileSource source True of
+  Left _ -> False
+  Right p -> all (`elem` operations p) wanted
+
+operations :: Program -> [String]
+operations = map (longGeneric . ldLong) . progLibfuncs
+
+rejects :: String -> Text -> Test
+rejects label source = unit label (isLeft (compileSource source True))
+
+countdown :: Text
+countdown = "fn main(mut n: u32) -> u32 { while n != 0 { n -= 1; }; n }"
 
 main :: IO ()
-main = runTests [unit "front end is an explicit placeholder" (parseCairo "fn main() {}" == Left NotYetImplemented)]
+main = runTests
+  [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
+  , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
+  , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
+      Right p -> "withdraw_gas" `notElem` operations p
+      Left _ -> False)
+  , unit "metered reserve cannot be created unmetered"
+      (isLeft (compileSource "fn main() { let _ = core::gas::gas_reserve_create(2); }" False))
+  , emits "u128 multiplication verifies the guarantee"
+      "fn main(a: u128, b: u128) -> u128 { a * b }"
+      ["u128_guarantee_mul", "u128_mul_guarantee_verify"]
+  , emits "array literals and snapshot iteration"
+      "fn main(n: felt252) -> felt252 { let a = array![n, 42]; let mut s = 0; for x in a.span() { s += *x; }; s }"
+      ["array_new", "array_append", "array_snapshot_pop_front"]
+  , emits "monomorphise a trait parameter on a user type"
+      ("trait Read<T> { fn read(self: @T) -> u8; } #[derive(Drop)] struct A { n: u8 } "
+      <> "impl ARead of Read<A> { fn read(self: @A) -> u8 { *self.n } } "
+      <> "fn generic<T, impl R: Read<T>>(x: @T) -> u8 { R::read(x) } "
+      <> "fn main() -> u8 { generic(@A { n: 3 }) }")
+      ["function_call"]
+  , emits "serialization of nested arrays"
+      ("#[derive(Drop,Serde)] struct Batch { items: Array<u64> } "
+      <> "fn main() -> u32 { let x = Batch { items: array![1, 2, 3] }; let mut a = array![]; "
+      <> "x.serialize(ref a); let mut s = a.span(); let y: Batch = Serde::deserialize(ref s).unwrap(); y.items.len() }")
+      ["array_append", "array_snapshot_pop_front", "u64_try_from_felt252"]
+  , unit "formatted panic uses the same native Core pipeline"
+      (isRight (compileSource "fn main(x: u128) { panic!(\"{}\", x); }" True))
+  , rejects "mismatched result" "fn main() -> bool { 42 }"
+  , rejects "bound check on numeric literal" "fn main() -> u8 { 256 }"
+  , rejects "unknown name" "fn main() -> felt252 { missing }"
+  , rejects "immutable assignment" "fn main() -> u32 { let x = 0; x += 1; x }"
+  , rejects "mismatched arithmetic" "fn main() -> u8 { 1_u8 + 1_u16 }"
+  , rejects "indeterminate type" "fn main() { let _ = array![]; }"
+  , rejects "refutable binding" "fn main() { let Some(x) = Some(3); }"
+  , rejects "non-exhaustive match" "fn main(b: bool) -> u32 { match b { true => 1 } }"
+  , rejects "use after move" "fn main() -> (Array<u8>, Array<u8>) { let a = array![4]; (a, a) }"
+  , rejects "unused linear resource" "struct R { n: u32 } fn main() { let _ = R { n: 1 }; }"
+  , rejects "fallible conversion" "fn main(x: u64) -> u8 { x.into() }"
+  , rejects "missing derive" ("#[derive(Drop)] struct D { x: u64 } fn main() { "
+      <> "let mut out = array![]; D { x: 2 }.serialize(ref out); }")
+  , rejects "violation of nopanic" "fn main(x: u8) -> u8 nopanic { x + 1 }"
+  , rejects "duplicate field" "struct D { a: u8, a: u32 } fn main() {}"
+  , rejects "recursive alias" "type A = B; type B = A; fn main(x: A) {}"
+  ]

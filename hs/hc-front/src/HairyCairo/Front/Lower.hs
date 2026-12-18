@@ -1,81 +1,403 @@
--- | Lowered: the flat-block, SSA, ownership-explicit IR (docs/spec/15-front-end.md §15.4; the
--- Haskell form of 03 §3.3 LIR), modelled on upstream @cairo-lang-lowering-2.19.6/src/objects.rs@
--- (cited, not copied). Seeded by fe-syntax as a skeleton; owned and extended by fe-lower.
+-- | Lower closed Core to linear, flat Sierra operations. Loops become
+-- recursive helpers before effect analysis, so calls, panic propagation and
+-- builtin threading have exactly one implementation.
 module HairyCairo.Front.Lower
-  ( LVar (..)
-  , BlockId (..)
-  , LVarInfo (..)
-  , LStatement (..)
-  , MatchInfo (..)
-  , MatchArmL (..)
-  , BlockEnd (..)
-  , LBlock (..)
-  , LFunction (..)
-  , LProgram (..)
+  ( module HairyCairo.Front.Lower.IR
+  , lower
   ) where
 
-import Data.Map.Strict (Map)
-import HairyCairo.Front.Core (QualName, Ty)
+import Control.Monad (forM, unless, when, zipWithM_)
+import Data.List (find)
+import Data.Maybe (isJust)
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core
+import HairyCairo.Front.Derive (derive)
+import HairyCairo.Front.Diagnostic (FrontError)
+import HairyCairo.Front.Lower.Builder
+import HairyCairo.Front.Lower.Circuit (circuit)
+import HairyCairo.Front.Lower.Effects (inferEffects)
+import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Numeric
+import HairyCairo.Front.Mono (liftLoops)
+import HairyCairo.Front.Typecheck.Pattern (irrefutable)
+import HairyCairo.Front.Types
 
--- | An SSA variable.
-newtype LVar = LVar Int
-  deriving stock (Eq, Ord, Show)
+lower :: Bool -> Program -> Either FrontError LProgram
+lower metered core = do
+  p <- derive core >>= inferEffects metered . liftLoops
+  fns <- forM (progFns p) $ \f -> lowerFn p f (expression (fnBody f))
+  pure (LProgram (progTypes p) fns)
 
--- | A block of a function.
-newtype BlockId = BlockId Int
-  deriving stock (Eq, Ord, Show)
+-- Mutable references are read immediately before invocation, after evaluating
+-- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).
+arguments :: [Expr] -> Build [LVar]
+arguments args = do
+  vals <- forM args $ \x -> case exprKind x of
+    ERef v -> pure (Left v)
+    _ -> Right <$> expression x
+  traverse (either getVar pure) vals
 
--- | A variable's type (monomorphic).
-newtype LVarInfo = LVarInfo {lvarTy :: Ty}
-  deriving stock (Eq, Show)
+expression :: Expr -> Build LVar
+expression (Expr ty sp kind) = at sp $ case kind of
+  EVar v -> getVar v
+  ERef _ -> failAt "ref outside a call"
+  ELit n -> literalValue ty n
+  ELet p rhs body -> expression rhs >>= bind p >> expression body
+  ESeq a b -> expression a >> expression b
+  EAssign v rhs -> expression rhs >>= setVar v >> unitValue
+  EConstruct _ fields -> traverse expression fields >>= construct ty
+  ETuple fields -> traverse expression fields >>= construct ty
+  EEnumVariant _ i value -> expression value >>= enum ty i
+  EMember value i -> do
+    xs <- expression value >>= deconstruct
+    case drop i xs of
+      v : _ -> pure v
+      _ -> failAt "member index outside struct"
+  ESnapshot x -> expression x >>= snapshot
+  EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
+  EIf cond yes no -> do
+    b <- expression cond
+    branchBool b (expression yes) (expression no)
+  EMatch value arms -> expression value >>= \v -> matchValue v arms
+  EReturn x -> expression x >>= finish
+  EPanic x -> expression x >>= panicArray
+  ECall (CallFn q []) args -> arguments args >>= functionCall q args
+  ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
+  _ -> failAt "unresolved call or loop after monomorphisation"
 
--- | Statements (upstream @Statement@).
-data LStatement
-  = LConst LVar Integer
-  | LCall QualName [LVar] [LVar]
-  | LStructConstruct LVar [LVar]
-  | LStructDestructure LVar [LVar]
-  | LEnumConstruct LVar Int LVar
-  | LSnapshot LVar LVar LVar
-  | LDesnap LVar LVar
-  | LIntoBox LVar LVar
-  | LUnbox LVar LVar
-  | LDup LVar LVar LVar
-  | LDrop LVar
-  deriving stock (Eq, Show)
+bind :: Pattern -> LVar -> Build ()
+bind p v = case p of
+  PBind name -> setVar name v
+  PWild -> pure ()
+  PTuple fields -> unpack fields
+  PStruct _ fields -> unpack fields
+  _ -> refuse "nested refutable pattern"
+  where
+    unpack fields = do
+      values <- deconstruct v
+      unless (length fields == length values) (failAt "product binding arity")
+      zipWithM_ bind fields values
 
--- | A branching extern call or an enum match.
-data MatchInfo
-  = MatchExtern QualName [LVar] [MatchArmL]
-  | MatchEnum LVar [MatchArmL]
-  deriving stock (Eq, Show)
+matchValue :: LVar -> [MatchArmC] -> Build LVar
+matchValue v arms = do
+  t <- varType v
+  ds <- typesOf
+  case arms of
+    MatchArmC p action : _ | irrefutable p -> bind p v >> expression action
+    _ | Just ts <- variants ds t -> do
+          let hit i (MatchArmC (PVariant _ j _) _) = i == j
+              hit _ (MatchArmC p _) = irrefutable p
+              arm i payload = case find (hit i) arms of
+                Just (MatchArmC (PVariant _ _ pat) body) -> bind pat payload >> expression body
+                Just (MatchArmC PWild body) -> expression body
+                Just (MatchArmC p body) -> do
+                  when (t /= peel t) (refuse "binding a snapshot wildcard")
+                  enum t i payload >>= bind p
+                  expression body
+                Nothing -> invalid "non-exhaustive enum match"
+          enumCase v [arm i | i <- [0 .. length ts - 1]]
+      | otherwise -> numericMatch t arms
+  where
+    numericMatch _ [] = invalid "non-exhaustive value match"
+    numericMatch t (MatchArmC p body : rest) = case p of
+      PLit n -> do
+        x <- literalValue t n
+        cond <- equal v x
+        branchBool cond (expression body) (numericMatch t rest)
+      _ | irrefutable p -> bind p v >> expression body
+        | otherwise -> refuse "match pattern"
 
--- | A match arm: target block and the variables it binds.
-data MatchArmL = MatchArmL BlockId [LVar]
-  deriving stock (Eq, Show)
+opFor :: Text -> [GenericArgC] -> Build Op
+opFor n gs = Op n <$> traverse convert gs
+  where
+    convert (GType t) = pure (Type t)
+    convert (GConst (ConstInt k)) = pure (Value k)
+    convert _ = refuse "unsupported extern generic"
 
--- | Block ends (upstream @BlockEnd@ without @NotSet@, INV-LOW-7).
-data BlockEnd
-  = EndReturn [LVar]
-  | EndPanic LVar
-  | EndGoto BlockId [(LVar, LVar)]
-  | EndMatch MatchInfo
-  deriving stock (Eq, Show)
+external :: Text -> [GenericArgC] -> Ty -> [LVar] -> Build LVar
+external n gs t args = do
+  op <- opFor n gs
+  case n of
+    "unsafe_panic" -> halt (EndMatch op [] [])
+    "trace" -> invoke op args [] >> unitValue
+    "print" -> invoke op args [] >> unitValue
+    "revoke_ap_tracking" -> invoke op args [] >> unitValue
+    "enum_boxed_match" -> do
+      ds <- typesOf
+      ts <- maybe (invalid "expected boxed enum variants") pure (variants ds t)
+      split [] op args [([ty], \vs -> do [v] <- pure vs; enum t i v) | (i,ty) <- zip [0 ..] ts]
+    "local_into_box" -> one op args t
+    "bounded_int_guarantee_verify" -> effect [rc] op args [] >> unitValue
+    "ec_neg_nz" -> one op args t
+    "blake2s_compress_guarantees" -> one op args t
+    "blake2s_finalize_guarantees" -> one op args t
+    "bounded_int_wrap_non_zero" -> one op args t
+    "u128_to_u32_guarantees" -> case t of
+      TyTuple ts -> invoke op args ts >>= construct t
+      _ -> failAt "expected tuple of guarantees"
+    _ | "_const" `T.isSuffixOf` n -> one op args t
+      | otherwise -> refuse ("extern function " <> n)
 
--- | A flat block.
-data LBlock = LBlock {lblockStmts :: [LStatement], lblockEnd :: BlockEnd}
-  deriving stock (Eq, Show)
+intrinsic :: Text -> [GenericArgC] -> Ty -> [Expr] -> [LVar] -> Build LVar
+intrinsic op gs t raw xs = do
+  let firstTy = case raw of a : _ -> exprTy a; _ -> unit
+      ref = case raw of a : _ -> takeRef a; _ -> failAt "missing receiver"
+      none = unitValue >>= enum t 1
+      some = enum t 0
+      oneEffect bs name = do
+        [v] <- effect bs (plain name) xs [t]
+        pure v
+      arrayInput a = case firstTy of
+        App "Span" item -> do [sa] <- deconstruct a; pure (item,sa)
+        TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
+        TySnapshot (App "Array" item) -> pure (item,a)
+        _ -> refuse ("array receiver " <> tyName firstTy)
+      panicCode v = arrayOf felt [v] >>= panicArray
+      unwrap a failArm = enumCase a [pure, failArm]
+  case (op,t,xs) of
+    ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
+      [([], const unitValue), ([], const (panic "Out of gas"))]
+    ("assert",_,[cond,msg]) -> branchBool cond unitValue (panicCode msg)
+    ("panic_with_felt252",_,[msg]) -> panicCode msg
+    ("unwrap",_,[a]) -> unwrap a (const (panic (nameOf firstTy <> "::unwrap failed.")))
+    ("expect",_,[a,msg]) -> unwrap a (const (panicCode msg))
+    ("unwrap_or",_,[a,fallback]) -> unwrap a (const (pure fallback))
+    ("unwrap_syscall",_,[a]) -> unwrap a panicArray
+    ("unwrap_err",_,[a]) -> enumCase a [const (panic "Result::unwrap_err failed."), pure]
+    (_,_,[a]) | op `elem` ["is_some","is_none","is_ok","is_err"] -> do
+      let positive = op `elem` ["is_some","is_ok"]
+      enumCase a [const (boolValue positive),const (boolValue (not positive))]
+    ("array_init",App "Array" item,_) -> arrayOf item xs
+    ("array_new",App "Array" item,[]) -> arrayOf item []
+    ("default",App "Felt252Dict" item,[]) -> do
+      unless (item `elem` [uint 8,uint 16,uint 32,uint 64,uint 128,felt,bool]) (refuse ("dictionary value " <> tyName item))
+      [d] <- effect [Named "SegmentArena"] (typed "felt252_dict_new" item) [] [t]
+      pure d
+    (_,_,d : key : rest) | op `elem` ["dict_get","dict_insert","dict_entry"], App "Felt252Dict" item <- firstTy -> do
+      [entry,old] <- invoke (typed "felt252_dict_entry_get" item) [d,key] [App "Felt252DictEntry" item,item]
+      case (op,rest) of
+        ("dict_entry",[]) -> construct t [entry,old]
+        _ -> do
+          who <- ref
+          val <- case rest of
+            [x] -> pure x
+            [] -> pure old
+            _ -> failAt "dictionary operation arity"
+          one (typed "felt252_dict_entry_finalize" item) [entry,val] firstTy >>= setVar who
+          if op == "dict_get" then pure old else unitValue
+    ("dict_finalize",App "Felt252Dict" item,_) -> one (typed "felt252_dict_entry_finalize" item) xs t
+    ("dict_squash",App "SquashedFelt252Dict" item,_) -> do
+      [v] <- effect [rc,gas,Named "SegmentArena"] (typed "felt252_dict_squash" item) xs [t]
+      pure v
+    ("dict_entries",_,_) | App "SquashedFelt252Dict" item <- firstTy ->
+      one (typed "squashed_felt252_dict_entries" item) xs t
+    ("default",App "Array" item,[]) -> arrayOf item []
+    ("default",Named "ByteArray",[]) -> do
+      dataWords <- arrayOf (Named "bytes31") []
+      pending <- literalValue felt 0
+      len <- literalValue usize 0
+      construct t [dataWords,pending,len]
+    ("default",Named "Formatter",[]) -> do
+      buf <- intrinsic "default" [] (Named "ByteArray") [] []
+      construct t [buf]
+    ("default",App "Nullable" item,[]) -> one (typed "null" item) [] t
+    ("default",App "Option" _,[]) -> none
+    ("default",Named "bool",[]) -> boolValue False
+    ("default",_,[]) | isJust (integerRange t) -> literalValue t 0
+    ("array_append",_,[a,x]) -> do
+      v <- ref
+      item <- varType x
+      one (typed "array_append" item) [a,x] (array item) >>= setVar v
+      unitValue
+    ("span",_,[snap]) -> construct t [snap]
+    ("fixed_span",App "Span" item,[arr]) -> do
+      vals <- deconstruct arr
+      sa <- arrayOf item vals >>= snapshot
+      construct t [sa]
+    (_,_,[a]) | op `elem` ["array_len","is_empty"] -> do
+      (item,sa) <- arrayInput a
+      len <- one (typed "array_len" item) [sa] usize
+      if op == "array_len" then pure len else zeroCase len (boolValue True) (const (boolValue False))
+    (_,_,[a,k]) | op `elem` ["array_at","array_get"] -> do
+      (item,sa) <- arrayInput a
+      let snap = TySnapshot item
+      split [rc] (typed "array_get" item) [sa,k]
+        [ ([box snap], \vs -> do [b] <- pure vs; if op == "array_get" then some b else one (typed "unbox" snap) [b] snap)
+        , ([], const (if op == "array_get" then none else panic "Index out of bounds"))]
+    ("array_slice",_,[a,i,len]) -> do
+      (item,sa) <- arrayInput a
+      split [rc] (typed "array_slice" item) [sa,i,len]
+        [ ([TySnapshot (array item)], construct t), ([], const (panic "Index out of bounds"))]
+    ("array_pop_front",App "Option" item,[a]) -> do
+      v <- ref
+      split [] (typed "array_pop_front" item) [a]
+        [ ([array item,box item], \vs -> do
+             [a',b] <- pure vs
+             setVar v a'
+             one (typed "unbox" item) [b] item >>= some)
+        , ([array item], \vs -> do [a'] <- pure vs; setVar v a'; none)]
+    ("array_pop_front_consume",App "Option" pair,[a]) | App "Array" item <- firstTy ->
+      split [] (typed op item) [a]
+        [ ([array item,box item], \vs -> do
+             [a',b] <- pure vs
+             x <- one (typed "unbox" item) [b] item
+             construct pair [a',x] >>= some)
+        , ([], const none)]
+    (_,App "Option" snap,[a]) | op `elem` ["span_pop_front","span_pop_back"] -> do
+      (item,sa) <- arrayInput a
+      v <- ref
+      let lib = if op == "span_pop_front" then "array_snapshot_pop_front" else "array_snapshot_pop_back"
+          replace sa' = construct firstTy [sa'] >>= setVar v
+          arr = TySnapshot (array item)
+      split [] (typed lib item) [sa]
+        [ ([arr,box snap], \vs -> do
+             [sa',b] <- pure vs
+             replace sa'
+             one (typed "unbox" snap) [b] snap >>= some)
+        , ([arr], \vs -> do [sa'] <- pure vs; replace sa'; none)]
+    ("multi_pop_back",App "Option" out@(TySnapshot (App "Box" popped)),[a]) -> do
+      (item,sa) <- arrayInput a
+      v <- ref
+      let replace sa' = construct firstTy [sa'] >>= setVar v
+          arr = TySnapshot (array item)
+      split [rc] (typed "array_snapshot_multi_pop_back" popped) [sa]
+        [ ([arr,out], \vs -> do [sa',b] <- pure vs; replace sa'; some b)
+        , ([arr], \vs -> do [sa'] <- pure vs; replace sa'; none)]
+    ("try_into",App "Option" out@(TySnapshot (App "Box" popped)),[a]) | App "Span" _ <- firstTy -> do
+      (_,sa) <- arrayInput a
+      split [] (typed "tuple_from_span" popped) [sa]
+        [ ([out], \vs -> do [b] <- pure vs; some b), ([], const none)]
+    ("Box",App "Box" item,[a]) -> one (typed "into_box" item) [a] t
+    ("unbox",_,[a]) -> one (typed "unbox" t) [a] t
+    ("Nullable",App "Nullable" item,[a]) -> do
+      b <- one (typed "into_box" item) [a] (box item)
+      one (typed "nullable_from_box" item) [b] t
+    ("forward_snapshot",_,[a]) | TySnapshot (App tag item) <- firstTy ->
+      one (typed (if tag == "Box" then "box_forward_snapshot" else "nullable_forward_snapshot") item) [a] t
+    ("match_nullable",App "FromNullableResult" item,[a]) -> split [] (typed "match_nullable" item) [a]
+      [([], const (unitValue >>= enum t 0)), ([box item], \vs -> do [b] <- pure vs; enum t 1 b)]
+    ("nullable_deref",_,[a]) -> split [] (typed "match_nullable" t) [a]
+      [([], const (panic "Nullable is null")), ([box t], \vs -> one (typed "unbox" t) vs t)]
+    (_,_,_) | Just name <- T.stripPrefix "circuit_" op -> circuit name t xs
+    ("u128_byte_reverse",_,_) -> oneEffect [Named "Bitwise"] op
+    (_,_,_) | op `elem` ["sha256_state_handle_init","sha256_state_handle_digest","sha512_state_handle_init","sha512_state_handle_digest"] ->
+      one (plain op) xs t
+    (_,_,_) | op `elem` ["blake2s_compress", "blake2s_finalize"] -> one (plain op) xs t
+    ("qm31_unpack",_,_) -> effect [rc] (plain op) xs (replicate 4 m31) >>= construct t
+    ("qm31_pack",_,_) -> one (plain op) xs t
+    (_,_,_) | "m31_" `T.isPrefixOf` op -> one (plain op) xs t
+    (_,Named "qm31",_) | op `elem` ["add","sub","mul"] -> one (plain ("qm31_" <> op)) xs t
+    ("div",Named "qm31",[a,b]) -> do
+      nz <- zeroCase b (panic "qm31_div by 0") pure
+      one (plain "qm31_div") [a,nz] t
+    ("ec_state_init",_,[]) -> one (plain op) [] t
+    (_,App "Option" point,_) | op `elem` ["ec_state_try_finalize_nz","ec_point_try_new_nz","ec_point_from_x_nz"] ->
+      split [rc | op == "ec_point_from_x_nz"] (plain op) xs
+        [([point], \vs -> do [x] <- pure vs; some x), ([], const none)]
+    (_,_,_) | op `elem` ["ec_state_add_mul","ec_state_add"] -> do
+      who <- ref
+      [st] <- effect [Named "EcOp" | op == "ec_state_add_mul"] (plain op) xs [firstTy]
+      setVar who st
+      unitValue
+    ("ec_finalize",_,[st]) -> ecFinalize st
+    ("neg",Named "EcPoint",_) -> one (plain "ec_neg") xs t
+    ("add",Named "EcPoint",[a,b]) -> do
+      st <- one (plain "ec_state_init") [] (Named "EcState")
+      let add state point = zeroCase point (pure state)
+            (\p -> one (plain "ec_state_add") [state,p] (Named "EcState"))
+      add st a >>= (\st' -> add st' b) >>= ecFinalize
+    (_,_,_) | op `elem` ["ec_point_unwrap", "ec_x", "ec_y"] -> do
+      [x,y] <- invoke (plain "ec_point_unwrap") xs [felt,felt]
+      case op of
+        "ec_x" -> pure x
+        "ec_y" -> pure y
+        _ -> construct t [x,y]
+    ("pedersen_new",_,_) -> construct t xs
+    ("pedersen_update",_,[state,x]) -> do
+      [old] <- deconstruct state
+      effect [Named "Pedersen"] (plain "pedersen") [old,x] [felt] >>= construct t
+    ("pedersen_finalize",_,[state]) -> do [digest] <- deconstruct state; pure digest
+    ("poseidon_new",_,[]) -> do
+      z <- literalValue felt 0
+      flag <- boolValue False
+      construct t [z,z,z,flag]
+    ("poseidon_update",_,[state,x]) -> do
+      [a,b,c,oddWord] <- deconstruct state
+      branchBool oddWord
+        (do b' <- one (plain "felt252_add") [b,x] felt
+            words' <- effect [Named "Poseidon"] (plain "hades_permutation") [a,b',c] [felt,felt,felt]
+            flag <- boolValue False
+            construct t (words' <> [flag]))
+        (do a' <- one (plain "felt252_add") [a,x] felt
+            flag <- boolValue True
+            construct t [a',b,c,flag])
+    ("poseidon_finalize",_,[state]) -> do
+      [a,b,c,oddWord] <- deconstruct state
+      oneF <- literalValue felt 1
+      let digest x y = do
+            [r,_,_] <- effect [Named "Poseidon"] (plain "hades_permutation") [x,y,c] [felt,felt,felt]
+            pure r
+      branchBool oddWord (one (plain "felt252_add") [b,oneF] felt >>= digest a)
+        (one (plain "felt252_add") [a,oneF] felt >>= (\x -> digest x b))
+    ("storage_base_address_from_felt252",_,_) -> oneEffect [rc] op
+    ("storage_address_from_base",_,_) -> one (plain op) xs t
+    ("storage_address_from_base_and_offset",_,_) -> one (plain op) xs t
+    ("execution_info",_,[]) -> split [gas,Named "System"] (plain "get_execution_info_v3_syscall") []
+      [([t], \vs -> do [v] <- pure vs; pure v), ([array felt], \vs -> do [reason] <- pure vs; panicArray reason)]
+    ("secp_generator",_,[]) -> generatorPoint t
+    (_,_,[v]) | op `elem` ["set_block_number","set_block_timestamp","set_contract_address","set_caller_address"] -> do
+      arg <- cast "into" felt v
+      snap <- arrayOf felt [arg] >>= snapshot
+      let spanTy = App "Span" felt
+      input <- construct spanTy [snap]
+      _ <- one (Op "cheatcode" [Value (shortString op)]) [input] spanTy
+      unitValue
+    (_,App2 "Result" ok err,_) | "_syscall" `T.isSuffixOf` op -> do
+      lib <- case (T.stripPrefix "secp256_ec_" op,ok) of
+        (Just suffix, App "Option" pt) -> do
+          curve <- maybe (invalid "unresolved secp point type") pure (curveName pt)
+          pure (curve <> "_" <> suffix)
+        _ -> pure op
+      let outs = case ok of TyTuple parts -> parts; _ -> [ok]
+          success vs = do
+            payload <- case ok of
+              TyTuple _ -> construct ok vs
+              _ -> do [x] <- pure vs; pure x
+            enum t 0 payload
+      split [gas, Named "System"] (plain lib) xs
+        [(outs, success),([err], \vs -> do [reason] <- pure vs; enum t 1 reason)]
+    ("pedersen",_,_) -> oneEffect [Named "Pedersen"] "pedersen"
+    ("hades",TyTuple ts,_) -> effect [Named "Poseidon"] (plain "hades_permutation") xs ts >>= construct t
+    ("MAX",_,[]) | Just (_,hi) <- integerRange t -> literalValue t hi
+    ("MIN",_,[]) | Just (lo,_) <- integerRange t -> literalValue t lo
+    (_,_,[]) | op `elem` ["get_available_gas","get_unspent_gas"] -> oneEffect [gas] op
+    ("gas_reserve_create",_,_) -> split [rc,gas] (plain op) xs
+      [([Named "GasReserve"], \vs -> do [r] <- pure vs; some r), ([], const none)]
+    ("gas_reserve_utilize",_,_) -> effect [gas] (plain op) xs [] >> unitValue
+    (_,_,_) | "_const" `T.isSuffixOf` op || op `elem` ["print","trace","unsafe_panic","revoke_ap_tracking"] ->
+      external op gs t xs
+    _ -> numeric op t xs
 
--- | A lowered function.
-data LFunction = LFunction
-  { lfnName :: QualName
-  , lfnParams :: [LVar]
-  , lfnVars :: Map LVar LVarInfo
-  , lfnBlocks :: Map BlockId LBlock
-  , lfnEntry :: BlockId
-  }
-  deriving stock (Eq, Show)
+ecFinalize :: LVar -> Build LVar
+ecFinalize state = do
+  let point = Named "EcPoint"
+  split [] (plain "ec_state_try_finalize_nz") [state]
+    [ ([nonzero point], \vs -> one (typed "unwrap_non_zero" point) vs point)
+    , ([], const (one (plain "ec_point_zero") [] point))]
 
--- | A lowered program.
-newtype LProgram = LProgram {lprogFunctions :: [LFunction]}
-  deriving stock (Eq, Show)
+-- Standard generator coordinates are used as inputs to the actual Starknet
+-- point-construction syscall. Runtime errors use its original panic data.
+generatorPoint :: Ty -> Build LVar
+generatorPoint pt = do
+  curve <- maybe (invalid "unknown Secp256 point") pure (curveName pt)
+  let (x,y) = case curve of
+        "secp256k1" -> (0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798,
+                        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8)
+        _ -> (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+              0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+  args <- traverse (literalValue (uint 256)) [x,y]
+  split [gas, Named "System"] (plain (curve <> "_new_syscall")) args
+    [ ([option pt], \vs -> do [p] <- pure vs; enumCase p [pure, const (panic "Option::unwrap failed.")])
+    , ([array felt], \vs -> do [reason] <- pure vs; panicArray reason)]

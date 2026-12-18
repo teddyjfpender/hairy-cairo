@@ -1,0 +1,314 @@
+-- | The corelib operations with native lowering rules. These signatures
+-- express relations between arguments before literal defaults, in particular
+-- the target of Into/TryInto can be fixed by uses several statements later.
+module HairyCairo.Front.Typecheck.Builtin (builtin, intrinsic, mutableRef, borrow) where
+
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Resolve (itemScope)
+import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Types
+
+intrinsic :: Span -> Text -> Ty -> [Expr] -> Expr
+intrinsic sp op ty = Expr ty sp . EIntrinsic op []
+
+mutableRef :: Env -> Expr -> TC Expr
+mutableRef env e = case exprKind e of
+  ERef _ -> pure e
+  EVar v | any (\(Binding w _ mut) -> w == v && mut) (Map.elems (locals env)) -> pure e {exprKind = ERef v}
+  _ -> semError (exprSpan e) "expected a mutable local for a ref parameter"
+
+borrow :: Expr -> Expr
+borrow e = Expr (TySnapshot (exprTy e)) (exprSpan e) (ESnapshot e)
+
+builtin :: Env -> Span -> QualName -> [S.Expr Span] -> [Expr] -> TC Expr
+builtin env sp q raw args = do
+  tys <- traverse (walk . exprTy) args
+  let owner = lastName (QualName (itemScope q))
+      n = lastName q
+      typed op ret = pure (intrinsic sp op ret args)
+      exact op inputs ret = unifyList sp tys inputs >> typed op ret
+      unary op expected ret = exact op [expected] ret
+      sized defaultTy = case raw of
+        [] -> defaultTy
+        [t] -> parseType env t
+        _ -> semError sp "too many type arguments"
+      castTo = case raw of
+        [] -> freshType
+        [a, b] -> do
+          src <- parseType env a
+          unifyList sp tys [src]
+          parseType env b
+        [t] -> parseType env t
+        _ -> semError sp "invalid cast arguments"
+      byRef op ret = case args of
+        x : xs -> do
+          ref <- mutableRef env x
+          pure (intrinsic sp op ret (ref : xs))
+        _ -> semError sp "missing receiver"
+      bySnap op ret = case (args, tys) of
+        (x : xs, t : _) -> pure (intrinsic sp op ret ((if peel t == t then borrow x else x) : xs))
+        _ -> semError sp "missing receiver"
+      arr op ret = case tys of
+        App "Array" _ : _ -> bySnap op ret
+        _ -> typed op ret
+      notSupported = outside sp ("unresolved call " <> nameText q <> " on (" <> T.intercalate ", " (map tyName tys) <> ")")
+      asCollection t = case peel t of
+        App "Array" v -> pure v
+        App "Span" v -> pure v
+        TyFixedArray v _ -> pure v
+        TyVar _ -> do
+          v <- freshType
+          unify sp t (array v)
+          pure v
+        _ -> notSupported
+      requireWidth t f = case integerWidth t of
+        Just (signed, width) -> f signed width
+        _ -> notSupported
+      nextWidth signed w = (if signed then sint else uint) (2 * w)
+      ctor1 tag a = sized (pure a) >>= \b -> unary tag b (App tag b)
+      defaultCtor = case owner of
+        "ArrayTrait" -> array <$> sized freshType
+        "BoxTrait" -> box <$> sized freshType
+        _ -> sized freshType
+  case (n, tys) of
+    ("new", []) | owner `elem` ["ArrayTrait", "Array", "ArrayImpl"] -> defaultCtor >>= typed "array_new"
+    (op,_) | op `elem` ["keccak_u256s_be_inputs","keccak_u256s_le_inputs"] ->
+      exact op [App "Span" (uint 256)] (uint 256)
+    ("u128_byte_reverse", _) -> exact n [uint 128] (uint 128)
+    (op,_) | Just width <- lookup op [("compute_sha256_byte_array",32),("compute_sha512_byte_array",64)] ->
+      exact op [TySnapshot (Named "ByteArray")] (TyFixedArray (uint width) 8)
+    (op,_) | Just width <- lookup op [("compute_sha256_u32_array",32),("compute_sha512_u64_array",64)] ->
+      exact op [array (uint width),uint width,uint 32] (TyFixedArray (uint width) 8)
+    (op,_) | Just (width,handle) <- lookup op [("sha256_state_handle_init",(32,"Sha256StateHandle")),("sha512_state_handle_init",(64,"Sha512StateHandle"))] ->
+      exact op [box (TyFixedArray (uint width) 8)] (Named handle)
+    (op,_) | Just (width,handle) <- lookup op [("sha256_state_handle_digest",(32,"Sha256StateHandle")),("sha512_state_handle_digest",(64,"Sha512StateHandle"))] ->
+      exact op [Named handle] (box (TyFixedArray (uint width) 8))
+    ("get_execution_info",[]) -> typed "execution_info" (execution 3)
+    ("get_generator_point",[]) | owner == "Secp256Trait" -> sized freshType >>= typed "secp_generator"
+    ("secp256_ec_new_syscall",_) -> do
+      pt <- sized freshType
+      exact n [uint 256,uint 256] (result (option pt) (array felt))
+    ("secp256_ec_get_point_from_x_syscall",_) -> do
+      pt <- sized freshType
+      exact n [uint 256,bool] (result (option pt) (array felt))
+    ("mul",[pt,k]) | Just curve <- curveName pt -> do
+      unify sp k (uint 256)
+      typed (curve <> "_mul_syscall") (result pt (array felt))
+    ("add",[pt,other]) | Just curve <- curveName pt -> do
+      unify sp other pt
+      typed (curve <> "_add_syscall") (result pt (array felt))
+    ("get_coordinates",[pt]) | Just curve <- curveName pt ->
+      typed (curve <> "_get_xy_syscall") (result (TyTuple [uint 256,uint 256]) (array felt))
+    (op,_) | Just argType <- lookup op [("set_block_number",uint 64),("set_block_timestamp",uint 64),
+                                        ("set_caller_address",Named "ContractAddress"),("set_contract_address",Named "ContractAddress")] ->
+      exact op [argType] unit
+    (op,[App "CircuitElement" a,App "CircuitElement" b]) | Just gate <- lookup op
+      [("circuit_add","AddModGate"),("circuit_sub","SubModGate"),("circuit_mul","MulModGate")] ->
+        typed "circuit_gate" (App "CircuitElement" (App2 gate a b))
+    ("circuit_inverse",[App "CircuitElement" a]) -> typed "circuit_gate" (App "CircuitElement" (App "InverseGate" a))
+    ("new_inputs",[TyTuple elements]) | not (null elements), let gates = [g | App "CircuitElement" g <- elements], length gates == length elements ->
+      typed "circuit_start" (App "AddInputResult" (App "Circuit" (TyTuple gates)))
+    ("next",[state@(App "AddInputResult" _),v]) -> do
+      case v of
+        TyFixedArray _ _ -> unify sp v (TyFixedArray u96 4)
+        _ -> unify sp v (Named "u384")
+      typed "circuit_next" state
+    ("done",[App "AddInputResult" c]) -> typed "circuit_done" (App "CircuitData" c)
+    ("eval",[App "CircuitData" c,m]) -> do
+      unify sp m (Named "CircuitModulus")
+      -- The failure token is checked and consumed immediately by lowering.
+      typed "circuit_eval" (result (App "CircuitOutputs" c) (App "CircuitPartialOutputs" c))
+    ("get_output",[App "CircuitOutputs" _,App "CircuitElement" _]) -> typed "circuit_output" (Named "u384")
+    ("new_nz", _) | owner == "EcPointTrait" -> exact "ec_point_try_new_nz" [felt,felt] (option (nonzero point))
+    ("new_nz_from_x", _) | owner == "EcPointTrait" -> exact "ec_point_from_x_nz" [felt] (option (nonzero point))
+    ("init", []) | owner == "EcStateTrait" -> typed "ec_state_init" (Named "EcState")
+    ("add_mul", [Named "EcState",k,p]) -> unify sp k felt >> unify sp p (nonzero point) >> byRef "ec_state_add_mul" unit
+    ("add", [Named "EcState",p]) -> unify sp p (nonzero point) >> byRef "ec_state_add" unit
+    ("finalize", [Named "EcState"]) -> typed "ec_finalize" point
+    ("finalize_nz", [Named "EcState"]) -> typed "ec_state_try_finalize_nz" (option (nonzero point))
+    ("coordinates", [_]) -> exact "ec_point_unwrap" [nonzero point] (TyTuple [felt,felt])
+    ("x", [_]) -> exact "ec_x" [nonzero point] felt
+    ("y", [_]) -> exact "ec_y" [nonzero point] felt
+    ("new", _) | owner == "QM31Trait" -> exact "qm31_pack" (replicate 4 m31) (Named "qm31")
+    ("unpack", [Named "qm31"]) -> typed "qm31_unpack" (TyFixedArray m31 4)
+    ("qm31_const", []) | length raw == 4 -> do
+      coeffs <- traverse (constInteger env) raw
+      pure (Expr (Named "qm31") sp (EIntrinsic n (map (GConst . ConstInt) coeffs) []))
+    (op, _) | op `elem` ["m31_add","m31_sub","m31_mul","m31_div"] ->
+      exact op [m31, if op == "m31_div" then nonzero m31 else m31] m31
+    (operation, _) | owner == "m31_ops", operation `elem` ["add","sub","mul","div"] ->
+      exact ("m31_" <> operation) [m31, if operation == "div" then nonzero m31 else m31] m31
+    (operation, _) | operation `elem` ["blake2s_compress","blake2s_finalize"] ->
+      let block k = box (TyFixedArray (uint 32) k)
+      in exact operation [block 8,uint 32,block 16] (block 8)
+    ("new", [a]) | owner == "BoxTrait" -> ctor1 "Box" a
+    ("new", [a]) | owner == "NullableTrait" -> ctor1 "Nullable" a
+    ("new", [a]) | owner == "PedersenTrait" -> exact "pedersen_new" [felt] (App "PedersenState" a)
+    ("new", []) | owner == "PoseidonTrait" -> typed "poseidon_new" (Named "PoseidonState")
+    ("default", []) -> sized freshType >>= typed "default"
+    ("serialize", [x,out]) -> do
+      a <- sized (pure (peel x))
+      unify sp a (peel x)
+      unify sp out (array felt)
+      bySnap "serialize" unit
+    ("deserialize", [s]) -> do
+      unify sp s (App "Span" felt)
+      a <- sized freshType
+      typed "deserialize" (option a)
+    ("append", [a, v]) -> unify sp a (array v) >> byRef "array_append" unit
+    ("span", [t]) -> do
+      a <- asCollection t
+      case peel t of
+        TyFixedArray {} -> typed "fixed_span" (App "Span" a)
+        _ -> bySnap "span" (App "Span" a)
+    ("len", [t]) | peel t == Named "ByteArray" -> bySnap "byte_array_len" usize
+    ("len", [t]) -> asCollection t >> arr "array_len" usize
+    ("is_empty", [t]) -> asCollection t >> arr "is_empty" bool
+    ("at", [t, k]) | peel t == Named "bytes31" -> unify sp k usize >> typed "byte_at" (uint 8)
+    ("at", [t, k]) | peel t == Named "ByteArray" -> unify sp k usize >> bySnap "byte_array_at" (option (uint 8))
+    (op, [t, k]) | op `elem` ["get", "at"], nameOf t /= "Felt252Dict" -> do
+      a <- asCollection t
+      unify sp k usize
+      arr ("array_" <> op) (if op == "at" then TySnapshot a else option (box (TySnapshot a)))
+    ("slice", [t, i, len]) -> do
+      a <- asCollection t
+      mapM_ (unify sp usize) [i, len]
+      arr "array_slice" (App "Span" a)
+    (op, [App "Span" a]) | op `elem` ["pop_front","pop_back"] -> byRef ("span_" <> op) (option (TySnapshot a))
+    ("pop_front", [App "Array" a]) -> byRef "array_pop_front" (option a)
+    ("pop_front_consume", [t@(App "Array" a)]) -> typed "array_pop_front_consume" (option (TyTuple [t, a]))
+    ("multi_pop_back", [App "Span" a]) | [k] <- raw -> do
+      amount <- constInteger env k
+      byRef "multi_pop_back" (option (TySnapshot (box (TyFixedArray a amount))))
+    ("panic_with_byte_array", [a]) -> do
+      unify sp a (TySnapshot (Named "ByteArray"))
+      pure (Expr never sp (EPanic (intrinsic sp "format_panic_data" (array felt) args)))
+    ("fmt", [TySnapshot source,fmt]) | owner `elem` ["Display","Debug","LowerHex"] -> do
+      let fmtTy = Named "Formatter"
+          out = result unit (Named "Error")
+      unify sp fmt fmtTy
+      case args of
+        [x,y] -> do
+          let value = Expr source sp (EDesnap x)
+              base = Expr (uint 256) sp (ELit (if owner == "LowerHex" then 16 else 10))
+              as target = intrinsic sp "into" target [value]
+              unsigned = pure (intrinsic sp "format_unsigned" out [as (uint 256), y, base])
+          case source of
+            Named "bool" | owner /= "LowerHex" -> pure (intrinsic sp "format_bool" out [value,y])
+            Named "ByteArray" | owner /= "LowerHex" -> do
+              let debug = Expr bool sp (EEnumVariant (QualName ["bool"]) (if owner == "Debug" then 1 else 0) (Expr unit sp (ETuple [])))
+              pure (intrinsic sp "format_text" out [x,y,debug])
+            Named "felt252" -> unsigned
+            TyVar _ -> unsigned
+            _ | Just (True,_) <- integerWidth source, owner /= "LowerHex" ->
+                  pure (intrinsic sp "format_signed" out [as (sint 128),y])
+              | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
+              | otherwise -> notSupported
+        _ -> notSupported
+    ("append_word", [a,b,c]) -> do
+      unifyList sp [a,b,c] [Named "ByteArray",felt,usize]
+      byRef "append_word" unit
+    ("append_byte", [t, v]) -> unify sp t (Named "ByteArray") >> unify sp v (uint 8) >> byRef "append_byte" unit
+    ("unbox", [App "Box" a]) -> typed "unbox" a
+    ("unbox", [TySnapshot (App "Box" a)]) -> require sp "Copy" [a] >> typed "unbox" a
+    ("as_snapshot", [TySnapshot (App tag a)]) | tag `elem` ["Box", "Nullable"] ->
+      typed "forward_snapshot" (App tag (TySnapshot a))
+    ("deref", [App "Nullable" a]) -> typed "nullable_deref" a
+    ("match_nullable", [App "Nullable" a]) -> typed "match_nullable" (App "FromNullableResult" a)
+    ("unwrap", [App "Option" a]) -> typed "unwrap" a
+    ("unwrap", [App2 "Result" a _]) -> typed "unwrap" a
+    ("unwrap_syscall", [App2 "Result" a _]) -> typed "unwrap_syscall" a
+    ("unwrap_err", [App2 "Result" _ b]) -> typed "unwrap_err" b
+    ("unwrap_or", [App "Option" a, b]) -> unify sp a b >> typed "unwrap_or" a
+    ("unwrap_or", [App2 "Result" a _, b]) -> unify sp a b >> typed "unwrap_or" a
+    ("expect", [App "Option" a, b]) -> unify sp b felt >> typed "expect" a
+    ("expect", [App2 "Result" a _, b]) -> unify sp b felt >> typed "expect" a
+    (op, [App "Option" _]) | op `elem` ["is_some", "is_none"] -> bySnap op bool
+    (op, [App2 "Result" _ _]) | op `elem` ["is_ok", "is_err"] -> bySnap op bool
+    ("into", [_]) -> castTo >>= typed "into"
+    ("try_into", [src]) -> do
+      target <- castTo >>= walk
+      if target == Named "CircuitModulus"
+        then unify sp src (TyFixedArray u96 4) >> typed "circuit_modulus" (option target)
+        else typed "try_into" (option target)
+    ("upcast", [_]) -> castTo >>= typed "upcast"
+    ("bounded_int_is_zero", [a]) -> typed "is_zero_result" (App "IsZeroResult" a)
+    ("is_zero", [a]) | owner `elem` ["bounded_int","zeroable"] -> typed "is_zero_result" (App "IsZeroResult" a)
+    ("is_zero", [_]) -> typed "is_zero" bool
+    ("div_rem", [a,b]) -> unify sp b (nonzero a) >> typed "div_rem" (TyTuple [a,a])
+    ("felt252_div", _) -> exact "felt252_div" [felt, nonzero felt] felt
+    ("wide_mul", [a,b]) -> do
+      unify sp a b
+      requireWidth a (\sig w -> typed "wide_mul" (nextWidth sig w))
+    ("sqrt", [a]) -> requireWidth a (\_ w -> typed "sqrt" (uint (max 8 (w `div` 2))))
+    ("u512_safe_div_rem_by_u256", _) -> exact "u512_div" [uint 512, nonzero (uint 256)] (TyTuple [uint 512, uint 256])
+    ("u256_inv_mod", _) -> exact "inv_mod" [uint 256, nonzero (uint 256)] (option (nonzero (uint 256)))
+    ("u256_div_mod_n", _) -> exact "div_mod_n" [uint 256, uint 256, nonzero (uint 256)] (option (uint 256))
+    (op,[a,b]) | op `elem` [mode <> "_" <> kind | mode <- ["checked","wrapping","overflowing"], kind <- ["add","sub","mul"]] -> do
+      unify sp a b
+      typed op (if "checked" `T.isPrefixOf` op then option a else if "wrapping" `T.isPrefixOf` op then a else TyTuple [a, bool])
+    ("pedersen", _) -> exact "pedersen" [felt,felt] felt
+    ("hades_permutation", _) -> exact "hades" [felt,felt,felt] (TyTuple [felt,felt,felt])
+    ("poseidon_hash_span", _) -> exact "poseidon_hash_span" [App "Span" felt] felt
+    (op,[state@(App "PedersenState" _), v]) | op `elem` ["update", "update_with"] -> unify sp v felt >> typed "pedersen_update" state
+    ("finalize", [App "PedersenState" _]) -> typed "pedersen_finalize" felt
+    (op,[state@(Named "PoseidonState"), v]) | op `elem` ["update", "update_with"] -> unify sp v felt >> typed "poseidon_update" state
+    ("finalize", [Named "PoseidonState"]) -> typed "poseidon_finalize" felt
+    ("assert", _) -> exact "assert" [bool,felt] unit
+    ("panic", [a]) -> unify sp a (array felt) >> pure (Expr never sp (EPanic (head args)))
+    ("panic_with_felt252", _) -> exact "panic_with_felt252" [felt] never
+    ("unsafe_panic", _) -> exact "unsafe_panic" [] never
+    ("revoke_ap_tracking", _) -> exact "revoke_ap_tracking" [] unit
+    ("print", _) -> exact "print" [array felt] unit
+    ("trace", []) | [k] <- raw -> do
+      i <- constInteger env k
+      pure (Expr unit sp (EIntrinsic "trace" [GConst (ConstInt i)] []))
+    ("get_available_gas", []) -> typed n (uint 128)
+    ("get_unspent_gas", []) -> typed n (uint 128)
+    ("gas_reserve_create", _) -> exact n [uint 128] (option (Named "GasReserve"))
+    ("gas_reserve_utilize", _) -> exact n [Named "GasReserve"] unit
+    ("get", [App "Felt252Dict" a, key]) -> unify sp key felt >> byRef "dict_get" a
+    ("insert", [App "Felt252Dict" a, key, v]) -> unify sp key felt >> unify sp v a >> byRef "dict_insert" unit
+    ("entry", [App "Felt252Dict" a, key]) -> unify sp key felt >> typed "dict_entry" (TyTuple [App "Felt252DictEntry" a, a])
+    ("finalize", [App "Felt252DictEntry" a, v]) -> unify sp v a >> typed "dict_finalize" (App "Felt252Dict" a)
+    ("squash", [App "Felt252Dict" a]) -> typed "dict_squash" (App "SquashedFelt252Dict" a)
+    ("into_entries", [App "SquashedFelt252Dict" a]) -> typed "dict_entries" (array (TyTuple [felt,a,a]))
+    ("storage_base_address_from_felt252", _) -> exact n [felt] (Named "StorageBaseAddress")
+    ("storage_address_from_base", _) -> exact n [Named "StorageBaseAddress"] (Named "StorageAddress")
+    ("storage_address_from_base_and_offset", _) -> exact n [Named "StorageBaseAddress", uint 8] (Named "StorageAddress")
+    (op, []) | Just ty <- lookup op [("bytes31_const", "bytes31"), ("contract_address_const", "ContractAddress"), ("class_hash_const", "ClassHash"), ("storage_base_address_const", "StorageBaseAddress")], [k] <- raw -> do
+      i <- constInteger env k
+      pure (Expr (Named ty) sp (EIntrinsic op [GConst (ConstInt i)] []))
+    (op, _) | Just (ins,out) <- lookup op syscalls -> exact op ins (result out (array felt))
+    _ -> notSupported
+  where
+    point = Named "EcPoint"
+    syscalls =
+      let spanF = App "Span" felt
+          address = Named "ContractAddress"
+          hash = Named "ClassHash"
+          slot = Named "StorageAddress"
+      in [ ("get_execution_info_syscall",([],execution 1))
+         , ("get_execution_info_v2_syscall",([],execution 2))
+         , ("get_execution_info_v3_syscall",([],execution 3))
+         , ("keccak_syscall", ([App "Span" (uint 64)], uint 256))
+         , ("sha256_process_block_syscall", ([Named "Sha256StateHandle",box (TyFixedArray (uint 32) 16)],Named "Sha256StateHandle"))
+         , ("sha512_process_block_syscall", ([Named "Sha512StateHandle",box (TyFixedArray (uint 64) 16)],Named "Sha512StateHandle"))
+         , ("storage_read_syscall", ([uint 32,slot],felt))
+         , ("storage_write_syscall", ([uint 32,slot,felt],unit))
+         , ("emit_event_syscall", ([spanF,spanF],unit))
+         , ("send_message_to_l1_syscall", ([felt,spanF],unit))
+         , ("call_contract_syscall", ([address,felt,spanF],spanF))
+         , ("library_call_syscall", ([hash,felt,spanF],spanF))
+         , ("replace_class_syscall", ([hash],unit))
+         , ("deploy_syscall", ([hash,felt,spanF,bool],TyTuple [address,spanF]))
+         , ("get_class_hash_at_syscall", ([address],hash))
+         , ("meta_tx_v0_syscall", ([address,felt,spanF,spanF],spanF))
+         , ("get_block_hash_syscall", ([uint 64],felt))
+         ]

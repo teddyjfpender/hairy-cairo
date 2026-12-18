@@ -1,0 +1,313 @@
+{-# LANGUAGE PatternSynonyms #-}
+
+-- | Semantic types and their corelib identities. Sierra may erase a snapshot
+-- of a structurally duplicatable type. Cairo's Copy and Drop traits still
+-- govern the source program, even when two layouts coincide.
+module HairyCairo.Front.Types
+  ( pattern Named, pattern App, pattern App2
+  , nameText, lastName, tyName, genericName, instantiate, nameOf
+  , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
+  , array, box, option, result, nonzero, panicData, panicResult
+  , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
+  , copyable, droppable, hasTrait, sierraCopy, sierraDrop, peel
+  , execution, curveName
+  , decimal, shortString, shortStringBytes, unknownSpan
+  ) where
+
+import Data.ByteString qualified as BS
+import Data.List (find)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Set (Set)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as Utf8
+import HairyCairo.Front.Core
+import HairyCairo.Front.Syntax (Span (..))
+import HairyCairo.Sierra.Registry (primeP)
+
+pattern Named :: Text -> Ty
+pattern Named n = TyCon (QualName [n]) []
+
+pattern App :: Text -> Ty -> Ty
+pattern App n x = TyCon (QualName [n]) [GType x]
+
+pattern App2 :: Text -> Ty -> Ty -> Ty
+pattern App2 n x y = TyCon (QualName [n]) [GType x, GType y]
+
+unknownSpan :: Span
+unknownSpan = Span 0 0
+
+decimal :: Show a => a -> Text
+decimal = T.pack . show
+
+nameText :: QualName -> Text
+nameText (QualName ns) = T.intercalate "::" ns
+
+lastName :: QualName -> Text
+lastName (QualName ns) = case reverse ns of
+  x : _ -> x
+  _ -> ""
+
+nameOf :: Ty -> Text
+nameOf (TyCon n _) = lastName n
+nameOf _ = ""
+
+-- | Full debug names matter for user type hashes and for the runner's
+-- recognition of panic results. Corelib integer names differ from Sierra ids.
+tyName :: Ty -> Text
+tyName = \case
+  TyTuple ts -> "(" <> T.intercalate ", " (map tyName ts) <> (if length ts == 1 then "," else "") <> ")"
+  TySnapshot t -> "@" <> tyName t
+  TyFixedArray t k -> "[" <> tyName t <> "; " <> decimal k <> "]"
+  TyCon q as -> qualified q <> genericName as
+  TyClosure n _ -> nameText n
+  TyVar (TyVarId n) -> "?" <> decimal n
+  where
+    qualified (QualName [n])
+      | n `elem` ["u384","CircuitElement","CircuitInput","CircuitModulus","AddInputResult","AddModGate","SubModGate","MulModGate","InverseGate"] = "core::circuit::" <> n
+      | Just _ <- integerWidth (Named n) = "core::integer::" <> n
+      | otherwise = "core::" <> maybe "" (<> "::") (lookup n modules) <> n
+    qualified n = nameText n
+    modules =
+      [ ("Formatter", "fmt"), ("Error", "fmt"), ("Array", "array"), ("Span", "array"), ("Box", "box"), ("Nullable", "nullable")
+      , ("NonZero", "zeroable"), ("Result", "result"), ("Option", "option")
+      , ("Panic", "panics"), ("PanicResult", "panics"), ("LoopResult", "internal")
+      , ("bytes31", "bytes_31"), ("ByteArray", "byte_array")
+      , ("BoundedInt", "internal::bounded_int"), ("Felt252Dict", "dict")
+      , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
+      , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
+      , ("ContractAddress", "starknet::contract_address"), ("ClassHash", "starknet::class_hash")
+      , ("Secp256k1Point", "starknet::secp256k1"), ("Secp256r1Point","starknet::secp256r1")
+      , ("StorageAddress", "starknet::storage_access"), ("StorageBaseAddress", "starknet::storage_access")
+      ]
+
+genericName :: [GenericArgC] -> Text
+genericName [] = ""
+genericName as = "::<" <> T.intercalate ", " (map arg as) <> ">"
+  where
+    arg (GType t) = tyName t
+    arg (GConst (ConstInt i)) = decimal i
+    arg (GConst (ConstBool b)) = if b then "true" else "false"
+    arg (GImpl q xs) = nameText q <> genericName xs
+    arg (GImplVar (ImplVarId k)) = "impl" <> decimal k
+
+instantiate :: QualName -> [GenericArgC] -> QualName
+instantiate name [] = name
+instantiate name args = QualName [nameText name <> genericName args]
+
+unit, felt, bool, never, usize, rc, gas :: Ty
+unit = TyTuple []
+felt = Named "felt252"
+bool = Named "bool"
+never = Named "never"
+usize = uint 32
+rc = Named "RangeCheck"
+gas = Named "GasBuiltin"
+
+bounded :: Integer -> Integer -> Ty
+bounded lo hi = TyCon (QualName ["BoundedInt"]) [GConst (ConstInt lo), GConst (ConstInt hi)]
+
+m31, u96 :: Ty
+m31 = bounded 0 2147483646
+u96 = bounded 0 (2 ^ (96 :: Int) - 1)
+
+-- Non-storable type-level circuit descriptions. The corresponding value
+-- expression is instead a zero-size, copyable CircuitElement wrapper.
+circuitType :: Ty -> Bool
+circuitType (TyTuple ts) = any circuitType ts
+circuitType t = nameOf t `elem` ["Circuit","CircuitInput","AddModGate","SubModGate","MulModGate","InverseGate"]
+
+uint, sint :: Int -> Ty
+uint n = Named ("u" <> decimal n)
+sint n = Named ("i" <> decimal n)
+
+integerWidth :: Ty -> Maybe (Bool, Int)
+integerWidth t = find (\(signed, n) -> t == (if signed then sint else uint) n)
+  ([(False, k) | k <- [8, 16, 32, 64, 128, 256, 512]] <> [(True, k) | k <- [8, 16, 32, 64, 128]])
+
+integerRange :: Ty -> Maybe (Integer, Integer)
+integerRange t
+  | t == felt = Just (1 - primeP, primeP - 1)
+  | t == Named "bytes31" = Just (0, 2 ^ (248 :: Int) - 1)
+  | TyCon (QualName ["BoundedInt"]) [GConst (ConstInt lo), GConst (ConstInt hi)] <- t = Just (lo, hi)
+  | otherwise = case integerWidth t of
+      Just (True, n) -> Just (-(2 ^ (n - 1)), 2 ^ (n - 1) - 1)
+      Just (False, n) -> Just (0, 2 ^ n - 1)
+      Nothing -> Nothing
+
+array, box, option, nonzero :: Ty -> Ty
+array = App "Array"
+box = App "Box"
+option = App "Option"
+nonzero = App "NonZero"
+
+result :: Ty -> Ty -> Ty
+result = App2 "Result"
+
+panicData :: Ty
+panicData = TyTuple [Named "Panic", array felt]
+
+panicResult :: [Ty] -> Ty
+panicResult = App "PanicResult" . TyTuple
+
+peel :: Ty -> Ty
+peel (TySnapshot t) = t
+peel t = t
+
+typedArgs :: [GenericArgC] -> [Ty]
+typedArgs xs = [t | GType t <- xs]
+
+mapArgsM :: Monad m => (Ty -> m Ty) -> [GenericArgC] -> m [GenericArgC]
+mapArgsM f = traverse $ \case
+  GType t -> GType <$> f t
+  GImpl n as -> GImpl n <$> mapArgsM f as
+  other -> pure other
+
+substitute :: Map TyVarId Ty -> Ty -> Ty
+substitute env = go
+  where
+    go t@(TyVar v) = Map.findWithDefault t v env
+    go (TyCon n as) = TyCon n (map arg as)
+    go (TyTuple ts) = TyTuple (map go ts)
+    go (TySnapshot t) = TySnapshot (go t)
+    go (TyFixedArray t k) = TyFixedArray (go t) k
+    go (TyClosure n ts) = TyClosure n (map go ts)
+    arg (GType t) = GType (go t)
+    arg (GImpl n as) = GImpl n (map arg as)
+    arg a = a
+
+freeTypes :: Ty -> Set TyVarId
+freeTypes = \case
+  TyVar v -> Set.singleton v
+  TyCon _ as -> foldMap freeTypes (typedArgs as)
+  TyTuple ts -> foldMap freeTypes ts
+  TySnapshot t -> freeTypes t
+  TyFixedArray t _ -> freeTypes t
+  TyClosure _ ts -> foldMap freeTypes ts
+
+-- | Concrete fields of structs and enums, including the selected corelib
+-- definitions. Generic user declarations use capture-free numeric type ids.
+shape :: Map QualName TypeDecl -> Ty -> Maybe (Bool, [(Text, Ty)])
+shape types = \case
+  TyTuple ts -> Just (False, fields ts)
+  TyFixedArray t n | n >= 0 && n <= 32767 -> Just (False, fields (replicate (fromInteger n) t))
+  TySnapshot t -> fmap (map (fmap TySnapshot)) <$> shape types t
+  Named "u256" -> Just (False, [("low", uint 128), ("high", uint 128)])
+  Named "u384" -> Just (False, [("limb" <> decimal k, u96) | k <- [0 .. 3 :: Int]])
+  App "CircuitElement" _ -> Just (False, [])
+  App "AddInputResult" c -> Just (True, [("Done", App "CircuitData" c),("More", App "CircuitInputAccumulator" c)])
+  Named "u512" -> Just (False, [("limb" <> decimal k, uint 128) | k <- [0 .. 3 :: Int]])
+  Named "bool" -> Just (True, [("False", unit), ("True", unit)])
+  App "PedersenState" t -> Just (False, [("value", t)])
+  Named "PoseidonState" -> Just (False, [("s0", felt),("s1",felt),("s2",felt),("odd",bool)])
+  Named "Error" -> Just (False, [])
+  Named "Formatter" -> Just (False, [("buffer", Named "ByteArray")])
+  Named "Panic" -> Just (False, [])
+  App "PanicResult" t -> Just (True, [("Ok", t), ("Err", panicData)])
+  App "FromNullableResult" t -> Just (True, [("Null", unit), ("NotNull", box t)])
+  App "IsZeroResult" t -> Just (True, [("Zero", unit), ("NonZero", nonzero t)])
+  App "Option" t -> Just (True, [("Some", t), ("None", unit)])
+  App2 "Result" t u -> Just (True, [("Ok", t), ("Err", u)])
+  App2 "LoopResult" t u -> Just (True, [("Break", t), ("Return", u)])
+  App "Span" t -> Just (False, [("snapshot", TySnapshot (array t))])
+  Named "ByteArray" -> Just (False, [("data", array (Named "bytes31")), ("pending_word", felt), ("pending_word_len", usize)])
+  t | Just fields' <- executionFields t -> Just (False, fields')
+  TyCon q as ->
+    let specialize vs ms = map (fmap (substitute (Map.fromList (zip vs (typedArgs as))))) ms
+    in case Map.lookup q types of
+      Just (StructDecl _ vs ms) -> Just (False, specialize vs ms)
+      Just (EnumDecl _ vs ms) -> Just (True, specialize vs ms)
+      _ -> Nothing
+  _ -> Nothing
+  where
+    fields ts = zip (map decimal [0 :: Int ..]) ts
+
+members, variants :: Map QualName TypeDecl -> Ty -> Maybe [Ty]
+members ds t = do
+  (False, xs) <- shape ds t
+  pure (map snd xs)
+variants ds t = do
+  (True, xs) <- shape ds t
+  pure (map snd xs)
+
+-- | Cairo requires a corresponding impl even where the Sierra layout could
+-- be duplicated or discarded. Generic derives also require the field traits.
+hasTrait :: Program -> Text -> Ty -> Bool
+hasTrait p tr = meets (progTypes p) (Just (progDerives p)) tr
+
+copyable, droppable :: Program -> Ty -> Bool
+copyable p = hasTrait p "Copy"
+droppable p = hasTrait p "Drop"
+
+sierraCopy, sierraDrop :: Map QualName TypeDecl -> Ty -> Bool
+sierraCopy ds = meets ds Nothing "Copy"
+sierraDrop ds = meets ds Nothing "Drop"
+
+meets :: Map QualName TypeDecl -> Maybe (Map QualName (Set Text)) -> Text -> Ty -> Bool
+meets ds derives tr = go Set.empty
+  where
+    go seen t
+      | t `Set.member` seen = False
+      | otherwise = let rec = go (Set.insert t seen) in case t of
+          TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
+          App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
+          App "Box" x -> rec x
+          App "Nullable" x -> rec x
+          App "NonZero" x -> rec x
+          App "Uninitialized" _ -> tr == "Drop"
+          App "Felt252Dict" _ -> False
+          App "Felt252DictEntry" _ -> False
+          App "SquashedFelt252Dict" _ -> tr == "Drop"
+          TyCon (QualName ["BoundedIntGuarantee"]) _ -> False
+          _ | nameOf t `elem` ["CircuitInputAccumulator","CircuitPartialOutputs","CircuitData"] -> tr == "Drop"
+            | nameOf t `elem` ["U96Guarantee","U96LimbsLtGuarantee","CircuitFailureGuarantee"] || circuitType t -> False
+          Named "Error" | Just _ <- derives -> tr == "Drop"
+          Named "GasReserve" -> tr == "Drop"
+          Named n | n `elem` ["RangeCheck","RangeCheck96","Bitwise","GasBuiltin","System","Pedersen","Poseidon","EcOp","SegmentArena","AddMod","MulMod","U128MulGuarantee"] -> False
+          TyCon q _ | Just ds' <- derives, Just ts <- Map.lookup q ds', tr `Set.notMember` ts -> False
+          _ | Just (_, fields) <- shape ds t -> all (rec . snd) fields
+            | otherwise -> tr `elem` ["Copy", "Drop", "PartialEq"]
+
+shortStringBytes :: BS.ByteString -> Integer
+shortStringBytes = BS.foldl' (\acc x -> 256 * acc + toInteger x) 0
+
+shortString :: Text -> Integer
+shortString = shortStringBytes . Utf8.encodeUtf8
+
+-- The runner identifies these syscall records by their full user type hash.
+infoType :: Int -> Text -> Ty
+infoType version name = TyCon (QualName (["core","starknet","info"] <>
+  ["v" <> decimal version | version > 1] <> [name])) []
+
+execution :: Int -> Ty
+execution version = box (infoType version "ExecutionInfo")
+
+executionFields :: Ty -> Maybe [(Text,Ty)]
+executionFields t
+  | t == infoType 1 "BlockInfo" =
+      Just [("block_number", uint 64), ("block_timestamp", uint 64), ("sequencer_address", addr)]
+  | t == infoType 2 "ResourceBounds" =
+      Just [("resource", felt), ("max_amount", uint 64), ("max_price_per_unit", uint 128)]
+  | Just version <- find (\v -> t == infoType v "ExecutionInfo") [1..3] = Just
+      [ ("block_info",box (infoType 1 "BlockInfo")), ("tx_info",box (infoType version "TxInfo"))
+      , ("caller_address",addr), ("contract_address",addr), ("entry_point_selector",felt)]
+  | Just version <- find (\v -> t == infoType v "TxInfo") [1..3] = Just $
+      [ ("version",felt), ("account_contract_address",addr), ("max_fee",uint 128)
+      , ("signature",felts), ("transaction_hash",felt), ("chain_id",felt), ("nonce",felt)]
+      <> (if version == 1 then [] else
+        [ ("resource_bounds", App "Span" (infoType 2 "ResourceBounds")), ("tip",uint 128)
+        , ("paymaster_data",felts), ("nonce_data_availability_mode",uint 32)
+        , ("fee_data_availability_mode",uint 32), ("account_deployment_data",felts)])
+      <> [("proof_facts",felts) | version == 3]
+  | otherwise = Nothing
+  where
+    felts = App "Span" felt
+    addr = Named "ContractAddress"
+
+curveName :: Ty -> Maybe Text
+curveName = \case
+  Named "Secp256k1Point" -> Just "secp256k1"
+  Named "Secp256r1Point" -> Just "secp256r1"
+  _ -> Nothing
