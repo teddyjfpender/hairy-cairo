@@ -15,7 +15,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a .cairo file to Sierra JSON (and optionally Sierra text).
+    /// Compile a .cairo file or cairo_project.toml directory to Sierra JSON (-o - for stdout).
     Compile {
         source: PathBuf,
         #[arg(short, long)]
@@ -23,6 +23,9 @@ enum Command {
         /// Also write the textual Sierra rendering here.
         #[arg(long)]
         text: Option<PathBuf>,
+        /// Disable automatic gas withdrawals, as cairo-run without --available-gas.
+        #[arg(long)]
+        no_gas: bool,
         /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
         #[arg(long)]
         corelib: Option<PathBuf>,
@@ -45,12 +48,21 @@ enum Command {
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
+        /// Lower unmetered Sierra using only the AP solver.
+        #[arg(long)]
+        no_gas: bool,
         #[arg(short, long)]
         output: PathBuf,
     },
     /// Run an entry point and print resources as JSON.
     Run {
         sierra: PathBuf,
+        /// Skip gas metadata for unmetered Sierra.
+        #[arg(long)]
+        no_gas: bool,
+        /// One decimal felt per argument. Repeat in function parameter order.
+        #[arg(long = "arg", allow_negative_numbers = true)]
+        args: Vec<String>,
         /// Suffix of the entry function name.
         #[arg(long, default_value = "::main")]
         entry: String,
@@ -104,10 +116,16 @@ fn write(path: &Path, contents: &str) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Compile { source, output, text, corelib } => {
+        Command::Compile { source, output, text, corelib, no_gas } => {
             let corelib = corelib::resolve(corelib)?;
-            let program = compile::cairo_to_sierra(&source, &corelib)?;
-            write(&output, &sierra::to_json(&program)?)?;
+            let program = compile::cairo_to_sierra_with(&source, &corelib, !no_gas)?;
+            let json = sierra::to_json(&program)?;
+            if output == Path::new("-") {
+                use std::io::Write;
+                std::io::stdout().lock().write_all(json.as_bytes())?;
+            } else {
+                write(&output, &json)?;
+            }
             if let Some(text) = text {
                 write(&text, &program.to_string())?;
             }
@@ -121,15 +139,16 @@ fn main() -> Result<()> {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
         }
-        Command::Casm { sierra: input, output } => {
+        Command::Casm { sierra: input, output, no_gas } => {
             let program = sierra::read_json(&input)?;
-            let artifact = casm::sierra_to_casm(&program)?;
+            let artifact = casm::sierra_to_casm_with(&program, !no_gas)?;
             write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
         }
-        Command::Run { sierra: input, entry } => {
+        Command::Run { sierra: input, entry, args, no_gas } => {
             let program = sierra::read_json(&input)?;
-            let bytecode_len = u64::try_from(casm::sierra_to_casm(&program)?.bytecode.len())?;
-            let report = run::run(&program, &entry, bytecode_len)?;
+            let bytecode_len =
+                u64::try_from(casm::sierra_to_casm_with(&program, !no_gas)?.bytecode.len())?;
+            let report = run::run_with(&program, &entry, bytecode_len, &args, !no_gas)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Command::Cert { sierra: input, output, draft, claims } => {

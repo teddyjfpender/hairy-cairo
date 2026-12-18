@@ -17,10 +17,14 @@ library
   import:          warnings
   hs-source-dirs:  src
   exposed-modules: HairyCairo.Cli
+  other-modules:   HairyCairo.Cli.Upstream
   build-depends:
     , aeson
     , base        >=4.18 && <5
     , bytestring
+    , directory
+    , hc-front
+    , process
     , hc-casm
     , hc-cert
     , hc-compile

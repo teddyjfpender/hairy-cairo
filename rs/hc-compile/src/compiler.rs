@@ -16,7 +16,7 @@ use hc_sierra::{
 };
 use num_bigint::BigInt;
 
-use crate::ap_change::{Metadata, compute_metadata};
+use crate::ap_change::{Metadata, ap_metadata, compute_metadata};
 use crate::expression::{ApChange, CellExpr};
 use crate::invocation::{
     ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, FrameState, Intro, IntroPoint,
@@ -119,7 +119,7 @@ pub fn compile_perturbed(
     prog: &SierraProgram,
     perturbation: Perturbation,
 ) -> Compiling<CompiledProgram> {
-    compile_with(prog, Some(perturbation))
+    compile_with(prog, true, Some(perturbation))
 }
 
 /// Per-statement annotations (upstream `StatementAnnotations`).
@@ -154,15 +154,22 @@ pub fn compile_sierra_json(bytes: &[u8]) -> Compiling<(SierraProgram, CompiledPr
 
 /// Upstream `compile`.
 pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
-    compile_with(prog, None)
+    compile_with_gas(prog, true)
+}
+
+/// Compile unmetered Sierra with the AP solver alone when `gas` is false.
+pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledProgram> {
+    compile_with(prog, gas, None)
 }
 
 fn compile_with(
     prog: &SierraProgram,
+    gas: bool,
     perturbation: Option<Perturbation>,
 ) -> Compiling<CompiledProgram> {
     let reg = Registry::new(prog).map_err(CompileError::Registry)?;
-    let md = compute_metadata(prog, &reg).map_err(CompileError::Metadata)?;
+    let solve = if gas { compute_metadata } else { ap_metadata };
+    let md = solve(prog, &reg).map_err(CompileError::Metadata)?;
     let backwards = prog
         .statements
         .iter()

@@ -27,4 +27,5 @@ pub mod registry;
 
 pub use compiler::{
     CompileError, CompiledProgram, Perturbation, compile, compile_perturbed, compile_sierra_json,
+    compile_with_gas,
 };

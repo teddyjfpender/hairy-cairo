@@ -18,6 +18,7 @@ module HairyCairo.Compile
   , BranchOut (..)
   , CompiledProgram (..)
   , compileProgram
+  , compileProgramWithGas
   , compileSierraJson
   , renderCompileError
   ) where
@@ -134,9 +135,13 @@ data Loop = Loop
 
 -- | Upstream @compile@.
 compileProgram :: Program -> Either CompileError CompiledProgram
-compileProgram prog = do
+compileProgram = compileProgramWithGas True
+
+-- | Pass False for Sierra built with automatic withdrawals disabled.
+compileProgramWithGas :: Bool -> Program -> Either CompileError CompiledProgram
+compileProgramWithGas gas prog = do
   reg <- either (Left . RegistryFailure) Right (buildRegistry prog)
-  md <- either (Left . MetadataError) Right (computeMetadata prog reg)
+  md <- either (Left . MetadataError) Right ((if gas then computeMetadata else apMetadata) prog reg)
   let stmts = zip [0 ..] (toList (progStatements prog))
       backwards =
         Set.fromList
