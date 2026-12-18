@@ -7,7 +7,7 @@ module HairyCairo.Front.Resolve.Scarb
   ) where
 
 import Control.Monad (filterM, forM, forM_, unless, when)
-import Data.Char (isAsciiLower, isDigit)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isSpace)
 import Data.List (foldl', nub, sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -65,12 +65,15 @@ validateEdges :: Map FilePath ScarbPlan -> ScarbPlan -> Load ()
 validateEdges plans plan =
   forM_ (Map.toList (scarbDependencies plan)) $ \(name, (path, _)) -> do
     dep <- required ("dependency " <> name) (Map.lookup path plans)
-    unless (scarbName dep == name)
-      (problem ("dependency " <> name <> " resolves to package " <> scarbName dep <> " at " <> T.pack path))
-    forM_ (Map.lookup name (scarbRequirements plan)) $ \(requirement, accepts) -> do
-      let (actual, version) = scarbVersion dep
-      unless (accepts version)
-        (problem ("dependency " <> name <> " version " <> actual <> " does not satisfy " <> requirement))
+    validatePackage path name (Map.lookup name (scarbRequirements plan)) (scarbName dep) (scarbVersion dep)
+
+validatePackage :: FilePath -> Text -> Maybe Requirement -> Text -> (Text, Version) -> Load ()
+validatePackage path name specification packageId (actual, version) = do
+  unless (packageId == name)
+    (problem ("dependency " <> name <> " resolves to package " <> packageId <> " at " <> T.pack path))
+  forM_ specification $ \(requirement, accepts) ->
+    unless (accepts version)
+      (problem ("dependency " <> name <> " version " <> actual <> " does not satisfy " <> requirement))
 
 readScarb :: Request -> FilePath -> Load ScarbPlan
 readScarb request file = do
@@ -79,15 +82,11 @@ readScarb request file = do
       own = Workspace file workspace
   case stringAt ["name"] (entries "package" fields) of
     Just _ -> do
-      (context, inputs) <-
-        if not (null workspace) then pure (Just own, [])
-        else if needsWorkspace fields then findWorkspace file
-        else pure (Nothing, [])
+      (context, inputs) <- packageWorkspace file fields
       package request file fields context inputs
     Nothing | null workspace -> problem "expected [package].name or [workspace].members in Scarb.toml"
     Nothing -> do
-      patterns <- memberPatterns workspace
-      members <- expandMembers (takeDirectory file) patterns
+      members <- workspaceMembers file fields
       case filter (/= file) members of
         [] -> problem "Scarb workspace has no member packages"
         [one] -> do
@@ -96,30 +95,46 @@ readScarb request file = do
         several -> unavailable ("select a workspace member by its directory or manifest path: "
                         <> T.intercalate ", " (map (T.pack . makeRelative (takeDirectory file)) several))
 
+packageIdentity :: Manifest -> Maybe Workspace -> Load (Text, (Text, Version))
+packageIdentity options context = do
+  name <- required "package.name" (stringAt ["name"] options)
+  packageName name
+  when (name == "core") (problem "package name core conflicts with the standard library")
+  raw <- inheritedString "version" options context >>= required "package.version"
+  version <- required ("package.version " <> raw) (parseVersion raw)
+  pure (name, (raw, version))
+
 package :: Request -> FilePath -> Manifest -> Maybe Workspace -> [FilePath] -> Load ScarbPlan
 package request file fields context inputs = do
   let base = takeDirectory file
       options = entries "package" fields
-      deps = entries "dependencies" fields
-      names = nub [n | (n : _, _) <- deps]
-  name <- required "package.name" (stringAt ["name"] options)
-  packageName name
-  when (name == "core") (problem "package name core conflicts with the standard library")
+      dependenciesOf group = do
+        let deps = entries group fields
+            names = nub [n | (n : _, _) <- deps]
+        catMaybes <$> traverse (dependencyPath base context group deps) names
+  (name, version) <- packageIdentity options context
   edition <- inheritedString "edition" options context
-  raw <- inheritedString "version" options context >>= required "package.version"
-  version <- required ("package.version " <> raw) (parseVersion raw)
   features <- case lookup ["experimental-features"] options of
     Nothing | null (entries "experimental-features" options) -> pure []
     Just (Array flags) -> traverse (quoted "experimental feature") flags
     _ -> problem "expected an array of experimental features"
-  paths <- catMaybes <$> traverse (dependencyPath base context deps) names
+  paths <- dependenciesOf "dependencies"
+  -- Development sources have no place in library resolution. Still check
+  -- the declared local package identity and protect any manifest opened.
+  dev <- dependenciesOf "dev-dependencies"
+  extra <- forM dev $ \(n, (path, _), spec) -> do
+    other <- manifest path
+    (parent, files) <- packageWorkspace path other
+    (actual, value) <- packageIdentity (entries "package" other) parent
+    validatePackage path n spec actual value
+    pure (path : files)
   let requirements = Map.fromList [(n, v) | (n, _, Just v) <- paths]
       sources = Map.fromList [(n, p) | (n, p, _) <- paths]
   (selected, dependencies) <- selectFeatures request fields sources
   when (isJust (lookup ["source-path"] (entries "lib" fields)))
     (problem "lib target cannot specify a custom source-path")
-  pure (ScarbPlan file name (raw, version) (fromMaybe "2023_01" edition) (base </> "src/lib.cairo")
-          (Set.fromList features) selected dependencies requirements (file : inputs))
+  pure (ScarbPlan file name version (fromMaybe "2023_01" edition) (base </> "src/lib.cairo")
+          (Set.fromList features) selected dependencies requirements (file : inputs <> concat extra))
 
 packageName :: Text -> Load ()
 packageName name =
@@ -141,16 +156,8 @@ quoted name _ = problem ("expected a quoted " <> name)
 relativeTo :: FilePath -> Text -> FilePath
 relativeTo base name = let path = T.unpack name in if isAbsolute path then path else base </> path
 
--- A member can inherit via both dotted keys and inline tables. A direct
--- edition does not inherit a workspace edition unless explicitly requested.
-needsWorkspace :: Manifest -> Bool
-needsWorkspace fields = any requests fieldsToCheck
-  where
-    fieldsToCheck = entries "package" fields ++ entries "dependencies" fields
-    requests ([_, "workspace"], _) = True
-    requests ([_], Record inner) = isJust (lookup ["workspace"] inner)
-    requests _ = False
-
+-- A member can inherit via dotted keys or inline tables. A direct edition
+-- does not inherit a workspace edition unless explicitly requested.
 inheritedString :: Text -> Manifest -> Maybe Workspace -> Load (Maybe Text)
 inheritedString name options context = case (lookup [name] options, entries name options) of
   (Nothing, []) -> pure Nothing
@@ -167,9 +174,9 @@ inheritedString name options context = case (lookup [name] options, entries name
 workspaceFor :: Text -> Maybe Workspace -> Load Workspace
 workspaceFor name = maybe (problem ("cannot inherit " <> name <> " outside a Scarb workspace")) pure
 
-dependencyPath :: FilePath -> Maybe Workspace -> Manifest -> Text
+dependencyPath :: FilePath -> Maybe Workspace -> Text -> Manifest -> Text
                -> Load (Maybe (Text, (FilePath, Request), Maybe Requirement))
-dependencyPath base context deps name = do
+dependencyPath base context group deps name = do
   packageName name
   local <- dependencyFields deps
   (origin, options, inherited) <- case lookup ["workspace"] local of
@@ -177,7 +184,7 @@ dependencyPath base context deps name = do
     Just (Scalar "true") -> do
       let conflicts = [key | (key : _, _) <- local, key `notElem` ["workspace", "features", "default-features"]]
       unless (null conflicts) (problem ("cannot override inherited dependency source for " <> name))
-      Workspace source workspace <- workspaceFor ("dependencies." <> name) context
+      Workspace source workspace <- workspaceFor (group <> "." <> name) context
       let shared = entries "dependencies" workspace
       unless (any ((== [name]) . take 1 . fst) shared) (problem ("missing workspace dependency " <> name))
       spec <- dependencyFields shared
@@ -191,6 +198,13 @@ dependencyPath base context deps name = do
     (problem ("cannot specify both git and path for " <> name))
   when (length selectors > 1 || (not (null selectors) && not (given "git")))
     (problem ("invalid git selector for " <> name))
+  forM_ ["registry", "git"] $ \key -> forM_ (stringAt [key] options) $ \address -> do
+    let (scheme, suffix) = T.breakOn ":" address
+        letter c = isAsciiLower c || isAsciiUpper c
+        valid c = letter c || isDigit c || c `elem` ("+-." :: String)
+    unless (maybe False (letter . fst) (T.uncons scheme) && T.all valid scheme
+            && T.length suffix > 1 && not (T.any isSpace address))
+      (problem ("expected an absolute " <> key <> " URL for " <> name))
   requirement <- forM (stringAt ["version"] options) $ \raw ->
     (raw,) <$> maybe (problem ("invalid version requirement for " <> name <> ": " <> raw)) pure
                        (parseRequirement raw)
@@ -202,6 +216,7 @@ dependencyPath base context deps name = do
       target <- fileIO (canonicalizePath localManifest)
       pure (Just (name, (target, request), requirement))
     Nothing | not (given "version" || given "git") -> problem ("missing source for dependency " <> name)
+            | group == "dev-dependencies" -> pure Nothing
             | name `elem` ["core", "starknet"] && not (given "git" || given "registry") -> pure Nothing
             | otherwise -> unavailable ("expected local path dependency for " <> name)
   where
@@ -218,8 +233,29 @@ dependencyPath base context deps name = do
         (fieldsPath, _) -> problem ("unknown dependency field " <> name <> "." <> T.intercalate "." fieldsPath)
       pure options
 
--- Only search ancestor manifests when a member requests inheritance. Record
--- every manifest opened so the CLI can reject an output colliding with one.
+-- Even a member without inherited fields participates in the workspace
+-- namespace. Record every manifest opened so output aliases are rejected.
+packageWorkspace :: FilePath -> Manifest -> Load (Maybe Workspace, [FilePath])
+packageWorkspace file fields = case entries "workspace" fields of
+  [] -> findWorkspace file
+  workspace -> (Just (Workspace file workspace),) <$> workspaceMembers file fields
+
+workspaceMembers :: FilePath -> Manifest -> Load [FilePath]
+workspaceMembers file fields = do
+  patterns <- memberPatterns (entries "workspace" fields)
+  members <- expandMembers (takeDirectory file) patterns
+  let target options = do
+        name <- stringAt ["name"] (entries "package" options)
+        pure (fromMaybe name (stringAt ["name"] (entries "lib" options)))
+      initial = maybe Set.empty Set.singleton (target fields)
+      check _ [] = pure members
+      check names (path : rest) = do
+        options <- manifest path
+        name <- required ("workspace package at " <> T.pack path) (target options)
+        when (Set.member name names) (problem ("duplicate Scarb workspace target " <> name))
+        check (Set.insert name names) rest
+  check initial members
+
 findWorkspace :: FilePath -> Load (Maybe Workspace, [FilePath])
 findWorkspace member = search [] (takeDirectory dir)
   where
@@ -232,12 +268,15 @@ findWorkspace member = search [] (takeDirectory dir)
             | otherwise = search previous up
       present <- fileIO (doesFileExist source)
       if not present then continue inputs else do
-        workspace <- entries "workspace" <$> manifest source
+        fields <- manifest source
+        let workspace = entries "workspace" fields
         patterns <- memberPatterns workspace
         let next = source : inputs
             relative = components (makeRelative parent dir)
         if any (\patternPath -> matches "**" segment patternPath relative) patterns
-          then pure (Just (Workspace source workspace), reverse next)
+          then do
+            members <- workspaceMembers source fields
+            pure (Just (Workspace source workspace), reverse next <> members)
           else continue next
 
 components :: FilePath -> [FilePath]
@@ -273,8 +312,10 @@ segment = matches '*' (\c value -> c == '?' || c == value)
 -- bound recursive glob traversal even in the presence of symlink cycles.
 expandMembers :: FilePath -> [[FilePath]] -> Load [FilePath]
 expandMembers base patterns = do
-  paths <- concat <$> traverse (expand Set.empty base) patterns
-  pure (Set.toAscList (Set.fromList paths))
+  -- Distinct patterns selecting the same target are a duplicate declaration.
+  -- A single recursive pattern can have multiple paths to one canonical file.
+  paths <- traverse (expand Set.empty base) patterns
+  pure (concatMap (Set.toAscList . Set.fromList) paths)
   where
     expand _ dir [] = do
       let candidate = dir </> "Scarb.toml"

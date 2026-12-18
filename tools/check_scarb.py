@@ -162,10 +162,12 @@ CASES = {
 }
 
 
-def invoke(*cmd: str | Path, env: dict[str, str], code: int = 0, diagnostic: str = "") -> bytes:
+def invoke(*cmd: str | Path, env: dict[str, str], code: int = 0,
+           diagnostic: str | tuple[str, ...] = "") -> bytes:
     process = subprocess.run(cmd, capture_output=True, timeout=120, env=env)
     detail = process.stderr.decode("utf-8", errors="replace")
-    if process.returncode != code or diagnostic not in detail:
+    expected = (diagnostic,) if isinstance(diagnostic, str) else diagnostic
+    if process.returncode != code or any(phrase not in detail for phrase in expected):
         context = " ".join(detail.splitlines()[:6]) or "no diagnostic"
         raise ValueError(f"{Path(cmd[0]).name} {cmd[1]} expected exit {code} {diagnostic}, "
                          f"got {process.returncode} {context}")
@@ -233,31 +235,60 @@ def evaluate(args: argparse.Namespace, root: Path, work: Path, package: str, met
 def refusals(args: argparse.Namespace, root: Path, work: Path) -> int:
     env = environment(args, work, native=True)
     unexpected = work / "unexpected.json"
+    count = 0
 
-    def reject(source: Path, code: int, diagnostic: str) -> None:
+    def reject(source: Path, code: int, *diagnostic: str) -> None:
+        nonlocal count
         invoke(args.hc, "compile-cairo", source, "-o", unexpected, "--frontend", "native",
                env=env, code=code, diagnostic=diagnostic)
         if unexpected.exists():
             raise ValueError(f"{source} wrote an artifact after rejection")
+        count += 1
 
     reject(root / "Scarb.toml", 3, "select a workspace member")
     header = '[package]\nname = "trial"\nversion = "1.0.0"\nedition = "2024_07"\n'
     fields = (
         ("registry", '[dependencies]\nexternal="1.0.0"', 3, "expected local path dependency"),
         ("broken", '[dependencies]\nexternal.workspace=true', 1, "cannot inherit dependencies.external outside a Scarb workspace"),
-        ("invalid", '[package]\nversion="1.2.3"', 1, "FE-SYN-6"),
+        ("redefined", '[package]\nauthors=[]', 1, "duplicate manifest field package"),
+        ("duplicate", '[dependencies]\nhelper={path="helper",path="other"}', 1, "duplicate manifest field path"),
+        ("mixed", '[dependencies]\nhelper={path="helper",git="url"}', 1, "cannot specify both git and path"),
+        ("selector", '[dependencies]\nhelper={path="helper",rev="abc"}', 1, "invalid git selector"),
+        ("version", '[dependencies]\nhelper={path="helper",version="^2"}', 1, "version 1.0.0 does not satisfy ^2"),
+        ("invalid", '[dependencies]\nhelper={path="helper",version=">=1 <2"}', 1, "invalid version requirement"),
+        ("rename", '[dependencies]\nother={path="helper"}', 1, "dependency other resolves to package helper"),
+        ("feature", '[dependencies]\nhelper={path="helper",features=["absent"]}', 1, "unknown requested feature absent"),
+        ("missing", '[dependencies]\nhelper={path="absent"}', 1, "missing Scarb.toml for dependency helper"),
+        ("dev", '[dev-dependencies]\nhelper={path="absent"}', 1, "missing Scarb.toml for dependency helper"),
     )
     for name, body, code, diagnostic in fields:
         project = work / name
         write(project / "Scarb.toml", header + body)
         write(project / "src" / "lib.cairo", "fn main()->u32{3}")
+        write(project / "helper" / "Scarb.toml", header.replace("trial", "helper"))
+        write(project / "helper" / "src" / "lib.cairo", "pub fn value()->u32{4}")
         reject(project, code, diagnostic)
+    other = work / "ambiguous"
+    for package in ("left", "right"):
+        write(other / package / "Scarb.toml", header)
+        write(other / package / "src" / "lib.cairo", "fn main()->u32{1}")
+    write(other / "Scarb.toml", '[workspace]\nmembers=["left","right"]')
+    reject(other / "left", 1, "duplicate Scarb workspace target trial")
+    write(other / "right" / "Scarb.toml", header.replace("trial", "right"))
+    write(other / "left" / "Scarb.toml", header + "[dependencies]\nabsent.workspace=true")
+    reject(other / "left", 1, "missing workspace dependency absent")
+    write(other / "left" / "Scarb.toml", header + '[dependencies]\nright.path="../right"')
+    write(other / "right" / "src" / "lib.cairo", "pub mod broken;")
+    broken = other / "right" / "src" / "broken.cairo"
+    write(broken, "pub fn broken( -> u32 { 1 }")
+    reject(other / "left", 1, "FE-SYN-", "right/src/broken.cairo")
     # Even a valid project must not overwrite a dependency or an inherited
     # workspace manifest. Compare the whole source tree after these probes.
     for path in (root / "Scarb.toml", root / "examples" / "Scarb.toml", root / "examples" / "src" / "fib.cairo"):
         invoke(args.hc, "compile-cairo", root / "consumer", "-o", path, "--frontend", "native",
                env=env, code=1, diagnostic="input")
-    return 1 + len(fields) + 3
+        count += 1
+    return count
 
 
 def check_metadata(scarb: Path, root: Path) -> str:

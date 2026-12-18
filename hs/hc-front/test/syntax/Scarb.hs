@@ -1,10 +1,13 @@
 -- | Exercise the public file loader. Every valid case has a local package
 -- graph, so neither an installed Scarb nor a registry is required.
-module Scarb (manifestFields, packageVersions) where
+module Scarb (manifestFields, packageVersions, developmentGraph) where
 
 import Data.Either (isLeft, isRight)
-import HairyCairo.Front.Resolve.Project (loadProject)
-import System.Directory (createDirectoryIfMissing)
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import HairyCairo.Front.Resolve.Project (loadProject, projectSources)
+import HairyCairo.Front.Syntax.Crate (crateDependencies)
+import System.Directory (canonicalizePath, createDirectoryIfMissing)
 import System.FilePath ((</>))
 
 library :: FilePath -> IO ()
@@ -44,6 +47,7 @@ manifestFields dir = do
         , dep <> "helper.path='helper'\n[dependencies.helper]\nversion='1'\n"
         , dep <> "helper={path='helper',git='example'}\n"
         , dep <> "helper={path='helper',branch='main'}\n"
+        , dep <> "helper={path='helper',registry='relative'}\n"
         , dep <> "helper={path='helper',unknown=true}\n"
         , dep <> "helper={path='helper',version=1}\n"
         , dep <> "helper={path=3}\n"
@@ -81,3 +85,35 @@ packageVersions dir = do
   accepted <- traverse compareEdge valid
   rejected <- traverse compareEdge invalid
   pure (all isRight accepted && all isLeft rejected)
+
+developmentGraph :: FilePath -> IO Bool
+developmentGraph base = do
+  dir <- canonicalizePath base
+  let member = dir </> "app"
+      dev = dir </> "helper"
+      path folder = folder </> "Scarb.toml"
+      root members = writeFile (path dir) $
+        "[workspace]\nmembers=" <> members <> "\n[workspace.dependencies]\n"
+        <> "helper={path='helper',version='1'}\n"
+      child = writeFile (path dev)
+      load = loadProject member
+  library member
+  library dev
+  -- Library builds consult the dev manifest without compiling its sources
+  -- or exposing its declarations as regular package dependencies.
+  writeFile (dev </> "src/lib.cairo") "fn broken("
+  writeFile (path member) $
+    package "app" "0.1.0" <> "[dev-dependencies]\nhelper.workspace=true\ncairo_test='*'\n"
+  child (package "helper" "1.0.0")
+  root "['app','helper']"
+  valid <- load
+  let expected = Set.fromList [path dir, path member, path dev, member </> "src/lib.cairo"]
+      checked crate = Map.null (crateDependencies crate) && Set.fromList (projectSources crate) == expected
+  child (package "helper" "2.0.0")
+  mismatch <- load
+  child (package "app" "1.0.0")
+  conflict <- load
+  child (package "helper" "1.0.0")
+  root "['app','*']"
+  repeated <- load
+  pure (either (const False) checked valid && all isLeft [mismatch, conflict, repeated])
