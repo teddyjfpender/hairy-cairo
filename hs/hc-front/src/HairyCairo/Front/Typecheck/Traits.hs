@@ -5,7 +5,7 @@
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
   , programFor, parameterType, projectTypes, validateSignatures, operatorImpl, projection, abstractContext
-  , protocol, deferredCast, deferredDefault, selectOverload, selectOutput
+  , protocol, deferredCast, deferredDefault, selectOverload, selectConcrete, selectOutput
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -204,19 +204,24 @@ projectTypes env sp trait inputs fields = do
   selected <- positive (programFor env) env [] sp (canonical trait,map GType inputs) Nothing []
   traverse (projection env sp selected) fields
 
--- | Infer the second argument of a binary trait from the first, retaining
--- the concrete implementation and its generic instantiation for dispatch.
-selectOutput :: Env -> Span -> QualName -> Ty -> TC (Maybe (QualName,[GenericArgC],Ty))
-selectOutput env sp trait input = do
-  output <- freshType
-  let target = (canonical trait, [GType input,GType output])
+-- | Look up a concrete library protocol, keeping its generic instantiation
+-- for dispatch. An ambiguous implementation is an error, not a fallback.
+selectConcrete :: Env -> Span -> QualName -> [Ty] -> TC (Maybe (QualName,[GenericArgC]))
+selectConcrete env sp trait inputs = do
+  let target = (canonical trait, map GType inputs)
   search (programFor env) env [] sp target Nothing [] >>= \case
     Nothing -> pure Nothing
     Just (GImpl q args) -> do
       closed <- mapArgsM (close sp) args
-      ty <- close sp output
-      pure (Just (q,closed,ty))
+      pure (Just (q,closed))
     _ -> outside sp ("unresolved implementation of " <> nameText trait)
+
+-- | Infer the second argument of a binary trait from the first.
+selectOutput :: Env -> Span -> QualName -> Ty -> TC (Maybe (QualName,[GenericArgC],Ty))
+selectOutput env sp trait input = do
+  output <- freshType
+  selected <- selectConcrete env sp trait [input,output]
+  traverse (\(q,args) -> (q,args,) <$> close sp output) selected
 
 projection :: Env -> Span -> GenericArgC -> Text -> TC Ty
 projection env sp selected field = do
@@ -276,6 +281,7 @@ builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
 builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
 builtinTrait (QualName ["core","traits","Into"]) = True
+builtinTrait (QualName ["core","hash","HashStateTrait"]) = True
 builtinTrait (QualName ["core","serde","Serde"]) = True
 builtinTrait q | Just _ <- Identity.canonical q = True
 builtinTrait q | Just _ <- Function.mode q = True
@@ -292,6 +298,7 @@ builtinWitness program q args = case (lastName q, args) of
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
   ("Into", [GType input, GType output]) -> input == output && Set.null (freeTypes input)
+  ("HashStateTrait", [GType state]) -> state `elem` [App "PedersenState" felt, Named "PoseidonState"]
   (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
@@ -664,7 +671,7 @@ abstractContext env params = do
       assume local key path constraints = do
         target <- canonical <$> lookupName local path
         when (Function.bare target /= Nothing) (semError (S.pathAnn path) ("E0006: trait not found " <> nameText target))
-        unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView"])
+        unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView", "HashStateTrait"])
           (outside (S.pathAnn path) "abstract trait signature")
         fact@(_,args) <- goal local path
         selected <- case Function.mode target of

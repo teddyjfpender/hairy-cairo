@@ -422,6 +422,8 @@ typeApplication env path = do
       pure (bounded k k)
     _ | q == QualName ["core","sha256","u2"], null raw -> pure (bounded 0 3)
     _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
+    _ | q == QualName ["core","pedersen","HashState"], null raw -> pure (App "PedersenState" felt)
+    _ | q == QualName ["core","poseidon","HashState"], null raw -> pure (Named "PoseidonState")
     _ | q == QualName ["core","starknet","SyscallResult"] -> case raw of
       [ty] -> (`result` array felt) <$> parseType env ty
       _ -> semError sp "expected one type argument for SyscallResult"
