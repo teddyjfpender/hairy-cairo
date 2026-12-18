@@ -38,7 +38,7 @@ def reject_changes(hc, env, work):
     flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
-    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_HS", "HC_ORACLE"):
+    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
     invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
@@ -106,7 +106,16 @@ def reject_changes(hc, env, work):
     invoke(*args, env=standalone, success=False)
     artifact.symlink_to(bundle / artifact.name)
     invoke(*args, env=standalone, success=False)
-    print(f"replay: {len(changes)} altered artifacts with recomputed digests rejected, "
+    # Force the fold replay down its own path, with no optimizer available.
+    for name in ("div12289", "recurrence", "u128_checked"):
+        moved = work / f"native-{name}"
+        original = {f.name: f.read_bytes() for f in moved.iterdir()}
+        trusted.write_bytes(original["base.sierra.json"])
+        args = [hc, "verify", moved, "--against", trusted, *flags]
+        invoke(*args, env=standalone)
+        change("fold.ir.json", bad_pc)
+        change("fold.cert.json", lambda d: d.update(count=0))
+    print(f"replay: {len(changes)+6} altered artifacts with recomputed digests rejected, "
           "source, checker, manifest, file set, symlink and publication controls passed")
 
 
@@ -125,6 +134,9 @@ def compare(args, work, env, mode, name, source):
         stage = "power" if name in ("fib", "felt_loop") else "unroll"
         if stage not in built["rewrites"] or set(built["lowering"].values()) != {"complete"}:
             raise ValueError(f"{dest}: missing complete lowering or {stage} pass")
+    if name in ("u128_checked", "div12289", "recurrence"):
+        if built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}:
+            raise ValueError(f"{dest}: missing guarded fold or complete base certificate")
     if name == "blake_blocks":
         invoke(*control, "--require-rewrite", env=env, success=False)
         if "partial" in built["lowering"].values():
@@ -152,9 +164,16 @@ def compare(args, work, env, mode, name, source):
             cmd.extend(["--arg", str(n)])
         ref = json.loads(invoke(*cmd))
         got = json.loads(invoke(*cmd, "--casm", output))
+        rc = {}
+        if "fold" in built["rewrites"]:
+            rc = {label: r["builtins"].pop("range_check_builtin", 0)
+                  for label, r in (("before_rc", ref), ("after_rc", got))}
         if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed")):
             raise ValueError(f"execution differs on {name} {mode} {n}: {ref} vs {got}")
-        rows.append({"n": n, "before": ref["steps"], "after": got["steps"]})
+        rows.append({"n": n, "before": ref["steps"], "after": got["steps"], **rc})
+        if name in LOOPS and n == LOOPS[name] and "fold" in built["rewrites"]:
+            if got["steps"] >= ref["steps"] or rc["after_rc"] >= rc["before_rc"]:
+                raise ValueError(f"{name}: expected a reduction in both steps and range checks")
     return dict(built, samples=rows)
 
 
@@ -191,7 +210,7 @@ def check_proposals(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll"]
+    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold"]
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")

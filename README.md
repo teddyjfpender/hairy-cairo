@@ -54,6 +54,7 @@ export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
 export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
+export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
 export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
@@ -68,6 +69,13 @@ records every accepted pass and each lowering's proof scope. Replay needs
 the checker, the compiler and your own trusted source. Pass `--sierra` to
 both commands to start from versioned Sierra JSON, or `--frontend upstream`
 to explicitly use the pinned Cairo front end.
+
+A [guarded integer fold](docs/adr/0023-guarded-integer-folds.md) can replace
+the entry to a checked sum, paired quotient and remainder sum or modular
+recurrence. The program retains the original lowering for inputs outside
+the proved bounds. These rewrites can change range-check consumption,
+including on fallback, and can increase bytecode size. Their checker
+assumes the typed input ABI and trusts its Sierra and CASM interpretation.
 
 Without `--require-complete`, a partial certificate leaves its unproved
 statements as assumptions. Without `--require-rewrite`, the driver can keep

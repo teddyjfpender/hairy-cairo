@@ -23,7 +23,11 @@ Both building and replaying do the following.
 1. Lower the source Sierra with the Rust compiler. Check the registry
    certificate with Lean in explicit unmetered mode. Reassemble structured
    CASM when representable and compare it with the direct compiler output.
-2. If the bundle contains an O1 loop conversion, lower its Sierra from
+2. A [guarded integer fold](0023-guarded-integer-folds.md) is checked
+   directly against the base Sierra and CASM. This replaces steps 2 and
+   3 with a single `casm-fold` replay. No later optimization can move the
+   fallback targets or rewrite the saved program.
+   Otherwise, if the bundle contains an O1 loop conversion, lower its Sierra from
    scratch. Check this second certificate, the unchanged declarations and
    signatures and the simulation between the two actual lowerings. The
    optimizer's O1 trace supplies no evidence.

@@ -189,8 +189,18 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let base = lower(store, "base", source, options.require_complete)?;
     let mut scopes = json!({"base":base.scope});
     let mut passes = Vec::new();
+    // A whole-entry fold retains the original code as its panic path.
+    // Do not specialize that path or let a later pass move its targets.
+    let folded = if let Some(doc) = &base.ir
+        && base.program.libfuncs.iter().any(|d| d.long.generic == "int_range_pop_front")
+    {
+        rewrite(store, "base.sierra.json", "base.ir.json", doc, "fold")?
+    } else {
+        None
+    };
     let mut chosen = None;
-    if base.ir.is_some()
+    if folded.is_none()
+        && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
     {
         match o1(store, &base.program, &candidate, options.require_complete) {
@@ -218,8 +228,14 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     };
     let mut casm = base.casm;
     let mut structured = false;
-    if let Some(mut doc) = chosen.and_then(|l| l.ir).or(base.ir) {
-        for stage in ["o2", "power", "unroll"] {
+    let stages: &[&str] = if folded.is_some() {
+        passes.push("fold");
+        &[]
+    } else {
+        &["o2", "power", "unroll"]
+    };
+    if let Some(mut doc) = folded.or_else(|| chosen.and_then(|l| l.ir)).or(base.ir) {
+        for &stage in stages {
             if let Some(next) = rewrite(store, sierra, &current, &doc, stage)? {
                 passes.push(stage);
                 current = format!("{stage}.ir.json");
