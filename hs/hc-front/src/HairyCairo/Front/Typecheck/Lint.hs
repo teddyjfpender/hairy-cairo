@@ -25,6 +25,7 @@ import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Types (lastName, nameOf, tyName, typedArgs)
 import HairyCairo.Front.Types qualified as Types
+import HairyCairo.Sierra.Target (CairoTarget (..))
 
 -- Array indexing requires a nonzero stride. This is a semantic restriction
 -- on the source type, including closure environments and nested products.
@@ -113,13 +114,21 @@ validateUser :: Index -> Either FrontError ()
 validateUser table = do
   validateImports table
   forM_ (Map.elems (items table)) $ \(Definition ns item _) -> withinSource table ns $ do
-    let check attrs fn body = do
+    let external sp attrs = case indexTarget table of
+          Cairo219 -> when (allows "extern_outside_corelib" attrs) $
+            semError sp "E2153: unsupported allow attribute extern_outside_corelib"
+          Cairo222 -> unless (any permitsExtern (attrs <> inheritedAttributes table ns)) $
+            semError sp "E2201: extern types and functions outside core require #[allow(extern_outside_corelib)]"
+        permitsExtern attr@(S.Attribute _ _ (Just [_])) = allows "extern_outside_corelib" [attr]
+        permitsExtern _ = False
+        check attrs fn body = do
           when (allows "unused_must_use" attrs)
             (semError (S.fnAnn fn) "E2153: unsupported allow attribute unused_must_use")
           void (block table ns fn (allows "unused_variables" attrs) body)
     case item of
       S.ItemFunction _ attrs _ fn body | ns /= ["core", "native"] -> check attrs fn body
-      S.ItemExternFunction sp _ _ fn -> Nopanic.extern sp fn
+      S.ItemExternFunction sp attrs _ fn -> Nopanic.extern sp fn >> external sp attrs
+      S.ItemExternType sp attrs _ _ _ -> external sp attrs
       S.ItemTrait _ attrs _ _ _ (Just members) -> forM_ members $ \case
         S.TraitFunction _ local fn (Just body) -> check (local <> attrs) fn body
         _ -> pure ()

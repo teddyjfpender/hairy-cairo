@@ -15,8 +15,9 @@ import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupport
 import HairyCairo.Front.Expand.Hygiene (patternNames)
 import HairyCairo.Front.Expand.Macros
 import HairyCairo.Front.Expand.Starknet qualified as Starknet
-import HairyCairo.Front.Parser (parseExprTokens, parseStatementTokens, treeTokens)
-import HairyCairo.Front.Resolve (cratePrefix)
+import HairyCairo.Front.Parser (parseExprTokensFor, parseStatementTokensFor, treeTokens)
+import HairyCairo.Front.Resolve (cratePrefix, indexTarget)
+import HairyCairo.Sierra.Target (CairoTarget)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -30,6 +31,9 @@ data Context = Context
   , locals :: Set Text
   , features :: Set Text
   }
+
+macroTarget :: Context -> CairoTarget
+macroTarget = indexTarget . definitions . registry
 
 expand :: Crate Span -> Expansion (Crate Span)
 expand = expandWith True
@@ -136,11 +140,11 @@ statements outer (current : rest) = do
         child <- descend ctx site path tree
         inline (registry ctx) (scope ctx) (locals ctx) (prefix child) site path tree >>= \case
           Just tokens -> do
-            generated <- parseStatementTokens tokens
+            generated <- parseStatementTokensFor (macroTarget ctx) tokens
             body <- statements child {source = Nothing} generated
             pure (terminate terminated body)
           Nothing | pathIdents path == ["expose"], terminated, TTNode _ _ children <- tree ->
-            parseStatementTokens (concatMap treeTokens children) >>= statements child
+            parseStatementTokensFor (macroTarget ctx) (concatMap treeTokens children) >>= statements child
           Nothing -> ordinary ctx
       _ -> ordinary ctx
     terminate False body = body
@@ -236,11 +240,11 @@ walk ctx = Walker declaration oneStatement expr
       EInlineMacro a p tree -> do
         child <- descend ctx a p tree
         inline (registry ctx) (scope ctx) (locals ctx) (prefix child) a p tree >>= \case
-          Just tokens -> parseExprTokens tokens >>= expression (walk child {source = Nothing})
+          Just tokens -> parseExprTokensFor (macroTarget ctx) tokens >>= expression (walk child {source = Nothing})
           Nothing -> do
             when (pathIdents p == ["consteval_int"] && Set.notMember "deprecated-consteval-int-macro" (features ctx))
               (invalid a "deprecated consteval_int! requires feature deprecated-consteval-int-macro")
-            builtin (source ctx) (prefix child) a p tree >>= expression (walk child)
+            builtin (macroTarget ctx) (source ctx) (prefix child) a p tree >>= expression (walk child)
       atomic -> pure atomic
     argument (Arg a mods clause) = Arg a mods <$> case clause of
       ArgUnnamed e -> ArgUnnamed <$> expr e

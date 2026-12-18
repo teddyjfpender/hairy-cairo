@@ -1,4 +1,4 @@
--- | Cairo 2.19.6 grammar (cairo-lang-parser/src/parser.rs, §15.2).
+-- | Cairo 2.19.6 and 2.22.0 grammar (cairo-lang-parser/src/parser.rs, §15.2).
 -- Recursive descent for items, statements, types and patterns, with a precedence
 -- climber for expressions. Macro token streams enter the very same grammar.
 module HairyCairo.Front.Parser
@@ -14,6 +14,13 @@ module HairyCairo.Front.Parser
   , parsePattern
   , parsePatternTokens
   , parseStatements
+  , parseCairoFor
+  , parseTokensFor
+  , parseExprTokensFor
+  , parseExprPrefixFor
+  , parseStatementTokensFor
+  , parseArgTokensFor
+  , parsePatternTokensFor
   , treeTokens
   ) where
 
@@ -27,12 +34,19 @@ import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Literal (decodeString, validateNumber)
 import HairyCairo.Front.Syntax.Operator
 import HairyCairo.Front.Syntax.Token
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 parseCairo :: Text -> Either SyntaxError (SyntaxFile Span)
-parseCairo source = lexCairo source >>= parseTokens
+parseCairo = parseCairoFor defaultCairoTarget
+
+parseCairoFor :: CairoTarget -> Text -> Either SyntaxError (SyntaxFile Span)
+parseCairoFor target source = lexCairo source >>= parseTokensFor target
 
 parseTokens :: [Token] -> Either SyntaxError (SyntaxFile Span)
-parseTokens = runParser $ do
+parseTokens = parseTokensFor defaultCairoTarget
+
+parseTokensFor :: CairoTarget -> [Token] -> Either SyntaxError (SyntaxFile Span)
+parseTokensFor target = runParserFor target $ do
   items <- manyUntil TEndOfFile (item ModuleScope)
   end <- position
   pure (SyntaxFile (Span 0 end) items)
@@ -41,17 +55,29 @@ parseExpression :: Text -> Either SyntaxError (Expr Span)
 parseExpression source = lexCairo source >>= parseExprTokens
 
 parseExprTokens :: [Token] -> Either SyntaxError (Expr Span)
-parseExprTokens = runParser expression
+parseExprTokens = parseExprTokensFor defaultCairoTarget
+
+parseExprTokensFor :: CairoTarget -> [Token] -> Either SyntaxError (Expr Span)
+parseExprTokensFor target = runParserFor target expression
 
 parseExprPrefix :: [Token] -> Either SyntaxError (Expr Span, Int)
-parseExprPrefix = runPrefix expression
+parseExprPrefix = parseExprPrefixFor defaultCairoTarget
+
+parseExprPrefixFor :: CairoTarget -> [Token] -> Either SyntaxError (Expr Span, Int)
+parseExprPrefixFor target = runPrefixFor target expression
 
 parseStatementTokens :: [Token] -> Either SyntaxError [Statement Span]
-parseStatementTokens = runParser (manyUntil TEndOfFile statement)
+parseStatementTokens = parseStatementTokensFor defaultCairoTarget
+
+parseStatementTokensFor :: CairoTarget -> [Token] -> Either SyntaxError [Statement Span]
+parseStatementTokensFor target = runParserFor target (manyUntil TEndOfFile statement)
 
 -- | Contents of a macro argument group, without the outer delimiters.
 parseArgTokens :: [Token] -> Either SyntaxError [Arg Span]
-parseArgTokens = runParser (commaList [TEndOfFile] argument)
+parseArgTokens = parseArgTokensFor defaultCairoTarget
+
+parseArgTokensFor :: CairoTarget -> [Token] -> Either SyntaxError [Arg Span]
+parseArgTokensFor target = runParserFor target (commaList [TEndOfFile] argument)
 
 parseTypeExpression :: Text -> Either SyntaxError (Expr Span)
 parseTypeExpression source = lexCairo source >>= runParser typeExpr
@@ -60,7 +86,10 @@ parsePattern :: Text -> Either SyntaxError (Pattern Span)
 parsePattern source = lexCairo source >>= parsePatternTokens
 
 parsePatternTokens :: [Token] -> Either SyntaxError (Pattern Span)
-parsePatternTokens = runParser patternExpr
+parsePatternTokens = parsePatternTokensFor defaultCairoTarget
+
+parsePatternTokensFor :: CairoTarget -> [Token] -> Either SyntaxError (Pattern Span)
+parsePatternTokensFor target = runParserFor target patternExpr
 
 parseStatements :: Text -> Either SyntaxError [Statement Span]
 parseStatements source = lexCairo source >>= parseStatementTokens
@@ -300,6 +329,11 @@ genericArg = located $ do
     TMinus -> located $ do
       expect TMinus
       t <- token TLiteralNumber
+      -- 2.19 parsed this position as a raw token. 2.22 validates the
+      -- digits and suffix just as it does for positive const arguments.
+      target <- parserTarget
+      when (target == Cairo222) $
+        either (reject "FE-SYN-3" (tokSpan t)) pure (validateNumber (tokText t))
       pure (\a -> EUnary a UMinus (ELiteral (tokSpan t) (tokText t)))
     k | k `elem` [TLiteralNumber, TShortString, TTrue, TFalse] -> literal
     TLBrace -> EBlock <$> block

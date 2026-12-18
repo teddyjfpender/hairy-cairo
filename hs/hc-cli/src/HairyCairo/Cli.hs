@@ -37,7 +37,7 @@ import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Cli.EntryCosts (parseEntryCosts)
 import HairyCairo.Front (compileCairoWithEstimatorFor, renderFrontError, unsupported)
-import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
+import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Render (renderProgram)
@@ -243,8 +243,8 @@ compiledArtifacts bytes prog out entries opts@(CompileOutputs cert v1 claims met
   target <- programTarget requested prog
   when (entries /= Nothing && not (entryMode opts))
     (Left (Failure "entry costs require metering and any v1 request requires registry claims and gas metadata"))
-  when ((cert /= Nothing || v1 /= Nothing) && Registry.usesSierraExtensions prog)
-    (Left (Unsupported "certificates unavailable for Sierra extensions such as enum_match_v2"))
+  when (Registry.usesSierraExtensions prog && (cert /= Nothing || (v1 /= Nothing && claims /= RegistryClaims)))
+    (Left (Unsupported "enum_match_v2 certificates require --cert-v1 with --claims registry"))
   let compile = maybe (compileProgramWithGas useGas) compileProgramWithEntryCosts entries
   compiled <- case compile prog of
     Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
@@ -298,7 +298,7 @@ execute = \case
           Right (paths,p) -> Right (paths,encodeProgram p,p)
       Upstream -> do
         result <- compileUpstream target src (metered opts)
-        tree <- loadProjectWith (metered opts) src
+        tree <- loadProjectFor target (metered opts) src
         let paths = either (const []) projectSources tree
         pure $ first Failure $ do
           bytes <- result
@@ -352,7 +352,7 @@ execute = \case
       (Left err, _) -> pure (Left (Failure err))
       (Right p, _) | Left err <- programTarget requested p -> pure (Left err)
       (Right p, _) | Registry.usesSierraExtensions p ->
-        pure (Left (Unsupported "certificates unavailable for Sierra extensions such as enum_match_v2"))
+        pure (Left (Unsupported "cert-casm produces M0 certificates, unavailable for enum_match_v2"))
       (_, Left err) -> pure (Left (Failure err))
       (_, Right (Artifact bytecode placed)) -> do
         -- Re-derive each size from the decoded word, so a wrong upstream size is caught by the

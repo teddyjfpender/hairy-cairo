@@ -406,7 +406,7 @@ expression env raw = case raw of
     i <- rec k
     Deref.implicit env s "index" xs (\x -> Operator.indexValue env s x i)
   S.EInlineMacro _ path (S.TTNode _ _ ts) | S.pathIdents path == ["array"] -> do
-    args <- syntax (Parser.parseArgTokens (concatMap Parser.treeTokens ts))
+    args <- syntax (Parser.parseArgTokensFor (indexTarget (index env)) (concatMap Parser.treeTokens ts))
     es <- traverse (arg env) args
     t <- freshType
     forM_ es (unify s t . exprTy)

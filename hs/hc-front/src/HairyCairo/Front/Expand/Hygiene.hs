@@ -13,7 +13,8 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Construct (Expansion, invalid)
 import HairyCairo.Front.Expand.Match (Origin (..))
-import HairyCairo.Front.Parser (parsePatternTokens, treeTokens)
+import HairyCairo.Sierra.Target (CairoTarget)
+import HairyCairo.Front.Parser (parsePatternTokensFor, treeTokens)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Token (Token, TokenKind (..))
 
@@ -35,8 +36,8 @@ patternNames = \case
 
 -- | Resolve generated tokens before re-entering the parser. A macro expands
 -- at a single call-site span, even if its body came from a different file.
-generatedTokens :: Span -> Text -> Set Text -> Map Text Text -> [Tree] -> Expansion [Token]
-generatedTokens site prefix blocked hidden raw = do
+generatedTokens :: CairoTarget -> Span -> Text -> Set Text -> Map Text Text -> [Tree] -> Expansion [Token]
+generatedTokens version site prefix blocked hidden raw = do
   trees <- qualify raw
   pure (tokens (rewrite True Nothing hidden trees))
   where
@@ -56,7 +57,7 @@ generatedTokens site prefix blocked hidden raw = do
     rewrite True _ names (keyword@(TTLeaf Template TLet _) : afterLet)
       | (annotation, eq@(TTLeaf _ TEq _) : afterEquals) <- break (is TEq) afterLet
       , (inner, end@(TTLeaf _ TSemicolon _) : rest) <- break (is TSemicolon) afterEquals
-      , Right pat <- parsePatternTokens (tokens (takeWhile (not . is TColon) annotation)) =
+      , Right pat <- parsePatternTokensFor version (tokens (takeWhile (not . is TColon) annotation)) =
           let fresh name
                 | "_" `T.isPrefixOf` name = prefix <> name
                 | otherwise = "macro" <> prefix <> name

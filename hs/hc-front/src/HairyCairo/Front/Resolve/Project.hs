@@ -4,6 +4,7 @@
 module HairyCairo.Front.Resolve.Project
   ( loadProject
   , loadProjectWith
+  , loadProjectFor
   , sourceRoots
   , projectSources
   ) where
@@ -21,6 +22,7 @@ import HairyCairo.Front.Resolve.Manifest
 import HairyCairo.Front.Resolve.Scarb
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist)
 import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
 
@@ -30,7 +32,10 @@ loadProject = loadProjectWith True
 -- | A direct Cairo file, a directory with lib.cairo or src/lib.cairo, a Cairo
 -- project manifest, or a Scarb package or workspace with local dependencies.
 loadProjectWith :: Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
-loadProjectWith metered path = runExceptT (load Map.empty Set.empty False path)
+loadProjectWith = loadProjectFor defaultCairoTarget
+
+loadProjectFor :: CairoTarget -> Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
+loadProjectFor version metered path = runExceptT (load Map.empty Set.empty False path)
   where
     load known ancestors dependency input = do
       target <- fileIO (canonicalizePath input)
@@ -40,7 +45,7 @@ loadProjectWith metered path = runExceptT (load Map.empty Set.empty False path)
       let active = Set.insert root ancestors
           base = takeDirectory root
           source cfg file = do
-            crate <- ExceptT (loadCrateWith (either (const True) id . enabledWith metered cfg) file)
+            crate <- ExceptT (loadCrateFor version (either (const True) id . enabledWith metered cfg) file)
             pure crate {crateConfig = cfg}
           library name edition cfg file = do
             unless (edition `elem` ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"])

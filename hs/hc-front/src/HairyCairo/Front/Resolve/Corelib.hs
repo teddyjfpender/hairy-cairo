@@ -4,7 +4,10 @@ module HairyCairo.Front.Resolve.Corelib
   ( loadCorelib
   , loadCorelibAt
   , loadCorelibWithSources
+  , loadCorelibFor
+  , loadCorelibWithSourcesFor
   , corelibPath
+  , corelibPathFor
   ) where
 
 import Data.Bifunctor (first)
@@ -16,32 +19,42 @@ import HairyCairo.Front.Parser (SyntaxError (..))
 import HairyCairo.Front.Resolve (Index, collectLibrary)
 import HairyCairo.Front.Resolve.Project (projectSources)
 import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget, targetVersion)
 import System.Directory (getHomeDirectory)
 import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 
 -- | Same convention as tools/fetch_corelib.py and the pinned Rust oracle.
 corelibPath :: IO FilePath
-corelibPath = lookupEnv "HC_CORELIB" >>= \case
+corelibPath = corelibPathFor defaultCairoTarget
+
+corelibPathFor :: CairoTarget -> IO FilePath
+corelibPathFor target = lookupEnv "HC_CORELIB" >>= \case
   Just path -> pure path
   Nothing -> do
     home <- getHomeDirectory
-    pure (home </> ".cache" </> "hairy-cairo" </> "cairo-2.19.6" </> "corelib" </> "src")
+    pure (home </> ".cache" </> "hairy-cairo" </> ("cairo-" <> targetVersion target) </> "corelib" </> "src")
 
 loadCorelib :: Bool -> IO (Either FrontError Index)
-loadCorelib metered = corelibPath >>= loadCorelibAt metered
+loadCorelib = loadCorelibFor defaultCairoTarget
+
+loadCorelibFor :: CairoTarget -> Bool -> IO (Either FrontError Index)
+loadCorelibFor target metered = fmap (fmap snd) (loadCorelibWithSourcesFor target metered)
 
 loadCorelibAt :: Bool -> FilePath -> IO (Either FrontError Index)
-loadCorelibAt metered path = fmap (fmap snd) (loadIndexed metered path)
+loadCorelibAt metered path = fmap (fmap snd) (loadIndexed defaultCairoTarget metered path)
 
 -- | Keep all input paths with the declaration index. In particular, a CLI
 -- should not overwrite a loaded core module with its output.
 loadCorelibWithSources :: Bool -> IO (Either FrontError ([FilePath], Index))
-loadCorelibWithSources metered = corelibPath >>= loadIndexed metered
+loadCorelibWithSources = loadCorelibWithSourcesFor defaultCairoTarget
 
-loadIndexed :: Bool -> FilePath -> IO (Either FrontError ([FilePath], Index))
-loadIndexed metered path = do
-  source <- loadCrateWith (either (const True) id . enabled metered) path
+loadCorelibWithSourcesFor :: CairoTarget -> Bool -> IO (Either FrontError ([FilePath], Index))
+loadCorelibWithSourcesFor target metered = corelibPathFor target >>= loadIndexed target metered
+
+loadIndexed :: CairoTarget -> Bool -> FilePath -> IO (Either FrontError ([FilePath], Index))
+loadIndexed target metered path = do
+  source <- loadCrateFor target (either (const True) id . enabled metered) path
   pure $ do
     crate <- first diagnostic source
     -- Features declared in the pinned corelib's project manifest. Expand

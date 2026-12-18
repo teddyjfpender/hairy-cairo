@@ -18,7 +18,8 @@ import Data.Sequence (Seq)
 import Data.Sequence qualified as Seq
 import Data.Text (Text)
 import HairyCairo.Front.Expand.Construct (Expansion, invalid)
-import HairyCairo.Front.Parser (parseExprPrefix, treeTokens)
+import HairyCairo.Sierra.Target (CairoTarget)
+import HairyCairo.Front.Parser (parseExprPrefixFor, treeTokens)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Token (SyntaxError, TokenKind (..))
 
@@ -76,37 +77,37 @@ validateRules rules = forM_ rules $ \(MacroRule _ (_, pattern') expansion) -> do
 
 -- All of a subtree must match. Cairo accepts any of the three delimiter
 -- pairs at a group boundary, both at the call and inside a rule.
-match :: [Element] -> [Tree] -> Maybe Captures
-match elements input = do
-  (captures, rest) <- consume elements input
+match :: CairoTarget -> [Element] -> [Tree] -> Maybe Captures
+match version elements input = do
+  (captures, rest) <- consume version elements input
   guard (null rest)
   pure captures
 
 merge :: Captures -> Captures -> Captures
 merge = Map.unionWith (Seq.><)
 
-consume :: [Element] -> [Tree] -> Maybe (Captures, [Tree])
-consume elements input = foldM step (Map.empty, input) elements
+consume :: CairoTarget -> [Element] -> [Tree] -> Maybe (Captures, [Tree])
+consume version elements input = foldM step (Map.empty, input) elements
   where
     step (captures, pending) element = do
       (new, rest) <- case (element, pending) of
         (METoken _ k spelling, TTLeaf _ k' spelling' : more)
           | k == k' && spelling == spelling' -> Just (Map.empty, more)
-        (MESubtree _ _ inner, TTNode _ _ children : more) -> (,more) <$> match inner children
+        (MESubtree _ _ inner, TTNode _ _ children : more) -> (,more) <$> match version inner children
         (MEParam _ i (Just ParamIdent), t@(TTLeaf _ TIdentifier _) : more) ->
           Just (capture i [t], more)
         (MEParam _ i (Just ParamExpr), _ : _) -> do
-          (expr, more) <- expressionPrefix pending
+          (expr, more) <- expressionPrefix version pending
           pure (capture i expr, more)
-        (MERepetition _ body separator op, _) -> repeatBody body separator op pending
+        (MERepetition _ body separator op, _) -> repeatBody version body separator op pending
         _ -> Nothing
       pure (merge captures new, rest)
     capture i = Map.singleton (identText i) . Seq.singleton
 
-repeatBody :: [Element] -> Bool -> RepetitionOp -> [Tree] -> Maybe (Captures, [Tree])
-repeatBody body separated op = loop False Map.empty
+repeatBody :: CairoTarget -> [Element] -> Bool -> RepetitionOp -> [Tree] -> Maybe (Captures, [Tree])
+repeatBody version body separated op = loop False Map.empty
   where
-    loop anyMatched bindings xs = case consume body xs of
+    loop anyMatched bindings xs = case consume version body xs of
       Nothing -> do
         guard (anyMatched || op /= RepOneOrMore)
         pure (bindings, xs)
@@ -118,10 +119,10 @@ repeatBody body separated op = loop False Map.empty
           (_, True, _) -> pure (next, rest)
           _ -> loop True next rest
 
-expressionPrefix :: [Tree] -> Maybe ([Tree], [Tree])
-expressionPrefix trees = do
+expressionPrefix :: CairoTarget -> [Tree] -> Maybe ([Tree], [Tree])
+expressionPrefix version trees = do
   let tokens = concatMap treeTokens trees
-  (_, count) <- either (const Nothing) Just (parseExprPrefix tokens)
+  (_, count) <- either (const Nothing) Just (parseExprPrefixFor version tokens)
   let takeTokens 0 done rest = Just (reverse done, rest)
       takeTokens n done (tree : rest) | n > 0 = takeTokens (n - length (treeTokens tree)) (tree : done) rest
       takeTokens _ _ _ = Nothing
@@ -130,8 +131,8 @@ expressionPrefix trees = do
 
 -- | Match the first applicable rule. The expansion budget counts every
 -- emitted leaf, including repeated arguments and nested delimiters.
-instantiate :: Span -> Text -> [MacroRule Span] -> Tree -> Expansion [TokenTree Origin]
-instantiate sp defsite rules tree = case tree of
+instantiate :: CairoTarget -> Span -> Text -> [MacroRule Span] -> Tree -> Expansion [TokenTree Origin]
+instantiate version sp defsite rules tree = case tree of
   TTLeaf {} -> invalid sp "expected macro arguments in a token group"
   TTNode _ _ input -> choose input rules
   where
@@ -139,7 +140,7 @@ instantiate sp defsite rules tree = case tree of
     choose input (MacroRule _ (_, pattern') expansion : more) = do
       -- Validate that repetition bodies consume input before matching.
       owners <- matcher pattern'
-      case match pattern' input of
+      case match version pattern' input of
         Nothing -> choose input more
         Just captures -> evalStateT (render sp defsite owners captures Map.empty expansion) 262144
 
