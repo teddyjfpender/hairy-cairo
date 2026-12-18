@@ -25,6 +25,8 @@ class Corpus(unittest.TestCase):
         self.assertEqual(len(self.expected), 563)
         report.validate_samples(self.preflight, self.pins, self.expected, 1)
         self.assertEqual(sum(report.accepted(p) for p in self.pins.values()), 741)
+        self.assertEqual(self.receipts.keys(), {h for h, p in self.pins.items() if report.accepted(p)})
+        self.assertEqual(sum(self.pins[h]["statements"] for h in self.receipts), 8263365)
         release = [r for r in self.outputs if r["profile"] == "release"]
         self.assertEqual(len(release), 273)
         self.assertTrue(all(report.accepted(self.pins[r["id"]]) for r in release))
