@@ -54,9 +54,10 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
 -- The semantic demand is a set. Order the drops as the generator discovers
 -- the last uses, independently of our internal variable IDs. Backwards
 -- traversal sees arguments right to left. An introduced value frees its
--- position in that order, filled by the last outstanding value.
-dropOrder :: LFunction -> Map BlockId [LVar]
-dropOrder fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
+-- position in that order, filled by the last outstanding value. Process
+-- joins in the same implicit-then-explicit order as their stack transfers.
+dropOrder :: ((LVar,LVar) -> (Int,LVar)) -> LFunction -> Map BlockId [LVar]
+dropOrder rank fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
   where
     release xs v = case break (== v) xs of
       (_,[]) -> xs
@@ -85,7 +86,7 @@ dropOrder fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
             leave (MatchArmL to outs) = introduce outs (entry to)
             (vs,drops) = case end of
               EndReturn args -> (use [] args,ordered)
-              EndGoto to pairs -> (activate (map fst pairs) (foldr remap (entry to) pairs),ordered)
+              EndGoto to pairs -> (activate (map fst pairs) (foldr remap (entry to) (sortOn rank pairs)),ordered)
               EndMatch _ args arms ->
                 let shared = foldl' merge [] (map leave arms)
                     order m (MatchArmL to outputs) = Map.insert to (outputs <> shared) m
@@ -315,6 +316,27 @@ pack = traverse $ \(dst, src) -> do
   t <- ty src
   pure (Invoke (typed "store_temp" t) [src] [dst])
 
+-- A multi-result instruction may form a Cairo tuple solely for the
+-- following destructuring let. Retarget its outputs directly, retaining
+-- all implicit results. Each intermediate SSA name must have precisely
+-- one use and every field position must be preserved, including linear
+-- witnesses which must later be consumed by their verifier.
+unpackResults :: LFunction -> LFunction
+unpackResults fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
+  where
+    count = useCount fn
+    rewrite (LBlock ss end) = LBlock (go ss) end
+    go (Invoke op inputs outputs
+        : Invoke (Op "struct_construct" [Type t]) fields [v]
+        : Invoke (Op "struct_deconstruct" [Type u]) [w] names : rest)
+      | t == u, v == w, count v == 1, length fields > 1
+      , length fields == length names
+      , let (prefix,suffix) = splitAt (length outputs - length fields) outputs
+      , suffix == fields, all ((== 1) . count) fields =
+        go (Invoke op inputs (prefix <> names) : rest)
+    go (stmt : rest) = stmt : go rest
+    go [] = []
+
 -- A private array whose only observation is its final length need not
 -- allocate a segment. Require one use of each array and snapshot. Keep
 -- element evaluation, including calls and side effects, and only discard
@@ -411,7 +433,9 @@ needsStore name index t ref
                      "SegmentArena", "EcOp", "System", "AddMod", "MulMod"] = False
   | index == 1 && ref == Pending R.DConst =
       not (name `elem` ["felt252_add","felt252_sub","felt252_mul","felt252_div",
-                         "bounded_int_add","bounded_int_sub","bounded_int_mul"]
+                         "bounded_int_add","bounded_int_sub","bounded_int_mul",
+                         "m31_add","m31_sub","m31_mul","m31_div",
+                         "qm31_add","qm31_sub","qm31_mul","qm31_div"]
            || intLib name ["_eq","_wide_mul"])
   | index == 0 && ref == Pending R.DAddConst =
       name `notElem` ["array_append","felt252_dict_entry_get","felt252_dict_entry_finalize", "enum_boxed_match","struct_boxed_deconstruct"]
@@ -577,7 +601,7 @@ linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let reduced = delayProjections prog (foldIdentities (foldPrivateArrays prog (boxedProjection (foldBoxes raw))))
+        let reduced = delayProjections prog (foldIdentities (foldPrivateArrays prog (boxedProjection (foldBoxes (unpackResults raw)))))
             wanted = needsTracking unknown reduced
             compact = placement False unknown wanted reduced
             extended = placement True unknown wanted reduced
@@ -599,7 +623,7 @@ lineariseFn prog signatures fn = do
       counts = useCount fn
       joins = joinStacks stackRank fn d
       forms = referenceForms signatures fn
-      dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (dropOrder fn)
+      dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (dropOrder stackRank fn)
       paramTypes = [lvarTy info | v <- lfnParams fn, Just info <- [Map.lookup v (lfnVars fn)]]
       stackRank (dst,_) =
         let builtins = ["RangeCheck","RangeCheck96","Bitwise","EcOp","SegmentArena","GasBuiltin",
@@ -624,7 +648,11 @@ lineariseFn prog signatures fn = do
                 rank (Invoke _ [v] _) = Map.findWithDefault maxBound v priority
                 rank _ = maxBound
             sortOn rank <$> destruct prog ((outputs <> carried) Set.\\ required)
-        let previous = Nothing : map Just ss
+        let -- Immediate constants leave the most recent packed return in place.
+            previous = scanl prior Nothing ss
+            prior p (Invoke (Op "const_as_immediate" _) _ _) = p
+            prior p (Invoke (Op "struct_construct" _) [] _) = p
+            prior _ stmt = Just stmt
             sharedBoxes = Set.fromList
               [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1, Set.notMember v direct]
             firstUse ready (prev,stmt@(Invoke _ args _),after) =
@@ -640,7 +668,9 @@ lineariseFn prog signatures fn = do
                 take (length stack) values == stack ->
                   let rest = drop (length stack) values in pack (zip rest rest)
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
-              | previousOp `elem` ["function_call","into_box","const_as_box"], returned == values -> pure []
+              | previousOp `elem` ["function_call","into_box","const_as_box"]
+              , take (length returned) values == returned ->
+                  let rest = drop (length returned) values in pack (zip rest rest)
             _ -> prepare forms sharedBoxes op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
@@ -653,8 +683,8 @@ lineariseFn prog signatures fn = do
         (suffix, end') <- case end of
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args
-            let onStack = case reverse ss of
-                  Invoke (Op previousOp _) _ returned : _ -> previousOp `elem` ["function_call","into_box","const_as_box"] && returned == values
+            let onStack = case foldl' prior Nothing ss of
+                  Just (Invoke (Op previousOp _) _ returned) -> previousOp `elem` ["function_call","into_box","const_as_box"] && returned == values
                   _ -> False
             stores <- if onStack then pure [] else pack (zip values values)
             pure (dups <> stores, EndReturn values)

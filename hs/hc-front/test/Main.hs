@@ -20,6 +20,18 @@ rejects label source = unit label (isLeft (compileSource source True))
 countdown :: Text
 countdown = "fn main(mut n: u32) -> u32 { while n != 0 { n -= 1; }; n }"
 
+-- A successful user withdrawal cuts the recursive cost graph. A path
+-- through a failed withdrawal still needs an automatic guard.
+recursiveWithdrawal :: Text -> Bool -> Bool
+recursiveWithdrawal arms automatic =
+  let src = "fn count(n: felt252) -> felt252 { if n == 0 { return 0; } "
+         <> "match core::gas::withdraw_gas_all(core::gas::get_builtin_costs()) { "
+         <> arms <> " } }"
+  in case compileSource src True of
+    Left _ -> False
+    Right p -> "withdraw_gas_all" `elem` operations p
+               && ("withdraw_gas" `elem` operations p) == automatic
+
 main :: IO ()
 main = runTests
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
@@ -32,6 +44,10 @@ main = runTests
   , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
       Right p -> "withdraw_gas" `notElem` operations p
       Left _ -> False)
+  , unit "explicit success protects recursion" (recursiveWithdrawal
+      "Some(_) => count(n - 1), None => n" False)
+  , unit "explicit failure still needs a recursive guard" (recursiveWithdrawal
+      "Some(_) => n, None => count(n - 1)" True)
   , unit "metered reserve cannot be created unmetered"
       (isLeft (compileSource "fn main() { let _ = core::gas::gas_reserve_create(2); }" False))
   , emits "typed ranges use native iterator state"

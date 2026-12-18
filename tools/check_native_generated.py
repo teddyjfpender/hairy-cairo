@@ -926,6 +926,49 @@ def generate(seed: int):
             (get(BoxTrait::new(Num::Small(7))), get(BoxTrait::new(Num::Pair((1, 55)))),
              get(BoxTrait::new(Num::Zero)), second - first)
         }""", unary(0, 1, 100, 2**64 - 1))
+    yield Case("m31_constants", """
+        use core::qm31::{QM31Trait, m31, m31_ops, qm31_const};
+        fn main() -> (m31, m31, m31, m31) {
+            let [a, b, c, d] = qm31_const::<6, 3, 17, 30>().unpack();
+            (m31_ops::add(a, 5), m31_ops::sub(b, 7), m31_ops::mul(c, 9), m31_ops::div(d, 11))
+        }""")
+    yield Case("qm31_constants", """
+        use core::qm31::{QM31Trait, m31, qm31_const};
+        fn main() -> [m31; 4] {
+            let a = qm31_const::<6, 3, 17, 30>();
+            let b = qm31_const::<29, 7, 23, 37>();
+            (((a + b) * a - b) / a).unpack()
+        }""")
+    guarantees = """
+        extern type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
+        type R = BoundedIntGuarantee<0, 0xffffffff>;
+        extern fn u128_to_u32_guarantees(value: u128) -> (R, R, R, R) nopanic;
+        extern fn bounded_int_guarantee_verify<const MIN: felt252, const MAX: felt252>(
+            guarantee: BoundedIntGuarantee<MIN, MAX>,
+        ) implicits(RangeCheck) nopanic;
+
+        fn main(x: u128) {
+            let (a, b, c, d) = u128_to_u32_guarantees(x);
+            bounded_int_guarantee_verify(b);
+            bounded_int_guarantee_verify(d);
+            bounded_int_guarantee_verify(a);
+            bounded_int_guarantee_verify(c);
+        }"""
+    yield Case("consume_guarantees", guarantees, unary(0, 1, 2**64, 2**128 - 1))
+    yield Case("duplicate_guarantee", guarantees.replace(
+        "bounded_int_guarantee_verify(c);",
+        "bounded_int_guarantee_verify(c); bounded_int_guarantee_verify(a);"), (), False)
+    yield Case("missing_guarantee", guarantees.replace(
+        "bounded_int_guarantee_verify(c);", "let _ = c;"), (), False)
+    yield Case("constant_call_prefix", """
+        #[inline(never)]
+        fn step(x: u32, delta: u32) -> u32 { x + delta }
+        #[inline(never)]
+        fn mix(x: u32, y: u32, z: u32) -> u32 { x * y + z }
+        fn main(seed: u32) -> (u32, u32) {
+            let x = mix(3, 5, step(seed, 2));
+            (step(step(x, 1), 11), mix(7, x, step(seed, 3)))
+        }""", unary(0, 1, 32, 2**32 - 32, 2**32 - 1))
     # The pinned compiler denies this deprecation warning at its CLI.
     yield Case("legacy_deprecated", "fn main() -> u32 { core::integer::u32_wrapping_add(1, 2) }",
                (), False, "warning[E2066]")
