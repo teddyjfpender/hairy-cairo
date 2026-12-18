@@ -25,6 +25,8 @@ components program t = case t of
   App "Span" item -> Just [item]
   App "Option" item -> Just [item]
   App2 "Result" value err -> Just [value,err]
+  App family item | family `elem` ["Range","RangeInclusive","RangeIterator"] -> Just [item]
+  App "RangeInclusiveIterator" _ -> Nothing
   App "Box" _ -> Nothing
   App "Nullable" _ -> Nothing
   Named "StorageAddress" -> Nothing

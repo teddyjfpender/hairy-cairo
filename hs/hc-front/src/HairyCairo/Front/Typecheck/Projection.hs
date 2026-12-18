@@ -2,7 +2,7 @@
 -- reconstruction. Core and Lower continue to pass individual variable ids by
 -- reference. Field markers exist only while checking the immediate call.
 module HairyCairo.Front.Typecheck.Projection
-  ( mutableRef, isReference, asValue, assign, projectCall, readField
+  ( mutableRef, isReference, asValue, assign, projectCall, updateRef, readField
   ) where
 
 import Control.Monad (forM, when)
@@ -173,6 +173,22 @@ overlaps refs = or
   ]
 
 type StagedCall = ([(Pattern, Expr)], [Expr], [Expr])
+
+-- A method expanded inline may have several branches that each rewrite
+-- self. Bind the selected field once, then restore the surrounding struct
+-- after the result has been computed, just like a normal reference call.
+updateRef :: Env -> Span -> Expr -> (VarId -> TC Expr) -> TC Expr
+updateRef env sp ref expand = case exprKind ref of
+  ERef v -> expand v
+  _ -> do
+    (inputs, args, writes) <- disjoint env sp [ref]
+    case args of
+      [Expr _ _ (ERef v)] -> do
+        call <- expand v
+        resultId <- newVar
+        let value = local sp (exprTy call) resultId
+        pure (foldr bind (bind (PBind resultId, call) (foldr before value writes)) inputs)
+      _ -> semError sp "expected a mutable variable or struct field"
 
 disjoint :: Env -> Span -> [Expr] -> TC StagedCall
 disjoint env sp args = do

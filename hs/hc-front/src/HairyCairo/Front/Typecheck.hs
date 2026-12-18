@@ -33,6 +33,7 @@ import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
+import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
@@ -336,6 +337,8 @@ expression env raw = case raw of
       S.BEq -> Projection.assign env s a b Nothing
       S.BAndAnd -> choose s a b (truth False)
       S.BOrOr -> choose s a (truth True) b
+      S.BDotDot -> Range.value s False a b
+      S.BDotDotEq -> Range.value s True a b
       _ -> Operator.binary env s op a b
   S.ETuple _ xs -> do
     es <- traverse rec xs
@@ -475,7 +478,8 @@ call env sp receiver path raw = do
                   let fallback
                         | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
                             semError sp ("comparison function " <> n <> " has no self parameter")
-                        | otherwise = builtin env sp q explicit args `catchError` \err -> case err of
+                        | otherwise = Range.dispatch env sp q (isJust receiver) path raw args >>= maybe known pure
+                      known = builtin env sp q explicit args `catchError` \err -> case err of
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
@@ -638,52 +642,25 @@ propagate env sp x = do
 forExpr :: Env -> Span -> S.Pattern Span -> S.Expr Span -> S.Block Span -> TC Expr
 forExpr env sp pat iterable body = do
   iter <- newVar
-  let variable t v = Expr t sp (EVar v)
-      stop = Expr never sp (EBreak Nothing)
-      loop e = Expr unit sp (ELoop e)
-      user t = do
-        (env', p) <- bindPattern env t pat
-        unless (irrefutable p) (semError sp "refutable for pattern")
-        b <- block env' {loopType = Just unit} body
-        unify sp (exprTy b) unit
-        pure (p,b)
-  case iterable of
-    S.EBinary _ start S.BDotDot end -> do
-      lo <- expression env start
-      hi <- expression env end
-      let t = exprTy lo
-      unify sp t (exprTy hi)
-      (p,b) <- user t
-      item <- walk t
-      case integerWidth item of
-        Just (_,w) | w <= 128 -> do
-          let range = App "IntRange" item
-              make = intrinsic sp "int_range_try_new" range [lo,hi]
-              next = intrinsic sp "int_range_pop_front" (option item) [Expr range sp (ERef iter)]
-              match = Expr unit sp (EMatch next
-                [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
-                , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
-          pure (letExpr sp (PBind iter) make (loop match))
-        _ -> do
-          bound <- newVar
-          let now = variable t iter
-          test <- Operator.binary env sp S.BLT now (variable t bound)
-          one <- number sp t 1
-          inc <- Operator.binary env sp S.BPlus now one
-          let advance = Expr unit sp (EAssign iter inc)
-              arm = letExpr sp p now (seqExpr sp advance b)
-          branch <- choose sp test arm stop
-          pure (letExpr sp (PBind iter) lo (letExpr sp (PBind bound) hi (loop branch)))
-    _ -> do
-      value <- expression env iterable
+  value <- expression env iterable
+  (item, state, next) <- Range.prepare env sp value >>= \case
+    Just (item, state) -> do
+      t <- walk (exprTy state)
+      step <- Range.pop env sp t item iter
+      pure (item,state,step)
+    Nothing -> do
       t <- walk (exprTy value)
-      (item, op) <- case t of
-        App "Span" a -> pure (TySnapshot a, "span_pop_front")
-        App "Array" a -> pure (a, "array_pop_front")
+      let cursor a op = pure (a,value,intrinsic sp op (option a) [Expr t sp (ERef iter)])
+      case t of
+        App "Span" a -> cursor (TySnapshot a) "span_pop_front"
+        App "Array" a -> cursor a "array_pop_front"
         _ -> outside sp ("iterator " <> tyName t)
-      (p,b) <- user item
-      let next = intrinsic sp op (option item) [Expr t sp (ERef iter)]
-          match = Expr unit sp (EMatch next
-            [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
-            , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
-      pure (letExpr sp (PBind iter) value (loop match))
+  (env', p) <- bindPattern env item pat
+  unless (irrefutable p) (semError sp "refutable for pattern")
+  b <- block env' {loopType = Just unit} body
+  unify sp (exprTy b) unit
+  let stop = Expr never sp (EBreak Nothing)
+      match = Expr unit sp (EMatch next
+        [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
+        , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
+  pure (letExpr sp (PBind iter) state (Expr unit sp (ELoop match)))

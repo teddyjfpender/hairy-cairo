@@ -26,7 +26,6 @@ derive prog = do
   (fs, (_, generated)) <- runStateT (traverse rewrite (progFns prog)) (Set.empty, [])
   pure prog {progFns = fs <> reverse generated}
   where
-    ds = progTypes prog
     rewrite fn = do
       body <- visit (fnBody fn)
       pure fn {fnBody = body}
@@ -45,7 +44,7 @@ derive prog = do
                   semError s ("missing " <> trait <> "<" <> tyName t <> ">")
                 _ -> pure ()
               modify' (\(xs',fs) -> (Set.insert (method,t) xs',fs))
-              body <- build ds s method t q >>= rewrite
+              body <- build prog s method t q >>= rewrite
               modify' (\(xs',fs) -> (xs',body : fs))
             pure e {exprKind = ECall (CallFn q []) xs}
       case (kind,ret) of
@@ -56,11 +55,17 @@ derive prog = do
           test <- call Compare (peel (exprTy x)) (map borrow xs)
           pure (if op == "eq" then test else Expr bool s (EIntrinsic "not" [] [test]))
         _ -> pure e
-    needsBorrow (TySnapshot _) = True
-    needsBorrow t = not (sierraCopy ds t) || nameOf t == "Span"
+    needsBorrow = not . directComparison prog
 
-build :: Map.Map QualName TypeDecl -> Span -> Method -> Ty -> QualName -> Derive FnDecl
-build ds s method t q = do
+-- Sierra can duplicate structs made of duplicable fields, whereas a
+-- source implementation of PartialEq may only borrow a non-Copy struct.
+-- The generated helper and its caller must agree on the base case.
+directComparison :: Program -> Ty -> Bool
+directComparison _ (TySnapshot _) = False
+directComparison prog t = copyable prog t && sierraCopy (progTypes prog) t && nameOf t /= "Span"
+
+build :: Program -> Span -> Method -> Ty -> QualName -> Derive FnDecl
+build prog s method t q = do
   let input i u = Param (VarId i) u False
       mutable i u = Param (VarId i) u True
       fn ps ret = FnDecl q [] [] ps [] Map.empty ret [] False InlineDefault
@@ -94,7 +99,7 @@ build ds s method t q = do
     toSpan u i = case t of
       App "Array" _ -> op "span" (App "Span" u) [snap i]
       _ -> desnap (App "Span" u) (snap i)
-    fields = shape ds t
+    fields = shape (progTypes prog) t
     each xs f = zipWith f [0 ..] (map snd xs)
     scalar = t == felt || nameOf t `elem` ["bytes31","ContractAddress","ClassHash","StorageAddress"]
       || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
@@ -173,7 +178,7 @@ build ds s method t q = do
               , MatchArmC PWild breakLoop]
             done = op "is_empty" bool [ident (App "Span" u) 3]
         in pure $ bind 2 (toSpan u 0) (bind 3 (toSpan u 1) (seqE (loop body) done))
-      _ | sierraCopy ds t && nameOf t /= "Span" ->
+      _ | directComparison prog t ->
             pure (same (desnap t (snap 0)) (desnap t (snap 1)))
         | Just (False,fs) <- fields ->
             let checks = each fs (\i u -> same (get 0 u i) (get 1 u i))

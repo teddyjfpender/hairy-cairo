@@ -101,9 +101,13 @@ plans prog eligible body = do
       combine (t,xs) (_,ys) = (t,xs <> ys)
       projected = Map.fromListWith combine (mapMaybe select (descendants body))
       (reserved,uses) = intact body
+      projectable (QualName [name]) | name `elem` ["Range","RangeInclusive"] = True
+      projectable q = case Map.lookup q existing of
+        Just StructDecl {} -> True
+        _ -> False
       build t paths
         | TyCon q _ <- t
-        , Just StructDecl {} <- Map.lookup q existing
+        , projectable q
         , any (not . null) paths
         , Just fields <- members existing t = do
             let next i ty = build ty [rest | j:rest <- paths, i == j]

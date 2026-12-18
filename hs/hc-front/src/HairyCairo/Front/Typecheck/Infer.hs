@@ -360,6 +360,13 @@ typeApplication env path = do
     _ | q == QualName ["core","sha256","u2"], null raw -> pure (bounded 0 3)
     _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
     _ | n == "BuiltinCosts", null raw -> pure (builtinCosts (withdrawGas (index env)))
+    _ | n `elem` ["Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] -> do
+      unless (itemScope q `elem` [["core","ops"],["core","ops","range"]])
+        (semError sp ("E0006: type not found " <> nameText q))
+      case raw of
+        [] -> App n <$> freshType
+        [arg] -> App n <$> parseType env arg
+        _ -> semError sp ("incorrect type arguments for " <> n)
     _ | n == "BoundedInt" && length raw == 2 -> do
       ns <- traverse (constInteger env) raw
       pure (TyCon (QualName [n]) (map (GConst . ConstInt) ns))

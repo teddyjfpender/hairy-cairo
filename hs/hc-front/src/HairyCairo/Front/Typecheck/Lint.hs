@@ -20,13 +20,16 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
 import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
-import HairyCairo.Front.Types (lastName)
+import HairyCairo.Front.Types (lastName, nameOf)
 
 checkField :: Env -> Span -> Ty -> Text -> TC ()
 checkField env sp ty field = walk ty >>= inspect
   where
     table = index env
     inspect (TySnapshot t) = inspect t
+    inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator"]
+              , TyCon (QualName [_]) _ <- t =
+      semError sp ("private struct member " <> field)
     inspect (TyCon q _) = case Map.lookup q (items table) of
       Just (Definition owner (S.ItemStruct _ _ _ _ _ fields) _) ->
         forM_ fields $ \(S.Member _ _ visibility ident _) ->

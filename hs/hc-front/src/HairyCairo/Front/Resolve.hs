@@ -344,6 +344,10 @@ resolvePath table scope sp = start Set.empty scope
 
     descend _ _ owner [] = pure owner
     descend seen user owner suffix@(name : rest)
+      | not availableCore
+      , ["core","ops","range"] `isPrefixOf` (owner ++ suffix)
+      , not (visibleFrom table user ["core","ops"] VisDefault) =
+          semError sp "E2099: private module core::ops::range"
       | packageOf owner == "core" && not availableCore = pure (owner ++ suffix)
       | otherwise = do
           result <- member seen user owner name False

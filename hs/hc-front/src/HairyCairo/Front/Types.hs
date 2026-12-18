@@ -82,6 +82,8 @@ tyName = \case
       , ("NonZero", "zeroable"), ("Result", "result"), ("Option", "option")
       , ("Panic", "panics"), ("PanicResult", "panics"), ("LoopResult", "internal")
       , ("bytes31", "bytes_31"), ("ByteArray", "byte_array")
+      , ("Range", "ops::range"), ("RangeInclusive", "ops::range")
+      , ("RangeIterator", "ops::range"), ("RangeInclusiveIterator", "ops::range")
       , ("IntRange", "ops::range::internal"), ("BoundedInt", "internal::bounded_int"), ("Felt252Dict", "dict")
       , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
       , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
@@ -226,6 +228,9 @@ shape types = \case
   App2 "Result" t u -> Just (True, [("Ok", t), ("Err", u)])
   App2 "LoopResult" t u -> Just (True, [("Break", t), ("Return", u)])
   App "Span" t -> Just (False, [("snapshot", TySnapshot (array t))])
+  App n t | n `elem` ["Range","RangeInclusive"] -> Just (False, [("start",t),("end",t)])
+  App "RangeIterator" t -> Just (False, [("cur",t),("end",t)])
+  App "RangeInclusiveIterator" t -> Just (False, [("cur",t),("end",t),("exhausted",bool)])
   Named "ByteArray" -> Just (False, [("data", array (Named "bytes31")), ("pending_word", felt), ("pending_word_len", usize)])
   t | Just fields' <- executionFields t -> Just (False, fields')
   TyCon q as ->
@@ -283,6 +288,10 @@ meets ds program = go Set.empty
               App "Box" x -> rec x
               App "Nullable" x -> rec x
               App "NonZero" x -> rec x
+              App family x | Just _ <- program, family `elem` ["Range","RangeInclusive","RangeIterator"] ->
+                tr `elem` ["Drop","PartialEq"] && rec x
+              App "RangeInclusiveIterator" x | Just _ <- program -> tr == "Drop" && rec x
+              App "IntRange" _ | Just _ <- program -> tr `elem` ["Copy","Drop"]
               App "Uninitialized" _ -> tr == "Drop"
               App "Felt252Dict" _ -> False
               App "Felt252DictEntry" _ -> False
