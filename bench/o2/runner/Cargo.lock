@@ -1987,6 +1987,7 @@ dependencies = [
  "cairo-lang-sierra",
  "cairo-lang-sierra-to-casm",
  "cairo-lang-utils",
+ "cairo-vm",
  "clap",
  "num-bigint",
  "serde_json",

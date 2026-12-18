@@ -75,6 +75,23 @@ def canonical(doc: dict, renumber: bool, *, keep_names: bool = False) -> dict:
     return walk(doc)
 
 
+def gas_boundaries(vm, base, native, inputs, gas_pair):
+    """Probe both observed consumption amounts. Upfront refusal is distinct from panic."""
+    def run(program, budget):
+        argv = [v for a in inputs for v in ("--arg", a)]
+        try:
+            doc = json.loads(invoke(vm, "run", program, *argv, "--available-gas", str(budget)))
+        except Failed as exc:
+            if str(exc) == f"{Path(vm).name}: Error: Not enough gas to call function.":
+                return ["entry-refusal", [], None]
+            raise
+        return [doc["status"], doc["values"], doc["gas_consumed"]]
+
+    budgets = {max(0, int(g) + d) for g in gas_pair if g is not None for d in (-1, 0, 1)}
+    return [{"budget": b, "reference": run(base, b), "native": run(native, b)}
+            for b in sorted(budgets)]
+
+
 def evaluate(args, source: Path, case: str, mode: str, work: Path):
     here = work / mode / case
     here.mkdir(parents=True, exist_ok=True)
@@ -144,8 +161,13 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             rows.append({"inputs": inputs, "status": got["status"], "values": got["values"],
                          "steps": [got["steps"], ref["steps"]],
                          "gas": [got["gas_consumed"], ref["gas_consumed"]]})
+            if mode == "metered" and args.gas_boundaries:
+                rows[-1]["budgets"] = gas_boundaries(args.vm, base, our, inputs, rows[-1]["gas"])
         results.update(status="pass", samples=rows)
         if mode == "metered":
+            if args.gas_boundaries:
+                results["same_boundaries"] = all(
+                    b["reference"] == b["native"] for r in rows for b in r["budgets"])
             results["same_gas"] = all(r["gas"][0] == r["gas"][1] for r in rows)
             results["measured_gas"] = any(r["gas"][1] is not None for r in rows)
     except (Failed, KeyError, ValueError) as error:
@@ -153,8 +175,12 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
         # A paired refusal is scored separately from an execution match. Verify
         # the precise unavailable API against a fresh, independent compilation.
         if stage == "frontend" and mode == "unmetered" and "unavailable with gas disabled" in reason:
-            ref = subprocess.run([args.oracle, "compile", source, "-o", base, *flags],
-                                 capture_output=True, timeout=45)
+            try:
+                ref = subprocess.run([args.oracle, "compile", source, "-o", base, *flags],
+                                     capture_output=True, timeout=45)
+            except subprocess.TimeoutExpired:
+                results.update(status="reference", error="timeout verifying disabled gas API")
+                return results
             if (ref.returncode == 1 and b"error[E0006]" in ref.stderr and
                     any(k in reason and k.encode() in ref.stderr for k in
                         ("gas_reserve_create", "gas_reserve_utilize"))):
@@ -163,15 +189,17 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
     return results
 
 
-def report(rows):
+def report(rows, modes):
     for family in sorted({name.split("/")[0] for name in rows}):
         rs = [row for name, row in rows.items() if name.startswith(family + "/")]
-        for mode in MODES:
+        for mode in modes:
             status = Counter(row[mode]["status"] for row in rs)
             print(f"{family} {mode}: {status['pass']}/{len(rs)} passed {dict(sorted(status.items()))}")
         metered = [r["metered"] for r in rs if r["metered"]["status"] == "pass" and
                    r["metered"].get("measured_gas")]
         print(f"  same measured gas: {sum(r['same_gas'] for r in metered)}/{len(metered)}")
+        if "unmetered" not in modes:
+            continue
         print(f"  both modes: {sum(r['level'] >= 2 for r in rs)}, "
               f"renumbered: {sum(r['level'] >= 3 for r in rs)}, "
               f"renumbered without names: {sum(all(r[m].get('renumbered_without_names') for m in MODES) for r in rs)}, "
@@ -187,10 +215,21 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--strict", action="store_true",
                         help="require every case to run or have the same disabled gas API rejection")
+    parser.add_argument("--gas-boundaries", action="store_true",
+                        help="compare gas, return data, panic and entry refusal around each measured cost")
+    parser.add_argument("--require-gas-parity", action="store_true",
+                        help="enable boundary probes and fail on any metered divergence")
+    parser.add_argument("--metered-corpus", action="store_true",
+                        help="only run the pinned metered corpus, without recompiling reference source")
     parser.add_argument("--work", type=Path)
     args = parser.parse_args()
+    if args.require_gas_parity:
+        args.gas_boundaries = args.strict = True
     cases = {"corpus/" + path.parent.name: path for path in sorted(CORPUS.glob("*/program.cairo"))}
     cases.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in sorted(LOOPS)})
+    modes = ("metered",) if args.metered_corpus else MODES
+    if args.metered_corpus:
+        cases = {k: p for k, p in cases.items() if k.startswith("corpus/")}
     if args.only:
         cases = {name: path for name, path in cases.items() if any(s in name for s in args.only)}
     if not cases:
@@ -199,7 +238,9 @@ def main():
         work = args.work or Path(tmp)
         def check(item):
             case, source = item
-            row = {mode: evaluate(args, source, case, mode, work) for mode in MODES}
+            row = {mode: evaluate(args, source, case, mode, work) for mode in modes}
+            if args.metered_corpus:
+                return case, row
             level = 0
             if row["unmetered"]["status"] == "pass":
                 level = 1
@@ -214,13 +255,21 @@ def main():
 
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             rows = dict(pool.map(check, cases.items()))
-    report(rows)
+    report(rows, modes)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")
-    errors = [f"{name} {m}: {r[m].get('error')}" for name, r in rows.items() for m in MODES
+    errors = [f"{name} {m}: {r[m].get('error')}" for name, r in rows.items() for m in modes
               if r[m]["status"] not in ("pass", "both_reject") and
               (args.strict or r[m]["status"] in ("mismatch", "backend", "checker"))]
+    if args.gas_boundaries:
+        observed = {n: r["metered"] for n, r in rows.items() if r["metered"].get("measured_gas")}
+        mismatches = [n for n, r in observed.items() if not r["same_gas"] or not r["same_boundaries"]]
+        print(f"gas and boundary parity: {len(observed)-len(mismatches)}/{len(observed)} measured")
+        if args.require_gas_parity:
+            if not observed:
+                errors.append("no measured gas counters")
+            errors.extend(f"{name}: gas or boundary divergence" for name in mismatches)
     if errors:
         sys.exit("\n".join(errors))
 

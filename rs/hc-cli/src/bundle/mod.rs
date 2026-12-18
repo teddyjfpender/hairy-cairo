@@ -20,6 +20,16 @@ use store::Store;
 
 const PRODUCER: &str = "hc 0.0.0";
 
+/// A ceiling for independent portfolio candidates. Replay still checks every supplied file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
+enum Through {
+    Base,
+    O1,
+    O2,
+    Power,
+    Unroll,
+}
+
 #[derive(Debug, clap::Args)]
 #[allow(clippy::struct_excessive_bools)] // Each flag is an independent CLI policy.
 pub(crate) struct Options {
@@ -38,6 +48,9 @@ pub(crate) struct Options {
     /// Refuse a build with no accepted optimization.
     #[arg(long)]
     require_rewrite: bool,
+    /// Stop after this stage, retaining evidence for each preceding rewrite.
+    #[arg(long, value_enum, default_value = "unroll")]
+    through: Through,
 }
 
 pub(crate) fn run(
@@ -189,7 +202,8 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let mut scopes = json!({"base":base.scope});
     let mut passes = Vec::new();
     let mut chosen = None;
-    if base.ir.is_some()
+    if options.through >= Through::O1
+        && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
     {
         match o1(store, &base.program, &candidate, options.require_complete) {
@@ -218,7 +232,12 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let mut casm = base.casm;
     let mut structured = false;
     if let Some(mut doc) = chosen.and_then(|l| l.ir).or(base.ir) {
-        for stage in ["o2", "power", "unroll"] {
+        for (level, stage) in
+            [(Through::O2, "o2"), (Through::Power, "power"), (Through::Unroll, "unroll")]
+        {
+            if level > options.through {
+                break;
+            }
             if let Some(next) = rewrite(store, sierra, &current, &doc, stage)? {
                 passes.push(stage);
                 current = format!("{stage}.ir.json");

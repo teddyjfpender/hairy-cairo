@@ -10,6 +10,8 @@
 //!   program only supplies `main`'s signature (argument and return layout) and the entry code.
 //!   It prints status, values and resources as one JSON line.
 
+mod standalone;
+
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -41,6 +43,18 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
+    Standalone {
+        path: PathBuf,
+        #[arg(long)]
+        casm: PathBuf,
+        #[arg(long)]
+        arg: u32,
+        #[arg(long)]
+        expected: String,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
     /// Lower a Sierra JSON program with upstream Sierra->CASM (no gas) and write it as JSON.
     Casm {
         path: PathBuf,
@@ -78,6 +92,8 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Standalone { path, casm, arg, expected, out } =>
+            standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),
         Command::Run { path, casm, args, available_gas, label } => run(path, casm, args, available_gas, label),
         Command::Artifact { path, out } => artifact(path, out),

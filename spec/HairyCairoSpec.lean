@@ -73,6 +73,7 @@ import HairyCairoSpec.Opt.Lift
 import HairyCairoSpec.Refine.Typing
 import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
+import HairyCairoSpec.Opt.Bounds
 import HairyCairoSpec.Opt.Power
 import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Gas.Cost
