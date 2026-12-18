@@ -1,0 +1,1699 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 1055745,
+        "debug_name": "BoundedInt<-5, 5>"
+      },
+      "long_id": {
+        "generic_id": "BoundedInt",
+        "generic_args": [
+          {
+            "Value": [
+              -1,
+              [
+                5
+              ]
+            ]
+          },
+          {
+            "Value": [
+              1,
+              [
+                5
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055747,
+        "debug_name": "felt252"
+      },
+      "long_id": {
+        "generic_id": "felt252",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055752,
+        "debug_name": "Tuple<felt252, felt252, felt252>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055757,
+        "debug_name": "Const<BoundedInt<-5, 5>, 4>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                4
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055756,
+        "debug_name": "Const<BoundedInt<-5, 5>, -3>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          },
+          {
+            "Value": [
+              -1,
+              [
+                3
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055755,
+        "debug_name": "Const<BoundedInt<-5, 5>, 0>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          },
+          {
+            "Value": [
+              0,
+              []
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055754,
+        "debug_name": "Const<u128, 0>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Value": [
+              0,
+              []
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055753,
+        "debug_name": "Const<u128, 1512366075204170928972419503379277431>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                1146447479,
+                1122867,
+                2309737967,
+                19088743
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055749,
+        "debug_name": "RangeCheck"
+      },
+      "long_id": {
+        "generic_id": "RangeCheck",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055751,
+        "debug_name": "BoundedIntGuarantee<0, 4294967295>"
+      },
+      "long_id": {
+        "generic_id": "BoundedIntGuarantee",
+        "generic_args": [
+          {
+            "Value": [
+              0,
+              []
+            ]
+          },
+          {
+            "Value": [
+              1,
+              [
+                4294967295
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055750,
+        "debug_name": "u128"
+      },
+      "long_id": {
+        "generic_id": "u128",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055748,
+        "debug_name": "Const<felt252, 1000>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                1000
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1055746,
+        "debug_name": "NonZero<BoundedInt<-5, 5>>"
+      },
+      "long_id": {
+        "generic_id": "NonZero",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 1057797,
+        "debug_name": "bounded_int_is_zero<BoundedInt<-5, 5>>"
+      },
+      "long_id": {
+        "generic_id": "bounded_int_is_zero",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057798,
+        "debug_name": "branch_align"
+      },
+      "long_id": {
+        "generic_id": "branch_align",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057799,
+        "debug_name": "const_as_immediate<Const<felt252, 1000>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055748,
+              "debug_name": "Const<felt252, 1000>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057800,
+        "debug_name": "store_temp<felt252>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057793,
+        "debug_name": "unwrap_non_zero<BoundedInt<-5, 5>>"
+      },
+      "long_id": {
+        "generic_id": "unwrap_non_zero",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057796,
+        "debug_name": "upcast<BoundedInt<-5, 5>, felt252>"
+      },
+      "long_id": {
+        "generic_id": "upcast",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1055747,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057802,
+        "debug_name": "u128_to_u32_guarantees"
+      },
+      "long_id": {
+        "generic_id": "u128_to_u32_guarantees",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1057801,
+        "debug_name": "bounded_int_guarantee_verify<0, 4294967295>"
+      },
+      "long_id": {
+        "generic_id": "bounded_int_guarantee_verify",
+        "generic_args": [
+          {
+            "Value": [
+              0,
+              []
+            ]
+          },
+          {
+            "Value": [
+              1,
+              [
+                4294967295
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057803,
+        "debug_name": "store_temp<RangeCheck>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055749,
+              "debug_name": "RangeCheck"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057807,
+        "debug_name": "const_as_immediate<Const<u128, 1512366075204170928972419503379277431>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055753,
+              "debug_name": "Const<u128, 1512366075204170928972419503379277431>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057812,
+        "debug_name": "store_temp<u128>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055750,
+              "debug_name": "u128"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057806,
+        "debug_name": "function_call<user@program::program::split>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980667,
+              "debug_name": "program::program::split"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057808,
+        "debug_name": "const_as_immediate<Const<u128, 0>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055754,
+              "debug_name": "Const<u128, 0>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057809,
+        "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, 0>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055755,
+              "debug_name": "Const<BoundedInt<-5, 5>, 0>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057795,
+        "debug_name": "store_temp<BoundedInt<-5, 5>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055745,
+              "debug_name": "BoundedInt<-5, 5>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057805,
+        "debug_name": "function_call<user@program::program::zero_test>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980668,
+              "debug_name": "program::program::zero_test"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057810,
+        "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, -3>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055756,
+              "debug_name": "Const<BoundedInt<-5, 5>, -3>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057811,
+        "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, 4>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055757,
+              "debug_name": "Const<BoundedInt<-5, 5>, 4>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057804,
+        "debug_name": "struct_construct<Tuple<felt252, felt252, felt252>>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055752,
+              "debug_name": "Tuple<felt252, felt252, felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1057813,
+        "debug_name": "store_temp<Tuple<felt252, felt252, felt252>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1055752,
+              "debug_name": "Tuple<felt252, felt252, felt252>"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057797,
+          "debug_name": "bounded_int_is_zero<BoundedInt<-5, 5>>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          },
+          {
+            "target": {
+              "Statement": 5
+            },
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057798,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057799,
+          "debug_name": "const_as_immediate<Const<felt252, 1000>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057800,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 2,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057798,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057793,
+          "debug_name": "unwrap_non_zero<BoundedInt<-5, 5>>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057796,
+          "debug_name": "upcast<BoundedInt<-5, 5>, felt252>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057800,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 4,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057802,
+          "debug_name": "u128_to_u32_guarantees"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              },
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057801,
+          "debug_name": "bounded_int_guarantee_verify<0, 4294967295>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057801,
+          "debug_name": "bounded_int_guarantee_verify<0, 4294967295>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057801,
+          "debug_name": "bounded_int_guarantee_verify<0, 4294967295>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          },
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057801,
+          "debug_name": "bounded_int_guarantee_verify<0, 4294967295>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          },
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057803,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 9,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057807,
+          "debug_name": "const_as_immediate<Const<u128, 1512366075204170928972419503379277431>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057803,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057812,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057806,
+          "debug_name": "function_call<user@program::program::split>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057808,
+          "debug_name": "const_as_immediate<Const<u128, 0>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057812,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057806,
+          "debug_name": "function_call<user@program::program::split>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057809,
+          "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, 0>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057795,
+          "debug_name": "store_temp<BoundedInt<-5, 5>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057805,
+          "debug_name": "function_call<user@program::program::zero_test>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057810,
+          "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, -3>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057795,
+          "debug_name": "store_temp<BoundedInt<-5, 5>>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057805,
+          "debug_name": "function_call<user@program::program::zero_test>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057811,
+          "debug_name": "const_as_immediate<Const<BoundedInt<-5, 5>, 4>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057795,
+          "debug_name": "store_temp<BoundedInt<-5, 5>>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057805,
+          "debug_name": "function_call<user@program::program::zero_test>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057804,
+          "debug_name": "struct_construct<Tuple<felt252, felt252, felt252>>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          },
+          {
+            "id": 8,
+            "debug_name": null
+          },
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057803,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1057813,
+          "debug_name": "store_temp<Tuple<felt252, felt252, felt252>>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 4,
+          "debug_name": null
+        },
+        {
+          "id": 11,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 980668,
+        "debug_name": "program::program::zero_test"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055745,
+            "debug_name": "BoundedInt<-5, 5>"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055747,
+            "debug_name": "felt252"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055745,
+            "debug_name": "BoundedInt<-5, 5>"
+          }
+        }
+      ],
+      "entry_point": 0
+    },
+    {
+      "id": {
+        "id": 980667,
+        "debug_name": "program::program::split"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 1055750,
+            "debug_name": "u128"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055750,
+            "debug_name": "u128"
+          }
+        }
+      ],
+      "entry_point": 10
+    },
+    {
+      "id": {
+        "id": 980695,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 1055752,
+            "debug_name": "Tuple<felt252, felt252, felt252>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1055749,
+            "debug_name": "RangeCheck"
+          }
+        }
+      ],
+      "entry_point": 17
+    }
+  ]
+}
