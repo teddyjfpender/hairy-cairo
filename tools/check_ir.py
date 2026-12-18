@@ -63,8 +63,38 @@ def compare(case, src, work, bins):
             subprocess.run([runner, "artifact", ir, "-o", assembled], capture_output=True, check=True)
             if casm(assembled) != casm(assembly):
                 raise ValueError(f"{case}: reassembly lost bytecode, text or hints")
+        local = work / f"{binary.name}.reassembled"
+        status = compile_cmd(rust, "assemble-ir", ir, "-o", local)
+        if status.returncode or casm(local) != casm(assembly):
+            raise ValueError(f"{case}: local assembler changed {binary.name} output: {status.stderr[:220]!r}")
         expected = doc
     return ("metered" if gas else "native unmetered") if expected is not None else "explicit refusal"
+
+
+def reject_malformed(rust, work):
+    original = (work / "loop-fib" / "hc.ir").read_bytes()
+    src, dst = work / "changed.ir", work / "output"
+    dst.write_bytes(b"previous output")
+
+    def reject(change):
+        doc = json.loads(original)
+        change(doc)
+        src.write_text(json.dumps(doc))
+        p = compile_cmd(rust, "assemble-ir", src, "-o", dst)
+        if p.returncode != 1 or dst.read_bytes() != b"previous output":
+            sys.exit(f"assembler mishandled a malformed instruction or header: {p.stderr[:180]!r}")
+
+    reject(lambda d: d.update(code_size=0))
+    reject(lambda d: d.update(format="future"))
+    reject(lambda d: d["functions"][0].update(entry=d["code_size"]))
+    reject(lambda d: d["functions"][0].update(entry_statement=len(d["statements"])))
+    reject(lambda d: d["instructions"][0].update(text="ret (fabricated)"))
+    reject(lambda d: d["instructions"][0].update(pc=1))
+    reject(lambda d: d["instructions"][0].update(body={"Ret": {}, "AddAp": {"Immediate": "0x1"}}))
+    reject(lambda d: d["instructions"][0].update(body={"AddAp": {"Immediate": "0x001"}}))
+    reject(lambda d: d["instructions"][0].update(hints=[{"AllocSegment": {"dst": {"register": "AP", "offset": 32768}}}]))
+    reject(lambda d: d["instructions"][0].update(hints=[{"Unknown": {}}]))
+    reject(lambda d: d["instructions"][0].update(hints=[{"DivMod": {"lhs": None}}]))
 
 
 def main():
@@ -88,6 +118,7 @@ def main():
         print(f"Structured CASM vs pinned lowering and reassembly: {dict(counts)}")
         if errors:
             sys.exit("\n".join(errors))
+        reject_malformed(bins[0], work)
         source = CORPUS / "felt_arith" / "program.sierra.json"
         for compiler in bins[:2]:
             dst = work / "unexpected"

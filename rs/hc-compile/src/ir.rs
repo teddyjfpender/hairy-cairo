@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use crate::CompiledProgram;
 use crate::registry::Registry;
 
+mod assemble;
+pub use assemble::assemble_o2;
+
 fn cell(c: CellRef) -> Value {
     let register = match c.register {
         Register::Ap => "AP",

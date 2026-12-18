@@ -36,7 +36,11 @@ Use `compile-sierra` on either CLI for a textual `.sierra` or versioned
 `.sierra.json` input. Add `--claims registry` to request the full set of
 available claims for Sierra. `--o2-ir` writes structured instructions for
 [off-chain optimisation](bench/o2/README.md) when the format can represent
-the program. The [benchmark board](bench/board/BOARD.md) measures checked
+the program. Rebuild bytecode from a structured document with
+`hc assemble-ir build/example/main.ir.json -o build/example/rebuilt.casm.json`.
+This checks the instruction encoding, layout and hint structure. A separate
+checker replay establishes whether an optimisation is accepted.
+The [benchmark board](bench/board/BOARD.md) measures checked
 rewrites and records their limits.
 
 ## What verification covers

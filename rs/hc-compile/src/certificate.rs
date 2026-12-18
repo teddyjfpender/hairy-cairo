@@ -569,9 +569,17 @@ fn instruction_text(i: &hc_casm::CasmInstr) -> Result<String, String> {
 /// The compiled program in the oracle's `casm.json` shape: every field but `producer` equals
 /// upstream's (`rs/hc-oracle/src/casm.rs`), hint renderings included.
 pub fn casm_artifact(compiled: &CompiledProgram, producer: &str) -> Result<Value, String> {
-    let mut placed = Vec::with_capacity(compiled.instructions.len());
+    artifact(&compiled.instructions, &compiled.bytecode, producer)
+}
+
+pub(crate) fn artifact(
+    code: &[hc_casm::CasmInstr],
+    bytecode: &[BigInt],
+    producer: &str,
+) -> Result<Value, String> {
+    let mut placed = Vec::with_capacity(code.len());
     let mut pc = 0;
-    for i in &compiled.instructions {
+    for i in code {
         placed.push(json!({
             "pc": pc,
             "size": i.size(),
@@ -582,7 +590,7 @@ pub fn casm_artifact(compiled: &CompiledProgram, producer: &str) -> Result<Value
     }
     Ok(json!({
         "producer": producer,
-        "bytecode": compiled.bytecode.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "bytecode": bytecode.iter().map(ToString::to_string).collect::<Vec<_>>(),
         "instructions": placed,
     }))
 }

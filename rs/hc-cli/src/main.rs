@@ -56,6 +56,14 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
+    /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
+    AssembleIr {
+        /// Structured o2-casm/v0 document.
+        path: PathBuf,
+        /// Output CASM artifact.
+        #[arg(short = 'o')]
+        out: PathBuf,
+    },
     /// Read versioned Sierra JSON or text and print canonical Sierra assembly.
     SierraText { path: PathBuf },
     /// Print section sizes of a textual Sierra program as compact JSON.
@@ -277,6 +285,14 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::CompileCairo { source, out, frontend, text, casm, options } => {
             compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
+        }
+        Command::AssembleIr { path, out } => {
+            let bytes =
+                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let ir = serde_json::from_slice(&bytes).context("invalid CASM JSON")?;
+            let casm = hc_compile::ir::assemble_o2(&ir, "hc 0.0.0").map_err(|e| anyhow!("{e}"))?;
+            let data = serde_json::to_string(&casm).map_err(anyhow::Error::from)? + "\n";
+            output::write(&[path], vec![(out, data.into_bytes())], None)?;
         }
         Command::SierraText { path } => {
             let bytes =
