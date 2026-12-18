@@ -1211,6 +1211,12 @@ def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work
         hints = edited["instructions"][0]["hints"]
         hints[0] = hints[0].replace("value: -32", "value: -31")
         trial.reject("weaken the comparison hint", "OBL-GLUE-HINT", casm=edited)
+        for pc in (len(trial.casm["bytecode"]), 2**64 + 7):
+            # Neither a one-past-end hint nor an unbounded address can be
+            # allowed to enter or size the per-word citation index.
+            edited = deepcopy(trial.casm)
+            edited["instructions"].append(dict(edited["instructions"][0], pc=pc))
+            trial.reject("hint outside the code", "OBL-GLUE-HINT", casm=edited)
         for branch in (0, 1):
             edited = deepcopy(data)
             out = edited["statements"][0]["branches"][branch]["refs_out"]

@@ -431,8 +431,9 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
   | none => inversionMarked p md mark i
   | some (d, _, [⟨none, xs⟩]) =>
     let ids := xs.drop d.offset
-    -- Division also returns the range-check pointer, which must be kept.
-    let ordinary := (xs.take d.offset).drop (if d.back then 1 else 0)
+    -- Only the pair of ordinary results before the tokens may be dropped.
+    -- For division this excludes the preceding range-check pointer.
+    let ordinary := (xs.take d.offset).drop (d.offset - 2)
     let check := fun ts => chainAt p md mark d.kind (i+1) ts ||
       d.discard && afterDrop p md mark d.kind (i+1) ts ordinary
     xs.length == d.offset + d.count && decide ids.Nodup &&
@@ -457,14 +458,18 @@ theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
     (implCtx md c cert i).tokens = (metaCtx md i).tokens := by
   unfold implCtx metaCtx; split <;> exact ⟨rfl, rfl⟩
 
+/-- A traversal can enqueue the entry once and each branch target at most
+once per source edge. Share this bound across all functions and sweeps. -/
+def Sierra.bodyFuel (p : Sierra) : Nat :=
+  p.stmts.foldl (fun a st => a + match st with
+    | .invoke _ _ brs => brs.length
+    | .ret _ => 0) 2
+
 /-- The statements a function's body reaches from its entry (a `function_call` falls through). -/
-def Sierra.body (p : Sierra) (entry : Nat) : List Nat := Id.run do
+def Sierra.body (p : Sierra) (entry : Nat) (fuel : Nat := p.bodyFuel) : List Nat := Id.run do
   let succs (i : Nat) : List Nat := match p.stmts[i]? with
     | some (.invoke _ _ brs) => brs.map fun b => b.target.getD (i + 1)
     | _ => []
-  let fuel := p.stmts.toList.foldl (fun a st => a + match st with
-    | .invoke _ _ brs => brs.length
-    | .ret _ => 0) 2
   let mut seen : Array Bool := Array.replicate p.stmts.size false
   let mut stack : List Nat := [entry]
   let mut out : List Nat := []
@@ -487,8 +492,9 @@ slot would be the artifact's unchecked word). Without this a local can alias a s
 def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List (Nat × Nat)) :
     Except String Unit := do
   if allocs.isEmpty then return
+  let fuel := p.bodyFuel
   for f in p.funcs do
-    let body := p.body f.entry
+    let body := p.body f.entry fuel
     let as := allocs.filter fun (i, _) => body.contains i
     if as.isEmpty then continue
     let fs := finals.filter fun (i, _) => body.contains i
@@ -560,6 +566,13 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     match envs[f.entry]! with
     | none => envs := envs.set! f.entry (some e)
     | some e' => unless e == e' do throw s!"OBL-GLUE-REFS: entry {f.entry} reached twice"
+  -- Index by word, preserving the order and multiplicity of all hints at a site.
+  -- No allocation depends on an unvalidated pc.
+  let mut atPc : Array (List String) := Array.replicate cert.codeSize []
+  for (pc, hints) in c.hints do
+    unless pc < cert.codeSize && !hints.isEmpty && atPc[pc]!.isEmpty do
+      throw s!"OBL-GLUE-HINT: invalid or repeated hint site at pc {pc}"
+    atPc := atPc.set! pc hints
   let programWords := c.bytecode.toList
   let mut report : Report := { certified := 0, glue := 0, uncertified := [], hints := 0 }
   let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
@@ -711,7 +724,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
               throw s!"OBL-GLUE-BRANCH: statement {i}: a branch exits to offset {o} inside its own \
                 {size} words"
           let expected := (impl.hints ins).map fun (o, h) => (cs.pc + o, h)
-          unless c.hintsIn cs.pc (cs.pc + size) == expected do
+          let mut actual := []
+          for pc in [cs.pc:cs.pc + size] do
+            for hint in atPc[pc]?.getD [] do actual := (pc, hint) :: actual
+          unless actual.reverse == expected do
             throw s!"OBL-GLUE-HINT: statement {i} at pc {cs.pc}: hints are not the builder's for \
               {decl.generic}"
           -- `revoke_ap_tracking` changes `ap` by 0, but upstream treats the change as unknown:
@@ -770,19 +786,31 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         function {call.callee} gives {derived}"
   -- Hints: every hint is in a certified body and cites its lemma; no spurious entries.
   let cited : List (Nat × String) := cert.stmts.toList.flatMap (·.hints)
+  -- Every certified interval is disjoint by the checked layout. Index them
+  -- once instead of walking the entire statement table at each hint.
+  let mut owner : Array (Option (Option Lean.Name)) := Array.replicate cert.codeSize none
+  for (a, b, lemma) in claimed do
+    unless a ≤ b && b ≤ cert.codeSize do
+      throw "OBL-GLUE-INSTANCE: claimed interval outside code"
+    for pc in [a:b] do owner := owner.set! pc (some lemma)
+  let mut citation : Array (Option String) := Array.replicate cert.codeSize none
+  for (h, lemma) in cited do
+    unless h < cert.codeSize && citation[h]!.isNone do
+      throw s!"OBL-GLUE-HINT: invalid or repeated citation at pc {h}"
+    citation := citation.set! h (some lemma)
   for h in c.hintPcs do
-    match claimed.find? fun (a, b, _) => a ≤ h && h < b with
-    | some (_, _, some lemma) =>
-      unless cited.contains (h, lemma.toString) do
+    match owner[h]! with
+    | some (some lemma) =>
+      unless citation[h]! == some lemma.toString do
         throw s!"OBL-GLUE-HINT: hint at pc {h} does not cite {lemma}"
-    | some (_, _, none) => throw s!"OBL-GLUE-HINT: hint at pc {h} inside glue code"
+    | some none => throw s!"OBL-GLUE-HINT: hint at pc {h} inside glue code"
     | none =>
       if cert.complete || h ≥ cert.codeSize then
         throw s!"OBL-GLUE-HINT: hint at pc {h} is not inside a certified statement"
   for (h, lemma) in cited do
-    unless c.hintPcs.contains h do throw s!"OBL-GLUE-HINT: no hint at pc {h}"
-    match claimed.find? fun (a, b, _) => a ≤ h && h < b with
-    | some (_, _, some l) =>
+    if atPc[h]!.isEmpty then throw s!"OBL-GLUE-HINT: no hint at pc {h}"
+    match owner[h]! with
+    | some (some l) =>
       unless l.toString == lemma do
         throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}`, not the statement's `{l}`"
     | _ => throw s!"OBL-GLUE-HINT: hint at pc {h} cites `{lemma}` outside a certified statement"

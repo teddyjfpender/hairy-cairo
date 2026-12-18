@@ -186,17 +186,35 @@ the enclosing function returns, its `ap` change if known, `ap - fp` if known) an
 obligations. The facts are computed here by unverified code (`frmsOf`); only the checks below
 (`stmtOkCB`) are proved, so a wrong computation can make the kernel reject, never accept. -/
 
-/-- The edges of statement `i` within its function and the `ap` change along each, when known:
-a registry invocation's branches, or a call's fall-through (`2 +` the callee's change). -/
-def edgesOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
-    (apc : Nat → Option Nat) (i : Nat) : List (Nat × Option Nat) :=
+/-- The source, layout, references and gas metadata are fixed throughout
+frame inference. Only the ap change of a callee can vary between sweeps.
+This table proposes frame annotations. The kernel independently verifies
+every entry, branch, return and call against its original statement. -/
+private inductive FrameStep where
+  | ret
+  | call (entry : Nat)
+  | invoke (edges : List (Nat × Option Nat))
+
+private def frameStepAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (envs : Array (Option Env)) (i : Nat) : FrameStep :=
   match meaning p md i with
-  | some (.call entry _ _ _) => [(i + 1, (apc entry).map (· + 2))]
+  | some (.call entry _ _ _) => .call entry
+  | some (.ret _) => .ret
   | some (.invoke _ _ brs) =>
-    match instAt p c cert md i, compAt p c cert md envs i with
-    | some (impl, _, _), some comp =>
-      (comp.branches.zip brs).map fun (br, t, _) => (t, apDelta impl.account br)
-    | _, _ => brs.map fun (t, _) => (t, none)
+    let fixed : Option (List (Nat × Option Nat)) := do
+      let (impl, args, branches) ← instAt p c cert md i
+      let E ← envAt envs i
+      let ins ← Refine.Env.get E args
+      let comp ← impl.build (jumpOffset cert i branches) ins
+      pure ((comp.branches.zip brs).map fun row => (row.2.1, apDelta impl.account row.1))
+    .invoke (fixed.getD (brs.map fun (t, _) => (t, none)))
+  | none => .invoke []
+
+private def edgesOf (steps : Array FrameStep) (apc : Nat → Option Nat) (i : Nat) :
+    List (Nat × Option Nat) :=
+  match steps[i]? with
+  | some (.call entry) => [(i + 1, (apc entry).map (· + 2))]
+  | some (.invoke edges) => edges
   | _ => []
 
 /-- `ap - fp` at each statement reachable from `entry` (`some none`: reachable, offset unknown).
@@ -235,23 +253,24 @@ def offAt (st : Array (Option (Option Nat))) (i : Nat) : Option Nat :=
 
 /-- Every function's `ap` change, keyed by its entry statement: callees first; a function that
 can reach itself through calls stays unknown. -/
-def funcApChanges (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
+private def funcApChanges (p : Sierra) (steps : Array FrameStep) :
     List (Nat × Option Nat) := Id.run do
   let n := p.stmts.size
+  let fuel := p.bodyFuel
   let mut known : List (Nat × Option Nat) := []
   for _ in [0:p.funcs.length + 1] do
     let mut changed := false
     for f in p.funcs do
       if (known.lookup f.entry).isNone then
-        let body := p.body f.entry
-        let callees := body.filterMap fun i => match meaning p md i with
-          | some (.call e _ _ _) => some e
+        let body := p.body f.entry fuel
+        let callees := body.filterMap fun (i : Nat) => match steps[i]? with
+          | some (FrameStep.call e) => some e
           | _ => none
         if callees.all fun e => (known.lookup e).isSome then
           let apc := fun e => (known.lookup e).getD none
-          let st := offsetsFrom n f.entry (edgesOf p c cert md envs apc)
-          let rets := body.filter fun i => match meaning p md i with
-            | some (.ret _) => true
+          let st := offsetsFrom n f.entry (edgesOf steps apc)
+          let rets := body.filter fun (i : Nat) => match steps[i]? with
+            | some FrameStep.ret => true
             | _ => false
           let d := match rets.map (offAt st) with
             | some a :: rest => if rest.all (· == some a) then some a else none
@@ -266,14 +285,15 @@ def funcApChanges (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Arra
 def frmsOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
     Array (Option Frm) := Id.run do
   let n := p.stmts.size
-  let known := funcApChanges p c cert md envs
+  let steps := (Array.range n).map (frameStepAt p c cert md envs)
+  let known := funcApChanges p steps
   let apc := fun e => (known.lookup e).getD none
   let mut out : Array (Option Frm) := Array.replicate n none
   for f in p.funcs do
     let R := match p.sizesOf f.rets with
       | .ok s => s
       | .error _ => []
-    let st := offsetsFrom n f.entry (edgesOf p c cert md envs apc)
+    let st := offsetsFrom n f.entry (edgesOf steps apc)
     for i in [0:n] do
       if let some (some o) := st[i]? then
         if (out[i]?.bind id).isNone then out := out.set! i (some ⟨R, apc f.entry, o⟩)
