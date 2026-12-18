@@ -29,3 +29,4 @@ except to mark them superseded.
 | [0022](0022-typed-refinement.md) | Typed refinement and complete-only verification | Proposed |
 | [0023](0023-guarded-integer-folds.md) | Guarded integer folds for unmetered programs | Accepted |
 | [0024](0024-narrow-product.md) | Wide multiplication with a narrow factor | Accepted |
+| [0025](0025-receipts.md) | Bind complete verification to the bytes being published | Accepted |

@@ -82,6 +82,15 @@ OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its func
 `finalize_locals` reserves, without overlapping another, and every `alloc_local` and
 `finalize_locals` of such a function must be certified (review2 finding 3).
 
+## Check an exact set of artifacts
+
+Append `--json` to `hc-check sierra-casm-complete SIERRA CASM CERT --meta META --costs COSTS`
+or `hc-check sierra-casm-complete SIERRA CASM CERT --no-gas`. The checker prints
+one [verification receipt](../docs/adr/0025-receipts.md) after the kernel accepts.
+Its SHA-256 fields bind every input byte. It also records the gas mode and counts
+of conditional proof scopes. Retain the original artifacts for independent replay.
+A receipt is unsigned and cannot establish acceptance on its own.
+
 ## Soundness
 
 `check_sound : CheckSound` (`SierraCasm/Kernel.lean`; axioms: `propext`, `Classical.choice`,

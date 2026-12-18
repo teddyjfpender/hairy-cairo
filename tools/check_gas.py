@@ -71,10 +71,37 @@ def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
     if work.name == "loop_sum":
         run(*args, "--costs", costs)
         negative_tests(args, meta, costs, cert)
+        check_receipt(checker, sierra, reference, cert, meta, costs)
     unproved = sum(stmt["impl"] == "uncertified" for stmt in data["statements"])
     if complete != (unproved == 0):
         raise ValueError(f"{sierra}: scope disagrees with claims")
     return complete, len(rows), len(data["statements"]), unproved
+
+
+def check_receipt(checker: Path, sierra: Path, casm_file: Path, cert: Path,
+                  meta: Path, costs: Path) -> None:
+    """Independently check the hashes, scope restrictions and byte sensitivity."""
+    command = [checker, "sierra-casm-complete", sierra, casm_file, cert]
+    files = {"sierra": sierra, "casm": casm_file, "certificate": cert,
+             "meta": meta, "costs": costs}
+    expected = {"format": "hc-check/sierra-casm/v1", "mode": "metered",
+                "kernel": True, "scope": "complete",
+                "proof_scopes": {"allocation": 1, "gas_metadata": 11, "range_check": 6}}
+    for name, path in files.items():
+        expected[name + "_sha256"] = sha256(path.read_bytes()).hexdigest()
+    wallet = ["--meta", meta, "--costs", costs]
+    if json.loads(run(*command, *wallet, "--json")) != expected:
+        raise ValueError("receipt disagrees with the verified loop_sum inputs")
+    spaced = cert.with_name("whitespace.json")
+    spaced.write_bytes(cert.read_bytes() + b"\n")
+    expected["certificate_sha256"] = sha256(spaced.read_bytes()).hexdigest()
+    if json.loads(run(*command[:-1], spaced, *wallet, "--json")) != expected:
+        raise ValueError("receipt confused two encodings of the same certificate")
+    for test in [command + wallet[:2], command + wallet[2:],
+                 [checker, "sierra-casm", *command[2:], *wallet]]:
+        result = subprocess.run([*test, "--json"], capture_output=True)
+        if result.returncode != 1 or result.stdout:
+            raise ValueError(f"incomplete request produced a receipt for {test}")
 
 
 def negative_tests(args: list[Path | str], meta: Path, costs: Path, cert: Path) -> None:

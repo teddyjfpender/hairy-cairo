@@ -12,6 +12,9 @@ import HairyCairoChecker
   The independent --no-gas option selects the unmetered semantics (zero charges).
   If all three options are omitted, withdrawals and redeposits remain unproved.
 
+For a byte-bound receipt, invoke sierra-casm-complete with either --no-gas
+or both --meta and --costs, followed by --json. Acceptance requires the kernel.
+
 The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the verifier supplies
 it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
 certificate chose its own semantics). Every v1 verdict names the metadata file it used.
@@ -79,18 +82,46 @@ def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
   unless (usages.map Prod.fst).Nodup do throw "OBL-META-BIND: duplicate token row"
   pure { gas, usages }
 
+/-- Decode exactly the bytes that will be hashed into a verification receipt. -/
+private def parseBytes (path : System.FilePath) (bytes : ByteArray) : IO Json := do
+  let some text := String.fromUTF8? bytes | throw (IO.userError s!"{path}: invalid UTF-8")
+  match Json.parse text with
+  | .ok j => pure j
+  | .error e => throw (IO.userError s!"{path}: {e}")
+
+/-- Read a verifier input once. A receipt never hashes a second read of a mutable file. -/
+private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
+  let bytes ← IO.FS.readBinFile path
+  return (bytes, ← parseBytes path bytes)
+
+/-- A replayable record of complete acceptance. The verifier still needs the actual inputs. -/
+private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
+    (gasMeta costs : Option (ByteArray × Json)) (r : V1.Report) : Json :=
+  let gas := match gasMeta, costs with
+    | some (m, _), some (k, _) => [("mode", Json.str "metered"),
+      ("meta_sha256", Json.str (Sha256.hexDigest m)),
+      ("costs_sha256", Json.str (Sha256.hexDigest k))]
+    | _, _ => [("mode", Json.str "unmetered")]
+  Json.mkObj ([
+    ("format", Json.str "hc-check/sierra-casm/v1"),
+    ("scope", Json.str "complete"), ("kernel", Json.bool r.kernel),
+    ("proof_scopes", Json.mkObj (r.scopes.map fun (key, n) => (key, Json.num n))),
+    ("sierra_sha256", Json.str sierraDigest),
+    ("casm_sha256", Json.str (Sha256.hexDigest casm)),
+    ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
+
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
-    (costs? : Option System.FilePath := none) (unmetered : Bool := false) (requireComplete : Bool := false) : IO (Except String String) := do
-  let sbytes ← IO.FS.readBinFile sierra
-  let sj ← match String.fromUTF8? sbytes >>= fun t => (Json.parse t).toOption with
-    | some j => pure j
-    | none => throw (IO.userError s!"{sierra}: not UTF-8 JSON")
+    (costs? : Option System.FilePath := none) (unmetered : Bool := false)
+    (requireComplete : Bool := false) (receipt : Bool := false) : IO (Except String String) := do
+  let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
-  let cj ← readJson casm
-  let tj ← readJson cert
-  let mj ← meta?.mapM readJson
-  let kj ← costs?.mapM readJson
+  let (cbytes, cj) ← captureJson casm
+  let (tbytes, tj) ← captureJson cert
+  let metaFile ← meta?.mapM captureJson
+  let costFile ← costs?.mapM captureJson
+  let mj := metaFile.map Prod.snd
+  let kj := costFile.map Prod.snd
   pure do
     let p ← V1.Sierra.parse sj
     let c ← V1.Casm.parse cj
@@ -118,6 +149,12 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
     let r ← if requireComplete then V1.checkComplete p c t md else V1.check p c t md
+    if receipt then
+      unless requireComplete && t.complete && r.kernel && r.uncertified.isEmpty do
+        throw "OBL-COMPLETE: receipt requires complete kernel acceptance"
+      unless unmetered || (metaFile.isSome && costFile.isSome) do
+        throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
+      return (receiptJson sdigest cbytes tbytes metaFile costFile r).compress
     let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
       else match meta? with
       | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
@@ -165,7 +202,7 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
-        | hc-check sierra-casm-complete <sierra> <casm> <cert> [--costs <c> | --no-gas] \
+        | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
         | hc-check plan-product <sierra> <old> \
@@ -222,6 +259,8 @@ def main (args : List String) : IO UInt32 := do
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest =>
+      let receipt := rest.getLast? == some "--json"
+      let rest := if receipt then rest.dropLast else rest
       let (meta?, costs?) ← match rest with
         | [] | ["--no-gas"] => pure (none, none)
         | ["--meta", m] => pure (some (System.FilePath.mk m), none)
@@ -229,8 +268,10 @@ def main (args : List String) : IO UInt32 := do
         | ["--meta", m, "--costs", k] | ["--costs", k, "--meta", m] =>
           pure (some (System.FilePath.mk m), some (System.FilePath.mk k))
         | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>] | --no-gas")
-      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) (args.head? == some "sierra-casm-complete") with
-      | .ok summary => IO.println s!"{t}: {summary}"; return 0
+      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) (args.head? == some "sierra-casm-complete") receipt with
+      | .ok summary =>
+        IO.println (if receipt then summary else s!"{t}: {summary}")
+        return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | args =>
       let (meta?, files) := match args with
