@@ -584,6 +584,32 @@ def generate(seed: int):
                 core::sha{bits}::compute_sha{bits}_byte_array(@msg)
             }}""", unary(0, 1, 3, 4, 7, 8, 15, 16, 17, 30, 31, 32, 46, 47, 48,
                          61, 62, 63, 64, boundary - 1, boundary, boundary + 1, 127, 128, 129))
+    yield Case("keccak_words", """
+        fn main(n: u32, tail: u64, count: usize) -> (u256, u32, u64, u64) {
+            let mut words: Array<u64> = Default::default();
+            for word in 0..n { words.append(word.into()); };
+            let value = core::keccak::cairo_keccak(ref words, tail, count);
+            (value, words.len(), *words.at(n), *words.at(words.len() - 1))
+        }""", tuple((16, 2**64-1, i) for i in range(9))
+                 + ((0, 7, 1), (1, 0, 0), (15, 2**64-1, 7), (17, 0, 3),
+                    (31, 256, 2), (33, 255, 7), (3, 1, 2**32-1)))
+    yield Case("keccak_bytes", """
+        fn main(n: u32) -> u256 {
+            let mut data: ByteArray = Default::default();
+            for i in 0..n { data.append_byte((i + 1).try_into().unwrap()); };
+            core::keccak::compute_keccak_byte_array(@data)
+        }""", unary(0, 1, 7, 8, 9, 30, 31, 32, 62, 127, 135, 136, 137))
+    yield Case("keccak_endian", """
+        fn main(low: u128, high: u128) -> (u256, u256) {
+            let words = array![u256 { low, high }, 0x0123456789abcdef].span();
+            (core::keccak::keccak_u256s_be_inputs(words),
+             core::keccak::keccak_u256s_le_inputs(words))
+        }""", ((0, 0), (1, 2), (2**64, 2**64 - 1), (mask, mask)))
+    yield Case("keccak_without_ref", """
+        fn main() -> u256 {
+            let words: Array<u64> = Default::default();
+            core::keccak::cairo_keccak(words, 0, 0)
+        }""", (), False)
     yield Case("sha256_tail", """
         fn main(last: u32, len: usize) -> [u32; 8] {
             let words = array![0xdead_beef_u32, 0x12345678];
@@ -754,6 +780,27 @@ def generate(seed: int):
             let mut invalid: Felt252Dict<u256> = Default::default();
             invalid.insert(1, 3);
         }""", (), False)
+    yield Case("ec_state_sub", """
+        use core::ec::{EcPointTrait, EcStateTrait};
+        fn main(x: felt252) -> (felt252, bool) {
+            let p = EcPointTrait::new_nz_from_x(x).unwrap();
+            let mut state = EcStateTrait::init();
+            state.sub(p);
+            let neg = state.finalize_nz().unwrap();
+            let mut pair = EcStateTrait::init();
+            pair.add(p);
+            EcStateTrait::sub(ref pair, p);
+            (neg.y(), pair.finalize_nz().is_none())
+        }""", unary(0, 1, 3, 9, 21, PRIME - 1))
+    yield Case("ec_point_mul", """
+        use core::ec::{EcPoint, EcPointTrait};
+        fn main(k: felt252) -> felt252 {
+            let p: EcPoint = EcPointTrait::new_nz_from_x(1).unwrap().into();
+            match p.mul(k).try_into() {
+                Some(nz) => nz.x(),
+                None => 0,
+            }
+        }""", unary(0, 1, 3, 19, 2**60))
     yield Case("ec_identity", """
         use core::ec::{EcPoint, EcPointTrait};
         fn main(x: felt252) -> (felt252, felt252, bool) {

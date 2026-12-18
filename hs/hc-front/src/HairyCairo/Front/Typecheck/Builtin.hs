@@ -109,6 +109,10 @@ builtinCall method env sp q raw args = do
     ("new", []) | owner `elem` ["ArrayTrait", "Array", "ArrayImpl"] -> defaultCtor >>= typed "array_new"
     (op,_) | op `elem` ["keccak_u256s_be_inputs","keccak_u256s_le_inputs"] ->
       exact op [App "Span" (uint 256)] (uint 256)
+    ("cairo_keccak",_) -> do
+      unifyList sp tys [array (uint 64),uint 64,usize]
+      byRef n (uint 256)
+    ("compute_keccak_byte_array",_) -> exact n [TySnapshot (Named "ByteArray")] (uint 256)
     ("u128_byte_reverse", _) -> exact n [uint 128] (uint 128)
     (op,_) | Just width <- lookup op [("compute_sha256_byte_array",32),("compute_sha512_byte_array",64)] ->
       exact op [TySnapshot (Named "ByteArray")] (TyFixedArray (uint width) 8)
