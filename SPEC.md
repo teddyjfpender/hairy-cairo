@@ -91,6 +91,7 @@ Honest expectations, so nobody is surprised later.
 | [13-roadmap](docs/spec/13-roadmap.md) | Milestones M0 to M6 with exit criteria. |
 | [14-risks](docs/spec/14-risks.md) | Risk register with owners, triggers and mitigations. |
 | [15-front-end](docs/spec/15-front-end.md) | Front-end pipeline, IRs (Syntax, Core, Lowered), module boundaries and fidelity ladder. |
+| [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

@@ -4,6 +4,8 @@ A Cairo compiler with a native Haskell front end, two independent Sierra to
 CASM backends in Rust and Haskell, and a Lean certificate checker. The
 [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
+The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
+the remaining work and acceptance tests for Haskell, Rust and Lean.
 
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`
