@@ -28,6 +28,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Arith
 import HairyCairoSpec.Sierra.Libfuncs.Bounded
 import HairyCairoSpec.Sierra.Libfuncs.Box
 import HairyCairoSpec.Core.Syntax
+import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
 import HairyCairoSpec.Refine.Implements
@@ -68,6 +69,8 @@ import HairyCairoSpec.Refine.Env
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Opt.Poly
+import HairyCairoSpec.Opt.Lift
+import HairyCairoSpec.Refine.Typing
 import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
 import HairyCairoSpec.Opt.Power
