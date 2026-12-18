@@ -387,6 +387,13 @@ intrinsic op gs t raw xs = do
       -- On reversed input Cairo constructs an empty range in the error arm.
       let keep = ([t], \vs -> do [v] <- pure vs; pure v)
       split [rc] (typed "int_range_try_new" item) [lo,hi] [keep,keep]
+    ("int_range_pop_front",App "Option" item,[current]) -> do
+      v <- ref
+      -- The empty successor leaves the iterator unchanged. If a later
+      -- read needs it, the ownership pass retains the original range.
+      split [] (typed "int_range_pop_front" item) [current]
+        [ ([],const none)
+        , ([firstTy,item],\vs -> do [next,x] <- pure vs; setVar v next; some x)]
     ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
       [([], const unitValue), ([], const (panic "Out of gas"))]
     ("get_builtin_costs",_,[]) -> one (plain op) [] t
