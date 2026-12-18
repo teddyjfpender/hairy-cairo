@@ -200,3 +200,29 @@ greater depth (AIR, builtins, bootloader). `HairyCairoSpec.Casm` is intentionall
 VM model sufficient for refinement proofs. Where the two disagree, that is a finding to
 investigate, recorded as an issue. A later milestone may prove our `Casm.Step` equivalent
 to theirs; that is not on the M1 to M6 path.
+
+## 5.7 Verifying additional Sierra programs
+
+Run this check on a directory of ordinary Sierra JSON programs named
+NAME.sierra.json. The output report contains input hashes, proof scopes
+and a receipt for each distinct CASM encoding. The program files stay
+in the supplied directory. All three lowerings use private temporary files.
+
+    python3 -I tools/check_external_proofs.py --contracts DIR \
+      --oracle rs/target/release/hc-oracle --rust rs/target/release/hc \
+      --hs "$(cd hs && cabal list-bin --offline hc-hs)" \
+      --checker checker/.lake/build/bin/hc-check \
+      --jobs 2 --report build/external-proofs.json
+
+The check compares all CASM instructions and hints apart from the
+producer label. Certificates and gas metadata must match byte for byte.
+Each receipt must bind the exact five inputs and report complete
+metered kernel acceptance. Scope totals count each program once.
+
+This command requires ordinary v1 cost tables. It ignores neighboring
+entry maps and stock classes, and records these exclusions in the report.
+For a directory that also contains NAME.entries.json and NAME.stock.json,
+run tools/check_entry_proofs.py with the same arguments and a separate
+report path to exercise fixed entry budgets and compare packaged words.
+Both checks concern Sierra lowering. Cairo typing, selection of contract
+entries, host responses and deployment remain separate obligations.
