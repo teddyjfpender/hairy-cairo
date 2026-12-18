@@ -66,6 +66,24 @@ def traits() -> Iterator[Project]:
         impl Alias = providers::Generic<felt252>;
         fn main()->u32 { Alias::id(42_u32) }
     """, error="E2041")
+    serialize = """
+        fn pack<T, +Serde<T>>(value:@T)->Array<felt252> {
+            let mut data = array![];
+            value.serialize(ref data);
+            data
+        }
+    """
+    yield Project("trait/serde_tuple", serialize + """
+        fn main()->(u32,felt252,felt252) {
+            let data = pack(@(12_u32, 31_u128));
+            (data.len(), *data[0], *data[1])
+        }
+    """, (2, 12, 31))
+    yield Project("trait/serde_no_witness", """
+        #[derive(Drop)] struct Packet { n: u32 }
+        fn need<T, +Serde<T>>(_value: @T) -> u32 { 1 }
+        fn main()->u32 { need(@(Packet {n:9},11_u32)) }
+    """, error="E2311")
     yield Project("trait/named", generic + named + main, (7,))
     yield Project("trait/named_type", generic + named + "fn main() -> u32 { invoke::<T: u32>(7) }", (7,))
     yield Project("trait/anonymous", single + "fn invoke<T, +Identity<T>>(x:T) -> T { x.id() }" + main, (7,))
