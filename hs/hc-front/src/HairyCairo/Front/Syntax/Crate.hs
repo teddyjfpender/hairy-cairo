@@ -3,6 +3,7 @@
 module HairyCairo.Front.Syntax.Crate
   ( Crate (..)
   , singleFileCrate
+  , sourceCrate
   , loadCrate
   , loadCrateWith
   , parseFile
@@ -31,15 +32,20 @@ data Crate a = Crate
   { crateRoot :: FilePath
   , crateFile :: SyntaxFile a
   , crateModules :: Map [Text] (FilePath, SyntaxFile a)
+    -- | Exact text for source-sensitive macros such as assert!. Root key [].
+  , crateSources :: Map [Text] Text
   }
   deriving stock (Eq, Show, Functor, Foldable, Traversable)
 
 singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
-singleFileCrate path root = Crate path root Map.empty
+singleFileCrate path root = Crate path root Map.empty Map.empty
+
+sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
+sourceCrate path text root = Crate path root Map.empty (Map.singleton [] text)
 
 -- | Read bytes directly to preserve CRLFs and byte-exact source offsets.
 parseFile :: FilePath -> IO (Either SyntaxError (SyntaxFile Span))
-parseFile path = runExceptT (readSource (Span 0 0) path)
+parseFile path = runExceptT (snd <$> readSource (Span 0 0) path)
 
 type Load = ExceptT SyntaxError IO
 
@@ -50,7 +56,7 @@ fileIO location action = ExceptT $ do
     Left ex -> Left (SyntaxError "FE-SYN-6" location (T.pack (show ex)))
     Right value -> Right value
 
-readSource :: Span -> FilePath -> Load (SyntaxFile Span)
+readSource :: Span -> FilePath -> Load (Text, SyntaxFile Span)
 readSource location path = do
   bytes <- fileIO location (BS.readFile path)
   source <- case decodeUtf8' bytes of
@@ -58,7 +64,7 @@ readSource location path = do
     Right text -> pure text
   case parseCairo source of
     Left err -> throwError err {errMessage = T.pack path <> ": " <> errMessage err}
-    Right file -> pure file
+    Right file -> pure (source, file)
 
 -- | Load every declared file, including test modules. A caller doing conditional
 -- compilation can filter module declarations via 'loadCrateWith'.
@@ -71,21 +77,21 @@ loadCrateWith enabled source = runExceptT $ do
   directory <- fileIO origin (doesDirectoryExist source)
   let path = if directory then source </> "lib.cairo" else source
   canonical <- fileIO origin (canonicalizePath path)
-  root <- readSource origin path
+  (text, root) <- readSource origin path
   let base = takeDirectory canonical
-  modules <- gather base base [] (Set.singleton canonical) Map.empty (fileItems root)
-  pure (Crate path root modules)
+  (modules, sources) <- gather base base [] (Set.singleton canonical) (Map.empty, Map.singleton [] text) (fileItems root)
+  pure (Crate path root modules sources)
   where
     -- Default module names use the logical module directory. A #[path(...)]
     -- override is relative to the directory defining the parent module, even
     -- when the parent is inline or its source was itself redirected.
-    gather base dir prefix ancestors = foldM $ \files -> \case
+    gather base dir prefix ancestors = foldM $ \state@(files, sources) -> \case
       ItemModule a attrs _ name inline | enabled attrs -> do
         let child = T.unpack (identText name)
             key = prefix ++ [identText name]
             nested = gather dir (dir </> child) key
         case inline of
-          Just body -> nested ancestors files body
+          Just body -> nested ancestors state body
           Nothing -> do
             override <- liftEither (pathOverride attrs)
             let path = case override of
@@ -96,9 +102,10 @@ loadCrateWith enabled source = runExceptT $ do
               throwError (SyntaxError "FE-SYN-6" a ("cyclic file module " <> T.pack path))
             when (Map.member key files) $
               throwError (SyntaxError "FE-SYN-6" a ("duplicate file module " <> T.intercalate "::" key))
-            file <- readSource a canonical
-            nested (Set.insert canonical ancestors) (Map.insert key (canonical, file) files) (fileItems file)
-      _ -> pure files
+            (text, file) <- readSource a canonical
+            let updated = (Map.insert key (canonical, file) files, Map.insert key text sources)
+            nested (Set.insert canonical ancestors) updated (fileItems file)
+      _ -> pure state
 
 -- Paths are relative to logical module directories which need not exist.
 -- Resolve ".." before asking the OS to traverse a redirected directory.
