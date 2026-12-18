@@ -16,7 +16,7 @@ import tempfile
 
 
 CORPUS = Path(__file__).resolve().parents[1] / "build/targets/2.22.0/corpus"
-SWITCH = {"share": "--share-stores", "hash": "--reuse-addresses", "inline": "--inline", "branches": "--inline-branches"}
+SWITCH = {"tail": "--tail-loops", "share": "--share-stores", "hash": "--reuse-addresses", "inline": "--inline", "branches": "--inline-branches"}
 
 
 def require(condition, message):
@@ -136,6 +136,31 @@ def helper(branching):
         p.emit("felt252_add", [0, 1], [2])
         p.emit("store_temp", [2], [3], f)
         p.ret(3)
+    return p.finish()
+
+
+def paid_loop():
+    """Forward one immutable three-cell tuple until gas withdrawal fails."""
+    p = Program()
+    rc, gas = p.declare("RangeCheck"), p.declare("GasBuiltin")
+    p.types[gas]["declared_type_info"].update(duplicatable=False, droppable=False)
+    data = p.declare("Struct", {"UserType": identifier([42])}, *[ty(p.felt)] * 3)
+    p.op("jump")
+    p.start([rc, gas, data], [rc, gas])
+    p.emit("disable_ap_tracking")
+    withdraw = p.emit("withdraw_gas", [0, 1], [3, 4])
+    other = {}
+    withdraw["branches"].append(edge([5, 6], other))
+    p.emit("branch_align")
+    for arg, t in zip([3, 4, 2], [rc, gas, data], strict=True):
+        p.emit("store_temp", [arg], [arg], t)
+    p.emit("function_call", [3, 4, 2], [7, 8], 0)
+    p.ret(7, 8)
+    p.otherwise(other)
+    p.emit("drop", [2], (), data)
+    for arg, t in zip([5, 6], [rc, gas], strict=True):
+        p.emit("store_temp", [arg], [arg], t)
+    p.ret(5, 6)
     return p.finish()
 
 
@@ -384,7 +409,23 @@ def replay(checker, work, stage, source, output, cert, *, split=None):
     reject("repeated site", ("cert", "sites", sites + sites))
     reject("missing site", ("cert", "sites", []))
     site = ("cert", "sites", 0)
-    if stage == "share":
+    if stage == "tail":
+        require(sites[0] == {"entry": 0, "call": 6, "fixed": [2]}, f"unexpected backedge {sites}")
+        reject("fake constant", (*site, "fixed", [1, 2]))
+        reject("wrong self-call", (*site, "call", 4))
+        reject("incorrect entry", (*site, "entry", 1))
+        reject("fake jump", ("cert", "jump", 1))
+        reject("withdraw bypass", ("output", "statements", 7, "Invocation", "branches", 0,
+                                    "target", "Statement", 4))
+        reject("changed initial value", ("output", "statements", 1, "Invocation", "args", 0, "id", 2))
+        reject("lost gas binder", ("output", "statements", 6, "Invocation", "branches", 0,
+                                   "results", 0, "id", 4))
+        reject("other target", ("source", "statements", 6, "Invocation", "libfunc_id", "id", 0))
+        reject("wrong returned value", ("source", "statements", 7, "Return", 0, "id", 9))
+        reject("labelled store", ("source", "statements", 1, "Invocation", "branches", 1,
+                                   "target", "Statement", 5))
+        reject("wrong stack order", ("source", "statements", 5, "Invocation", "args", 0, "id", 4))
+    elif stage == "share":
         require(sites[0] == {"first": 0, "pivot": 2, "cuts": [6, 9]}, f"unexpected sharing {sites}")
         reject("missing root", (*site, "first", 1))
         reject("wrong first store", (*site, "pivot", 1))
@@ -477,7 +518,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
                     f"{name}: internal helper received an entry price")
         else:
             moved = {str(output["funcs"][-1]["entry_point"]): 100}
-            require(fixed != moved and read(out / "program.entries.json") == moved,
+            require((stage == "tail" or fixed != moved) and read(out / "program.entries.json") == moved,
                     f"{name}: price did not follow the moved function")
         after = read(out / f"{stage}.sierra.json")
         rejected += replay(args.checker, work, stage, old, after, read(out / f"{stage}.cert.json"))
@@ -544,14 +585,14 @@ def main():
         rejected = check_bundle(args, work, "split", path, split=site, expected=expected)
         for stage in SWITCH:
             path = work / f"{stage}.json"
-            generators = {"hash": address_pair, "share": divisors}
+            generators = {"hash": address_pair, "share": divisors, "tail": paid_loop}
             save(path, generators[stage]() if stage in generators else helper(stage == "branches"))
             rejected += check_bundle(args, work, stage, path, stage=stage)
         rejected += check_bundle(args, work, "square", pinned(args.corpus, "u256_math"), stage="narrow")
         path = work / "widths.json"
         save(path, products(read(pinned(args.corpus, "amm_swap"))))
         rejected += check_bundle(args, work, "widths", path, stage="narrow")
-    print(f"Repriced Sierra: 8 bundles replayed, 14 valid Lean witnesses, "
+    print(f"Repriced Sierra: 9 bundles replayed, 16 valid Lean witnesses, "
           f"{rejected} witness forgeries rejected, 6 CLI refusals.")
 
 

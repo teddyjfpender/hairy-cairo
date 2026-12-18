@@ -25,6 +25,7 @@ import HairyCairoChecker.Opt.SierraHash
 import HairyCairoChecker.Opt.SierraWidths
 import HairyCairoChecker.Opt.SierraNarrow
 import HairyCairoChecker.Opt.SierraShare
+import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoChecker.Opt.Concrete

@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
-use super::{branches, check, hash_cse, inline, narrow, share, store::Store};
+use super::{branches, check, hash_cse, inline, narrow, share, store::Store, tail};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -33,6 +33,9 @@ pub(crate) struct Options {
     /// Materialize one copy of a repeated typed divisor per straight-line region.
     #[arg(long)]
     share_stores: bool,
+    /// Keep large invariant arguments in place through paid tail recursion.
+    #[arg(long)]
+    tail_loops: bool,
     /// Inline eligible single-use, straight-line callees. May increase bytecode size.
     #[arg(long)]
     inline: bool,
@@ -178,10 +181,11 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut prices = entries;
     let mut edits = BTreeMap::new();
     type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
-    let stages: [(bool, &str, Transform); 5] = [
+    let stages: [(bool, &str, Transform); 6] = [
         (options.specialize_products, "narrow", narrow::apply),
         (options.reuse_addresses, "hash", hash_cse::apply),
         (options.share_stores, "share", share::apply),
+        (options.tail_loops, "tail", tail::apply),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
     ];
@@ -232,6 +236,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     ensure!(
         options.inline
             || options.inline_branches
+            || options.tail_loops
             || options.specialize_products
             || compiled.bytecode.len() <= base.bytecode.len(),
         "unexpected bytecode growth"
@@ -245,6 +250,9 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         "words":[base.bytecode.len(),compiled.bytecode.len()],
         "sha256":store.hashes()
     });
+    if options.tail_loops {
+        report["tail_loops"] = json!(true);
+    }
     if options.share_stores {
         report["share_stores"] = json!(true);
     }
