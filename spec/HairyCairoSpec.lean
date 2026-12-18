@@ -47,6 +47,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.FieldCast
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
 import HairyCairoSpec.Refine.Libfuncs.QuadDiv
 import HairyCairoSpec.Refine.Libfuncs.DoubleDiv

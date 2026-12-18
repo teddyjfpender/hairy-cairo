@@ -10,6 +10,10 @@
 
 use crate::claim_table::{FAMILIES, LEMMAS};
 
+/// Strict width limit of a downcast from the whole field. Reducing
+/// 2^251 + 17 * 2^192 + 1 modulo 2^128 - 1 folds the powers by 128.
+pub const FIELD_CAST_LIMIT: u128 = (1 << 123) + (17 << 64) + 1;
+
 /// The family kinds the producers know how to claim. The drift test fails when the registry
 /// gains another.
 pub const KNOWN_FAMILIES: &[&str] = &[

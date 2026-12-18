@@ -205,8 +205,13 @@ fn downcast_claim(
     let [GenericArg::Type(src), GenericArg::Type(dst)] = args else {
         return None;
     };
-    let (fl, fu) = checker_range(prog, *src)?;
     let (tl, tu) = checker_range(prog, *dst)?;
+    let from = long_of(prog, *src)?;
+    if from.generic == "felt252" && from.args.is_empty() {
+        return (tl < tu && &tu - &tl < hc_core::claims::FIELD_CAST_LIMIT.into())
+            .then_some("downcast_field");
+    }
+    let (fl, fu) = checker_range(prog, *src)?;
     let bound = BigInt::from(1) << 128_u32;
     let zero = BigInt::from(0);
     if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {

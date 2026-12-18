@@ -282,3 +282,21 @@ multiplication equation forces exactly that quotient. This covers
 both register and constant divisors. The former equation-only
 qualification can be removed. The ordinary Sierra precondition still
 requires a nonzero denominator. Division by zero remains undefined.
+
+## Full-field downcasts
+
+For downcast from felt252 the target is an interval [lo, hi) of integers,
+interpreted modulo the prime. Success means that some integer in that
+interval represents the original field value. The successful path
+performs two range checks of translations of the input. The failure path
+checks the complement by a two-limb split and rejects a forbidden high
+limb with the guarded jump. The proof includes each case where a zero
+translation removes a temporary. The comparison and split hints can
+choose arbitrary witnesses. Only the branch and result, including the
+range-check advances, need to be unique.
+
+Upstream requires a width strictly below PRIME modulo (2^128 - 1).
+The checker and all three producers enforce that bound. The new tests
+include offsets of both signs near 2^248 and the largest admissible
+width. They compare registry certificates and require complete checking
+with the local gas solver as well as upstream metadata.

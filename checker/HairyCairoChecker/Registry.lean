@@ -38,6 +38,7 @@ import HairyCairoSpec.Refine.Libfuncs.Words
 import HairyCairoSpec.Refine.Libfuncs.DoubleDiv
 import HairyCairoSpec.Refine.Libfuncs.QuadDiv
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
+import HairyCairoSpec.Refine.Libfuncs.FieldCast
 
 /-! # Registry of certified libfunc implementations
 
@@ -242,6 +243,8 @@ inductive Impl where
   | dictGet
   /-- Final value immediately before the dictionary entry pointer. -/
   | dictFinalize
+  /-- Downcast from the entire field to a short signed or unsigned interval. -/
+  | fieldDowncast (lo : Int) (hi : Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -282,6 +285,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .fieldDowncast lo hi => fun _ => Sierra.fieldDowncast lo hi
   | .dictFinalize => Sierra.dictFinalize.atRun
   | .dictGet => Sierra.dictGet.atRun
   | .dictNew => Sierra.dictNew.atRun
@@ -378,6 +382,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .fieldDowncast lo hi => fieldDowncastImpl lo hi T ins
   | .dictFinalize => dictFinalizeImpl ins
   | .dictGet => dictGetImpl ins
   | .dictNew => dictNewImpl ins
@@ -515,6 +520,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | fieldDowncast lo hi => intro _; exact (fieldDowncastImpl_sound h).heap
   | dictFinalize => intro _; exact dictFinalizeImpl_sound h
   | dictGet => intro _; exact dictGetImpl_sound h
   | dictNew => intro _; exact dictNewImpl_sound h
@@ -638,6 +644,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .fieldDowncast _ _ => ``HairyCairoSpec.Refine.fieldDowncastImpl_sound
   | .dictFinalize => ``HairyCairoSpec.Refine.dictFinalizeImpl_sound
   | .dictGet => ``HairyCairoSpec.Refine.dictGetImpl_sound
   | .dictNew => ``HairyCairoSpec.Refine.dictNewImpl_sound
@@ -853,6 +860,13 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
        (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
        (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
     | none => []
+  | .fieldDowncast lo hi, [_, [.deref a]] =>
+    let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
+      b: Immediate(BigIntAsHex \{ value: {-lo} }) })"
+    let len := (hi - lo).toNat
+    let (pc, v) := if hi = 0 then (2, a.shift 1) else (4, (⟨.ap, -1⟩ : CellRef))
+    [(0, renderTestLessThan canonical len (tmp 0)),
+     (pc, renderLinearSplit v (PRIME - len) (2 ^ 128 - 2) (tmp 0) (tmp 1))]
   | .narrowInterval shift len, [_, ra] =>
     match ra.asDeref with
     | some a =>

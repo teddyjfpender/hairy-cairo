@@ -86,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .fieldDowncast _ _ => "downcast_field"
   | .dictFinalize => "dict_finalize"
   | .dictGet => "dict_get"
   | .dictNew => "dict_new"

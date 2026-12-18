@@ -282,6 +282,7 @@ lemmas =
   , ("dict_new", "HairyCairoSpec.Refine.dictNewImpl_sound")
   , ("downcast", "HairyCairoSpec.Refine.downcastImpl_sound")
   , ("downcast_both", "HairyCairoSpec.Refine.downcastBothImpl_sound")
+  , ("downcast_field", "HairyCairoSpec.Refine.fieldDowncastImpl_sound")
   , ("downcast_nonnegative", "HairyCairoSpec.Refine.downcastNonnegativeImpl_sound")
   , ("drop", "HairyCairoSpec.Refine.dropImpl_sound")
   , ("dup", "HairyCairoSpec.Refine.dupImpl_sound")

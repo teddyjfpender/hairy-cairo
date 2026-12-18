@@ -19,6 +19,7 @@ from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_downcasts import LIMIT, source as field_cast_source  # noqa: E402
 from check_sierra import CORPUS, ROOT, run  # noqa: E402
 
 
@@ -614,6 +615,61 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     return trial.count
 
 
+def field_cast(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
+               lower: int, upper: int) -> int:
+    """Check offsets, complement split and both branch references for the field case."""
+    work.mkdir()
+    text, sierra = work / "program.sierra", work / "program.sierra.json"
+    casm, cert = work / "program.casm.json", work / "cert.json"
+    meta, costs = work / "metadata.json", work / "costs.json"
+    text.write_text(field_cast_source(lower, upper))
+    run(oracle, "assemble", text, "-o", sierra)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "gas-costs", sierra, "-o", costs)
+    data = json.loads(cert.read_bytes())
+    for compiler in compilers:
+        generated = work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", work / "compiled.casm",
+            "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes():
+            raise ValueError(f"{compiler}: different field downcast claims on {lower}..{upper}")
+    report = run(checker, "sierra-casm-complete", sierra, casm, cert, "--meta", meta, "--costs", costs)
+    if (data["statements"][0]["impl"] != "downcast_field"
+            or b"check_sound applies" not in report or b"range_check=1" not in report):
+        raise ValueError(f"unverified downcast on {lower}..{upper}: {report!r}")
+    ids = invoked_ids(json.loads(sierra.read_bytes()))
+    trial = Mutations(checker, work, work, data, ids)
+    if (lower, upper) == (11, 17):
+        trial.words("downcast", [
+            ("wrong range success target", 1, 1),
+            ("wrong complement translation", 3, 1),
+            ("different split scalar", 5, 1),
+            ("wrong remainder bound", 9, -1),
+            ("wrong maximum quotient", 13, -1),
+            ("skip rejection guard", 15, 2),
+            ("make unreachable guard satisfiable", 17, -1),
+            ("wrong lower endpoint", 19, 1),
+            ("wrong upper endpoint", 22, -1),
+        ])
+        for branch in (0, 1):
+            edited = deepcopy(data)
+            out = edited["statements"][0]["branches"][branch]["refs_out"]
+            out[0][0]["binop"]["b"]["imm"] = str(3 - branch)
+            trial.reject("wrong range-check consumption", "certificate branch disagrees", cert=edited)
+        edited = deepcopy(data)
+        edited["statements"][0]["branches"][0]["refs_out"][1][0]["deref"]["off"] -= 1
+        trial.reject("different returned felt", "certificate branch disagrees", cert=edited)
+    if upper == -1 or lower == 11:
+        for pc in (0, 2 if upper == -1 else 4):
+            edited = deepcopy(trial.casm)
+            row = next(i for i in edited["instructions"] if i["pc"] == pc)
+            row["hints"][0] = re.sub(r"offset: -?\d+", "offset: 7", row["hints"][0], count=1)
+            trial.reject("different comparison or split arguments", "OBL-GLUE-HINT", casm=edited)
+    return trial.count
+
+
 def main(oracle: Path, checker: Path, *compilers: Path):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
@@ -624,13 +680,20 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         claimed, mutations = zip(*(f.result() for f in futures))
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
         delayed += reordered_checks(oracle, checker, compilers, Path(tmp))
+        # Inclusive bounds. Cover each omitted adjustment, signed encodings,
+        # both sides far from zero and the largest width upstream accepts.
+        intervals = [(0, 12), (-23, -1), (-19, 33), (11, 17), (2**128 - 13, 2**128 - 1),
+                     (0, LIMIT - 2), (-2**248, -2**248 + 6), (2**248, 2**248 + 6)]
+        casts = [pool.submit(field_cast, oracle, checker, compilers, Path(tmp) / f"cast_{i}", lo, hi)
+                 for i, (lo, hi) in enumerate(intervals)]
+        delayed += sum(f.result() for f in casts)
     missing = set(scopes).difference(*claimed)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
     if not sum(mutations):
         raise ValueError("no negative cases ran")
     print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs, "
-          f"{sum(mutations) + delayed} altered registry claims rejected")
+          f"{len(intervals)} complete field downcasts, {sum(mutations) + delayed} altered registry claims rejected")
 
 
 if __name__ == "__main__":

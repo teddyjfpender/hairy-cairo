@@ -620,8 +620,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .downcast =>
     let src ← d.args[0]? >>= typeArg
     let dst ← d.args[1]? >>= typeArg
-    let (fl, fu) ← p.rangeOf src
     let (tl, tu) ← p.rangeOf dst
+    let fromDecl ← p.types.lookup src
+    if fromDecl.generic == "felt252" && fromDecl.args.isEmpty then
+      guard (d.args.length == 2 && tl < tu && (tu - tl).toNat < Refine.fieldCastLimit)
+      return .fieldDowncast tl tu
+    let (fl, fu) ← p.rangeOf src
     if -(2 ^ 128) ≤ fl && fl < tl && tl < 0 && 0 < tu && tu < fu && fu ≤ 2 ^ 128 then
       return .downcastBoth tl tu
     if -(2 ^ 128) ≤ fl && fl < 0 && tl == 0 && 0 < fu && fu ≤ tu && tu ≤ 2 ^ 128 then

@@ -310,8 +310,13 @@ fn downcast_claim(
 ) -> Option<&'static str> {
     let [src, dst] = args else { return None };
     let (src, dst) = (type_arg(src)?, type_arg(dst)?);
-    let (fl, fu) = range_of(types, src)?;
     let (tl, tu) = range_of(types, dst)?;
+    let from = types.get(src)?;
+    if from.generic_id.0 == "felt252" && from.generic_args.is_empty() {
+        return (tl < tu && &tu - &tl < hc_core::claims::FIELD_CAST_LIMIT.into())
+            .then_some("downcast_field");
+    }
+    let (fl, fu) = range_of(types, src)?;
     let bound = num_bigint::BigInt::from(1) << 128_u32;
     let zero = num_bigint::BigInt::from(0);
     if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {

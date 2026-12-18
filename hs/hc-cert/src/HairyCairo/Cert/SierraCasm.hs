@@ -55,7 +55,7 @@ import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
 import HairyCairo.Sierra.Program
-import HairyCairo.Sierra.Registry (Registry, buildRegistry, typeSize)
+import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
 
 -- | The M0 envelope over this compiler's own output words (not over an upstream artifact).
@@ -170,6 +170,11 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (l, u) <- rangeOf rhs ->
           claimIf (lo >= 0 && hi <= 2 ^ (128 :: Int) && l >= 0 && u <= 2 ^ (120 :: Int))
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
+    "downcast"
+      | [ArgType src, ArgType dst] <- args
+      , Just (LongId "felt252" []) <- Map.lookup src (typeTable prog)
+      , Just (tl, tu) <- rangeOf dst
+      , tl < tu && tu - tl < primeP `mod` (2 ^ (128 :: Int) - 1) -> Just "downcast_field"
     "downcast"
       | [ArgType src, ArgType dst] <- args
       , Just (fl, fu) <- rangeOf src
