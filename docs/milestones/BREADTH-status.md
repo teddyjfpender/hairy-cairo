@@ -1,75 +1,100 @@
-# Round 5 and breadth checkpoint
+# Cairo compatibility and proof coverage
 
-18 December 2026 · Cairo 2.19.6 · Previous integration `e0fe160`
+The compatibility target is Cairo 2.19.6. This snapshot uses the native
+front end and conformance gates at `36f4984`, with benchmark measurements
+from [the board](../../bench/board/BOARD.md) at `f7dbe1d`. The earlier
+integration checkpoint is preserved in the history of this file at `4bf94a4`.
 
-Both back ends reproduce the original 60 supported programs and two new ones,
-`int_consts` and `uint_narrow`. The Haskell front end still stops at
-[`parseCairo`](../../hs/hc-front/src/HairyCairo/Front.hs), which returns
-`NotYetImplemented`. An upstream compiler is required for Cairo input.
+## Source compatibility
 
-## What was measured
+The [Haskell front end](../../hs/hc-front/src/HairyCairo/Front.hs) parses
+and resolves source, checks types and ownership, specialises functions and
+emits Sierra. Native tests disable `HC_ORACLE` for the compilation under test.
+The oracle separately validates the emitted Sierra. Both local backends
+must then reproduce the reference CASM for that Sierra, agree on the
+certificate bytes and pass the checker. The pinned VM compares status and
+return or panic data to the upstream source compilation.
 
-| Check | Result |
+| Test | Observed result |
 | --- | --- |
-| Oracle recompilation and pinned outputs | 76 of 76 programs match |
-| Rust and Haskell CASM, certificates and checker acceptance | 62 pass in both implementations, 14 declined by both |
-| Oracle certificates using registry claims and upstream gas metadata | 18 complete, 58 partial |
-| Generic libfunc IDs invoked by the pinned Sierra | 228 of 287, up from 138 in the original 61 programs |
-| Generic IDs invoked by the 62 supported programs | 153 |
-| Upstream lowered IR and local gas-cost exports | Both produced for all 76 programs |
+| Native metered corpus | 100/100 outputs matched, including two panics |
+| Native unmetered corpus | 99/99 executable outputs matched, including eleven panics |
+| Unsupported unmetered source | Both rejected `boxed_enum_gas` because the reserve API is disabled |
+| Runtime-input workloads | Seven programs, 51 input vectors per mode, all matched |
+| Equal gas when the reference returned a gas counter | 2/55 metered corpus programs |
+| Sierra equal after declaration renumbering in both modes | 2 corpus programs |
+| Byte-identical native Sierra in both modes | 0 corpus programs |
+| Project and trait cases | 35 output cases and 20 diagnostic cases agreed in both modes |
+| Generated programs, seed 21906 | 538 VM comparisons including 94 panics, plus 38 rejection checks |
+| Pinned corelib parser | 165/165 files accepted |
+| Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 
-The libfunc counts use the generic ID of each Sierra invocation, including
-branches that a particular input may never take. They measure corpus coverage.
-Each proof has its own preconditions. The hand-maintained [catalogue](../../libfuncs/README.md)
-and the [registry](../../checker/HairyCairoChecker/SierraCasm/Sierra.lean) are
-separate records. These measurements establish no blanket proof count.
+The gas difference matters to programs that read gas or approach a budget
+limit. The comparison uses a starting budget of 2⁴⁰ and does not establish
+equivalence at other budgets. The corpus tests use the actual inputs in
+the test suite. They do not establish type checking of all of corelib,
+support for arbitrary Scarb plugins or compatibility with every Cairo
+project. `--frontend upstream` selects the explicit pinned front end for
+users who need its Sierra or its gas behaviour.
 
-The 14 declined cases and their first unsupported libfunc are pinned in the
-[Rust](../../rs/hc-compile/tests/corpus.rs) and [Haskell](../../hs/hc-compile/test/Main.hs)
-tests. Both compilers still lack the `sierra-text` command.
+## Backends and verification
 
-## Work preserved
+[Compilation coverage](../../tools/check_sierra.py) counts distinct generic
+IDs actually invoked, including calls on branches that a test input might
+never execute. The 100 pinned Cairo programs invoke 282. Seven direct Sierra
+cases exercise the remaining five. Rust and Haskell match the pinned CASM,
+including hints and bytecode, on the complete set. Reproducing a lowering
+does not prove all its specializations.
 
-| Branches | Included work and limits |
+| Metric on the pinned upstream Sierra | Result |
 | --- | --- |
-| `fe/syntax`, `fe/sem` | Both pointed to `d196bc4`. [Chapter 15](../spec/15-front-end.md) describes the pipeline. The Haskell syntax tree, token types, Core and Lowered interfaces are present. Parsing, resolution, type checking and monomorphisation remain open. |
-| `fe/lower` | `hc-oracle lowered` exports upstream final lowered IR. Native lowering, Sierra generation and `hc-hs compile-cairo` remain open. No program has reached the native front-end fidelity ladder's F1 level. |
-| `br/lib-int`, `br/lib-sys` | Six integer cases and nine SHA-512 or Starknet cases with oracle pins. Only the two new integer cases above pass both local back ends. |
-| `br/lib-mem` | [Four exploratory sources](../../conformance/probes/memory/README.md) outside the corpus. Three run with the oracle. The earlier coupons draft fails compilation. |
-| `r5/trust` | Heap semantics, refinements for unboxing and array operations, and multi-cell constant handling across the checker and producers. The array length proof covers one-cell elements. |
-| `r5/gate` | `hc-o2` checks candidates with `--checker` or `HC_CHECK`, retries weaker rewrites and can fall back to unchanged code. Explicit `--unchecked` requests raw candidates. The gas solver builds in Lean. The checker CLI still trusts upstream gas amounts. |
-| `r5/repr` | Opt-in interval and congruence analysis, range strengthening and an unchecked certificate draft. Independent validation remains open. |
-| `r5/superopt` | The Lean `casm-so` checker builds. The Haskell search and rewrite sources are a draft outside the Cabal project. The driver still imports the missing `HairyCairo.Superopt.Bound` module. |
-| `r5/breadth` | Loop preheaders, skipped functions, runner changes and the [108-program benchmark board](../../bench/board/BOARD.md). |
+| Generic libfunc IDs with an exercised lowering | 287/287 |
+| Generic IDs with a proved specialization in the catalogue | 219/287 |
+| Complete whole-program certificates | 48/100 |
+| Statements left unproved in the registry certificates | 357/26,612 |
+| Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
-## Assurance
+The registry counts apply to the pinned inputs. Native Sierra can contain
+a different set of calls and have a different certificate scope. Partial
+certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
+states the hypotheses and the ill-typed invocation alternative for a complete
+certificate. See [verification scopes](../../libfuncs/README.md) and the
+[trust base](../spec/02-trust-base.md). In particular, 27 syscall IDs have
+checked request and response layouts with the response itself supplied by an
+external System contract. Seven IDs use external AIR contracts. The gas
+solver uses verifier-supplied local costs. No external review or protocol
+approval is implied.
 
-The five newly complete programs are `enum_payloads`, `erc20_event_serde`,
-`erc20_supply_u256`, `generics_traits` and `option_result`. The other 13 are listed
-in the [Round 4 report](M1-status.md). The theorem still assumes trusted gas amounts,
-total memory, an allocation pointer bound and the range-check contract. It retains
-the ill-typed invocation alternative. Partial certificates leave some statements
-outside the theorem.
+## Off-chain performance
 
-The baseline replay rejected all 1,156 claimed Sierra-to-CASM mutations. Of 105
-unclaimed mutations, 103 were accepted and 79 of those changed execution.
-[Review 2](../../conformance/forgeries/review2/README.md) tracks a narrower set of
-VM-error cases with registry claims. The checkpoint has no independent review
-or on-chain approval.
+The [benchmark driver](../../bench/board/run.py) starts from the same upstream
+Sierra for both optimization paths. The strict path requires an independent
+checker verdict for each changed stage. The CASM lift and calling convention
+remain trusted. On 131 unmetered programs, the strict path reduced VM steps
+on 42 and increased them on one. Its geometric mean ratio to upstream was
+0.8702. In metered mode it matched upstream overall. The 11 distinct Cairo 0
+workloads gave a strict ratio of 0.7941. Powering and unrolling increase
+bytecode size, and short loops can lose steps. The raw report includes
+those trade-offs. These are VM step measurements, with no claim about
+compiler latency, proof time or on-chain acceptance.
 
-## Reproduction
+## Reproduce
 
-Run `make check` for the corpus and compiler tests. To inspect the additional
-exports and registry verdict for one program, run the following from the root.
+Run `make setup` and `make check` from the repository root. The native
+breakdown is written to `build/conform/native.json`. Reproduce the coverage
+and performance measurements separately with the following commands.
+The [board instructions](../../bench/board/README.md) describe the optional
+fork and Cairo 0 environments needed for those comparisons.
 
 ```sh
-case_dir=conformance/corpus/loop_sum
-oracle=rs/target/release/hc-oracle
-mkdir -p build/inspect
-"$oracle" lowered "$case_dir/program.cairo" -o build/inspect/lowered.json
-"$oracle" gas-costs "$case_dir/program.sierra.json" -o build/inspect/costs.json
-"$oracle" gas-meta "$case_dir/program.sierra.json" -o build/inspect/meta.json
-"$oracle" cert --claims registry "$case_dir/program.sierra.json" -o build/inspect/cert.json
-checker/.lake/build/bin/hc-check sierra-casm "$case_dir/program.sierra.json" \
-  "$case_dir/program.casm.json" build/inspect/cert.json --meta build/inspect/meta.json
+bin=rs/target/release
+hs="$(cd hs && cabal list-bin --offline hc-hs)"
+check=checker/.lake/build/bin/hc-check
+python3 -I tools/check_sierra.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check"
+python3 -I tools/check_gas.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check"
+python3 -I tools/check_proof_scopes.py "$bin/hc-oracle" "$check" "$bin/hc" "$hs"
+python3 -I tools/check_native.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" \
+    build/runners/release/o2-run --strict --report build/conform/native.json
+git grep -h '^status =' 36f4984 -- 'libfuncs/*/libfunc.toml' | sort | uniq -c
+python3 -I bench/board/run.py
 ```

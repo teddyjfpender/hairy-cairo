@@ -1,30 +1,65 @@
 # hairy-cairo
 
-A certifying compiler for Cairo, under development. The Haskell and Rust back ends
-compile a subset of Sierra to CASM. Upstream Cairo 2.19.6 supplies the front end.
+A Cairo compiler with a native Haskell front end, two independent Sierra to
+CASM backends in Rust and Haskell, and a Lean certificate checker. The
+[compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
+which results agree with Cairo 2.19.6, and which claims the checker can prove.
 
-The [Round 5 and breadth checkpoint](docs/milestones/BREADTH-status.md) records results
-for 76 programs, including 62 where both back ends match the upstream CASM and 18 with
-complete registry certificates. It also lists the unfinished front-end and optimiser work.
+The native front end parses source, resolves declarations, checks types and
+ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`
+uses the same front end via `hc-hs` and then performs its own CASM lowering.
+`--frontend upstream` explicitly selects the pinned compiler. Neither backend
+links the upstream compiler.
 
-**The Lean theorem `check_sound` (REQ-SND-1) applies only to `complete` certificates
-and has explicit hypotheses.** If `hc-check` accepts a `complete`
-`sierra-casm` certificate, every run of each function (calls, recursion and loops included) that
-returns in its own frame is matched by a Sierra execution of the function under `meaning p md`
-(`checker/HairyCairoChecker/SierraCasm/Kernel.lean`). The checker trusts upstream gas
-metadata. The proof assumes total memory, `ap < 2^64` and the range-check builtin's
-contract (`RcHyp`) at each certified statement. Its conclusion retains an "ill-typed
-invocation" alternative. For partial certificates the glue for uncertified statements
-remains trusted. The [M1 review history](docs/milestones/M1-status.md) describes
-earlier findings and regression tests.
+## Run a program
+
+After `make setup` and `make hs rs lean runners`, run these commands from the
+repository root. The example uses the native compiler, compares gas amounts
+with a wallet solved from the pinned local cost table, then runs in the pinned
+VM.
+
+```sh
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+mkdir -p build/example
+rs/target/release/hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+  -o build/example/main.sierra.json --casm build/example/main.casm.json \
+  --o2-ir build/example/main.ir.json --cert-v1 build/example/proof.json --gas-meta build/example/gas.json
+rs/target/release/hc-oracle gas-costs build/example/main.sierra.json \
+  -o build/example/costs.json
+checker/.lake/build/bin/hc-check sierra-casm build/example/main.sierra.json \
+  build/example/main.casm.json build/example/proof.json \
+  --costs build/example/costs.json --meta build/example/gas.json
+build/runners/release/o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
+```
+
+Use `compile-sierra` on either CLI for a textual `.sierra` or versioned
+`.sierra.json` input. Add `--claims registry` to request the full set of
+available claims for Sierra. `--o2-ir` writes structured instructions for
+[off-chain optimisation](bench/o2/README.md) when the format can represent
+the program. The [benchmark board](bench/board/BOARD.md) measures checked
+rewrites and records their limits.
+
+## What verification covers
+
+**Read the scope in the checker verdict.** The whole-program Lean theorem
+[`check_sound`](checker/HairyCairoChecker/SierraCasm/Kernel.lean) applies to
+`complete` certificates. For a CASM run that returns in its own frame,
+including through calls and loops, it gives a corresponding Sierra execution
+under the checker’s interpretation or an ill-typed invocation. Its hypotheses
+include total memory, an allocation pointer bound, range-check behaviour and
+the stated external contracts. Gas amounts come from verifier-supplied
+metadata or the Lean wallet solver with local costs. In a partial certificate,
+unproved statements remain assumptions. The theorem starts at Sierra. Source
+elaboration and the optimiser's symbolic CASM lift have separate tests and
+trust boundaries.
 
 Differential tests compare the two implementations against each other and the upstream oracle.
 
 | Tree   | Language | Role |
 | ------ | -------- | ---- |
-| `hs/`  | Haskell  | Reference compiler, cost-driven optimiser, independent certificate producer |
-| `rs/`  | Rust     | Sierra-to-CASM compiler and wrapper around the upstream oracle |
-| `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and the IRs; the certificate checker `hc-check` |
+| `hs/`  | Haskell  | Cairo front end, Sierra backend, optimiser and certificate producer |
+| `rs/`  | Rust     | Production CLI, Sierra backend, separate reference oracle and benchmark tools |
+| `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
 The pinned upstream oracle is `cairo-lang` 2.19.6, used as a cargo dependency and never
 vendored.
@@ -47,7 +82,7 @@ hairy-cairo/
   checker/        Lean package; depends only on spec/; builds the hc-check executable
   libfuncs/<id>/  per-libfunc data: signature, upstream source, cost, lower bound, proof module
   hs/             cabal project (hc-core, hc-sierra, hc-casm, hc-compile, hc-cert, hc-opt, hc-front, hc-cli)
-  rs/             cargo workspace (hc-core, hc-sierra, hc-casm, hc-oracle, hc-conform, hc-bench, hc-cli)
+  rs/             cargo workspace (hc-core, hc-sierra, hc-casm, hc-compile, hc-oracle, hc-conform, hc-bench, hc-cli)
   conformance/    corpus (sources + pinned oracle outputs) and forgeries (must be rejected)
   bench/          benchmark programs, versioned cost tables, scoreboard results
   tools/          lint and structure checks (python3 -I, stdlib only)
@@ -73,6 +108,6 @@ with the Command Line Tools (see `hs/README.md`).
 
 ## Status
 
-Milestone M1 remains open. See the [checkpoint](docs/milestones/BREADTH-status.md)
+This compiler is experimental. See the [checkpoint](docs/milestones/BREADTH-status.md)
 for current coverage, the [benchmark board](bench/board/BOARD.md) for off-chain
 measurements and the [roadmap](docs/spec/13-roadmap.md) for later stages.
