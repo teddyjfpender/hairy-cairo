@@ -50,6 +50,13 @@ main = runTests
       "Some(_) => n, None => count(n - 1)" True)
   , unit "metered reserve cannot be created unmetered"
       (isLeft (compileSource "fn main() { let _ = core::gas::gas_reserve_create(2); }" False))
+  , emits "a read-only equality capture is borrowed at loop entry"
+      "fn main(limit: u16) -> u16 { let mut i = 0; while i != limit { i += 1; }; i }"
+      ["snapshot_take", "rename", "function_call"]
+  , unit "equality keeps the arithmetic operands as values" (case compileSource
+      "fn main(scale: u16) -> u16 { let mut i = 1; while i * scale != 12 { i += 1; }; i }" True of
+        Right p -> "snapshot_take" `notElem` operations p
+        Left _ -> False)
   , emits "typed ranges use native iterator state"
       "fn main(hi: u64) -> u64 { let mut total = 0; for i in 0..hi { total += i; }; total }"
       ["int_range_try_new", "int_range_pop_front"]

@@ -93,19 +93,41 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               -- Equality takes snapshots. Order ordinary uses first,
               -- followed by variables referenced only through snapshots.
               direct e = case exprKind e of
-                ESnapshot _ -> []
-                EIntrinsic op _ _ | op `elem` ["eq","ne"] -> []
+                ESnapshot x -> borrowed x
+                EIntrinsic op _ terms | op `elem` ["eq","ne"] -> concatMap borrowed terms
                 _ -> access e <> concatMap direct (children e)
-              distinct = nub (direct body <> concatMap access (descendants body))
-              params = [Param v t (byRef v t) | v <- distinct, Just t <- [Map.lookup v free]]
+              -- Borrowing the result of a calculation does not borrow
+              -- the operands from which that result was computed.
+              borrowed x = case exprKind x of
+                EVar _ -> []
+                _ -> direct x
+              uses = direct body
+              distinct = nub (uses <> concatMap access (descendants body))
+              -- A value mentioned only behind @ or an equality borrow
+              -- enters the loop as a snapshot. Recur with that snapshot
+              -- directly, taking it only once outside the helper.
+              snapshots = Map.filterWithKey (\v t -> v `notElem` uses && peel t == t
+                                && not (byRef v t)) free
+              param v ty = case Map.lookup v snapshots of
+                Just t -> Param v (TySnapshot t) False
+                Nothing -> Param v ty (byRef v ty)
+              params = [param v t | v <- distinct, Just t <- [Map.lookup v free]]
               changes = nub [v | e <- descendants body,
                                   v <- case exprKind e of ERef x -> [x]; EAssign x _ -> [x]; _ -> [],
                                   Map.member v free]
               args = [Expr t sp (if ref then ERef v else EVar v) | Param v t ref <- params]
+              atEntry arg = case exprKind arg of
+                EVar v | Just t <- Map.lookup v snapshots ->
+                  Expr (TySnapshot t) sp (ESnapshot (Expr t sp (EVar v)))
+                _ -> arg
               call = Expr ret sp (ECall (CallFn fnId []) args)
+              entryCall = Expr ret sp (ECall (CallFn fnId []) (map atEntry args))
               returning e = Expr never sp (EReturn e)
               wrap n x = Expr ret sp (EEnumVariant (QualName ["LoopResult"]) n x)
               rewrite e = case exprKind e of
+                ESnapshot (Expr _ _ (EVar v)) | Map.member v snapshots -> e {exprKind = EVar v}
+                EVar v | Just t <- Map.lookup v snapshots ->
+                  e {exprKind = EDesnap (Expr (TySnapshot t) (exprSpan e) (EVar v))}
                 EContinue -> returning call
                 EBreak mx ->
                   let x = maybe (Expr unit sp (ETuple [])) rewrite mx
@@ -119,5 +141,5 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               ok = MatchArmC (PVariant (QualName ["LoopResult"]) 0 (PBind resultId)) (Expr output sp (EVar resultId))
               err = MatchArmC (PVariant (QualName ["LoopResult"]) 1 (PBind errorId)) (returning (Expr (fnReturn fn) sp (EVar errorId)))
           put (i + 1, helper : generated)
-          pure (if nonlocal then Expr output sp (EMatch call [ok, err]) else call)
+          pure (if nonlocal then Expr output sp (EMatch entryCall [ok, err]) else entryCall)
         _ -> pure outer

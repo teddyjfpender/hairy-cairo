@@ -673,6 +673,17 @@ lineariseFn prog signatures fn = do
                   let rest = drop (length returned) values in pack (zip rest rest)
             _ -> prepare forms sharedBoxes op args values
           case (op, args, outs) of
+            -- Give a consumed receiver's replacement its own SSA name,
+            -- distinct from the value which entered snapshot_take. A
+            -- receiver that still has users keeps its original name.
+            (Op "snapshot_take" _, [v], [w,snap])
+              | v == w, Set.notMember v after -> do
+                  variables <- get
+                  let preserved = LVar (nextId variables)
+                  info <- varInfo v
+                  put (Map.insert preserved info variables)
+                  drops <- destruct prog (Set.fromList [preserved,snap] Set.\\ after)
+                  pure (materialise <> dups <> prefix <> [Invoke op values [preserved,snap]] <> drops)
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
             (Op "const_as_immediate" _, [], [v]) | Set.notMember v after -> do
               _ <- destruct prog (Set.singleton v)
