@@ -286,9 +286,15 @@ checkIntrinsic owner at op out xs = do
               check [uint 256,second] (result (option point) (array felt))
             _ -> failType
     ("felt252_div",_) -> check [felt,nonzero felt] felt
-    ("byte_length_dec",_) -> check [bounded 0 31] (option (bounded 0 31))
+    ("byte_length_dec",_) -> check [bounded 0 31] (option (bounded 0 30))
+    ("byte_length_sub_offset",_) -> check [bounded 0 31,bounded 0 30] (option (bounded 0 31))
+    ("byte_append_info",_) -> check [bounded 1 61] (result (bounded 0 30) (bounded 0 30))
+    ("byte_nonempty_index",_) -> check [bounded 0 30] (option (bounded 1 30))
     ("byte_index_inc",_) -> check [bounded 0 30] (option (bounded 0 30))
     ("byte_count",_) -> check [usize,bounded 0 30] usize
+    _ | op `elem` ["bounded_int_add","bounded_int_sub","bounded_int_mul"] -> case inputs of
+          [a,b] -> assert (boundedResult op a b == Just out)
+          _ -> failType
     ("not",_) -> check [bool] bool
     ("serialize",[_,dest]) -> assert (dest == array felt && out == unit)
     ("deserialize",_) -> assert (inputs == [App "Span" felt] && nameOf out == "Option")
@@ -328,7 +334,7 @@ checkIntrinsic owner at op out xs = do
       | op `elem` ["is_zero","is_some","is_none","is_ok","is_err","is_empty"] ->
           arity 1 >> assert (out == bool)
       | any numericFamily ["checked_","overflowing_","result_overflowing_","wrapping_"] -> argsLike 2
-      | op `elem` ["MAX","MIN","poseidon_new","execution_info","secp_generator","ec_state_init"] -> arity 0
+      | op `elem` ["MAX","MIN","poseidon_new","execution_info","ec_state_init"] -> arity 0
       | op `elem` ["into","upcast","unwrap","unwrap_err","unwrap_syscall","nullable_deref","forward_snapshot",
                    "match_nullable","span","fixed_span","boxed_span","array_pop_front_consume","span_pop_front",
                    "span_pop_back","multi_pop_front","multi_pop_back","dict_squash","dict_entries","sqrt",

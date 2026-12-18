@@ -1,7 +1,7 @@
 -- | Expand eligible calls after checking ownership in the original
 -- functions. The argument bindings are ordinary Core lets. Ref arguments
 -- denote caller bindings, read after all explicit values are evaluated.
-module HairyCairo.Front.Lower.Inline (inlineCalls, reachable) where
+module HairyCairo.Front.Lower.Inline (inlineCalls, reachable, variables) where
 
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Functor.Identity (Identity (..))
@@ -16,7 +16,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
-import HairyCairo.Front.Types (couponTargets, instantiate, nameText, unknownSpan)
+import HairyCairo.Front.Types (couponTargets, instantiate, nameOf, nameText, unit, unknownSpan)
 
 -- Keep declarations in breadth-first discovery order. Only non-generic
 -- source roots are mandatory. Specialized callees, loop bodies, generated
@@ -103,6 +103,29 @@ tailValue e = case exprKind e of
 
 data Candidate = Candidate [Param] [VarId] Int Expr
 
+-- A unit-valued Result is common in the formatter protocol. Once a
+-- producer has been inlined, the last expression may be literally
+-- Ok(()). Remove only its match or unwrap. Keep every leading binding,
+-- assignment, fallible call and panic at its original evaluation point.
+-- Expansion has already made all such binders fresh in the caller.
+exposeSuccess :: Expr -> Expr
+exposeSuccess e = case exprKind e of
+  EMatch value (MatchArmC (PVariant _ 0 PWild) action : _) -> replace value action
+  EIntrinsic "unwrap" _ [value] | exprTy e == unit ->
+    replace value (e {exprKind = ETuple []})
+  _ -> e
+  where
+    replace value action
+      | nameOf (exprTy value) == "Result", Just simplified <- visit value = simplified
+      | otherwise = e
+      where
+        visit (Expr _ sp (ELet pat rhs rest)) =
+          (\next -> Expr (exprTy e) sp (ELet pat rhs next)) <$> visit rest
+        visit (Expr _ sp (ESeq prior rest)) =
+          (\next -> Expr (exprTy e) sp (ESeq prior next)) <$> visit rest
+        visit (Expr _ _ (EEnumVariant _ 0 (Expr inner _ (ETuple [])))) | inner == unit = Just action
+        visit _ = Nothing
+
 type Expansion = State (Int,Int)
 
 inlineCalls :: (Expr -> Expr) -> [Int] -> [FnDecl] -> [FnDecl]
@@ -157,4 +180,4 @@ inlineCalls simplify sizes fns
               put (start + length vars,remaining-size)
               expanded <- visit (rename key body)
               pure (simplify (foldl' bindValue expanded (reverse supplied)))
-        _ -> pure e
+        _ -> pure (exposeSuccess e)

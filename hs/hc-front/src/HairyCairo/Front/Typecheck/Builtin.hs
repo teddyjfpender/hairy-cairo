@@ -276,7 +276,7 @@ builtinCall method env sp q raw args = do
       byRef operation (option (TySnapshot (box (TyFixedArray a amount))))
     ("panic_with_byte_array", [a]) -> do
       unify sp a (TySnapshot (Named "ByteArray"))
-      pure (Expr never sp (EPanic (intrinsic sp "format_panic_data" (array felt) args)))
+      pure (intrinsic sp "format_panic_data" never args)
     ("fmt", [TySnapshot source,fmt]) | owner `elem` ["Display","Debug","LowerHex"] -> do
       let fmtTy = Named "Formatter"
           out = result unit (Named "Error")
@@ -297,17 +297,30 @@ builtinCall method env sp q raw args = do
             _ | Just (True,_) <- integerWidth source, owner /= "LowerHex" ->
                   pure (intrinsic sp "format_signed" out [as (sint 128),y])
               | Just (False,w) <- integerWidth source, w <= 128 ->
-                  let headFn = if owner == "LowerHex" then "format_hex" else "format_decimal"
-                  in pure (intrinsic sp headFn out [as (uint 128),y])
+                  let radix = Expr (nonzero source) sp (ELit (if owner == "LowerHex" then 16 else 10))
+                  in pure (intrinsic sp ("format_" <> nameOf source) out [x,y,radix])
               | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
               | otherwise -> notSupported
         _ -> notSupported
     ("byte_index_inc",_) | scope env == ["core","native"] ->
       exact n [bounded 0 30] (option (bounded 0 30))
     ("byte_length_dec",_) | scope env == ["core","native"] ->
-      exact n [bounded 0 31] (option (bounded 0 31))
+      exact n [bounded 0 31] (option (bounded 0 30))
+    ("byte_length_sub_offset",_) | scope env == ["core","native"] ->
+      exact n [bounded 0 31,bounded 0 30] (option (bounded 0 31))
+    ("byte_append_info",_) | scope env == ["core","native"] ->
+      exact n [bounded 1 61] (result (bounded 0 30) (bounded 0 30))
+    ("byte_nonempty_index",_) | scope env == ["core","native"] ->
+      exact n [bounded 0 30] (option (bounded 1 30))
     ("byte_count",_) | scope env == ["core","native"] ->
       exact n [usize,bounded 0 30] usize
+    -- Source calls require AddHelper/SubHelper/MulHelper witnesses. Only generated
+    -- corelib code instantiates the checked primitive directly.
+    (op,[lhs,rhs]) | scope env == ["core","native"], null raw
+                   , op `elem` ["bounded_int_add","bounded_int_sub","bounded_int_mul"] ->
+      case boundedResult op lhs rhs of
+        Just out -> typed op out
+        Nothing -> semError sp "unrepresentable bounded integer interval"
     (op, [a,b,c]) | op `elem` ["append_word","append_word_rev"] -> do
       unifyList sp [a,b,c] [Named "ByteArray",felt,usize]
       byRef op unit

@@ -157,6 +157,10 @@ projectCall env invocation = case exprKind invocation of
       | otherwise = do
           staged <- forM args $ \arg -> case place arg of
             Just _ -> pure ([], arg)
+            -- Integer literals have no effects or mutable reads. Retaining
+            -- their values lets the type checker discharge bounded arguments
+            -- at projected calls just as at ordinary ref calls.
+            Nothing | ELit _ <- exprKind arg -> pure ([], arg)
             Nothing -> do
               v <- newVar
               pure ([(PBind v, arg)], local sp (exprTy arg) v)

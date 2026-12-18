@@ -109,7 +109,10 @@ abi declarations fn = case Map.lookup (lfnName fn) declarations of
         refs = map paramTy (sortOn rank (filter paramRef params))
         res = fnReturn source
         regular = refs <> [res | res /= unit || not (fnNoPanic source)]
-        outputs = if fnNoPanic source then regular else [panicResult regular]
+        outputs
+          | fnNoPanic source = regular
+          | res == never = [panicData]
+          | otherwise = [panicResult regular]
         width = length implicit
         issue = problem fn (lfnEntry fn) (lfnParams fn)
     inputs <- traverse (typeOf fn (lfnEntry fn)) (lfnParams fn)

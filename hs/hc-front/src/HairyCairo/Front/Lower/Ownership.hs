@@ -2,7 +2,7 @@
 -- where values need duplication or destruction, and which temporaries must
 -- survive a call with unknown ap change. Local slots participate in the same
 -- analysis, so a path which skips a store drops its Uninitialized token.
-module HairyCairo.Front.Lower.Ownership (linearise) where
+module HairyCairo.Front.Lower.Ownership (linearise, substituteValues) where
 
 import Control.Monad (forM, unless)
 import Control.Monad.State.Strict (StateT, get, put, runStateT)
@@ -102,35 +102,44 @@ demandOrder revoke rank fn =
             (inputs,across) = foldr stmt (vs,[]) ss
         in (Map.insert bid inputs entries, drops, across <> saved)
 
--- Keep a returned product intact while a later call may panic. If only
--- one successor demands its fields, deconstruct in that arm. The same
--- sinking rule avoids creating an immediate on a failing withdrawal.
+-- Follow dependencies across branch boundaries. A value can move into
+-- one arm only when every use, including those inside other moved
+-- statements, is in that arm. Each bypass must be allowed to drop the
+-- operands. Calls and effects stay at their original program points.
 delayProjections :: Program -> LFunction -> LFunction
 delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrder fn)}
   where
     d = demandOf fn
     count = useCount fn
+    canDrop v = maybe False (droppable prog . lvarTy) (Map.lookup v (lfnVars fn))
+    pureRef (Op "struct_deconstruct" [Type t@(TyTuple _)]) [v] outs =
+      count v == 1 && all ((> 0) . count) outs && droppable prog t
+    pureRef (Op "struct_construct" [Type t]) (_:_) _ = droppable prog t
+    pureRef (Op "unbox" [Type t]) [v] _ = count v == 1 && droppable prog t
+    -- Keep a single-use desnap with its unbox. A decoder may check
+    -- several later fields before it needs this word. Evaluating the
+    -- pair only on the success path keeps the original pointer live.
+    pureRef (Op "rename" [Type t]) [v] [out] =
+      t == felt && count v == 1 && count out == 1 && Set.member v unboxed
+        && (lvarTy <$> Map.lookup v (lfnVars fn)) == Just (TySnapshot t)
+    pureRef (Op name _) _ _ = name `elem`
+      ["const_as_immediate","felt252_add","felt252_sub","felt252_mul",
+       "snapshot_take","array_new","array_append"]
+    unboxed = Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
+                               , Invoke (Op "unbox" _) [_] [v] <- ss]
     visit blocks bid = case Map.lookup bid blocks of
       Just (LBlock ss end@(EndMatch _ inputs arms)) ->
-        let choose stmt@(Invoke op args outs) (kept,moved,used) =
-              let successors = [to | MatchArmL to _ <- arms, any (`Set.member` live d to) outs]
-                  next = Set.fromList args <> used
-              in case (op,args,successors) of
-                (Op "struct_deconstruct" [Type t@(TyTuple _)], [v], [to])
-                  | count v == 1, all ((> 0) . count) outs, droppable prog t, all (`Set.notMember` used) outs ->
-                      (kept, Map.insertWith (<>) to [stmt] moved, next)
-                (Op "struct_construct" [Type t], [_,_], [to])
-                  | t == uint 256, all (`Set.notMember` used) outs ->
-                      (kept, Map.insertWith (<>) to [stmt] moved, next)
-                (Op "const_as_immediate" _, [], [to])
-                  | all (`Set.notMember` used) outs ->
-                      (kept, Map.insertWith (<>) to [stmt] moved, next)
-                (Op name _, [_,_], [to])
-                  | name `elem` ["felt252_add","felt252_sub","felt252_mul"]
-                  , all (`Set.notMember` used) outs ->
-                      (kept, Map.insertWith (<>) to [stmt] moved, next)
-                _ -> (stmt:kept,moved,next)
-            (remaining,delayed,_) = foldr choose ([],Map.empty,Set.fromList inputs) ss
+        let inherited = Map.fromListWith (<>)
+              [(v,Set.singleton to) | MatchArmL to outs <- arms
+               , v <- Set.toList (live d to Set.\\ Set.fromList outs)]
+            add to m args = foldl' (\a v -> Map.insertWith (<>) v (Set.singleton to) a) m args
+            choose stmt@(Invoke op args outs) (kept,moved,uses) =
+              let sites = Set.unions [Map.findWithDefault Set.empty v uses | v <- outs]
+              in case Set.toList sites of
+                [to] | to /= bid, pureRef op args outs, all canDrop args, all canDrop outs ->
+                  (kept, Map.insertWith (<>) to [stmt] moved, add to uses args)
+                _ -> (stmt:kept,moved,add bid uses args)
+            (remaining,delayed,_) = foldr choose ([],Map.empty,add bid inherited inputs) ss
             prepend stmts (LBlock other term) =
               let (deposits,tail') = span (\(Invoke (Op name _) _ _) -> name == "redeposit_gas") other
               in LBlock (deposits <> stmts <> tail') term
@@ -198,27 +207,43 @@ projections fn initial = foldl' add Set.empty statements
       | Set.member src initial || Set.member src seen =
           let stable
                 | op == "get_unspent_gas" = take 1 outs
-                | op `elem` ["get_available_gas","snapshot_take","struct_deconstruct",
+                -- A one-field structure keeps the field's references,
+                -- including an FP-relative iterator cursor across calls.
+                | op `elem` ["get_available_gas","snapshot_take","struct_construct","struct_deconstruct",
                              "struct_snapshot_deconstruct","rename"] || reinterpret op = outs
                 | otherwise = []
           in seen <> Set.fromList (filter (/= src) stable)
     add seen _ = seen
 
 fixedValues :: LFunction -> Live
-fixedValues fn = let params = Set.fromList (lfnParams fn) in params <> projections fn params <>
-                 Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
-                                 , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
+fixedValues fn = stable <> frontBoxes <> constants
+  where
+    params = Set.fromList (lfnParams fn)
+    stable = params <> projections fn params
+    blocks = Map.elems (lfnBlocks fn)
+    constants = Set.fromList [v | LBlock ss _ <- blocks, Invoke (Op "const_as_immediate" _) [] [v] <- ss]
+    -- Pop-front's second success result is PartialParam 0, the start
+    -- pointer of the original snapshot. Only inherit FP stability from
+    -- an actual fixed snapshot. The advanced cursor and the result of
+    -- pop-back are both computed references and cannot use this rule.
+    frontBoxes = Set.fromList
+      [ptr | LBlock _ (EndMatch (Op "array_snapshot_pop_front" [Type item]) [view]
+                       (MatchArmL _ [_,ptr] : _)) <- blocks, item == felt, Set.member view stable]
 
 -- Enabling AP tracking over a join has no benefit if the only surviving
 -- values are already fp-relative, constants, or freshly packed on each
 -- incoming edge. Count locals needed by unknown calls independently.
-needsTracking :: Set QualName -> LFunction -> Set BlockId
+needsTracking :: Set QualName -> LFunction -> (Set BlockId, Live)
 needsTracking unknown fn =
   let demand = demandOf fn
       saves = locals unknown (Map.keysSet (lfnBlocks fn)) fn demand
       fixed = fixedValues fn <> saves <> projections fn saves
-  in Set.fromList [to | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)
-                      , (v,w) <- bindings demand to pairs, v == w, Set.notMember v fixed]
+      gotos = [(to,pairs) | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)]
+      counts = Map.fromListWith (+) [(to,1::Int) | (to,_) <- gotos]
+      free = [(to,v) | (to,pairs) <- gotos, (v,w) <- bindings demand to pairs
+                     , v == w, Set.notMember v fixed]
+  in (Set.fromList (map fst free),
+      Set.fromList [v | (to,v) <- free, Map.findWithDefault 0 to counts > 1])
 
 -- Unknown ap changes destroy ap-relative references. An argument already
 -- resides at a fixed fp offset. A temporary surviving a join must likewise
@@ -271,6 +296,20 @@ largeBoxes prog fn =
 insertLocals :: Program -> Set QualName -> Set BlockId -> LFunction -> LFunction
 insertLocals prog unknown tracked fn =
   let vs = lfnVars fn
+      -- A successful u128s_from_felt252 aliases the input word
+      -- (SameAsParam 1). For a single-use unboxed snapshot followed by
+      -- rename, save that word directly to FP. This store also supplies
+      -- the materialized input required by the range-check operation.
+      -- Its failure outputs are fresh temporaries and never alias it.
+      count = useCount fn
+      wordsToSave = Map.fromList
+        [(narrow,v) | LBlock ss (EndMatch (Op "u128s_from_felt252" []) [_,input]
+                                   (MatchArmL _ [_,narrow] : _)) <- Map.elems (lfnBlocks fn)
+                    , Invoke (Op "rename" [Type t]) [v] [named] : _ <- [reverse ss]
+                    , input == named, t == felt, count input == 1, count v == 1
+                    , (lvarTy <$> Map.lookup v vs) == Just (TySnapshot felt)
+                    , Invoke (Op "unbox" _) [_] [unpacked] <- ss, unpacked == v]
+      storage v = Map.findWithDefault v v wordsToSave
       large = largeBoxes prog fn
       movableBoxes = large Set.\\ Set.fromList (lfnParams fn)
       -- A call revoking AP selects its locals from the demand just
@@ -278,8 +317,8 @@ insertLocals prog unknown tracked fn =
       -- across all calls, then append any extra spill slots for joins.
       required = locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes
       candidates = snd (demandOrder (unstable unknown) (transferRank fn) fn)
-      ordered = nub (filter (`Set.member` required) candidates)
-      needed = ordered <> Set.toDescList (required Set.\\ Set.fromList ordered)
+      ordered = nub (map storage (filter (`Set.member` required) candidates))
+      needed = ordered <> Set.toDescList (Set.map storage required Set.\\ Set.fromList ordered)
                        <> Set.toDescList movableBoxes
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
@@ -338,13 +377,14 @@ consume prog = go
       (ss, values) <- go after rest
       pure (dup <> ss, value : values)
 
--- Coupons carry the callee identity but occupy no stack cells. They
--- still need a new SSA name when control flow joins two alternatives.
+-- Coupons and the unmetered corelib BuiltinCosts marker have no stack
+-- cells. A join still needs a fresh SSA name for each distinct edge.
 pack :: [(LVar, LVar)] -> Check [LStatement]
 pack pairs = fmap concat $ forM pairs $ \(dst, src) -> do
   t <- ty src
   pure $ case t of
     Coupon _ _ -> [Invoke (typed "rename" t) [src] [dst] | dst /= src]
+    _ | t == builtinCosts False -> [Invoke (typed "rename" t) [src] [dst] | dst /= src]
     _ -> [Invoke (typed "store_temp" t) [src] [dst]]
 
 -- A multi-result instruction may form a Cairo tuple solely for the
@@ -393,18 +433,49 @@ forwardProducts :: Program -> LFunction -> LFunction
 forwardProducts prog fn = substituteValues removed (Map.fromList pairs) fn
   where
     uses = useCount fn
-    code = concatMap lblockStmts (lfnBlocks fn)
+    code = [(bid,stmt) | (bid,b) <- Map.toList (lfnBlocks fn), stmt <- lblockStmts b]
     accept (TyTuple _) = True
     accept (App "Span" _) = True
-    accept t = t == uint 256
+    accept t = t `elem` [uint 256, Named "ByteArray", Named "Formatter"]
+    -- A linear product may also be forwarded within one basic block.
+    -- Its sole consumer must split the entire product in the same order.
+    -- Each field still undergoes the normal use and destruction checks.
     packs = Map.fromList
-      [(v,(t,args)) | Invoke (Op "struct_construct" [Type t]) args [v] <- code
-                    , accept t, uses v == 1, copyable prog t, droppable prog t]
-    twins = [(v,zip vs args) | Invoke (Op "struct_deconstruct" [Type t]) [v] vs <- code
-                             , Just (u,args) <- [Map.lookup v packs], t == u
-                             , not (null vs), length vs == length args]
+      [(v,(bid,t,args)) | (bid,Invoke (Op "struct_construct" [Type t]) args [v]) <- code
+                        , accept t, uses v == 1]
+    twins = [(v,zip vs args)
+            | (bid,Invoke (Op "struct_deconstruct" [Type t]) [v] vs) <- code
+            , Just (origin,u,args) <- [Map.lookup v packs], t == u
+            , bid == origin || (copyable prog t && droppable prog t)
+            , not (null vs), length vs == length args]
     pairs = concatMap snd twins
     removed = Set.fromList (map fst twins <> map fst pairs)
+
+-- Repeat constructions with the same copyable SSA operands share a
+-- dominating result. A match passes its expressions into its own arms.
+-- At gotos we start afresh, since a join can also have other predecessors.
+-- Keep every field producer and all ownership checks on linear inputs.
+shareProducts :: Program -> LFunction -> LFunction
+shareProducts prog fn = substituteValues (Map.keysSet aliases) aliases fn
+  where
+    (_,aliases) = foldl' visit (Map.empty,Map.empty) (blockOrder fn)
+    visit state@(entries,subs) bid = case Map.lookup bid (lfnBlocks fn) of
+      Nothing -> state
+      Just (LBlock ss term) ->
+        let (seen,rewrite) = foldl' reuseProduct (Map.findWithDefault Map.empty bid entries,subs) ss
+            children = case term of
+              EndMatch _ _ arms -> Map.fromList [(to,seen) | MatchArmL to _ <- arms]
+              _ -> Map.empty
+        in (children <> entries,rewrite)
+    copy v = maybe False (\info -> copyable prog (lvarTy info) && droppable prog (lvarTy info))
+                         (Map.lookup v (lfnVars fn))
+    reuseProduct (seen,subs) (Invoke (Op "struct_construct" [Type t]) xs@(_:_:_) [v])
+      | copy v && all copy xs =
+          let key = (t,[Map.findWithDefault x x subs | x <- xs])
+          in case Map.lookup key seen of
+               Just old -> (seen,Map.insert v old subs)
+               Nothing -> (Map.insert key v seen,subs)
+    reuseProduct state _ = state
 
 -- Rebuilding a private span from the same immutable elements can reuse
 -- the dominating span. The backing array must have no other readers or
@@ -413,6 +484,10 @@ shareSpans :: Program -> LFunction -> LFunction
 shareSpans prog fn = substituteValues removed aliases fn
   where
     uses = useCount fn
+    -- Immediate definitions are rematerialized at their individual uses.
+    -- They do not identify the same array across inlined call sites.
+    immediate = Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
+                               , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
     (_,removed,aliases) = foldl' block (Map.empty,Set.empty,Map.empty) (blockOrder fn)
     block state@(entries,gone,rewrites) bid = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> state
@@ -434,7 +509,8 @@ shareSpans prog fn = substituteValues removed aliases fn
         Invoke (Op "snapshot_take" _) [prev] [_,snap]
           | uses prev == 1, Just (xs,chain) <- Map.lookup prev arrays -> remember snap xs chain
         Invoke (Op "struct_construct" [Type t@(App "Span" _)]) [snap] [v]
-          | uses snap == 1, Just (xs,chain) <- Map.lookup snap arrays ->
+          | uses snap == 1, Just (xs,chain) <- Map.lookup snap arrays
+          , all (`Set.notMember` immediate) xs ->
               case Map.lookup (t,xs) spans of
                 Nothing -> (arrays,Map.insert (t,xs) v spans,gone,rewrites)
                 Just prior -> (arrays,spans,Set.insert v (gone <> chain),Map.insert v prior rewrites)
@@ -521,9 +597,10 @@ boxedProjection fn =
 -- A deferred expression can be consumed by structure-preserving operations.
 -- Individual numeric and pointer operands also permit selected reference
 -- forms. Calls take a fully packed stack in argument order.
--- A struct built from direct fields is still composite. Wide division
--- and box allocation take a packed operand, while projections can use
--- the original references to the fields without repacking.
+-- A struct built from direct fields is still composite. Wide division,
+-- box allocation and the *element* of array_append require a packed
+-- operand. Only the first parameter of array_append accepts AddConst.
+-- Projections can still use the original references without repacking.
 data Ref = Direct | Members | Pending R.DeferredKind
   deriving stock (Eq)
 
@@ -535,10 +612,15 @@ isCall name = name `elem` ["function_call","coupon_call"]
 needsStore :: Text -> Int -> Ty -> Ref -> Bool
 needsStore name index t ref
   | isCall name || name == "circuit_failure_guarantee_verify" = True
-  | ref == Members = name `elem` ["u256_safe_divmod","into_box"]
+  -- Both upstream releases use ParamSignature::new for the snapshot
+  -- operation. Even a composite of already stored members remains a
+  -- Deferred(Generic) product. Single-field wrappers instead inherit
+  -- their field via SameAsParam and need no store when it is Direct.
+  | name == "struct_snapshot_deconstruct" = ref /= Direct
+  | ref == Members = name `elem` ["u256_safe_divmod","into_box"] || (name == "array_append" && index == 1)
   | ref == Direct || reinterpret name = False
   | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct",
-                 "struct_snapshot_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = False
+                 "enum_init", "rename", "snapshot_take", "dup", "drop"] = False
   | nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon",
                      "SegmentArena", "EcOp", "System", "AddMod", "MulMod"] = False
   | index == 1 && ref == Pending R.DConst =
@@ -620,8 +702,17 @@ shareDeferred signatures fn
     packed = Set.fromList
       [v | LBlock ss _ <- Map.elems (lfnBlocks fn), Invoke (Op name _) args _ <- ss,
            name `elem` ["u256_safe_divmod","into_box"], v <- args, Map.lookup v forms == Just Members]
-    shared = foldMap scan (lfnBlocks fn) `Set.intersection`
-             (packed <> Map.keysSet (Map.filter computed forms))
+    demanded = foldMap scan (lfnBlocks fn) `Set.intersection`
+               (packed <> Map.keysSet (Map.filter computed forms))
+    -- An upcast or rename of a materialized value inherits the same
+    -- address. If both the input and this view are duplicated, the
+    -- dominating input store also satisfies every later view. Use the
+    -- registry's alias guarantee, never just an equality of cell counts.
+    aliases = Set.fromList
+      [v | LBlock ss _ <- Map.elems (lfnBlocks fn), Invoke op [src] [v] <- ss
+         , src /= v, Set.member src demanded
+         , Just [[R.SameAsParam 0]] <- [Map.lookup op signatures]]
+    shared = demanded Set.\\ aliases
     incoming = Map.fromList [(to,outs) | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn),
                                            MatchArmL to outs <- arms]
     stores vs = [Invoke (typed "store_temp" (lvarTy info)) [v] [v] | v <- vs,
@@ -715,6 +806,38 @@ joinStacks metered rank fn demand = foldr visit Map.empty (blockOrder fn)
           let prefix = takeWhile (`Set.member` vars) args
           in (Set.toAscList (vars Set.\\ Set.fromList prefix) <> prefix, prefix)
     visit bid plans = case Map.findWithDefault [] bid incoming of
+      -- A consumed array lends its existing stack cells to the snapshot.
+      -- Dropping the old handle and wrapping the snapshot as a one-field
+      -- Span both preserve AP. Require a unique use at each step before
+      -- reusing the incoming argument suffix for the following call.
+      vars:rest
+        | metered, not (Set.null vars), all (== vars) rest
+        , Just (LBlock (Invoke (Op "snapshot_take" [Type container]) [source] [kept,snap]
+                        : Invoke (Op "struct_construct" [Type (App "Span" t)]) [field] [wrapper]
+                        : Invoke (Op name _) args _ : _) _) <- Map.lookup bid (lfnBlocks fn)
+        , isCall name, container == array t, kept == source, field == snap
+        , single source, single snap, single wrapper
+        , let physical = [if v == wrapper then source else v | v <- args]
+              (order,prefix) = placementOrder vars physical
+        , source `elem` prefix, Set.size (Set.fromList prefix) == length prefix ->
+          Map.insert bid (order,take (length prefix) args,2) plans
+      -- A Span is the same two stack cells as its single snapshot field.
+      -- Reconstructing the wrapper does not advance AP. Match the incoming
+      -- stack against the field, then carry the wrapper's own SSA name to
+      -- the return. Reject duplicate uses or any other touch of that suffix.
+      vars:rest
+        | metered, not (Set.null vars), all (== vars) rest
+        , Just (LBlock ss (EndReturn outs)) <- Map.lookup bid (lfnBlocks fn)
+        , [(snap,wrapper)] <- [(x,y) | Invoke (Op "struct_construct" [Type (App "Span" t)]) [x] [y] <- ss
+                                      , (lvarTy <$> Map.lookup x (lfnVars fn)) == Just (TySnapshot (array t))]
+        , single snap, single wrapper, wrapper `elem` outs
+        , let physical = [if v == wrapper then snap else v | v <- outs]
+              (order,prefix) = placementOrder vars physical
+              top = Set.fromList prefix
+              harmless (Invoke (Op "struct_construct" _) [x] [y]) | x == snap && y == wrapper = True
+              harmless s@(Invoke _ xs ys) = transparent s && all (`Set.notMember` top) (xs <> ys)
+        , Set.member snap top, Set.size top == length prefix, all harmless ss ->
+          Map.insert bid (order,take (length prefix) outs,length ss) plans
       vars:rest
         | not (Set.null vars) && all (== vars) rest
         , Just (LBlock ss end) <- Map.lookup bid (lfnBlocks fn)
@@ -734,6 +857,7 @@ joinStacks metered rank fn demand = foldr visit Map.empty (blockOrder fn)
         , all (\(Invoke _ inputs outs) -> all (`Set.notMember` top) (inputs <> outs)) prologue ->
           Map.insert bid (orderToPush,prefix,length prologue) plans
       _ -> plans
+    single = (== 1) . useCount fn
 
 linearise :: Bool -> Program -> [LFunction] -> Either FrontError [LFunction]
 linearise metered prog fns = do
@@ -741,14 +865,16 @@ linearise metered prog fns = do
       schedule raw =
         let unpacked = forwardProducts prog (unpackResults raw)
             arrays = shareSpans prog (foldPrivateArrays prog (boxedProjection (foldBoxes unpacked)))
-            reduced = delayProjections prog (foldIdentities arrays)
-            wanted = needsTracking unknown reduced
+            reduced = delayProjections prog (shareProducts prog (foldIdentities arrays))
+            (wanted,across) = needsTracking unknown reduced
             compact = placement False unknown wanted reduced
             extended = placement True unknown wanted reduced
             spills (region,_) = locals unknown region reduced (demandOf reduced)
             -- Extending through later joins can introduce additional
             -- alignment holes. Do it only to remove an actual spill.
             (tracked,scheduled)
+              | Just placed <- trackUses unknown across reduced
+              , spills placed `Set.isSubsetOf` spills compact = placed
               | not (Set.null wanted), not (Set.null (spills compact))
               , spills extended `Set.isProperSubsetOf` spills compact = extended
               | otherwise = compact

@@ -26,7 +26,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Types
-import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Key = Local VarId | Builtin Ty
   deriving stock (Eq, Ord, Show)
@@ -117,8 +117,16 @@ refParameters f values = map snd (sortOn rank [(v,x) | (Param v _ True,x) <- zip
 outputs :: FnDecl -> [Ty]
 outputs f = map paramTy (refParameters f (fnParams f)) <> [fnReturn f | not (voidResult f)]
 
+-- An always-diverging function has no success tuple, even if it accepts
+-- mutable arguments. Its panicking ABI is just the raw panic data.
+valuesReturned :: FnDecl -> [Ty]
+valuesReturned f
+  | fnNoPanic f = outputs f
+  | fnReturn f == never = [panicData]
+  | otherwise = [panicResult (outputs f)]
+
 returns :: FnDecl -> [Ty]
-returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
+returns f = fnImplicits f <> valuesReturned f
 
 lowerFn :: Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
 lowerFn = lowerFnFor defaultCairoTarget
@@ -391,9 +399,11 @@ deconstruct v = do
     case Map.lookup key cache of
       Just values -> pure values
       Nothing -> do
-        -- Constant folding runs on the projected limbs. A full word
-        -- still passed to another function keeps its single Const.
-        immediate <- constantOf v
+        -- The earlier profile materializes a single wide constant and
+        -- projects it. The current one folds each requested limb. Both
+        -- keep a full word passed to another function as a single Const.
+        target <- currentTarget
+        immediate <- if target == Cairo222 then constantOf v else pure Nothing
         let component (GType c@(TyCon (QualName ["Const"]) (GType u : _))) = Just (u,c)
             component _ = Nothing
         values <- case immediate of
@@ -524,12 +534,13 @@ propagatePanic dataVar = do
   when (fnNoPanic f) (failAt "panic in a non-panicking function")
   cleanup []
   bs <- traverse getImplicit (fnImplicits f)
-  val <- enum (panicResult (outputs f)) 1 dataVar
+  val <- if fnReturn f == never then pure dataVar else enum (panicResult (outputs f)) 1 dataVar
   halt (EndReturn (bs <> [val]))
 
 finish :: LVar -> Build a
 finish v = do
   f <- currentFn
+  when (fnReturn f == never && not (fnNoPanic f)) (failAt "reachable success return in a never function")
   refs <- traverse (getVar . paramVar) (refParameters f (fnParams f))
   let args = refs <> [v | not (voidResult f)]
   cleanup args
@@ -551,13 +562,12 @@ functionCall tailPosition callee raw args = do
     _ -> failAt "expected a monomorphic callee"
   f <- findFn q
   refs <- traverse takeRef (refParameters f raw)
-  let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
-      consume outs
+  let consume outs
         | voidResult f = zipWithM_ setVar refs outs >> unitValue
         | otherwise = case reverse outs of
             value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
             [] -> failAt "function with no result"
-  outs <- effect (fnImplicits f) (Op op [UserFn q]) args rets
+  outs <- effect (fnImplicits f) (Op op [UserFn q]) args (valuesReturned f)
   caller <- currentFn
   live <- gets resources
   -- Forward the callee result intact only when both success and failure have
@@ -568,6 +578,7 @@ functionCall tailPosition callee raw args = do
     builtins <- traverse getImplicit (fnImplicits caller)
     halt (EndReturn (builtins <> outs))
   case outs of
+    [payload] | not (fnNoPanic f), fnReturn f == never -> propagatePanic payload
     [wrapped] | not (fnNoPanic f) -> enumCase wrapped [\v -> deconstruct v >>= consume, propagatePanic]
     _ -> consume outs
 

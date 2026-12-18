@@ -43,6 +43,11 @@ class Case:
     samples: tuple[Sample, ...] = ()  # No samples denotes a semantic rejection.
 
 
+@dataclass(frozen=True)
+class ProjectCase(Case):
+    edition: str = "2024_07"
+
+
 def packed(raw: bytes) -> tuple[int, ...]:
     """Canonical ByteArray Serde, retaining leading, trailing and embedded zeros."""
     n, remainder = divmod(len(raw), 31)
@@ -173,6 +178,13 @@ def cases() -> Iterator[Case]:
         }
     """.replace("SAMPLE", sample.decode()), (Sample(packed(sample[::-1]), status="panic"),))
 
+    # The standalone compiler selects the legacy visibility rules. Keep
+    # the same source in a modern package to exercise the real restriction.
+    cursor = 'fn main() { let t: ByteArray = ""; let _ = t.into_iter().inner; }'
+    yield Case("private_cursor_standalone", cursor, (Sample(()),))
+    yield ProjectCase("private_cursor_legacy", cursor, (Sample(()),), "2023_10")
+    yield ProjectCase("reject_private_cursor_modern", cursor)
+
     for name, body in (
         ("immutable", 'let t: ByteArray = ""; t.append_word_rev(1, 1);'),
         ("length_type", 'let mut t: ByteArray = ""; t.append_word_rev(1, 1_u64);'),
@@ -180,7 +192,6 @@ def cases() -> Iterator[Case]:
         ("word_label", 'let mut t: ByteArray = ""; t.append_word_rev(value: 1, len: 1);'),
         ("missing_ref", 'let t: ByteArray = ""; ByteArrayTrait::append_word_rev(t, 1, 1);'),
         ("moved", 'let t: ByteArray = "a"; let _ = t.into_iter().count(); let _ = t.len();'),
-        ("private_cursor", 'let t: ByteArray = ""; let _ = t.into_iter().inner;'),
         ("collect_type", 'let _: ByteArray = array![5_u16].into_iter().collect();'),
         ("collect_snapshot", 'let _: ByteArray = array![1_u8].span().into_iter().collect();'),
         ("collect_target", 'let _ = array![1_u8].into_iter().collect::<u8>();'),
@@ -218,13 +229,22 @@ def replay(oracle: Path, program: Path, sample: Sample, flags: list[str], env: d
 def check(args, folder: Path, case: Case, metered: bool) -> Counter[str]:
     here = folder / case.name / ("metered" if metered else "unmetered")
     here.mkdir(parents=True)
-    source = here / "program.cairo"
-    source.write_text(textwrap.dedent(case.source).strip() + "\n", encoding="utf-8")
+    source = file = here / "program.cairo"
+    if isinstance(case, ProjectCase):
+        source = here / "workspace"
+        file = source / "src/lib.cairo"
+        file.parent.mkdir(parents=True)
+        (source / "cairo_project.toml").write_text(
+            f'[crate_roots]\nprogram = "src"\n[config.global]\nedition = "{case.edition}"\n',
+            encoding="utf-8")
+    file.write_text(textwrap.dedent(case.source).strip() + "\n", encoding="utf-8")
     ref = here / "reference.json"
     flags = [] if metered else ["--no-gas"]
     env = dict(os.environ, HC_CORELIB=str(args.corelib))
     invalid = not case.samples
-    invoke(args.oracle, "compile", source, "-o", ref, *flags, env=env, reject=invalid)
+    stock = invoke(args.oracle, "compile", source, "-o", ref, *flags, env=env, reject=invalid)
+    if isinstance(case, ProjectCase) and invalid and (b"E2059" not in stock or ref.exists()):
+        raise ValueError(f"expected a visibility rejection, got {stock[:250]!r}")
     expected = [replay(args.oracle, ref, test, flags, env) for test in case.samples]
     first = None
     reference_casm = here / "oracle.casm"
@@ -245,6 +265,8 @@ def check(args, folder: Path, case: Case, metered: bool) -> Counter[str]:
                                 "--target-cairo", args.target_cairo, "--casm", output, *flags, *metadata,
                                 native=True, env=native_env, reject=invalid)
             if invalid:
+                if isinstance(case, ProjectCase) and b"E2059" not in diagnostic:
+                    raise ValueError(f"{label} missed the visibility check: {diagnostic[:220]!r}")
                 if b"FE-SEM-1" not in diagnostic or any(p.exists() for p in [program, output, meta]):
                     raise ValueError(f"{label} did not give a clean semantic refusal")
                 totals[f"{label}/refused"] += 1

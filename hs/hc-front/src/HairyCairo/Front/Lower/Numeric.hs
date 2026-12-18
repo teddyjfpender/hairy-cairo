@@ -39,7 +39,7 @@ literalTry target (Expr src _ (ELit n))
       Nothing -> False
     numericTarget = case integerWidth target of
       Just (_,w) -> w <= 128 && (src /= felt || target /= u128)
-      Nothing -> target == Named "bytes31" && src /= felt
+      Nothing -> (target == Named "bytes31" || nameOf target == "BoundedInt") && src /= felt
     fit (lo,hi) =
       let residue = n `mod` primeP
           value | src /= felt = n
@@ -55,6 +55,7 @@ jumpTable :: Ty -> [MatchArmC] -> Maybe ([Expr], [MatchArmC])
 jumpTable t arms
   | t == felt = table 10
   | Just (_,w) <- integerWidth t, w <= 128 = table 8
+  | nameOf t == "BoundedInt", Just (0,hi) <- integerRange t, toInteger count <= hi+1 = table 8
   | otherwise = Nothing
   where
     isLiteral (MatchArmC (PLit _) _) = True
@@ -597,12 +598,48 @@ bits op a b = do
 
 numeric :: Text -> Ty -> [LVar] -> Build LVar
 numeric op t xs = case (op,xs) of
+  (_, [a,b]) | op `elem` ["bounded_int_add","bounded_int_sub","bounded_int_mul"] -> do
+    lhs <- varType a
+    rhs <- varType b
+    unless (boundedResult op lhs rhs == Just t) (invalid "wrong result range for bounded arithmetic")
+    one (Op op [Type lhs,Type rhs]) [a,b] t
   ("eq",[a,b]) -> equal a b
   ("ne",[a,b]) -> equal a b >>= invert
   ("byte_index_inc",[index]) ->
     checkedStep "add" (bounded 0 30) (0,30) index (unitValue >>= enum t 1) (enum t 0)
+  ("byte_append_info",[total]) -> do
+    -- A nonempty word of at most 31 bytes joins 0..30 pending bytes.
+    -- The sum either fits or spills exactly one full 31-byte word.
+    let small = bounded 1 30
+        large = bounded 31 61
+        index = bounded 0 30
+    split [rc] (Op "bounded_int_constrain" [Type (bounded 1 61),Value 31]) [total]
+      [ ([small],\vs -> one (Op "upcast" [Type small,Type index]) vs index >>= enum t 0)
+      , ([large],\vs -> do
+           k <- literalValue (bounded 31 31) 31
+           one (Op "bounded_int_sub" [Type large,Type (bounded 31 31)]) (vs <> [k]) index >>= enum t 1) ]
+  ("byte_nonempty_index",[index]) ->
+    split [] (typed "bounded_int_trim_min" (bounded 0 30)) [index]
+      [ ([],const (unitValue >>= enum t 1))
+      , ([bounded 1 30],\vs -> do [nz] <- pure vs; enum t 0 nz) ]
+  ("byte_length_sub_offset",[len,offset]) -> do
+    -- ByteSpan::into_iter on an empty data span. The offset can trim
+    -- the pending word, but must never wrap an unsigned subtraction.
+    let width = bounded 0 31
+        diff = bounded (-30) 31
+    delta <- one (Op "bounded_int_sub" [Type width,Type (bounded 0 30)]) [len,offset] diff
+    split [rc] (Op "bounded_int_constrain" [Type diff,Value 0]) [delta]
+      [ ([bounded (-30) (-1)],const (unitValue >>= enum t 1))
+      , ([width],\vs -> do [size] <- pure vs; enum t 0 size)]
   ("byte_length_dec",[len]) ->
-    checkedStep "sub" (bounded 0 31) (0,31) len (unitValue >>= enum t 1) (enum t 0)
+    let nz = bounded 1 31
+    in split [] (typed "bounded_int_trim_min" (bounded 0 31)) [len]
+         [ ([],const (unitValue >>= enum t 1))
+         , ([nz], \vs -> do
+             [nonempty] <- pure vs
+             k <- literalValue (bounded 1 1) 1
+             index <- one (Op "bounded_int_sub" [Type nz,Type (bounded 1 1)]) [nonempty,k] (bounded 0 30)
+             enum t 0 index)]
   ("byte_count",[full,partial]) -> do
     -- The two bounded operations do not overflow even when the final
     -- length would fail its usize conversion.

@@ -2,7 +2,7 @@
 -- types are interned by long id after their dependencies. The last check
 -- independently specialises every invocation with hc-sierra's registry.
 module HairyCairo.Front.Sierra
-  ( generate, generateRecorded, Emission (..), FunctionLayout (..), referenceInfo, signatureInfo
+  ( generate, generateRecorded, publishedName, Emission (..), FunctionLayout (..), referenceInfo, signatureInfo
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
@@ -36,10 +36,18 @@ data Tables = Tables
 
 type Gen = StateT Tables (Either FrontError)
 
+-- Private definitions expressed by our library adapter retain the public
+-- artifact identity of the pinned corelib definition. Do this only at
+-- serialization: source resolution still uses the internal namespace.
+publishedName :: QualName -> T.Text
+publishedName (QualName ["core","native","poseidon_absorb"]) =
+  "core::poseidon::_poseidon_hash_span_inner"
+publishedName q = nameText q
+
 initialTables :: LProgram -> Tables
 initialTables (LProgram ds fns) =
   let ids = Map.fromList [(lfnName f, S.FunctionId i) | (f, i) <- zip fns [0 ..]]
-      ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (nameText q)) | (q, i) <- Map.toList ids]) mempty mempty
+      ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (publishedName q)) | (q, i) <- Map.toList ids]) mempty mempty
   in Tables ds mempty mempty [] mempty [] ids ns
 
 -- | Resolve the reference shape of every output before inserting stack

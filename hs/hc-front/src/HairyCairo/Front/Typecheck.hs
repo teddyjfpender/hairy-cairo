@@ -5,6 +5,7 @@ module HairyCairo.Front.Typecheck (checkFunction, checkInstance, validateGeneric
 import Control.Monad.Except (catchError, throwError)
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
 import Data.ByteString qualified as BS
+import Data.Char (isLower)
 import Data.List (findIndex, nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
@@ -225,6 +226,11 @@ finish env prog (Expr ty s kind) = do
       target <- close s value
       inputs <- traverse rec xs
       Storage.materialize env s method target inputs
+    -- The method's length is a usize. A proven, nonzero in-range literal
+    -- can enter the internal bounded implementation without a downcast.
+    EIntrinsic "append_word" _ [dest,word,Expr _ at (ELit n)] | 1 <= n, n <= 31 -> do
+      args' <- traverse rec [dest,word]
+      pure (ECall (CallFn (helperName "append_word_ex") []) (args' <> [Expr (bounded 1 31) at (ELit n)]))
     EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
     EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
     EConstruct n xs -> EConstruct n <$> traverse rec xs
@@ -590,6 +596,20 @@ call env sp receiver path supplied = do
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
+                              -- A qualified unresolved call can also be a missing
+                              -- module. Retain the unsupported verdict for a known
+                              -- package, a generic receiver or a primitive type.
+                              | Nothing <- receiver, prefix:_ <- itemScope q
+                              , firstSeg:_ <- S.pathSegments path
+                              , S.identText (S.segName firstSeg) == prefix
+                              , Just (c,_) <- Text.uncons prefix, isLower c
+                              , prefix `notElem` ["core","starknet","bool","felt252","bytes31","usize"]
+                              , Nothing <- integerWidth (Named prefix)
+                              , Map.notMember prefix (packageRoots table)
+                              , Map.notMember prefix (generics env)
+                              , Map.notMember (QualName [prefix]) (declarations env)
+                              , "unresolved call " `Text.isPrefixOf` detail ->
+                                  semError (S.segAnn firstSeg) ("E0006: identifier not found " <> prefix)
                               | Just _ <- receiver, n `elem` ["next","skip","into_iter","slice","pop_front","pop_back","replace","as_ref"],
                                 "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0002: method not found " <> n)

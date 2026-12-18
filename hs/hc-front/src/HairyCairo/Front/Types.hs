@@ -7,7 +7,7 @@ module HairyCairo.Front.Types
   ( pattern Named, pattern App, pattern App2, pattern IndexEnum, pattern Callable
   , pattern Coupon, coupon, couponTargets
   , nameText, lastName, tyName, genericName, instantiate, nameOf
-  , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
+  , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, boundedResult, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
   , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
   , copyable, droppable, destructible, dictValue, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
@@ -200,6 +200,27 @@ integerRange t
       Just (True, n) -> Just (-(2 ^ (n - 1)), 2 ^ (n - 1) - 1)
       Just (False, n) -> Just (0, 2 ^ n - 1)
       Nothing -> Nothing
+
+-- Range rule for the nonnegative bounded sum/product used by corelib.
+-- The result is represented by a single field element, with no wrap.
+-- A wider integer, unrestricted field element or signed operand needs a
+-- different proof and is intentionally excluded from this internal path.
+boundedResult :: Text -> Ty -> Ty -> Maybe Ty
+boundedResult op a b = do
+  let interval t
+        | nameOf t == "BoundedInt" = integerRange t
+        | Just (False,w) <- integerWidth t, w <= 128 = integerRange t
+        | otherwise = Nothing
+  (lo,hi) <- interval a
+  (low,high) <- interval b
+  (start,end) <- case op of
+    "bounded_int_add" -> Just (lo+low,hi+high)
+    "bounded_int_sub" | lo >= high -> Just (lo-high,hi-low)
+    "bounded_int_mul" -> Just (lo*low,hi*high)
+    _ -> Nothing
+  if lo >= 0 && low >= 0 && lo <= hi && low <= high
+    && hi < primeP && high < primeP && end < primeP
+    then Just (bounded start end) else Nothing
 
 array, box, option, nonzero :: Ty -> Ty
 array = App "Array"

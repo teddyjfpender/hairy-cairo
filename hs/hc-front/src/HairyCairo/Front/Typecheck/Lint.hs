@@ -97,7 +97,11 @@ checkField env sp ty field = walk ty >>= inspect
         unless (visibleFrom table (scope env) ["core","starknet","storage"] S.VisDefault)
           (semError sp ("E2059: private struct member " <> field))
     inspect (TyCon (QualName [n]) []) | n `elem` ["ByteArrayIter","ByteSpanIter","ShortString"] =
-      unless (scope env == ["core","native"]) (semError sp ("E2059: private struct member " <> field))
+      -- Ordinary source files and 2023 editions ignore visibility on
+      -- core items. A package in a modern edition still checks privacy.
+      unless (scope env == ["core","native"]
+              || visibleFrom table (scope env) ["core","byte_array"] S.VisDefault)
+        (semError sp ("E2059: private struct member " <> field))
     inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator","ArrayIter","SpanIter","OptionIter",
                                   "Take","Enumerate","Map","Zip","Peekable"]
               , TyCon (QualName [_]) _ <- t =

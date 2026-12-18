@@ -10,6 +10,7 @@ import Control.Monad (forM, unless, when, zipWithM_)
 import Data.List (find)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isJust)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -24,9 +25,9 @@ import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Lint (lintLowered)
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Placement (joinTails, threadEnums, threadProducts)
-import HairyCairo.Front.Lower.Specialize (foldBounded, foldScalars, specializeCalls)
+import HairyCairo.Front.Lower.Specialize (foldBounded, foldByteFields, foldScalars, specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
-import HairyCairo.Front.Mono (liftLoops)
+import HairyCairo.Front.Mono (calls, liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
@@ -47,7 +48,8 @@ lowerFor target estimate metered core = do
   let compile fn = do
         (lowered,panics) <- lowerFnFor target metered p fn (tailExpression (fnBody fn))
         let shared = joinTails (threadEnums (threadProducts p lowered))
-        pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
+            panicOnly = fnReturn fn == never && not (fnNoPanic fn)
+        pure (if metered && gas `elem` fnImplicits fn then redeposit panicOnly shared else shared, panics)
       assemble pairs = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers metered p (concat requests)
@@ -62,10 +64,29 @@ lowerFor target estimate metered core = do
   -- never turn a use-after-move into an accepted program.
   base <- traverse compile (progFns p)
   checked <- assemble base
-  let expanded = inlineCalls foldScalars (fromMaybe [] (price checked)) (progFns p)
-  ordinary <- if expanded == progFns p then pure base else traverse compile expanded
   let measured trial = either (const Nothing) price (assemble trial)
-      specialized = case estimate of
+      -- The reference prices a parent after expanding its children.
+      -- One initial estimate can mistake a thin wrapper around several
+      -- expensive readers for a small leaf. Re-evaluate the size decisions
+      -- from the original declarations, never from a duplicated body.
+      -- Only called, default-inline parents whose bodies changed can
+      -- propagate a decision. Calls in a cycle cannot be expanded, so
+      -- the declaration count also bounds the number of graph layers.
+      declarations = progFns p
+      called = Set.fromList [q | f <- declarations, q <- calls (fnBody f), q /= fnName f]
+      reprice f next = fnInline f == InlineDefault && Set.member (fnName f) called && f /= next
+      expand remaining sizes old bodies =
+        let next = map foldByteFields (inlineCalls foldScalars (fromMaybe [] sizes) declarations)
+            buildOne prior loweredBody f = if f == prior then pure loweredBody else compile f
+        in if next == old then pure (old,bodies) else do
+          updated <- sequence (zipWith3 buildOne old bodies next)
+          if remaining > 1 && isJust sizes && or (zipWith reprice old next)
+            then case measured updated of
+              Just newer -> expand (remaining-1) (Just newer) next updated
+              Nothing -> pure (next,updated)
+            else pure (next,updated)
+  (expanded,ordinary) <- expand (length declarations) (price checked) declarations base
+  let specialized = case estimate of
         Nothing -> Nothing
         Just _ -> specializeCalls p measured compile expanded ordinary
   final <- case specialized of
@@ -117,9 +138,23 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
       (Expr _ _ (EIntrinsic "unbox" _ [Expr _ _ (EVar w)])) | v == w -> tailExpression inner
   EIntrinsic "unbox" _ [Expr _ _ (EIntrinsic "Box" _ [inner])] -> tailExpression inner
   ELet p rhs body -> expression rhs >>= bind p >> tailExpression body
+  -- The trailing semicolon of a unit procedure leaves an empty tuple.
+  -- Its call is still a tail call. Forwarding checks the full ABI, ref
+  -- argument order and outstanding destructors in functionCall.
+  ESeq a (Expr _ _ (ETuple [])) | exprTy a == unit -> tailExpression a
   ESeq a b -> expression a >> tailExpression b
   EIf cond yes no -> condition cond (emitResult yes) (emitResult no)
-  EMatch value arms -> matchExpression emitResult value arms
+  EMatch value arms -> matchExpression True emitResult value arms
+  -- A final boolean field selected by control flow has no consumer
+  -- after the return. Evaluate the earlier fields once, then build
+  -- the surrounding tuple in the two result continuations.
+  ETuple fields
+    | predicate@(Expr t _ (EIf _ _ _)) : rest <- reverse fields, t == bool -> do
+        prefix <- traverse expression (reverse rest)
+        let answer b = do
+              tag <- boolValue b
+              construct (exprTy e) (prefix <> [tag]) >>= finish
+        condition predicate (answer True) (answer False)
   EIntrinsic op _ [value] | op `elem` ["is_some","is_none","is_ok","is_err"] -> do
     let positive = op `elem` ["is_some","is_ok"]
         answer b _ = boolValue b >>= finish
@@ -192,7 +227,7 @@ expression (Expr ty sp kind) = at sp $ case kind of
   ESnapshot x -> expression x >>= snapshot
   EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
   EIf cond yes no -> condition cond (expression yes) (expression no)
-  EMatch value arms -> matchExpression expression value arms
+  EMatch value arms -> matchExpression False expression value arms
   EReturn x -> emitResult x
   EPanic x -> expression x >>= panicArray
   ECall target@(CallFn _ []) args -> arguments args >>= functionCall False target args
@@ -219,6 +254,9 @@ expression (Expr ty sp kind) = at sp $ case kind of
         if op == "Box" then pure ptr else one (typed "nullable_from_box" item) [ptr] ty
   -- A literal fallback has no observable side effects. Pass the two
   -- continuations straight to TryInto and avoid boxing an Option here.
+  EIntrinsic "unwrap_or" gs [value,Expr dst pos (EIntrinsic "into" _ [x])]
+    | dst == ty, Just (Just n) <- literalTry dst x ->
+      expression (Expr ty sp (EIntrinsic "unwrap_or" gs [value,Expr dst pos (ELit n)]))
   EIntrinsic "unwrap_or" _ [Expr _ _ (EIntrinsic "try_into" _ [x]), Expr _ _ (ELit n)]
     | nameOf (exprTy x) /= "Span" -> case literalTry ty x of
         Just answer -> literalValue ty (maybe n id answer)
@@ -230,6 +268,11 @@ expression (Expr ty sp kind) = at sp $ case kind of
     enumCase v [pure,const (expression fallback)]
   EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] | Just test <- withdrawal value ->
     test unitValue (panicLiteral n)
+  EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] | shortOption value ->
+    consumeOption False value pure (panicLiteral n)
+  EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] -> do
+    tag <- expression value
+    enumCase tag [pure, const (panicLiteral n)]
   EIntrinsic "unwrap" _ [Expr (App "Option" _) _ (EEnumVariant _ 1 (Expr _ _ (ETuple [])))] ->
     panic "Option::unwrap failed."
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic op _ args)] | pointTest op -> do
@@ -237,6 +280,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
     testPoint op ty values pure (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [value] | Just test <- withdrawal value ->
     test unitValue (panic "Option::unwrap failed.")
+  EIntrinsic "unwrap" _ [value] | shortOption value ->
+    consumeOption False value pure (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | Just answer <- literalTry ty x -> maybe (panic "Option::unwrap failed.") (literalValue ty) answer
   EIntrinsic "try_into" _ [x] | App "Option" dst <- ty, Just answer <- literalTry dst x ->
@@ -322,13 +367,17 @@ poseidonDigest = absorb Nothing
 -- Evaluate the source operands in order even for reversed comparisons.
 condition :: Expr -> Build LVar -> Build LVar -> Build LVar
 condition e yes no = at (exprSpan e) $ case exprKind e of
-  EIf check positive negative -> splitCondition tests yes no
-    where
-      tests capture =
-        let outcome x = case exprKind x of
-              EEnumVariant _ k (Expr _ _ (ETuple [])) | exprTy x == bool -> capture (k == 1)
-              _ -> condition x (capture True) (capture False)
-        in condition check (outcome positive) (outcome negative)
+  -- Inlining puts the already-ordered argument bindings around the
+  -- comparison. Preserve that evaluation order and branch on its result
+  -- directly, including the individual limbs of wide equalities.
+  ELet p rhs rest -> expression rhs >>= bind p >> condition rest yes no
+  ESeq first rest -> expression first >> condition rest yes no
+  EIf check positive negative ->
+    splitCondition (\choose -> condition check (outcome choose positive) (outcome choose negative)) yes no
+  EMatch value arms | exprTy e == bool ->
+    splitCondition (\choose -> matchExpression False (outcome choose) value arms) yes no
+  EIntrinsic "is_empty" _ [a] ->
+    expression a >>= \v -> emptyArray (exprTy a) v yes no
   EIntrinsic "not" _ [x] -> condition x no yes
   EIntrinsic "is_zero" _ [x] -> expression x >>= \v -> zeroCase v yes (const no)
   EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"]
@@ -355,6 +404,19 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
         xs <- traverse expression [a,b]
         if t == felt then one (plain "felt252_sub") xs t >>= test
         else split [] (plain (nameOf t <> "_eq")) xs [([], const different),([], const same)]
+  EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"], exprTy a == uint 256 -> do
+    -- The builtin derives PartialEq through low == low && high == high.
+    -- Evaluate both operands once, in order, before opening either limb.
+    x <- expression a
+    y <- expression b
+    [lo1,hi1] <- deconstruct x
+    [lo2,hi2] <- deconstruct y
+    let (same,different) = if cmp == "eq" then (yes,no) else (no,yes)
+        test capture =
+          let compareLimb u v next =
+                split [] (plain "u128_eq") [u,v] [([],const (capture False)),([],const next)]
+          in compareLimb lo1 lo2 (compareLimb hi1 hi2 (capture True))
+    splitCondition test same different
   EIntrinsic cmp _ [a,b] | cmp `elem` ["lt","gt","le","ge"]
     , exprTy a == uint 256 -> do
       x <- expression a
@@ -383,6 +445,9 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
       split [rc] (plain op) args [([uint width],const ge),([uint width],const lt)]
   _ -> expression e >>= \v -> branchBool v yes no
   where
+    outcome choose x = case exprKind x of
+      EEnumVariant _ k (Expr _ _ (ETuple [])) | exprTy x == bool -> choose (k == 1)
+      _ -> condition x (choose True) (choose False)
     zeroable t = t == felt || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
 
 bind :: Pattern -> LVar -> Build ()
@@ -398,10 +463,66 @@ bind p v = case p of
       unless (length fields == length values) (failAt "product binding arity")
       zipWithM_ bind fields values
 
--- The integer iterator replaces its state only on the nonempty arm.
--- The empty arm still owns the original range if the loop exits by ref.
-matchExpression :: (Expr -> Build LVar) -> Expr -> [MatchArmC] -> Build LVar
-matchExpression lowerArm value arms = case (exprKind value, arms) of
+-- Inlining a decoder leaves nested `match x { Some(v) => k(v),
+-- None => None }` chains. A single arm can proceed to the next field.
+-- Keep the original cursor on each failure edge without manufacturing a
+-- sequence of intermediate Options. Only the empty failure or a constant
+-- panic may be copied, except that a final constructor-only success can
+-- also be pushed into a small tag dispatch. Evaluate the input once.
+absentOption :: Expr -> Bool
+absentOption (Expr (App "Option" _) _ (EEnumVariant _ 1 (Expr _ _ (ETuple [])))) = True
+absentOption _ = False
+
+shortOption :: Expr -> Bool
+shortOption (Expr (App "Option" _) _ (EMatch _
+    [MatchArmC (PVariant _ 0 _) _,MatchArmC PWild failed])) = absentOption failed
+shortOption _ = False
+
+-- A derived reader for an enum returns Some(variant) for each valid
+-- tag. Its caller can construct a final aggregate directly on each edge,
+-- avoiding an intermediate Option<Option<_>> or Option<Result<_,_>>.
+-- Allow one such dispatch per linear chain and bound the code growth.
+constructorOnly :: Expr -> Bool
+constructorOnly action = all simple (descendants action)
+  where
+    simple (Expr _ _ x) = case x of
+      ETuple _ -> True
+      EConstruct _ _ -> True
+      EEnumVariant _ _ _ -> True
+      EVar _ -> True
+      ELit _ -> True
+      _ -> False
+
+tagDispatch :: [MatchArmC] -> Bool
+tagDispatch arms = case reverse arms of
+  MatchArmC PWild failed : rest ->
+    absentOption failed && not (null rest) && length rest <= 8 && all field rest
+  _ -> False
+  where
+    field (MatchArmC (PLit _) action) = shortOption action
+    field _ = False
+
+consumeOption :: Bool -> Expr -> (LVar -> Build LVar) -> Build LVar -> Build LVar
+consumeOption terminal value yes no = case exprKind value of
+  EEnumVariant _ 0 payload -> expression payload >>= yes
+  _ | absentOption value -> no
+  EMatch (Expr (App "Option" _) _ (EEnumVariant _ 0 payload))
+      [MatchArmC (PVariant _ 0 p@(PBind _)) action, MatchArmC PWild failed]
+    | absentOption failed -> expression payload >>= bind p >> consumeOption terminal action yes no
+  EMatch sourceValue arms | shortOption value ->
+    matchExpression False (\body -> consumeOption terminal body yes no) sourceValue arms
+  EMatch sourceValue arms | terminal, tagDispatch arms ->
+    matchExpression False (\body -> consumeOption False body yes no) sourceValue arms
+  ESeq before rest -> expression before >> consumeOption terminal rest yes no
+  ELet p rhs rest -> expression rhs >>= bind p >> consumeOption terminal rest yes no
+  _ -> expression value >>= \tag -> enumCase tag [yes, const no]
+
+matchExpression :: Bool -> (Expr -> Build LVar) -> Expr -> [MatchArmC] -> Build LVar
+matchExpression tailPosition lowerArm value arms = case (exprKind value, arms) of
+  (_, [MatchArmC (PVariant _ 0 p) action, MatchArmC PWild failed])
+    | absentOption failed, shortOption value ->
+        consumeOption (tailPosition && constructorOnly action) value
+          (\item -> bind p item >> lowerArm action) (lowerArm failed)
   _ | Just test <- withdrawal value, Just (yes,no) <- withdrawalArms value arms ->
     let arm (p,e) = unitValue >>= bind p >> lowerArm e
         -- Reuse the outlined constant failure of an implicit withdrawal
@@ -413,14 +534,22 @@ matchExpression lowerArm value arms = case (exprKind value, arms) of
   -- snapshot and Option first, then rewrap the Span once as in corelib.
   -- A loop-exit arm instead takes the direct path below, where the
   -- variant can be forwarded separately to each successor.
-  (EIntrinsic op _ [Expr spanTy@(App "Span" item) _ (ERef owner)], _)
+  (EIntrinsic op _ [Expr receiver@(App kind item) _ (ERef owner)], _)
     | op `elem` ["span_pop_front","span_pop_back"]
-    , all (\(MatchArmC _ body) -> not (any leaves (descendants body))) arms -> do
-        current <- getVar owner
+    -- For a state-only iterator match both arms resume with the cursor.
+    -- Loops that return a value or exit on None retain their fused pop.
+    , kind == "Span" || kind == "SpanIter" && all (\(MatchArmC _ body) -> exprTy body == unit) arms
+    , all (\(MatchArmC _ body) -> not (absentOption body || any leaves (descendants body))) arms -> do
+        valueIn <- getVar owner
+        current <- if kind == "Span" then pure valueIn else do [cursor] <- deconstruct valueIn; pure cursor
+        let spanTy = App "Span" item
         (_,sa) <- arraySnapshot spanTy current
         [rest,tag] <- popSpan op item sa (\v -> pure [v])
-        construct spanTy [rest] >>= setVar owner
+        wrapped <- construct spanTy [rest]
+        if kind == "Span" then setVar owner wrapped else construct receiver [wrapped] >>= setVar owner
         matchValue lowerArm tag arms
+  -- The integer iterator replaces its state only on the nonempty arm.
+  -- The empty arm still owns the original range if the loop exits by ref.
   (EIntrinsic "int_range_pop_front" _ [Expr range@(App "IntRange" t) _ (ERef iter)],
    [MatchArmC (PVariant _ 0 p) body, MatchArmC (PVariant _ 1 PWild) stop]) -> do
     current <- getVar iter
@@ -464,12 +593,16 @@ matchValue lowerArm v arms = do
                 [i] <- pure xs
                 tag <- one (typed "enum_from_bounded_int" table) [i] table
                 enumCase tag [const (lowerArm body) | body <- cases]
-          split [rc] (Op "downcast" [Type t,Type index]) [v]
-            [([index],dispatch), ([],const (numericMatch t rest))]
+          if t == index
+            then one (Op "upcast" [Type t,Type index]) [v] index >>= \i -> dispatch [i]
+            else split [rc] (Op "downcast" [Type t,Type index]) [v]
+                   [([index],dispatch), ([],const (numericMatch t rest))]
       | otherwise -> numericMatch t arms
   where
     numericMatch t cases@(MatchArmC (PLit _) _ : _)
       | t == felt = literalCase v cases
+      | nameOf t == "BoundedInt" =
+          one (Op "upcast" [Type t,Type felt]) [v] felt >>= \x -> literalCase x cases
       | Just (_,w) <- integerWidth t, w <= 128 =
           one (Op "upcast" [Type t,Type felt]) [v] felt >>= \x -> literalCase x cases
     numericMatch _ [] = invalid "non-exhaustive value match"
@@ -526,6 +659,15 @@ arraySnapshot firstTy a = case firstTy of
   TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
   TySnapshot (App "Array" item) -> pure (item,a)
   _ -> refuse ("array receiver " <> tyName firstTy)
+
+-- ArrayTrait and SpanTrait both check emptiness by popping a private
+-- snapshot. No array length division, unbox or mutation of the source.
+emptyArray :: Ty -> LVar -> Build LVar -> Build LVar -> Build LVar
+emptyArray t value yes no = do
+  (item,sa) <- arraySnapshot t value
+  let rest = TySnapshot (array item)
+  split [] (typed "array_snapshot_pop_front" item) [sa]
+    [([rest,box (TySnapshot item)],const no),([rest],const yes)]
 
 -- The input snapshot is returned on exhaustion. The receiver callback
 -- either rewraps each outgoing value or requests a shared SSA parameter.
@@ -678,10 +820,10 @@ intrinsic op gs t raw xs = do
     ("boxed_span",App "Span" item,[ptr])
       | TySnapshot ptrTy@(App "Box" (TySnapshot tupleTy)) <- firstTy ->
         one (typed "rename" ptrTy) [ptr] ptrTy >>= tupleSpan item tupleTy
-    (_,_,[a]) | op `elem` ["array_len","is_empty"] -> do
+    ("is_empty",_,[a]) -> emptyArray firstTy a (boolValue True) (boolValue False)
+    ("array_len",_,[a]) -> do
       (item,sa) <- arrayInput a
-      len <- one (typed "array_len" item) [sa] usize
-      if op == "array_len" then pure len else zeroCase len (boolValue True) (const (boolValue False))
+      one (typed "array_len" item) [sa] usize
     (_,_,[a,k]) | op `elem` ["array_at","array_get"] -> do
       (item,sa) <- arrayInput a
       let snap = TySnapshot item

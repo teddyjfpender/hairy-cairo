@@ -150,7 +150,8 @@ arrayFront _ _ = Nothing
 effects :: Expr -> Effects
 effects e = case exprKind e of
   EPanic _ -> (mempty, True)
-  EMatch v arms | Just _ <- jumpTable (exprTy v) arms -> (Set.singleton rc, False)
+  EMatch v arms | Just (cases,_) <- jumpTable (exprTy v) arms ->
+    (Set.fromList [rc | exprTy v /= bounded 0 (toInteger (length cases) - 1)], False)
   ECall (CallExtern q _) _ -> (Set.fromList [rc | lastName q == "bounded_int_guarantee_verify"], False)
   EIntrinsic op _ args ->
     let ty = case args of x : _ -> exprTy x; _ -> exprTy e
@@ -166,7 +167,8 @@ effects e = case exprKind e of
              || (op `elem` ["le","lt","ge","gt"] && ty == Named "ContractAddress")
              || (op `elem` ["array_get","array_at"] && isNothing (arrayFront op args))
              || op `elem` ["withdraw_gas","int_range_try_new","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","mul_mod_n","bounded_int_div_rem","multi_pop_back","multi_pop_front"
-                          ,"append_byte","byte_count","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
+                          ,"append_byte","byte_count","byte_array_at","byte_at","byte_length_sub_offset","byte_append_info"
+                          ,"storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case (exprTy e,args) of
                    (App "Option" (App "NonZero" _),_) -> False
                    (App "Option" (TySnapshot (App "Box" (TyFixedArray _ _))),[Expr (App "Span" _) _ _]) -> False
@@ -200,8 +202,8 @@ effects e = case exprKind e of
 -- redeposit in that arm. Nested splits account for their own arms, while a
 -- panic never spends the returned credit. Re-thread just the implicit gas
 -- value so the other ownership edges keep their original identifiers.
-redeposit :: LFunction -> LFunction
-redeposit fn = case find isGas (lfnParams fn) of
+redeposit :: Bool -> LFunction -> LFunction
+redeposit panicOnly fn = case find isGas (lfnParams fn) of
   Nothing -> fn
   Just initial ->
     let (_,blocks,vars) = foldl' rebuild (Map.singleton (lfnEntry fn) initial,mempty,lfnVars fn) order
@@ -212,6 +214,7 @@ redeposit fn = case find isGas (lfnParams fn) of
     isGas v = (lvarTy <$> Map.lookup v (lfnVars fn)) == Just gas
     allArms = Set.fromList [bid | LBlock _ (EndMatch _ _ arms) <- Map.elems original, MatchArmL bid _ <- arms]
     hasSuccess (LBlock ss end) = case end of
+      EndReturn _ | panicOnly -> False
       EndReturn vs -> case reverse vs of
         v : _ -> not (any (isPanic v) ss)
         _ -> True

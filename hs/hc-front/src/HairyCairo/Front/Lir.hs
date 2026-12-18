@@ -14,9 +14,9 @@ import Data.Text (Text)
 import HairyCairo.Front.Core (QualName, Ty)
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Sierra (Emission (..), FunctionLayout (..))
+import HairyCairo.Front.Sierra (Emission (..), FunctionLayout (..), publishedName)
 import HairyCairo.Front.Syntax (Span (..))
-import HairyCairo.Front.Types (nameText, tyName, unknownSpan)
+import HairyCairo.Front.Types (tyName, unknownSpan)
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Target (CairoTarget, targetVersion)
@@ -150,7 +150,7 @@ function types functions index fn layout = do
         marks = mapMaybe decision (zip [start ..] (body <> tailOp))
     pure (object ["id" .= blockId bid,"statements" .= ss,"end" .= e],
           object ["id" .= blockId bid,"start" .= start,"stop" .= stop,"decisions" .= marks])
-  pure (object ["id" .= index,"name" .= nameText (lfnName fn),"entry" .= blockId (lfnEntry fn),
+  pure (object ["id" .= index,"name" .= publishedName (lfnName fn),"entry" .= blockId (lfnEntry fn),
                 "params" .= map varId (lfnParams fn),"returns" .= rets,
                 "variables" .= vars,"blocks" .= map fst blocks],
         object ["id" .= index,"variables" .= [(varId v,k) | (v,S.VarId k) <- names],
