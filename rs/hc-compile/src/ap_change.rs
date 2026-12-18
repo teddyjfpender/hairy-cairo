@@ -247,8 +247,18 @@ enum Visit {
 /// children are completed before their parents.
 pub(crate) fn reverse_topological(
     n: usize,
-    mut children: impl FnMut(usize) -> Vec<usize>,
+    children: impl FnMut(usize) -> Vec<usize>,
 ) -> Vec<usize> {
+    traversal(n, children).0
+}
+
+/// The initial wallet solve requires an acyclic dependency graph. Other
+/// passes use the same order but allow cycles, including paid loop edges.
+pub(crate) fn traversal(
+    n: usize,
+    mut children: impl FnMut(usize) -> Vec<usize>,
+) -> (Vec<usize>, Option<usize>) {
+    let mut cycle = None;
     let mut status = vec![Visit::NotStarted; n];
     let mut order = Vec::with_capacity(n);
     let mut stack = Vec::new();
@@ -266,11 +276,13 @@ pub(crate) fn reverse_topological(
                     status[i] = Visit::InProgress;
                     stack.push(i);
                     // The last child ends on top of the stack and is visited first.
-                    stack.extend(
-                        children(i)
-                            .into_iter()
-                            .filter(|&c| c < n && status[c] == Visit::NotStarted),
-                    );
+                    for child in children(i) {
+                        match status.get(child) {
+                            Some(Visit::NotStarted) => stack.push(child),
+                            Some(Visit::InProgress) if cycle.is_none() => cycle = Some(child),
+                            _ => {}
+                        }
+                    }
                 }
                 Visit::InProgress => {
                     status[i] = Visit::Done;
@@ -280,7 +292,7 @@ pub(crate) fn reverse_topological(
             }
         }
     }
-    order
+    (order, cycle)
 }
 
 /// Upstream `branch_ap_change`, given the locals allocated before the statement.
@@ -506,5 +518,10 @@ mod tests {
             _ => vec![],
         };
         assert_eq!(reverse_topological(5, edges), vec![2, 3, 1, 0, 4]);
+        assert_eq!(super::traversal(5, edges).1, Some(4));
+        assert_eq!(super::traversal(4, edges).1, None);
+        assert_eq!(super::traversal(3, |i| vec![(i + 1) % 3]).1, Some(0));
+        // A pending sibling is not an ancestor.
+        assert_eq!(super::traversal(3, |i| [vec![1, 2], vec![], vec![1]][i].clone()).1, None);
     }
 }

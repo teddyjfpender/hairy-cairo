@@ -678,7 +678,7 @@ impl GasGraph {
         // source to preserve first occurrence order without a set per instruction,
         // including on large enum dispatches and shared call/return targets.
         let mut seen = vec![n; n];
-        let wallet_order = reverse_topological(n, |i| {
+        let (wallet_order, cycle) = crate::ap_change::traversal(n, |i| {
             let mut deps = Vec::with_capacity(targets[i].len());
             let mut visit = |target: usize| {
                 if seen[target] != i {
@@ -696,6 +696,9 @@ impl GasGraph {
             }
             deps
         });
+        if let Some(i) = cycle {
+            return Err(format!("unexpected cycle in gas dependencies at statement {i}"));
+        }
         let flow_order = reverse_topological(n, |i| targets[i].clone());
         Ok(Self { costs, targets, wallet_order, flow_order })
     }
@@ -731,8 +734,7 @@ fn compute_costs<X: Context>(
         *fixed.get_mut(i).ok_or("entry cost outside program")? = Some(target);
     }
     let wallet_at = |w: &[X::C], i: usize| fixed[i].unwrap_or(&w[i]).clone();
-    // Both wallet passes visit the same order. Never reset a previous
-    // solution, as a dependency cycle can read the prior value.
+    // Both wallet passes use the same validated dependency order.
     let prepare = |tv: Option<&[Option<X::C>]>, w: &mut [X::C]| {
         for &i in wallet_order {
             let bcs = costs[i].as_ref();
@@ -952,6 +954,17 @@ mod tests {
         assert_eq!(cost_computation_steps(false, one), 6);
         // A token used more than once costs 3.
         assert_eq!(cost_computation_steps(true, |t| if t == Token::Pedersen { 5 } else { 0 }), 3);
+    }
+
+    #[test]
+    fn builtin_vector_covers_every_token_except_const() {
+        for (i, token) in super::PRECOST_TOKENS.iter().enumerate() {
+            assert_eq!(*token as usize, i);
+        }
+        assert_eq!(Token::Const as usize, super::PRECOST_TOKENS.len());
+        let negative = Pre::from([(Token::Blake, -2)]);
+        assert_eq!(negative.min(&Pre::zero()), Pre::zero());
+        assert_eq!(negative.max(&Pre::zero()), negative);
     }
 
     #[test]
