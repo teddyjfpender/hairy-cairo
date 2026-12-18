@@ -93,7 +93,7 @@ DOC_CHAPTERS = [
     "00-overview", "01-compat", "02-trust-base", "03-pipeline-and-IRs", "04-certificates",
     "05-lean-spec", "06-cost-model", "07-optimiser", "08-two-implementations",
     "09-conformance-and-forgeries", "10-benchmarks", "11-layout-and-dependency-rules",
-    "12-coding-standards", "13-roadmap", "14-risks",
+    "12-coding-standards", "13-roadmap", "14-risks", "15-front-end",
 ]
 DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
 HS_PACKAGES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front", "hc-cli"]
@@ -106,7 +106,7 @@ HS_ALLOWED = {
     "hc-compile": {"hc-core", "hc-sierra", "hc-casm"},
     "hc-cert": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
     "hc-opt": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
-    "hc-front": {"hc-core"},
+    "hc-front": {"hc-core", "hc-sierra"},
     "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front"},
 }
 # DEP-10: the crates each Rust crate may depend on. Production crates (hc-core, hc-sierra,

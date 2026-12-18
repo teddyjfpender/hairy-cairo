@@ -9,6 +9,9 @@ Invariant ids are `INV-<IR>-<n>` and are referenced from tests and certificates.
 
 ## 3.1 Cairo AST (hc-front, M5)
 
+The front end (3.1 to 3.3) is specified in detail by [15-front-end](15-front-end.md), which wins
+where the two differ.
+
 The parsed and name-resolved surface program. No invariants beyond "parses and resolves
 under cairo-lang 2.19.6 rules". Until M5 we take Sierra from the oracle instead.
 

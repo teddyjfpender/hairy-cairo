@@ -1,23 +1,33 @@
 cabal-version: 3.0
 name:          hc-front
 version:       0.0.0
-synopsis:      Cairo front end (placeholder until the Sierra-to-CASM path is certified).
+synopsis:      Cairo front end: syntax, semantics, lowering to Sierra (docs/spec/15-front-end.md).
 license:       Apache-2.0
 build-type:    Simple
 
 common warnings
   default-language: GHC2021
-  default-extensions: DerivingStrategies LambdaCase
+  default-extensions: DerivingStrategies LambdaCase OverloadedStrings
   ghc-options:
     -Wall -Werror -Wcompat -Widentities -Wincomplete-uni-patterns
     -Wincomplete-record-updates -Wredundant-constraints -Wmissing-export-lists
     -Wpartial-fields -Wunused-packages
 
+-- exposed-modules are grouped by owner (15 §15.8); add lines only inside your own block.
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Front
-  build-depends:   base >=4.18 && <5
+  exposed-modules:
+    -- facade (fe-lower)
+    HairyCairo.Front
+    -- syntax (fe-syntax)
+    HairyCairo.Front.Syntax
+    HairyCairo.Front.Syntax.Token
+    -- semantics (fe-sem)
+    HairyCairo.Front.Core
+    -- lowering and Sierra generation (fe-lower)
+    HairyCairo.Front.Lower
+  build-depends:   base >=4.18 && <5, containers, text
 
 test-suite hc-front-test
   import:         warnings

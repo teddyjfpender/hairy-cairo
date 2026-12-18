@@ -10,7 +10,7 @@ that is not listed (ignored build output: `build/`, `.lake/`, `target/`, `dist-n
 hairy-cairo/
   README.md  SPEC.md  REQUIREMENTS.md  Makefile  .gitignore
   docs/
-    spec/       00-overview … 14-risks (numbered, kebab-case, one chapter per file)
+    spec/       00-overview … 15-front-end (numbered, kebab-case, one chapter per file)
     adr/        NNNN-kebab-title.md, README.md index, 0000-template.md
   spec/         Lean package HairyCairoSpec
     lakefile.toml  lean-toolchain  HairyCairoSpec.lean  README.md
@@ -102,7 +102,7 @@ each failure is printed with the rule id. DEP-5's axiom half is checked by
 | DEP-6 | Only `rs/hc-oracle` links upstream `cairo-lang-*` crates, pinned `=2.19.6`. | Every `cairo-lang-*` entry in `rs/Cargo.toml` `[workspace.dependencies]` is `=2.19.6`; no other crate lists a `cairo-lang-*` dependency. `hc-conform` and `hc-bench` reach upstream only through `hc-oracle`. |
 | DEP-7 | No upstream source copied into the repo. | Heuristics: no `corelib/` directory in the tree; no `.rs`, `.cairo`, `.hs`, `.lean`, `.py` file carries a StarkWare copyright line or an Apache license header; no Rust file names `starkware-libs/cairo` (except the corelib fetcher). New files are also reviewed manually. |
 | DEP-8 | No git submodules. | `.gitmodules` must not exist. |
-| DEP-9 | The Haskell package graph is a DAG with these allowed edges: `hc-sierra`, `hc-casm` → `hc-core`; `hc-compile` → `hc-core`, `hc-sierra`, `hc-casm`; `hc-cert`, `hc-opt` → those four; `hc-front` → `hc-core` only (until M5); `hc-cli` → any. | Parse every `build-depends` field (sublibraries such as `hc-core:test-kit` count as their package). Allowed edges need not all be used. |
+| DEP-9 | The Haskell package graph is a DAG with these allowed edges: `hc-sierra`, `hc-casm` → `hc-core`; `hc-compile` → `hc-core`, `hc-sierra`, `hc-casm`; `hc-cert`, `hc-opt` → those four; `hc-front` → `hc-core`, `hc-sierra` (M5: its Sierra generation stage, 15 §15.5); `hc-cli` → any. | Parse every `build-depends` field (sublibraries such as `hc-core:test-kit` count as their package). Allowed edges need not all be used. |
 | DEP-10 | The Rust crate graph: `hc-sierra`, `hc-casm` → `hc-core`; `hc-cli` → `hc-core`, `hc-sierra`, `hc-casm`; `hc-oracle` → `hc-core` only; `hc-conform`, `hc-bench` → the production crates and `hc-oracle`. Production crates (`hc-core`, `hc-sierra`, `hc-casm`, `hc-cli`) never depend on `hc-oracle`. | Parse `[dependencies]` and `[dev-dependencies]` of each crate manifest. |
 
 Further lint rules outside the DEP series: `LAYOUT` (§11.1), `MANIFEST` (corpus hashes,
