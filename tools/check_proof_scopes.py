@@ -586,6 +586,17 @@ class Mutations:
             self.reject("shift the variant payload", "certificate branch disagrees", cert=cert)
 
     def dictionary(self):
+        self.words("array_len", [
+            ("subtract the wrong start", 0, -(1 << 32)),
+            ("subtract from another end", 0, -1),
+        ])
+        cert = deepcopy(self.cert)
+        i = self.ids.index("array_len")
+        ref = cert["statements"][i]["branches"][0]["refs_out"][0][0]["binop"]
+        if ref["op"] != "div" or ref["b"]["imm"] != "3":
+            raise ValueError("dict_entries lost its three-cell element")
+        ref["b"]["imm"] = "1"
+        self.reject("count cells as entries", "certificate branch disagrees", cert=cert)
         new = "felt252_dict_new"
         read = "felt252_dict_entry_get"
         close = "felt252_dict_entry_finalize"

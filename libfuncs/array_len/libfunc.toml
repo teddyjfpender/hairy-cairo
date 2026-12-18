@@ -2,8 +2,8 @@
 # and preserved on regeneration. Status: unimplemented | reproduced | certified | improved.
 id = "array_len"
 status = "certified"
-lean_module = "HairyCairoSpec.Refine.Libfuncs.ArrayRead"
-notes = "arrayLenImpl_sound for one-cell elements."
+lean_module = "HairyCairoSpec.Refine.Libfuncs.Stride"
+notes = "arrayLengthImpl_sound handles all positive element widths. A nonwrapping interval spanning k elements yields k by arrayLength_exact."
 
 [upstream]
 version = "2.19.6"

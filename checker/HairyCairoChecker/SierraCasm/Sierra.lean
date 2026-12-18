@@ -392,7 +392,9 @@ inductive Family where
   | limbCount (strict : Bool)
   /-- Reconstruct sizes and offsets from the declared circuit type. -/
   | circuit
-  /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
+  /-- Element width from the first type argument, excluding zero-sized elements. -/
+  | positiveSize (f : Nat → Impl)
+  /-- An arena or dictionary operation on a one-cell payload. -/
   | unitElem (i : Impl)
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
@@ -653,7 +655,7 @@ def families : List (String × Family) :=
    ("blake2s_compress_guarantees", .noArgs (.blake false)),
    ("blake2s_finalize", .noArgs (.blake true)),
    ("blake2s_finalize_guarantees", .noArgs (.blake true)),
-   ("array_len", .unitElem .arrayLen)]
+   ("array_len", .positiveSize .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
 metadata knows.
@@ -858,6 +860,11 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       pure (.circuitDesc (ctx.bodyEnd + off) l)
     | "get_circuit_output", [_, gate] => pure (.circuitOutput (← l.offset gate))
     | _, _ => none
+  | .positiveSize f => do
+    let [ty] ← d.args.mapM typeArg | none
+    let n ← p.typeSize ty
+    guard (0 < n && n < PRIME)
+    pure (f n)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

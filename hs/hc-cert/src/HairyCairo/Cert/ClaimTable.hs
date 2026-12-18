@@ -287,7 +287,7 @@ families =
   , ("blake2s_compress_guarantees", "noArgs", "blake2s")
   , ("blake2s_finalize", "noArgs", "blake2s")
   , ("blake2s_finalize_guarantees", "noArgs", "blake2s")
-  , ("array_len", "unitElem", "array_len")
+  , ("array_len", "positiveSize", "array_len")
   ]
 
 -- | @(certificate impl name, fully qualified soundness lemma)@.
@@ -297,7 +297,7 @@ lemmas =
   , ("alloc_local", "HairyCairoSpec.Refine.allocLocalImpl_sound")
   , ("array_append", "HairyCairoSpec.Refine.arrayAppendImpl_sound")
   , ("array_get", "HairyCairoSpec.Refine.arrayGetImpl_sound")
-  , ("array_len", "HairyCairoSpec.Refine.arrayLenImpl_sound")
+  , ("array_len", "HairyCairoSpec.Refine.arrayLengthImpl_sound")
   , ("array_multi_pop", "HairyCairoSpec.Refine.multiPopImpl_sound")
   , ("array_new", "HairyCairoSpec.Refine.arrayNewImpl_sound")
   , ("array_pop_front", "HairyCairoSpec.Refine.arrayPopFrontImpl_sound")

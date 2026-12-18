@@ -130,9 +130,10 @@ registryOnly registry prog costTable (LongId generic args) = do
           claimIf (isJust (traverse memberSize members))
     "allocLocal" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
     "localBox" | ArgType t : _ <- args -> claimIf (maybe False (> 0) (typeSize registry t))
+    "positiveSize" | [ArgType t] <- args -> claimIf (maybe False (> 0) (typeSize registry t))
     -- @unbox@, the array pops: the element type's size (the checker's @elemSize@).
     "elemSize" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
-    -- @array_len@ of a one-cell element (the checker's @unitElem@).
+    -- Dictionary values occupy a single cell.
     "unitElem" | ArgType t : _ <- args -> claimIf (typeSize registry t == Just 1)
     "finalizeLocals" -> claimIf True
     "redepositGas" -> if costTable then Just "priced_refund" else claimIf True

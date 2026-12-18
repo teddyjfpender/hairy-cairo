@@ -52,6 +52,7 @@ import HairyCairoSpec.Refine.Libfuncs.Failure
 import HairyCairoSpec.Refine.Libfuncs.ModInverse
 import HairyCairoSpec.Refine.Libfuncs.Packed
 import HairyCairoSpec.Refine.Libfuncs.Blake
+import HairyCairoSpec.Refine.Libfuncs.Stride
 
 /-! # Registry of certified libfunc implementations
 
@@ -148,8 +149,8 @@ inductive Impl where
   | unbox (n : Nat)
   /-- `array_pop_front<T>` (`consume`) / `array_snapshot_pop_front<T>`, `T` of `n` cells. -/
   | arrayPopFront (n : Nat) (consume : Bool)
-  /-- `array_len<T>` for `T` of one cell. -/
-  | arrayLen
+  /-- `array_len<T>` for a positive element width. -/
+  | arrayLen (n : Nat)
   /-- Binary operation with a fixed right operand. -/
   | feltOpConst (op : CellOp) (k : Int)
   /-- The counter and the counter plus the unspent constant amount. -/
@@ -343,7 +344,7 @@ def Impl.sem : Impl → ExecSem
   | .constCells cs => fun _ => Sierra.constCells cs
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
-  | .arrayLen => fun _ => Sierra.arrayLen
+  | .arrayLen n => fun _ => Sierra.arrayLength n
   | .blake last => (Sierra.Blake2s.update last).atRun
   | .qmUnpack => fun _ => Sierra.Qm.unpack
   | .qmPack => fun _ => Sierra.Qm.pack
@@ -463,7 +464,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .constCells cs => constCellsImpl cs ins
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
-  | .arrayLen => arrayLenImpl ins
+  | .arrayLen n => arrayLengthImpl n ins
   | .blake last => blakeImpl last ins
   | .qmUnpack => qmUnpackImpl ins
   | .qmPack => qmPackImpl ins
@@ -625,7 +626,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | constCells cs => intro _; exact (constCellsImpl_sound h).heap
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
-  | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | arrayLen n => intro _; exact (arrayLengthImpl_sound h).heap
   | blake last => intro _; exact blakeImpl_sound h
   | qmUnpack => intro _; exact (qmUnpackImpl_sound h).heap
   | qmPack => intro _; exact (qmPackImpl_sound h).heap
@@ -772,7 +773,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .constCells _ => ``HairyCairoSpec.Refine.constCellsImpl_sound
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
-  | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .arrayLen _ => ``HairyCairoSpec.Refine.arrayLengthImpl_sound
   | .blake _ => ``HairyCairoSpec.Refine.blakeImpl_sound
   | .qmUnpack => ``HairyCairoSpec.Refine.qmUnpackImpl_sound
   | .qmPack => ``HairyCairoSpec.Refine.qmPackImpl_sound

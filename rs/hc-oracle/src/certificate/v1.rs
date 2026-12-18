@@ -284,8 +284,9 @@ fn registry_only(
         }
         // Locals, unbox and array pops require a known size for the first type argument.
         "localBox" => types.size(args.first().and_then(type_arg)?)? > 0,
+        "positiveSize" => args.len() == 1 && types.size(args.first().and_then(type_arg)?)? > 0,
         "allocLocal" | "elemSize" => types.size(args.first().and_then(type_arg)?).is_some(),
-        // `array_len` of a one-cell element (the checker's `unitElem`).
+        // Dictionary values occupy a single cell.
         "unitElem" => types.size(args.first().and_then(type_arg)?) == Some(1),
         "withdrawGas" if cost_table => return Some("withdraw_gas_priced"),
         "redepositGas" | "unspentGas" if cost_table => return Some("priced_refund"),

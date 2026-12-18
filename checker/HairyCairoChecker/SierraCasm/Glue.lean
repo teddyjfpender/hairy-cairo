@@ -85,7 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .constCells _ => "const"
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
-  | .arrayLen => "array_len"
+  | .arrayLen _ => "array_len"
   | .blake _ => "blake2s"
   | .qmUnpack => "qm31_unpack"
   | .qmPack => "qm31_pack"

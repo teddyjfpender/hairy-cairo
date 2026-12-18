@@ -177,8 +177,9 @@ fn registry_only(
         }
         // Locals, unbox and array pops require a known size for the first type argument.
         "localBox" => reg.type_size(first?)? > 0,
+        "positiveSize" => libfunc.args.len() == 1 && reg.type_size(first?)? > 0,
         "allocLocal" | "elemSize" => reg.type_size(first?).is_some(),
-        // `array_len` of a one-cell element (the checker's `unitElem`).
+        // Dictionary values occupy a single cell.
         "unitElem" => reg.type_size(first?) == Some(1),
         "withdrawGas" if cost_table => return Some("withdraw_gas_priced"),
         "redepositGas" | "unspentGas" if cost_table => return Some("priced_refund"),
