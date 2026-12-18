@@ -5,12 +5,16 @@ module HairyCairo.Front.Expand.Starknet.Generate
   ( state, binding, interface
   ) where
 
-import Control.Monad (forM, unless)
+import Control.Monad (forM, forM_, when)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Construct (Expansion, invalid, path, variable)
 import HairyCairo.Front.Parser (parseCairo)
+import HairyCairo.Front.Pretty (prettyExpr)
 import HairyCairo.Front.Syntax
+import HairyCairo.Sierra.Assembly (userTypeId)
+import HairyCairo.Sierra.Program (UserTypeId (..))
 
 -- Names substituted into these templates have already been parsed as
 -- identifiers or module paths. Diagnostics belong to the originating item,
@@ -47,10 +51,10 @@ state sp isContract emptyEvent slots = declarations sp $
       , "}"
       ]
 
-binding :: Span -> [Text] -> Text -> Text -> Text -> Expansion [Item Span]
-binding sp parts name slot event = declarations sp
+binding :: Span -> [Text] -> Text -> Text -> Expansion [Item Span]
+binding sp parts name event = declarations sp
   [ "impl " <> name <> " of " <> prefix <> "HasComponent<ContractState> {"
-  , "fn get_component(self: @ContractState) -> @" <> ty <> " { self." <> slot <> " }"
+  , "fn get_component(self: @ContractState) -> @" <> ty <> " { @" <> prefix <> "unsafe_new_component_state::<ContractState>() }"
   , "fn get_component_mut(ref self: ContractState) -> " <> ty <> " {"
   , prefix <> "unsafe_new_component_state::<ContractState>() }"
   , "fn get_contract(self: @" <> ty <> ") -> @ContractState { @unsafe_new_contract_state() }"
@@ -65,14 +69,33 @@ binding sp parts name slot event = declarations sp
     prefix = T.intercalate "::" parts <> "::"
     ty = prefix <> "ComponentState<ContractState>"
 
--- Dispatcher declarations expose the source signature for ordinary and
--- safe calls. A safe dispatcher returns the syscall error data explicitly.
--- Only declarations are emitted here; no external call is elided.
+-- Callers of a safe dispatcher receive the syscall error data explicitly.
+-- The ordinary variant propagates it as a Cairo panic.
 interface :: Span -> Visibility -> Ident Span -> Maybe [GenericParam Span] -> [FunctionDecl Span]
           -> Expansion [Item Span]
 interface sp vis key params actions = do
-  unless (case params of Just [GPType {}] -> True; _ -> False)
-    (invalid sp "E2200: a Starknet interface needs a single state type parameter")
+  stateType <- case params of
+    Just [GPType _ t] -> pure (identText t)
+    _ -> invalid sp "E2200: a Starknet interface needs a single state type parameter"
+  forM_ actions $ \fn -> do
+    let isState (EPath p) = pathIdents p == [stateType]
+        isState _ = False
+        depends t = case t of
+          EPath p -> take 1 (pathIdents p) == [stateType] || or
+            [depends e | Segment _ _ (Just (GenericArgs _ xs)) <- pathSegments p, GenericArgUnnamed _ e <- xs]
+          ETuple _ xs -> any depends xs
+          EUnary _ _ x -> depends x
+          EFixedSizeArray _ xs _ -> any depends xs
+          _ -> False
+    when (isJust (fnGenerics fn)) (invalid (fnAnn fn) "E2200: an interface method cannot be generic")
+    rest <- case fnParams fn of
+      Param _ [ModRef] _ (Just t) : xs | isState t -> pure xs
+      Param _ [] _ (Just (EUnary _ UAt t)) : xs | isState t -> pure xs
+      _ -> invalid (fnAnn fn) "E2200: expected a snapshot or reference to the state type"
+    forM_ rest $ \(Param site mods arg ty) -> do
+      when (ModRef `elem` mods) (invalid site "E2200: only self may be a reference in an interface")
+      when (maybe True depends ty) (invalid site "E2200: an interface argument cannot depend on the state type")
+      when (identText arg == "__calldata__") (invalid site "E2200: __calldata__ is reserved by the dispatcher")
   concat <$> traverse group [False,True]
   where
     group safe = do
@@ -99,4 +122,33 @@ interface sp vis key params actions = do
           pure (TraitFunction site [] method Nothing)
         _ -> invalid (fnAnn fn) "E2200: a Starknet interface method must begin with self"
       let trait = ItemTrait sp [] vis (name "DispatcherTrait") (Just [GPType sp (Ident sp "T")]) (Just methods)
-      pure [trait,carrier False,carrier True]
+      implementations <- forM [False,True] $ \library -> do
+        let ty = prefix <> if library then "LibraryDispatcher" else "Dispatcher"
+            header = "impl " <> ty <> "Impl of " <> prefix <> "DispatcherTrait<" <> ty <> "> {"
+        declarations sp (header : concatMap (methodBody ty safe library) actions <> ["}"])
+      pure ([trait,carrier False,carrier True] <> concat implementations)
+
+methodBody :: Text -> Bool -> Bool -> FunctionDecl Span -> [Text]
+methodBody ty safe library fn =
+  [ "fn " <> method <> "(" <> T.intercalate "," inputs <> ") -> " <> output <> " {"
+  , "let mut __calldata__: Array<felt252> = ArrayTrait::new();"
+  ] <> map encode args <>
+  [ "let mut __ret_data__ = starknet::syscalls::" <> syscall <> "(self." <> field <> ", "
+       <> T.pack (show selector) <> ", __calldata__.span())" <> unwrap <> ";"
+  , if safe then "Result::Ok(" <> decode <> ")" else decode
+  , "}"
+  ]
+  where
+    method = identText (fnName fn)
+    UserTypeId selector = userTypeId (T.unpack method)
+    args = [(identText n, prettyExpr t) | Param _ _ n (Just t) <- drop 1 (fnParams fn)]
+    inputs = ("self: " <> ty) : [n <> ": " <> t | (n,t) <- args]
+    ret = maybe "()" prettyExpr (fnReturn fn)
+    output = if safe then "starknet::SyscallResult<" <> ret <> ">" else ret
+    encode (arg,_) = "core::serde::Serde::serialize(@" <> arg <> ", ref __calldata__);"
+    field = if library then "class_hash" else "contract_address"
+    syscall = if library then "library_call_syscall" else "call_contract_syscall"
+    unwrap = if safe then "?" else ".unwrap_syscall()"
+    decode = case fnReturn fn of
+      Nothing -> "()"
+      Just _ -> "core::serde::Serde::<" <> ret <> ">::deserialize(ref __ret_data__).expect('Returned data too short')"

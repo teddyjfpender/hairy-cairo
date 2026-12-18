@@ -317,7 +317,7 @@ inspect table crate = do
         (inner,decls) <- declarations name (filter (not . componentMacro) body)
         generated <- Generate.state sp (contract attrs) (defaultEvent storage) (substates storage)
         attached <- concat <$> traverse (\link -> Generate.binding (bindingSite link)
-          (bindingPath link) (bindingImpl link) (bindingSlot link) (bindingEvent link)) links
+          (bindingPath link) (bindingImpl link) (bindingEvent link)) links
         pure (Report [record] [] <> inner,[ItemModule sp attrs vis key (Just (decls <> generated <> attached))])
       ItemModule sp attrs vis key (Just body) -> do
         (inner,decls) <- declarations (ns <> [identText key]) body

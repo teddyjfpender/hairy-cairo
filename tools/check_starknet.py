@@ -225,6 +225,26 @@ def package(binary: Path, tmp: Path) -> int:
     return len(changes)
 
 
+DISPATCH = """#[starknet::interface]
+pub trait IOps<T> {
+    fn fetch(self: @T, key: u32) -> felt252;
+    fn set(ref self: T, key: u32, value: felt252);
+}
+pub fn fetch(addr:starknet::ContractAddress, key:u32) -> felt252 {
+    IOpsDispatcher { contract_address:addr }.fetch(key)
+}
+pub fn read_safe(addr:starknet::ContractAddress, key:u32) -> starknet::SyscallResult<felt252> {
+    IOpsSafeDispatcher { contract_address:addr }.fetch(key)
+}
+pub fn put(hash:starknet::ClassHash, key:u32) {
+    IOpsLibraryDispatcher { class_hash:hash }.set(key, 13);
+}
+pub fn put_safe(hash:starknet::ClassHash, key:u32)->starknet::SyscallResult<()> {
+    IOpsSafeLibraryDispatcher { class_hash:hash }.set(key, 13)
+}
+"""
+
+
 STORAGE = """#[starknet::component]
 pub mod Counter {
     #[storage]
@@ -275,6 +295,34 @@ def checked(*args: str | Path) -> str:
     proc = subprocess.run(args, capture_output=True, text=True, timeout=120)
     require(proc.returncode == 0, f"{args[0]} {args[1]} failed: {proc.stderr.strip()}")
     return proc.stdout
+
+
+def execute_dispatch(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Undeployed targets give deterministic host errors for both kinds of dispatch."""
+    src = tmp / "dispatch.cairo"
+    src.write_text(DISPATCH, encoding="utf-8")
+    sierra, casm, upstream = [tmp / name for name in ("dispatch.json", "local.json", "reference.json")]
+    checked(hs, "compile-cairo", src, "-o", sierra, "--casm", casm, "--frontend", "native")
+    checked(oracle, "casm", sierra, "-o", upstream)
+    actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
+    for field in ("instructions", "bytecode"):
+        require(expected[field] == actual[field], f"dispatcher CASM {field} mismatch")
+    for entry, errors in (
+        ("fetch", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
+        ("read_safe", None),
+        ("put", [b"CLASS_HASH_NOT_DECLARED"]),
+        ("put_safe", None),
+    ):
+        result = json.loads(checked(oracle, "run", sierra, "--entry", "::" + entry, "--arg", "1", "--arg", "9"))
+        values = list(map(int, result["values"]))
+        if errors is not None:
+            require(result["status"] == "panic" and values == [int.from_bytes(e, "big") for e in errors],
+                    f"{entry}: incorrect dispatcher panic")
+        else:
+            # A returned Err is the tag followed by array start and end pointers.
+            length = 2 if entry == "read_safe" else 1
+            require(result["status"] == "success" and len(values) == 3 and values[0] == 1
+                    and values[2] - values[1] == length, f"{entry}: incorrect safe dispatcher result")
 
 
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
@@ -332,8 +380,9 @@ def main() -> None:
         passed, rejected = pinned(args.syntax, Path(d))
         extra = package(args.syntax, Path(d))
         if args.hs:
+            execute_dispatch(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native component storage: CASM parity, metered VM outputs, zero-budget syscall panic "
+            print("Native dispatchers and component storage: CASM parity, metered VM outputs, zero-budget syscall panic "
                   "and 4 invalid accesses passed")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
