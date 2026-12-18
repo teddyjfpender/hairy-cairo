@@ -91,7 +91,8 @@ def checkedSquare (step base bias scale : Nat) : Nat → Option Nat
            v < 2^128 && acc+v < 2^128)
     return acc + v
 
-private theorem total_bound (f : Nat → Nat) (bound n : Nat)
+/-- Bound a partial sum using a uniform bound on its terms. -/
+theorem total_bound (f : Nat → Nat) (bound n : Nat)
     (h : ∀ i, i < n → f i ≤ bound) : total f n ≤ n * bound := by
   induction n with
   | zero => simp [total]

@@ -1,6 +1,6 @@
 # 0023 Guarded integer folds for unmetered programs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 
 ## Context
@@ -27,6 +27,28 @@ and partial sums fit. The specification proves these bounds sufficient for
 every iteration. It then proves a quadratic summation formula in the Cairo
 field, with an explicitly checked inverse of six. Empty ranges return the
 initial accumulator without using a negative index.
+
+For the paired quotient and residue sums, bound the largest linear
+argument by the u32 maximum. Bounding the count by the divisor and the
+product of count and divisor by that same maximum protects both partial
+sums. Strip whole multiples of the divisor from the slope and intercept.
+Then interchange rows and columns of the lattice under the remaining
+line. This replaces the divisor by the old slope modulo the divisor, and
+the iteration stops when the new column count is zero. Compute the
+residue sum from the total of the linear terms and the quotient sum.
+The descent law and all intermediate divisor and operand bounds are in
+[Division.lean](../../spec/HairyCairoSpec/Opt/Division.lean). Each division
+hint requires a field equation, both outputs in the range check segment,
+and a third cell proving the residue is below the divisor.
+
+The checker extracts candidate plans with `hc-check plan-fold`. This
+command alone accepts no rewrite. The separate `hc-check casm-fold` stage
+repeats the extraction from Sierra and checks the entire proposed entry
+against an independent template, with no additional edits allowed to
+the original program. The trusted lift assumes well-typed Sierra, typed
+inputs, valid old lowering and a fresh CASM call frame. In particular the
+caller must establish the old lowering or replay it from the source.
+The fast and fallback entries have the same application result layout.
 
 ## Consequences
 

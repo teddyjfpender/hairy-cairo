@@ -1,5 +1,5 @@
 import HairyCairoChecker.Opt.Fold.Lift
-import HairyCairoSpec.Opt.Fold
+import HairyCairoSpec.Opt.Division
 
 /-! # Admission conditions for the guarded fold rules
 
