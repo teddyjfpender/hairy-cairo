@@ -162,6 +162,7 @@ effects e = case exprKind e of
                    (App "Option" dst,[x]) -> isNothing (literalTry dst x)
                    _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)
+             || (op == "into" && ty == uint 256 && exprTy e == Named "EthAddress")
              || op `elem` ["ec_point_from_x_nz", "qm31_unpack"]
              || dict || withdrawals'
         builtins = [rc | check]

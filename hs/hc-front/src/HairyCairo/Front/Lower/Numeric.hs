@@ -214,6 +214,11 @@ cast :: Text -> Ty -> LVar -> Build LVar
 cast op ret v = case (op,ret) of
   ("try_into", App "Option" target) -> convert target v (enum ret 0) (unitValue >>= enum ret 1)
   ("try_into", _) -> failAt "TryInto result is not an option"
+  (_, Named "EthAddress") -> do
+    src <- varType v
+    unless (src == ret || (src == u256 && op == "into"))
+      (invalid "E2311: conversion to EthAddress from a felt requires try_into")
+    convert ret v pure (invalid "invalid EthAddress conversion")
   _ -> convert ret v pure (invalid "fallible conversion requires try_into")
 
 convert :: Ty -> LVar -> (LVar -> Build LVar) -> Build LVar -> Build LVar
@@ -232,6 +237,32 @@ convert target v ok no = do
     (_,App "NonZero" t) | t == src -> zeroCase v no ok
     (_,Named "qm31") | src == m31 -> direct "qm31_from_m31"
     (Named "bool", Named "felt252") -> direct "bool_to_felt252"
+    (Named "EthAddress", Named "felt252") -> do
+      [value] <- deconstruct v
+      ok value
+    -- A felt must fit in the 160-bit range. All single-limb values fit.
+    -- In the other branch only the high limb needs a comparison.
+    (Named "felt252", Named "EthAddress") -> do
+      let accepted = construct target [v] >>= ok
+      split [rc] (plain "u128s_from_felt252") [v]
+        [ ([u128], const accepted)
+        , ([u128,u128], \xs -> do
+            [hi,_] <- pure xs
+            bound <- literalValue u128 (2 ^ (32 :: Int))
+            fits <- less hi bound
+            branchBool fits accepted no) ]
+    -- The u256 conversion deliberately retains the least significant
+    -- twenty bytes, including when the original word exceeds the field.
+    (Named "u256", Named "EthAddress") -> do
+      [lo,hi] <- deconstruct v
+      bound <- literalValue (nonzero u128) (2 ^ (32 :: Int))
+      (_,top) <- divmodValue hi bound
+      h <- one (plain "u128_to_felt252") [top] felt
+      l <- one (plain "u128_to_felt252") [lo] felt
+      radix <- literalValue felt (2 ^ (128 :: Int))
+      high <- binaryOp "felt252_mul" felt h radix
+      value <- binaryOp "felt252_add" felt high l
+      construct target [value] >>= ok
     (Named "bytes31", Named "felt252") -> direct "bytes31_to_felt252"
     (Named "felt252", Named "bytes31") -> narrow (plain "bytes31_try_from_felt252")
     (Named "felt252", Named "u128") -> split [rc] (plain "u128s_from_felt252") [v]

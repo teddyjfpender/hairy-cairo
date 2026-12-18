@@ -31,6 +31,40 @@ def nested_equality() -> Iterator[Project]:
             (x,y,n,min::<u256>(a:27,b:5),max(101,3),a<b,b<=a)
         }
     """, (1, 2, 2, 5, 0, 101, 1, 0), indexed=True)
+    yield Project("protocol/eth_address", """
+        use starknet::EthAddress;
+        use core::num::traits::Zero;
+        fn check(x: felt252) -> (bool, bool, felt252) {
+            let address: Option<EthAddress> = x.try_into();
+            let value = address.unwrap_or(Zero::zero());
+            let mut output = array![];
+            value.serialize(ref output);
+            let mut input = output.span();
+            let decoded: EthAddress = Serde::deserialize(ref input).unwrap();
+            (address.is_some(), decoded == value && Zero::is_non_zero(@value), decoded.into())
+        }
+        fn truncate(x: u256) -> felt252 {
+            let address: EthAddress = x.into();
+            address.into()
+        }
+        fn malformed(x: felt252) -> bool {
+            let mut input = array![x].span();
+            let decoded: Option<EthAddress> = Serde::deserialize(ref input);
+            decoded.is_none()
+        }
+        fn main() -> ((bool, bool, felt252), (bool, bool, felt252), (bool, bool, felt252), felt252, bool) {
+            let limit = 0x10000000000000000000000000000000000000000_felt252;
+            (check(0), check(limit - 1), check(limit),
+             truncate(u256 { low: 23, high: 0x100000002 }), malformed(limit))
+        }
+    """, (1, 0, 0, 1, 1, 2**160 - 1, 0, 0, 0, 2**129 + 23, 1), indexed=True)
+    yield Project("reject/eth_address_read", "fn main(x:starknet::EthAddress)->felt252 { x.address }",
+                  error="E2059")
+    yield Project("reject/eth_address_new", "fn main()->starknet::EthAddress { starknet::EthAddress{address:1} }",
+                  error="E2059")
+    yield Project("reject/eth_address_import", "fn main(x:EthAddress)->felt252 { x.into() }", error="E0006")
+    yield Project("reject/eth_address_into", "fn main(x:felt252)->starknet::EthAddress { x.into() }",
+                  error="E2311")
     point = "#[derive(Copy, Drop)] struct Point { n:u32 }\n"
     shifted = point + """
         impl Shifted of PartialEq<Point> {
