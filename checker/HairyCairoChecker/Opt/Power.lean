@@ -1,4 +1,5 @@
 import HairyCairoChecker.Opt.Rewrite
+import HairyCairoChecker.Opt.ZeroRange
 import HairyCairoSpec.Opt.Power
 
 /-! # Translation validation of a binary powering candidate
@@ -309,9 +310,12 @@ private def checkParams (p : V1.Sierra) (entry : Nat) (f : Fn) : Except String U
 signature and CASM input. No filename in the certificate is authoritative. -/
 def check (s old new cert : Json) : Except String String := do
   let checked ← Rewrite.check "hc-cert/casm-power/v1" (fun p entry f a b j => do
-      checkParams p entry f
-      checkBlock f a b j) s old new cert
-  pure s!"accepted: casm-power, {checked} loop(s), canonical digits and squared transitions \
-    (refine_countdown, matchesVec_sound). Unmetered, CASM lift and return-cell ABI trusted."
+      if (j.getObjValAs? String "kind").toOption == some "zero_range" then
+        ZeroRange.check p entry f a b j cert
+      else
+        checkParams p entry f
+        checkBlock f a b j) s old new cert
+  pure s!"accepted: casm-power, {checked} function(s), canonical digits and squared transitions \
+    (refine_countdown, matchesVec_sound). Unmetered, typed inputs, CASM lift and return-cell ABI trusted."
 
 end HairyCairoChecker.Opt.Power

@@ -30,3 +30,5 @@ except to mark them superseded.
 | [0023](0023-guarded-integer-folds.md) | Guarded integer folds for unmetered programs | Accepted |
 | [0024](0024-narrow-product.md) | Wide multiplication with a narrow factor | Accepted |
 | [0025](0025-receipts.md) | Bind complete verification to the bytes being published | Accepted |
+| [0026](0026-circuit-and-vm.md) | Prove circuit constraints and isolate VM extensions | Proposed |
+| [0027](0027-unsigned-range.md) | Specialize a zero-based unsigned range at a pure loop entry | Accepted |

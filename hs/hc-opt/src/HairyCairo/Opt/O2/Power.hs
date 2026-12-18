@@ -15,6 +15,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Rewrite
+import HairyCairo.Opt.O2.ZeroRange (zeroRange)
 import HairyCairo.Sierra.Program
 
 -- A row [a_1,..,a_w,c] denotes a_1*x_1 + ... + a_w*x_w + c.
@@ -299,4 +300,15 @@ candidate prog fn block = do
 
 -- | Replace every eligible unmetered pure counter loop.
 powerProgram :: Program -> CasmDoc -> Either String (CasmDoc, Value)
-powerProgram = rewriteProgram "hc-cert/casm-power/v1" "no pure affine counter loop" candidate
+powerProgram prog doc = do
+  standard <- apply candidate
+  -- The entry taking a range-check cursor cannot itself be a scalar loop.
+  -- The other function must already admit a power rewrite.
+  case docFunctions doc of
+    [_, _] -> apply withRange
+    _ -> pure standard
+  where
+    apply plan = rewriteProgram "hc-cert/casm-power/v1" "no pure affine counter loop" plan prog doc
+    withRange p fn block = case zeroRange p fn block of
+      Just pair -> Just pair
+      Nothing -> candidate p fn block

@@ -26,6 +26,7 @@ library
     HairyCairo.Opt.O2.Driver
     HairyCairo.Opt.O2.Loop
     HairyCairo.Opt.O2.Power
+    HairyCairo.Opt.O2.ZeroRange
     HairyCairo.Opt.O2.Rewrite
     HairyCairo.Opt.O2.Checked
     HairyCairo.Opt.O2.Fold

@@ -13,6 +13,34 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PRIME = (1 << 251) + 17 * (1 << 192) + 1
 HOLDOUTS = {
+    "range_pair": """
+        fn main(n: u16) -> felt252 {
+            let mut x: felt252 = 3;
+            let mut y: felt252 = 7;
+            for _ in 0..n {
+                let t = x * 7 + y;
+                x = y;
+                y = t;
+            }
+            x
+        }""",
+    "range_wide": """
+        fn main(n: u128) -> felt252 {
+            let mut x: felt252 = 5;
+            for _ in 0..n { x = x * 5 + 7; }
+            x
+        }""",
+    "range_inputs": """
+        fn main(a: felt252, b: felt252, n: u64) -> felt252 {
+            let mut x = a;
+            let mut y = b;
+            for _ in 0..n {
+                let t = x + y;
+                x = y;
+                y = t;
+            }
+            y
+        }""",
     "biased": """
         fn main(n: felt252) -> felt252 {
             let mut i = 0;
@@ -147,6 +175,48 @@ def mutate(check, paths, temp):
             reject(2, "instructions", i, "body", "AssertEq", "b", "BinOp", "op",
                    "Add" if op == "Mul" else "Mul")
     return count
+
+
+def range_controls(check, paths, temp):
+    """Change each caller instruction, the typed endpoint, and the callee witness."""
+    sierra, old, new, proof = docs = [json.loads(p.read_bytes()) for p in paths]
+    changes = 0
+
+    def reject(index, edit):
+        nonlocal changes
+        doc = deepcopy(docs[index])
+        edit(doc)
+        if doc == docs[index]:
+            raise ValueError("empty range mutation")
+        temp.write_text(json.dumps(doc))
+        args = list(paths)
+        args[index] = temp
+        run(check, "casm-power", *args, expect=1)
+        changes += 1
+
+    for side, doc in [(1, old), (2, new)]:
+        stop = doc["functions"][1]["entry"]
+        for i, ins in enumerate(doc["instructions"]):
+            if ins["pc"] < stop:
+                reject(side, lambda d, k=i: d["instructions"][k].update(inc_ap=not ins["inc_ap"]))
+    for ident in ("felt252", "i32", "GasBuiltin"):
+        reject(0, lambda d: next(row["long_id"] for row in d["type_declarations"]
+                                 if row["long_id"]["generic_id"] == "u32").update(generic_id=ident))
+    reject(0, lambda d: d["funcs"][0]["signature"]["ret_types"].reverse())
+    reject(1, lambda d: d["instructions"][3].update(hints=[]))
+    reject(1, lambda d: d["instructions"][3]["hints"][0]["TestLessThan"]["rhs"].update(Immediate="0x2"))
+    reject(1, lambda d: d["instructions"][7]["body"]["AssertEq"]["b"]["DoubleDeref"][0].update(offset=-3))
+    reject(2, lambda d: d["instructions"][0]["body"]["AssertEq"]["b"].update(Immediate="0x1"))
+    reject(2, lambda d: d["instructions"][1]["body"]["AssertEq"]["b"]["Deref"].update(offset=-4))
+    call = next(i for i, v in enumerate(new["instructions"]) if "Call" in v["body"])
+    reject(2, lambda d: d["instructions"][call]["body"]["Call"]["target"].update(Immediate="0x4"))
+    for offset in (1, 2):
+        reject(2, lambda d: d["instructions"][call + offset]["body"]["AssertEq"]["b"]["Deref"].update(offset=-2))
+    reject(3, lambda d: d["loops"].pop())
+    reject(3, lambda d: d["loops"].pop(0))
+    reject(3, lambda d: d["loops"][0].update(kind="unrecognized"))
+    reject(3, lambda d: d["loops"][0].update(width=0))
+    return changes
 
 
 def fib(n):
@@ -331,7 +401,11 @@ def evaluate(bins, tmp, name):
 
     def execute(n, optimized):
         args = ["--casm", new] if optimized else []
-        result = json.loads(run(vm, "run", s if optimized else base, "--arg", str(n), *args))
+        inputs = ["--arg", "29", "--arg", "31"] if name == "range_inputs" else []
+        result = json.loads(run(vm, "run", s if optimized else base, *inputs, "--arg", str(n), *args))
+        if optimized and (name.startswith("range_") or name == "fib"):
+            if result["builtins"].get("range_check_builtin", 0) != 0:
+                raise ValueError(f"{name}: did not remove typed zero-range comparison")
         if result["status"] != "success" or result["gas"]:
             raise ValueError(f"bad result on {name}({n}): {result}")
         return [int(v) for v in result["values"]], result["steps"]
@@ -359,7 +433,26 @@ def evaluate(bins, tmp, name):
             got, _ = execute(n, True)
             if got != [ref]:
                 raise ValueError(f"{name}({n}): expected {ref}, got {got}")
+    if name.startswith("range_"):
+        width = {"range_pair": 16, "range_wide": 128, "range_inputs": 64}[name]
+        big = [(1 << (width - 1)) + d for d in (-1, 0, 1)] + [(1 << width) - 1]
+        for n in big:
+            if name == "range_pair":
+                x, y = 3, 7
+                for _ in range(n):
+                    x, y = y, (7 * x + y) % PRIME
+                expected = x
+            elif name == "range_wide":
+                p = pow(5, n, PRIME)
+                expected = (5 * p + 7 * (p - 1) * pow(4, -1, PRIME)) % PRIME
+            else:
+                x, y = fib(n)
+                expected = (29 * x + 31 * y) % PRIME
+            if execute(n, True)[0] != [expected]:
+                raise ValueError(f"wrong range result for {name}({n})")
     count = mutate(check, (s, old, new, proof), here / "edit") if name == "biased" else 0
+    if name == "fib":
+        count += range_controls(check, (s, old, new, proof), here / "edit")
     run(unroll, s, old, "-o", here / "u", "--cert", here / "u.cert", "--checker", check, expect=3)
     return len(small), len(big), count, 0, 0
 
