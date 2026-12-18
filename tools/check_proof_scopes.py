@@ -265,6 +265,35 @@ class Mutations:
             stmt["branches"][0]["refs_out"][0][0]["binop"]["b"]["imm"] = "6"
             self.reject("invert a negative frame offset", "certificate branch disagrees", cert=cert)
 
+    def storage(self):
+        self.words("storage_base_address_from_felt252", [
+            ("wrong storage modulus", 3, -1),
+            ("wrong split on the high side", 5, 1),
+            ("raise the complement bound", 10, 1),
+            ("skip the endpoint check", 13, -1),
+            ("wrong split on the low side", 16, 1),
+            ("wrong endpoint", 24, 1),
+            ("jump into the panic", 26, -2),
+            ("allow the excluded endpoint", 28, -1),
+        ])
+
+    def boxed(self):
+        self.words("enum_boxed_match", [
+            ("read a payload instead of selector", 0, 1 << 32),
+            ("jump using the wrong cell", 1, -(1 << 32)),
+        ])
+        stmt = next(s for s in self.cert["statements"] if s["impl"] == "enum_boxed_match")
+        for i in (3, 5):
+            asm = deepcopy(self.casm)
+            pos = stmt["pc"] + i
+            asm["bytecode"][pos] = str(int(asm["bytecode"][pos]) + 1)
+            self.reject("misdirect a boxed match", "OBL-GLUE-BRANCH", casm=asm)
+        for i in range(len(stmt["branches"])):
+            cert = deepcopy(self.cert)
+            branch = cert["statements"][0]["branches"][i]
+            branch["refs_out"][0][0]["binop"]["b"]["imm"] = "4"
+            self.reject("shift the variant payload", "certificate branch disagrees", cert=cert)
+
     def signed(self):
         generic = "i8_overflowing_add_impl"
         i = self.ids.index(generic)
@@ -338,6 +367,11 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     trials = Mutations(checker, source, work, cert, ids)
     if source.name == "sn_storage":
         trials.system()
+        trials.storage()
+    elif source.name == "boxed_enum_gas":
+        trials.boxed()
+    elif source.name == "amm_swap":
+        trials.words("u256_is_zero", [("change the low exit", 1, 1), ("change the high exit", 3, 1)])
     elif source.name == "u128_math":
         trials.product()
     elif source.name == "byte_array":

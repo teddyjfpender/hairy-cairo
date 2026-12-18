@@ -29,6 +29,9 @@ import HairyCairoSpec.Refine.Libfuncs.Prices
 import HairyCairoSpec.Refine.Runner
 import HairyCairoSpec.Refine.Libfuncs.Runner
 import HairyCairoSpec.Refine.Libfuncs.Static
+import HairyCairoSpec.Refine.Libfuncs.Double
+import HairyCairoSpec.Refine.Libfuncs.Storage
+import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
 
 /-! # Registry of certified libfunc implementations
 
@@ -211,6 +214,12 @@ inductive Impl where
   | localBox (delta : Nat) (n : Nat)
   /-- Point at the declared constant in its segment. -/
   | staticBox (delta : Nat) (skip : Nat) (cells : List Int)
+  /-- Read the high limb only when the low limb is zero. -/
+  | doubleIsZero
+  /-- Reduce to the Starknet storage base range by two checked splits. -/
+  | storageBase
+  /-- Dispatch on the selector word in the box. -/
+  | boxedEnum (sizes : List Nat) (table : List Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -251,6 +260,9 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .boxedEnum sizes _ => (Sierra.boxedEnum sizes).atRun
+  | .storageBase => fun _ => Sierra.storageBase
+  | .doubleIsZero => fun _ => Sierra.doubleIsZero
   | .staticBox _ _ cells => (Sierra.constBox cells).atRun
   | .localBox _ n => (Sierra.intoBox n).atRun
   | .pricedRefund query _ k counts => Sierra.pricedRefund query k counts
@@ -336,6 +348,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .boxedEnum sizes table => boxedEnumImpl sizes table T ins
+  | .storageBase => storageBaseImpl ins
+  | .doubleIsZero => doubleIsZeroImpl T ins
   | .staticBox delta skip _ => staticBoxImpl delta skip ins
   | .localBox delta n => localBoxImpl delta n ins
   | .pricedRefund query delta k counts => pricedRefundImpl query delta k counts ins
@@ -462,6 +477,9 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | boxedEnum sizes table => intro _; exact boxedEnumImpl_sound h
+  | storageBase => intro _; exact (storageBaseImpl_sound h).heap
+  | doubleIsZero => intro _; exact (doubleIsZeroImpl_sound h).heap
   | staticBox delta skip cells => intro _; exact staticBoxImpl_sound h cells
   | localBox delta n => exact localBoxImpl_sound h
   | pricedRefund query delta k counts => exact pricedRefundImpl_sound h
@@ -574,6 +592,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .boxedEnum _ _ => ``HairyCairoSpec.Refine.boxedEnumImpl_sound
+  | .storageBase => ``HairyCairoSpec.Refine.storageBaseImpl_sound
+  | .doubleIsZero => ``HairyCairoSpec.Refine.doubleIsZeroImpl_sound
   | .staticBox _ _ _ => ``HairyCairoSpec.Refine.staticBoxImpl_sound
   | .localBox _ _ => ``HairyCairoSpec.Refine.localBoxImpl_sound
   | .pricedRefund _ _ _ _ => ``HairyCairoSpec.Refine.pricedRefundImpl_sound
@@ -733,6 +754,14 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | some a =>
       [(0, renderTestLessThan s!"Deref({renderCell a})" (2 ^ 128) (tmp 0)),
        (2, renderDivMod (a.shift 1) (2 ^ 128) (tmp 3) (tmp 4))]
+    | none => []
+  | .storageBase, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      let bound := Sierra.storageBound
+      [(0, renderTestLessThan s!"Deref({renderCell a})" bound (tmp 5)),
+       (4, renderLinearSplit (tmp 4) (PRIME - bound) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
+       (15, renderLinearSplit (tmp 4) bound (2 ^ 128 - 2) ⟨.ap, -2⟩ ⟨.ap, -1⟩)]
     | none => []
   | .wideInterval len, [_, ra] =>
     match ra.asDeref with

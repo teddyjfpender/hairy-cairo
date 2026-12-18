@@ -242,6 +242,9 @@ families =
   , ("get_builtin_costs", "getBuiltinCosts", "get_builtin_costs")
   , ("local_into_box", "localBox", "local_into_box")
   , ("const_as_box", "staticBox", "const_as_box")
+  , ("u256_is_zero", "noArgs", "u256_is_zero")
+  , ("storage_base_address_from_felt252", "noArgs", "storage_base_address_from_felt252")
+  , ("enum_boxed_match", "boxedEnum", "enum_boxed_match")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -273,6 +276,7 @@ lemmas =
   , ("dup", "HairyCairoSpec.Refine.dupImpl_sound")
   , ("ec_neg", "HairyCairoSpec.Refine.ecNegImpl_sound")
   , ("ec_point_is_zero", "HairyCairoSpec.Refine.ecIsZeroImpl_sound")
+  , ("enum_boxed_match", "HairyCairoSpec.Refine.boxedEnumImpl_sound")
   , ("enum_from_bounded_int", "HairyCairoSpec.Refine.indexEnumImpl_sound")
   , ("enum_init", "HairyCairoSpec.Refine.enumInitImpl_sound")
   , ("enum_match", "HairyCairoSpec.Refine.enumMatch2Impl_sound")
@@ -302,6 +306,7 @@ lemmas =
   , ("signed_overflow", "HairyCairoSpec.Refine.signedOverflowImpl_sound")
   , ("small_overflowing_add", "HairyCairoSpec.Refine.smallOverflowingAddImpl_sound")
   , ("span_from_tuple", "HairyCairoSpec.Refine.spanFromTupleImpl_sound")
+  , ("storage_base_address_from_felt252", "HairyCairoSpec.Refine.storageBaseImpl_sound")
   , ("store_local", "HairyCairoSpec.Refine.storeLocalImpl_sound")
   , ("store_temp", "HairyCairoSpec.Refine.storeTempImpl_sound")
   , ("struct_boxed_deconstruct", "HairyCairoSpec.Refine.boxedStructImpl_sound")
@@ -314,6 +319,7 @@ lemmas =
   , ("u128_overflowing_add", "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound")
   , ("u128_safe_divmod", "HairyCairoSpec.Refine.uint128DivmodImpl_sound")
   , ("u128s_from_felt252", "HairyCairoSpec.Refine.uint128sFromFeltImpl_sound")
+  , ("u256_is_zero", "HairyCairoSpec.Refine.doubleIsZeroImpl_sound")
   , ("uint_eq", "HairyCairoSpec.Refine.uintEqImpl_sound")
   , ("uint_safe_divmod", "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound")
   , ("uint_sqrt", "HairyCairoSpec.Refine.uintSqrtImpl_sound")

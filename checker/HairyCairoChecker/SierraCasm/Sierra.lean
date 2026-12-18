@@ -297,6 +297,8 @@ inductive Family where
   | localBox
   /-- Boxed constant in a segment after the code. -/
   | staticBox
+  /-- Variant sizes from Sierra. Long jump destinations checked against each exit. -/
+  | boxedEnum
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -510,6 +512,9 @@ def families : List (String × Family) :=
    ("get_builtin_costs", .getBuiltinCosts),
    ("local_into_box", .localBox),
    ("const_as_box", .staticBox),
+   ("u256_is_zero", .noArgs .doubleIsZero),
+   ("storage_base_address_from_felt252", .noArgs .storageBase),
+   ("enum_boxed_match", .boxedEnum),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -685,6 +690,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let cells ← p.constCells 8 ty
     let offset := ((table.toList.take id.toNat).flatMap ConstSegment.words).length
     pure (.staticBox (ctx.bodyEnd + offset) skip cells)
+  | .boxedEnum => do
+    let ty ← d.args.head? >>= typeArg
+    let sizes ← p.enumVariants ty
+    guard (0 < sizes.length && sizes.length ≤ 127)
+    let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (3 + 2 * i) 0
+    pure (.boxedEnum sizes tbl)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

@@ -147,3 +147,20 @@ Earlier complete certificates had no words after code_size. They remain
 valid with an empty segment layout. The bytecode limit for a runtime
 helper includes all static segments, even when a program uses both forms.
 The runtime helper is described in [ADR 0021](0021-priced-gas.md).
+
+## Boxed dispatch, storage addresses and two-limb zero
+
+The boxed enum proof reads the selector from the loaded box. It proves
+the exact payload address for a direct pointer. Single-variant dispatch
+uses no instructions. The short form uses a conditional jump. The long
+form jumps through the reversed table after the selector load. Every
+entry must reach its designated Sierra branch.
+
+The storage base conversion is a reduction modulo 2^251 - 256. Its two
+paths establish complementary intervals by linear splits. One endpoint
+is excluded by a guard and a contradictory assertion. No hint is trusted
+to choose the correct path. The step counts are nine and ten respectively.
+
+The u256 zero test has two conditional jumps to the nonzero exit. The
+proof checks equality of the destinations after relative displacement,
+the exact returned pair and the shorter path when the low limb is nonzero.

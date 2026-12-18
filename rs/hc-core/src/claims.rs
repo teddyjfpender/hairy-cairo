@@ -29,6 +29,7 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "trim",
     "downcast",
     "elemSize",
+    "boxedEnum",
     "staticBox",
     "localBox",
     "getBuiltinCosts",

@@ -143,6 +143,10 @@ registryOnly registry prog costTable (LongId generic args) = do
       | ArgType t : ArgValue i : _ <- args
       , Just sizes <- variants t ->
           claimIf (length sizes > 2 && length sizes <= 127 && 0 <= i && i < fromIntegral (length sizes))
+    "boxedEnum"
+      | ArgType t : _ <- args
+      , Just sizes <- variants t ->
+          claimIf (not (null sizes) && length sizes <= 127)
     "enumMatch" | ArgType t : _ <- args, Just [_, _] <- variants t -> Just (Text.pack name)
     "enumMatch"
       | ArgType t : _ <- args

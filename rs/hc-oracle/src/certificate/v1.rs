@@ -236,6 +236,10 @@ fn registry_only(
             let index = usize::try_from(args.get(1).and_then(value_arg)?).ok()?;
             sizes.len() > 2 && sizes.len() <= 127 && index < sizes.len()
         }
+        "boxedEnum" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            !sizes.is_empty() && sizes.len() <= 127
+        }
         "enumMatch" => {
             let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
             if sizes.len() == 2 {
@@ -281,31 +285,32 @@ fn registry_only(
             let [t] = args.as_slice() else { return None };
             range_of(types, type_arg(t)?).is_some()
         }
-        // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
-        // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.
-        "downcast" => {
-            let [src, dst] = args.as_slice() else { return None };
-            let (src, dst) = (type_arg(src)?, type_arg(dst)?);
-            let (fl, fu) = range_of(types, src)?;
-            let (tl, tu) = range_of(types, dst)?;
-            let bound = num_bigint::BigInt::from(1) << 128_u32;
-            let zero = num_bigint::BigInt::from(0);
-            if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
-                return Some("downcast_both");
-            }
-            if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
-                return Some("downcast_nonnegative");
-            }
-            fl == zero
-                && tl == zero
-                && tu > zero
-                && fu <= bound
-                && tu < bound
-                && (tu < fu || src == dst)
-        }
+        "downcast" => return downcast_claim(types, args, name),
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Derive the number and direction of checked bounds from Sierra's two ranges.
+fn downcast_claim(
+    types: &Types<'_>,
+    args: &[GenericArg],
+    name: &'static str,
+) -> Option<&'static str> {
+    let [src, dst] = args else { return None };
+    let (src, dst) = (type_arg(src)?, type_arg(dst)?);
+    let (fl, fu) = range_of(types, src)?;
+    let (tl, tu) = range_of(types, dst)?;
+    let bound = num_bigint::BigInt::from(1) << 128_u32;
+    let zero = num_bigint::BigInt::from(0);
+    if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
+        return Some("downcast_both");
+    }
+    if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
+        return Some("downcast_nonnegative");
+    }
+    (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
+        .then_some(name)
 }
 
 /// The number of cells of a constant type as the checker derives them (`Sierra.constCells`):

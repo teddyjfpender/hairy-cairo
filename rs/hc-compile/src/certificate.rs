@@ -134,6 +134,10 @@ fn registry_only(
             let i = usize::try_from(i).ok()?;
             sizes.len() > 2 && sizes.len() <= 127 && i < sizes.len()
         }
+        "boxedEnum" => {
+            let sizes = enum_variant_sizes(reg, prog, first?)?;
+            !sizes.is_empty() && sizes.len() <= 127
+        }
         "enumMatch" => {
             let sizes = enum_variant_sizes(reg, prog, first?)?;
             if sizes.len() == 2 {
@@ -176,32 +180,33 @@ fn registry_only(
             let [GenericArg::Type(t)] = libfunc.args.as_slice() else { return None };
             checker_range(prog, *t).is_some()
         }
-        // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
-        // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.
-        "downcast" => {
-            let [GenericArg::Type(src), GenericArg::Type(dst)] = libfunc.args.as_slice() else {
-                return None;
-            };
-            let (fl, fu) = checker_range(prog, *src)?;
-            let (tl, tu) = checker_range(prog, *dst)?;
-            let bound = BigInt::from(1) << 128_u32;
-            let zero = BigInt::from(0);
-            if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
-                return Some("downcast_both");
-            }
-            if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
-                return Some("downcast_nonnegative");
-            }
-            fl == zero
-                && tl == zero
-                && tu > zero
-                && fu <= bound
-                && tu < bound
-                && (tu < fu || src == dst)
-        }
+        "downcast" => return downcast_claim(prog, &libfunc.args, name),
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Derive the number and direction of checked bounds from Sierra's two ranges.
+fn downcast_claim(
+    prog: &SierraProgram,
+    args: &[GenericArg],
+    name: &'static str,
+) -> Option<&'static str> {
+    let [GenericArg::Type(src), GenericArg::Type(dst)] = args else {
+        return None;
+    };
+    let (fl, fu) = checker_range(prog, *src)?;
+    let (tl, tu) = checker_range(prog, *dst)?;
+    let bound = BigInt::from(1) << 128_u32;
+    let zero = BigInt::from(0);
+    if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
+        return Some("downcast_both");
+    }
+    if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
+        return Some("downcast_nonnegative");
+    }
+    (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
+        .then_some(name)
 }
 
 /// Upstream's `Range::from_type_info`, half-open, for signed and unsigned integers and `BoundedInt` only (the
