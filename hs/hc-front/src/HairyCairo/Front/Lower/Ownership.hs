@@ -53,11 +53,15 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
 -- project an individual member from it. In particular both outputs of
 -- get_available_gas alias its input. Only the first output does for
 -- get_unspent_gas, whose second output requires computing the balance.
+intLib :: Text -> [Text] -> Bool
+intLib name suffixes = name `elem` [nameOf (ctor w) <> suffix | ctor <- [uint,sint],
+                                     w <- [8,16,32,64,128], suffix <- suffixes]
+
 reinterpret :: Text -> Bool
 reinterpret name =
      name `elem` ["upcast", "bool_to_felt252", "storage_address_to_felt252",
                   "contract_address_to_felt252", "class_hash_to_felt252"]
-  || name `elem` [nameOf (ctor w) <> "_to_felt252" | ctor <- [uint,sint], w <- [8,16,32,64,128]]
+  || intLib name ["_to_felt252"]
 
 aliases :: LFunction -> Live -> Live
 aliases fn initial = foldl' add initial statements
@@ -278,8 +282,7 @@ prepare direct immediate plus (Op name _) original args
         let builtin = nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "SegmentArena", "EcOp", "System", "AddMod", "MulMod"]
             constRhs = name `elem` ["felt252_add","felt252_sub","felt252_mul",
                                     "bounded_int_add","bounded_int_sub","bounded_int_mul"]
-                    || name `elem` [nameOf (ctor w) <> suffix | ctor <- [uint,sint],
-                                    w <- [8,16,32,64,128], suffix <- ["_eq","_wide_mul"]]
+                    || intLib name ["_eq","_wide_mul"]
             rhs = constRhs && index == 1 && Set.member src immediate
             append = name == "array_append" && index == 0 && Set.member src plus
         pure [(v,v) | not (builtin || rhs || append || Set.member src direct)]
@@ -355,7 +358,8 @@ lineariseFn prog unknown raw = do
                         , Invoke (Op op _) _ outs <- statements
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
                                      "bounded_int_wrap_non_zero", "unwrap_non_zero",
-                                     "blake2s_compress", "blake2s_finalize"]
+                                     "blake2s_compress", "blake2s_finalize", "u128_guarantee_mul",
+                                     "bounded_int_div_rem"] || intLib op ["_sqrt","_safe_divmod"]
                         , v <- outs]
                         <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                               , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
@@ -363,6 +367,11 @@ lineariseFn prog unknown raw = do
                               , op `elem` ["bounded_int_trim_min", "bounded_int_trim_max",
                                            "enum_match", "enum_snapshot_match", "withdraw_gas"]
                               , MatchArmL _ outs <- arms, v <- outs]
+                        <> [v | LBlock _ (EndMatch (Op op _) _ (MatchArmL _ outs : _)) <- Map.elems (lfnBlocks fn)
+                              , op `elem` ["downcast","u128s_from_felt252"]
+                                || intLib op ["_overflowing_add","_overflowing_sub","_overflowing_add_impl",
+                                              "_overflowing_sub_impl","_diff","_try_from_felt252"]
+                              , v <- drop 1 outs]
                         <> [v | LBlock _ (EndMatch (Op "int_range_pop_front" _) _ arms) <- Map.elems (lfnBlocks fn)
                               , MatchArmL _ [_,v] <- arms]
                         <> [v | LBlock _ (EndGoto _ pairs) <- Map.elems (lfnBlocks fn), (v,_) <- pairs])

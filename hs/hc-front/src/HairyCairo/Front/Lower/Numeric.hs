@@ -2,7 +2,7 @@
 -- verification of every wide-multiply and division guarantee. No arithmetic
 -- is performed on the compiler host except decomposition of source literals.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
+  ( numeric, unitStep, literalDivisor, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)
@@ -41,6 +41,18 @@ unitStep op [x,Expr t _ (ELit 1)]
             one (Op "upcast" [Type after,Type t]) [y] t
       in Just (x, \v -> split [] (typed trim t) [v] [([],const (panic msg)), ([before],step)])
 unitStep _ _ = Nothing
+
+-- A positive, in-range source literal can be emitted as NonZero directly.
+-- Retain the zero check and its panic for runtime or zero-valued divisors.
+literalDivisor :: Text -> [Expr] -> Maybe (Expr, LVar -> Build LVar)
+literalDivisor op [x, Expr t _ (ELit n)]
+  | op `elem` ["div","mod"], t == exprTy x
+  , Just (False,w) <- integerWidth t, w <= 128, n > 0, n < 2 ^ w =
+      Just (x, \v -> do
+        d <- literalValue (nonzero t) n
+        (q,r) <- divmodValue v d
+        pure (if op == "div" then q else r))
+literalDivisor _ _ = Nothing
 
 zeroCase :: LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
 zeroCase x zero non = do
@@ -281,7 +293,7 @@ arith how op a b = do
       zeroCase hi (signedWord t lo negative failure) (const failure)
     Named "u128" | op == "mul" -> do
       (lo,hi) <- mul128 a b
-      assertHighZero lo hi
+      one (plain "u128_to_felt252") [hi] felt >>= assertHighZero lo
     _ | op `elem` ["add","sub"] -> withOverflow op a b done
       | op == "mul", Just (signed,w) <- integerWidth t, w < 128 -> do
           wide <- wideMul a b

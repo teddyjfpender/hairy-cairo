@@ -13,7 +13,7 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Numeric (unitStep)
+import HairyCairo.Front.Lower.Numeric (literalDivisor, unitStep)
 import HairyCairo.Front.Mono (calls, descendants)
 import HairyCairo.Front.Types
 
@@ -80,7 +80,8 @@ effects e = case exprKind e of
           <> [Named "AddMod" | op == "circuit_eval"]
           <> [Named "MulMod" | op == "circuit_eval"]
           <> [Named "EcOp" | op == "ec_state_add_mul"]
-        canPanic = (arithmetic && integer) || (op == "div" && ty == Named "qm31")
+        safeDivisor = case literalDivisor op args of Just _ -> True; Nothing -> False
+        canPanic = (arithmetic && integer && not safeDivisor) || (op == "div" && ty == Named "qm31")
           || (op == "div_rem" && case integerWidth ty of Just (True,_) -> True; _ -> False)
           || op `elem` ["circuit_next","circuit_done","execution_info","secp_generator","withdraw_gas","panic_with_felt252","assert","unwrap","unwrap_err","unwrap_syscall","expect","array_at","array_slice"
                        ,"nullable_deref","byte_at","byte_array_at","append_byte"]
