@@ -53,4 +53,20 @@ def Heap.read (H : Heap) (p : Felt) (n : Nat) : Option Value :=
 /-- A libfunc whose relation reads the heap. A relation that does not read it is `fun _ => sem`. -/
 abbrev HeapSem := Heap → LibfuncSem
 
+/-- A program runs in one heap. The runner places a return instruction
+at the word immediately after the relocated program and the pointer to
+its builtin prices in the following word. The end address is fixed by
+the actual load base and bytecode length. -/
+structure RunContext where
+  /-- The write-once memory of the execution. -/
+  heap : Heap
+  /-- First address after the loaded bytecode. -/
+  limit : Nat
+
+/-- The statement relation in a particular execution. -/
+abbrev ExecSem := RunContext → LibfuncSem
+
+/-- Ordinary heap operations are independent of the load address. -/
+def HeapSem.atRun (sem : HeapSem) : ExecSem := fun ctx => sem ctx.heap
+
 end HairyCairoSpec.Sierra

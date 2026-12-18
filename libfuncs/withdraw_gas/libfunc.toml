@@ -4,7 +4,7 @@ id = "withdraw_gas"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Gas"
 proof_scope = "gas_metadata"
-notes = "Only the constant-cost form (10 words, ap change 2 on both branches). Proved: branch 0 iff gas >= k, new gas = gas - k; branch 1 iff gas < k, gas unchanged. The verifier supplies k as gas metadata or derives k from local costs. The amount is bound to the Sierra file. The pricing inputs are external (ADR 0012)."
+notes = "Gas.withdrawGasImpl_sound for the constant form. Runner.pricedWithdrawalImpl_sound for the runtime price table. Both prove affordability, deduction and rejection for 128-bit counters and totals. The verifier provides the constant and usage counts. Runtime prices are external (ADR 0021)."
 
 [upstream]
 version = "2.19.6"

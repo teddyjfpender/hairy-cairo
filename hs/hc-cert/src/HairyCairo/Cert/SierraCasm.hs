@@ -105,8 +105,7 @@ typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
 -- @fixed@ family is claimed outright, so a new registry entry of that kind is claimed as soon as
 -- its row is added (and the module regenerated). The other kinds re-derive an amount from the declaration and are
 -- claimed when this producer can derive it too; the baseline kinds are 'implementationOf''s. The
--- gas libfuncs are certified only in their constant-cost form, so 'costTable' (the statement
--- reads upstream's builtin cost table) excludes them.
+-- 'costTable' flag selects the gas implementation that reads the runtime price table.
 registryOnly :: Registry -> Program -> Bool -> LongId -> Maybe Text
 registryOnly registry prog costTable (LongId generic args) = do
   (kind, name) <- lookup generic [(g, (k, n)) | (g, k, n) <- ClaimTable.families]
@@ -115,6 +114,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "noArgs" -> claimIf (null args)
     "signedOverflow" -> claimIf (null args)
     "withdrawGasAll" -> claimIf (null args)
+    "getBuiltinCosts" -> claimIf (null args)
     "fixed" -> claimIf True
     "feltConst" | ArgValue _ : _ <- args -> claimIf True
     "feltOpConst" | ArgValue _ : _ <- args -> claimIf True
@@ -129,9 +129,9 @@ registryOnly registry prog costTable (LongId generic args) = do
     -- @array_len@ of a one-cell element (the checker's @unitElem@).
     "unitElem" | ArgType t : _ <- args -> claimIf (typeSize registry t == Just 1)
     "finalizeLocals" -> claimIf True
-    "redepositGas" -> claimIf (not costTable)
-    "withdrawGas" -> claimIf (not costTable)
-    "unspentGas" -> claimIf (not costTable)
+    "redepositGas" -> if costTable then Just "priced_refund" else claimIf True
+    "withdrawGas" -> if costTable then Just "withdraw_gas_priced" else claimIf True
+    "unspentGas" -> if costTable then Just "priced_refund" else claimIf True
     -- A constant of one or more cells (the checker's @constCells@): @NonZero@ of one, a struct
     -- of them, or one cell. The plain one-cell form is the baseline's.
     "constAsImmediate" | ArgType c : _ <- args -> claimIf (isJust (constCells (8 :: Int) c))

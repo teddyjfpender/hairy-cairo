@@ -27,13 +27,14 @@ typing and lowering are outside this theorem.
 | `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
 | `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |
 | `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
-| `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can also inspect memory. |
+| `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can inspect memory. `ExecSem` can also inspect the end address of the loaded bytecode. |
 | `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |
 | `Refine/{Paths,Equations,Test,Choice,Join,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
 | `Refine/Libfuncs/*.lean` | Instantiation and proof for each supported family. The registry maps the concrete declaration to a specialization. |
 | `Refine/{Glue,Golden,Env}.lean` | Reference environments, assembly of statements and comparisons with upstream examples. |
 | `Refine/{Soundness,Calls}.lean` | `PStmt`, `Returns`, `IllTyped`, program annotations and their composition, including calls and recursion. |
 | `Refine/Deferred.lean` | Strengthening a relation using the actual continuation, including through calls. |
+| `Refine/{Runner,ReturnCall}.lean` | Check the return instruction and restore the caller’s frame for a runtime table fetch. |
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
 
@@ -75,13 +76,14 @@ The following modules implement the executable checks.
 | `SierraCasm/Glue.lean` | Match the generated words, exit destinations, ap changes, references, hint positions and citations. Count every conditional proof scope. |
 | `SierraCasm/Shape.lean` | Reject structurally inconsistent unclaimed statements, including impossible branches or illegal hints. Passing this check adds no certified statements. |
 | `SierraCasm/Kernel.lean` | Check the whole annotation, its entry conditions and all deferred pairings. Prove `check_sound_local` and `check_sound`. |
+| `SierraCasm/Closed.lean` | Reject partial certificates in strict mode and prove typed and Core refinements under the corresponding Lean witnesses. |
 | `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
 | `Opt/*.lean` | Check separate optimization certificates. |
 
 The [executable](../../checker/Main.lean) accepts the v1 inputs via
 `hc-check sierra-casm SIERRA CASM CERT`. The verifier chooses gas semantics.
-`--meta` supplies amounts, `--costs` supplies local costs for the solver and
-passing both checks agreement. `--no-gas` selects unmetered execution.
+`--meta` supplies amounts and builtin usage counts. `--costs` supplies local
+costs for the solver. Passing both checks agreement on amounts and counts. `--no-gas` selects unmetered execution.
 
 ### What a complete certificate proves
 
@@ -91,6 +93,17 @@ their designated cells, bounded code addresses and ap, and `RcHyp` for
 each reached implementation. For a well-typed execution the flattened
 Sierra return values equal the values on the CASM stack. The theorem does
 not assert termination. It allows `IllTyped` if a Sierra precondition fails.
+
+The run may stay within the original code interval or execute the loaded
+RET immediately after the bytecode. The latter is a real VM step used for
+[runtime prices](../adr/0021-priced-gas.md). The proof checks the call,
+the saved pc and frame and the table address after relocation.
+
+`check_sound_typed` eliminates the ill-typed outcome given a proof of
+invariant preservation and admissible entry arguments. `check_sound_core`
+connects a validated Core field expression to the single returned felt.
+These are additional Lean witnesses, as described in
+[ADR 0022](../adr/0022-typed-refinement.md).
 
 `check_sound_local` uses the relation proved at each statement in isolation.
 For `u128_guarantee_mul` it binds the candidate result cells to a token.

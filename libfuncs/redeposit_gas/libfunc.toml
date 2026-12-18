@@ -4,7 +4,7 @@ id = "redeposit_gas"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Locals"
 proof_scope = "gas_metadata"
-notes = "Only the form without a cost-table fetch (no code, gas + k). The verifier supplies k as gas metadata or derives k from local costs. The amount is bound to the Sierra file. The pricing inputs are external (ADR 0012)."
+notes = "Locals.redepositGasImpl_sound for the constant form. Runner.pricedRefundImpl_sound for the runtime price table. Both prove the deferred addition. The verifier provides the constant and usage counts. Runtime prices are external (ADR 0021)."
 
 [upstream]
 version = "2.19.6"

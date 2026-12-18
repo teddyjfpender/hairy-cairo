@@ -239,6 +239,7 @@ families =
   , ("i128_overflowing_add_impl", "signedOverflow", "signed_overflow")
   , ("i128_overflowing_sub_impl", "signedOverflow", "signed_overflow")
   , ("withdraw_gas_all", "withdrawGasAll", "withdraw_gas_all")
+  , ("get_builtin_costs", "getBuiltinCosts", "get_builtin_costs")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -279,6 +280,7 @@ lemmas =
   , ("felt252_op_const", "HairyCairoSpec.Refine.feltOpConstImpl_sound")
   , ("finalize_locals", "HairyCairoSpec.Refine.finalizeLocalsImpl_sound")
   , ("gas_reserve_create", "HairyCairoSpec.Refine.gasReserveCreateImpl_sound")
+  , ("get_builtin_costs", "HairyCairoSpec.Refine.getBuiltinCostsImpl_sound")
   , ("get_unspent_gas", "HairyCairoSpec.Refine.unspentGasImpl_sound")
   , ("int_diff", "HairyCairoSpec.Refine.intDiffImpl_sound")
   , ("int_range_pop_front", "HairyCairoSpec.Refine.intRangePopImpl_sound")
@@ -289,6 +291,7 @@ lemmas =
   , ("narrow_interval", "HairyCairoSpec.Refine.narrowIntervalImpl_sound")
   , ("overflowing_sub", "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound")
   , ("passthrough", "HairyCairoSpec.Refine.passthroughImpl_sound")
+  , ("priced_refund", "HairyCairoSpec.Refine.pricedRefundImpl_sound")
   , ("redeposit_gas", "HairyCairoSpec.Refine.redepositGasImpl_sound")
   , ("rename", "HairyCairoSpec.Refine.renameImpl_sound")
   , ("revoke_ap_tracking", "HairyCairoSpec.Refine.passthroughImpl_sound")
@@ -317,4 +320,5 @@ lemmas =
   , ("wide_interval", "HairyCairoSpec.Refine.wideIntervalImpl_sound")
   , ("withdraw_gas", "HairyCairoSpec.Refine.withdrawGasImpl_sound")
   , ("withdraw_gas_all", "HairyCairoSpec.Refine.withdrawGasAllImpl_sound")
+  , ("withdraw_gas_priced", "HairyCairoSpec.Refine.pricedWithdrawalImpl_sound")
   ]
