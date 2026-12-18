@@ -67,6 +67,11 @@ arithmetic e@(Expr t sp (EIntrinsic op _ [a,b]))
           ("sub",_,Just 0) -> a
           ("mul",Just 1,_) -> b
           ("mul",_,Just 1) -> a
+          -- The scalar types above all have Copy and Drop. A read can
+          -- disappear, but a call or a checked expression may mutate,
+          -- panic or incur an observable gas withdrawal even under * 0.
+          ("mul",Just 0,_) | EVar {} <- exprKind b -> a
+          ("mul",_,Just 0) | EVar {} <- exprKind a -> b
           _ -> e
 arithmetic e = e
 

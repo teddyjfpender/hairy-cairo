@@ -468,6 +468,27 @@ def generate(seed: int):
         fn main(x: felt252) -> u8 {
             if x == 0 { choose(200, 2, 0) } else { choose(0, 2, x) }
         }""", unary(0, 1, PRIME - 1))
+    yield Case("specialize_zero", """
+        #[inline(never)]
+        fn accumulate(k: u32, n: u32) -> u32 {
+            let scale = |x: u32| x * k + 1;
+            let mut acc = 0;
+            let mut i = 0;
+            while i != n {
+                acc += scale(i) + k;
+                i += 1;
+            }
+            acc
+        }
+        fn main(n: u32) -> u32 { accumulate(5, n) }
+        """, unary(0, 1, 2, 19, 35))
+    yield Case("specialize_zero_effects", """
+        #[inline(never)]
+        fn tick(ref x: u8) -> u8 { x += 1; x }
+        fn main(mut x: u8) -> (u8, u8) {
+            let y = 0 * tick(ref x) + (x + 1) * 0;
+            (x, y)
+        }""", unary(0, 1, 253, 254, 255))
     yield Case("thread_match", """
         fn main(x: felt252) -> (u32, u32) {
             let mut count = 0;
