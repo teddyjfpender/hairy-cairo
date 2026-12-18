@@ -9,6 +9,8 @@ import HairyCairoSpec.Casm.Instruction
 import HairyCairoSpec.Casm.Encoding
 import HairyCairoSpec.Casm.Ast
 import HairyCairoSpec.Casm.Memory
+import HairyCairoSpec.Casm.Blake
+import HairyCairoSpec.Casm.Packed
 import HairyCairoSpec.Casm.Step
 import HairyCairoSpec.Casm.Semantics
 import HairyCairoSpec.Casm.Run

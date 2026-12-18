@@ -29,7 +29,8 @@ typing and lowering are outside this theorem.
 | `Refine/ModArithmetic.lean` and `Refine/Libfuncs/ModInverse.lean` | Recover the four 128-bit columns of a modular inverse or prove a common factor obstruction. The two paths require different product verifiers. |
 | `Refine/Curve.lean` | A checked polynomial identity excludes zero ordinates. The module proves uniqueness of the canonical ordinate, secant closure and cancellation of the initial offset after one update. |
 | `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
-| `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |
+| `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers Stone and the [three additional opcode extensions](../adr/0029-vm-extensions.md). `RunIn` stops when control leaves a region. |
+| `Casm/{Packed,Blake}.lean` | Reduced QM31 arithmetic and the ten BLAKE2s compression rounds. The VM enforces operand forms, flags, input ranges and the output memory relation. |
 | `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
 | `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can inspect memory. `ExecSem` can also inspect the end address of the loaded bytecode. |
 | `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |

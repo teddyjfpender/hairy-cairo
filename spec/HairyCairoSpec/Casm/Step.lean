@@ -1,11 +1,13 @@
 import HairyCairoSpec.Casm.Encoding
 import HairyCairoSpec.Casm.Memory
+import HairyCairoSpec.Casm.Packed
+import HairyCairoSpec.Casm.Blake
 
 /-! # One VM step
 
 `Step mem s s'` holds when the instruction at `s.pc` in `mem`, executed from registers `s`, may
-lead to registers `s'`. Only the `stone` opcode extension is modelled; others have no step yet.
-The definition follows the Cairo paper, section 4.5.
+lead to registers `s'`. Stone instructions follow the Cairo paper, section 4.5.
+The extended opcode flags and arithmetic follow cairo-vm 3.2.0 (ADR 0029).
 -/
 
 namespace HairyCairoSpec.Casm
@@ -78,21 +80,48 @@ def opcodeHolds (i : Instruction) (s : Registers) (o : Operands) : Prop :=
   | .call => o.dst = Felt.ofNat' s.fp ∧ o.op0 = Felt.ofNat' (s.pc + i.size)
   | _ => True
 
-/-- One step of the stone VM. -/
+/-- Packed assertions check their result in the extension field.
+The other opcode extensions use the ordinary result computation. -/
+def vmRes (ext : OpcodeExtension) (r : Res) (o : Operands) : Option Felt :=
+  match ext with
+  | .qm31 => some o.dst
+  | _ => computeRes r o.op0 o.op1
+
+/-- Only ordinary AP increments or an unchanged AP are permitted. -/
+def extUpdates (i : Instruction) : Prop :=
+  i.pcUpdate = .regular ∧ (i.apUpdate = .regular ∨ i.apUpdate = .add1)
+
+/-- Three direct input cells and an output pointer at the current AP. -/
+def blakeStep (mem : Memory) (i : Instruction) (s : Registers) (o : Operands) (last : Bool) : Prop :=
+  extUpdates i ∧ i.opcode = .nop ∧ i.res = .op1 ∧
+    (i.op1Addr = .ap ∨ i.op1Addr = .fp) ∧
+    ∃ p, mem s.ap = some p ∧ Blake.Holds mem last o.op0 o.op1 o.dst p
+
+/-- Extra assertions associated with the extension bits. Validity for
+packed operations also follows from the two cases of `Packed.Holds`. -/
+def extensionHolds (mem : Memory) (i : Instruction) (s : Registers) (o : Operands) : Prop :=
+  match i.opcodeExtension with
+  | .stone => True
+  | .qm31 => extUpdates i ∧ i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧
+      Packed.Holds i.res o.op0 o.op1 o.dst
+  | .blake2s => blakeStep mem i s o false
+  | .blake2sFinalize => blakeStep mem i s o true
+
+/-- One VM step, including the selected opcode extension. -/
 inductive Step (mem : Memory) : Registers → Registers → Prop where
   /-- Fetch, decode, read operands, check assertions, update registers. -/
   | mk {s s' : Registers} {w : Felt} {i : Instruction} {o : Operands}
       {dstA op0A op1A : Nat}
       (fetch : mem s.pc = some w)
       (dec : decode w.val = some i)
-      (stone : i.opcodeExtension = .stone)
+      (ext : extensionHolds mem i s o)
       (dstAddr : addr (s.base i.dstRegister) i.off0.val = some dstA)
       (op0Addr : addr (s.base i.op0Register) i.off1.val = some op0A)
       (dstVal : mem dstA = some o.dst)
       (op0Val : mem op0A = some o.op0)
       (op1Addr : op1Address i s o.op0 = some op1A)
       (op1Val : mem op1A = some o.op1)
-      (resDef : o.res = computeRes i.res o.op0 o.op1)
+      (resDef : o.res = vmRes i.opcodeExtension i.res o)
       (asserts : opcodeHolds i s o)
       (pc : nextPc i s o = some s'.pc)
       (ap : nextAp i s o = some s'.ap)

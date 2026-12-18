@@ -51,6 +51,14 @@ def Instr.Sem (ins : Instr) (mem : Memory) (s s' : Registers) : Prop :=
   | .assertEq a r =>
     (∃ x, a.read mem s = some x ∧ r.eval mem s = some x) ∧
     s'.pc = s.pc + ins.size ∧ s'.ap = s.ap + incApBy ins.incAp ∧ s'.fp = s.fp
+  | .qm31 dst op lhs rhs =>
+    (∃ x y z, lhs.read mem s = some x ∧ rhs.eval mem s = some y ∧ dst.read mem s = some z ∧
+      Packed.Holds op.toRes x y z) ∧
+    s'.pc = s.pc + ins.size ∧ s'.ap = s.ap + incApBy ins.incAp ∧ s'.fp = s.fp
+  | .blake state count block last =>
+    (∃ h m t p, state.read mem s = some h ∧ block.read mem s = some m ∧
+      count.read mem s = some t ∧ mem s.ap = some p ∧ Blake.Holds mem last h m t p) ∧
+    s'.pc = s.pc + ins.size ∧ s'.ap = s.ap + incApBy ins.incAp ∧ s'.fp = s.fp
   | .addAp r =>
     ∃ v, r.eval mem s = some v ∧
       s'.pc = s.pc + ins.size ∧ s'.ap = (s.ap + v.val) % PRIME ∧ s'.fp = s.fp
@@ -167,7 +175,7 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     ins.Sem mem s s' := by
   have hok := Instr.offsetOk_of_valid hv
   cases h with
-  | mk fetch dec _stone dstAddr op0Addr dstVal op0Val op1Addr op1Val resDef asserts hpc hap hfp =>
+  | mk fetch dec ext dstAddr op0Addr dstVal op0Val op1Addr op1Val resDef asserts hpc hap hfp =>
   rename_i w i o dstA op0A op1A
   have hi := fetch_decode hl fetch dec
   subst hi
@@ -180,6 +188,7 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     have h1 := Offset.val_ofInt (hok r.desc.off1 (by simp [Instr.rawOffsets]))
     have h2 := Offset.val_ofInt (hok r.desc.off2 (by simp [Instr.rawOffsets]))
     simp only [Instr.repr, mkInstruction, h0, h1, h2, op1Address] at *
+    simp only [vmRes] at resDef
     have hev := r.eval_of_operands op0Addr op0Val op1Addr op1Val himm
     simp only [opcodeHolds] at asserts
     refine ⟨⟨o.dst, ?_, ?_⟩, ?_, ?_, ?_⟩
@@ -188,10 +197,40 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     · rw [hsize]; simp only [nextPc, Option.some.injEq] at hpc; exact hpc.symm
     · revert hap; cases inc <;> simp [nextAp, incApUpdate, incApBy] <;> exact fun h => h.symm
     · simp only [nextFp] at hfp; exact hfp.symm
+  | qm31 dst op a b =>
+    have h0 := Offset.val_ofInt (hok dst.offset (by simp [Instr.rawOffsets]))
+    have h1 := Offset.val_ofInt (hok a.offset (by simp [Instr.rawOffsets]))
+    have h2 := Offset.val_ofInt (hok b.toRes.desc.off2 (by simp [Instr.rawOffsets]))
+    simp only [Instr.repr, mkInstruction, h0, h1, h2, op1Address] at *
+    simp only [extensionHolds] at ext
+    refine ⟨⟨o.op0, o.op1, o.dst, ?_, ?_, ?_, ext.2.2.2⟩, ?_, ?_, ?_⟩
+    · simp [CellRef.read, CellRef.addr, op0Addr, op0Val]
+    · exact b.eval_of_op1 op1Addr op1Val himm
+    · simp [CellRef.read, CellRef.addr, dstAddr, dstVal]
+    · rw [hsize]; simp only [nextPc, Option.some.injEq] at hpc; exact hpc.symm
+    · revert hap; cases inc <;> simp [nextAp, incApUpdate, incApBy] <;> exact fun h => h.symm
+    · simp only [nextFp] at hfp; exact hfp.symm
+  | blake state count block last =>
+    have h0 := Offset.val_ofInt (hok count.offset (by simp [Instr.rawOffsets]))
+    have h1 := Offset.val_ofInt (hok state.offset (by simp [Instr.rawOffsets]))
+    have h2 := Offset.val_ofInt (hok block.offset (by simp [Instr.rawOffsets]))
+    simp only [Instr.repr, mkInstruction, h0, h1, h2, op1Address, op1AddressOf_toOp1Addr] at *
+    have result : ∃ p, mem s.ap = some p ∧ Blake.Holds mem last o.op0 o.op1 o.dst p := by
+      cases last <;> simp only [extensionHolds, Bool.false_eq_true, ↓reduceIte, blakeStep] at ext <;>
+        exact ext.2.2.2.2
+    obtain ⟨p, hp, out⟩ := result
+    refine ⟨⟨o.op0, o.op1, o.dst, p, ?_, ?_, ?_, hp, out⟩, ?_, ?_, ?_⟩
+    · simp [CellRef.read, CellRef.addr, op0Addr, op0Val]
+    · simp [CellRef.read, CellRef.addr, op1Addr, op1Val]
+    · simp [CellRef.read, CellRef.addr, dstAddr, dstVal]
+    · rw [hsize]; simp only [nextPc, Option.some.injEq] at hpc; exact hpc.symm
+    · revert hap; cases inc <;> simp [nextAp, incApUpdate, incApBy] <;> exact fun h => h.symm
+    · simp only [nextFp] at hfp; exact hfp.symm
   | addAp r =>
     have h1 := Offset.val_ofInt (hok r.desc.off1 (by simp [Instr.rawOffsets]))
     have h2 := Offset.val_ofInt (hok r.desc.off2 (by simp [Instr.rawOffsets]))
     simp only [Instr.repr, mkInstruction, h1, h2, op1Address] at *
+    simp only [vmRes] at resDef
     have hev := r.eval_of_operands op0Addr op0Val op1Addr op1Val himm
     have hres : o.res ≠ none := by
       intro hn; simp [nextAp, hn] at hap
@@ -204,7 +243,7 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     have h2 := Offset.val_ofInt (hok t.toRes.desc.off2 (by simp [Instr.rawOffsets]))
     simp only [Instr.repr, mkInstruction, h2, op1Address] at *
     have hev := t.eval_of_op1 op1Addr op1Val himm
-    simp only [computeRes] at resDef
+    simp only [vmRes, computeRes] at resDef
     refine ⟨o.op1, hev, ?_, ?_, ?_⟩
     · cases rel <;> simp_all [nextPc, jumpTarget]
     · revert hap; cases inc <;> simp [nextAp, incApUpdate, incApBy] <;> exact fun h => h.symm
@@ -233,7 +272,7 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     have hev := t.eval_of_op1 op1Addr op1Val himm
     simp only [opcodeHolds] at asserts
     obtain ⟨ad, ao⟩ := asserts
-    simp only [computeRes] at resDef
+    simp only [vmRes, computeRes] at resDef
     refine ⟨o.op1, hev, by rw [dstVal, ad], ?_, ?_, ?_, ?_⟩
     · rw [op0Val, ao, hsize]
     · cases rel <;> simp_all [nextPc, jumpTarget]
@@ -244,7 +283,7 @@ theorem Instr.sem_of_step {ins : Instr} {mem : Memory} {s s' : Registers}
     have hm2 := Offset.val_ofInt (show offsetOk (-2) = true by decide)
     simp only [Instr.repr, mkInstruction, hm1, hm2, op1Address, op1AddressOf,
       Registers.base] at *
-    simp only [computeRes] at resDef
+    simp only [vmRes, computeRes] at resDef
     refine ⟨o.op1, o.dst, ?_, ?_, ?_, ?_, ?_⟩
     · simp [CellRef.read, CellRef.addr, Registers.base, op1Addr, op1Val]
     · simp [CellRef.read, CellRef.addr, Registers.base, dstAddr, dstVal]

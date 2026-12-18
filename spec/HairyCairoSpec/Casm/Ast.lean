@@ -12,8 +12,9 @@ Hints are not part of an instruction here: they have no semantics (the VM treats
 hint writes as arbitrary) and live in the side table of the CASM artifact. Certificates refer to
 them by pc (`docs/spec/04-certificates.md` §4.4).
 
-Out of scope at M1, and rejected by `assemble`: `QM31AssertEq` and `Blake2sCompress` (opcode
-extensions other than `stone`), which `Casm.Step` does not model.
+The extended instruction forms restrict their operand choices before
+assembly. A QM31 assertion takes an addition or multiplication. A
+BLAKE2s operation takes three direct references and advances AP.
 -/
 
 namespace HairyCairoSpec.Casm
@@ -54,12 +55,16 @@ inductive ResOperand where
   | binOp (op : Operation) (a : CellRef) (b : DerefOrImm)
   deriving DecidableEq, Repr
 
-/-- An instruction body (upstream `InstructionBody`, stone opcodes only). -/
+/-- An instruction body (upstream `InstructionBody`). -/
 inductive Body where
   /-- `ap += r`. -/
   | addAp (r : ResOperand)
   /-- `a = r`. -/
   | assertEq (a : CellRef) (r : ResOperand)
+  /-- A packed sum or product assertion. -/
+  | qm31 (dst : CellRef) (op : Operation) (lhs : CellRef) (rhs : DerefOrImm)
+  /-- One BLAKE2s block. The output pointer is at AP. -/
+  | blake (state count block : CellRef) (last : Bool)
   /-- `call rel t` / `call abs t`. -/
   | call (target : DerefOrImm) (relative : Bool)
   /-- `jmp rel t` / `jmp abs t`. -/
@@ -150,6 +155,15 @@ def Instr.repr (ins : Instr) : Instruction × Option Int :=
     let d := r.desc
     (mkInstruction a.offset d.off1 d.off2 a.register d.op0Register d.op1Addr d.res .regular
       (incApUpdate ins.incAp) .assertEq, d.imm)
+  | .qm31 dst op lhs rhs =>
+    let d := rhs.toRes.desc
+    let i := mkInstruction dst.offset lhs.offset d.off2 dst.register lhs.register d.op1Addr
+      op.toRes .regular (incApUpdate ins.incAp) .assertEq
+    ({ i with opcodeExtension := .qm31 }, d.imm)
+  | .blake state count block last =>
+    let i := mkInstruction count.offset state.offset block.offset count.register state.register
+      block.register.toOp1Addr .op1 .regular (incApUpdate ins.incAp) .nop
+    ({ i with opcodeExtension := if last then .blake2sFinalize else .blake2s }, none)
   | .call t rel =>
     let d := t.toRes.desc
     (mkInstruction 0 1 d.off2 .ap .ap d.op1Addr .op1 (if rel then .jumpRel else .jump) .add2 .call,
@@ -169,6 +183,8 @@ def Instr.rawOffsets (ins : Instr) : List Int :=
   match ins.body with
   | .addAp r => [-1, r.desc.off1, r.desc.off2]
   | .assertEq a r => [a.offset, r.desc.off1, r.desc.off2]
+  | .qm31 dst _ a b => [dst.offset, a.offset, b.toRes.desc.off2]
+  | .blake state count block _ => [count.offset, state.offset, block.offset]
   | .call t _ => [0, 1, t.toRes.desc.off2]
   | .jump t _ => [-1, t.toRes.desc.off1, t.toRes.desc.off2]
   | .jnz t c => [c.offset, -1, t.toRes.desc.off2]
@@ -179,6 +195,7 @@ def Instr.valid (ins : Instr) : Bool :=
   ins.rawOffsets.all offsetOk &&
   match ins.body with
   | .addAp _ | .call _ _ | .ret => !ins.incAp
+  | .blake .. => ins.incAp
   | _ => true
 
 /-- Words occupied. -/
@@ -216,6 +233,9 @@ theorem Instr.repr_wellFormed (ins : Instr) : ins.repr.1.WellFormed := by
   | addAp r => simp [Instr.repr, mkInstruction, Instruction.WellFormed, r.desc_res_ne]
   | assertEq a r => cases inc <;> simp [Instr.repr, mkInstruction, Instruction.WellFormed,
       r.desc_res_ne, incApUpdate]
+  | qm31 _ op _ _ => cases op <;> cases inc <;>
+      simp [Instr.repr, mkInstruction, Operation.toRes, Instruction.WellFormed, incApUpdate]
+  | blake _ _ _ _ => cases inc <;> simp [Instr.repr, mkInstruction, Instruction.WellFormed, incApUpdate]
   | jnz t c => cases inc <;> simp [Instr.repr, mkInstruction, Instruction.WellFormed, incApUpdate]
   | ret => simp [Instr.repr, mkInstruction, Instruction.WellFormed]
 
@@ -241,6 +261,11 @@ theorem Instr.size_eq (ins : Instr) : ins.size = ins.repr.1.size := by
   | assertEq a r =>
     simp only [Instr.size, Instr.repr, Instruction.size, mkInstruction, r.desc_imm_isSome]
     split <;> simp_all
+  | qm31 _ _ _ t =>
+    simp only [Instr.size, Instr.repr, Instruction.size, mkInstruction, t.toRes.desc_imm_isSome]
+    split <;> simp_all
+  | blake _ _ block _ =>
+    simp [Instr.size, Instr.repr, Instruction.size, mkInstruction, block.register.toOp1Addr_ne_imm]
   | call t _ =>
     simp only [Instr.size, Instr.repr, Instruction.size, mkInstruction, t.toRes.desc_imm_isSome]
     split <;> simp_all
