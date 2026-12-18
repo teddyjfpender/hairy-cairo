@@ -1,0 +1,79 @@
+{
+ "seed": 318,
+ "class": "MISCOMPILE-O2",
+ "checker": "rejected",
+ "upstream": {
+  "0": {
+   "status": "success",
+   "values": [
+    "11",
+    "1",
+    "5"
+   ],
+   "steps": 13
+  },
+  "1": {
+   "status": "success",
+   "values": [
+    "266",
+    "1",
+    "5"
+   ],
+   "steps": 32
+  },
+  "2": {
+   "status": "success",
+   "values": [
+    "6387",
+    "1",
+    "5"
+   ],
+   "steps": 51
+  },
+  "3": {
+   "status": "success",
+   "values": [
+    "153292",
+    "1",
+    "5"
+   ],
+   "steps": 70
+  },
+  "5": {
+   "status": "success",
+   "values": [
+    "88296318",
+    "1",
+    "5"
+   ],
+   "steps": 108
+  },
+  "8": {
+   "status": "success",
+   "values": [
+    "1220608304265",
+    "1",
+    "5"
+   ],
+   "steps": 165
+  },
+  "13": {
+   "status": "success",
+   "values": [
+    "9719244978143268422",
+    "1",
+    "5"
+   ],
+   "steps": 260
+  },
+  "40": {
+   "status": "success",
+   "values": [
+    "179199195282277192241208512114035956506659189415458746281",
+    "1",
+    "5"
+   ],
+   "steps": 773
+  }
+ }
+}

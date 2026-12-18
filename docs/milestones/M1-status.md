@@ -1,27 +1,104 @@
 # M1 status: certified Sierra→CASM on a libfunc subset
 
-Measured on `main` after merging `m1c/lean`, `m1c/prod`, `m1c/rs` and `o2/casm` into `e1c3c24`,
-plus the integration commit `112019e` (both producers claim the two new registry entries; Haskell
-coverage floor 46) and the libfunc status update in this commit. macOS aarch64 (Apple M5 Max),
-2026-12-18. `make clean`, then `make check`, `make conform` and `make bench`, in that order, on
-`112019e`. Every number below comes from a command in [Commands](#commands).
+**Current: integration of r4 on `main`** (`r4/prod`, `r4/lean`, `r4/o2check`, `r4/o2perf` merged
+onto `6c7e01a`, plus integration commits; see [Integration r4](#integration-r4-main)). macOS
+aarch64 (Apple M5 Max), 2026-12-18. `make clean`, then `make check` (which runs `make conform`),
+then the per-program registry run, then `make bench`. Sections 1-9 below are the earlier
+measurement on `112019e` (49-program corpus) and are kept for history; where they disagree with
+the table below, the table below is current.
 
-**Verdict: M1 is not exited.** Item by item (§7):
+**Verdict: M1 is not exited.** Item by item:
 
 | Exit criterion ([13-roadmap §M1](../spec/13-roadmap.md)) | Met? |
 |---|---|
-| Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **met** in that reading: Haskell 46 / 49, Rust 42 / 49, and every program either declines uses libfuncs outside the subset. Not met on the whole corpus |
-| D-HS-RS = 0 diffs, certificates included | **met** where both compile: 42 pass, 0 fail; 4 pending (Rust lags Haskell on `ec_ops`, `integer_sqrt`, `keccak_u256`, `sha256_words`, all outside the subset) |
-| `hc-check` accepts every corpus output | **met, all `partial`**: 49 / 49 oracle, 46 / 46 Haskell, 42 / 42 Rust; with registry claims and upstream gas metadata, 49 / 49 |
-| `check_sound` proved, no forbidden axioms | **proved under hypotheses, vacuous on the corpus**: proved for every `complete` certificate, calls and recursion included; axioms clean. **0 of 49** corpus certificates are `complete`, so it covers no corpus program |
-| Every subset libfunc `certified` | **not met**: 26 / 28 (`u128_guarantee_mul`, `u128s_from_felt252` only reproduced) |
-| F-INSTANCE / F-HINT / F-BRANCH / F-AP: ≥ 1 forgery per subset libfunc, all rejected | **not measured per libfunc**: all 727 claimed forgeries rejected, but recipes are per operator and case |
+| Haskell and Rust byte-identical to the oracle on every corpus case restricted to the subset | **met** in that reading: Haskell 60 / 61, Rust 60 / 61; `circuit_modmul` is declined by both (`try_into_circuit_modulus`) |
+| D-HS-RS = 0 diffs, certificates included | **met**: CASM and certificates 60 pass, 0 fail, 1 unsupported by both |
+| `hc-check` accepts every corpus output | **met, mostly `partial`**: 60 / 60 Haskell, 60 / 60 Rust, 61 / 61 oracle genuine triples; with registry claims and upstream gas metadata (now hash-bound), 61 / 61 |
+| `check_sound` proved, no forbidden axioms | **proved under hypotheses; applies to 13 of 61** corpus programs (registry certificates that are `complete`): `closures`, `conversions`, `felt_arith`, `felt_div`, `loop_break`, `loop_sum`, `match_enum`, `mutual_recursion`, `panic_path`, `recursion_fib`, `u16_math`, `u32_math`, `u64_math`. Axioms clean (2791 theorems). Hypotheses still open: `RcHyp`, `IllTyped`, memory totality; gas amounts are upstream's (bound to the program, not recomputed) |
+| Every subset libfunc `certified` | not re-measured at integration (was 26 / 28 at `112019e`) |
+| F-INSTANCE / F-HINT / F-BRANCH / F-AP: ≥ 1 forgery per subset libfunc, all rejected | **not measured per libfunc**: all 955 claimed forgeries rejected (1036 recipes), but recipes are per operator and case |
 
-Blocking exit, largest first: no complete corpus certificate (`array_append` alone blocks 45
-programs, §4); the two subset libfuncs; per-libfunc forgeries; trusted gas metadata; `RcHyp` and
-`IllTyped` hypotheses.
+Blocking exit, largest first: 48 of 61 programs not `complete` (`unbox` keeps 25 programs from
+it, `array_snapshot_pop_front` 18, `const_as_immediate` other forms 13,
+`u128_mul_guarantee_verify` 12, `u128_guarantee_mul` 10, cost-table `redeposit_gas` 9 and
+`withdraw_gas` 8); gas amounts not recomputed by a checked solver; `RcHyp` and `IllTyped`;
+per-libfunc forgeries.
 
-## Update: `r4/lean` (complete certificates, metadata binding)
+## Integration r4 (`main`)
+
+Merged in this order, branches kept: `r4/prod` (`2a8ead3`), `r4/lean` (`5d3b384`),
+`r4/o2check` (`47d623d`), `r4/o2perf` (`19d4c03`).
+
+**Conflict resolved: claim tables.** `r4/prod` replaced the producers' hand-copied claim tables
+with one shared table (`rs/hc-core/src/claim_table.rs`; Haskell module generated from it), while
+`r4/lean` added its new registry entries to the old hand-copied tables. The integration moved
+`r4/lean`'s entries into the shared table (rows for `array_append`, `felt252_div`,
+`u8/u16/u32/u64_wide_mul`, `downcast`, `bounded_int_add/sub/mul`, `bounded_int_trim_min/max`;
+lemmas for those and `enum_match_long`), added the family kinds `trim` and `downcast`, and taught
+all three producers (`hc-oracle`, `hc-hs`, `hc compile`) the registry-only forms of
+`constAsImmediate` (`NonZero` constants), `enumInit` and `enumMatch` (3 to 127 variants). The
+three producers' registry certificates are byte-equal: `hc-cert` test (Haskell = oracle, 60
+programs) and `registry_claims_equal_the_oracles` (Rust = oracle) both pass.
+
+**Producers re-run on the final registry** (`python3 -I int_rank.py`: for each of the 61 corpus
+programs `hc-oracle cert --claims registry`, `hc-oracle gas-meta`,
+`hc-check sierra-casm <sierra> <casm> <cert> --meta <meta>`):
+
+| What | `112019e` (49 programs) | `r4/lean` alone (49) | **integrated `main` (61)** |
+|---|---|---|---|
+| Oracle registry certificates accepted with `--meta` | 49 / 49 | 49 / 49 | **61 / 61** |
+| `complete`, "check_sound applies" | 0 | 13 | **13** (none of the 12 new Starknet-pattern programs) |
+| `hc-cert` drift test | 46 accepted, 0 complete | 46 accepted, 13 complete | **"60 programs with registry claims, 60 accepted, 13 complete"** |
+| Statements | 9 876 certified, 1 405 glue, 810 uncertified, 250 hints | 10 349 / 1 405 / 337 / 295 | **16 753 certified, 1 898 glue, 666 uncertified, 408 hints** |
+
+`make pin-corpus` and `make forge` after the merges changed no file (the pins and the 1036
+recipes from `r4/prod`/`r4/lean` are current). Closest to `complete`: `div_rem` (1 uncertified:
+`u128_safe_divmod`), `wide_mul` (2: `u128_guarantee_mul`, `u128_mul_guarantee_verify`),
+`pedersen_hash` (3: cost-table `withdraw_gas`, `redeposit_gas`, `pedersen`), then `bitwise_ops`,
+`felt_compare`, `integer_sqrt`, `option_result`, `u128_math`, `u256_divmod`, `u8_math` with 4
+each.
+
+**Gas metadata** is bound to its Sierra program by SHA-256 computed in Lean (OBL-META-BIND, from
+`r4/lean`); every registry verdict above names the digest it checked. The amounts are still
+upstream's solver output.
+
+**`make check` (after `make clean`)**: exit 0, real 443.00 s, "make check: all green".
+- lint_structure 0 problems; axiom audit 2791 theorems, 2723 definitions, axioms within
+  propext, Classical.choice, Quot.sound.
+- `make conform`: CASM haskell = oracle, rust = oracle, rust = haskell 60 pass / 0 fail / 1
+  unsupported; certificates the same; `hc-check` accepts 60 Haskell, 60 Rust; run = oracle 60
+  each; sierra-sections 61; coverage floor 60 / 60 for each producer; `hc-conform verify` 61
+  programs, 0 failures; type sizes 61 programs, 1358 sized types, 0 mismatching.
+- Forgeries: casm-encoding 311 forgeries, 61 genuine, 0 failures; sierra-casm 61 / 61 genuine
+  triples accepted; claimed **955 rejected, 0 accepted**; unclaimed 1 rejected, 80 accepted
+  (F-GAS 40, F-HINT 38, F-BRANCH 1, F-INSTANCE 1; by execution 60 changed, 20 same).
+- review2: "21 of 27 still accepted, as documented: True" (section B replays on registry
+  certificates; the 21 sit in forms the registry does not certify: cost-table gas,
+  `u128s_from_felt252`, `felt252_dict_squash`, hint kinds of unregistered libfuncs),
+  0 counterexamples standing. review3: 0 standing.
+
+Section 5 below still says 13 of 18 stay accepted; that was the 49-program corpus. The current
+figure is 21 of 27.
+
+**Checker gap found by `r4/prod`, still open:** a `/ 4` length reference (`calls.len()` on an
+`Array<Call>`) makes `hc-check` reject the certificate (`OBL-GLUE-INSTANCE: store_temp does not
+apply to its references`), the oracle's baseline certificate included. `multicall_calldata`
+counts its calls in the loop instead.
+
+**`make bench`** (exit 0, real 180.48 s): 71 programs (60 corpus + 11 bench), totals 652 537
+steps, 5 470 holes, 77 167 range checks, 31 436 bytecode words
+(`bench/results/baseline-upstream-2.19.6.json` rewritten: the 12 new corpus programs and
+timings). Parity against `bench/parity` Cairo 0 is unchanged: upstream no gas 0 / 11, geomean
+1.31; upstream gas 0 / 11, 1.842; hairy-cairo (Rust compiler, certificate accepted) 0 / 4, 1.349.
+The only change in `parity-cairo0.json` is `dict_transfers`' first unsupported libfunc for the
+Rust compiler (`int_range_try_new` now, since `r4/prod` added `felt252_dict_new`). Optimiser
+scoreboards: [O1-status](O1-status.md), [O2-status](O2-status.md).
+
+**NEEDS-VERIFICATION:** that the 12 new corpus programs reflect deployed Starknet contract
+patterns (ERC20 layout, multicall calldata shape, event key layout); and any on-chain consequence
+of a gas-metadata mismatch.
+
+## Update: `r4/lean` (complete certificates, metadata binding; branch measurement, superseded by [Integration r4](#integration-r4-main))
 
 Measured on branch `r4/lean` (macOS aarch64, 2026-12-18). Commands: for each corpus program,
 `hc-oracle cert --claims registry`, `hc-oracle gas-meta`, then
@@ -366,6 +443,20 @@ Commands for review 3 (on the fix commit's tree, before committing; macOS aarch6
 | `make bench` | exit 0, real 2:41.7. `parity-cairo0.json` unchanged. Only timings changed in `baseline-upstream-2.19.6.json`, so that file is not committed |
 
 ## Commands
+
+**Integration r4 (`main`).** Logs in the session scratch directory
+(`/private/tmp/claude-501/s/832703196465/scratchpad/int_*`).
+
+| Command | Result |
+|---------|--------|
+| `make clean && /usr/bin/time -p make check` (includes `make conform`) | exit 0, real 443.00 s, "make check: all green"; numbers in [Integration r4](#integration-r4-main) |
+| `/usr/bin/time -p make check` on the final integration commit (tree as committed) | exit 0, real 289.62 s, "make check: all green"; `hc-opt-test` 154 / 154 |
+| `make pin-corpus`, `make forge` after the merges | exit 0; no file changed (1036 recipes) |
+| `HC_CHECK=… cabal test --offline hc-cert` | "60 programs with registry claims, 60 accepted, 13 complete"; Haskell registry certificates and gas metadata byte-equal to the oracle's |
+| per program: `hc-oracle cert --claims registry`, `hc-oracle gas-meta`, `hc-check sierra-casm … --meta` (scratch `int_rank.py`) | 61 / 61 accepted, 13 complete; 16 753 certified, 1 898 glue, 666 uncertified, 408 hints |
+| `/usr/bin/time -p make bench` | exit 0, real 180.48 s; 71 programs |
+
+**Earlier, `112019e`:**
 
 Run from the repository root on `main` at `112019e` (the libfunc status edit and docs in this
 commit change no code). Logs are in the session scratch directory, not in the repository.

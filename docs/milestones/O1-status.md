@@ -11,6 +11,15 @@ changed is the certification picture in §4: `check_sound` is now proved for pro
 Sierra→CASM step was re-checked with them. The Sierra→Sierra step is still **UNCHECKED**. The
 CASM back end that follows O1 is reported in [O2-status](O2-status.md).
 
+**Update after the r4 integration (`main`).** `python3 -I bench/o1/run.py` reproduced
+`bench/o1/results.json` byte for byte (exit 0, real 17.51 s), so §2 and §3 stand. §4 now
+reflects `r4/o2check`'s `hc-check o1-loop`, merged: O1-LOOP composed with upstream's unmetered
+lowering is checked under a trusted lift; re-run on the integrated tree it accepts 5 of 7 bench
+workloads (recurrence and u128_checked are rejected because O1-RANGE fired, which has no rule).
+In the integration fuzz runs (800 seeds) it accepted 587 and rejected 76 O1 outputs; the
+Sierra→Sierra step on its own and O1-RANGE are still **UNCHECKED**. **Wins certified end to end:
+still 0 of 7.**
+
 **Update after review 3 (finding 3).** `bench/o1/cairo0/` gained `jmp`-loop Cairo 0 variants of
 recurrence, u128_checked and div12289, which beat the recursive ones (2836, 10520 and 4635 steps
 against 3858, 11419 and 9499). Re-running `python3 -I bench/o1/run.py` (exit 0) changed only the

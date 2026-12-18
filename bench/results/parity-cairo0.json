@@ -294,7 +294,7 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc felt252_dict_new (first declared as felt252_dict_new<u128>)",
+          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
           "ratios": {},
           "parity": false
         },

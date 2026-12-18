@@ -1,7 +1,8 @@
 # O2 status: CASM back end for O1 loops (path C pilot)
 
 This report covers `o2/casm` as merged into `main` (`112019e`), the review 3 fixes (`6c7e01a`), and
-the r4 parity work on branch `r4/o2perf` (§1-§4 restated). Measured on macOS aarch64 (Apple M5
+the r4 work as integrated on `main` (`r4/o2perf`'s rewrites and `r4/o2check`'s checker and
+fuzzer; §1-§4 restated after the integration runs). Measured on macOS aarch64 (Apple M5
 Max), 2026-12-18. Every number comes from a command in [Commands](#commands).
 
 **What was built.** `hs/hc-opt` gains `hc-o2`. Upstream 2.19.6 lowers O1's Sierra
@@ -32,8 +33,16 @@ Gas batching is not done: the pilot handles **unmetered programs only**.
   468, poseidon_chain 530 vs 534. div12289 is at **1.444** (6691 vs 4635), from 1.94.
 - Range checks at or below Cairo 0 on every workload; O2-RANGE saves one more on fib, recurrence,
   u128_checked and div12289 (one per run, not per iteration).
-- **Nothing is certified end to end.** Every O2 rewrite and the O1 step before it are UNCHECKED
-  (§3). Outputs are *tested* against upstream's, not proved.
+- **Nothing is certified end to end** (§3). The O2 step is now *checked under a trusted lift*
+  (`hc-check casm-o2`) for every rewrite except O2-INLINE, O2-RANGE and O2-DEADRET. The fully
+  checked configuration (`o2_checked`: those three off) scores **1.1021**, 3 / 7 at parity; the
+  full O2's output is accepted on 3 / 7 workloads (felt_loop, pedersen_chain, poseidon_chain).
+  The O1 step before it is checked (through upstream's lowering) only where O1-RANGE removed
+  nothing.
+- **The full O2 miscompiles** (integration fuzz run, §3): 4 of 800 generated programs (seeds
+  163, 318, 1222, 1321), each needing O2-INLINE and O2-COPY together. `hc-check casm-o2`
+  rejects all four. `o2_checked` had 0 miscompiles and 663 / 663 checker acceptances on the
+  same seeds. The bench workloads' outputs agree with upstream on every `n` tested.
 
 ## 1. Per-workload results
 
@@ -134,69 +143,93 @@ one position.
 
 ## 3. What is certified and what is UNCHECKED
 
+Measured on integrated `main`: `python3 -I bench/o2/run.py` (now with an `o2_checked` variant),
+then `hc-check casm-o2 <o1.casm> <variant.casm> <variant.cert>` on every variant's output, and
+`hc-check o1-loop <upstream.casm> <o1.casm>` with upstream's CASM from `o2-run casm`.
+
 | Step | Status | Evidence |
 |---|---|---|
 | Cairo → Sierra (upstream) | trusted | upstream 2.19.6 |
-| Sierra → Sierra (O1, `hc-opt`) | **UNCHECKED** | `hc-cert/sierra-opt/v0` has no `hc-check` entry and no Lean lemma ([O1-status §4](O1-status.md)) |
-| O1 Sierra → CASM (upstream, unmetered) | **not checked** | `hc-oracle casm` cannot lower these loops without gas metadata ("unexpected cycle during cost computation"); `hc-hs` is the only certifying producer for unmetered Sierra and lacks `int_range_try_new` (4 workloads) |
-| CASM → CASM, rewritten loop functions (`hc-o2`) | **checked under a trusted lift** (branch `r4/o2check`) | `hc-check casm-o2` accepts hc-o2's output on all 7 workloads (rules seen: FRAME, AFFINE, IV, CONST, invariant homes, ROTATE) and under each of `--no-iv`, `--no-const`, `--no-copies`, `--no-rotate` on the 7 hc-opt-test fixtures; it rejects review 3's pre-fix two_acc and acc_mul2 outputs. Proof: `checkLoop_sound` (Lean, no axioms beyond propext/Choice/Quot.sound). Trusted: the symbolic lift, LIFT-1..6 (04 addendum O2C.5). Not a v1 certificate: `check_sound` does not cover it |
-| CASM, functions O2 did not touch | **checked, `partial`** on 3 workloads | `hc-o2 --v1` carries `hc-hs`'s `sierra-casm/v1` certificate; `hc-check sierra-casm` accepts it: felt_loop 8 certified, pedersen_chain 10, poseidon_chain 10 (unchanged from review 3; O2-DEADRET only touches functions O2 already rewrote, so `main` keeps its claims) |
+| Sierra → Sierra (O1, `hc-opt`) | **UNCHECKED** on its own | `hc-cert/sierra-opt/v0` has no `hc-check` entry and no Lean lemma ([O1-status §4](O1-status.md)) |
+| O1-LOOP composed with upstream's unmetered lowering | **checked under a trusted lift** where O1-RANGE removed nothing | `hc-check o1-loop`: 5 / 7 bench workloads accepted (recurrence and u128_checked rejected: O1-RANGE has no rule) |
+| CASM → CASM, loop rewrite incl. FRAME, AFFINE, IV, CONST, ROTATE, EXITDUP, BOUND, COPY, PTR | **checked under a trusted lift** | `hc-check casm-o2` accepts every variant up to `o2_checked` on all 7 workloads (table below), and every single-rewrite ablation on the 7 hc-opt-test fixtures. Proof: `checkLoop_sound`; trusted: the symbolic lift, LIFT-1..6 (04 addendum O2C.5) |
+| O2-INLINE | **UNCHECKED; miscompiles with O2-COPY** | casm-o2 has no rule (a call is an opaque event in the old loop, absent from the new one): every output where INLINE fired is rejected, correct or not. Fuzz: 4 miscompiles, all INLINE + COPY |
+| O2-RANGE, O2-DEADRET | **UNCHECKED** | they change the entry function, which casm-o2 requires to be equal after relocation (OBL-O2-RELOC). RANGE also rests on an assumption about the caller |
+| CASM, functions O2 did not touch | **checked, `partial`** on 3 workloads | `hc-o2 --v1` carries `hc-hs`'s `sierra-casm/v1` certificate; `hc-check sierra-casm` accepts it: felt_loop 8 certified, pedersen_chain 10, poseidon_chain 10 |
+| O1 Sierra → CASM (upstream, unmetered) | **not checked** | `hc-oracle casm` cannot lower these loops without gas metadata; `hc-hs` lacks `int_range_try_new` (4 workloads) |
 
-**Wins certified: 0 of 7 workloads.** O2-RANGE adds an assumption (the entry argument is
-well-typed) that the certificate states and nothing checks. O2-INLINE, O2-DEADRET and O2-RANGE
-widen what is UNCHECKED from loop functions to call sites and entry functions; on fib,
-recurrence, u128_checked and div12289 there was no v1 certificate to lose.
+`hc-check casm-o2` verdicts (A accepted, R rejected) and steps ratio against Cairo 0:
 
-| workload | verdict |
-|---|---|
-| felt_loop | accepted, partial: 8 certified (conditional on 29 uncertified), 3 glue, 29 uncertified |
-| pedersen_chain | accepted, partial: 10 certified (conditional on 30 uncertified), 3 glue, 30 uncertified |
-| poseidon_chain | accepted, partial: 10 certified (conditional on 34 uncertified), 3 glue, 34 uncertified |
-| fib, recurrence, u128_checked, div12289 | not applicable: `hc-hs` does not support `int_range_try_new` |
+| workload | o2_r3 | o2_local | **o2_checked** | o2 (full) | o2_checked / Cairo 0 | o2 / Cairo 0 |
+|---|---|---|---|---|---:|---:|
+| felt_loop | A | A | **A** | A | 0.999 | 0.999 |
+| fib | A | R (RANGE) | **A** | R | 1.003 | 1.000 |
+| recurrence | A | R (RANGE) | **A** | R | 1.001 | 1.000 |
+| u128_checked | A | R (RANGE) | **A** | R | 1.029 | 0.915 |
+| div12289 | A | R (RANGE) | **A** | R | 1.939 | 1.444 |
+| pedersen_chain | A | A | **A** | A | 0.994 | 0.994 |
+| poseidon_chain | A | A | **A** | A | 0.993 | 0.993 |
+| **geomean** | 1.1165 | 1.1014 | **1.1021** | 1.0383 | | |
+| at parity | 3 | 4 | **3** | 6 | | |
 
-The carried-over certificates use *baseline* claims: hc-check reports 29, 29 and 33 of the
-uncertified statements as certifiable but unclaimed. Carrying registry claims (and `--meta`)
-over is not done, and would still leave the rewritten loop functions uncertified.
+So the **checked** O2 wins (O2 step only, under the trusted lift) are the review-3 rewrites plus
+EXITDUP, BOUND, COPY and PTR: geomean 1.1165 → 1.1021. The further 1.1021 → 1.0383, and the
+parity of fib, recurrence and u128_checked, come from INLINE, RANGE and DEADRET, which are
+UNCHECKED.
 
-**Wins certified: 0 of 7 workloads.** Every step saving above depends on two UNCHECKED steps (O1
-and O2). `check_sound` (now proved with calls, [M1-status §6](M1-status.md)) applies to none
-of these programs: no certificate is `complete`, and the rewritten functions have no v1 claims
-at all.
+**Wins certified end to end: 0 of 7 workloads.** Every saving still depends on the O1 step
+(checked only through upstream's lowering, and not where O1-RANGE fired), on the trusted lift,
+and on the unchecked unmetered lowering; `check_sound` applies to none of these programs (no
+`complete` v1 certificate; the rewritten functions have no v1 claims).
 
-**Checker and fuzzer (branch `r4/o2check`).** `hc-check casm-o2` checks the rewritten
-functions by translation validation (04 addendum O2C.5). Mutation test (hc-opt-test): of 829
-single-instruction mutants of the 7 fixtures' O2 output, 8 were accepted, all equivalent
-(`[ap+0] = 0` gap pushes in u128_checked and div12289) on n = 0..30. The differential fuzzer
-(`hs/hc-opt/test/fuzz`, `make fuzz-o2`) compares upstream, O1 and O2 on generated loops; seeds
-40..399 found one O2 miscompile (seed 110, below), which `hc-check casm-o2` rejects.
+**Checker tests** (`cabal test hc-opt`, 154 / 154): casm-o2 accepts the 7 fixtures under 5
+option sets with INLINE off, the full O2 on 5 fixtures, and rejects the full O2 on u128_checked
+and div12289 (INLINE, pinned); it rejects review 3's pre-fix two_acc and acc_mul2. Mutation
+test, INLINE off: 947 single-instruction mutants of the 7 fixtures' O2 output, 8 accepted, all
+equivalent on n = 0..30 (`[ap+0] = 0` gap pushes in u128_checked and div12289); o1-loop 570
+mutants of 4 workloads, 0 accepted.
 
-**Open hc-o2 bug (fuzz seed 110, pinned in `hs/hc-opt/test/fuzz/corpus/s0110`).** On a `break`
-exit path inside the loop, O1's CASM pushes constants (`[ap+0] = 26`, `[ap+0] = 5`) and then
-reads them by position (`[ap+0] = [ap-1] * [ap-7]`, `[ap+0] = [ap-3] + [ap-8]`). hc-o2's O2-CONST
-folds those pushes and rewrites the reads with the wrong constants: the exit computes
-`[ap-6] + 5` where O1 computes `[ap-8] + 26`, so `f2` comes back 10 instead of 31 for n ≥ 8.
-`hc-check casm-o2` rejects it ("returned values differ: old 26 + v, new 5 + v"). The fix belongs
-in hc-o2's constant folding (resolve exit-path reads against the pushes on that path); it is
-not made here.
+**Fuzz runs against the integrated hc-o2** (`python3 -I hs/hc-opt/test/fuzz/o2fuzz.py`, n in
+{0,1,2,3,5,8,13,40}; `O2FUZZ_O2_FLAGS` selects the configuration):
+
+| Seeds | hc-o2 config | Classes | casm-o2 on O2 outputs | o1-loop | Time |
+|---|---|---|---|---|---|
+| 0:400 | full | ok 316, ok-no-o2-loop 9, O1-BUG-unlowerable 73, **MISCOMPILE-O2 2** (163, 318) | accepted 280, rejected 47 | 281 / 46 | 345.53 s |
+| 1000:1400 | full | ok 320, ok-no-o2-loop 14, O1-BUG-unlowerable 64, **MISCOMPILE-O2 2** (1222, 1321) | accepted 297, rejected 39 | 306 / 30 | 345.95 s |
+| 0:400 | o2_checked | ok 318, ok-no-o2-loop 9, O1-BUG-unlowerable 73 | accepted 327, rejected 0 | 281 / 46 | 331.47 s |
+| 1000:1400 | o2_checked | ok 322, ok-no-o2-loop 14, O1-BUG-unlowerable 64 | accepted 336, rejected 0 | 306 / 30 | 344.86 s |
+
+No CHECKER-UNSOUND case: the checker rejected all four miscompiles. Bisecting each with hc-o2
+flags: `--no-inline` alone or `--no-mid-copies` alone makes the output agree with upstream for
+n in {0,1,2,3,5,8,13} (40 too on 1222, 1321). The four are pinned in
+`hs/hc-opt/test/fuzz/corpus` as `MISCOMPILE-O2`. **Seed 110** (the O2-CONST miscompile
+`r4/o2check` found against review 3's hc-o2) no longer reproduces with the integrated hc-o2:
+upstream, O1 and O2 agree for n = 0..40 and casm-o2 accepts it; it is an ordinary case now.
+O1-BUG-unlowerable (upstream rejects O1's Sierra: "Unknown ap change", "Inconsistent references
+annotations") is review 2 finding 7, loud, not a miscompile.
 
 ## 4. Open
 
-- The seed-110 O2-CONST miscompile above (hc-o2 fix; the pinned case then moves to the agreeing
-  corpus).
+- **The INLINE + COPY miscompile** (seeds 163, 318, 1222, 1321): fix in hc-o2, then move the
+  cases to the ordinary class. Until then the full O2 (the 1.0383 row) is not trustworthy;
+  `o2_checked` is the configuration with a checker verdict.
+- A casm-o2 rule for O2-INLINE (unfold the call in the old program's lift: the CASM call rule
+  once) and for O2-RANGE / O2-DEADRET (entry functions; RANGE needs the typing assumption as a
+  stated hypothesis).
 - The lift in `Opt/Exec.lean` is trusted: proving it against `spec/`'s CASM step relation.
-- `bench/o2` cannot pass `hc-opt --lower-with` (review 3 finding 5): `--lower-with` lowers with
-  gas metadata and O2's O1 arm is unmetered. A failure stays loud (`o2-run casm` exits non-zero).
-
-
+  `Canon` is proved sound, not complete.
+- O1-RANGE has no checker (interval reasoning); O1-LOOP is checked only through upstream's
+  lowering. O1's unlowerable classes (review 2 finding 7).
 - **div12289's 8 steps per iteration** (§1): a shifted-domain carry for checked sums and the
   strength-reduced `x` (not built, estimate UNMEASURED). The four overflow `jnz` stay as long as
   the panic path must be provable.
 - **Variant threading** after O2-INLINE: kernel's `PanicResult` tag is pushed and tested, and its
   `ap += 9` padding (2701 holes) stays.
 - An inlined Cairo 0 u128_checked baseline, so its lead is measured against a comparable shape.
-- The differential fuzzer for `hc-o2` once it lands on `main` (not run on this branch).
-- A `casm-o2` checker entry and the Lean lemmas for the inductive obligations.
+- hc-o2 still writes `"status": "UNCHECKED"` per obligation; `hc-check casm-o2` checks them
+  together, not one by one.
 - `int_range_try_new` in `hc-hs`, so v1 certificates cover the other four workloads.
+- `bench/o2` cannot pass `hc-opt --lower-with` (review 3 finding 5).
 - Gas batching: metered programs are not handled.
 - Small-`n` regressions (§2) and one memory hole per O2 row.
 - The runner paths default to the session scratch directory (`bench/o2/run.py`).
@@ -219,6 +252,13 @@ Counterexamples: `conformance/forgeries/review3/` (merged from `review/m1c`, `15
 
 | Command | Result |
 |---|---|
+| integration: `make clean && make check` on integrated `main` (before the 4 miscompile cases were pinned) | exit 0, "make check: all green", real 443.00 s; `hc-opt-test` 144 / 144 |
+| integration: `HC_CHECK=… cabal test --offline hc-opt` after pinning s0163, s0318, s1222, s1321 | 154 / 154 passed |
+| integration: `O2_WORK=<scratch>/int_o2work HC_CHECK=checker/.lake/build/bin/hc-check python3 -I bench/o2/run.py` | exit 0; every variant matches upstream; geomeans as in §1 and §3; `bench/o2/results.json` rewritten (adds `o2_checked`) |
+| integration: `hc-check casm-o2 <w>.o1.casm.json <w>.<variant>.casm.json <w>.<variant>.cert.json` for every workload and variant | the verdict table of §3 |
+| integration: `o2-run casm <w>.sierra.json -o <w>.base.casm.json; hc-check o1-loop <w>.base.casm.json <w>.o1.casm.json` | 5 / 7 accepted (recurrence, u128_checked rejected) |
+| integration: `O2FUZZ_TARGET=build/runners/release HC_CHECK=… [O2FUZZ_O2_FLAGS="--no-inline --no-range --no-dead-ret"] python3 -I hs/hc-opt/test/fuzz/o2fuzz.py --seeds A:B` (after `make runners`) | the fuzz table of §3; full config exit 1 (miscompiles), o2_checked exit 0 |
+| integration: hc-o2 flag bisection of the 4 miscompiles with `o1-run run` / `o2-run run --casm` | `--no-inline` or `--no-mid-copies` alone removes each miscompile |
 | r4: `make check` on the final tree (the commit that adds this file; builds `hc-opt`, `hc-o2`; runs `hc-opt-test`) | exit 0, "make check: all green", "review3: 0 counterexample(s) standing" (real 3:11); also exit 0 at `6d8e1a1`'s code before O2-RANGE (real 4:47) |
 | r4: `O2_WORK=<scratch>/work5 HC_CHECK=<main checkout>/checker/.lake/build/bin/hc-check python3 -I bench/o2/run.py` (same runners as below) | exit 0, real 16.9 s; `bench/o2/results.json` rewritten; the tables in §1 and §2 |
 | r4: scratch sweep `python3 sweep.py <hc-o2>` (13 flag configurations x trip counts, third CASM interpreter) | 13351 runs, 0 mismatches, real 1:17 |

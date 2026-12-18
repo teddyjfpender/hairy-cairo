@@ -47,6 +47,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 TARGET = os.environ.get("O2FUZZ_TARGET", "")
+# Extra hc-o2 flags, e.g. O2FUZZ_O2_FLAGS="--no-inline --no-range --no-dead-ret" (bench/o2's
+# o2_checked: the rewrites hc-check casm-o2 has a rule for).
+O2_FLAGS = os.environ.get("O2FUZZ_O2_FLAGS", "").split()
 UPSTREAM_CORELIB = os.environ.get(
     "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
 DEFAULT_NS = [0, 1, 2, 3, 5, 8, 13, 40]
@@ -242,7 +245,7 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
     o1r = {n: outcome(sh([tools["o1_run"], "run", o1, "--arg", n])) for n in ns}
     rec["expected"] = {str(n): up[n] for n in ns}
     bad_o1 = [n for n in ns if not same(up[n], o1r[n])]
-    p = sh([tools["hc_o2"], d / "o1.casm.json", "-o", o2, "--cert", d / "o2.cert.json", "--sierra", o1])
+    p = sh([tools["hc_o2"], d / "o1.casm.json", "-o", o2, "--cert", d / "o2.cert.json", "--sierra", o1, *O2_FLAGS])
     o2_applied = False
     bad_o2: list[int] = []
     if p.returncode == 3:

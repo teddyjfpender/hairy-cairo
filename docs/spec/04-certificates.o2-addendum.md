@@ -115,7 +115,13 @@ symbolic execution, not by replaying the obligations one at a time:
 5. Functions O2 did not rewrite must be equal after relocation (OBL-O2-RELOC).
 
 So the guarantee is: if the lift is faithful (LIFT-1..6), the O2 function computes the same
-outputs and events as the old one. The same machinery checks O1-LOOP (`hc-check o1-loop`,
+outputs and events as the old one.
+
+Coverage of the r4 rewrites (measured on integrated `main`, O2-status §3): EXITDUP, BOUND, COPY
+and PTR are checked by the same rule. O2-INLINE is not: the old loop's call is an event (LIFT-2)
+with no counterpart in the new loop, so every inlined output is rejected. O2-RANGE and O2-DEADRET
+change the entry function, which step 5 requires to be equal after relocation, so their outputs
+are rejected (OBL-O2-RELOC). Their obligations above remain UNCHECKED. The same machinery checks O1-LOOP (`hc-check o1-loop`,
 O1-status §4).
 
 ## O2C.3 Carrying `sierra-casm/v1` over (checked)
