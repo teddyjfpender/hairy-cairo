@@ -812,9 +812,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       return .downcastNonnegative tu
     if d.args.length == 2 && 0 < fl && fl == tl && tl < tu && tu < fu && fu ≤ 2 ^ 128 then
       return .positiveCast fl.toNat fu.toNat tu.toNat
-    -- `casts.rs`: lower bounds 0 (no overflow below), and an overflow above (`tu < fu`, or the
+    -- `casts.rs`: a zero-based source and nonpositive target lower bound, and an overflow above (`tu < fu`, or the
     -- same type, which upstream also lowers with the check); `F ≤ 2^128`, `T < 2^128`.
-    guard (fl == 0 && tl == 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
+    guard (d.args.length == 2 && fl == 0 && tl ≤ 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
     pure (.downcast fu.toNat tu.toNat)
   | .trim max =>
     let ty ← d.args.head? >>= typeArg
@@ -852,7 +852,13 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure (.indexEnum sizes.length)
   | .constrainInt =>
     let [ty, b] := d.args | none
-    let (lo, hi) ← (typeArg ty).bind p.rangeOf
+    let arg ← typeArg ty
+    let decl ← p.types.lookup arg
+    let inner ← if decl.generic == "NonZero" then do
+        let [inner] ← decl.args.mapM typeArg | none
+        pure inner
+      else pure arg
+    let (lo, hi) ← p.rangeOf inner
     let bound ← valueArg b
     guard (-(2 ^ 128) ≤ lo && lo < bound && bound < hi && hi ≤ 2 ^ 128)
     pure (.constrainInt bound)

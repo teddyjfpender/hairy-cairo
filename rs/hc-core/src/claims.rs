@@ -84,6 +84,8 @@ pub enum Consumer<'a, T> {
     Align,
     /// A discarded ordinary result before checking the product tokens.
     Drop(&'a T),
+    /// A disjoint unary store or redeposit on an inversion branch.
+    Unary(&'a T, &'a T),
     /// Range-check argument, guarantee, and range-check result.
     Product(&'a T, &'a T, &'a T),
     /// The analogous arguments for the zero-based u32 verifier.
@@ -136,9 +138,11 @@ pub fn paired_inverse<'a, T: Eq + 'a>(
         }
         let tokens = &outputs[offset..];
         let mut index = i + 1;
-        while let Some(Consumer::Drop(x)) = step(index) {
-            if tokens.contains(x) {
-                return false;
+        loop {
+            match step(index) {
+                Some(Consumer::Drop(x)) if !tokens.contains(x) => {}
+                Some(Consumer::Unary(x, y)) if !tokens.contains(x) && !tokens.contains(y) => {}
+                _ => break,
             }
             index += 1;
         }

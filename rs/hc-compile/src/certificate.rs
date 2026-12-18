@@ -102,6 +102,9 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
         match (id, args, inv.args.as_slice(), outputs) {
             ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
+            ("store_temp", [GenericArg::Type(_)], [x], [y]) | ("redeposit_gas", [], [x], [y]) => {
+                Some(Consumer::Unary(x, y))
+            }
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
                 "bounded_int_guarantee_verify",
@@ -196,6 +199,16 @@ fn registry_call(
     }
 }
 
+/// Constraining a nonzero integer tests the same field value.
+fn constraint_range(prog: &SierraProgram, t: TypeId) -> Option<(BigInt, BigInt)> {
+    let decl = long_of(prog, t)?;
+    let inner = match (decl.generic.as_str(), decl.args.as_slice()) {
+        ("NonZero", [GenericArg::Type(inner)]) => *inner,
+        _ => t,
+    };
+    checker_range(prog, inner)
+}
+
 /// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
 /// `fixed` family outright, the other kinds when the amount they re-derive is derivable here
 /// (the baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin
@@ -285,7 +298,7 @@ fn registry_only(
             let [GenericArg::Type(t), GenericArg::Value(boundary)] = libfunc.args.as_slice() else {
                 return None;
             };
-            let (lo, hi) = checker_range(prog, *t)?;
+            let (lo, hi) = constraint_range(prog, *t)?;
             let bound = BigInt::from(1) << 128_u32;
             lo >= -&bound && lo < *boundary && *boundary < hi && hi <= bound
         }
@@ -339,7 +352,7 @@ fn downcast_claim(
     if fl > zero && fl == tl && tl < tu && tu < fu && fu <= bound {
         return Some("downcast_positive");
     }
-    (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
+    (fl == zero && tl <= zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
         .then_some(name)
 }
 

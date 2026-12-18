@@ -36,7 +36,7 @@ theorem pricedWithdrawal_det (k : Nat) (counts : List Nat) (R : RunContext) :
 including the priced refund. A redeposit returns only the balance. -/
 def pricedRefund (query : Bool) (k : Nat) (counts : List Nat) : ExecSem := fun R =>
   { branches := 1
-    pre := fun xs => ∃ g, xs = [[g]]
+    pre := fun xs => ∃ gas, xs = [gas]
     rel := fun b xs ys => b = 0 ∧ ∃ g, xs = [[g]] ∧
       let balance := g + Felt.ofNat' (R.charge k counts)
       ys = if query then [[g], [balance]] else [[balance]] }

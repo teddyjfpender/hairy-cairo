@@ -189,7 +189,7 @@ registryOnly registry types costTable (LongId generic args) = do
           claimIf (not (null sizes) && length sizes <= 127 && all (== 0) sizes)
     "constrainInt"
       | [ArgType t, ArgValue boundary] <- args
-      , Just (lo, hi) <- rangeOf t ->
+      , Just (lo, hi) <- rangeOf (unwrap "NonZero" t) ->
           claimIf (negate (2 ^ (128 :: Int)) <= lo && lo < boundary
             && boundary < hi && hi <= 2 ^ (128 :: Int))
     "verifyU32" | [ArgValue 0, ArgValue hi] <- args -> claimIf (hi == 2 ^ (32 :: Int) - 1)
@@ -221,15 +221,15 @@ registryOnly registry types costTable (LongId generic args) = do
       , Just (fl, fu) <- rangeOf src
       , Just (tl, tu) <- rangeOf dst
       , 0 < fl && fl == tl && tl < tu && tu < fu && fu <= 2 ^ (128 :: Int) -> Just "downcast_positive"
-    -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
-    -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
+    -- One upper-side check. A zero-based source fits any nonpositive lower bound.
+    -- @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
     "downcast"
       | [ArgType src, ArgType dst] <- args
       , Just (fl, fu) <- rangeOf src
       , Just (tl, tu) <- rangeOf dst ->
           claimIf
             ( fl == 0
-                && tl == 0
+                && tl <= 0
                 && 0 < tu
                 && fu <= 2 ^ (128 :: Int)
                 && tu < 2 ^ (128 :: Int)
@@ -470,7 +470,15 @@ v1CertificateFor target claims prog compiled = do
             | [x] <- invArgs inv
             , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
             , x `notElem` ts -> afterDrops (i + 1) ts
+          Just (inv, [y])
+            | [x] <- invArgs inv
+            , Just op <- Map.lookup (invLibfunc inv) decls
+            , disjointUnary op
+            , x `notElem` ts && y `notElem` ts -> afterDrops (i + 1) ts
           _ -> verify productVerifier i ts
+        disjointUnary (LongId "store_temp" [ArgType _]) = True
+        disjointUnary (LongId "redeposit_gas" []) = True
+        disjointUnary _ = False
         check offset count division verifier = case adjacent idx of
           Just (_, xs) | length xs == offset + count ->
             let ts = drop offset xs

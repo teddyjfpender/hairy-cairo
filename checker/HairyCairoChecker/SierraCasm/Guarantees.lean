@@ -113,7 +113,14 @@ theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     · rename_i x src
       simp only [Bool.and_eq_true] at h
       exact .drop (by simpa using h.1.1) (meaning_of_sourceAt src) (ih h.2)
-    · exact .now (chainAt_sound h)
+    all_goals first
+      | exact .now (chainAt_sound h)
+      | rename_i src
+        simp only [Bool.and_eq_true] at h
+        refine .unary ?_ ?_ ?_ (meaning_of_sourceAt src) (ih h.2)
+        · simpa using h.1.1.1
+        · simpa using h.1.1.2
+        · exact fun _ v => ⟨v, rfl⟩
 
 theorem alignedAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     {i n count : Nat} {xs : List Nat}

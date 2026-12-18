@@ -202,6 +202,9 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
         match (id, args, inv.args.as_slice(), outputs) {
             ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
+            ("store_temp", [GenericArg::Type(_)], [x], [y]) | ("redeposit_gas", [], [x], [y]) => {
+                Some(Consumer::Unary(x, y))
+            }
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
                 "bounded_int_guarantee_verify",
@@ -304,6 +307,19 @@ fn registry_call(
     }
 }
 
+/// Constraining a nonzero integer tests the same field value.
+fn constraint_range(
+    types: &Types<'_>,
+    t: &ConcreteTypeId,
+) -> Option<(num_bigint::BigInt, num_bigint::BigInt)> {
+    let decl = types.get(t)?;
+    let inner = match (decl.generic_id.0.as_str(), decl.generic_args.as_slice()) {
+        ("NonZero", [GenericArg::Type(inner)]) => inner,
+        _ => t,
+    };
+    range_of(types, inner)
+}
+
 /// The registry entries beyond the §4.2.1 baseline: the checker's `families`, from
 /// the table every producer shares ([`hc_core::claims`]). A `fixed` family is claimed outright, so a new
 /// registry entry of that kind is claimed as soon as its row is added; the other kinds
@@ -391,7 +407,7 @@ fn registry_only(
             let [GenericArg::Type(t), GenericArg::Value(boundary)] = args.as_slice() else {
                 return None;
             };
-            let (lo, hi) = range_of(types, t)?;
+            let (lo, hi) = constraint_range(types, t)?;
             let bound = num_bigint::BigInt::from(1) << 128_u32;
             lo >= -&bound && lo < *boundary && *boundary < hi && hi <= bound
         }
@@ -447,7 +463,7 @@ fn downcast_claim(
     if fl > zero && fl == tl && tl < tu && tu < fu && fu <= bound {
         return Some("downcast_positive");
     }
-    (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
+    (fl == zero && tl <= zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
         .then_some(name)
 }
 
