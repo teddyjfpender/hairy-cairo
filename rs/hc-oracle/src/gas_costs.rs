@@ -31,6 +31,7 @@ use cairo_lang_sierra_gas::gas_info::GasInfo;
 use cairo_lang_sierra_to_casm::circuit::CircuitsInfo;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_sierra_type_size::ProgramRegistryInfo;
+use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use serde_json::{Value, json};
 
 /// Format tag of [`gas_costs`].
@@ -48,7 +49,7 @@ struct Probe<'a> {
 
 impl InvocationCostInfoProvider for Probe<'_> {
     fn type_size(&self, ty: &ConcreteTypeId) -> usize {
-        self.info.type_sizes[ty] as usize
+        usize::try_from(self.info.type_sizes[ty]).expect("Sierra type sizes are nonnegative")
     }
 
     fn token_usages(&self, _token_type: CostTokenType) -> usize {
@@ -74,7 +75,10 @@ pub fn gas_costs(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
         CircuitsInfo::new(&info.registry, program.type_declarations.iter().map(|t| &t.id))
             .map_err(|e| anyhow!("circuits: {e:?}"))?;
     let probe = Probe { info: &info, circuits: &circuits };
-    let empty = GasInfo { variable_values: Default::default(), function_costs: Default::default() };
+    let empty = GasInfo {
+        variable_values: OrderedHashMap::default(),
+        function_costs: OrderedHashMap::default(),
+    };
 
     let mut libfuncs = Vec::new();
     for decl in &program.libfunc_declarations {
@@ -82,14 +86,13 @@ pub fn gas_costs(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
         if SOLVER_KINDS.contains(&generic.as_str()) {
             continue;
         }
-        let libfunc = info
-            .registry
-            .get_libfunc(&decl.id)
-            .map_err(|e| anyhow!("libfunc {}: {e}", decl.id))?;
+        let libfunc =
+            info.registry.get_libfunc(&decl.id).map_err(|e| anyhow!("libfunc {}: {e}", decl.id))?;
         let costs = core_libfunc_cost(&empty, StatementIdx(0), libfunc, &probe);
-        let consts: Vec<i64> =
+        let branch_constants: Vec<i64> =
             costs.iter().map(|c| c.get(&CostTokenType::Const).copied().unwrap_or(0)).collect();
-        libfuncs.push(json!({ "id": decl.id.id, "generic": generic, "branches": consts }));
+        libfuncs
+            .push(json!({ "id": decl.id.id, "generic": generic, "branches": branch_constants }));
     }
 
     let generic_of = |id: &cairo_lang_sierra::ids::ConcreteLibfuncId| {

@@ -2,12 +2,11 @@
 //! the upstream Sierra generator consumes (`cairo-lang-sierra-generator-2.19.6/src/
 //! function_generator.rs`, `db.lowered_body(function_id, LoweringStage::Final)`).
 //!
-//! hairy-cairo's Haskell Sierra generator (`hs/hc-front/src/HairyCairo/Front/SierraGen.hs`)
-//! consumes this format, so it can be measured against upstream's Sierra on every corpus program
-//! before its own lowering (`HairyCairo.Front.Lower`) produces the same IR. Everything here is
+//! This format is intended for testing a Haskell Sierra generator against upstream before
+//! `HairyCairo.Front.Lower` produces the same IR. Everything here is
 //! information the front end has after lowering: variable types (as Sierra type names), the
 //! Sierra signature of each function, and calls resolved to an extern libfunc or a user function.
-//! What the Sierra generator decides (dup/drop/store_temp placement, locals, ap tracking, branch
+//! What the Sierra generator decides (`dup/drop/store_temp` placement, locals, ap tracking, branch
 //! alignment, labels, declaration order) is not in the dump.
 //!
 //! The extern-call resolution mirrors upstream's private `get_concrete_libfunc_id`
@@ -19,11 +18,14 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use cairo_lang_compiler::db::{RootDatabase, validate_corelib};
 use cairo_lang_compiler::diagnostics::DiagnosticsReporter;
+use cairo_lang_defs::ids::NamedLanguageElementId;
 use cairo_lang_filesystem::db::init_dev_corelib;
 use cairo_lang_filesystem::ids::CrateInput;
 use cairo_lang_lowering::db::LoweringGroup;
 use cairo_lang_lowering::ids::{ConcreteFunctionWithBodyId, FunctionLongId};
-use cairo_lang_lowering::{BlockEnd, Lowered, LoweringStage, MatchInfo, Statement, VarUsage};
+use cairo_lang_lowering::{
+    BlockEnd, Lowered, LoweringStage, MatchInfo, Statement, VarUsage, VariableId,
+};
 use cairo_lang_semantic::GenericArgumentId;
 use cairo_lang_semantic::items::constant::{ConstValue, ConstValueId};
 use cairo_lang_semantic::items::functions::GenericFunctionId;
@@ -47,7 +49,7 @@ pub fn dump(path: &Path, corelib_src: &Path) -> Result<Value> {
     validate_corelib(&db)?;
     let krate = mount_single_file(&mut db, path)?;
     let mut diagnostics = String::new();
-    let ensured = DiagnosticsReporter::write_to_string(&mut diagnostics).ensure(&db).map(|_| ());
+    let ensured = DiagnosticsReporter::write_to_string(&mut diagnostics).ensure(&db);
     ensured.map_err(|err| anyhow!("{err}\n{diagnostics}"))?;
     dump_db(&db, krate)
 }
@@ -103,11 +105,8 @@ impl<'db> Ctx<'db> {
         if self.types.contains_key(&name) {
             return Ok(name);
         }
-        let info = self
-            .db
-            .get_type_info(ty.clone())
-            .map_err(|_| anyhow!("type info of {name}"))?
-            .clone();
+        let info =
+            self.db.get_type_info(ty.clone()).map_err(|_| anyhow!("type info of {name}"))?.clone();
         // Reserve the entry before recursing (types can be recursive through Box/Nullable).
         self.types.insert(name.clone(), Value::Null);
         let args = info
@@ -141,7 +140,7 @@ impl<'db> Ctx<'db> {
             GenericArg::Type(ty) => json!({ "type": self.type_name(ty)? }),
             GenericArg::Value(v) => json!({ "value": v.to_string() }),
             GenericArg::UserType(ut) => json!({
-                "user_type": ut.debug_name.as_ref().map(|s| s.to_string()).unwrap_or_default(),
+                "user_type": ut.debug_name.as_ref().map(ToString::to_string).unwrap_or_default(),
                 "id": ut.id.to_string(),
             }),
             GenericArg::UserFunc(f) => {
@@ -163,15 +162,12 @@ impl<'db> Ctx<'db> {
         let sierra = db.intern_sierra_function(id);
         let signature =
             db.get_function_signature(sierra).map_err(|_| anyhow!("signature"))?.clone();
-        let param_types = signature
-            .param_types
-            .iter()
-            .map(|t| self.type_name(t))
-            .collect::<Result<Vec<_>>>()?;
+        let param_types =
+            signature.param_types.iter().map(|t| self.type_name(t)).collect::<Result<Vec<_>>>()?;
         let ret_types =
             signature.ret_types.iter().map(|t| self.type_name(t)).collect::<Result<Vec<_>>>()?;
         let mut variables = vec![];
-        for (_, var) in lowered.variables.iter() {
+        for (_, var) in &lowered.variables {
             variables.push(json!({ "ty": self.semantic_type(var.ty)? }));
         }
         let mut callees = vec![];
@@ -184,7 +180,7 @@ impl<'db> Ctx<'db> {
             let end = self.block_end(&block.end)?;
             blocks.push(json!({ "statements": stmts, "end": end }));
         }
-        let params: Vec<usize> = lowered.parameters.iter().map(|v| v.index()).collect();
+        let params: Vec<usize> = lowered.parameters.iter().map(VariableId::index).collect();
         Ok((
             json!({
                 "param_types": param_types,
@@ -222,7 +218,9 @@ impl<'db> Ctx<'db> {
         let mut args = vec![];
         for arg in &concrete.generic_args {
             match arg {
-                GenericArgumentId::Type(ty) => args.push(json!({ "type": self.semantic_type(*ty)? })),
+                GenericArgumentId::Type(ty) => {
+                    args.push(json!({ "type": self.semantic_type(*ty)? }));
+                }
                 GenericArgumentId::Constant(value) => {
                     let v = value.to_int(db).ok_or_else(|| anyhow!("non-int const arg"))?;
                     args.push(json!({ "value": v.to_string() }));
@@ -230,7 +228,6 @@ impl<'db> Ctx<'db> {
                 GenericArgumentId::Impl(_) | GenericArgumentId::NegImpl(_) => break,
             }
         }
-        use cairo_lang_defs::ids::NamedLanguageElementId;
         Ok(json!({ "extern": extern_id.name(db).long(db).to_string(), "args": args }))
     }
 
@@ -261,9 +258,7 @@ impl<'db> Ctx<'db> {
         callees: &mut Vec<ConcreteFunctionWithBodyId<'db>>,
     ) -> Result<Value> {
         let ins = |vs: &[VarUsage<'_>]| vs.iter().map(|v| v.var_id.index()).collect::<Vec<_>>();
-        let outs = |vs: &[cairo_lang_lowering::VariableId]| {
-            vs.iter().map(|v| v.index()).collect::<Vec<_>>()
-        };
+        let outs = |vs: &[VariableId]| vs.iter().map(VariableId::index).collect::<Vec<_>>();
         Ok(match stmt {
             Statement::Const(s) => json!({
                 "const": { "value": self.const_value(s.value)?, "boxed": s.boxed, "out": s.output.index() }
@@ -306,7 +301,7 @@ impl<'db> Ctx<'db> {
                 .map(|a| {
                     json!({
                         "block": a.block_id.0,
-                        "vars": a.var_ids.iter().map(|v| v.index()).collect::<Vec<_>>(),
+                        "vars": a.var_ids.iter().map(VariableId::index).collect::<Vec<_>>(),
                     })
                 })
                 .collect::<Vec<_>>()

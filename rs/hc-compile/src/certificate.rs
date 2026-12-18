@@ -61,9 +61,8 @@ fn registry_only(
                     .skip(1)
                     .all(|m| type_arg(Some(m)).and_then(|t| reg.type_size(t)).is_some())
         }
-        "allocLocal" => reg.type_size(first?).is_some(),
-        // `unbox`, the array pops: the element type's size (the checker's `elemSize`).
-        "elemSize" => reg.type_size(first?).is_some(),
+        // Locals, unbox and array pops require a known size for the first type argument.
+        "allocLocal" | "elemSize" => reg.type_size(first?).is_some(),
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => reg.type_size(first?) == Some(1),
         "redepositGas" | "withdrawGas" => !cost_table,
