@@ -14,7 +14,7 @@
 //! Only what the bytes depend on is consumed by the compiler ([`GasInfo::value`]); the gas wallet
 //! upstream threads through annotations to double-check these values is not modelled.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
 use num_bigint::BigInt;
@@ -619,11 +619,6 @@ pub(crate) fn post_with_costs(
     compute_costs(prog, reg, &PostContext { ap_var, pre: &pre.variables }, &enforced)
 }
 
-fn dedup(xs: impl IntoIterator<Item = usize>) -> Vec<usize> {
-    let mut seen = BTreeSet::new();
-    xs.into_iter().filter(|x| seen.insert(*x)).collect()
-}
-
 /// Upstream `compute_costs`.
 #[allow(clippy::too_many_lines)]
 fn compute_costs<X: Context>(
@@ -654,109 +649,103 @@ fn compute_costs<X: Context>(
             }
         }
     }
-    let is_return = |i: usize| matches!(prog.statements.get(i), Some(Statement::Return(_)));
-    // Upstream `get_branch_requirements_dependencies`.
-    let deps = |i: usize| {
-        dedup(targets[i].iter().zip(&costs[i]).flat_map(|(&t, bc)| match bc {
-            BranchCost::Function(_, entry) | BranchCost::Refund(entry) => vec![*entry, t],
-            BranchCost::Withdraw(true, _) => vec![],
-            _ => vec![t],
-        }))
-    };
-    let wallet_order = reverse_topological(n, deps);
-    let raw = |w: &BTreeMap<usize, X::C>, i: usize| w.get(&i).cloned().unwrap_or_else(X::C::zero);
-    let wallet_at = |w: &BTreeMap<usize, X::C>, i: usize| {
-        enforced.get(&i).cloned().unwrap_or_else(|| raw(w, i))
-    };
-    let requirements = |w: &BTreeMap<usize, X::C>, i: usize, rect: bool| -> Vec<X::C> {
-        let at = |j: usize| wallet_at(w, j);
-        targets[i]
-            .iter()
-            .zip(&costs[i])
-            .map(|(&t, bc)| {
-                let r = ctx.requirement(&at, i, t, bc);
-                if rect { r.rectify() } else { r }
-            })
-            .collect()
-    };
-    // Upstream `no_cache_compute_wallet_at` with `WalletInfo::merge`.
-    let compute_wallet =
-        |tv: Option<&BTreeMap<usize, X::C>>, w: &BTreeMap<usize, X::C>, i: usize| -> X::C {
-            if is_return(i) {
-                return X::C::zero();
-            }
-            let bcs = &costs[i];
-            let reqs = requirements(w, i, true);
-            let maxed = reqs
-                .iter()
-                .skip(1)
-                .fold(reqs.first().cloned().unwrap_or_else(X::C::zero), |acc, r| acc.max(r));
-            let align_or_redeposit =
-                bcs.len() > 1 || (bcs.len() == 1 && bcs[0] == BranchCost::Redeposit);
-            match (align_or_redeposit, tv.and_then(|m| m.get(&i))) {
-                (true, Some(t)) => maxed.max(t),
-                _ => maxed,
+    if prog.functions.iter().any(|f| f.entry >= n)
+        || targets.iter().flatten().any(|t| *t >= n)
+        || costs.iter().flatten().any(|bc| {
+            matches!(bc,
+            BranchCost::Function(_, t) | BranchCost::Refund(t) if *t >= n)
+        })
+    {
+        return Err("gas analysis: entry or branch target outside program".into());
+    }
+    // Each source is expanded once by the traversal. Stamp destinations by
+    // source to preserve first occurrence order without a set per instruction,
+    // including on large enum dispatches and shared call/return targets.
+    let mut seen = vec![n; n];
+    let wallet_order = reverse_topological(n, |i| {
+        let mut deps = Vec::with_capacity(targets[i].len());
+        let mut visit = |target: usize| {
+            if seen[target] != i {
+                seen[target] = i;
+                deps.push(target);
             }
         };
-    // The second pass starts from the first pass's wallets (upstream resizes, never resets).
-    let prepare = |tv: Option<&BTreeMap<usize, X::C>>, mut w: BTreeMap<usize, X::C>| {
+        for (&target, cost) in targets[i].iter().zip(&costs[i]) {
+            match cost {
+                BranchCost::Function(_, entry) | BranchCost::Refund(entry) => visit(*entry),
+                BranchCost::Withdraw(true, _) => continue,
+                _ => {}
+            }
+            visit(target);
+        }
+        deps
+    });
+    let mut fixed = vec![None; n];
+    for (&i, target) in enforced {
+        *fixed.get_mut(i).ok_or("entry cost outside program")? = Some(target);
+    }
+    let wallet_at = |w: &[X::C], i: usize| fixed[i].unwrap_or(&w[i]).clone();
+    // Both wallet passes visit the same order. Never reset a previous
+    // solution, as a dependency cycle can read the prior value.
+    let prepare = |tv: Option<&[Option<X::C>]>, w: &mut [X::C]| {
         for &i in &wallet_order {
-            let v = compute_wallet(tv, &w, i);
-            w.insert(i, v);
+            let bcs = &costs[i];
+            let at = |j| wallet_at(w, j);
+            let required = targets[i]
+                .iter()
+                .zip(bcs)
+                .map(|(&t, bc)| ctx.requirement(&at, i, t, bc).rectify())
+                .reduce(|acc, r| acc.max(&r))
+                .unwrap_or_else(X::C::zero);
+            w[i] = match tv.and_then(|v| v[i].as_ref()) {
+                Some(t) => required.max(t),
+                None => required,
+            };
         }
-        w
     };
-    let wallets0 = prepare(None, BTreeMap::new());
-    let mut target_order = reverse_topological(n, |i| targets[i].clone());
-    target_order.reverse();
-    // Upstream `handle_excess_at` (note its early return on a finalised target).
-    let mut excess: BTreeMap<usize, X::C> = BTreeMap::new();
-    let mut finalized: BTreeSet<usize> = BTreeSet::new();
-    for &i in &target_order {
-        if let Some(target) = enforced.get(&i) {
-            excess.insert(i, target.sub(&raw(&wallets0, i)).rectify());
-        }
-        finalized.insert(i);
-        if is_return(i) {
-            continue;
-        }
-        let current = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
-        let wallet = raw(&wallets0, i);
-        let reqs = requirements(&wallets0, i, false);
-        for ((&t, bc), req) in targets[i].iter().zip(&costs[i]).zip(reqs) {
-            if finalized.contains(&t) {
+    let mut wallets = vec![X::C::zero(); n];
+    prepare(None, &mut wallets);
+    let mut excess: Vec<Option<X::C>> = vec![None; n];
+    let mut finalized = vec![false; n];
+    // Unseen targets and a path carrying zero excess are different states.
+    for &i in reverse_topological(n, |i| targets[i].clone()).iter().rev() {
+        finalized[i] = true;
+        let wallet = &wallets[i];
+        let current = fixed[i].map_or_else(
+            || excess[i].take().unwrap_or_else(X::C::zero),
+            |target| target.sub(wallet).rectify(),
+        );
+        let bcs = &costs[i];
+        let at = |j| wallet_at(&wallets, j);
+        for (&t, bc) in targets[i].iter().zip(bcs) {
+            if finalized[t] {
                 break;
             }
-            let future = wallet_at(&wallets0, t);
-            let actual = if costs[i].len() > 1 || matches!(bc, BranchCost::Refund(_)) {
+            let actual = if bcs.len() > 1 || matches!(bc, BranchCost::Refund(_)) {
                 match bc {
                     BranchCost::Withdraw(true, table) => {
-                        current.sub(&ctx.withdrawal(i, *table, &wallet, &future)).rectify()
+                        current.sub(&ctx.withdrawal(i, *table, wallet, &at(t))).rectify()
                     }
-                    _ => current.add(&wallet.sub(&req).rectify()),
+                    _ => current.add(&wallet.sub(&ctx.requirement(&at, i, t, bc)).rectify()),
                 }
             } else if *bc == BranchCost::Redeposit {
                 X::C::zero()
             } else {
                 current.clone()
             };
-            let merged = match excess.get(&t) {
+            excess[t] = Some(match &excess[t] {
                 Some(old) => old.min(&actual),
                 None => actual,
-            };
-            excess.insert(t, merged);
+            });
         }
+        // A finalized entry can no longer receive contributions. Reuse its
+        // slot for the target of the second pass where one is required.
+        excess[i] = (bcs.len() > 1 || matches!(bcs.as_slice(), [BranchCost::Redeposit]))
+            .then(|| wallet.add(&current));
     }
-    let target_values: BTreeMap<usize, X::C> = (0..n)
-        .map(|i| {
-            let e = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
-            (i, raw(&wallets0, i).add(&e))
-        })
-        .collect();
-    let wallets = prepare(Some(&target_values), wallets0);
-
+    prepare(Some(&excess), &mut wallets);
     for (&i, target) in enforced {
-        if wallets.get(&i) != Some(target) {
+        if &wallets[i] != target {
             return Err(format!("cannot enforce cost at statement {i}"));
         }
     }
@@ -771,11 +760,16 @@ fn compute_costs<X: Context>(
     };
     let at = |j: usize| wallet_at(&wallets, j);
     for i in 0..n {
-        if is_return(i) {
+        let bcs = &costs[i];
+        if bcs.is_empty()
+            || matches!(
+                bcs.as_slice(),
+                [BranchCost::Regular(..) | BranchCost::BranchAlign | BranchCost::Function(..)]
+            )
+        {
             continue;
         }
         let wallet = at(i);
-        let bcs = &costs[i];
         for (&t, bc) in targets[i].iter().zip(bcs) {
             let req = ctx.requirement(&at, i, t, bc);
             match bc {

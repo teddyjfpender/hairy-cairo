@@ -244,11 +244,18 @@ enum Visit {
 
 /// Upstream `reverse_topological_ordering` over every statement as a root, cycles allowed:
 /// children are completed before their parents.
-pub(crate) fn reverse_topological(n: usize, children: impl Fn(usize) -> Vec<usize>) -> Vec<usize> {
+pub(crate) fn reverse_topological(
+    n: usize,
+    mut children: impl FnMut(usize) -> Vec<usize>,
+) -> Vec<usize> {
     let mut status = vec![Visit::NotStarted; n];
     let mut order = Vec::with_capacity(n);
+    let mut stack = Vec::new();
     for root in 0..n {
-        let mut stack = vec![root];
+        if status[root] != Visit::NotStarted {
+            continue;
+        }
+        stack.push(root);
         while let Some(i) = stack.pop() {
             if i >= n {
                 continue;
@@ -257,12 +264,12 @@ pub(crate) fn reverse_topological(n: usize, children: impl Fn(usize) -> Vec<usiz
                 Visit::NotStarted => {
                     status[i] = Visit::InProgress;
                     stack.push(i);
-                    let kids: Vec<usize> = children(i)
-                        .into_iter()
-                        .filter(|&c| c < n && status[c] == Visit::NotStarted)
-                        .collect();
                     // The last child ends on top of the stack and is visited first.
-                    stack.extend(kids);
+                    stack.extend(
+                        children(i)
+                            .into_iter()
+                            .filter(|&c| c < n && status[c] == Visit::NotStarted),
+                    );
                 }
                 Visit::InProgress => {
                     status[i] = Visit::Done;
@@ -354,6 +361,13 @@ fn compute_ap_changes(
             }
         });
     }
+    // Statement IDs are dense but variable, function and type IDs need not
+    // be. Validate every jump before using its index in the working tables.
+    if prog.functions.iter().any(|f| f.entry >= n)
+        || branches.iter().flatten().any(|(_, target)| *target >= n)
+    {
+        return Err("AP analysis: entry or branch target outside program".into());
+    }
     let entry_of: BTreeMap<FunctionId, usize> =
         prog.functions.iter().map(|f| (f.id, f.entry)).collect();
     let is_return = |i: usize| matches!(prog.statements.get(i), Some(Statement::Return(_)));
@@ -370,29 +384,29 @@ fn compute_ap_changes(
         out
     });
     // Locals allocated before each statement, forwards.
-    let mut locals: BTreeMap<usize, i64> = BTreeMap::new();
+    let mut locals = vec![0_i64; n];
     for &i in known_order.iter().rev() {
-        let here = locals.get(&i).copied().unwrap_or(0);
+        let here = locals[i];
         for (c, t) in &branches[i] {
             match c {
                 LibApChange::AtLocalsFinalization(x) => {
-                    locals.insert(*t, here + i64::try_from(*x).unwrap_or(i64::MAX));
+                    locals[*t] = here + i64::try_from(*x).unwrap_or(i64::MAX);
                 }
                 LibApChange::Unknown | LibApChange::FinalizeLocals => {}
                 _ => {
-                    locals.insert(*t, here);
+                    locals[*t] = here;
                 }
             }
         }
     }
-    let locals_at = |i: usize| locals.get(&i).copied().unwrap_or(0);
-    let mut known_to_return: BTreeMap<usize, i64> = BTreeMap::new();
+    let locals_at = |i: usize| locals[i];
+    let mut known_to_return = vec![None; n];
     for &i in &known_order {
         let mut best = Some(0_i64);
         for (c, t) in &branches[i] {
-            let value = known_to_return.get(t).and_then(|target| {
+            let value = known_to_return[*t].and_then(|target| {
                 let change = branch_change(locals_at(i), *c, |f| {
-                    entry_of.get(&f).and_then(|e| known_to_return.get(e)).copied()
+                    entry_of.get(&f).and_then(|e| known_to_return[*e])
                 })?;
                 Some(target + change)
             });
@@ -401,15 +415,10 @@ fn compute_ap_changes(
                 _ => None,
             };
         }
-        if let Some(v) = best {
-            known_to_return.insert(i, v);
-        }
+        known_to_return[i] = best;
     }
-    let function_ap_change: BTreeMap<FunctionId, i64> = prog
-        .functions
-        .iter()
-        .filter_map(|f| known_to_return.get(&f.entry).map(|v| (f.id, *v)))
-        .collect();
+    let function_ap_change: BTreeMap<FunctionId, i64> =
+        prog.functions.iter().filter_map(|f| known_to_return[f.entry].map(|v| (f.id, v))).collect();
     let func_change = |f: FunctionId| function_ap_change.get(&f).copied();
 
     let tracked_order = reverse_topological(n, |i| {
@@ -425,38 +434,39 @@ fn compute_ap_changes(
     });
 
     // Tracking info (base function, ap change from base), forwards.
-    let mut tracking: BTreeMap<usize, (Option<FunctionId>, i64)> =
-        prog.functions.iter().map(|f| (f.entry, (Some(f.id), 0))).collect();
+    let mut tracking = vec![None; n];
+    for f in &prog.functions {
+        tracking[f.entry] = Some((Some(f.id), 0_i64));
+    }
     for &i in tracked_order.iter().rev() {
         for (c, t) in &branches[i] {
             if *c == LibApChange::EnableApTracking {
-                tracking.insert(*t, (None, 0));
+                tracking[*t] = Some((None, 0));
                 continue;
             }
-            if let (Some(&(base, ch)), Some(d)) =
-                (tracking.get(&i), branch_change(locals_at(i), *c, func_change))
+            if let (Some((base, ch)), Some(d)) =
+                (tracking[i], branch_change(locals_at(i), *c, func_change))
             {
-                tracking
-                    .entry(*t)
-                    .and_modify(|(_, old)| *old = (*old).max(ch + d))
-                    .or_insert((base, ch + d));
+                let (_, old) = tracking[*t].get_or_insert((base, ch + d));
+                *old = (*old).max(ch + d);
             }
         }
     }
 
     // Effective ap change from base, backwards, recording branch_align fixes.
-    let mut effective: BTreeMap<usize, i64> = BTreeMap::new();
+    let mut effective = vec![None; n];
     let mut values: BTreeMap<usize, i64> = BTreeMap::new();
+    let mut paths = Vec::new();
     for &i in &tracked_order {
-        let Some(&(base, base_change)) = tracking.get(&i) else { continue };
+        let Some((base, base_change)) = tracking[i] else { continue };
         if is_return(i) {
             if let Some(fc) = base.and_then(func_change) {
-                effective.insert(i, fc);
+                effective[i] = Some(fc);
             }
             continue;
         }
         let mut source: Option<i64> = None;
-        let mut paths: Vec<(usize, i64)> = Vec::new();
+        paths.clear();
         for (c, t) in &branches[i] {
             if *c == LibApChange::EnableApTracking {
                 continue;
@@ -464,7 +474,7 @@ fn compute_ap_changes(
             match branch_change(locals_at(i), *c, func_change) {
                 None => source = Some(base_change),
                 Some(d) => {
-                    if let Some(te) = effective.get(t) {
+                    if let Some(te) = effective[*t] {
                         let calc = te - d;
                         source = Some(source.map_or(calc, |s| s.min(calc)));
                         paths.push((*t, calc));
@@ -473,8 +483,8 @@ fn compute_ap_changes(
             }
         }
         if let Some(s) = source {
-            effective.insert(i, s);
-            for (t, p) in paths {
+            effective[i] = Some(s);
+            for &(t, p) in &paths {
                 if p != s {
                     values.insert(t, p - s);
                 }
