@@ -375,7 +375,7 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
       primitive = do
         let ts = typedArgs args
         case ts of
-          [x,y] -> unify sp x y
+          [x,y] | trait /= overloadTrait "into" -> unify sp x y
           _ -> pure ()
         when ((Operator.standard trait || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
           (require sp (lastName trait) ts)
@@ -496,7 +496,8 @@ bindCall env q item path = do
           viaTrait = case lookupTrait (index env) parent of
             Just (Definition _ S.ItemTrait {} _) -> True
             _ -> parent `elem` [QualName ["core","ops","deref","Deref"],
-                                QualName ["core","starknet","event","Event"]]
+                                QualName ["core","starknet","event","Event"],
+                                overloadTrait "into", overloadTrait "try_into", overloadTrait "default"]
       case (viaTrait, segments) of
         (True, _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []
