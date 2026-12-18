@@ -113,6 +113,7 @@ lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> ex
         , ("felt252_div", "felt252DivImpl_sound")
         , ("uint_wide_mul", "uintWideMulImpl_sound")
         , ("downcast", "downcastImpl_sound")
+        , ("bounded_int_trim", "trimImpl_sound")
         ]
     table =
       [ ("felt252_binop", "felt252BinOpImpl_sound")
@@ -182,6 +183,12 @@ registryOnly registry prog costTable (LongId generic args) = case generic of
     , Just (LongId "Const" [ArgType _, ArgValue _]) <- Map.lookup inner (typeTable prog)
     , typeSize registry nz == Just 1 ->
         Just "const"
+  _ | generic `elem` ["bounded_int_add", "bounded_int_sub", "bounded_int_mul"] -> Just "felt252_binop"
+  _
+    | generic `elem` ["bounded_int_trim_min", "bounded_int_trim_max"]
+    , [ArgType t] <- args
+    , Just _ <- rangeOf t ->
+        Just "bounded_int_trim"
   -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
   -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
   "downcast"

@@ -81,6 +81,7 @@ fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
             "felt252_div" => "HairyCairoSpec.Refine.felt252DivImpl_sound",
             "uint_wide_mul" => "HairyCairoSpec.Refine.uintWideMulImpl_sound",
             "downcast" => "HairyCairoSpec.Refine.downcastImpl_sound",
+            "bounded_int_trim" => "HairyCairoSpec.Refine.trimImpl_sound",
             _ => "",
         };
         if !registry_only.is_empty() {
@@ -303,6 +304,12 @@ fn registry_only(
             type_arg(inner_ty)?;
             value_arg(value)?;
             "const"
+        }
+        "bounded_int_add" | "bounded_int_sub" | "bounded_int_mul" => "felt252_binop",
+        "bounded_int_trim_min" | "bounded_int_trim_max" => {
+            let [t] = args.as_slice() else { return None };
+            range_of(types, type_arg(t)?)?;
+            "bounded_int_trim"
         }
         // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
         // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.

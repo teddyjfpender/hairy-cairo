@@ -198,6 +198,8 @@ inductive Family where
   | withdrawGas
   /-- `downcast<From, To>`: the ranges from the two types. -/
   | downcast
+  /-- `bounded_int_trim_max<T>` (`max = true`) or `_min<T>`: the trimmed value from `T`'s range. -/
+  | trim (max : Bool)
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
 def families : List (String × Family) :=
@@ -256,6 +258,10 @@ def families : List (String × Family) :=
    ("u8_wide_mul", .fixed (.wideMul (2 ^ 8))), ("u16_wide_mul", .fixed (.wideMul (2 ^ 16))),
    ("u32_wide_mul", .fixed (.wideMul (2 ^ 32))), ("u64_wide_mul", .fixed (.wideMul (2 ^ 64))),
    ("downcast", .downcast),
+   -- `bounded.rs`: add, sub, mul are `build_felt252_op_with_var`; trims test one value.
+   ("bounded_int_add", .fixed (.feltBinOp .add)), ("bounded_int_sub", .fixed (.feltBinOp .sub)),
+   ("bounded_int_mul", .fixed (.feltBinOp .mul)),
+   ("bounded_int_trim_min", .trim false), ("bounded_int_trim_max", .trim true),
    -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
    ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
    ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64)))]
@@ -338,6 +344,10 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     -- same type, which upstream also lowers with the check); `F ≤ 2^128`, `T < 2^128`.
     guard (fl == 0 && tl == 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
     pure (.downcast fu.toNat tu.toNat)
+  | .trim max =>
+    let ty ← d.args.head? >>= typeArg
+    let (lo, hi) ← p.rangeOf ty
+    pure (.trim (if max then hi - 1 else lo))
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
 amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and

@@ -8,6 +8,7 @@ import HairyCairoSpec.Refine.Libfuncs.Gas
 import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
 import HairyCairoSpec.Refine.Libfuncs.Arith
+import HairyCairoSpec.Refine.Libfuncs.Bounded
 
 /-! # Registry of certified libfunc implementations
 
@@ -91,6 +92,8 @@ inductive Impl where
   | wideMul (L : Nat)
   /-- `downcast` from `[0, F)` to `[0, T)`, one upper-side check (`T < F`, or the same type). -/
   | downcast (F T : Nat)
+  /-- `bounded_int_trim_min` / `bounded_int_trim_max` with trimmed value `t`. -/
+  | trim (t : Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -125,6 +128,7 @@ def Impl.sem : Impl → LibfuncSem
   | .feltDiv => felt252Div
   | .wideMul L => uintWideMul L
   | .downcast F T => Sierra.downcast F T
+  | .trim t => boundedTrim t
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -162,6 +166,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .feltDiv => felt252DivImpl ins
   | .wideMul L => if L ≤ 2 ^ 64 then uintWideMulImpl ins else none
   | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
+  | .trim t => trimImpl t T ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -226,6 +231,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     · rename_i hL
       exact downcastImpl_sound hL.1 hL.2 h
     · cases h
+  | trim t => exact trimImpl_sound h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -264,6 +270,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .feltDiv => ``HairyCairoSpec.Refine.felt252DivImpl_sound
   | .wideMul _ => ``HairyCairoSpec.Refine.uintWideMulImpl_sound
   | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
+  | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
 
 /-! ## Hints
 

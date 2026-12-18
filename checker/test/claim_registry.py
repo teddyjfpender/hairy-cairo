@@ -58,6 +58,7 @@ NEW_CLAIMS.update({
     "array_append": ("array_append", "arrayAppendImpl_sound"),
     "felt252_div": ("felt252_div", "felt252DivImpl_sound"),
     **{f"u{n}_wide_mul": ("uint_wide_mul", "uintWideMulImpl_sound") for n in (8, 16, 32, 64)},
+    **{f"bounded_int_{op}": ("felt252_binop", "felt252BinOpImpl_sound") for op in ("add", "sub", "mul")},
     **{f"u{n}_safe_divmod": ("uint_safe_divmod", "uintSafeDivmodImpl_sound") for n in (8, 16, 32, 64)},
 })
 
