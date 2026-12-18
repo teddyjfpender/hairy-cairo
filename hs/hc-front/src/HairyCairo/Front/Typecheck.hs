@@ -330,7 +330,10 @@ arg env (S.Arg sp mods clause) = do
 
 call :: Env -> Span -> Maybe Expr -> S.Path Span -> [S.Arg Span] -> TC Expr
 call env sp receiver path raw = do
-  q <- lookupName env path
+  -- A same-named free function does not shadow a method on a receiver.
+  q <- case (receiver, S.pathIdents path) of
+    (Just _, [method]) -> pure (QualName [method])
+    _ -> lookupName env path
   es <- traverse (arg env) raw
   let n = lastName q
       args = maybe es (: es) receiver

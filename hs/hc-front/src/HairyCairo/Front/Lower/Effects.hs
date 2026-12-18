@@ -58,7 +58,7 @@ effects e = case exprKind e of
         syscall = ("_syscall" `T.isSuffixOf` op && op /= "unwrap_syscall") || op `elem` ["execution_info","secp_generator"]
         dict = "dict_" `T.isPrefixOf` op || nameOf (exprTy e) == "Felt252Dict"
         check = (math && integer && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
-             || op `elem` ["withdraw_gas","array_get","array_at","array_slice","u512_div","inv_mod","div_mod_n","multi_pop_back"
+             || op `elem` ["withdraw_gas","array_get","array_at","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","multi_pop_back"
                           ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case exprTy e of App "Option" (App "NonZero" _) -> False; _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)

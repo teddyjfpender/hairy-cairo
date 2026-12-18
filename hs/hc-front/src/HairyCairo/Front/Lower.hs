@@ -226,6 +226,10 @@ intrinsic op gs t raw xs = do
       split [rc] (typed "array_get" item) [sa,k]
         [ ([box snap], \vs -> do [b] <- pure vs; if op == "array_get" then some b else one (typed "unbox" snap) [b] snap)
         , ([], const (if op == "array_get" then none else panic "Index out of bounds"))]
+    ("array_try_slice",App "Option" out,[a,i,len]) -> do
+      (item,sa) <- arrayInput a
+      split [rc] (typed "array_slice" item) [sa,i,len]
+        [ ([TySnapshot (array item)], \xs' -> construct out xs' >>= some), ([], const none)]
     ("array_slice",_,[a,i,len]) -> do
       (item,sa) <- arrayInput a
       split [rc] (typed "array_slice" item) [sa,i,len]

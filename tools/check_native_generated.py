@@ -1,0 +1,304 @@
+"""Differential tests for the native Cairo frontend on generated, non-corpus programs.
+
+Run python3 -I tools/check_native_generated.py --oracle HC_ORACLE --hs HC_HS.
+Both compilers see the exact same freshly generated source. Every accepted case
+also checks CASM parity on the native Sierra and runs both Sierra programs in the
+pinned VM on boundary and seeded runtime inputs, including panic paths.
+"""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import textwrap
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra import casm  # noqa: E402
+
+PRIME = 2**251 + 17 * 2**192 + 1
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    source: str
+    inputs: tuple[tuple[int, ...], ...] = ((),)
+    valid: bool = True
+
+
+def unary(*values):
+    return tuple((x,) for x in dict.fromkeys(values))
+
+
+def generate(seed: int):
+    rng = random.Random(seed)
+    for width in (8, 16, 32, 64, 128):
+        t = f"u{width}"
+        hi = 2**width - 1
+        pairs = ((0, 0), (0, 1), (hi, 1), (hi, hi), (hi // 2, 3),
+                 (rng.randrange(hi), rng.randrange(hi) or 1))
+        yield Case(f"{t}_overflow", f"""
+            use core::num::traits::{{CheckedAdd, WrappingAdd, WrappingSub}};
+            fn main(a: {t}, b: {t}) -> (Option<{t}>, {t}, {t}) {{
+                (a.checked_add(b), a.wrapping_sub(b), a.wrapping_add(b))
+            }}""", pairs)
+        yield Case(f"{t}_product", f"fn main(a: {t}, b: {t}) -> {t} {{ a * b }}", pairs)
+        yield Case(f"{t}_divmod", f"fn main(a: {t}, b: {t}) -> ({t}, {t}) {{ (a / b, a % b) }}", pairs)
+        yield Case(f"{t}_narrow", f"""
+            fn main(x: felt252) -> Option<{t}> {{ x.try_into() }}
+            """, unary(0, 1, hi, hi + 1, PRIME - 1, rng.randrange(hi)))
+        signed = f"i{width}"
+        limit = 2**(width - 1)
+        yield Case(f"{signed}_arithmetic", f"""
+            fn main(raw: felt252) -> ({signed}, {signed}, {signed}) {{
+                let n: {signed} = raw.try_into().unwrap();
+                (n / 3, n % 3, n * -2)
+            }}""", unary(0, 1, PRIME - 1, PRIME - limit, limit - 1, limit,
+                           (rng.randrange(-limit, limit)) % PRIME))
+    for i in range(3):
+        step, limit, radix = rng.randrange(2, 6), rng.randrange(10, 21), rng.randrange(2, 31)
+        inputs = unary(0, 1, step - 1, step, limit, limit + 1, limit * 3)
+        yield Case(f"loop_{i}", f"""
+            fn fold(ref hash: felt252, n: u32) -> bool {{
+                for i in 0..n {{
+                    if i == {limit} {{ return false; }}
+                    if i % {step} == 1 {{ continue; }}
+                    hash = hash * {radix} + i.into();
+                }};
+                true
+            }}
+            fn main(n: u32) -> (bool, felt252) {{
+                let mut hash = 1;
+                let ok = fold(ref hash, n);
+                (ok, hash)
+            }}""", inputs)
+        yield Case(f"recursion_{i}", f"""
+            fn even(n: u32) -> felt252 {{
+                if n == 0 {{ 1 }} else {{ odd(n - 1) * {radix} }}
+            }}
+            fn odd(n: u32) -> felt252 {{
+                if n == 0 {{ 0 }} else {{ even(n - 1) + {step} }}
+            }}
+            fn main(n: u32) -> felt252 {{ even(n) }}
+            """, inputs)
+        yield Case(f"option_{i}", f"""
+            fn consume(ref it: Span<u32>) -> Option<u32> {{
+                let mut sum = 0;
+                for _ in 0_u32..{step} {{ sum += *it.pop_front()?; }};
+                Some(sum)
+            }}
+            fn main(n: u32) -> (Option<u32>, u32) {{
+                let mut a = array![];
+                for i in 0..n {{ a.append(i); }};
+                let mut it = a.span();
+                let x = consume(ref it);
+                (x, it.len())
+            }}""", inputs)
+    yield Case("enum_generic", """
+        #[derive(Copy, Drop)] enum Choice<T> { First: T, Both: (T, T), Neither }
+        fn value<T, +Copy<T>, +Drop<T>>(c: @Choice<T>) -> Option<T> {
+            match c {
+                Choice::First(x) => Some(*x),
+                Choice::Both((_, y)) => Some(*y),
+                Choice::Neither => None,
+            }
+        }
+        fn main(x: u32) -> (Option<u32>, Option<felt252>) {
+            let a = if x < 10 { Choice::First(x) } else { Choice::Both((x, 1)) };
+            let b = if x == 0 { Choice::Neither } else { Choice::First('present') };
+            (value(@a), value(@b))
+        }""", unary(0, 1, 9, 10, 2**32 - 1))
+    yield Case("serde_nested", """
+        #[derive(Drop, Serde, PartialEq)]
+        struct Batch { tag: u64, values: Array<Option<u128>> }
+        fn main(x: u64) -> (u32, bool, bool) {
+            let b = Batch { tag: x, values: array![None, Some(x.into()), Some(13)] };
+            let mut data = array![];
+            b.serialize(ref data);
+            let mut it = data.span();
+            let y: Batch = Serde::deserialize(ref it).unwrap();
+            (data.len(), @b == @y, it.is_empty())
+        }""", unary(0, 1, 2**64 - 1))
+    yield Case("serde_malformed", """
+        #[derive(Drop, Serde)] enum Value { Byte: u8, List: Array<u32>, Empty }
+        fn main(tag: felt252, size: felt252) -> (bool, u32) {
+            let mut words = array![tag, size, 12, 13].span();
+            let v = Serde::<Value>::deserialize(ref words);
+            (v.is_some(), words.len())
+        }""", ((0, 1), (0, 257), (1, 0), (1, 1), (1, 2), (1, 4), (1, PRIME - 1), (2, 0), (3, 1)))
+    yield Case("aliased_ref", """
+        fn set(ref x: u32, ref y: u32) { x += 2; y += 1; }
+        fn main(mut n: u32) -> u32 { set(ref n, ref n); n }
+        """, unary(0, 42, 2**32 - 3, 2**32 - 2))
+    yield Case("span_malformed", """
+        fn main(n: felt252) -> (bool, u32) {
+            let mut words = array![n, 0, 1].span();
+            let v = Serde::<Span<felt252>>::deserialize(ref words);
+            (v.is_some(), words.len())
+        }""", unary(0, 1, 2, 3, PRIME - 1))
+    yield Case("box_project", """
+        #[inline(never)]
+        fn take(pair: Box<(felt252, u64, felt252)>) -> Box<u64> {
+            let (_, x, _) = pair.unbox();
+            BoxTrait::new(x)
+        }
+        fn main(n: u64) -> u64 { take(BoxTrait::new((3, n, 8))).unbox() }
+        """, unary(0, 1, 2**64 - 1))
+    yield Case("format_panic", """
+        fn main(x: u64) -> u64 {
+            if x > 99 { panic!("bad {} ({:x})", x, x); }
+            x * 3
+        }""", unary(0, 99, 100, 65539, 2**64 - 1))
+    yield Case("format_signed", """
+        fn main(x: felt252) {
+            let n: i128 = x.try_into().unwrap();
+            panic!("{}: {}", n, n < 0);
+        }""", unary(0, 7, PRIME - 19, PRIME - 2**127))
+    yield Case("short_circuit", """
+        fn bump(ref n: u32) -> bool { n += 1; n < 7 }
+        fn main(mut n: u32) -> (bool, bool, u32) {
+            let a = n < 4 && bump(ref n);
+            let b = n < 2 || bump(ref n);
+            (a, b, n)
+        }""", unary(0, 1, 2, 3, 4, 6, 8, 2**32 - 1))
+    yield Case("dictionary", """
+        use core::dict::Felt252Dict;
+        fn main(k: felt252, v: u64) -> u64 {
+            let mut balances: Felt252Dict<u64> = Default::default();
+            balances.insert(k, v);
+            balances.insert(k + 1, balances.get(k) + 1);
+            balances.get(k + 1)
+        }""", ((0, 0), (PRIME - 1, 15), (9, 2**64 - 1)))
+    yield Case("wide_cast", """
+        fn main(x: felt252) -> (u128, u128, Option<felt252>) {
+            let y: u256 = x.into();
+            (y.low, y.high, y.try_into())
+        }""", unary(0, 1, 2**128 - 1, 2**128, PRIME - 1))
+    negatives = {
+        "bad_syntax": "fn main(x: felt252) -> felt252 { x + }",
+        "wrong_result": "fn main() -> bool { 0 }",
+        "negative_u8": "fn main() -> u8 { -1 }",
+        "overflow_u16": "fn main() -> u16 { 65536 }",
+        "missing_type": "fn main() { let _ = array![]; }",
+        "bad_arg": "fn f(x: u8) {} fn main() { f(4_u64); }",
+        "missing_ref": "fn f(ref x: u8) {} fn main() { let mut x = 4; f(x); }",
+        "immutable": "fn main() { let n = 0; n = 1; }",
+        "unknown_module": "fn main() -> bool { bogus::is_zero(0_u32) }",
+        "invalid_downcast": "fn main(x: u64) -> u32 { x.into() }",
+        "bad_match": "fn main(x: Option<u8>) -> u8 { match x { Some(n) => n } }",
+        "bad_field": "#[derive(Drop)] struct A { x: u8 } fn main(x: A) -> u8 { x.y }",
+        "missing_drop": "struct A { x: u8 } fn main() { let _ = A { x: 1 }; }",
+        "missing_copy": "fn main() -> (Array<u8>, Array<u8>) { let a = array![1]; (a, a) }",
+        "moved_array": "fn take(x: Array<u8>) {} fn main() -> u32 { let a = array![1]; take(a); a.len() }",
+        "invalid_desnap": "fn main(x: @Array<u8>) -> Array<u8> { *x }",
+        "panic_in_nopanic": "fn main(x: u8) -> u8 nopanic { x + 1 }",
+        "unknown_symbol": "fn main() -> u32 { missing }",
+        "cyclic_alias": "type A = B; type B = A; fn main(x: A) {}",
+    }
+    for name, source in negatives.items():
+        yield Case(name, source, (), False)
+
+
+class Failed(Exception):
+    pass
+
+
+def command(*args, native=False, reject=False):
+    env = dict(os.environ, HC_ORACLE="/nonexistent/hc-oracle") if native else None
+    run = subprocess.run(args, capture_output=True, timeout=45, env=env)
+    compiler = Path(args[0]).name
+    detail = run.stderr.decode("utf8", errors="replace").strip().replace("\n", " ")[:260]
+    if reject:
+        if not run.returncode:
+            raise Failed(f"{compiler} accepted invalid source")
+        marker = "FE-" if native else "error"
+        if run.returncode < 0 or marker not in detail:
+            raise Failed(f"{compiler} failed without a diagnostic ({run.returncode}) {detail}")
+    elif run.returncode:
+        raise Failed(f"{compiler} {args[1]} failed ({run.returncode}) {detail}")
+    return run.stdout
+
+
+def check(args, folder, case, metered):
+    here = folder / case.name / ("metered" if metered else "unmetered")
+    here.mkdir(parents=True, exist_ok=True)
+    source = here / "program.cairo"
+    source.write_text(textwrap.dedent(case.source).strip() + "\n", encoding="utf8")
+    reference, native = here / "oracle.json", here / "native.json"
+    ref_casm, native_casm = here / "oracle.casm", here / "native.casm"
+    flags = [] if metered else ["--no-gas"]
+    ref = [args.oracle, "compile", source, "-o", reference, *flags]
+    ours = [args.hs, "compile-cairo", source, "-o", native, "--frontend", "native", *flags]
+    command(*ref, reject=not case.valid)
+    command(*ours, native=True, reject=not case.valid)
+    if not case.valid:
+        return 0
+    command(args.oracle, "casm", native, "-o", ref_casm, *flags)
+    command(args.hs, "compile-sierra", native, "-o", native_casm, *flags, native=True)
+    if casm(ref_casm) != casm(native_casm):
+        raise Failed("backend CASM mismatch")
+    panics = 0
+    for sample in case.inputs:
+        values = [item for n in sample for item in ("--arg", str(n))]
+
+        def run(program):
+            report = json.loads(command(args.oracle, "run", program, *values, *flags))
+            return report["status"], report["values"]
+
+        expected, observed = run(reference), run(native)
+        if observed != expected:
+            raise Failed(f"input {sample} gives {observed}, expected {expected}")
+        panics += expected[0] == "panic"
+    return panics
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--oracle", type=Path, required=True)
+    parser.add_argument("--hs", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--seed", type=int, default=21906)
+    parser.add_argument("--only", action="append", help="filter by case-name substring")
+    parser.add_argument("--work", type=Path, help="retain generated files for inspection")
+    args = parser.parse_args()
+    cases = [c for c in generate(args.seed) if not args.only or any(s in c.name for s in args.only)]
+    if not cases or args.jobs < 1:
+        parser.error("select at least one case and one worker")
+    tasks = [(c, m) for c in cases for m in (True, False)]
+    with tempfile.TemporaryDirectory(prefix="hc-generated-") as tmp:
+        folder = args.work or Path(tmp)
+
+        def evaluate(task):
+            try:
+                return check(args, folder, *task)
+            except (Failed, subprocess.TimeoutExpired) as error:
+                return str(error)
+
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            results = list(pool.map(evaluate, tasks))
+    failures = comparisons = refusals = panics = 0
+    for (case, metered), result in zip(tasks, results):
+        if isinstance(result, str):
+            mode = "metered" if metered else "unmetered"
+            print(case.name, mode, result, file=sys.stderr)
+            failures += 1
+        elif case.valid:
+            comparisons += len(case.inputs)
+            panics += result
+        else:
+            refusals += 1
+    print(f"Generated {len(cases)} cases with seed {args.seed}. "
+          f"{comparisons} VM comparisons passed including {panics} panics, "
+          f"{refusals} negative checks passed, {failures} failed across both modes.")
+    return int(failures != 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

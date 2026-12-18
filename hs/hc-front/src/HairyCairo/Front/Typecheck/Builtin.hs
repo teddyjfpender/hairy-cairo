@@ -70,6 +70,16 @@ builtin env sp q raw args = do
         "ArrayTrait" -> array <$> sized freshType
         "BoxTrait" -> box <$> sized freshType
         _ -> sized freshType
+  -- A user-defined module may not become a builtin simply because its
+  -- last component happens to match a prelude function.
+  case q of
+    QualName ("core" : _) -> pure ()
+    QualName [_] -> pure ()
+    QualName [prefix,_] | prefix `elem`
+      ["Array", "ArrayTrait", "SpanTrait", "BoxTrait", "NullableTrait", "Default", "Into", "TryInto"
+      ,"OptionTrait", "ResultTrait", "Serde", "DivRem", "Zero", "One", "PartialEq", "Zeroable"
+      ,"ByteArrayTrait", "Append", "Felt252DictTrait"] -> pure ()
+    _ -> notSupported
   case (n, tys) of
     ("new", []) | owner `elem` ["ArrayTrait", "Array", "ArrayImpl"] -> defaultCtor >>= typed "array_new"
     (op,_) | op `elem` ["keccak_u256s_be_inputs","keccak_u256s_le_inputs"] ->

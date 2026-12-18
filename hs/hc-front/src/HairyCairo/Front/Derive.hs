@@ -117,16 +117,30 @@ build ds s method t q = do
         append x = op "array_append" unit [ref (array felt) 1,x]
         serialize x = op "serialize" unit [x,ref (array felt) 1]
     readValue bad = case t of
-      App n u | n `elem` ["Array","Span"] ->
+      -- Corelib uses a checked u32 length and zero-copy slicing only for
+      -- Span<felt252>. On an invalid slice it has consumed just the header.
+      App "Span" u | u == felt ->
         let count = ident usize 2
+            input = ident t 1
+            len = op "array_len" usize [input]
+            slice a b = op "array_try_slice" (option t) [input,a,b]
+            prefix = unwrap t 4 (slice (lit usize 0) count)
+            rest = unwrap usize 5 (op "checked_sub" (option usize) [len,count])
+            suffix = unwrap t 6 (slice count rest)
+        in pure $ bind 2 (readChild usize 7) (bind 3 prefix
+               (seqE (Expr unit s (EAssign (VarId 1) suffix)) (some (ident t 3))))
+      -- Array<T> and the general Span<T> decrement a field element. A bad
+      -- length may consume more words before failure than a u32 conversion.
+      App n u | n `elem` ["Array","Span"] ->
+        let count = ident felt 2
             arr = ident (array u) 3
             value = if n == "Span"
                     then op "span" t [Expr (TySnapshot (array u)) s (ESnapshot arr)]
                     else arr
             append = op "array_append" unit [ref (array u) 3, readChild u 6]
-            advance = Expr unit s (EAssign (VarId 2) (op "sub" usize [count,lit usize 1]))
-            body = branch unit (op "eq" bool [count,lit usize 0]) breakLoop (seqE append advance)
-        in pure $ bind 2 (readChild usize 4) (bind 3 (op "array_new" (array u) [])
+            advance = Expr unit s (EAssign (VarId 2) (op "sub" felt [count,lit felt 1]))
+            body = branch unit (op "eq" bool [count,lit felt 0]) breakLoop (seqE append advance)
+        in pure $ bind 2 (readChild felt 4) (bind 3 (op "array_new" (array u) [])
                   (seqE (loop body) (some value)))
       Named "felt252" -> pure (some next)
       Named "bool" -> pure (some (op "ne" bool [next,lit felt 0]))
