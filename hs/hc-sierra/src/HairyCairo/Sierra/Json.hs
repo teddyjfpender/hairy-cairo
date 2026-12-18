@@ -4,6 +4,8 @@
 -- @hc-oracle@ pins as @program.sierra.json@.
 module HairyCairo.Sierra.Json
   ( decodeProgram
+  , encodeProgram
+  , writeProgramFile
   , readProgramFile
   ) where
 
@@ -18,6 +20,7 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (mapMaybe)
 import Data.Word (Word32, Word64)
 import qualified Data.Sequence as Seq
+import HairyCairo.Sierra.Encode (encodeProgram, writeProgramFile)
 import HairyCairo.Sierra.Program
 
 -- | Reads and decodes a @program.sierra.json@ file.
@@ -137,33 +140,40 @@ function = withObject "Function" $ \o -> do
 names :: Ord k => [Named k] -> Map.Map k String
 names = Map.fromList . mapMaybe (\(Named k n) -> (k,) <$> n)
 
--- Names used only for printing and for encoding Sierra again. Restrict the
--- search to program fields, so extra metadata cannot rename instructions.
-extraNames :: Value -> Parser ([Named UserTypeId], [Named VarId])
-extraNames = \case
-  Object o -> do
-    us <- case KeyMap.lookup "UserType" o of
-      Just (Object u) -> do
-        h <- fromDigits <$> u .: "id"
-        n <- u .:? "debug_name"
-        pure [Named (UserTypeId h) n]
-      _ -> pure []
-    let variable v = do
-          (i, n) <- rawId v
-          pure (Named (VarId i) n)
-        refs key = case KeyMap.lookup key o of
-          Just (Array vs) -> traverse variable (toList vs)
-          _ -> pure []
-    vs <- concat <$> traverse refs ["args", "Return", "results"]
-    ps <- case KeyMap.lookup "params" o of
-      Just (Array arr) -> traverse (withObject "param" (\p -> p .: "id" >>= variable)) (toList arr)
-      _ -> pure []
-    rest <- foldMapMNames (KeyMap.elems o)
-    pure ((us, vs <> ps) <> rest)
-  Array a -> foldMapMNames (toList a)
-  _ -> pure mempty
-  where
-    foldMapMNames = fmap (foldr (<>) mempty) . traverse extraNames
+-- Collect references only in the Sierra schema. Unrelated extension fields
+-- and annotations must not rename instructions or user types. A declaration,
+-- when named, takes precedence over references.
+extraNames :: Object -> Parser Names
+extraNames o = do
+  ts <- o .: "type_declarations" :: Parser [Object]
+  ls <- o .: "libfunc_declarations"
+  ss <- o .: "statements"
+  fs <- o .: "funcs" :: Parser [Object]
+  as <- concat <$> traverse (\d -> d .: "long_id" >>= (.: "generic_args")) (ts <> ls)
+  sigs <- traverse (.: "signature") fs
+  paramTys <- concat <$> traverse (.: "param_types") sigs
+  retTys <- concat <$> traverse (.: "ret_types") sigs
+  ps <- concat <$> traverse (.: "params") fs
+  pt <- traverse (.: "ty") ps
+  pv <- traverse (.: "id") ps
+  let invs = mapMaybe (KeyMap.lookup "Invocation") ss
+  is <- traverse (withObject "Invocation" pure) invs
+  args <- concat <$> traverse (.: "args") is
+  branches <- concat <$> traverse (.: "branches") is
+  results <- concat <$> traverse (.: "results") branches
+  returns <- concat <$> traverse parseJSON (mapMaybe (KeyMap.lookup "Return") ss)
+  libIds <- traverse (.: "libfunc_id") is
+  let refs k = mapMaybe (KeyMap.lookup k) as
+      readRef ctor v = do
+        (i, n) <- rawId v
+        pure (Named (ctor i) n)
+      user = withObject "UserType" $ \u -> Named <$> (UserTypeId . fromDigits <$> u .: "id") <*> u .:? "debug_name"
+  Names
+    <$> (names <$> traverse (readRef TypeId) (refs "Type" <> paramTys <> retTys <> pt))
+    <*> (names <$> traverse (readRef LibfuncId) (refs "Libfunc" <> libIds))
+    <*> (names <$> traverse (readRef FunctionId) (refs "UserFunc"))
+    <*> (names <$> traverse user (refs "UserType"))
+    <*> (names <$> traverse (readRef VarId) (pv <> args <> results <> returns))
 
 program :: Value -> Parser Program
 program = withObject "VersionedProgram" $ \o -> do
@@ -173,12 +183,17 @@ program = withObject "VersionedProgram" $ \o -> do
   libfuncs <- o .: "libfunc_declarations" >>= traverse libfuncDecl
   stmts <- o .: "statements" >>= traverse statement
   funcs <- o .: "funcs" >>= traverse function
-  (us, vs) <- extraNames (Object (KeyMap.filterWithKey (\k _ -> k `elem` ["type_declarations", "libfunc_declarations", "statements", "funcs"]) o))
+  extra <- extraNames o
   pure
     Program
       { progTypes = map fst types
       , progLibfuncs = map fst libfuncs
       , progStatements = Seq.fromList stmts
       , progFunctions = map fst funcs
-      , progNames = Names (names (map snd types)) (names (map snd libfuncs)) (names (map snd funcs)) (names us) (names vs)
+      , progNames =
+          extra
+            { namesTypes = names (map snd types) <> namesTypes extra
+            , namesLibfuncs = names (map snd libfuncs) <> namesLibfuncs extra
+            , namesFunctions = names (map snd funcs) <> namesFunctions extra
+            }
       }

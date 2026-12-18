@@ -18,10 +18,8 @@ import HairyCairo.Opt.Loop
 import HairyCairo.Opt.Range (RangeOutcome (..), rangePass)
 import HairyCairo.Opt.Repr (ReprResult (..), reprCertificate, reprPass)
 import HairyCairo.Opt.Repr.Analysis (Analysis (..))
-import HairyCairo.Opt.Sierra (userTypeNames, writeProgramFile)
-import HairyCairo.Sierra.Json (decodeProgram)
+import HairyCairo.Sierra.Json (decodeProgram, writeProgramFile)
 import qualified Data.ByteString as BS
-import Data.Aeson (eitherDecodeStrict')
 import HairyCairo.Sierra.Program
 import System.Directory (doesFileExist, removeFile)
 import System.Environment (getArgs)
@@ -185,15 +183,15 @@ main = do
   case parse args (Cli Nothing Nothing Nothing defaultOptions Nothing Nothing Nothing) of
     Right (Cli (Just input) (Just out) (Just certPath) opts lower reprCert reprMid) -> do
       bytes <- BS.readFile input
-      case (,) <$> decodeProgram bytes <*> eitherDecodeStrict' bytes of
+      case decodeProgram bytes of
         Left err -> die 1 ("cannot read " <> input <> ": " <> err)
-        Right (p, raw) -> case optimise opts input out p of
+        Right p -> case optimise opts input out p of
           Left why -> die 3 why
           Right (p', cert, report, repr) -> do
-            writeProgramFile (userTypeNames raw) out p'
+            writeProgramFile out p'
             case (repr, reprCert, reprMid) of
               (Just (mid, r), Just rc, Just rm) -> do
-                writeProgramFile (userTypeNames raw) rm mid
+                writeProgramFile rm mid
                 BL.writeFile rc (encode (reprCertificate input rm r) <> "\n")
               (_, Nothing, Nothing) -> pure ()
               _ -> die 2 "--repr-cert and --repr-mid go together, with --repr on"

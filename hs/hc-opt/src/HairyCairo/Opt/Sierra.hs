@@ -1,21 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Sierra program editing for the O1 pilot: an encoder back to upstream's versioned Sierra JSON
--- (the inverse of "HairyCairo.Sierra.Json"), per-function bodies with local branch targets, and
--- declaration of the types and libfuncs a rewrite needs.
+-- | Per-function bodies with local branch targets and declaration editing.
 --
 -- Every rewrite in hc-opt works on 'Body' values: one function's statements with branch targets
 -- relative to the function's entry. 'splitBodies' refuses a program whose functions are not
 -- contiguous, self-contained statement ranges (upstream's generator always emits them so).
 module HairyCairo.Opt.Sierra
-  ( -- * JSON
-    UserTypeNames
-  , userTypeNames
-  , encodeProgram
-  , writeProgramFile
-
-    -- * Bodies
-  , Body (..)
+  ( Body (..)
   , splitBodies
   , assemble
 
@@ -30,126 +21,14 @@ module HairyCairo.Opt.Sierra
   , maxVar
   ) where
 
-import Data.Aeson (Value (..), object, toJSON, (.=))
-import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Bits (shiftR, (.&.))
-import qualified Data.ByteString.Lazy as BL
 import Data.Foldable (toList)
 import Data.List (find, intercalate, sortOn)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import qualified Data.Sequence as Seq
-import qualified Data.Text as Text
 import HairyCairo.Sierra.Program
 
--- | Debug names of user types (the reader in "HairyCairo.Sierra.Json" keeps only their ids).
--- Upstream's runner recognises @PanicResult@ by this name, so the encoder must restore it.
-type UserTypeNames = Map.Map Integer String
-
--- | Collects every user type's debug name from a versioned Sierra JSON value.
-userTypeNames :: Value -> UserTypeNames
-userTypeNames = \case
-  Object o ->
-    let here = case KeyMap.lookup "UserType" o of
-          Just (Object u)
-            | Just (Array ds) <- KeyMap.lookup "id" u
-            , Just (String name) <- KeyMap.lookup "debug_name" u ->
-                Map.singleton (fromDigitValues (toList ds)) (show' name)
-          _ -> Map.empty
-     in Map.unions (here : map userTypeNames (KeyMap.elems o))
-  Array xs -> Map.unions (map userTypeNames (toList xs))
-  _ -> Map.empty
-  where
-    fromDigitValues = foldr (\d acc -> acc * 4294967296 + digitOf d) 0
-    digitOf = \case
-      Number n -> truncate n
-      _ -> 0
-    show' = Text.unpack
-
--- | Upstream's @BigInt@ serialisation: @[sign, [u32 digits, little endian]]@.
-bigInt :: Integer -> Value
-bigInt n = toJSON [toJSON (signum n), toJSON (digits (abs n))]
-
-digits :: Integer -> [Integer]
-digits 0 = []
-digits n = (n .&. 0xffffffff) : digits (n `shiftR` 32)
-
-named :: Integer -> Maybe String -> Value
-named n name = object ["id" .= n, "debug_name" .= name]
-
-typeRef :: Program -> TypeId -> Value
-typeRef p t@(TypeId n) = named n (Map.lookup t (namesTypes (progNames p)))
-
-libfuncRef :: Program -> LibfuncId -> Value
-libfuncRef p l@(LibfuncId n) = named n (Map.lookup l (namesLibfuncs (progNames p)))
-
-functionRef :: Program -> FunctionId -> Value
-functionRef p f@(FunctionId n) = named n (Map.lookup f (namesFunctions (progNames p)))
-
-varRef :: VarId -> Value
-varRef (VarId n) = named n Nothing
-
-genericArg :: UserTypeNames -> Program -> GenericArg -> Value
-genericArg uts p = \case
-  ArgType t -> object ["Type" .= typeRef p t]
-  ArgValue v -> object ["Value" .= bigInt v]
-  ArgUserType (UserTypeId n) -> object ["UserType" .= object ["id" .= digits n, "debug_name" .= Map.lookup n uts]]
-  ArgUserFunc f -> object ["UserFunc" .= functionRef p f]
-  ArgLibfunc l -> object ["Libfunc" .= libfuncRef p l]
-
-longId :: UserTypeNames -> Program -> LongId -> Value
-longId uts p (LongId g as) = object ["generic_id" .= g, "generic_args" .= map (genericArg uts p) as]
-
-statementJson :: Program -> Statement -> Value
-statementJson p = \case
-  Return vs -> object ["Return" .= map varRef vs]
-  Invoke (Invocation l as bs) ->
-    object
-      [ "Invocation"
-          .= object
-            [ "libfunc_id" .= libfuncRef p l
-            , "args" .= map varRef as
-            , "branches" .= map branch bs
-            ]
-      ]
-  where
-    branch (BranchInfo t rs) = object ["target" .= target t, "results" .= map varRef rs]
-    target = \case
-      Fallthrough -> String "Fallthrough"
-      ToStatement n -> object ["Statement" .= n]
-
--- | The versioned Sierra JSON upstream reads (@VersionedProgram@ v1, no debug info).
-encodeProgram :: UserTypeNames -> Program -> Value
-encodeProgram uts p =
-  object
-    [ "version" .= (1 :: Int)
-    , "type_declarations" .= map typeDecl (progTypes p)
-    , "libfunc_declarations" .= map libfuncDecl (progLibfuncs p)
-    , "statements" .= map (statementJson p) (toList (progStatements p))
-    , "funcs" .= map function (progFunctions p)
-    ]
-  where
-    typeDecl (TypeDecl t long info) =
-      object $
-        ["id" .= typeRef p t, "long_id" .= longId uts p long]
-          <> maybe [] (\i -> ["declared_type_info" .= typeInfo i]) info
-    typeInfo (TypeInfo s d u z) =
-      object ["storable" .= s, "droppable" .= d, "duplicatable" .= u, "zero_sized" .= z]
-    libfuncDecl (LibfuncDecl l long) = object ["id" .= libfuncRef p l, "long_id" .= longId uts p long]
-    function (Function f ps rs params entry) =
-      object
-        [ "id" .= functionRef p f
-        , "signature" .= object ["param_types" .= map (typeRef p) ps, "ret_types" .= map (typeRef p) rs]
-        , "params" .= [object ["id" .= varRef v, "ty" .= typeRef p t] | (v, t) <- params]
-        , "entry_point" .= entry
-        ]
-
--- | Writes a program as versioned Sierra JSON.
-writeProgramFile :: UserTypeNames -> FilePath -> Program -> IO ()
-writeProgramFile uts path = BL.writeFile path . (<> "\n") . Aeson.encode . encodeProgram uts
-
--- | One function's statements; branch targets are local (0 is the entry).
+-- | Function-local statements with entry-relative targets.
 data Body = Body
   { bodyFunction :: !Function
   , bodyStatements :: ![Statement]

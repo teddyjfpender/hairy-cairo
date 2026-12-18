@@ -3,6 +3,7 @@ module Main (main) where
 import Data.Either (isLeft)
 import Data.List (isInfixOf)
 import HairyCairo.Sierra.Assembly (parseText, userTypeId)
+import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Program (UserTypeId (..))
 import HairyCairo.Sierra.Render (renderProgram)
 import HairyCairo.Sierra.Sections
@@ -82,6 +83,10 @@ main =
         Left _ -> False
         Right p -> isInfixOf "F0_B0:\nagain() { F0_B0() F0_B1() };" (renderProgram p)
           && parseText (renderProgram p) == Right p
+    , unit "Sierra v1 preserves labels, named variables, nested types and signed limbs" $
+        all (\text -> case parseText text of
+          Left _ -> False
+          Right p -> decodeProgram (encodeProgram p) == Right p) [nested, sample, labelled]
     , unit "reject malformed text" (all (isLeft . parseText) invalid)
     , unit "resolves labels" $ case parseSections labelled of
         Left _ -> False
