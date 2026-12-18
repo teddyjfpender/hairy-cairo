@@ -59,7 +59,7 @@ def run_one(src: Path, work: Path, tools) -> dict:
     rec["configs"] = {}
     for label, flags in CONFIGS.items():
         out, cert = d / f"{label}.casm.json", d / f"{label}.cert.json"
-        p = sh([tools["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, *flags])
+        p = sh([tools["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, "--unchecked", *flags])
         if p.returncode:
             rec["configs"][label] = {"o2": "refused" if p.returncode == 3 else "crash", "detail": p.stderr[-200:]}; continue
         loops = json.loads(p.stdout.strip().splitlines()[-1])["loops"]

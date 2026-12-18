@@ -60,6 +60,14 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Write the local gas costs (`hc-meta/gas-costs/v1`, canonical JSON): the inputs of
+    /// upstream's gas solver that are not amounts it assigns, for `hc-check --gas-costs`, which
+    /// recomputes the amounts of `gas-meta` (see `hc_oracle::gas_costs`).
+    GasCosts {
+        sierra: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
@@ -120,6 +128,12 @@ fn main() -> Result<()> {
             let bytes = std::fs::read(&input)?;
             let meta = hc_core::to_canonical(&certificate::gas_meta(&program, &bytes)?)?;
             write(&output, &(meta + "\n"))?;
+        }
+        Command::GasCosts { sierra: input, output } => {
+            let program = sierra::read_json(&input)?;
+            let bytes = std::fs::read(&input)?;
+            let costs = hc_core::to_canonical(&hc_oracle::gas_costs::gas_costs(&program, &bytes)?)?;
+            write(&output, &(costs + "\n"))?;
         }
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
