@@ -13,8 +13,9 @@ at registers `s`. Because memory is write-once (`Casm/Memory.lean`), a reference
 across any code that leaves `fp` alone, once its `ap`-based offsets are shifted by the `ap` change
 (`CellExpr.eval_applyApChange`). This is the whole frame rule of the refinement.
 
-`Div` is part of upstream's syntax; it has no evaluation here (`eval` returns `none`), so any
-reference that uses it is rejected at M1.
+A deferred quotient is defined exactly when its divisor has a checked inverse. The store
+instruction asserts multiplication in reverse. `CellExpr.div_eq_of_mul` proves the stored
+cell is the quotient whenever the reference has a value.
 -/
 
 namespace HairyCairoSpec.Refine
@@ -29,7 +30,7 @@ inductive CellOp where
   | sub
   /-- `a * b`. -/
   | mul
-  /-- `a / b`; not evaluated at M1. -/
+  /-- `a / b` with a checked inverse. -/
   | div
   deriving DecidableEq, Repr
 
@@ -59,7 +60,20 @@ def CellExpr.eval (mem : Memory) (s : Registers) : CellExpr → Option Felt
   | .binOp .add a b => (a.read mem s).bind fun x => (b.eval mem s).map (x + ·)
   | .binOp .sub a b => (a.read mem s).bind fun x => (b.eval mem s).map (x - ·)
   | .binOp .mul a b => (a.read mem s).bind fun x => (b.eval mem s).map (x * ·)
-  | .binOp .div _ _ => none
+  | .binOp .div a b => (a.read mem s).bind fun x => (b.eval mem s).bind (Felt.div? x)
+
+/-- A reversed multiplication assertion identifies the value of a defined quotient. -/
+theorem CellExpr.div_eq_of_mul {mem : Memory} {s : Registers} {a : CellRef} {b : DerefOrImm}
+    {y d v : Felt} (ha : a.read mem s = some (y * d)) (hb : b.eval mem s = some d)
+    (hv : (CellExpr.binOp .div a b).eval mem s = some v) : y = v := by
+  simp only [CellExpr.eval, ha, hb, Option.bind_some] at hv
+  exact Felt.div?_of_product hv
+
+/-- Refuse a statically zero divisor, including non-canonical encodings of zero. The value of a
+dynamic divisor is checked by reference evaluation at the program point. -/
+def validDivisor : DerefOrImm → Bool
+  | .imm n => Felt.ofInt n != 0
+  | .deref _ => true
 
 /-- Value of a reference. -/
 def RefExpr.eval (mem : Memory) (s : Registers) (r : RefExpr) : Option Value :=

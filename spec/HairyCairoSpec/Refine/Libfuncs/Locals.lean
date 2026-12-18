@@ -150,7 +150,8 @@ def storeLocalCellInstr (d : CellRef) : CellExpr → Option Instr
   | .binOp .add a b => some ⟨.assertEq d (.binOp .add a b), false⟩
   | .binOp .mul a b => some ⟨.assertEq d (.binOp .mul a b), false⟩
   | .binOp .sub a b => some ⟨.assertEq a (.binOp .add d b), false⟩
-  | .binOp .div _ _ => none
+  | .binOp .div a b =>
+    if validDivisor b then some ⟨.assertEq a (.binOp .mul d b), false⟩ else none
 
 /-- Stores each cell expression into the matching local cell. -/
 def storeLocalCells : List CellRef → List CellExpr → Option (List Instr)
@@ -168,7 +169,8 @@ def RefExpr.asFpCells (r : RefExpr) : Option (List CellRef) :=
     | _ => none
 
 theorem storeLocalCellInstr_sem {d : CellRef} {e : CellExpr} {i : Instr} {mem : Memory}
-    {s t : Registers} (h : storeLocalCellInstr d e = some i) (hs : i.Sem mem s t) :
+    {s t : Registers} (h : storeLocalCellInstr d e = some i) (hs : i.Sem mem s t)
+    {v : Felt} (hv : e.eval mem s = some v) :
     (∃ y, d.read mem s = some y ∧ e.eval mem s = some y) ∧
       t.pc = s.pc + i.size ∧ t.ap = s.ap ∧ t.fp = s.fp := by
   cases e with
@@ -198,7 +200,17 @@ theorem storeLocalCellInstr_sem {d : CellRef} {e : CellExpr} {i : Instr} {mem : 
       refine ⟨⟨y, hy, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
       simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
       rw [← hxy]; exact Felt.add_sub_cancel y bv
-    | div => cases h
+    | div =>
+      simp only [storeLocalCellInstr] at h
+      split at h
+      · cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
+        simp only [ResOperand.eval, Operation.apply, Option.bind_eq_some_iff,
+          Option.map_eq_some_iff] at hr
+        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
+        rw [← hxy] at hx
+        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
+        exact ⟨⟨y, hy, hv⟩, hpc, by simpa [incApBy] using hap, hfp⟩
+      · cases h
 
 /-- The run of a sequence of local stores: `ap` and `fp` stay, and each local cell ends up
 holding its expression's value. -/
@@ -241,6 +253,7 @@ theorem storeLocalCells_run {mem : Memory} {base total : Nat} {s₀ : Registers}
     obtain ⟨hl₁, hl₂⟩ := loaded_cons.mp hl
     obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv.1 hl₁
     obtain ⟨⟨y, hy, hey⟩, hpc, hap', hfp'⟩ := storeLocalCellInstr_sem hi hsem
+      (v := v) (by rw [CellExpr.eval_congr hap hfp]; exact hev)
     rw [CellExpr.eval_congr hap hfp, hev, Option.some.injEq] at hey
     subst hey
     obtain ⟨h1, h2, h3, h4, h5⟩ := ih his hv.2 (by omega) (by omega) (by omega) (by omega)

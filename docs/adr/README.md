@@ -16,3 +16,4 @@ except to mark them superseded.
 | [0008](0008-per-libfunc-data-directories.md) | One data directory per libfunc | Accepted |
 | [0009](0009-cairo0-parity-north-star.md) | North star: modern Cairo at or below Cairo 0 cost | Proposed |
 | [0010](0010-proof-carrying-casm-off-chain.md) | Proof-carrying CASM for off-chain targets, Sierra path kept for contracts | Proposed |
+| [0011](0011-checked-quotients.md) | Checked quotients for deferred references | Proposed |

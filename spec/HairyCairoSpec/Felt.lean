@@ -95,6 +95,39 @@ theorem ofInt_succ (k : Int) : ofInt (k + 1) = ofInt k + 1 := by
   simp only [PRIME_eq]
   omega
 
+/-- Binary powering in the residue ring, reducing after every product. -/
+private def powBits (a : Felt) (n : Nat) : Nat → Felt
+  | 0 => 1
+  | k + 1 =>
+    let t := powBits a (n / 2) k
+    if n % 2 = 0 then t * t else t * t * a
+
+/-- An inverse candidate is used only after checking the inverse equation. No primality or
+Fermat hypothesis enters the proof, and zero never has a quotient. -/
+def inverse? (b : Felt) : Option Felt :=
+  let i := powBits b (PRIME - 2) 252
+  if b * i = 1 then some i else none
+
+theorem inverse?_sound {b i : Felt} (h : inverse? b = some i) : b * i = 1 := by
+  simp only [inverse?] at h
+  generalize powBits b (PRIME - 2) 252 = j at h
+  split at h
+  · cases h; assumption
+  · cases h
+
+/-- The partial quotient used by deferred Sierra references. -/
+def div? (x b : Felt) : Option Felt := (inverse? b).map (x * ·)
+
+theorem div?_of_product {y b q : Felt} (h : div? (y * b) b = some q) : y = q := by
+  obtain ⟨i, hi, hq⟩ := Option.map_eq_some_iff.mp h
+  rwa [Fin.mul_assoc, inverse?_sound hi, Fin.mul_one] at hq
+
+-- Evaluation checks supplement the proof, including a non-canonical encoding of zero.
+#guard div? 15 3 == some 5
+#guard div? 1 0 == none
+#guard div? 0 (ofNat' PRIME) == none
+#guard div? 6 (ofInt (-3)) == some (ofInt (-2))
+
 end Felt
 
 end HairyCairoSpec

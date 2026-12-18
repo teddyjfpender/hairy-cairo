@@ -71,7 +71,8 @@ def storeCellInstr : CellExpr → Option Instr
   | .binOp .add a b => some ⟨.assertEq ⟨.ap, 0⟩ (.binOp .add a b), true⟩
   | .binOp .mul a b => some ⟨.assertEq ⟨.ap, 0⟩ (.binOp .mul a b), true⟩
   | .binOp .sub a b => some ⟨.assertEq a (.binOp .add ⟨.ap, 0⟩ b), true⟩
-  | .binOp .div _ _ => none
+  | .binOp .div a b =>
+    if validDivisor b then some ⟨.assertEq a (.binOp .mul ⟨.ap, 0⟩ b), true⟩ else none
 
 /-- Stores the cells in order; `d` cells were stored before. -/
 def storeCells : Nat → List CellExpr → Option (List Instr)
@@ -104,7 +105,8 @@ theorem Felt.add_sub_cancel (y b : Felt) : (y + b) - b = y := by
 
 /-- One stored cell: `[ap]` gets the value, and the registers move as `ap++` says. -/
 theorem storeCellInstr_sem {e : CellExpr} {i : Instr} {mem : Memory} {s t : Registers}
-    (h : storeCellInstr e = some i) (hs : i.Sem mem s t) :
+    (h : storeCellInstr e = some i) (hs : i.Sem mem s t)
+    {v : Felt} (hv : e.eval mem s = some v) :
     (∃ y, mem s.ap = some y ∧ e.eval mem s = some y) ∧
       t.pc = s.pc + i.size ∧ t.ap = s.ap + 1 ∧ t.fp = s.fp := by
   cases e with
@@ -140,7 +142,17 @@ theorem storeCellInstr_sem {e : CellExpr} {i : Instr} {mem : Memory} {s t : Regi
       refine ⟨⟨y, hy, ?_⟩, hpc, hap, hfp⟩
       simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
       rw [← hxy]; exact Felt.add_sub_cancel y bv
-    | div => cases h
+    | div =>
+      simp only [storeCellInstr] at h
+      split at h
+      · cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
+        simp only [ResOperand.eval, Operation.apply, CellRef.read_ap0, Option.bind_eq_some_iff,
+          Option.map_eq_some_iff] at hr
+        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
+        rw [← hxy] at hx
+        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
+        exact ⟨⟨y, hy, hv⟩, hpc, hap, hfp⟩
+      · cases h
 
 theorem storeCells_length {d : Nat} {es : List CellExpr} {code : List Instr}
     (h : storeCells d es = some code) : code.length = es.length := by
@@ -187,6 +199,7 @@ theorem storeCells_run {mem : Memory} {base total : Nat} {s₀ : Registers} :
     obtain ⟨hl₁, hl₂⟩ := loaded_cons.mp hl
     obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv.1 hl₁
     obtain ⟨⟨y, hy, hey⟩, hpc, hap', hfp'⟩ := storeCellInstr_sem hi hsem
+      (v := v) (by rw [CellExpr.eval_shift (s := s₀) hap hfp]; exact hev)
     rw [CellExpr.eval_shift (s := s₀) (by omega) (by omega)] at hey
     rw [hev, Option.some.injEq] at hey
     subst hey
