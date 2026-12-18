@@ -71,6 +71,9 @@ def gas_cases():
         ("range", "", small, felt, "{ let mut s=0; for i in 0..x { s += i.into(); }; s }"),
         ("while", "", small, felt, "{ let mut i=0; let mut y=0; while i<x { y+=i.into(); i+=1; }; y }"),
         ("arr", "", felt, small, "array![x,1,2].len()"),
+        ("empty_loop", "", small, small,
+         "{ let mut a = array![]; let mut i = 0; while i < x { "
+         "a.append(3 * i + 1); i += 1; }; a.len() }"),
         ("arr_get", "", small, felt, "*array![1,2,3,4,5,6,7,8,9,10,11].at(x)"),
         ("front_read", "#[inline(never)] fn front(a: @Array<felt252>) -> felt252 { *a.at(0) }",
          felt, felt, "front(@array![x, 7])"),
@@ -166,6 +169,51 @@ def generate(seed: int):
             (x, total)
         }
         """, unary(0, 1, 2, 7, 8, 31))
+    yield Case("nested_initial_state", """
+        fn main(goal: u32) -> (u32, u32) {
+            let mut i = 2;
+            loop {
+                let mut j = i;
+                let found = loop {
+                    if j >= 9 { break false; }
+                    if i * j == goal { break true; }
+                    j += 1;
+                };
+                if found { break (i, j); }
+                i += 1;
+                if i == 8 { break (0, 0); }
+            }
+        }
+        """, unary(0, 4, 6, 9, 21, 25, 49, 63, 97))
+    yield Case("array_initial_state", """
+        #[inline(never)]
+        fn build(n: u32) -> Array<u32> {
+            let mut out = array![];
+            let mut i = 0;
+            while i != n {
+                out.append(i * 11 + 1);
+                i += 1;
+            };
+            out
+        }
+        fn main(n: u32) -> (u32, u32, u32) {
+            let mut left = build(n);
+            let mut right = build(n + 1);
+            left.append(290);
+            right.append(310);
+            (left.len(), *left.at(n), *right.at(n))
+        }
+        """, unary(0, 1, 9, 31))
+    yield Case("neutral_field_effects", """
+        fn advance(ref n: felt252) -> felt252 { n += 1; n }
+        fn main(mut n: felt252) -> (felt252, felt252, felt252, felt252) {
+            let zero: u32 = 0;
+            let a = advance(ref n) * zero.into();
+            let b = advance(ref n) + zero.into();
+            let c = 1 * advance(ref n);
+            (a, b, c, n)
+        }
+        """, unary(0, 1, 9, PRIME - 1))
     yield Case("specialized_mutation", """
         fn step(ref n: u32, amount: u32) { n += amount; }
         fn main(x: u32, n: u32) -> u32 {

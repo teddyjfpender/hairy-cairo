@@ -1,25 +1,28 @@
--- | Measured scalar argument specialization. A function can have one
+-- | Measured argument specialization. A function can have one
 -- candidate per distinct literal tuple at its incoming call sites. A
 -- recursive continuation may retain a subset of those facts. Repeated
 -- choices share a body, and changing counters lose their specialization.
 module HairyCairo.Front.Lower.Specialize (specializeCalls, foldScalars) where
 
 import Data.Functor.Identity (Identity (..))
+import Data.Graph (SCC (..), stronglyConnComp)
 import Data.List (foldl')
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, isNothing)
+import Data.Maybe (isNothing)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Mono (descendants, mapChildren)
+import HairyCairo.Front.Mono (calls, descendants, mapChildren)
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Registry (primeP)
 
 type Known = Map VarId Integer
-type Choice = [Maybe Integer]
+data Fact = Scalar Integer | EmptyArray
+  deriving stock (Eq, Ord)
+type Choice = [Maybe Fact]
 type Request = (QualName,Choice)
 type Lowered = (LFunction, [Maybe Integer])
 
@@ -97,17 +100,29 @@ knownCondition _ = Nothing
 foldScalars :: Expr -> Expr
 foldScalars = simplify Map.empty
 
+-- A straight-line write kills the old fact but can establish a new one
+-- if its reduced RHS is a literal. Only carry the fact past that write,
+-- never into the RHS or through an unproved control-flow join.
+afterWrite :: Expr -> Known -> Known
+afterWrite (Expr _ _ (EAssign v rhs)) known
+  | Just n <- literal rhs = Map.insert v n known
+afterWrite (Expr _ _ (ESeq first second)) known =
+  afterWrite second (afterWrite first known)
+afterWrite e known = invalidate e known
+
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of
   EVar v | Just n <- Map.lookup v known -> e {exprKind = ELit n}
   ELet p rhs body ->
     let value = simplify known rhs
-        next = invalidate rhs known
+        next = afterWrite value known
         facts = case (p,literal value) of
           (PBind v, Just n) -> Map.insert v n next
           _ -> next
     in e {exprKind = ELet p value (simplify facts body)}
-  ESeq before after -> e {exprKind = ESeq (simplify known before) (simplify (invalidate before known) after)}
+  ESeq before after ->
+    let first = simplify known before
+    in e {exprKind = ESeq first (simplify (afterWrite first known) after)}
   -- If any child mutates a binding, don't assume its old value within
   -- siblings. EAssign reads its RHS before writing the destination.
   EAssign v rhs -> e {exprKind = EAssign v (simplify known rhs)}
@@ -128,15 +143,26 @@ instantiateFn :: FnDecl -> Choice -> FnDecl
 instantiateFn fn choice =
   let body = fnBody fn
       sp = exprSpan body
-      bound = [(p,n) | (p,Just n) <- zip (fnParams fn) choice]
-      facts = Map.fromList [(paramVar p,n) | (p,n) <- bound]
-      initVar (p,n) rest =
-        let rhs = Expr (paramTy p) sp (ELit n)
+      bound = [(p,value) | (p,Just value) <- zip (fnParams fn) choice]
+      facts = Map.fromList [(paramVar p,n) | (p,Scalar n) <- bound]
+      spelling (Scalar n) = decimal n
+      spelling EmptyArray = "array![]"
+      initVar (p,value) rest =
+        let rhs = Expr (paramTy p) sp $ case value of
+              Scalar n -> ELit n
+              EmptyArray -> EIntrinsic "array_new" [] []
             assign = Expr unit sp (EAssign (paramVar p) rhs)
         in Expr (exprTy rest) sp (ESeq assign rest)
       name = QualName [nameText (fnName fn) <> "{" <>
-        T.concat [maybe "NotSpecialized" decimal x <> ", " | x <- choice] <> "}"]
-  in fn {fnName = name, fnBody = foldr initVar (simplify facts body) bound}
+        T.concat [maybe "NotSpecialized" spelling x <> ", " | x <- choice] <> "}"]
+      initialize e = foldr initVar (simplify facts e) bound
+      -- The loop entry withdrawal must run before any specialized segment
+      -- allocation. Its position affects the cost visible to the caller.
+      specialized = case exprKind body of
+        ESeq pay@(Expr _ _ (EIntrinsic "withdraw_gas" _ [])) rest ->
+          body {exprKind = ESeq pay (initialize rest)}
+        _ -> initialize body
+  in fn {fnName = name, fnBody = specialized}
 
 -- Skip the provisional compilation unless specialization removed some
 -- work. The actual profitability decision uses lowered body sizes.
@@ -151,14 +177,18 @@ work f = length [() | Expr _ _ node <- descendants (fnBody f), relevant node]
 -- continuations retain facts through single-entry arms only. A join ends
 -- that propagation: commoned constants can correspond to distinct writes
 -- to the same reference in the original branches.
-siteValues :: Maybe Request -> LFunction -> BlockId -> Map LVar Integer
+siteValues :: Maybe Request -> LFunction -> BlockId -> Map LVar Fact
 siteValues previous fn = case previous of
   Nothing -> const (foldMap (own . lblockStmts) (lfnBlocks fn))
   Just _ -> \bid -> Map.findWithDefault Map.empty bid facts
   where
-    own ss = Map.fromList [(v,n)
+    -- Moving a segment allocation into a specialised body is valid only
+    -- when its sole use passes ownership directly to that call.
+    count = useCount fn
+    own ss = Map.fromList [(v,Scalar n)
               | Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v] <- ss
               , scalar t]
+          <> Map.fromList [(v,EmptyArray) | Invoke (Op "array_new" _) [] [v] <- ss, count v == 1]
     facts = foldl' expand Map.empty (blockOrder fn)
     expand table bid = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> table
@@ -171,17 +201,18 @@ siteValues previous fn = case previous of
 
 -- The lowered call still receives all implicit arguments and reference
 -- results retain their original ABI.
-site :: Map QualName FnDecl -> Maybe Request -> QualName -> Map LVar Integer -> LStatement -> Maybe Request
-site declarations previous caller values (Invoke (Op "function_call" [UserFn q]) args _)
+site :: Map QualName FnDecl -> Map QualName (Set.Set QualName)
+     -> Maybe Request -> QualName -> Map LVar Fact -> LStatement -> Maybe Request
+site declarations cycles previous caller values (Invoke (Op "function_call" [UserFn q]) args _)
   | q /= caller, Just fn <- Map.lookup q declarations =
       let literals = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
           unchanged x y = if x == y then x else Nothing
           choice = case previous of
             Just (base,old) | base == q -> zipWith unchanged literals old
-            Just _ -> []
-            Nothing -> literals
+            Just (base,_) | Set.member q (Map.findWithDefault Set.empty base cycles) -> []
+            _ -> literals
       in if all isNothing choice then Nothing else Just (q,choice)
-site _ _ _ _ _ = Nothing
+site _ _ _ _ _ _ = Nothing
 
 dynamic :: Choice -> [LVar] -> [LVar]
 dynamic choice args =
@@ -192,17 +223,25 @@ specializeCalls :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lo
                 -> [FnDecl] -> [Lowered] -> Maybe [Lowered]
 specializeCalls measure lower fns base =
   let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, fnInline fn /= InlineNever]
+      -- A specialized outer loop may expose constants at an inner
+      -- loop's entry. Propagate them down the call graph, stopping on
+      -- mutual recursion. A self call can only retain existing facts.
+      graph = [(fnName f,fnName f,calls (fnBody f)) | f <- fns]
+      cycles = Map.fromList [(name,component) | CyclicSCC names <- stronglyConnComp graph,
+                              let component = Set.fromList names, name <- names]
+      request = site declarations cycles
       requests parent f =
         let values = siteValues parent f
         in Set.fromList [key | (bid,LBlock ss _) <- Map.toList (lfnBlocks f), s <- ss,
-                          Just key <- [site declarations parent (lfnName f) (values bid) s]]
+                          Just key <- [request parent (lfnName f) (values bid) s]]
       incoming = foldMap (requests Nothing . fst) base
       enumerate seen acc todo = case Set.minView (todo Set.\\ seen) of
         Nothing -> acc
         Just (key@(q,choice),rest) ->
           let next = enumerate (Set.insert key seen)
           in case Map.lookup q declarations of
-            Just f | let candidate = instantiateFn f choice, work candidate < work f
+            Just f | let candidate = instantiateFn f choice
+                   , work candidate < work f || q `elem` calls (fnBody f)
                    , Right (generated,panics) <- lower candidate ->
                 let generated' = generated {lfnParams = dynamic choice (lfnParams generated)}
                     more = requests (Just key) generated'
@@ -224,21 +263,28 @@ specializeCalls measure lower fns base =
       -- subset of the same facts even when that smaller subset would not
       -- have justified specializing an independent call.
       accepted = Map.keysSet (Map.filterWithKey profitable proposed)
+      selected parent key@(q,_) = (fst <$> parent) == Just q || Set.member key accepted
       reachable visited pending = case Set.minView (pending Set.\\ visited) of
         Nothing -> visited
         Just (key,rest) -> case Map.lookup key proposed of
           Nothing -> reachable visited rest
-          Just (f,_) -> reachable (Set.insert key visited) (rest <> requests (Just key) f)
+          Just (f,_) -> reachable (Set.insert key visited) (rest <> Set.filter (selected (Just key)) (requests (Just key) f))
       fresh = Map.restrictKeys proposed (reachable Set.empty (incoming `Set.intersection` accepted))
       rewrite parent q values s@(Invoke _ args outs)
-        | Just key@(_,choice) <- site declarations parent q values s
-        , isJust parent || Set.member key accepted
+        | Just key@(_,choice) <- request parent q values s
+        , selected parent key
         , Just (target,_) <- Map.lookup key fresh =
             Invoke (Op "function_call" [UserFn (lfnName target)]) (dynamic choice args) outs
         | otherwise = s
       visit parent (f,panics) =
         let values = siteValues parent f
             block bid b = b {lblockStmts = map (rewrite parent (lfnName f) (values bid)) (lblockStmts b)}
-        in (f {lfnBlocks = Map.mapWithKey block (lfnBlocks f)},panics)
+            changed = f {lfnBlocks = Map.mapWithKey block (lfnBlocks f)}
+            old = useCount f
+            new = useCount changed
+            keep (Invoke (Op "array_new" _) [] [v]) = old v /= 1 || new v /= 0
+            keep _ = True
+            prune b = b {lblockStmts = filter keep (lblockStmts b)}
+        in (changed {lfnBlocks = Map.map prune (lfnBlocks changed)},panics)
       helpers = [visit (Just key) body | (key,body) <- Map.toAscList fresh]
   in if Map.null fresh then Nothing else Just (map (visit Nothing) base <> helpers)
