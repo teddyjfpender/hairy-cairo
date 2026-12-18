@@ -1,9 +1,9 @@
-"""O1 parity pilot scoreboard: modern Cairo with runtime inputs on upstream 2.19.6, the
+"""O1 parity pilot scoreboard: modern Cairo with runtime inputs on upstream 2.22.0, the
 starknet-innovation fork, and upstream after hc-opt (O1-LOOP, O1-RANGE), against Cairo 0.
 
 Usage (from the repository root):  python3 -I bench/o1/run.py
-Environment (defaults are the paths used for the committed results):
-  O1_RUN        o1-run built from bench/o1/runner (cairo-lang =2.19.6)
+Environment (the upstream binaries default to `make runners` output):
+  O1_RUN        o1-run built from bench/o1/runner (cairo-lang =2.22.0)
   O1_RUN_FORK   o1-run-fork built from bench/o1/runner/fork (starknet-innovation/cairo)
   HC_OPT        the hc-opt executable (cabal list-bin hc-opt:exe:hc-opt in hs/)
   HC_ORACLE     hc-oracle (rs/target/release), passed to hc-opt --lower-with in the metered arm
@@ -29,17 +29,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRATCH = "/private/tmp/claude-501/s/832703196465/scratchpad"
-O1_RUN = os.environ.get("O1_RUN", f"{SCRATCH}/o1-target/release/o1-run")
-O1_RUN_FORK = os.environ.get("O1_RUN_FORK", f"{SCRATCH}/snin/fork-target/release/o1-run-fork")
+RUNNERS = REPO / "build/runners/release"
+O1_RUN = os.environ.get("O1_RUN", str(RUNNERS / "o1-run"))
+O1_RUN_FORK = os.environ.get("O1_RUN_FORK", str(RUNNERS / "o1-run-fork"))
 HC_OPT = os.environ.get("HC_OPT", "")
 HC_ORACLE = os.environ.get("HC_ORACLE", str(REPO / "rs/target/release/hc-oracle"))
-C0_PYTHON = os.environ.get("C0_PYTHON", f"{SCRATCH}/snin/venv-cairo0/env/bin/python")
+C0_PYTHON = os.environ.get("C0_PYTHON", sys.executable)
 UPSTREAM_CORELIB = os.environ.get(
-    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src")
+    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src")
 )
-FORK_CORELIB = os.environ.get("FORK_CORELIB", f"{SCRATCH}/snin/cairo/corelib/src")
-WORK = Path(os.environ.get("O1_WORK", f"{SCRATCH}/o1/work"))
+FORK_CORELIB = os.environ.get("FORK_CORELIB", str(REPO / "build/fork/corelib/src"))
+WORK = Path(os.environ.get("O1_WORK", REPO / "build/o1/work"))
 
 # workload -> scoreboard input n, differential inputs, Cairo 0 variants (bench/o1/cairo0/).
 WORKLOADS = {
@@ -107,6 +107,10 @@ def hc_opt():
 
 
 def main():
+    if run([O1_RUN, "--version"], json_out=False).strip() != "o1-run 2.22.0":
+        raise RuntimeError("expected the Cairo 2.22.0 o1-run binary from make runners")
+    if run([HC_ORACLE, "version"], json_out=False).strip() != "cairo-lang 2.22.0":
+        raise RuntimeError("expected the Cairo 2.22.0 hc-oracle binary")
     WORK.mkdir(parents=True, exist_ok=True)
     opt = hc_opt()
     rows = []
@@ -118,7 +122,7 @@ def main():
         run([O1_RUN, "sierra", src, "--corelib", UPSTREAM_CORELIB, "-o", base, "--text", WORK / f"{name}.sierra"], json_out=False)
         run([O1_RUN_FORK, "sierra", src, "--corelib", FORK_CORELIB, "-o", fork], json_out=False)
         arms = {
-            "upstream": run([O1_RUN, "run", base, "--arg", n, "--label", "cairo-lang 2.19.6"]),
+            "upstream": run([O1_RUN, "run", base, "--arg", n, "--label", "cairo-lang 2.22.0"]),
             "fork": run([O1_RUN_FORK, "run", fork, "--arg", n, "--label", "starknet-innovation/cairo 953a81e"]),
         }
         reports = {}
@@ -135,7 +139,7 @@ def main():
             }
             report["command"] = show([opt, base, "-o", out, "--cert", cert, *args])
             reports[label] = report
-            arms[label] = run([O1_RUN, "run", out, "--arg", n, "--label", f"hc-opt {label} + cairo-lang 2.19.6"])
+            arms[label] = run([O1_RUN, "run", out, "--arg", n, "--label", f"hc-opt {label} + cairo-lang 2.22.0"])
         expected = arms["upstream"]
         for label, res in arms.items():
             if (res["status"], res["values"]) != (expected["status"], expected["values"]):
@@ -209,9 +213,9 @@ def main():
         "runners": {
             "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; "
             "steps exclude output I/O (each serialize_word(x) replaced by a tempvar; bench/o1/c0_run.py), values as written",
-            "upstream": "cairo-lang =2.19.6 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
+            "upstream": "cairo-lang =2.22.0 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
             "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
-            "o1*": "hc-opt on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM",
+            "o1*": "hc-opt on upstream's Sierra, then upstream 2.22.0 Sierra->CASM and VM",
         },
         "geomean_step_ratio_vs_cairo0": geomean,
         "workloads_at_step_parity": parity,
