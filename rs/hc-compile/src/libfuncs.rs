@@ -68,6 +68,7 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::UintDivmod(w) => div_rem(ctx, &Range::new(0, w.limit()), &Range::new(1, w.limit())),
         Kind::U128GuaranteeMul => u128_guarantee_mul(ctx),
         Kind::U128MulGuaranteeVerify => u128_mul_guarantee_verify(ctx),
+        Kind::FeltDowncast(to) => felt_range_reduction(ctx, &to.lower, &to.upper),
         Kind::Downcast(to, above, below) => downcast(ctx, to, *above, *below),
         Kind::ArrayNew => array_new(ctx),
         Kind::ArrayAppend(_) => array_append(ctx),

@@ -75,6 +75,7 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KU128GuaranteeMul -> u128GuaranteeMul ctx
   KU128MulGuaranteeVerify -> u128MulGuaranteeVerify ctx
   KUpcast -> identity ctx
+  KDowncast from to _ _ | isFullFelt252Range from -> feltRangeReduction ctx (rangeLower to) (rangeUpper to)
   KDowncast _ to above below -> downcast ctx to above below
   KSnapshotTake -> duplicate ctx
   KUnwrapNonZero -> identity ctx

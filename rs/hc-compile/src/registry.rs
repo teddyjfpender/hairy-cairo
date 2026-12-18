@@ -255,6 +255,8 @@ pub enum Kind {
     Upcast,
     /// `downcast<A, B>`: to range (intersected), overflow above, overflow below.
     Downcast(Range, bool, bool),
+    /// Full-field downcast. The success interval is intersected with the source range.
+    FeltDowncast(Range),
     /// `snapshot_take<T>`.
     SnapshotTake,
     /// `unwrap_non_zero<T>`.
@@ -1460,8 +1462,11 @@ impl Specializer<'_> {
         if !to_r.is_small() {
             return self.bad("downcast target is not a small range");
         }
-        if !from_r.is_small() {
-            return self.bad("downcast from a full felt252 range is outside the supported subset");
+        // The complementary interval uses validate_under_limit2. Its
+        // decomposition requires a strict bound on the destination width.
+        let field_cast = from_r.size() >= prime() && to_r.size() < prime() % u128::MAX;
+        if !from_r.is_small() && !field_cast {
+            return self.bad("unsupported downcast interval");
         }
         let same = from == to && from_r.lower.is_zero();
         let above = same || to_r.upper < from_r.upper;
@@ -1743,8 +1748,12 @@ impl Specializer<'_> {
                 Kind::Upcast
             }
             "downcast" => {
-                let (_, _, to, above, below) = self.downcast_ranges()?;
-                Kind::Downcast(to, above, below)
+                let (from, _, to, above, below) = self.downcast_ranges()?;
+                if self.range_of_type(from)?.is_small() {
+                    Kind::Downcast(to, above, below)
+                } else {
+                    Kind::FeltDowncast(to)
+                }
             }
             "snapshot_take" => {
                 self.single()?;

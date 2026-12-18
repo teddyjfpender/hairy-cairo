@@ -14,6 +14,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_downcasts import check as check_downcasts  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "conformance/corpus"
 CASES = ROOT / "conformance/sierra"
@@ -144,6 +147,7 @@ def main() -> None:
             source.write_text(text)
             direct.update(compare(source, oracle, [rust, haskell], checker))
         reject_malformed(work, [rust, haskell])
+        check_downcasts(work / "downcasts", oracle, [rust, haskell], casm)
     observed = cairo | direct
     if observed != expected:
         raise ValueError(f"missing {sorted(expected - observed)}, extra {sorted(observed - expected)}")

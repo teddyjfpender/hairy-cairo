@@ -107,6 +107,11 @@ pub fn libfunc_ap_changes(
         Kind::UintDivmod(_) => vec![Known(5)],
         Kind::U128GuaranteeMul => vec![Known(2)],
         Kind::U128MulGuaranteeVerify => vec![Known(15)],
+        Kind::FeltDowncast(to) => {
+            let success =
+                1 + usize::from(!to.lower.is_zero()) + usize::from(to.upper != u128_bound());
+            known(&[success, 6 + usize::from(!to.upper.is_zero())])
+        }
         Kind::Downcast(to, above, below) => {
             let extra_below = usize::from(!to.lower.is_zero());
             let extra_above = usize::from(!to.upper.is_zero());

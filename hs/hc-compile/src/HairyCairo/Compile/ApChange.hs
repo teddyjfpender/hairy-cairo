@@ -91,6 +91,10 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KU128GuaranteeMul -> one 2
   KU128MulGuaranteeVerify -> one 15
   KUpcast -> one 0
+  KDowncast from to _ _ | isFullFelt252Range from ->
+    let start = fromEnum (rangeLower to /= 0)
+        finish = fromEnum (rangeUpper to /= u128Bound)
+     in known [1 + start + finish, 6 + fromEnum (rangeUpper to /= 0)]
   KDowncast _ to above below ->
     let extraBelow = if rangeLower to == 0 then 0 else 1
         extraAbove = if rangeUpper to == 0 then 0 else 1

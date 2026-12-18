@@ -882,7 +882,10 @@ specialise layouts r name (LongId g args) =
       when (lo >= hi) (bad "empty downcast range")
       let toR = Range lo hi
       unless (isSmallRange toR) (bad "downcast target is not a small range")
-      unless (isSmallRange fromR) (bad "downcast from a full felt252 range is outside the supported subset")
+      -- A full-field input uses a two-limb proof of the complementary
+      -- interval. Its strict bound is required by validateUnderLimit2.
+      let fieldCast = isFullFelt252Range fromR && rangeSize toR < primeP `mod` (u128Bound - 1)
+      unless (isSmallRange fromR || fieldCast) (bad "unsupported downcast interval")
       let sameTy = from == to && rangeLower fromR == 0
           above = sameTy || rangeUpper toR < rangeUpper fromR
           below = not sameTy && rangeLower toR > rangeLower fromR

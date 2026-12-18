@@ -229,6 +229,10 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::UintDivmod(UintWidth::U128) => r(rcs(11, 4)),
         Kind::UintDivmod(_) => r(rcs(7, 3)),
         Kind::U128MulGuaranteeVerify => r(rcs(23, 9)),
+        Kind::FeltDowncast(to) => {
+            let success = 3 + i64::from(!to.lower.is_zero()) + i64::from(to.upper != u128_bound());
+            two(rcs(success, 2), rcs(9 + i64::from(!to.upper.is_zero()), 3))
+        }
         Kind::Downcast(to, above, below) => {
             let extra_below = i64::from(!to.lower.is_zero());
             let extra_above = i64::from(!to.upper.is_zero());

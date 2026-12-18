@@ -179,6 +179,10 @@ libfuncCosts reg lf = case lfKind lf of
   KU128GuaranteeMul -> pure [regular (steps 1)]
   KU128MulGuaranteeVerify -> pure [regular (rcs 23 9)]
   KUpcast -> zero
+  KDowncast from to _ _ | isFullFelt252Range from ->
+    let start = fromEnum (rangeLower to /= 0)
+        finish = fromEnum (rangeUpper to /= u128Bound)
+     in pure [regular (rcs (3 + start + finish) 2), regular (rcs (9 + fromEnum (rangeUpper to /= 0)) 3)]
   KDowncast _ to above below ->
     let extraBelow = if rangeLower to == 0 then 0 else 1
         extraAbove = if rangeUpper to == 0 then 0 else 1
