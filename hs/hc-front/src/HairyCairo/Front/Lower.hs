@@ -196,11 +196,26 @@ expression (Expr ty sp kind) = at sp $ case kind of
 -- Evaluate the source operands in order even for reversed comparisons.
 condition :: Expr -> Build LVar -> Build LVar -> Build LVar
 condition e yes no = at (exprSpan e) $ case exprKind e of
+  EIf check positive negative -> splitCondition tests yes no
+    where
+      tests capture =
+        let outcome x = case exprKind x of
+              EEnumVariant _ k (Expr _ _ (ETuple [])) | exprTy x == bool -> capture (k == 1)
+              _ -> condition x (capture True) (capture False)
+        in condition check (outcome positive) (outcome negative)
   EIntrinsic "not" _ [x] -> condition x no yes
   EIntrinsic "is_zero" _ [x] -> expression x >>= \v -> zeroCase v yes (const no)
   EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"]
     , zeroable (exprTy a) || (exprTy a == uint 256 && ELit 0 `elem` [exprKind a,exprKind b]) -> do
+    metered <- isMetered
     let (same,different) = if cmp == "eq" then (yes,no) else (no,yes)
+        -- Derived u256 equality short-circuits on the low limb. Its
+        -- two nonzero edges carry distinct metered branch costs.
+        test v | metered && t == uint 256 = do
+              [lo,hi] <- deconstruct v
+              let limbs capture = zeroCase lo (zeroCase hi (capture True) (const (capture False)))
+                                    (const (capture False))
+              splitCondition limbs same different
         test v = zeroCase v same (const different)
         t = exprTy a
     case (exprKind a,exprKind b) of
@@ -210,6 +225,24 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
         xs <- traverse expression [a,b]
         if t == felt then one (plain "felt252_sub") xs t >>= test
         else split [] (plain (nameOf t <> "_eq")) xs [([], const different),([], const same)]
+  EIntrinsic cmp _ [a,b] | cmp `elem` ["lt","gt","le","ge"]
+    , exprTy a == uint 256 -> do
+      x <- expression a
+      y <- expression b
+      let (first,second) = if cmp `elem` ["lt","ge"] then (x,y) else (y,x)
+          (lt,ge) = if cmp `elem` ["lt","gt"] then (yes,no) else (no,yes)
+      [lo1,hi1] <- deconstruct first
+      [lo2,hi2] <- deconstruct second
+      -- High-limb comparison has priority. Only equal high limbs need
+      -- a second range check. Branch directly into the shared outcomes.
+      let compareWord u v below otherwise' =
+            split [rc] (plain "u128_overflowing_sub") [u,v]
+              [([uint 128], const otherwise'), ([uint 128], const below)]
+          wordsLess capture =
+            let low = compareWord lo1 lo2 (capture True) (capture False)
+                high = split [] (plain "u128_eq") [hi1,hi2] [([], const (capture False)), ([],const low)]
+            in compareWord hi1 hi2 (capture True) high
+      splitCondition wordsLess lt ge
   EIntrinsic cmp _ [a,b] | cmp `elem` ["lt","gt","le","ge"]
     , Just (signed,width) <- integerWidth (exprTy a), width <= 128 -> do
       x <- expression a

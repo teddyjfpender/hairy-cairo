@@ -169,7 +169,7 @@ library = parseCairo $ T.unlines $
   , "}"
   , "fn append_digits(ref buf: ByteArray, value: u256, base: NonZero<u256>) {"
   , "    let (q, r) = DivRem::div_rem(value, base);"
-  , "    if q != 0 { append_digits(ref buf, q, base); }"
+  , "    if !q.is_zero() { append_digits(ref buf, q, base); }"
   , "    let digit: u8 = r.try_into().unwrap();"
   , "    buf.append_byte(if digit < 10 { digit + 48 } else { digit + 87 });"
   , "}"

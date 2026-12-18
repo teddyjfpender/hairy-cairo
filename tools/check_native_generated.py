@@ -333,6 +333,16 @@ def generate(seed: int):
             x + (x & 7) + (x & 255)
         }
         """, ((0, 0), (7, 1), (mask, 0), (mask, mask), (mask - 2, mask)))
+    yield Case("u256_limb_order", """
+        fn main(a: u128, b: u128, c: u128, d: u128) -> (u32, u32, u32, u32, u32) {
+            let x = u256 { low: a, high: b };
+            let y = u256 { low: c, high: d };
+            (if x < y { 1 } else { 0 }, if x > y { 1 } else { 0 },
+             if x <= y { 1 } else { 0 }, if x >= y { 1 } else { 0 },
+             if x != 0 && y == 0 { 1 } else { 0 })
+        }
+        """, ((0, 0, 0, 0), (0, 1, mask, 0), (mask, 0, 0, 1), (2, 7, 3, 7),
+               (1, 1, 1, 1), (0, 1, 0, 0), (mask, 0, 0, 0), (mask, mask, mask, mask)))
     yield Case("literal_try", f"""
         fn main() -> (Option<u8>, i8, Option<i8>, Option<i8>, Option<u128>, i128) {{
             (256_felt252.try_into(), (-128_felt252).try_into().unwrap(),
@@ -605,6 +615,44 @@ def generate(seed: int):
             let b = n < 2 || bump(ref n);
             (a, b, n)
         }""", unary(0, 1, 2, 3, 4, 6, 8, 2**32 - 1))
+    yield Case("condition_writes", """
+        #[inline(never)]
+        fn advance(ref n: u32, limit: u32) -> bool { n += 1; n <= limit }
+        fn main(mut n: u32) -> (u32, felt252) {
+            let y = if (n > 0 && advance(ref n, 4)) || (n < 9 && advance(ref n, 7)) {
+                13
+            } else {
+                97
+            };
+            (n, y)
+        }""", unary(0, 1, 3, 4, 5, 7, 8, 9, 2**32 - 1))
+    yield Case("condition_consume", """
+        fn main(x: u32) -> (u32, u32) {
+            let mut a = array![x, 4, 5];
+            if x > 1 && a.pop_front().unwrap() < 7 && a.pop_front().unwrap() == 4 {
+                a.append(12);
+            } else {
+                a.append(81);
+            }
+            (*a.at(0), a.len())
+        }""", unary(0, 1, 2, 4, 6, 8, 2**32 - 1))
+    yield Case("condition_loop", """
+        fn main(n: u32) -> (u32, u32) {
+            let mut a = array![3_u32, 4, 5, 7];
+            let mut k = 0;
+            while k < n && !a.is_empty() && a.pop_front().unwrap() != n {
+                k += 1;
+            };
+            (k, a.len())
+        }""", unary(0, 1, 2, 3, 4, 5, 6, 7, 255))
+    yield Case("condition_early_exit", """
+        fn main(x: u32) -> u32 {
+            if x == 0 || ({ if x == 1 { return 19; } x < 8 }) {
+                102
+            } else {
+                114
+            }
+        }""", unary(0, 1, 2, 7, 8, 9))
     yield Case("dictionary", """
         use core::dict::Felt252Dict;
         fn main(k: felt252, v: u64) -> u64 {

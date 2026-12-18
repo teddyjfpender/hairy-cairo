@@ -234,8 +234,8 @@ defer = delay movable (const False)
 -- whose converging arms contain no further unknown calls can start its own
 -- known AP region. This lets branch_align handle the join without spilling
 -- every value used after the join. The lowered graph has only forward edges.
-placement :: Unknown -> Set BlockId -> LFunction -> (Set BlockId, LFunction)
-placement unknown needed fn
+placement :: Bool -> Unknown -> Set BlockId -> LFunction -> (Set BlockId, LFunction)
+placement extended unknown needed fn
   | not (Set.member (lfnName fn) unknown) =
       (Map.keysSet blocks, fn {lfnBlocks = fmap move blocks})
   | otherwise =
@@ -279,12 +279,17 @@ placement unknown needed fn
       | Set.member bid covered && Set.notMember bid disable = acc
       | Just (EndMatch _ _ (_ : _ : _)) <- lblockEnd <$> Map.lookup bid blocks
       , let (allIds, shared) = foldl' overlap (Set.empty,Set.empty) (edges bid)
-      , Just join <- find (`Set.member` shared) order
-      , Set.member join needed
-      , let region = allIds Set.\\ reach join
-      -- A returning arm disables tracking on entry. Its calls may
-      -- revoke AP without affecting paths which reach the shared join.
-      , all (\b -> returning b || known b) region && closed bid join region =
+            paths to = allIds Set.\\ reach to
+            -- A returning arm disables tracking on entry. Its calls may
+            -- revoke AP without affecting paths which reach the join.
+            eligible to = Set.member to needed && Set.member to shared
+              && all (\b -> returning b || known b) (paths to)
+              && closed bid to (paths to)
+      -- A region may have several consecutive joins. The extended
+      -- strategy keeps tracking through the last known-AP join.
+      , Just join <- if extended then find eligible (reverse order) else find (`Set.member` shared) order
+      , eligible join
+      , let region = paths join =
           ( Set.insert join (covered <> region)
           , Set.insert bid enable
           , Set.insert join (disable <> Set.filter returning region))

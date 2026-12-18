@@ -4,7 +4,7 @@
 module HairyCairo.Front.Lower.Builder
   ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
-  , invoke, effect, one, split, enumCase, branchBool, finish, halt
+  , invoke, effect, one, split, splitCondition, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
   , arrayOf, panic, panicLiteral, panicFelt, panicArray, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns
@@ -34,6 +34,8 @@ data Key = Local VarId | Builtin Ty
 -- A join retains the pre-branch cache, excluding sibling-only definitions.
 data Cursor = Cursor BlockId [LStatement] (Map Key LVar) (Map (Op,[LVar]) [LVar])
 
+type Exit = ([LVar], Cursor, Set LVar)
+
 data Context = Context
   { program :: Program
   , metered :: Bool
@@ -44,6 +46,7 @@ data Context = Context
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
+  , conditions :: [(Bool,Exit)]
   , cursor :: !Cursor
   }
 
@@ -118,7 +121,7 @@ lowerFn gasEnabled prog f action = do
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] (Cursor entry [] inputs Map.empty)
+      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -219,10 +222,7 @@ type Alternative = ([Ty], [LVar] -> Build LVar)
 split :: [Ty] -> Op -> [LVar] -> [Alternative] -> Build LVar
 split builtins op args alternatives = do
   start@(Cursor _ _ initial cache) <- gets cursor
-  -- An immediate never depends on AP. Constructors, including unit
-  -- values, can acquire a local slot when live across an unknown call,
-  -- so keep those in their defining block.
-  let inherited = Map.filterWithKey (\(Op n _,_) _ -> n == "const_as_immediate") cache
+  let inherited = inheritedCache cache
   site <- gets location
   active <- gets resources
   bs <- traverse getImplicit builtins
@@ -236,8 +236,58 @@ split builtins op args alternatives = do
     track args outs
     let (updates, values) = splitAt (length builtins) outs
     zipWithM_ setImplicit builtins updates
-    (do v <- act values; c <- gets cursor; r <- gets resources; pure (Just (v,c,r))) `catchError` const (pure Nothing)
+    exitOf (act values)
   modify' (\s -> s {location = site})
+  [out] <- mergeExits start exits
+  pure out
+
+-- An immediate never depends on AP. Constructors, including unit
+-- values, can acquire a local slot when live across an unknown call,
+-- so keep those in their defining block.
+inheritedCache :: Map (Op,[LVar]) [LVar] -> Map (Op,[LVar]) [LVar]
+inheritedCache = Map.filterWithKey (\(Op n _,_) _ -> n == "const_as_immediate")
+
+exitOf :: Build LVar -> Build (Maybe Exit)
+exitOf act = (do
+  v <- act
+  c <- gets cursor
+  r <- gets resources
+  pure (Just ([v],c,r))) `catchError` const (pure Nothing)
+
+-- A short-circuit expression can reach the same continuation from
+-- several tests. Record the live cursor on each edge. The continuation
+-- itself runs once in the merged environment, without a temporary bool
+-- or a second dispatch. Nested conditions save the outer list of edges.
+splitCondition :: ((Bool -> Build LVar) -> Build LVar) -> Build LVar -> Build LVar -> Build LVar
+splitCondition tests yes no = do
+  start <- gets cursor
+  site <- gets location
+  parent <- gets conditions
+  modify' (\s -> s {conditions = []})
+  let capture chosen = do
+        c <- gets cursor
+        r <- gets resources
+        modify' (\s -> s {conditions = (chosen,([],c,r)) : conditions s})
+        throwError ()
+  residual <- exitOf (tests capture)
+  paths <- gets (reverse . conditions)
+  modify' (\s -> s {conditions = parent, location = site})
+  case residual of
+    Just _ -> failAt "conditional did not select a successor"
+    Nothing -> pure ()
+  exits <- fmap catMaybes $ forM [(True,yes),(False,no)] $ \(chosen,act) ->
+    case [edge | (side,edge) <- paths, side == chosen] of
+      [] -> pure Nothing
+      incoming -> do
+        modify' (\s -> s {location = site})
+        [] <- mergeExits start incoming
+        exitOf act
+  modify' (\s -> s {location = site})
+  [out] <- mergeExits start exits
+  pure out
+
+mergeExits :: Cursor -> [Exit] -> Build [LVar]
+mergeExits (Cursor _ _ initial cache) exits =
   case exits of
     [] -> throwError ()
     [(v, c, r)] -> modify' (\s -> s {cursor = c, resources = r}) >> pure v
@@ -245,7 +295,7 @@ split builtins op args alternatives = do
       join <- newBlock
       -- Lexically local bindings of an arm do not escape its scope.
       let keys = Map.keys initial
-          row (v, Cursor _ _ env _, _) = v : [Map.findWithDefault old k env | (k, old) <- Map.toList initial]
+          row (vs, Cursor _ _ env _, _) = vs <> [Map.findWithDefault old k env | (k, old) <- Map.toList initial]
           rows = map row exits
       merged <- forM (transpose rows) $ \case
         [] -> failAt "empty join"
@@ -263,11 +313,9 @@ split builtins op args alternatives = do
         _ -> refuse "different dictionary ownership at branch join"
       forM_ (zip exits rows) $ \((_, end, _), incoming) ->
         terminate end (EndGoto join [(to, v) | (to,v) <- zip merged incoming, to /= v])
-      case merged of
-        out : values -> do
-          changeCursor (const (Cursor join [] (Map.fromList (zip keys values)) inherited))
-          pure out
-        _ -> failAt "missing result of join"
+      let (outs,values) = splitAt (length merged - length keys) merged
+      changeCursor (const (Cursor join [] (Map.fromList (zip keys values)) (inheritedCache cache)))
+      pure outs
 
 snapshot :: LVar -> Build LVar
 snapshot v = do

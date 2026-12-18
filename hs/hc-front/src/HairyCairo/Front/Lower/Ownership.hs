@@ -542,35 +542,52 @@ pushCopies direct immediate = go direct
 
 -- Reuse the stack arguments already packed by every predecessor of a
 -- join. All incoming edges must push the same variables. Place the
--- first call's prefix at the top of that stack. An intervening
+-- next call or continuation's prefix at the top of that stack. An intervening
 -- stack effect, a duplicate, or a live-through prefix falls back to the
 -- ordinary materialisation path.
-joinStacks :: LFunction -> Demand -> Map BlockId ([LVar],[LVar],Int)
-joinStacks fn demand = Map.mapMaybeWithKey plan incoming
+joinStacks :: ((LVar,LVar) -> (Int,LVar)) -> LFunction -> Demand -> Map BlockId ([LVar],[LVar],Int)
+joinStacks rank fn demand = foldr visit Map.empty (blockOrder fn)
   where
     incoming = Map.fromListWith (<>)
       [(to,[Set.fromList [dst | (dst,src) <- bindings demand to pairs, dst /= src]])
       | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)]
     transparent (Invoke (Op op _) _ _) =
       op `elem` ["disable_ap_tracking","enable_ap_tracking","store_local","const_as_immediate"]
-    plan bid (vars:rest)
-      | not (Set.null vars) && all (== vars) rest
-      , Just (LBlock ss _) <- Map.lookup bid (lfnBlocks fn)
-      , let (prologue,body) = span transparent ss
-      , Invoke (Op "function_call" _) args _ : _ <- body
-      , let prefix = takeWhile (`Set.member` vars) args
-      , let top = Set.fromList prefix
-      , not (null prefix) && Set.size top == length prefix
-      , all (\(Invoke _ inputs outs) -> all (`Set.notMember` top) (inputs <> outs)) prologue =
-          Just (Set.toAscList (vars Set.\\ top) <> prefix, prefix, length prologue)
-    plan _ _ = Nothing
+    visit bid plans = case Map.findWithDefault [] bid incoming of
+      vars:rest
+        | not (Set.null vars) && all (== vars) rest
+        , Just (LBlock ss end) <- Map.lookup bid (lfnBlocks fn)
+        , let (prologue,body) = span transparent ss
+        , let args = case (body,end) of
+                (Invoke (Op "function_call" _) inputs _ : _,_) -> inputs
+                ([], EndGoto to pairs) ->
+                  let pending = [(dst,src) | (dst,src) <- bindings demand to pairs, dst /= src]
+                  in case Map.lookup to plans of
+                    Just (order,_,_) -> [src | dst <- order, Just src <- [lookup dst pending]]
+                    Nothing -> map snd (sortOn rank pending)
+                _ -> []
+        , let prefix = takeWhile (`Set.member` vars) args
+        , let top = Set.fromList prefix
+        , not (null prefix) && Set.size top == length prefix
+        , all (\(Invoke _ inputs outs) -> all (`Set.notMember` top) (inputs <> outs)) prologue ->
+          Map.insert bid (Set.toAscList (vars Set.\\ top) <> prefix, prefix, length prologue) plans
+      _ -> plans
 
 linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
         let reduced = delayProjections prog (foldIdentities (foldPrivateArrays prog (boxedProjection (foldBoxes raw))))
-            (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
+            wanted = needsTracking unknown reduced
+            compact = placement False unknown wanted reduced
+            extended = placement True unknown wanted reduced
+            spills (region,_) = locals unknown region reduced (demandOf reduced)
+            -- Extending through later joins can introduce additional
+            -- alignment holes. Do it only to remove an actual spill.
+            (tracked,scheduled)
+              | not (Set.null wanted), not (Set.null (spills compact))
+              , spills extended `Set.isProperSubsetOf` spills compact = extended
+              | otherwise = compact
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
   signatures <- referenceInfo (LProgram (progTypes prog) ready)
@@ -580,7 +597,7 @@ lineariseFn :: Program -> RefTable -> LFunction -> Either FrontError LFunction
 lineariseFn prog signatures fn = do
   let d = demandOf fn
       counts = useCount fn
-      joins = joinStacks fn d
+      joins = joinStacks stackRank fn d
       forms = referenceForms signatures fn
       dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (dropOrder fn)
       paramTypes = [lvarTy info | v <- lfnParams fn, Just info <- [Map.lookup v (lfnVars fn)]]
@@ -654,7 +671,15 @@ lineariseFn prog signatures fn = do
                   | dst == src = (Set.insert dst keep, pushed)
                   | otherwise = (keep, pair : pushed)
             (dups, values) <- consume prog unchanged (map snd changed)
-            stores <- pack (zip (map fst changed) values)
+            let placed = case Map.lookup bid joins of
+                  Just (_,stack,position) | position == length ss, take (length stack) values == stack -> length stack
+                  _ -> 0
+                (reused,fresh) = splitAt placed (zip (map fst changed) values)
+            aliases <- forM reused $ \(dst,src) -> do
+              t <- ty src
+              pure (Invoke (typed "rename" t) [src] [dst])
+            pushes <- pack fresh
+            let stores = aliases <> pushes
             pure (dups <> stores, EndGoto to [])
         let generated = dead <> pushCopies direct immediate body <> suffix
         pure (LBlock (atDuplicate (postponeLocals generated)) end')
