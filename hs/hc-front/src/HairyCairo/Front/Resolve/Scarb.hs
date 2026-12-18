@@ -6,29 +6,36 @@ module HairyCairo.Front.Resolve.Scarb
   , resolveScarb
   ) where
 
-import Control.Monad (filterM, forM, unless, when)
+import Control.Monad (filterM, forM, forM_, unless, when)
+import Data.Char (isAsciiLower, isDigit)
 import Data.List (foldl', nub, sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Resolve.Features
 import HairyCairo.Front.Resolve.Manifest
+import HairyCairo.Front.Resolve.Version (Version, parseVersion, parseRequirement)
+import HairyCairo.Front.Syntax.Token (keywordKind)
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath
-  ( isAbsolute, makeRelative, normalise, splitDirectories, takeDirectory, takeFileName, (</>) )
+  ( isAbsolute, makeRelative, normalise, splitDirectories, takeDirectory, (</>) )
+
+type Requirement = (Text, Version -> Bool)
 
 data ScarbPlan = ScarbPlan
   { scarbManifest :: FilePath
   , scarbName :: Text
+  , scarbVersion :: (Text, Version)
   , scarbEdition :: Text
   , scarbEntry :: FilePath
   , scarbFeatures :: Set Text
   , scarbEnabled :: Set Text
   , scarbDependencies :: Map Text (FilePath, Request)
+  , scarbRequirements :: Map Text Requirement
   , scarbInputs :: [FilePath]
   }
 
@@ -41,15 +48,29 @@ data Workspace = Workspace FilePath Manifest
 resolveScarb :: FilePath -> Load (Map FilePath ScarbPlan)
 resolveScarb root = visit Map.empty [(root, defaults)]
   where
-    visit plans [] = pure (Map.map snd plans)
+    visit seen [] = do
+      let plans = Map.map snd seen
+      mapM_ (validateEdges plans) plans
+      pure plans
     visit plans ((file, requested) : rest) = do
       let previous = fst <$> Map.lookup file plans
           combined = maybe requested (<> requested) previous
       if previous == Just combined then visit plans rest else do
         plan <- readScarb combined file
-        let children = [edge | edge@(path, _) <- Map.elems (scarbDependencies plan),
-                               takeFileName path == "Scarb.toml"]
-        visit (Map.insert file (combined, plan) plans) (children ++ rest)
+        visit (Map.insert file (combined, plan) plans) (Map.elems (scarbDependencies plan) ++ rest)
+
+-- Check each edge, not only the edge that first caused a package to be
+-- loaded. The same dependency can be requested by independent parents.
+validateEdges :: Map FilePath ScarbPlan -> ScarbPlan -> Load ()
+validateEdges plans plan =
+  forM_ (Map.toList (scarbDependencies plan)) $ \(name, (path, _)) -> do
+    dep <- required ("dependency " <> name) (Map.lookup path plans)
+    unless (scarbName dep == name)
+      (problem ("dependency " <> name <> " resolves to package " <> scarbName dep <> " at " <> T.pack path))
+    forM_ (Map.lookup name (scarbRequirements plan)) $ \(requirement, accepts) -> do
+      let (actual, version) = scarbVersion dep
+      unless (accepts version)
+        (problem ("dependency " <> name <> " version " <> actual <> " does not satisfy " <> requirement))
 
 readScarb :: Request -> FilePath -> Load ScarbPlan
 readScarb request file = do
@@ -80,23 +101,37 @@ package request file fields context inputs = do
   let base = takeDirectory file
       options = entries "package" fields
       deps = entries "dependencies" fields
-      names = nub [n | (n : _, _) <- deps, n `notElem` ["core", "starknet"]]
+      names = nub [n | (n : _, _) <- deps]
   name <- required "package.name" (stringAt ["name"] options)
+  packageName name
+  when (name == "core") (problem "package name core conflicts with the standard library")
   edition <- inheritedString "edition" options context
-  -- Version has no lowering effect, but an unresolved inheritance request
-  -- would otherwise silently select a package outside of its workspace.
-  _ <- inheritedString "version" options context
+  raw <- inheritedString "version" options context >>= required "package.version"
+  version <- required ("package.version " <> raw) (parseVersion raw)
   features <- case lookup ["experimental-features"] options of
     Nothing | null (entries "experimental-features" options) -> pure []
     Just (Array flags) -> traverse (quoted "experimental feature") flags
     _ -> problem "expected an array of experimental features"
-  paths <- forM names $ \n -> (n,) <$> dependencyPath base context deps n
-  (selected, dependencies) <- selectFeatures request fields (Map.fromList paths)
-  let entry = fromMaybe "src/lib.cairo" (stringAt ["path"] (entries "lib" fields))
-  pure (ScarbPlan file name (fromMaybe "2023_01" edition) (relativeTo base entry)
-          (Set.fromList features) selected dependencies (file : inputs))
+  paths <- catMaybes <$> traverse (dependencyPath base context deps) names
+  let requirements = Map.fromList [(n, v) | (n, _, Just v) <- paths]
+      sources = Map.fromList [(n, p) | (n, p, _) <- paths]
+  (selected, dependencies) <- selectFeatures request fields sources
+  when (isJust (lookup ["source-path"] (entries "lib" fields)))
+    (problem "lib target cannot specify a custom source-path")
+  pure (ScarbPlan file name (raw, version) (fromMaybe "2023_01" edition) (base </> "src/lib.cairo")
+          (Set.fromList features) selected dependencies requirements (file : inputs))
 
-required :: Text -> Maybe Text -> Load Text
+packageName :: Text -> Load ()
+packageName name =
+  let starts c = isAsciiLower c || c == '_'
+      valid c = starts c || isDigit c
+      reserved = ["self", "super", "assert", "yield", "in", "dyn", "where"]
+   in case T.uncons name of
+        Just (first, rest) | starts first && T.all valid rest && not (isJust (keywordKind name))
+                          && name `notElem` reserved -> pure ()
+        _ -> problem ("invalid Scarb package name " <> name)
+
+required :: Text -> Maybe a -> Load a
 required label = maybe (problem ("missing or invalid Scarb " <> label)) pure
 
 quoted :: Text -> Value -> Load Text
@@ -132,31 +167,56 @@ inheritedString name options context = case (lookup [name] options, entries name
 workspaceFor :: Text -> Maybe Workspace -> Load Workspace
 workspaceFor name = maybe (problem ("cannot inherit " <> name <> " outside a Scarb workspace")) pure
 
-dependencyPath :: FilePath -> Maybe Workspace -> Manifest -> Text -> Load (FilePath, Request)
+dependencyPath :: FilePath -> Maybe Workspace -> Manifest -> Text
+               -> Load (Maybe (Text, (FilePath, Request), Maybe Requirement))
 dependencyPath base context deps name = do
-  let local = entries name deps
+  packageName name
+  local <- dependencyFields deps
   (origin, options, inherited) <- case lookup ["workspace"] local of
     Nothing -> pure (base, local, [])
     Just (Scalar "true") -> do
-      let conflicts = [key | (key : _, _) <- local, key `elem` ["path", "git", "version", "branch", "tag", "rev"]]
+      let conflicts = [key | (key : _, _) <- local, key `notElem` ["workspace", "features", "default-features"]]
       unless (null conflicts) (problem ("cannot override inherited dependency source for " <> name))
       Workspace source workspace <- workspaceFor ("dependencies." <> name) context
       let shared = entries "dependencies" workspace
       unless (any ((== [name]) . take 1 . fst) shared) (problem ("missing workspace dependency " <> name))
-      let spec = entries name shared
+      spec <- dependencyFields shared
+      when (isJust (lookup ["workspace"] spec)) (problem ("recursive workspace dependency " <> name))
       pure (takeDirectory source, spec, spec)
     _ -> problem ("expected workspace = true for " <> name)
-  path <- maybe (unavailable ("expected local path dependency for " <> name)) pure (stringAt ["path"] options)
-  let dir = relativeTo origin path
-      localManifest = dir </> "Scarb.toml"
-  -- Prefer the Scarb descriptor even if a directory also carries a
-  -- cairo_project.toml used by a different build tool.
-  present <- fileIO (doesFileExist localManifest)
   request <- dependencyRequest local inherited
-  when (not present && request /= defaults)
-    (problem ("feature selection requires a Scarb manifest for " <> name))
-  target <- fileIO (canonicalizePath (if present then localManifest else dir))
-  pure (target, request)
+  let given key = isJust (lookup [key] options)
+      selectors = filter given ["rev", "branch", "tag"]
+  when (given "git" && given "path")
+    (problem ("cannot specify both git and path for " <> name))
+  when (length selectors > 1 || (not (null selectors) && not (given "git")))
+    (problem ("invalid git selector for " <> name))
+  requirement <- forM (stringAt ["version"] options) $ \raw ->
+    (raw,) <$> maybe (problem ("invalid version requirement for " <> name <> ": " <> raw)) pure
+                       (parseRequirement raw)
+  case stringAt ["path"] options of
+    Just path -> do
+      let localManifest = relativeTo origin path </> "Scarb.toml"
+      present <- fileIO (doesFileExist localManifest)
+      unless present (problem ("missing Scarb.toml for dependency " <> name <> " at " <> T.pack localManifest))
+      target <- fileIO (canonicalizePath localManifest)
+      pure (Just (name, (target, request), requirement))
+    Nothing | not (given "version" || given "git") -> problem ("missing source for dependency " <> name)
+            | name `elem` ["core", "starknet"] && not (given "git" || given "registry") -> pure Nothing
+            | otherwise -> unavailable ("expected local path dependency for " <> name)
+  where
+    dependencyFields fields = do
+      options <- case lookup [name] fields of
+        Just value@(Quoted _) -> pure [(["version"], value)]
+        Just (Record pairs) -> pure pairs
+        Nothing -> pure (entries name fields)
+        _ -> problem ("expected a version string or table for dependency " <> name)
+      forM_ options $ \case
+        ([key], _) | key `elem` ["features", "default-features", "workspace"] -> pure ()
+        ([key], value) | key `elem` ["path", "version", "git", "registry", "branch", "tag", "rev"] ->
+          quoted ("dependency " <> name <> "." <> key) value >> pure ()
+        (fieldsPath, _) -> problem ("unknown dependency field " <> name <> "." <> T.intercalate "." fieldsPath)
+      pure options
 
 -- Only search ancestor manifests when a member requests inheritance. Record
 -- every manifest opened so the CLI can reject an output colliding with one.

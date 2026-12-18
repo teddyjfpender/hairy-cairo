@@ -53,6 +53,7 @@ library
     HairyCairo.Front.Parser.Stream
     HairyCairo.Front.Resolve.Manifest
     HairyCairo.Front.Resolve.Scarb
+    HairyCairo.Front.Resolve.Version
     HairyCairo.Front.Resolve.Features
     HairyCairo.Front.Resolve.Operator
     HairyCairo.Front.Resolve.Source
@@ -98,7 +99,7 @@ test-suite hc-front-syntax-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test/syntax
   main-is:        Main.hs
-  other-modules:  Resolution
+  other-modules:  Resolution, Scarb
   build-depends:  base, containers, directory, filepath, hc-core:test-kit, hc-front, QuickCheck, text
 
 test-suite hc-front-test

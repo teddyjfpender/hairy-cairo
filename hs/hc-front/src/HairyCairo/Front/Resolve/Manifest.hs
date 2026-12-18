@@ -18,7 +18,8 @@ import Control.Monad (foldM, void, when)
 import Control.Monad.Except (ExceptT (..), throwError)
 import Data.ByteString qualified as BS
 import Data.Char (chr, digitToInt)
-import Data.List (foldl')
+import Data.List (foldl', inits, isPrefixOf)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8')
@@ -61,18 +62,45 @@ data Value = Quoted Text | Record Manifest | Array [Value] | Scalar Text
 
 data Entry = Header Bool Key | Entry Key Value
 
+-- A table introduced by a child header can be defined later. A dotted
+-- assignment already defines its parents. Inline tables are closed just
+-- like scalar values. Each array-of-tables row has a fresh namespace.
+data Defined = Implicit | Section | Dotted | Rows | Field
+
 readManifest :: FilePath -> Text -> Either Text Manifest
 readManifest file text = do
   statements <- either (Left . T.pack . show) Right (parse document file text)
-  (_, _, result) <- foldM add ([], False, []) statements
+  (_, _, result) <- foldM add ([], Map.empty, []) statements
   pure (reverse result)
   where
-    add (_, _, acc) (Header repeated path) = pure (path, repeated, acc)
-    add (section, repeated, acc) (Entry key v) = do
+    duplicate path = Left (T.pack file <> ": duplicate manifest field " <> T.intercalate "." path)
+    add (_, known, acc) (Header repeated path) = do
+      parents <- foldM parent known (proper path)
+      current <- case Map.lookup path parents of
+        Nothing -> pure parents
+        Just Implicit | not repeated -> pure parents
+        Just Rows | repeated -> pure (Map.filterWithKey (\key _ -> not (path `isPrefixOf` key)) parents)
+        _ -> duplicate path
+      pure (path, Map.insert path (if repeated then Rows else Section) current, acc)
+    add (section, known, acc) (Entry key v) = do
       let full = section ++ key
-      when (not repeated && any ((== full) . fst) acc)
-        (Left ("duplicate manifest field " <> T.intercalate "." full))
-      pure (section, repeated, (full, v) : acc)
+      parents <- foldM dotted known (map (section <>) (proper key))
+      when (Map.member full parents) (duplicate full)
+      validate v
+      pure (section, Map.insert full Field parents, (full, v) : acc)
+    proper key = [prefix | prefix@(_ : _) <- inits key, prefix /= key]
+    parent known path = case Map.lookup path known of
+      Nothing -> pure (Map.insert path Implicit known)
+      Just Field -> duplicate path
+      _ -> pure known
+    dotted known path = case Map.lookup path known of
+      Nothing -> pure (Map.insert path Dotted known)
+      Just Dotted -> pure known
+      Just Implicit -> pure (Map.insert path Dotted known)
+      _ -> duplicate path
+    validate (Record fields) = void (foldM add ([], Map.empty, []) [Entry k v | (k, v) <- fields])
+    validate (Array values) = mapM_ validate values
+    validate _ = pure ()
 
 stringAt :: Key -> Manifest -> Maybe Text
 stringAt path fields = case lookup path fields of

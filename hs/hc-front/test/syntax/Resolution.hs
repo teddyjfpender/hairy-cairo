@@ -67,11 +67,11 @@ project dir = do
       core = dir </> "core"
       rootManifest = dir </> "Scarb.toml"
       depManifest = dep </> "Scarb.toml"
-      package name = "[package]\nname = '" <> name <> "'\nedition = '2024_07'\n"
-      program = "use util::exported as plus; #[cfg(test)] mod missing; mod child; fn main() {}"
+      package name = "[package]\nname = '" <> name <> "'\nedition = '2024_07'\nversion='0.1.0'\n"
+      program = "use math::exported as plus; #[cfg(test)] mod missing; mod child; fn main() {}"
       readProject = fmap (>>= expand) (loadProject dir)
   mapM_ createDirectory [src, dep, dep </> "src", core]
-  writeFile rootManifest (package "app" <> "experimental-features = ['negative_impls']\n[dependencies]\nutil = { path = 'dep' } # local\n")
+  writeFile rootManifest (package "app" <> "experimental-features = ['negative_impls']\n[dependencies]\nmath = { path = 'dep' } # local\n")
   writeFile depManifest (package "math")
   writeFile (src </> "lib.cairo") program
   writeFile (src </> "child.cairo") "use super::plus; fn f() {}"
@@ -348,7 +348,7 @@ workspace path0 = do
   rootWith "members/**"
   explicit <- loadProject app
   many <- loadProject dir
-  installDep (lib <> "edition = '2024_07'\n")
+  installDep (lib <> "edition = '2024_07'\nversion='1.0.0'\n")
   rootWith "members/?pp"
   single <- loadProject dir
   installMember (member "arith = {workspace=true, path='../lib/math'}\n")
@@ -359,7 +359,7 @@ workspace path0 = do
   rootWith "members/lib/*"
   excluded <- loadProject app
   rootWith "members/a*"
-  installDep (lib <> "edition = '2024_07'\n[dependencies]\napp.path='../../app'\n")
+  installDep (lib <> "edition = '2024_07'\nversion='1.0.0'\n[dependencies]\napp.path='../../app'\n")
   cyclic <- loadProject dir
   pure (check explicit && check single && all isLeft [many, conflict, missing, excluded, cyclic])
 

@@ -258,6 +258,15 @@ def workspaces() -> Iterator[Project]:
         **files, "packages/app/Scarb.toml": package.replace("arithmetic.workspace = true",
                                                             "arithmetic = { workspace = true }"),
     }, config=config, scarb="packages/app/Scarb.toml", root="packages/app/src")
+    for label, version, requirement in (
+        ("versions", "1.2.4+build.3", ">=1.2, <1.3"),
+        ("prerelease", "1.2.3-rc.10", ">=1.2.3-rc.2, <1.2.3"),
+    ):
+        yield Project(f"workspace/{label}", source, (49,), {
+            **files,
+            "Scarb.toml": workspace.replace('version = "1.0.0"', f'version = "{version}"')
+                                   .replace('path = "deps/arithmetic"', f'path = "deps/arithmetic", version = "{requirement}"'),
+        }, config=config, scarb="packages/app", root="packages/app/src")
     yield Project("workspace/metadata", source, (49,), {
         **files,
         "Scarb.toml": workspace.replace("deps/arithmetic", r"deps/arithmet\u0069c"),
