@@ -21,26 +21,50 @@ pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 /// Upstream the certificate is stated against.
 pub const UPSTREAM: &str = "cairo-lang-2.19.6";
 
-/// Fully qualified soundness lemma of each implementation (04 §4.2.1).
+/// Which statements a certificate claims.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claims {
+    /// The §4.2.1 table shared by every producer (the differential's contract).
+    Baseline,
+    /// Every statement the checker's registry certifies (its `families`, from the shared
+    /// [`hc_core::claims`] table), with the entry table (`functions[i].entry_pc`). The gas
+    /// libfuncs are claimed only in their constant-cost form.
+    Registry,
+}
+
+/// Fully qualified soundness lemma of each implementation: the registry's `Impl.lemmaName`, from
+/// the shared table ([`hc_core::claims`]).
 pub fn lemma(implementation: &str) -> Option<&'static str> {
-    Some(match implementation {
-        "felt252_binop" => "HairyCairoSpec.Refine.felt252BinOpImpl_sound",
-        "const" => "HairyCairoSpec.Refine.felt252ConstImpl_sound",
-        "rename" => "HairyCairoSpec.Refine.renameImpl_sound",
-        "dup" => "HairyCairoSpec.Refine.dupImpl_sound",
-        "drop" => "HairyCairoSpec.Refine.dropImpl_sound",
-        "store_temp" => "HairyCairoSpec.Refine.storeTempImpl_sound",
-        "jump" => "HairyCairoSpec.Refine.jumpImpl_sound",
-        "branch_align" => "HairyCairoSpec.Refine.branchAlignImpl_sound",
-        "felt252_is_zero" => "HairyCairoSpec.Refine.felt252IsZeroImpl_sound",
-        "u128_overflowing_add" => "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound",
-        "small_overflowing_add" => "HairyCairoSpec.Refine.smallOverflowingAddImpl_sound",
-        "overflowing_sub" => "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound",
-        "uint_eq" => "HairyCairoSpec.Refine.uintEqImpl_sound",
-        "enum_init" => "HairyCairoSpec.Refine.enumInitImpl_sound",
-        "enum_match" => "HairyCairoSpec.Refine.enumMatch2Impl_sound",
-        _ => return None,
-    })
+    hc_core::claims::lemma(implementation)
+}
+
+/// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
+/// `fixed` family outright, the other kinds when the amount they re-derive is derivable here
+/// (the baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin
+/// cost token, so a gas libfunc reads upstream's cost table, a form the registry does not certify.
+fn registry_only(
+    reg: &Registry,
+    prog: &SierraProgram,
+    libfunc: &LongId,
+    cost_table: bool,
+) -> Option<&'static str> {
+    let (kind, name) = hc_core::claims::family(libfunc.generic.as_str())?;
+    let first = type_arg(libfunc.args.first());
+    let claimable = match kind {
+        "fixed" | "finalizeLocals" => true,
+        "structDeconstruct" => {
+            let s = long_of(prog, first?)?;
+            s.generic == "Struct"
+                && s.args
+                    .iter()
+                    .skip(1)
+                    .all(|m| type_arg(Some(m)).and_then(|t| reg.type_size(t)).is_some())
+        }
+        "allocLocal" => reg.type_size(first?).is_some(),
+        "redepositGas" | "withdrawGas" => !cost_table,
+        _ => false,
+    };
+    claimable.then_some(name)
 }
 
 fn type_arg(a: Option<&GenericArg>) -> Option<TypeId> {
@@ -154,9 +178,14 @@ fn ap_change(c: ApChange) -> Value {
     }
 }
 
-/// The v1 certificate of a compilation (canonicalise with `hc_core::to_canonical`).
-pub fn v1(prog: &SierraProgram, compiled: &CompiledProgram) -> Result<Value, String> {
-    let reg = Registry::new(prog).map_err(|e| e.to_string())?;
+/// Per function: the parameter references at entry and, under [`Claims::Registry`], the pc of
+/// its entry statement.
+fn functions_table(
+    reg: &Registry,
+    prog: &SierraProgram,
+    compiled: &CompiledProgram,
+    claims: Claims,
+) -> Result<Vec<Value>, String> {
     let mut functions = Vec::with_capacity(prog.functions.len());
     for f in &prog.functions {
         let sizes = f
@@ -179,8 +208,34 @@ pub fn v1(prog: &SierraProgram, compiled: &CompiledProgram) -> Result<Value, Str
                 Value::Array(cells)
             })
             .collect();
-        functions.push(json!({ "params": params }));
+        let mut function = json!({ "params": params });
+        if claims == Claims::Registry {
+            let entry = compiled
+                .statements
+                .get(f.entry)
+                .ok_or_else(|| format!("function {}: no entry statement", f.entry))?;
+            function["entry_pc"] = json!(entry.start);
+        }
+        functions.push(function);
     }
+
+    Ok(functions)
+}
+
+/// The v1 certificate of a compilation under [`Claims::Baseline`] (canonicalise with
+/// `hc_core::to_canonical`).
+pub fn v1(prog: &SierraProgram, compiled: &CompiledProgram) -> Result<Value, String> {
+    v1_with(prog, compiled, Claims::Baseline)
+}
+
+/// The v1 certificate of a compilation under `claims`.
+pub fn v1_with(
+    prog: &SierraProgram,
+    compiled: &CompiledProgram,
+    claims: Claims,
+) -> Result<Value, String> {
+    let reg = Registry::new(prog).map_err(|e| e.to_string())?;
+    let functions = functions_table(&reg, prog, compiled, claims)?;
 
     let mut pcs = Vec::with_capacity(compiled.instructions.len());
     let mut pc = 0;
@@ -197,7 +252,17 @@ pub fn v1(prog: &SierraProgram, compiled: &CompiledProgram) -> Result<Value, Str
                 let long = prog
                     .libfunc(inv.libfunc)
                     .ok_or_else(|| format!("statement {idx}: undeclared libfunc"))?;
-                implementation(&reg, prog, long).unwrap_or("uncertified")
+                let cost_table = || {
+                    crate::gas::PRECOST_TOKENS
+                        .iter()
+                        .any(|t| compiled.metadata.gas.value(idx, *t) > 0)
+                };
+                implementation(&reg, prog, long)
+                    .or_else(|| match claims {
+                        Claims::Baseline => None,
+                        Claims::Registry => registry_only(&reg, prog, long, cost_table()),
+                    })
+                    .unwrap_or("uncertified")
             }
             None => return Err(format!("statement {idx}: missing")),
         };

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "erc20_transfer",
+  "claimed": true,
+  "description": "statement 16 (u128_overflowing_sub): the assertion at pc 19 (`[ap + -1] = [[fp + -9] + 1]`) is made a no-op; it is the range check that justifies the branch at pc 15 on output [ap-1] of the TestLessThan hint at pc 15",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 19,
+      "from": "4612389712311058431",
+      "to": "703693883670527"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "288b560bac800fcb8147c502658333f9975d1744f84e957eaa2c32e295403cd1",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "forged_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "4ef763627cd3e855299a81ed6a4a5231d4a6b793c1e4a5dcc9f9b5a9e50162f4",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

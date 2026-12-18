@@ -1,0 +1,87 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "tuple_struct",
+  "claimed": true,
+  "description": "statement 128 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 230,
+      "from": "5198420613822316544",
+      "to": "5198420613822251008"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/128",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 8,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 228
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 9,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 228
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "9e1e00181f7c2514b8aa9b6b4228db0cbaf8e158775c6cb2dafa35f3f86a2aa1",
+    "casm": "7922421c30ec39b5ee044b29737077565f31fe29780268c2d319754e40b651a9",
+    "cert": "71ced4e16013055f31ba008f18f5f13d39025aaa4a7201ceb54abaa746a67364"
+  },
+  "forged_sha256": {
+    "sierra": "9e1e00181f7c2514b8aa9b6b4228db0cbaf8e158775c6cb2dafa35f3f86a2aa1",
+    "casm": "761bcd7c8a565467f9362a8e45b91c3f798cf7fff03c86abb758fd6d3c450c40",
+    "cert": "e65c1d183fbd1a614aa0fc1083f2b3038169232bd8d0d02300dbf83e11d5c386"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

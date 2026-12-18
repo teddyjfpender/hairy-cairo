@@ -200,6 +200,115 @@ impl CasmBuilder {
         v
     }
 
+    /// `localvar x;`: allocates the next cell of the frame, `fp`-based.
+    pub fn localvar(&mut self) -> Var {
+        let n = i16::try_from(self.main.allocated).unwrap_or(i16::MAX);
+        let v = self.add_var(CellExpr::Deref(CellRef::fp(n)));
+        self.main.allocated += 1;
+        v
+    }
+
+    /// Upstream `State::validate_finality`: every allocation has had its `ap++`.
+    fn validate_finality(&self) -> Built<()> {
+        if self.main.ap_change < self.main.allocated {
+            return internal("not enough instructions to update ap");
+        }
+        Ok(())
+    }
+
+    /// `call L;` (upstream `CasmBuilder::call`): `ap`-based variables pass to the callee's state,
+    /// rebased to `fp` past the two cells the call pushes, and leave the caller's; `fp`-based
+    /// ones stay with the caller; immediates go to both; a binary expression mixing the two
+    /// registers is dropped from both. The caller continues with a fresh frame accounting.
+    pub fn call(&mut self, label: &'static str) -> Built<()> {
+        self.validate_finality()?;
+        let ap_change = self.main.ap_change;
+        let mut function_vars = BTreeMap::new();
+        let mut main_vars = BTreeMap::new();
+        let by_reg = |c: &CellRef| {
+            if c.register == hc_casm::Register::Ap { (true, false) } else { (false, true) }
+        };
+        let to_fp = |c: CellRef| CellRef::fp(c.offset);
+        for (v, e) in &self.main.vars {
+            let (to_function, to_main) = match e {
+                CellExpr::Deref(c) | CellExpr::DoubleDeref(c, _) => by_reg(c),
+                CellExpr::Imm(_) | CellExpr::BinOp(_, _, DerefOrImm::Imm(_)) => (true, true),
+                CellExpr::BinOp(_, a, DerefOrImm::Deref(c)) => {
+                    if a.register == c.register {
+                        by_reg(c)
+                    } else {
+                        (false, false)
+                    }
+                }
+            };
+            if to_function {
+                let Some(adjusted) = e.apply_known(ap_change + 2) else {
+                    return internal("ap adjustment overflow");
+                };
+                let moved = match adjusted {
+                    CellExpr::Deref(c) => CellExpr::Deref(to_fp(c)),
+                    CellExpr::DoubleDeref(c, k) => CellExpr::DoubleDeref(to_fp(c), k),
+                    CellExpr::Imm(x) => CellExpr::Imm(x),
+                    CellExpr::BinOp(op, a, b) => CellExpr::BinOp(
+                        op,
+                        to_fp(a),
+                        match b {
+                            DerefOrImm::Deref(c) => DerefOrImm::Deref(to_fp(c)),
+                            i @ DerefOrImm::Imm(_) => i,
+                        },
+                    ),
+                };
+                function_vars.insert(*v, moved);
+            }
+            if to_main {
+                main_vars.insert(*v, e.clone());
+            }
+        }
+        self.push_labeled(
+            label,
+            Body::Call { relative: true, target: DerefOrImm::Imm(BigInt::from(0)) },
+            false,
+        )?;
+        self.main.vars = main_vars;
+        self.main.allocated = 0;
+        self.main.ap_change = 0;
+        self.set_or_test_label(label, BuildState { vars: function_vars, ..BuildState::default() })
+    }
+
+    /// `ret;`
+    pub fn ret(&mut self) -> Built<()> {
+        self.validate_finality()?;
+        self.push(Body::Ret, false)?;
+        self.reachable = false;
+        Ok(())
+    }
+
+    /// `rescope { new = value, ... };` (upstream `CasmBuilder::rescope`): only the listed
+    /// variables survive, each holding its source's adjusted value; the frame accounting restarts.
+    pub fn rescope(&mut self, pairs: &[(Var, Var)]) -> Built<()> {
+        self.validate_finality()?;
+        let values = pairs
+            .iter()
+            .map(|(new, value)| Ok((*new, self.main.adjusted(*value)?)))
+            .collect::<Built<BTreeMap<_, _>>>()?;
+        self.main.vars = values;
+        self.main.ap_change = 0;
+        self.main.allocated = 0;
+        Ok(())
+    }
+
+    /// Upstream `reset_steps` (`#{ steps = 0; }`): the step count matters only to the read-only
+    /// label intersection, which must match upstream's.
+    pub fn reset_steps(&mut self) {
+        self.main.steps = 0;
+    }
+
+    /// `let y = x;`: a new variable with `x`'s value (upstream `duplicate_var`).
+    pub fn duplicate_var(&mut self, v: Var) -> Built<Var> {
+        let e = self.unadjusted(v)?;
+        Ok(self.add_var(e))
+    }
+
     /// `const x = v;`
     pub fn constant(&mut self, v: impl Into<BigInt>) -> Var {
         self.add_var(CellExpr::Imm(v.into()))

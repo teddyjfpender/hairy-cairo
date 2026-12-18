@@ -1,0 +1,18 @@
+{
+  "entry": "program::program::main",
+  "status": "success",
+  "values": [
+    "1",
+    "0",
+    "95607693613191414636069694908331753676775946352089108165290249875756059021"
+  ],
+  "resources": {
+    "steps": 563,
+    "memory_holes": 27,
+    "builtins": {
+      "pedersen_builtin": 17,
+      "range_check_builtin": 55
+    },
+    "bytecode_len": 402
+  }
+}

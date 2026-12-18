@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "merkle_claim",
+  "claimed": true,
+  "description": "statement 38 (u128_overflowing_sub): the hint at pc 95 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 95,
+      "index": 0,
+      "from": "Core(Core(TestLessThan { lhs: Deref(CellRef { register: AP, offset: 0 }), rhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), dst: CellRef { register: AP, offset: -1 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "f8d5ab6dd2f16ad837b0e2562be9fb3a8d2b89949218e2cd08facf28efc611f4",
+    "cert": "96ac691fed46dcda2eb8b8f20bc0af4f58ccbbeabf9ef525af012519f58cb645"
+  },
+  "forged_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "f131ee2ba52052ccdc5487ab0cd0b156345a0103194d8f498a148823a58ee47a",
+    "cert": "96ac691fed46dcda2eb8b8f20bc0af4f58ccbbeabf9ef525af012519f58cb645"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

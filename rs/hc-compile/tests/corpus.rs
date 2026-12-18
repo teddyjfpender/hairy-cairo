@@ -1,8 +1,8 @@
 //! Golden tests against the pinned upstream corpus (`conformance/corpus/`, produced by cairo-lang
 //! 2.19.6): every program in the subset compiles to the pinned CASM artifact (every field but
 //! `producer`), and every other program is declined naming its first unsupported libfunc, the
-//! same one the Haskell compiler names (`hs/hc-compile/test/Main.hs`). `IDENTICAL` is the Rust row
-//! of `conformance/expected-support.json`.
+//! same one the Haskell compiler names (`hs/hc-compile/test/Main.hs`). The programs that must be
+//! identical are the Rust row of `conformance/expected-support.json`.
 
 use std::path::PathBuf;
 
@@ -12,61 +12,24 @@ fn corpus() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
 }
 
-const IDENTICAL: [&str; 42] = [
-    "array_ops",
-    "bitwise_ops",
-    "bitwise_u256",
-    "byte_array",
-    "bytes31_ops",
-    "closures",
-    "conversions",
-    "div_rem",
-    "enum_payloads",
-    "felt_arith",
-    "felt_compare",
-    "felt_div",
-    "generics_traits",
-    "hash_mix",
-    "i128_math",
-    "i8_math",
-    "insertion_sort",
-    "loop_break",
-    "loop_sum",
-    "match_enum",
-    "mutual_recursion",
-    "nested_arrays",
-    "nullable_box",
-    "option_result",
-    "panic_message",
-    "panic_path",
-    "pedersen_hash",
-    "poseidon_hash",
-    "recursion_fib",
-    "shifts_pow2",
-    "span_slice",
-    "struct_option",
-    "tuple_struct",
-    "u128_math",
-    "u16_math",
-    "u256_divmod",
-    "u256_math",
-    "u32_math",
-    "u512_divmod",
-    "u64_math",
-    "u8_math",
-    "wide_mul",
-];
+/// The Rust row of `conformance/expected-support.json`, sorted.
+fn expected_identical() -> Vec<String> {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/expected-support.json");
+    let v: Value = serde_json::from_slice(&std::fs::read(path).expect("expected-support.json"))
+        .expect("expected-support.json is JSON");
+    let mut names: Vec<String> = v["rust"]
+        .as_array()
+        .expect("a rust row")
+        .iter()
+        .map(|n| n.as_str().expect("a program name").to_owned())
+        .collect();
+    names.sort();
+    names
+}
 
 /// Programs outside the subset and the first unsupported libfunc each names.
-const DECLINED: [(&str, &str); 7] = [
-    ("circuit_modmul", "try_into_circuit_modulus"),
-    ("dict_entry", "felt252_dict_new"),
-    ("dict_felt", "felt252_dict_new"),
-    ("ec_ops", "ec_point_try_new_nz"),
-    ("integer_sqrt", "u64_sqrt"),
-    ("keccak_u256", "keccak_syscall"),
-    ("sha256_words", "sha256_state_handle_init"),
-];
+const DECLINED: [(&str, &str); 1] = [("circuit_modmul", "try_into_circuit_modulus")];
 
 fn without_producer(mut v: Value) -> Value {
     v.as_object_mut().expect("artifact is an object").remove("producer");
@@ -101,10 +64,51 @@ fn subset_programs_match_the_oracle_and_the_rest_are_declined() {
             }
         }
     }
-    assert_eq!(identical, IDENTICAL);
+    assert_eq!(identical, expected_identical());
     let first: Vec<(&str, &str)> = declined
         .iter()
         .map(|(n, e)| (n.as_str(), e.split(' ').nth(2).unwrap_or_default()))
         .collect();
     assert_eq!(first, DECLINED);
+}
+
+/// Under registry claims, every supported program's certificate equals `hc-oracle cert --claims
+/// registry`'s byte for byte (the oracle and `hc-hs` claim from the same generated table,
+/// `hc_core::claims`; `hs/hc-cert/test` runs `hc-check` on them). Pending, with a message, when
+/// the oracle is not built.
+#[test]
+fn registry_claims_equal_the_oracles() {
+    let oracle = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/release/hc-oracle");
+    if !oracle.exists() {
+        println!("PENDING: {} is not built; registry claims not compared", oracle.display());
+        return;
+    }
+    let scratch = std::env::temp_dir().join(format!("hc-compile-registry-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
+    let mut compared = 0;
+    for name in expected_identical() {
+        let sierra = corpus().join(&name).join("program.sierra.json");
+        let (program, compiled) =
+            hc_compile::compile_sierra_json(&std::fs::read(&sierra).unwrap()).unwrap();
+        let ours = hc_compile::certificate::v1_with(
+            &program,
+            &compiled,
+            hc_compile::certificate::Claims::Registry,
+        )
+        .unwrap();
+        let theirs = scratch.join(format!("{name}.json"));
+        let status = std::process::Command::new(&oracle)
+            .args(["cert", "--claims", "registry", "-o"])
+            .arg(&theirs)
+            .arg(&sierra)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{name}: hc-oracle cert failed");
+        let theirs = std::fs::read_to_string(&theirs).unwrap();
+        assert_eq!(hc_core::to_canonical(&ours).unwrap() + "\n", theirs, "{name}");
+        compared += 1;
+    }
+    std::fs::remove_dir_all(&scratch).ok();
+    println!("{compared} registry-claims certificates equal the oracle's");
+    assert_eq!(compared, expected_identical().len());
 }

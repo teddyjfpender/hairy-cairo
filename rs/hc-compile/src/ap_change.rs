@@ -160,6 +160,20 @@ pub fn libfunc_ap_changes(
             }
         }
         Kind::Bytes31TryFromFelt => known(&[5, 6]),
+        Kind::UintSqrt => vec![Known(6)],
+        Kind::U256Sqrt => vec![Known(25)],
+        Kind::U256IsZero => known(&[0, 0]),
+        Kind::UintTryFromFelt(_) => known(&[2, 7]),
+        Kind::EcTryNew => known(&[6, 6]),
+        Kind::EcUnwrap | Kind::EcStateAddMul => vec![Known(0)],
+        Kind::Syscall(..) => known(&[2, 2]),
+        Kind::ArrayMultiPopFront(_) => known(&[3, 3]),
+        Kind::U128ByteReverse => vec![Known(16)],
+        Kind::EcStateInit => vec![Known(7)],
+        Kind::EcStateFinalize => known(&[11, 3]),
+        Kind::DictNew => vec![Known(6)],
+        Kind::DictSquash => vec![LibApChange::Unknown],
+        Kind::DictEntryGet | Kind::DictEntryFinalize => vec![Known(0)],
     })
 }
 

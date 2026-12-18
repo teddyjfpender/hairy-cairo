@@ -62,45 +62,11 @@ pub enum Claims {
     Registry,
 }
 
-/// Fully qualified soundness lemma of each implementation (docs/spec/04 §4.2.1; the registry's
-/// `Impl.lemmaName` for the registry-only names).
-fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
-    if claims == Claims::Registry {
-        let registry_only = match implementation {
-            "passthrough" | "revoke_ap_tracking" => "HairyCairoSpec.Refine.passthroughImpl_sound",
-            "struct_construct" => "HairyCairoSpec.Refine.structConstructImpl_sound",
-            "struct_deconstruct" => "HairyCairoSpec.Refine.structDeconstructImpl_sound",
-            "alloc_local" => "HairyCairoSpec.Refine.allocLocalImpl_sound",
-            "store_local" => "HairyCairoSpec.Refine.storeLocalImpl_sound",
-            "finalize_locals" => "HairyCairoSpec.Refine.finalizeLocalsImpl_sound",
-            "redeposit_gas" => "HairyCairoSpec.Refine.redepositGasImpl_sound",
-            "withdraw_gas" => "HairyCairoSpec.Refine.withdrawGasImpl_sound",
-            "array_new" => "HairyCairoSpec.Refine.arrayNewImpl_sound",
-            "uint_safe_divmod" => "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound",
-            _ => "",
-        };
-        if !registry_only.is_empty() {
-            return Some(registry_only);
-        }
-    }
-    Some(match implementation {
-        "felt252_binop" => "HairyCairoSpec.Refine.felt252BinOpImpl_sound",
-        "const" => "HairyCairoSpec.Refine.felt252ConstImpl_sound",
-        "rename" => "HairyCairoSpec.Refine.renameImpl_sound",
-        "dup" => "HairyCairoSpec.Refine.dupImpl_sound",
-        "drop" => "HairyCairoSpec.Refine.dropImpl_sound",
-        "store_temp" => "HairyCairoSpec.Refine.storeTempImpl_sound",
-        "jump" => "HairyCairoSpec.Refine.jumpImpl_sound",
-        "branch_align" => "HairyCairoSpec.Refine.branchAlignImpl_sound",
-        "felt252_is_zero" => "HairyCairoSpec.Refine.felt252IsZeroImpl_sound",
-        "u128_overflowing_add" => "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound",
-        "small_overflowing_add" => "HairyCairoSpec.Refine.smallOverflowingAddImpl_sound",
-        "overflowing_sub" => "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound",
-        "uint_eq" => "HairyCairoSpec.Refine.uintEqImpl_sound",
-        "enum_init" => "HairyCairoSpec.Refine.enumInitImpl_sound",
-        "enum_match" => "HairyCairoSpec.Refine.enumMatch2Impl_sound",
-        _ => return None,
-    })
+/// Fully qualified soundness lemma of each implementation: the registry's `Impl.lemmaName`, from
+/// the shared table ([`hc_core::claims`]). A [`Claims::Baseline`] certificate claims only
+/// baseline implementations, so one table serves both claim sets.
+fn lemma(_claims: Claims, implementation: &str) -> Option<&'static str> {
+    hc_core::claims::lemma(implementation)
 }
 
 /// The type declarations of a program, by id, with upstream's sizes
@@ -204,84 +170,34 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
     })
 }
 
-/// Generic libfuncs the registry implements without code (`build_identity`,
-/// `build_update_ap_tracking`): outputs are the inputs.
-const PASSTHROUGHS: &[&str] = &[
-    "upcast",
-    "unwrap_non_zero",
-    "bounded_int_wrap_non_zero",
-    "u8_to_felt252",
-    "u16_to_felt252",
-    "u32_to_felt252",
-    "u64_to_felt252",
-    "u128_to_felt252",
-    "i8_to_felt252",
-    "i16_to_felt252",
-    "i32_to_felt252",
-    "i64_to_felt252",
-    "i128_to_felt252",
-    "bool_to_felt252",
-    "bytes31_to_felt252",
-    "contract_address_to_felt252",
-    "class_hash_to_felt252",
-    "storage_address_to_felt252",
-    "storage_address_from_base",
-    "into_u96_guarantee",
-    "qm31_from_m31",
-    "box_forward_snapshot",
-    "nullable_forward_snapshot",
-    "nullable_from_box",
-    "squashed_felt252_dict_entries",
-    "sha256_state_handle_init",
-    "sha256_state_handle_digest",
-    "sha512_state_handle_init",
-    "sha512_state_handle_digest",
-    "disable_ap_tracking",
-    "enable_ap_tracking",
-];
-
-/// The registry entries beyond the §4.2.1 baseline (the checker's `families`). `cost_table`: the
-/// statement charges a builtin cost token, so a gas libfunc reads upstream's cost table, a form
-/// the registry does not certify.
+/// The registry entries beyond the §4.2.1 baseline: the checker's `families`, from
+/// the table every producer shares ([`hc_core::claims`]). A `fixed` family is claimed outright, so a new
+/// registry entry of that kind is claimed as soon as its row is added; the other kinds
+/// re-derive an amount from the declaration and are claimed when it can be derived here too (the
+/// baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin cost
+/// token, so a gas libfunc reads upstream's cost table, a form the registry does not certify.
 fn registry_only(
     types: &Types<'_>,
     libfunc: &ConcreteLibfuncLongId,
     cost_table: bool,
 ) -> Option<&'static str> {
-    let generic = libfunc.generic_id.0.as_str();
+    let (kind, name) = hc_core::claims::family(libfunc.generic_id.0.as_str())?;
     let args = &libfunc.generic_args;
-    Some(match generic {
-        g if PASSTHROUGHS.contains(&g) => "passthrough",
-        "revoke_ap_tracking" => "revoke_ap_tracking",
-        "snapshot_take" | "get_available_gas" => "dup",
-        "u8_is_zero" | "u16_is_zero" | "u32_is_zero" | "u64_is_zero" | "u128_is_zero" => {
-            "felt252_is_zero"
-        }
-        "struct_construct" => "struct_construct",
-        "struct_deconstruct" | "struct_snapshot_deconstruct" => {
+    let claimable = match kind {
+        "fixed" | "finalizeLocals" => true,
+        "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;
-            if s.generic_id.0 != "Struct" {
-                return None;
-            }
-            for member in s.generic_args.iter().skip(1) {
-                types.size(type_arg(member)?)?;
-            }
-            "struct_deconstruct"
+            s.generic_id.0 == "Struct"
+                && s.generic_args
+                    .iter()
+                    .skip(1)
+                    .all(|m| type_arg(m).and_then(|t| types.size(t)).is_some())
         }
-        "alloc_local" => {
-            types.size(args.first().and_then(type_arg)?)?;
-            "alloc_local"
-        }
-        "store_local" => "store_local",
-        "finalize_locals" => "finalize_locals",
-        "redeposit_gas" if !cost_table => "redeposit_gas",
-        "withdraw_gas" if !cost_table => "withdraw_gas",
-        "array_new" => "array_new",
-        "u8_safe_divmod" | "u16_safe_divmod" | "u32_safe_divmod" | "u64_safe_divmod" => {
-            "uint_safe_divmod"
-        }
-        _ => return None,
-    })
+        "allocLocal" => types.size(args.first().and_then(type_arg)?).is_some(),
+        "redepositGas" | "withdrawGas" => !cost_table,
+        _ => false,
+    };
+    claimable.then_some(name)
 }
 
 fn cell(c: CellRef) -> Value {

@@ -140,6 +140,16 @@ pub enum CoreType {
     Bytes31,
     /// `Nullable<T>`.
     Nullable(TypeId),
+    /// `EcPoint`.
+    EcPoint,
+    /// `EcState`.
+    EcState,
+    /// `Sha256StateHandle`.
+    Sha256StateHandle,
+    /// `Felt252Dict<T>`, `Felt252DictEntry<T>`: one pointer.
+    Felt252Dict,
+    /// `SquashedFelt252Dict<T>`: start and end.
+    SquashedFelt252Dict,
 }
 
 /// A declared type.
@@ -303,6 +313,40 @@ pub enum Kind {
     MatchNullable,
     /// `bytes31_try_from_felt252`.
     Bytes31TryFromFelt,
+    /// `u{8,16,32,64,128}_sqrt`.
+    UintSqrt,
+    /// `u256_sqrt`.
+    U256Sqrt,
+    /// `u256_is_zero`.
+    U256IsZero,
+    /// `u{8,16,32,64}_try_from_felt252`: upstream `build_felt252_range_reduction` onto
+    /// `[0, limit)`.
+    UintTryFromFelt(BigInt),
+    /// `ec_point_try_new_nz`.
+    EcTryNew,
+    /// `ec_point_unwrap`.
+    EcUnwrap,
+    /// `ec_state_init`.
+    EcStateInit,
+    /// `ec_state_add_mul`.
+    EcStateAddMul,
+    /// `ec_state_try_finalize_nz`.
+    EcStateFinalize,
+    /// Upstream `build_syscalls`: the selector, the input sizes, the success output sizes and the
+    /// `arg_size` of its `syscall_cost`.
+    Syscall(&'static str, Vec<usize>, Vec<usize>, i64),
+    /// `array_snapshot_multi_pop_front`: the popped size.
+    ArrayMultiPopFront(usize),
+    /// `u128_byte_reverse`.
+    U128ByteReverse,
+    /// `felt252_dict_new<T>`.
+    DictNew,
+    /// `felt252_dict_squash<T>`.
+    DictSquash,
+    /// `felt252_dict_entry_get<T>`.
+    DictEntryGet,
+    /// `felt252_dict_entry_finalize<T>`.
+    DictEntryFinalize,
 }
 
 /// Upstream `OutputVarReferenceInfo`.
@@ -494,15 +538,35 @@ pub fn supported_generic(g: &str) -> bool {
         "match_nullable",
         "bytes31_to_felt252",
         "bytes31_try_from_felt252",
+        "u256_sqrt",
+        "ec_point_try_new_nz",
+        "ec_point_unwrap",
+        "ec_state_init",
+        "ec_state_add_mul",
+        "ec_state_try_finalize_nz",
+        "keccak_syscall",
+        "u128_byte_reverse",
+        "sha256_process_block_syscall",
+        "sha256_state_handle_init",
+        "sha256_state_handle_digest",
+        "array_snapshot_multi_pop_front",
+        "felt252_dict_new",
+        "felt252_dict_squash",
+        "felt252_dict_entry_get",
+        "felt252_dict_entry_finalize",
+        "u256_is_zero",
     ];
     FIXED.contains(&g)
         || uint_op(g).is_some_and(|(w, op)| {
-            !(w == UintWidth::U128 && (op == "_wide_mul" || op == "_bitwise"))
+            !(w == UintWidth::U128
+                && (op == "_wide_mul" || op == "_bitwise" || op == "_try_from_felt252"))
         })
         || sint_op(g).is_some_and(|(bits, op)| op != "_wide_mul" || bits != 128)
 }
 
-const UINT_SUFFIXES: [&str; 9] = [
+const UINT_SUFFIXES: [&str; 11] = [
+    "_try_from_felt252",
+    "_sqrt",
     "_const",
     "_overflowing_add",
     "_overflowing_sub",
@@ -601,6 +665,20 @@ fn tuple_user_type() -> GenericArg {
         2_515_665_124,
         462_026_948,
         49_159_723,
+    ])
+}
+
+/// `core::array::Span::<core::integer::u64>`.
+fn span_u64_user_type() -> GenericArg {
+    user_type([
+        3_082_017_974,
+        2_927_166_734,
+        1_067_241_451,
+        3_378_371_656,
+        3_561_475_128,
+        1_645_978_648,
+        3_158_719_889,
+        66_595_236,
     ])
 }
 
@@ -723,6 +801,11 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("U128MulGuarantee", []) => CoreType::U128MulGuarantee,
         ("bytes31", []) => CoreType::Bytes31,
         ("Nullable", [Type(t)]) => CoreType::Nullable(*t),
+        ("EcPoint", []) => CoreType::EcPoint,
+        ("EcState", []) => CoreType::EcState,
+        ("Sha256StateHandle", []) => CoreType::Sha256StateHandle,
+        ("Felt252Dict" | "Felt252DictEntry", [Type(_)]) => CoreType::Felt252Dict,
+        ("SquashedFelt252Dict", [Type(_)]) => CoreType::SquashedFelt252Dict,
         _ => return Err(RegistryError::UnsupportedType(name.to_owned())),
     })
 }
@@ -737,8 +820,11 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::Box
         | CoreType::BoundedInt(..)
         | CoreType::Bytes31
-        | CoreType::Nullable(_) => Some(1),
-        CoreType::Array => Some(2),
+        | CoreType::Nullable(_)
+        | CoreType::Sha256StateHandle
+        | CoreType::Felt252Dict => Some(1),
+        CoreType::Array | CoreType::EcPoint | CoreType::SquashedFelt252Dict => Some(2),
+        CoreType::EcState => Some(3),
         CoreType::NonZero(t) | CoreType::Snapshot(t) | CoreType::Uninitialized(t) => dep(t),
         CoreType::U128MulGuarantee => Some(4),
         CoreType::Enum(vs) => {
@@ -1270,6 +1356,56 @@ impl Specializer<'_> {
                     _ => Kind::Bytes31TryFromFelt,
                 }
             }
+            "u256_sqrt"
+            | "u256_is_zero"
+            | "ec_point_try_new_nz"
+            | "ec_point_unwrap"
+            | "ec_state_init"
+            | "ec_state_add_mul"
+            | "ec_state_try_finalize_nz"
+            | "keccak_syscall"
+            | "sha256_process_block_syscall"
+            | "sha256_state_handle_init"
+            | "sha256_state_handle_digest"
+            | "u128_byte_reverse" => {
+                self.no_args()?;
+                match g {
+                    "u256_sqrt" => Kind::U256Sqrt,
+                    "u256_is_zero" => Kind::U256IsZero,
+                    "ec_point_try_new_nz" => Kind::EcTryNew,
+                    "ec_point_unwrap" => Kind::EcUnwrap,
+                    "ec_state_init" => Kind::EcStateInit,
+                    "ec_state_add_mul" => Kind::EcStateAddMul,
+                    "ec_state_try_finalize_nz" => Kind::EcStateFinalize,
+                    "keccak_syscall" => Kind::Syscall("Keccak", vec![2], vec![2], 2),
+                    "sha256_process_block_syscall" => {
+                        Kind::Syscall("Sha256ProcessBlock", vec![1, 1], vec![1], 2)
+                    }
+                    // `build_identity`, no cost, no ap change: an integer's `to_felt252`.
+                    "sha256_state_handle_init" | "sha256_state_handle_digest" => Kind::UintToFelt,
+                    _ => Kind::U128ByteReverse,
+                }
+            }
+            "felt252_dict_new"
+            | "felt252_dict_squash"
+            | "felt252_dict_entry_get"
+            | "felt252_dict_entry_finalize" => {
+                self.single()?;
+                match g {
+                    "felt252_dict_new" => Kind::DictNew,
+                    "felt252_dict_squash" => Kind::DictSquash,
+                    "felt252_dict_entry_get" => Kind::DictEntryGet,
+                    _ => Kind::DictEntryFinalize,
+                }
+            }
+            "array_snapshot_multi_pop_front" => {
+                let popped = self.single()?;
+                self.fixed_array_elem(popped)?;
+                match self.r.type_size(popped) {
+                    Some(n) => Kind::ArrayMultiPopFront(n),
+                    None => return self.bad("unsized popped type"),
+                }
+            }
             "alloc_local" => Kind::AllocLocal(self.single()?),
             "store_local" => Kind::StoreLocal(self.single()?),
             "bounded_int_add" => {
@@ -1354,12 +1490,58 @@ impl Specializer<'_> {
                             "_safe_divmod" => Kind::UintDivmod(w),
                             "_to_felt252" => Kind::UintToFelt,
                             "_bitwise" if w != UintWidth::U128 => Kind::Bitwise,
+                            "_sqrt" => Kind::UintSqrt,
+                            "_try_from_felt252" if w != UintWidth::U128 => {
+                                Kind::UintTryFromFelt(w.limit())
+                            }
                             _ => return self.unsupported(),
                         }
                     }
                     None => return self.unsupported(),
                 }
             }
+        })
+    }
+
+    /// Upstream `fixed_size_array_ty` boxed: `Box<[u32; n]>`.
+    fn u32_fixed_array_box(&self, n: usize) -> Spec<TypeId> {
+        let u = self.uint_of(UintWidth::U32)?;
+        let mut args = vec![tuple_user_type()];
+        args.extend(std::iter::repeat_n(GenericArg::Type(u), n));
+        let t = self.concrete("Struct", args)?;
+        self.box_of(t)
+    }
+
+    /// Upstream `validate_tuple_and_fetch_ty`: a tuple of one repeated member type.
+    fn fixed_array_elem(&self, t: TypeId) -> Spec<TypeId> {
+        match &self.entry(t)?.core {
+            CoreType::Struct(ms) if !ms.is_empty() && ms.iter().all(|m| *m == ms[0]) => Ok(ms[0]),
+            _ => self.bad("expected a tuple of a single repeated type"),
+        }
+    }
+
+    /// Upstream `SyscallGenericLibfunc`'s signature: gas and system, then the inputs; success
+    /// returns the outputs, failure a revert reason.
+    fn syscall_sig(&self, ins: &[TypeId], outs: &[TypeId]) -> Spec<Signature> {
+        let gb = self.concrete("GasBuiltin", vec![])?;
+        let sys = self.concrete("System", vec![])?;
+        let reason = self.array_of(self.felt()?)?;
+        let mut params = vec![gb, sys];
+        params.extend_from_slice(ins);
+        let mut ok = vec![out(gb, RefInfo::Deferred), out(sys, RefInfo::Deferred)];
+        ok.extend(outs.iter().map(|t| out(*t, RefInfo::Deferred)));
+        let failure = vec![
+            out(gb, RefInfo::Deferred),
+            out(sys, RefInfo::Deferred),
+            out(reason, RefInfo::Deferred),
+        ];
+        Ok(Signature {
+            params,
+            branches: vec![
+                BranchSig { vars: ok, ap_change: SierraApChange::Known(false) },
+                BranchSig { vars: failure, ap_change: SierraApChange::Known(false) },
+            ],
+            fallthrough: Some(0),
         })
     }
 
@@ -1919,6 +2101,151 @@ impl Specializer<'_> {
                 }
             }
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
+            "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
+            "u256_sqrt" => {
+                let rc = self.range_check()?;
+                let u = self.u256()?;
+                let w = self.uint_of(UintWidth::U128)?;
+                non_branch(vec![rc, u], vec![out(rc, Deferred), out(w, SimpleDerefs)], Known(false))
+            }
+            "ec_point_try_new_nz" => {
+                let f = self.felt()?;
+                let nz = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                Signature {
+                    params: vec![f, f],
+                    branches: vec![
+                        BranchSig { vars: vec![out(nz, Deferred)], ap_change: Known(false) },
+                        BranchSig { vars: vec![], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "ec_point_unwrap" => {
+                let f = self.felt()?;
+                let nz = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                non_branch(
+                    vec![nz],
+                    vec![out(f, PartialParam(0)), out(f, PartialParam(0))],
+                    Known(true),
+                )
+            }
+            "ec_state_init" => {
+                let st = self.concrete("EcState", vec![])?;
+                non_branch(vec![], vec![out(st, NewTempVar(0))], Known(false))
+            }
+            "ec_state_add_mul" => {
+                let ec = self.concrete("EcOp", vec![])?;
+                let st = self.concrete("EcState", vec![])?;
+                let f = self.felt()?;
+                let nz = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                non_branch(
+                    vec![ec, st, f, nz],
+                    vec![out(ec, Deferred), out(st, Deferred)],
+                    Known(true),
+                )
+            }
+            "ec_state_try_finalize_nz" => {
+                let st = self.concrete("EcState", vec![])?;
+                let nz = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                Signature {
+                    params: vec![st],
+                    branches: vec![
+                        BranchSig { vars: vec![out(nz, NewTempVar(0))], ap_change: Known(false) },
+                        BranchSig { vars: vec![], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "keccak_syscall" => {
+                let u64t = self.uint_of(UintWidth::U64)?;
+                let sa = self.snapshot_of(self.array_of(u64t)?)?;
+                let span =
+                    self.concrete("Struct", vec![span_u64_user_type(), GenericArg::Type(sa)])?;
+                self.syscall_sig(&[span], &[self.u256()?])?
+            }
+            "sha256_process_block_syscall" => {
+                let h = self.concrete("Sha256StateHandle", vec![])?;
+                let block = self.u32_fixed_array_box(16)?;
+                self.syscall_sig(&[h, block], &[h])?
+            }
+            "sha256_state_handle_init" => {
+                let h = self.concrete("Sha256StateHandle", vec![])?;
+                let st = self.u32_fixed_array_box(8)?;
+                non_branch(vec![st], vec![out(h, Deferred)], Known(false))
+            }
+            "sha256_state_handle_digest" => {
+                let h = self.concrete("Sha256StateHandle", vec![])?;
+                let st = self.u32_fixed_array_box(8)?;
+                non_branch(vec![h], vec![out(st, Deferred)], Known(false))
+            }
+            "array_snapshot_multi_pop_front" => {
+                let popped = self.single()?;
+                let t = self.fixed_array_elem(popped)?;
+                let rc = self.range_check()?;
+                let sa = self.snapshot_of(self.array_of(t)?)?;
+                let bx = self.snapshot_of(self.box_of(popped)?)?;
+                Signature {
+                    params: vec![rc, sa],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![
+                                out(rc, Deferred),
+                                out(sa, SimpleDerefs),
+                                out(bx, PartialParam(1)),
+                            ],
+                            ap_change: Known(false),
+                        },
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(sa, SameAsParam(1))],
+                            ap_change: Known(false),
+                        },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            // Upstream `extensions/modules/felt252_dict.rs`.
+            "felt252_dict_new" => {
+                let t = self.single()?;
+                let sa = self.concrete("SegmentArena", vec![])?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                non_branch(vec![sa], vec![out(sa, Deferred), out(dict, Deferred)], Known(false))
+            }
+            "felt252_dict_squash" => {
+                let t = self.single()?;
+                let rc = self.range_check()?;
+                let gb = self.concrete("GasBuiltin", vec![])?;
+                let sa = self.concrete("SegmentArena", vec![])?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let squashed = self.concrete("SquashedFelt252Dict", vec![GenericArg::Type(t)])?;
+                non_branch(
+                    vec![rc, gb, sa, dict],
+                    vec![
+                        out(rc, NewTempVar(0)),
+                        out(gb, NewTempVar(1)),
+                        out(sa, NewTempVar(2)),
+                        out(squashed, NewTempVar(3)),
+                    ],
+                    SierraApChange::Unknown,
+                )
+            }
+            "felt252_dict_entry_get" => {
+                let t = self.single()?;
+                let f = self.felt()?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let entry = self.concrete("Felt252DictEntry", vec![GenericArg::Type(t)])?;
+                non_branch(vec![dict, f], vec![out(entry, Deferred), out(t, Deferred)], Known(true))
+            }
+            "felt252_dict_entry_finalize" => {
+                let t = self.single()?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let entry = self.concrete("Felt252DictEntry", vec![GenericArg::Type(t)])?;
+                non_branch(vec![entry, t], vec![out(dict, SameAsParam(0))], Known(true))
+            }
+            "u128_byte_reverse" => {
+                let bw = self.concrete("Bitwise", vec![])?;
+                let u = self.uint_of(UintWidth::U128)?;
+                non_branch(vec![bw, u], vec![out(bw, Deferred), out(u, Deferred)], Known(false))
+            }
             "bytes31_try_from_felt252" => {
                 let rc = self.range_check()?;
                 let f = self.felt()?;
@@ -2035,6 +2362,38 @@ impl Specializer<'_> {
                         }
                         "_to_felt252" => cast_sig(t, self.felt()?),
                         "_bitwise" if w != UintWidth::U128 => self.bitwise_sig(t)?,
+                        "_try_from_felt252" if w != UintWidth::U128 => {
+                            let rc = self.range_check()?;
+                            Signature {
+                                params: vec![rc, self.felt()?],
+                                branches: vec![
+                                    BranchSig {
+                                        vars: vec![out(rc, Deferred), out(t, SameAsParam(1))],
+                                        ap_change: Known(false),
+                                    },
+                                    BranchSig {
+                                        vars: vec![out(rc, Deferred)],
+                                        ap_change: Known(false),
+                                    },
+                                ],
+                                fallthrough: Some(0),
+                            }
+                        }
+                        "_sqrt" => {
+                            let rc = self.range_check()?;
+                            // Upstream `SQUARE_ROOT_TYPE_ID`: u8 for u8 and u16, then half width.
+                            let root = match w {
+                                UintWidth::U8 | UintWidth::U16 => UintWidth::U8,
+                                UintWidth::U32 => UintWidth::U16,
+                                UintWidth::U64 => UintWidth::U32,
+                                UintWidth::U128 => UintWidth::U64,
+                            };
+                            non_branch(
+                                vec![rc, t],
+                                vec![out(rc, Deferred), out(self.uint_of(root)?, NewTempVar(0))],
+                                Known(false),
+                            )
+                        }
                         _ => return self.unsupported(),
                     }
                 }

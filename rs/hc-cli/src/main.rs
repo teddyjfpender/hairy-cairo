@@ -34,6 +34,11 @@ enum Command {
         /// Output v1 certificate.
         #[arg(long = "cert-v1")]
         cert_v1: Option<PathBuf>,
+        /// Which statements the certificate claims: `baseline` (the §4.2.1 table every producer
+        /// shares) or `registry` (every statement the checker's registry certifies, with the entry
+        /// table), as `hc-hs compile --claims` and `hc-oracle cert --claims`.
+        #[arg(long, value_enum, default_value_t = ClaimsArg::Baseline)]
+        claims: ClaimsArg,
     },
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
@@ -41,6 +46,12 @@ enum Command {
     Decode { word: String },
     /// Print the version.
     Version,
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum ClaimsArg {
+    Baseline,
+    Registry,
 }
 
 /// Why `compile` stopped.
@@ -55,7 +66,12 @@ impl From<anyhow::Error> for Failure {
     }
 }
 
-fn compile(sierra: &PathBuf, out: &PathBuf, cert: Option<&PathBuf>) -> Result<(), Failure> {
+fn compile(
+    sierra: &PathBuf,
+    out: &PathBuf,
+    cert: Option<&PathBuf>,
+    claims: ClaimsArg,
+) -> Result<(), Failure> {
     let bytes = std::fs::read(sierra).with_context(|| format!("reading {}", sierra.display()))?;
     let (program, compiled) = match hc_compile::compile_sierra_json(&bytes) {
         Ok(ok) => ok,
@@ -66,7 +82,14 @@ fn compile(sierra: &PathBuf, out: &PathBuf, cert: Option<&PathBuf>) -> Result<()
         .map_err(|e| anyhow!("{e}"))?;
     let certificate = match cert {
         Some(_) => {
-            Some(hc_compile::certificate::v1(&program, &compiled).map_err(|e| anyhow!("{e}"))?)
+            let claims = match claims {
+                ClaimsArg::Baseline => hc_compile::certificate::Claims::Baseline,
+                ClaimsArg::Registry => hc_compile::certificate::Claims::Registry,
+            };
+            Some(
+                hc_compile::certificate::v1_with(&program, &compiled, claims)
+                    .map_err(|e| anyhow!("{e}"))?,
+            )
         }
         None => None,
     };
@@ -110,18 +133,19 @@ fn run(command: Command) -> Result<()> {
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Compile { sierra, out, cert_v1 } => match compile(&sierra, &out, cert_v1.as_ref())
-        {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(Failure::Unsupported(why)) => {
-                eprintln!("{why}");
-                ExitCode::from(EXIT_UNSUPPORTED)
+        Command::Compile { sierra, out, cert_v1, claims } => {
+            match compile(&sierra, &out, cert_v1.as_ref(), claims) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(Failure::Unsupported(why)) => {
+                    eprintln!("{why}");
+                    ExitCode::from(EXIT_UNSUPPORTED)
+                }
+                Err(Failure::Other(e)) => {
+                    eprintln!("error: {e:#}");
+                    ExitCode::FAILURE
+                }
             }
-            Err(Failure::Other(e)) => {
-                eprintln!("error: {e:#}");
-                ExitCode::FAILURE
-            }
-        },
+        }
         other => match run(other) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

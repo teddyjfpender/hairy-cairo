@@ -271,6 +271,28 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         }
         Kind::MatchNullable => two(steps(1), steps(1)),
         Kind::Bytes31TryFromFelt => two(rcs(7, 3), rcs(9, 3)),
+        Kind::UintSqrt => r(rcs(9, 4)),
+        Kind::U256Sqrt => r(rcs(30, 7)),
+        Kind::U256IsZero => two(steps(2), steps(2)),
+        Kind::UintTryFromFelt(_) => two(rcs(4, 2), rcs(10, 3)),
+        Kind::EcTryNew => two(steps(7), steps(7)),
+        Kind::EcUnwrap => zero(),
+        // Upstream `syscall_cost`: `SYSTEM_CALL_STEPS + 5 + arg_size` on both branches.
+        Kind::Syscall(_, _, _, arg_size) => {
+            two(steps(100 + 5 + arg_size), steps(100 + 5 + arg_size))
+        }
+        Kind::ArrayMultiPopFront(_) => two(rcs(4, 1), rcs(5, 1)),
+        Kind::U128ByteReverse => vec![builtin(Token::Bitwise, 4, steps(24))],
+        Kind::EcStateInit => r(steps(7)),
+        Kind::EcStateAddMul => vec![builtin(Token::EcOp, 1, steps(5))],
+        Kind::EcStateFinalize => two(steps(12), steps(6)),
+        // Upstream `core_libfunc_cost_base` with `SEGMENT_ARENA_ALLOCATION_COST` (8 steps),
+        // `DICT_SQUASH_FIXED_COST` (57 steps, 3 range checks) and `DICT_SQUASH_UNIQUE_KEY_COST`
+        // (46 steps, 6 range checks).
+        Kind::DictNew => r(steps(9 + 8)),
+        Kind::DictSquash => r(rcs(57, 3)),
+        Kind::DictEntryGet => r(rcs(1 + 46, 6)),
+        Kind::DictEntryFinalize => r(steps(1)),
     })
 }
 
