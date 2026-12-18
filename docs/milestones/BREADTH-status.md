@@ -3,7 +3,7 @@
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs
-the checked pipeline used 0.6779 times the upstream VM steps by geometric
+the checked pipeline used 0.6761 times the upstream VM steps by geometric
 mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, nine also met all runtime resource limits
 together. Metered compatibility is the largest practical gap. At the observed execution transitions, 29 of 55 programs with visible gas counters differed in status or return data.
 
@@ -13,8 +13,8 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `119022f`. Focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) with the changes in `7b75af5`,
+The full repository gate passed at `7b75af5`. Focused runs cover the
+[benchmark board](../../bench/board/BOARD.md) with the changes in `1dd5f4d`,
 native gas transitions at `f8ad661` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry at `1479800`.
 
@@ -38,9 +38,9 @@ return or panic data to the upstream source compilation.
 | Matching runtime resource counts at `f8ad661` | 44/99 unmetered and 48/100 metered |
 | Sierra equal after declaration renumbering in both modes at `f8ad661` | 25 corpus programs |
 | Byte-identical native Sierra in both modes | 0 corpus programs |
-| Project and trait cases | 141 execution, 158 diagnostic and one mode-dependent case agreed at the full gate |
-| Generated programs, seed 21906 | 1,616 VM comparisons including 318 panics, plus 56 rejection checks |
-| Pinned Scarb workspace | 19 upstream modules and a consumer, 42 VM comparisons, four complete lowerings, seven expected refusals |
+| Project and trait cases | 154 execution, 164 diagnostic and one mode-dependent case agreed at the full gate |
+| Generated programs, seed 21906 | 1,828 VM comparisons including 332 panics, plus 62 rejection checks |
+| Pinned Scarb workspace | 19 upstream modules and a consumer, 42 VM comparisons, four complete lowerings, 24 expected refusals |
 | Pinned corelib parser | 165/165 files accepted |
 | Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 | Parser cross-checks | 2,209 compiler fixtures, 4,409 mutations and 800 operator pairs matched |
@@ -71,15 +71,15 @@ does not prove all its specializations.
 | Metric on the pinned upstream Sierra | Result |
 | --- | --- |
 | Generic libfunc IDs with an exercised lowering | 287/287 |
-| Generic IDs with a proved specialization in the catalogue | 268/287 |
-| Complete whole-program certificates | 88/100 |
-| Statements left unproved in the registry certificates | 32/26,612 |
+| Generic IDs with a proved specialization in the catalogue | 271/287 |
+| Complete whole-program certificates | 89/100 |
+| Statements left unproved in the registry certificates | 30/26,612 |
 | Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
-The registry counts at `1479800` apply to the pinned inputs. A statement
+The registry counts at `31f492c` apply to the pinned inputs. A statement
 is a single position in Sierra, counted once regardless of how many times
 it executes. A single missing proof makes a whole program partial. Strict
-mode published 88 complete lowerings and withheld 12. In
+mode at `1479800` published 88 complete lowerings and withheld 12. In
 [`erc20_transfer`](../../conformance/corpus/erc20_transfer/program.cairo)
 the only gap is the dictionary squash at zero-based statement 209 of 423.
 
@@ -89,7 +89,6 @@ the only gap is the dictionary squash at zero-based statement 209 of 423.
 | Blake2s and word guarantees | 8 |
 | Dictionary squash | 7 |
 | Test cheatcodes | 3 |
-| u256 inverse modulo n | 2 |
 | Array length | 1 |
 
 Native Sierra can contain different calls. At `f8ad661` its certificates
@@ -110,10 +109,12 @@ The [benchmark driver](../../bench/board/run.py) starts from the same upstream
 Sierra for both optimization paths. The strict path requires an independent
 checker verdict for each changed stage. The CASM lift and calling convention
 remain trusted. On 131 unmetered programs, the strict path reduced VM steps
-on 44 and increased them on one, `generics_traits`, by one step. The
-geometric mean ratio to upstream was 0.6779. In metered mode it matched
+on 60 and matched on 71. [Final compaction](../adr/0030-checked-superopt.md)
+shortened bytecode in 26 programs and saved steps in 24, including 2,947
+on array sorting. The
+geometric mean ratio to upstream was 0.6761. In metered mode it matched
 upstream overall. The 11 distinct Cairo 0 workloads gave a step ratio
-of 0.1456. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
+of 0.1452. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
 the 32-term u256 example from 5,367 to 37 steps and from 1,089 to seven
 range checks. Its bytecode grew from 441 to 550 words. The [narrow product check](../adr/0024-narrow-product.md)
 reduced dictionary transfers from 8,271 to 7,247 steps against 8,063 for

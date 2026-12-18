@@ -669,6 +669,20 @@ def md(doc):
                     over = ", ".join(bare["above_baseline"].get(name, [])) or "—"
                     lines.append(f"| {name} | {arm['hairy_strict']['memory_holes']} | "
                                  f"{arm['standalone']['memory_holes']} | {arm['cairo0']['memory_holes']} | {over} |")
+            packed = [(r.get("o2_strict", r.get("o2", {}))["superopt"]["before"], r["arms"]["hairy_strict"])
+                      for r in rows if r["program"] in s.get("strict_superopt", [])]
+            if packed:
+                lines += ["", "### Checked final compaction", "",
+                          "Each row compares the strict pipeline immediately before and after the final pass. "
+                          "The same VM runs both artifacts with the same inputs. Totals are unweighted.", "",
+                          "| Resource | Improved | Unchanged | Increased | Before | After |",
+                          "|---|---:|---:|---:|---:|---:|"]
+                for label, key in [("Bytecode words", "bytecode_len"), ("Steps", "steps"),
+                                   ("Memory holes", "memory_holes"), ("Range checks", "range_check")]:
+                    delta = [b[key] - a[key] for a, b in packed]
+                    lines.append(f"| {label} | {sum(d < 0 for d in delta)} | {delta.count(0)} | "
+                                 f"{sum(d > 0 for d in delta)} | {sum(a[key] for a, _ in packed)} | "
+                                 f"{sum(b[key] for _, b in packed)} |")
             products = [r for r in rows if r.get("o2", {}).get("product", {}).get("status") == "checked"]
             if products:
                 lines += ["", "### Wide multiplication by a narrow factor", "",
@@ -718,7 +732,7 @@ def md(doc):
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
             for stage in ("fold", "product", "power", "unroll", "superopt"):
                 if o2.get(stage, {}).get("status") == "checked":
-                    tag += " + " + stage
+                    tag = stage if tag in ("no-rewrite", "refused") else tag + " + " + stage
             gas = ""
             if mode == "metered":
                 gc = r["gas_relation"]["gas_consumed"]

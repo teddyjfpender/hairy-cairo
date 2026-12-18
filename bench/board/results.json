@@ -1,10 +1,10 @@
 {
  "format": "hc-board/v0",
- "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
+ "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering, unrolling and final compaction under certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 150.9,
+ "elapsed_s": 159.5,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -14,15 +14,15 @@
    "geomean_steps_vs_upstream": {
     "fork": 0.935,
     "o1": 0.9605,
-    "hairy": 0.6733,
-    "hairy_strict": 0.6779
+    "hairy": 0.6714,
+    "hairy_strict": 0.6761
    },
    "geomean_steps_vs_cairo0": {
     "upstream": 1.5752,
     "fork": 1.4279,
     "o1": 1.3268,
-    "hairy": 0.1175,
-    "hairy_strict": 0.1176,
+    "hairy": 0.1173,
+    "hairy_strict": 0.1173,
     "rows": 18
    },
    "runtime_geomean_steps_vs_cairo0": {
@@ -40,7 +40,7 @@
      "steps": {
       "at_or_below": 18,
       "positive_ratios": 18,
-      "geomean_positive": 0.1176,
+      "geomean_positive": 0.1173,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -70,7 +70,7 @@
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 18,
-      "geomean_positive": 3.8474,
+      "geomean_positive": 3.845,
       "zero_baseline_exceeded": 0
      }
     },
@@ -134,7 +134,7 @@
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.1456,
+      "geomean_positive": 0.1452,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -164,7 +164,7 @@
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2728,
+      "geomean_positive": 3.2695,
       "zero_baseline_exceeded": 0
      }
     },
@@ -214,7 +214,7 @@
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.1456,
+      "geomean_positive": 0.1452,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -244,7 +244,7 @@
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2728,
+      "geomean_positive": 3.2695,
       "zero_baseline_exceeded": 0
      }
     },
@@ -284,20 +284,46 @@
     "o1/pedersen_chain",
     "o1/poseidon_chain"
    ],
+   "strict_superopt": [
+    "corpus/amm_swap",
+    "corpus/erc20_event_serde",
+    "corpus/erc20_supply_u256",
+    "corpus/generics_traits",
+    "corpus/i128_ops",
+    "corpus/insertion_sort",
+    "corpus/merkle_claim",
+    "corpus/multicall_calldata",
+    "corpus/nested_arrays",
+    "corpus/option_result",
+    "corpus/serde_roundtrip",
+    "corpus/sint_ops",
+    "corpus/sn_addresses",
+    "corpus/tuple_struct",
+    "corpus/u128_math",
+    "corpus/u256_checked_math",
+    "corpus/u256_inv_mod",
+    "corpus/u256_math",
+    "corpus/u256_muldiv",
+    "corpus/u512_divmod",
+    "corpus/u64_math",
+    "corpus/u8_math",
+    "programs/u256_mulmod",
+    "programs/u512_divmod_chain",
+    "parity/array_sort",
+    "ccc/ccc_transfer_batch"
+   ],
    "distinct_geomean_steps_vs_cairo0": {
     "upstream": 1.5349,
     "fork": 1.3802,
     "o1": 1.3205,
-    "hairy": 0.1455,
-    "hairy_strict": 0.1456,
+    "hairy": 0.1451,
+    "hairy_strict": 0.1452,
     "rows": 11
    },
-   "strict_faster_than_upstream": 44,
-   "strict_slower_than_upstream": [
-    "corpus/generics_traits"
-   ],
-   "hairy_better_than_upstream": 55,
-   "hairy_worse_than_upstream": 3,
+   "strict_faster_than_upstream": 60,
+   "strict_slower_than_upstream": [],
+   "hairy_better_than_upstream": 67,
+   "hairy_worse_than_upstream": 2,
    "hairy_at_or_below_cairo0": 18,
    "o2_status": {
     "certified": 40,
@@ -318,8 +344,8 @@
    "totals_steps": {
     "upstream": 960444,
     "o1": 918730,
-    "hairy": 816202,
-    "hairy_strict": 819235
+    "hairy": 811704,
+    "hairy_strict": 814737
    }
   },
   "metered": {
@@ -428,6 +454,7 @@
    "strict_product": [],
    "strict_power": [],
    "strict_unroll": [],
+   "strict_superopt": [],
    "distinct_geomean_steps_vs_cairo0": {
     "upstream": null,
     "fork": null,
@@ -533,6 +560,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
     }
    },
    "memory_profile": {
@@ -653,7 +684,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__amm_swap/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__amm_swap/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -688,7 +719,58 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json $BOARD_WORK/unmetered/corpus__amm_swap/base.casm.json -o $BOARD_WORK/unmetered/corpus__amm_swap/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__amm_swap/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json $BOARD_WORK/unmetered/corpus__amm_swap/base.casm.json $BOARD_WORK/unmetered/corpus__amm_swap/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__amm_swap/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "5600000000000000000000",
+       "0",
+       "11164473864242",
+       "0",
+       "1335526135758",
+       "0"
+      ],
+      "steps": 3076,
+      "memory_holes": 226,
+      "range_check": 688,
+      "builtins": {
+       "range_check_builtin": 688
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 942
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 3076,
+       "before_range_check": 688,
+       "before_memory_holes": 226,
+       "after": {
+        "status": "success",
+        "values": [
+         "5600000000000000000000",
+         "0",
+         "11164473864242",
+         "0",
+         "1335526135758",
+         "0"
+        ],
+        "steps": 3029,
+        "memory_holes": 226,
+        "range_check": 688,
+        "builtins": {
+         "range_check_builtin": 688
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 928
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -763,14 +845,14 @@
       "1335526135758",
       "0"
      ],
-     "steps": 3076,
+     "steps": 3029,
      "memory_holes": 226,
      "range_check": 688,
      "builtins": {
       "range_check_builtin": 688
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 942
+     "bytecode_len": 928
     },
     "hairy_strict": {
      "status": "success",
@@ -782,14 +864,14 @@
       "1335526135758",
       "0"
      ],
-     "steps": 3076,
+     "steps": 3029,
      "memory_holes": 226,
      "range_check": 688,
      "builtins": {
       "range_check_builtin": 688
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 942
+     "bytecode_len": 928
     },
     "standalone": {
      "status": "success",
@@ -801,23 +883,23 @@
       "1335526135758",
       "0"
      ],
-     "steps": 3076,
+     "steps": 3029,
      "memory_holes": 225,
      "range_check": 688,
      "builtins": {
       "range_check_builtin": 688
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 942
+     "bytecode_len": 928
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.5881,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9847,
+    "hairy_strict": 0.9847,
+    "standalone": 0.9847
    }
   },
   {
@@ -861,7 +943,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -997,6 +1083,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -1139,7 +1229,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -1295,6 +1389,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -1679,7 +1777,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -1840,7 +1942,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -1978,7 +2084,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -2215,7 +2325,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unknown control transfer"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -2236,7 +2350,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unknown control transfer"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -2385,7 +2503,11 @@
       "reason": "unsupported instruction at pc 299: jmp rel [ap + -1]"
      }
     ],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unknown control transfer"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -2406,7 +2528,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unknown control transfer"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3098,6 +3224,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -3240,7 +3370,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3383,7 +3517,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3500,7 +3638,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3642,7 +3784,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3784,7 +3930,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -3926,7 +4076,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4068,7 +4222,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4211,7 +4369,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4338,7 +4500,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4480,7 +4646,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4612,7 +4782,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -4690,6 +4860,47 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__erc20_event_serde/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__erc20_event_serde/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "9",
+       "6",
+       "452915830434054619885922372292065319517972"
+      ],
+      "steps": 272,
+      "memory_holes": 1,
+      "range_check": 0,
+      "builtins": {},
+      "builtin_instances_other": 0,
+      "bytecode_len": 197
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 272,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "9",
+         "6",
+         "452915830434054619885922372292065319517972"
+        ],
+        "steps": 270,
+        "memory_holes": 1,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 193
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -4747,12 +4958,12 @@
       "6",
       "452915830434054619885922372292065319517972"
      ],
-     "steps": 272,
+     "steps": 270,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 197
+     "bytecode_len": 193
     },
     "hairy_strict": {
      "status": "success",
@@ -4761,12 +4972,12 @@
       "6",
       "452915830434054619885922372292065319517972"
      ],
-     "steps": 272,
+     "steps": 270,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 197
+     "bytecode_len": 193
     },
     "standalone": {
      "status": "success",
@@ -4775,21 +4986,21 @@
       "6",
       "452915830434054619885922372292065319517972"
      ],
-     "steps": 272,
+     "steps": 270,
      "memory_holes": 0,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 197
+     "bytecode_len": 193
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9808,
-    "hairy": 0.8718,
-    "hairy_strict": 0.8718,
-    "standalone": 0.8718
+    "hairy": 0.8654,
+    "hairy_strict": 0.8654,
+    "standalone": 0.8654
    }
   },
   {
@@ -4798,7 +5009,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_supply_u256/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4832,7 +5043,56 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.casm.json -o $BOARD_WORK/unmetered/corpus__erc20_supply_u256/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__erc20_supply_u256/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.casm.json $BOARD_WORK/unmetered/corpus__erc20_supply_u256/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__erc20_supply_u256/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "750000000000000000000",
+       "1",
+       "750000000000000000000",
+       "1",
+       "2"
+      ],
+      "steps": 388,
+      "memory_holes": 57,
+      "range_check": 16,
+      "builtins": {
+       "range_check_builtin": 16
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 463
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 388,
+       "before_range_check": 16,
+       "before_memory_holes": 57,
+       "after": {
+        "status": "success",
+        "values": [
+         "750000000000000000000",
+         "1",
+         "750000000000000000000",
+         "1",
+         "2"
+        ],
+        "steps": 378,
+        "memory_holes": 57,
+        "range_check": 16,
+        "builtins": {
+         "range_check_builtin": 16
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 451
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -4903,14 +5163,14 @@
       "1",
       "2"
      ],
-     "steps": 388,
+     "steps": 378,
      "memory_holes": 57,
      "range_check": 16,
      "builtins": {
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 463
+     "bytecode_len": 451
     },
     "hairy_strict": {
      "status": "success",
@@ -4921,14 +5181,14 @@
       "1",
       "2"
      ],
-     "steps": 388,
+     "steps": 378,
      "memory_holes": 57,
      "range_check": 16,
      "builtins": {
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 463
+     "bytecode_len": 451
     },
     "standalone": {
      "status": "success",
@@ -4939,23 +5199,23 @@
       "1",
       "2"
      ],
-     "steps": 388,
+     "steps": 378,
      "memory_holes": 56,
      "range_check": 16,
      "builtins": {
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 463
+     "bytecode_len": 451
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8505,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9742,
+    "hairy_strict": 0.9742,
+    "standalone": 0.9742
    }
   },
   {
@@ -4998,7 +5258,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5158,7 +5422,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5288,7 +5556,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5461,7 +5733,11 @@
      }
     ],
     "loops": [],
-    "status": "refused"
+    "status": "refused",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -5482,7 +5758,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5612,7 +5892,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5748,7 +6032,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -5884,7 +6172,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -6004,7 +6296,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__generics_traits/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__generics_traits/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__generics_traits/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__generics_traits/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__generics_traits/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -6063,6 +6355,47 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__generics_traits/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__generics_traits/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__generics_traits/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__generics_traits/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__generics_traits/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__generics_traits/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__generics_traits/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__generics_traits/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "91"
+      ],
+      "steps": 117,
+      "memory_holes": 1,
+      "range_check": 5,
+      "builtins": {
+       "range_check_builtin": 5
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 378
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 117,
+       "before_range_check": 5,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "91"
+        ],
+        "steps": 116,
+        "memory_holes": 1,
+        "range_check": 5,
+        "builtins": {
+         "range_check_builtin": 5
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 376
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -6118,51 +6451,51 @@
      "values": [
       "91"
      ],
-     "steps": 117,
+     "steps": 116,
      "memory_holes": 1,
      "range_check": 5,
      "builtins": {
       "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 378
+     "bytecode_len": 376
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "91"
      ],
-     "steps": 117,
+     "steps": 116,
      "memory_holes": 1,
      "range_check": 5,
      "builtins": {
       "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 378
+     "bytecode_len": 376
     },
     "standalone": {
      "status": "success",
      "values": [
       "91"
      ],
-     "steps": 117,
+     "steps": 116,
      "memory_holes": 0,
      "range_check": 5,
      "builtins": {
       "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 378
+     "bytecode_len": 376
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0603,
-    "hairy": 1.0086,
-    "hairy_strict": 1.0086,
-    "standalone": 1.0086
+    "hairy": 1.0,
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -6219,6 +6552,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -6368,7 +6705,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -6476,7 +6817,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__i128_ops/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__i128_ops/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -6510,7 +6851,60 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json $BOARD_WORK/unmetered/corpus__i128_ops/base.casm.json -o $BOARD_WORK/unmetered/corpus__i128_ops/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__i128_ops/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json $BOARD_WORK/unmetered/corpus__i128_ops/base.casm.json $BOARD_WORK/unmetered/corpus__i128_ops/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__i128_ops/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "21011",
+       "120",
+       "998",
+       "170141183460469231731687303715884105727",
+       "77",
+       "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+       "77"
+      ],
+      "steps": 238,
+      "memory_holes": 20,
+      "range_check": 20,
+      "builtins": {
+       "range_check_builtin": 20
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 249
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 238,
+       "before_range_check": 20,
+       "before_memory_holes": 20,
+       "after": {
+        "status": "success",
+        "values": [
+         "21011",
+         "120",
+         "998",
+         "170141183460469231731687303715884105727",
+         "77",
+         "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+         "77"
+        ],
+        "steps": 229,
+        "memory_holes": 20,
+        "range_check": 20,
+        "builtins": {
+         "range_check_builtin": 20
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 241
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -6589,14 +6983,14 @@
       "3618502788666131213697322783095070105452966031871127468241404752419987914753",
       "77"
      ],
-     "steps": 238,
+     "steps": 229,
      "memory_holes": 20,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 249
+     "bytecode_len": 241
     },
     "hairy_strict": {
      "status": "success",
@@ -6609,14 +7003,14 @@
       "3618502788666131213697322783095070105452966031871127468241404752419987914753",
       "77"
      ],
-     "steps": 238,
+     "steps": 229,
      "memory_holes": 20,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 249
+     "bytecode_len": 241
     },
     "standalone": {
      "status": "success",
@@ -6629,23 +7023,23 @@
       "3618502788666131213697322783095070105452966031871127468241404752419987914753",
       "77"
      ],
-     "steps": 238,
+     "steps": 229,
      "memory_holes": 19,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 249
+     "bytecode_len": 241
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9622,
+    "hairy_strict": 0.9622,
+    "standalone": 0.9622
    }
   },
   {
@@ -6688,7 +7082,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -6796,7 +7194,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__insertion_sort/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__insertion_sort/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -6830,7 +7228,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json $BOARD_WORK/unmetered/corpus__insertion_sort/base.casm.json -o $BOARD_WORK/unmetered/corpus__insertion_sort/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__insertion_sort/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json $BOARD_WORK/unmetered/corpus__insertion_sort/base.casm.json $BOARD_WORK/unmetered/corpus__insertion_sort/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__insertion_sort/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "940"
+      ],
+      "steps": 1391,
+      "memory_holes": 82,
+      "range_check": 30,
+      "builtins": {
+       "range_check_builtin": 30
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 358
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 1391,
+       "before_range_check": 30,
+       "before_memory_holes": 82,
+       "after": {
+        "status": "success",
+        "values": [
+         "940"
+        ],
+        "steps": 1375,
+        "memory_holes": 82,
+        "range_check": 30,
+        "builtins": {
+         "range_check_builtin": 30
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 354
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -6885,51 +7324,51 @@
      "values": [
       "940"
      ],
-     "steps": 1391,
+     "steps": 1375,
      "memory_holes": 82,
      "range_check": 30,
      "builtins": {
       "range_check_builtin": 30
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 358
+     "bytecode_len": 354
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "940"
      ],
-     "steps": 1391,
+     "steps": 1375,
      "memory_holes": 82,
      "range_check": 30,
      "builtins": {
       "range_check_builtin": 30
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 358
+     "bytecode_len": 354
     },
     "standalone": {
      "status": "success",
      "values": [
       "940"
      ],
-     "steps": 1391,
+     "steps": 1375,
      "memory_holes": 81,
      "range_check": 30,
      "builtins": {
       "range_check_builtin": 30
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 358
+     "bytecode_len": 354
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9885,
+    "hairy_strict": 0.9885,
+    "standalone": 0.9885
    }
   },
   {
@@ -6973,7 +7412,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -7095,7 +7538,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -7116,7 +7563,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -7284,6 +7735,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
     }
    },
    "o1_strict": {
@@ -7329,6 +7784,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
     }
    },
    "memory_profile": {
@@ -7478,7 +7937,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -7630,6 +8093,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "o1_strict": {
@@ -7675,6 +8142,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -7831,6 +8302,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "o1_strict": {
@@ -7870,6 +8345,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -8012,7 +8491,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -8120,7 +8603,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__merkle_claim/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__merkle_claim/o2s.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8161,7 +8644,54 @@
       "reason": "pc 72 reached with two ap offsets (28, 23)"
      }
     ],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__merkle_claim/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__merkle_claim/o1.casm.json -o $BOARD_WORK/unmetered/corpus__merkle_claim/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__merkle_claim/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__merkle_claim/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__merkle_claim/o1.casm.json $BOARD_WORK/unmetered/corpus__merkle_claim/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__merkle_claim/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "1",
+       "0",
+       "95607693613191414636069694908331753676775946352089108165290249875756059021"
+      ],
+      "steps": 479,
+      "memory_holes": 22,
+      "range_check": 49,
+      "builtins": {
+       "pedersen_builtin": 17,
+       "range_check_builtin": 49
+      },
+      "builtin_instances_other": 17,
+      "bytecode_len": 299
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 479,
+       "before_range_check": 49,
+       "before_memory_holes": 22,
+       "after": {
+        "status": "success",
+        "values": [
+         "1",
+         "0",
+         "95607693613191414636069694908331753676775946352089108165290249875756059021"
+        ],
+        "steps": 479,
+        "memory_holes": 22,
+        "range_check": 49,
+        "builtins": {
+         "pedersen_builtin": 17,
+         "range_check_builtin": 49
+        },
+        "builtin_instances_other": 17,
+        "bytecode_len": 297
+       }
+      }
+     ]
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -8182,7 +8712,54 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json $BOARD_WORK/unmetered/corpus__merkle_claim/base.casm.json -o $BOARD_WORK/unmetered/corpus__merkle_claim/o2s.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__merkle_claim/o2s.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json $BOARD_WORK/unmetered/corpus__merkle_claim/base.casm.json $BOARD_WORK/unmetered/corpus__merkle_claim/o2s.superopt.casm.json $BOARD_WORK/unmetered/corpus__merkle_claim/o2s.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "1",
+       "0",
+       "95607693613191414636069694908331753676775946352089108165290249875756059021"
+      ],
+      "steps": 473,
+      "memory_holes": 22,
+      "range_check": 49,
+      "builtins": {
+       "pedersen_builtin": 17,
+       "range_check_builtin": 49
+      },
+      "builtin_instances_other": 17,
+      "bytecode_len": 295
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 473,
+       "before_range_check": 49,
+       "before_memory_holes": 22,
+       "after": {
+        "status": "success",
+        "values": [
+         "1",
+         "0",
+         "95607693613191414636069694908331753676775946352089108165290249875756059021"
+        ],
+        "steps": 473,
+        "memory_holes": 22,
+        "range_check": 49,
+        "builtins": {
+         "pedersen_builtin": 17,
+         "range_check_builtin": 49
+        },
+        "builtin_instances_other": 17,
+        "bytecode_len": 293
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -8256,7 +8833,7 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 17,
-     "bytecode_len": 299
+     "bytecode_len": 297
     },
     "hairy_strict": {
      "status": "success",
@@ -8273,7 +8850,7 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 17,
-     "bytecode_len": 295
+     "bytecode_len": 293
     },
     "standalone": {
      "status": "success",
@@ -8290,7 +8867,7 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 17,
-     "bytecode_len": 295
+     "bytecode_len": 293
     }
    },
    "ratios_steps": {
@@ -8308,7 +8885,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__multicall_calldata/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__multicall_calldata/o2s.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8371,6 +8948,51 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__multicall_calldata/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__multicall_calldata/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "3",
+       "6",
+       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
+      ],
+      "steps": 411,
+      "memory_holes": 9,
+      "range_check": 17,
+      "builtins": {
+       "range_check_builtin": 17
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 483
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 411,
+       "before_range_check": 17,
+       "before_memory_holes": 9,
+       "after": {
+        "status": "success",
+        "values": [
+         "3",
+         "6",
+         "1769226033587727198205042375580348300792617334818619441781001075533900682464"
+        ],
+        "steps": 408,
+        "memory_holes": 9,
+        "range_check": 17,
+        "builtins": {
+         "range_check_builtin": 17
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 481
+       }
+      }
+     ]
     }
    },
    "o2_strict": {
@@ -8392,7 +9014,52 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json $BOARD_WORK/unmetered/corpus__multicall_calldata/base.casm.json -o $BOARD_WORK/unmetered/corpus__multicall_calldata/o2s.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__multicall_calldata/o2s.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json $BOARD_WORK/unmetered/corpus__multicall_calldata/base.casm.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2s.superopt.casm.json $BOARD_WORK/unmetered/corpus__multicall_calldata/o2s.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "3",
+       "6",
+       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
+      ],
+      "steps": 422,
+      "memory_holes": 9,
+      "range_check": 17,
+      "builtins": {
+       "range_check_builtin": 17
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 473
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 422,
+       "before_range_check": 17,
+       "before_memory_holes": 9,
+       "after": {
+        "status": "success",
+        "values": [
+         "3",
+         "6",
+         "1769226033587727198205042375580348300792617334818619441781001075533900682464"
+        ],
+        "steps": 419,
+        "memory_holes": 9,
+        "range_check": 17,
+        "builtins": {
+         "range_check_builtin": 17
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 471
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -8455,14 +9122,14 @@
       "6",
       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
      ],
-     "steps": 411,
+     "steps": 408,
      "memory_holes": 9,
      "range_check": 17,
      "builtins": {
       "range_check_builtin": 17
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 483
+     "bytecode_len": 481
     },
     "hairy_strict": {
      "status": "success",
@@ -8471,14 +9138,14 @@
       "6",
       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
      ],
-     "steps": 422,
+     "steps": 419,
      "memory_holes": 9,
      "range_check": 17,
      "builtins": {
       "range_check_builtin": 17
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 473
+     "bytecode_len": 471
     },
     "standalone": {
      "status": "success",
@@ -8487,23 +9154,23 @@
       "6",
       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
      ],
-     "steps": 422,
+     "steps": 419,
      "memory_holes": 8,
      "range_check": 17,
      "builtins": {
       "range_check_builtin": 17
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 473
+     "bytecode_len": 471
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.9905,
     "o1": 1.0142,
-    "hairy": 0.9739,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9668,
+    "hairy_strict": 0.9929,
+    "standalone": 0.9929
    }
   },
   {
@@ -8546,7 +9213,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -8654,7 +9325,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nested_arrays/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__nested_arrays/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8718,6 +9389,47 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__nested_arrays/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__nested_arrays/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "189"
+      ],
+      "steps": 578,
+      "memory_holes": 1,
+      "range_check": 45,
+      "builtins": {
+       "range_check_builtin": 45
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 634
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 578,
+       "before_range_check": 45,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "189"
+        ],
+        "steps": 576,
+        "memory_holes": 1,
+        "range_check": 45,
+        "builtins": {
+         "range_check_builtin": 45
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 630
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -8773,51 +9485,51 @@
      "values": [
       "189"
      ],
-     "steps": 578,
+     "steps": 576,
      "memory_holes": 1,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 634
+     "bytecode_len": 630
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "189"
      ],
-     "steps": 578,
+     "steps": 576,
      "memory_holes": 1,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 634
+     "bytecode_len": 630
     },
     "standalone": {
      "status": "success",
      "values": [
       "189"
      ],
-     "steps": 578,
+     "steps": 576,
      "memory_holes": 0,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 634
+     "bytecode_len": 630
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9296,
-    "hairy": 0.9045,
-    "hairy_strict": 0.9045,
-    "standalone": 0.9045
+    "hairy": 0.9014,
+    "hairy_strict": 0.9014,
+    "standalone": 0.9014
    }
   },
   {
@@ -8951,7 +9663,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__option_result/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__option_result/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__option_result/o2.o2_checked.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__option_result/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__option_result/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -9014,6 +9726,47 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__option_result/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__option_result/o2.o2_checked.casm.json -o $BOARD_WORK/unmetered/corpus__option_result/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__option_result/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__option_result/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__option_result/o2.o2_checked.casm.json $BOARD_WORK/unmetered/corpus__option_result/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__option_result/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "1427"
+      ],
+      "steps": 246,
+      "memory_holes": 48,
+      "range_check": 20,
+      "builtins": {
+       "range_check_builtin": 20
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 408
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 246,
+       "before_range_check": 20,
+       "before_memory_holes": 48,
+       "after": {
+        "status": "success",
+        "values": [
+         "1427"
+        ],
+        "steps": 245,
+        "memory_holes": 48,
+        "range_check": 20,
+        "builtins": {
+         "range_check_builtin": 20
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 406
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -9069,51 +9822,51 @@
      "values": [
       "1427"
      ],
-     "steps": 246,
+     "steps": 245,
      "memory_holes": 48,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 408
+     "bytecode_len": 406
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1427"
      ],
-     "steps": 246,
+     "steps": 245,
      "memory_holes": 48,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 408
+     "bytecode_len": 406
     },
     "standalone": {
      "status": "success",
      "values": [
       "1427"
      ],
-     "steps": 246,
+     "steps": 245,
      "memory_holes": 47,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 408
+     "bytecode_len": 406
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8715,
     "o1": 1.0241,
-    "hairy": 0.988,
-    "hairy_strict": 0.988,
-    "standalone": 0.988
+    "hairy": 0.9839,
+    "hairy_strict": 0.9839,
+    "standalone": 0.9839
    }
   },
   {
@@ -9224,7 +9977,11 @@
       "applied": true
      }
     ],
-    "status": "refused"
+    "status": "refused",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unsupported control transfer"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -9245,7 +10002,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: unsupported control transfer"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -9405,7 +10166,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -9549,6 +10314,10 @@
     "unroll": {
      "status": "declined",
      "reason": "rejected: program::program::main[80-149]: expected a subtraction"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -9705,6 +10474,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -10005,6 +10778,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -10174,6 +10951,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -10322,7 +11103,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -10418,7 +11203,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -10499,6 +11284,51 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__serde_roundtrip/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__serde_roundtrip/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "11",
+       "4841163514757658042476",
+       "1"
+      ],
+      "steps": 351,
+      "memory_holes": 1,
+      "range_check": 6,
+      "builtins": {
+       "range_check_builtin": 6
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 719
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 351,
+       "before_range_check": 6,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "11",
+         "4841163514757658042476",
+         "1"
+        ],
+        "steps": 350,
+        "memory_holes": 1,
+        "range_check": 6,
+        "builtins": {
+         "range_check_builtin": 6
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 717
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -10562,14 +11392,14 @@
       "4841163514757658042476",
       "1"
      ],
-     "steps": 351,
+     "steps": 350,
      "memory_holes": 1,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 719
+     "bytecode_len": 717
     },
     "hairy_strict": {
      "status": "success",
@@ -10578,14 +11408,14 @@
       "4841163514757658042476",
       "1"
      ],
-     "steps": 351,
+     "steps": 350,
      "memory_holes": 1,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 719
+     "bytecode_len": 717
     },
     "standalone": {
      "status": "success",
@@ -10594,23 +11424,23 @@
       "4841163514757658042476",
       "1"
      ],
-     "steps": 351,
+     "steps": 350,
      "memory_holes": 0,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 719
+     "bytecode_len": 717
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9903,
-    "hairy": 0.8478,
-    "hairy_strict": 0.8478,
-    "standalone": 0.8478
+    "hairy": 0.8454,
+    "hairy_strict": 0.8454,
+    "standalone": 0.8454
    }
   },
   {
@@ -10918,6 +11748,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -11032,7 +11866,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sint_ops/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sint_ops/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11066,7 +11900,74 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json $BOARD_WORK/unmetered/corpus__sint_ops/base.casm.json -o $BOARD_WORK/unmetered/corpus__sint_ops/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__sint_ops/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json $BOARD_WORK/unmetered/corpus__sint_ops/base.casm.json $BOARD_WORK/unmetered/corpus__sint_ops/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__sint_ops/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+       "59",
+       "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+       "16",
+       "2147483646",
+       "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+       "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+       "64",
+       "508",
+       "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+       "65547",
+       "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+       "1111",
+       "1111"
+      ],
+      "steps": 767,
+      "memory_holes": 50,
+      "range_check": 95,
+      "builtins": {
+       "range_check_builtin": 95
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 834
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 767,
+       "before_range_check": 95,
+       "before_memory_holes": 50,
+       "after": {
+        "status": "success",
+        "values": [
+         "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+         "59",
+         "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+         "16",
+         "2147483646",
+         "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+         "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+         "64",
+         "508",
+         "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+         "65547",
+         "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+         "1111",
+         "1111"
+        ],
+        "steps": 762,
+        "memory_holes": 50,
+        "range_check": 95,
+        "builtins": {
+         "range_check_builtin": 95
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 826
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -11173,14 +12074,14 @@
       "1111",
       "1111"
      ],
-     "steps": 767,
+     "steps": 762,
      "memory_holes": 50,
      "range_check": 95,
      "builtins": {
       "range_check_builtin": 95
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 834
+     "bytecode_len": 826
     },
     "hairy_strict": {
      "status": "success",
@@ -11200,14 +12101,14 @@
       "1111",
       "1111"
      ],
-     "steps": 767,
+     "steps": 762,
      "memory_holes": 50,
      "range_check": 95,
      "builtins": {
       "range_check_builtin": 95
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 834
+     "bytecode_len": 826
     },
     "standalone": {
      "status": "success",
@@ -11227,23 +12128,23 @@
       "1111",
       "1111"
      ],
-     "steps": 767,
+     "steps": 762,
      "memory_holes": 49,
      "range_check": 95,
      "builtins": {
       "range_check_builtin": 95
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 834
+     "bytecode_len": 826
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9935,
+    "hairy_strict": 0.9935,
+    "standalone": 0.9935
    }
   },
   {
@@ -11281,7 +12182,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -11302,7 +12207,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -11412,7 +12321,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_addresses/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_addresses/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11446,7 +12355,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json $BOARD_WORK/unmetered/corpus__sn_addresses/base.casm.json -o $BOARD_WORK/unmetered/corpus__sn_addresses/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__sn_addresses/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json $BOARD_WORK/unmetered/corpus__sn_addresses/base.casm.json $BOARD_WORK/unmetered/corpus__sn_addresses/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__sn_addresses/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "7720"
+      ],
+      "steps": 84,
+      "memory_holes": 3,
+      "range_check": 15,
+      "builtins": {
+       "range_check_builtin": 15
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 105
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 84,
+       "before_range_check": 15,
+       "before_memory_holes": 3,
+       "after": {
+        "status": "success",
+        "values": [
+         "7720"
+        ],
+        "steps": 82,
+        "memory_holes": 3,
+        "range_check": 15,
+        "builtins": {
+         "range_check_builtin": 15
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 101
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -11501,51 +12451,51 @@
      "values": [
       "7720"
      ],
-     "steps": 84,
+     "steps": 82,
      "memory_holes": 3,
      "range_check": 15,
      "builtins": {
       "range_check_builtin": 15
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 105
+     "bytecode_len": 101
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "7720"
      ],
-     "steps": 84,
+     "steps": 82,
      "memory_holes": 3,
      "range_check": 15,
      "builtins": {
       "range_check_builtin": 15
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 105
+     "bytecode_len": 101
     },
     "standalone": {
      "status": "success",
      "values": [
       "7720"
      ],
-     "steps": 84,
+     "steps": 82,
      "memory_holes": 2,
      "range_check": 15,
      "builtins": {
       "range_check_builtin": 15
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 105
+     "bytecode_len": 101
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9762,
+    "hairy_strict": 0.9762,
+    "standalone": 0.9762
    }
   },
   {
@@ -11602,6 +12552,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
     }
    },
    "memory_profile": {
@@ -11869,7 +12823,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -11999,7 +12957,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12129,7 +13091,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12259,7 +13225,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "rejected: metered Sierra"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12389,7 +13359,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12531,7 +13505,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12661,7 +13639,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12803,7 +13785,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -12945,7 +13931,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -13053,7 +14043,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__tuple_struct/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__tuple_struct/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -13087,7 +14077,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json $BOARD_WORK/unmetered/corpus__tuple_struct/base.casm.json -o $BOARD_WORK/unmetered/corpus__tuple_struct/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__tuple_struct/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json $BOARD_WORK/unmetered/corpus__tuple_struct/base.casm.json $BOARD_WORK/unmetered/corpus__tuple_struct/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__tuple_struct/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "22"
+      ],
+      "steps": 55,
+      "memory_holes": 9,
+      "range_check": 8,
+      "builtins": {
+       "range_check_builtin": 8
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 344
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 55,
+       "before_range_check": 8,
+       "before_memory_holes": 9,
+       "after": {
+        "status": "success",
+        "values": [
+         "22"
+        ],
+        "steps": 54,
+        "memory_holes": 9,
+        "range_check": 8,
+        "builtins": {
+         "range_check_builtin": 8
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 340
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -13142,51 +14173,51 @@
      "values": [
       "22"
      ],
-     "steps": 55,
+     "steps": 54,
      "memory_holes": 9,
      "range_check": 8,
      "builtins": {
       "range_check_builtin": 8
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 344
+     "bytecode_len": 340
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "22"
      ],
-     "steps": 55,
+     "steps": 54,
      "memory_holes": 9,
      "range_check": 8,
      "builtins": {
       "range_check_builtin": 8
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 344
+     "bytecode_len": 340
     },
     "standalone": {
      "status": "success",
      "values": [
       "22"
      ],
-     "steps": 55,
+     "steps": 54,
      "memory_holes": 8,
      "range_check": 8,
      "builtins": {
       "range_check_builtin": 8
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 344
+     "bytecode_len": 340
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9818,
+    "hairy_strict": 0.9818,
+    "standalone": 0.9818
    }
   },
   {
@@ -13258,6 +14289,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -13384,7 +14419,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u128_math/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u128_math/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -13419,7 +14454,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u128_math/base.casm.json -o $BOARD_WORK/unmetered/corpus__u128_math/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u128_math/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u128_math/base.casm.json $BOARD_WORK/unmetered/corpus__u128_math/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u128_math/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "402969124290185155160749"
+      ],
+      "steps": 65,
+      "memory_holes": 11,
+      "range_check": 16,
+      "builtins": {
+       "range_check_builtin": 16
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 191
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 65,
+       "before_range_check": 16,
+       "before_memory_holes": 11,
+       "after": {
+        "status": "success",
+        "values": [
+         "402969124290185155160749"
+        ],
+        "steps": 65,
+        "memory_holes": 11,
+        "range_check": 16,
+        "builtins": {
+         "range_check_builtin": 16
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 189
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -13481,7 +14557,7 @@
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 191
+     "bytecode_len": 189
     },
     "hairy_strict": {
      "status": "success",
@@ -13495,7 +14571,7 @@
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 191
+     "bytecode_len": 189
     },
     "standalone": {
      "status": "success",
@@ -13509,7 +14585,7 @@
       "range_check_builtin": 16
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 191
+     "bytecode_len": 189
     }
    },
    "ratios_steps": {
@@ -13561,7 +14637,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -13669,7 +14749,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -13718,6 +14798,53 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.o2.casm.json -o $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "18446744073709551662",
+       "340282366920938463426481119284349108224",
+       "4"
+      ],
+      "steps": 1388,
+      "memory_holes": 92,
+      "range_check": 237,
+      "builtins": {
+       "bitwise_builtin": 50,
+       "range_check_builtin": 237
+      },
+      "builtin_instances_other": 50,
+      "bytecode_len": 804
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 1388,
+       "before_range_check": 237,
+       "before_memory_holes": 92,
+       "after": {
+        "status": "success",
+        "values": [
+         "18446744073709551662",
+         "340282366920938463426481119284349108224",
+         "4"
+        ],
+        "steps": 1368,
+        "memory_holes": 92,
+        "range_check": 237,
+        "builtins": {
+         "bitwise_builtin": 50,
+         "range_check_builtin": 237
+        },
+        "builtin_instances_other": 50,
+        "bytecode_len": 794
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -13784,7 +14911,7 @@
       "340282366920938463426481119284349108224",
       "4"
      ],
-     "steps": 1388,
+     "steps": 1368,
      "memory_holes": 92,
      "range_check": 237,
      "builtins": {
@@ -13792,7 +14919,7 @@
       "range_check_builtin": 237
      },
      "builtin_instances_other": 50,
-     "bytecode_len": 804
+     "bytecode_len": 794
     },
     "hairy_strict": {
      "status": "success",
@@ -13801,7 +14928,7 @@
       "340282366920938463426481119284349108224",
       "4"
      ],
-     "steps": 1388,
+     "steps": 1368,
      "memory_holes": 92,
      "range_check": 237,
      "builtins": {
@@ -13809,7 +14936,7 @@
       "range_check_builtin": 237
      },
      "builtin_instances_other": 50,
-     "bytecode_len": 804
+     "bytecode_len": 794
     },
     "standalone": {
      "status": "success",
@@ -13818,7 +14945,7 @@
       "340282366920938463426481119284349108224",
       "4"
      ],
-     "steps": 1388,
+     "steps": 1368,
      "memory_holes": 91,
      "range_check": 237,
      "builtins": {
@@ -13826,16 +14953,16 @@
       "range_check_builtin": 237
      },
      "builtin_instances_other": 50,
-     "bytecode_len": 804
+     "bytecode_len": 794
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.9528,
     "o1": 1.0021,
-    "hairy": 0.9921,
-    "hairy_strict": 0.9921,
-    "standalone": 0.9921
+    "hairy": 0.9778,
+    "hairy_strict": 0.9778,
+    "standalone": 0.9778
    }
   },
   {
@@ -13878,7 +15005,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -13986,7 +15117,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_inv_mod/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -14021,7 +15152,70 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.casm.json -o $BOARD_WORK/unmetered/corpus__u256_inv_mod/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u256_inv_mod/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.casm.json $BOARD_WORK/unmetered/corpus__u256_inv_mod/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u256_inv_mod/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "6",
+       "0",
+       "57005",
+       "0",
+       "57005",
+       "0",
+       "58249283721530234252487786659161131326",
+       "213159176564637656405853759210991267241",
+       "9",
+       "0",
+       "1",
+       "2"
+      ],
+      "steps": 1234,
+      "memory_holes": 256,
+      "range_check": 392,
+      "builtins": {
+       "range_check_builtin": 392
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 1611
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 1234,
+       "before_range_check": 392,
+       "before_memory_holes": 256,
+       "after": {
+        "status": "success",
+        "values": [
+         "6",
+         "0",
+         "57005",
+         "0",
+         "57005",
+         "0",
+         "58249283721530234252487786659161131326",
+         "213159176564637656405853759210991267241",
+         "9",
+         "0",
+         "1",
+         "2"
+        ],
+        "steps": 1228,
+        "memory_holes": 256,
+        "range_check": 392,
+        "builtins": {
+         "range_check_builtin": 392
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1599
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14120,14 +15314,14 @@
       "1",
       "2"
      ],
-     "steps": 1234,
+     "steps": 1228,
      "memory_holes": 256,
      "range_check": 392,
      "builtins": {
       "range_check_builtin": 392
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 1611
+     "bytecode_len": 1599
     },
     "hairy_strict": {
      "status": "success",
@@ -14145,14 +15339,14 @@
       "1",
       "2"
      ],
-     "steps": 1234,
+     "steps": 1228,
      "memory_holes": 256,
      "range_check": 392,
      "builtins": {
       "range_check_builtin": 392
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 1611
+     "bytecode_len": 1599
     },
     "standalone": {
      "status": "success",
@@ -14170,23 +15364,23 @@
       "1",
       "2"
      ],
-     "steps": 1234,
+     "steps": 1228,
      "memory_holes": 255,
      "range_check": 392,
      "builtins": {
       "range_check_builtin": 392
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 1611
+     "bytecode_len": 1599
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.953,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9951,
+    "hairy_strict": 0.9951,
+    "standalone": 0.9951
    }
   },
   {
@@ -14195,7 +15389,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_math/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_math/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -14230,7 +15424,50 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_math/base.casm.json -o $BOARD_WORK/unmetered/corpus__u256_math/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u256_math/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_math/base.casm.json $BOARD_WORK/unmetered/corpus__u256_math/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u256_math/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "340277174624079928635746076935438991362",
+       "5192296858534827628530496329220095"
+      ],
+      "steps": 262,
+      "memory_holes": 22,
+      "range_check": 64,
+      "builtins": {
+       "range_check_builtin": 64
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 564
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 262,
+       "before_range_check": 64,
+       "before_memory_holes": 22,
+       "after": {
+        "status": "success",
+        "values": [
+         "340277174624079928635746076935438991362",
+         "5192296858534827628530496329220095"
+        ],
+        "steps": 259,
+        "memory_holes": 22,
+        "range_check": 64,
+        "builtins": {
+         "range_check_builtin": 64
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 556
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14289,14 +15526,14 @@
       "340277174624079928635746076935438991362",
       "5192296858534827628530496329220095"
      ],
-     "steps": 262,
+     "steps": 259,
      "memory_holes": 22,
      "range_check": 64,
      "builtins": {
       "range_check_builtin": 64
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 564
+     "bytecode_len": 556
     },
     "hairy_strict": {
      "status": "success",
@@ -14304,14 +15541,14 @@
       "340277174624079928635746076935438991362",
       "5192296858534827628530496329220095"
      ],
-     "steps": 262,
+     "steps": 259,
      "memory_holes": 22,
      "range_check": 64,
      "builtins": {
       "range_check_builtin": 64
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 564
+     "bytecode_len": 556
     },
     "standalone": {
      "status": "success",
@@ -14319,23 +15556,23 @@
       "340277174624079928635746076935438991362",
       "5192296858534827628530496329220095"
      ],
-     "steps": 262,
+     "steps": 259,
      "memory_holes": 21,
      "range_check": 64,
      "builtins": {
       "range_check_builtin": 64
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 564
+     "bytecode_len": 556
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.9351,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9885,
+    "hairy_strict": 0.9885,
+    "standalone": 0.9885
    }
   },
   {
@@ -14344,7 +15581,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_muldiv/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_muldiv/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -14379,7 +15616,56 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_muldiv/base.casm.json -o $BOARD_WORK/unmetered/corpus__u256_muldiv/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u256_muldiv/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json $BOARD_WORK/unmetered/corpus__u256_muldiv/base.casm.json $BOARD_WORK/unmetered/corpus__u256_muldiv/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u256_muldiv/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "300741930768558600223485257950031591518",
+       "1",
+       "52910052428571428571429",
+       "0",
+       "1"
+      ],
+      "steps": 1035,
+      "memory_holes": 55,
+      "range_check": 297,
+      "builtins": {
+       "range_check_builtin": 297
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 778
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 1035,
+       "before_range_check": 297,
+       "before_memory_holes": 55,
+       "after": {
+        "status": "success",
+        "values": [
+         "300741930768558600223485257950031591518",
+         "1",
+         "52910052428571428571429",
+         "0",
+         "1"
+        ],
+        "steps": 1019,
+        "memory_holes": 55,
+        "range_check": 297,
+        "builtins": {
+         "range_check_builtin": 297
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 766
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14450,14 +15736,14 @@
       "0",
       "1"
      ],
-     "steps": 1035,
+     "steps": 1019,
      "memory_holes": 55,
      "range_check": 297,
      "builtins": {
       "range_check_builtin": 297
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 778
+     "bytecode_len": 766
     },
     "hairy_strict": {
      "status": "success",
@@ -14468,14 +15754,14 @@
       "0",
       "1"
      ],
-     "steps": 1035,
+     "steps": 1019,
      "memory_holes": 55,
      "range_check": 297,
      "builtins": {
       "range_check_builtin": 297
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 778
+     "bytecode_len": 766
     },
     "standalone": {
      "status": "success",
@@ -14486,23 +15772,23 @@
       "0",
       "1"
      ],
-     "steps": 1035,
+     "steps": 1019,
      "memory_holes": 54,
      "range_check": 297,
      "builtins": {
       "range_check_builtin": 297
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 778
+     "bytecode_len": 766
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8319,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9845,
+    "hairy_strict": 0.9845,
+    "standalone": 0.9845
    }
   },
   {
@@ -14540,7 +15826,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -14561,7 +15851,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14669,7 +15963,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u512_divmod/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u512_divmod/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -14704,7 +15998,50 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json $BOARD_WORK/unmetered/corpus__u512_divmod/base.casm.json -o $BOARD_WORK/unmetered/corpus__u512_divmod/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u512_divmod/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json $BOARD_WORK/unmetered/corpus__u512_divmod/base.casm.json $BOARD_WORK/unmetered/corpus__u512_divmod/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u512_divmod/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "211365762060409661392506941321496688378",
+       "8848607073302967349"
+      ],
+      "steps": 330,
+      "memory_holes": 9,
+      "range_check": 99,
+      "builtins": {
+       "range_check_builtin": 99
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 528
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 330,
+       "before_range_check": 99,
+       "before_memory_holes": 9,
+       "after": {
+        "status": "success",
+        "values": [
+         "211365762060409661392506941321496688378",
+         "8848607073302967349"
+        ],
+        "steps": 324,
+        "memory_holes": 9,
+        "range_check": 99,
+        "builtins": {
+         "range_check_builtin": 99
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 516
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14763,14 +16100,14 @@
       "211365762060409661392506941321496688378",
       "8848607073302967349"
      ],
-     "steps": 330,
+     "steps": 324,
      "memory_holes": 9,
      "range_check": 99,
      "builtins": {
       "range_check_builtin": 99
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 528
+     "bytecode_len": 516
     },
     "hairy_strict": {
      "status": "success",
@@ -14778,14 +16115,14 @@
       "211365762060409661392506941321496688378",
       "8848607073302967349"
      ],
-     "steps": 330,
+     "steps": 324,
      "memory_holes": 9,
      "range_check": 99,
      "builtins": {
       "range_check_builtin": 99
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 528
+     "bytecode_len": 516
     },
     "standalone": {
      "status": "success",
@@ -14793,23 +16130,23 @@
       "211365762060409661392506941321496688378",
       "8848607073302967349"
      ],
-     "steps": 330,
+     "steps": 324,
      "memory_holes": 8,
      "range_check": 99,
      "builtins": {
       "range_check_builtin": 99
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 528
+     "bytecode_len": 516
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8242,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9818,
+    "hairy_strict": 0.9818,
+    "standalone": 0.9818
    }
   },
   {
@@ -14818,7 +16155,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u64_math/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u64_math/o2s.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14847,7 +16184,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u64_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u64_math/o1.casm.json -o $BOARD_WORK/unmetered/corpus__u64_math/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u64_math/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u64_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u64_math/o1.casm.json $BOARD_WORK/unmetered/corpus__u64_math/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u64_math/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "1"
+      ],
+      "steps": 27,
+      "memory_holes": 12,
+      "range_check": 3,
+      "builtins": {
+       "range_check_builtin": 3
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 111
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 27,
+       "before_range_check": 3,
+       "before_memory_holes": 12,
+       "after": {
+        "status": "success",
+        "values": [
+         "1"
+        ],
+        "steps": 26,
+        "memory_holes": 12,
+        "range_check": 3,
+        "builtins": {
+         "range_check_builtin": 3
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 109
+       }
+      }
+     ]
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -14868,7 +16246,48 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u64_math/base.casm.json -o $BOARD_WORK/unmetered/corpus__u64_math/o2s.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u64_math/o2s.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u64_math/base.casm.json $BOARD_WORK/unmetered/corpus__u64_math/o2s.superopt.casm.json $BOARD_WORK/unmetered/corpus__u64_math/o2s.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "1"
+      ],
+      "steps": 30,
+      "memory_holes": 12,
+      "range_check": 4,
+      "builtins": {
+       "range_check_builtin": 4
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 132
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 30,
+       "before_range_check": 4,
+       "before_memory_holes": 12,
+       "after": {
+        "status": "success",
+        "values": [
+         "1"
+        ],
+        "steps": 29,
+        "memory_holes": 12,
+        "range_check": 4,
+        "builtins": {
+         "range_check_builtin": 4
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 130
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -14923,51 +16342,51 @@
      "values": [
       "1"
      ],
-     "steps": 27,
+     "steps": 26,
      "memory_holes": 12,
      "range_check": 3,
      "builtins": {
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 111
+     "bytecode_len": 109
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1"
      ],
-     "steps": 30,
+     "steps": 29,
      "memory_holes": 12,
      "range_check": 4,
      "builtins": {
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 132
+     "bytecode_len": 130
     },
     "standalone": {
      "status": "success",
      "values": [
       "1"
      ],
-     "steps": 30,
+     "steps": 29,
      "memory_holes": 11,
      "range_check": 4,
      "builtins": {
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 132
+     "bytecode_len": 130
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8667,
     "o1": 0.9,
-    "hairy": 0.9,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.8667,
+    "hairy_strict": 0.9667,
+    "standalone": 0.9667
    }
   },
   {
@@ -14976,7 +16395,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u8_math/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u8_math/o2s.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -15005,7 +16424,50 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u8_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u8_math/o1.casm.json -o $BOARD_WORK/unmetered/corpus__u8_math/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u8_math/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u8_math/o1.stores.on.sierra.json $BOARD_WORK/unmetered/corpus__u8_math/o1.casm.json $BOARD_WORK/unmetered/corpus__u8_math/o2.superopt.casm.json $BOARD_WORK/unmetered/corpus__u8_math/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "4"
+      ],
+      "steps": 67,
+      "memory_holes": 2,
+      "range_check": 11,
+      "builtins": {
+       "bitwise_builtin": 3,
+       "range_check_builtin": 11
+      },
+      "builtin_instances_other": 3,
+      "bytecode_len": 132
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 67,
+       "before_range_check": 11,
+       "before_memory_holes": 2,
+       "after": {
+        "status": "success",
+        "values": [
+         "4"
+        ],
+        "steps": 66,
+        "memory_holes": 2,
+        "range_check": 11,
+        "builtins": {
+         "bitwise_builtin": 3,
+         "range_check_builtin": 11
+        },
+        "builtin_instances_other": 3,
+        "bytecode_len": 130
+       }
+      }
+     ]
+    }
    },
    "o2_strict": {
     "attempts": [
@@ -15026,7 +16488,50 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u8_math/base.casm.json -o $BOARD_WORK/unmetered/corpus__u8_math/o2s.superopt.casm.json --cert $BOARD_WORK/unmetered/corpus__u8_math/o2s.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json $BOARD_WORK/unmetered/corpus__u8_math/base.casm.json $BOARD_WORK/unmetered/corpus__u8_math/o2s.superopt.casm.json $BOARD_WORK/unmetered/corpus__u8_math/o2s.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "4"
+      ],
+      "steps": 71,
+      "memory_holes": 10,
+      "range_check": 12,
+      "builtins": {
+       "bitwise_builtin": 3,
+       "range_check_builtin": 12
+      },
+      "builtin_instances_other": 3,
+      "bytecode_len": 158
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 71,
+       "before_range_check": 12,
+       "before_memory_holes": 10,
+       "after": {
+        "status": "success",
+        "values": [
+         "4"
+        ],
+        "steps": 70,
+        "memory_holes": 10,
+        "range_check": 12,
+        "builtins": {
+         "bitwise_builtin": 3,
+         "range_check_builtin": 12
+        },
+        "builtin_instances_other": 3,
+        "bytecode_len": 156
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -15084,7 +16589,7 @@
      "values": [
       "4"
      ],
-     "steps": 67,
+     "steps": 66,
      "memory_holes": 2,
      "range_check": 11,
      "builtins": {
@@ -15092,14 +16597,14 @@
       "range_check_builtin": 11
      },
      "builtin_instances_other": 3,
-     "bytecode_len": 132
+     "bytecode_len": 130
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "4"
      ],
-     "steps": 71,
+     "steps": 70,
      "memory_holes": 10,
      "range_check": 12,
      "builtins": {
@@ -15107,14 +16612,14 @@
       "range_check_builtin": 12
      },
      "builtin_instances_other": 3,
-     "bytecode_len": 158
+     "bytecode_len": 156
     },
     "standalone": {
      "status": "success",
      "values": [
       "4"
      ],
-     "steps": 71,
+     "steps": 70,
      "memory_holes": 9,
      "range_check": 12,
      "builtins": {
@@ -15122,16 +16627,16 @@
       "range_check_builtin": 12
      },
      "builtin_instances_other": 3,
-     "bytecode_len": 158
+     "bytecode_len": 156
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8451,
     "o1": 0.9437,
-    "hairy": 0.9437,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9296,
+    "hairy_strict": 0.9859,
+    "standalone": 0.9859
    }
   },
   {
@@ -15174,7 +16679,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -15359,7 +16868,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -15477,7 +16990,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -15654,6 +17171,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "o2_strict": {
@@ -15675,7 +17196,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -15836,6 +17361,10 @@
     "unroll": {
      "status": "declined",
      "reason": "metered Sierra"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -15992,6 +17521,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -16148,6 +17681,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -16278,7 +17815,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -16434,6 +17975,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -16590,6 +18135,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -16823,7 +18372,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u256_mulmod/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__u256_mulmod/o2.o2.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__u256_mulmod/o2.superopt.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -16872,6 +18421,49 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json $BOARD_WORK/unmetered/programs__u256_mulmod/o2.o2.casm.json -o $BOARD_WORK/unmetered/programs__u256_mulmod/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/programs__u256_mulmod/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json $BOARD_WORK/unmetered/programs__u256_mulmod/o2.o2.casm.json $BOARD_WORK/unmetered/programs__u256_mulmod/o2.superopt.casm.json $BOARD_WORK/unmetered/programs__u256_mulmod/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "31314731919875899294618079840534338177",
+       "4090098069840308130363142576719479518"
+      ],
+      "steps": 66038,
+      "memory_holes": 1601,
+      "range_check": 19800,
+      "builtins": {
+       "range_check_builtin": 19800
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 641
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 66038,
+       "before_range_check": 19800,
+       "before_memory_holes": 1601,
+       "after": {
+        "status": "success",
+        "values": [
+         "31314731919875899294618079840534338177",
+         "4090098069840308130363142576719479518"
+        ],
+        "steps": 64838,
+        "memory_holes": 1601,
+        "range_check": 19800,
+        "builtins": {
+         "range_check_builtin": 19800
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 629
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -16931,14 +18523,14 @@
       "31314731919875899294618079840534338177",
       "4090098069840308130363142576719479518"
      ],
-     "steps": 66038,
+     "steps": 64838,
      "memory_holes": 1601,
      "range_check": 19800,
      "builtins": {
       "range_check_builtin": 19800
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 641
+     "bytecode_len": 629
     },
     "hairy_strict": {
      "status": "success",
@@ -16946,14 +18538,14 @@
       "31314731919875899294618079840534338177",
       "4090098069840308130363142576719479518"
      ],
-     "steps": 66038,
+     "steps": 64838,
      "memory_holes": 1601,
      "range_check": 19800,
      "builtins": {
       "range_check_builtin": 19800
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 641
+     "bytecode_len": 629
     },
     "standalone": {
      "status": "success",
@@ -16961,23 +18553,23 @@
       "31314731919875899294618079840534338177",
       "4090098069840308130363142576719479518"
      ],
-     "steps": 66038,
+     "steps": 64838,
      "memory_holes": 1600,
      "range_check": 19800,
      "builtins": {
       "range_check_builtin": 19800
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 641
+     "bytecode_len": 629
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8295,
     "o1": 0.9825,
-    "hairy": 0.9708,
-    "hairy_strict": 0.9708,
-    "standalone": 0.9708
+    "hairy": 0.9532,
+    "hairy_strict": 0.9532,
+    "standalone": 0.9532
    }
   },
   {
@@ -16986,7 +18578,7 @@
    "input": [],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json --casm $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.casm.json --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json --casm $BOARD_WORK/unmetered/programs__u512_divmod_chain/o2.superopt.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -17021,7 +18613,50 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.casm.json -o $BOARD_WORK/unmetered/programs__u512_divmod_chain/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/programs__u512_divmod_chain/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.casm.json $BOARD_WORK/unmetered/programs__u512_divmod_chain/o2.superopt.casm.json $BOARD_WORK/unmetered/programs__u512_divmod_chain/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "217778754263185346070984745397852969117",
+       "125176258974990032681387000740457999383"
+      ],
+      "steps": 13391,
+      "memory_holes": 277,
+      "range_check": 4000,
+      "builtins": {
+       "range_check_builtin": 4000
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 633
+     },
+     "samples": [
+      {
+       "input": [],
+       "before_steps": 13391,
+       "before_range_check": 4000,
+       "before_memory_holes": 277,
+       "after": {
+        "status": "success",
+        "values": [
+         "217778754263185346070984745397852969117",
+         "125176258974990032681387000740457999383"
+        ],
+        "steps": 13195,
+        "memory_holes": 277,
+        "range_check": 4000,
+        "builtins": {
+         "range_check_builtin": 4000
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 621
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -17080,14 +18715,14 @@
       "217778754263185346070984745397852969117",
       "125176258974990032681387000740457999383"
      ],
-     "steps": 13391,
+     "steps": 13195,
      "memory_holes": 277,
      "range_check": 4000,
      "builtins": {
       "range_check_builtin": 4000
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 633
+     "bytecode_len": 621
     },
     "hairy_strict": {
      "status": "success",
@@ -17095,14 +18730,14 @@
       "217778754263185346070984745397852969117",
       "125176258974990032681387000740457999383"
      ],
-     "steps": 13391,
+     "steps": 13195,
      "memory_holes": 277,
      "range_check": 4000,
      "builtins": {
       "range_check_builtin": 4000
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 633
+     "bytecode_len": 621
     },
     "standalone": {
      "status": "success",
@@ -17110,23 +18745,23 @@
       "217778754263185346070984745397852969117",
       "125176258974990032681387000740457999383"
      ],
-     "steps": 13391,
+     "steps": 13195,
      "memory_holes": 276,
      "range_check": 4000,
      "builtins": {
       "range_check_builtin": 4000
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 633
+     "bytecode_len": 621
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8267,
     "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0,
-    "standalone": 1.0
+    "hairy": 0.9854,
+    "hairy_strict": 0.9854,
+    "standalone": 0.9854
    }
   },
   {
@@ -17137,7 +18772,7 @@
    ],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --arg 64",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --casm $BOARD_WORK/unmetered/parity__array_sort/base.casm.json --arg 64 --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --casm $BOARD_WORK/unmetered/parity__array_sort/o2s.superopt.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17223,6 +18858,80 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/parity__array_sort/o1.stores.on.sierra.json $BOARD_WORK/unmetered/parity__array_sort/o2.o2.casm.json -o $BOARD_WORK/unmetered/parity__array_sort/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/parity__array_sort/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/parity__array_sort/o1.stores.on.sierra.json $BOARD_WORK/unmetered/parity__array_sort/o2.o2.casm.json $BOARD_WORK/unmetered/parity__array_sort/o2.superopt.casm.json $BOARD_WORK/unmetered/parity__array_sort/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "43680",
+       "0",
+       "1024",
+       "1769296"
+      ],
+      "steps": 94080,
+      "memory_holes": 2947,
+      "range_check": 4161,
+      "builtins": {
+       "range_check_builtin": 4161
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 563
+     },
+     "samples": [
+      {
+       "input": [
+        "64"
+       ],
+       "before_steps": 94080,
+       "before_range_check": 4161,
+       "before_memory_holes": 2947,
+       "after": {
+        "status": "success",
+        "values": [
+         "43680",
+         "0",
+         "1024",
+         "1769296"
+        ],
+        "steps": 91133,
+        "memory_holes": 2947,
+        "range_check": 4161,
+        "builtins": {
+         "range_check_builtin": 4161
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 557
+       }
+      },
+      {
+       "input": [
+        "63"
+       ],
+       "before_steps": 91162,
+       "before_range_check": 4033,
+       "before_memory_holes": 2854,
+       "after": {
+        "status": "success",
+        "values": [
+         "41664",
+         "0",
+         "992",
+         "1661600"
+        ],
+        "steps": 88308,
+        "memory_holes": 2854,
+        "range_check": 4033,
+        "builtins": {
+         "range_check_builtin": 4033
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 557
+       }
+      }
+     ]
     }
    },
    "o2_strict": {
@@ -17244,7 +18953,81 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json $BOARD_WORK/unmetered/parity__array_sort/base.casm.json -o $BOARD_WORK/unmetered/parity__array_sort/o2s.superopt.casm.json --cert $BOARD_WORK/unmetered/parity__array_sort/o2s.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json $BOARD_WORK/unmetered/parity__array_sort/base.casm.json $BOARD_WORK/unmetered/parity__array_sort/o2s.superopt.casm.json $BOARD_WORK/unmetered/parity__array_sort/o2s.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "43680",
+       "0",
+       "1024",
+       "1769296"
+      ],
+      "steps": 94895,
+      "memory_holes": 2947,
+      "range_check": 4161,
+      "builtins": {
+       "range_check_builtin": 4161
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 538
+     },
+     "samples": [
+      {
+       "input": [
+        "64"
+       ],
+       "before_steps": 94895,
+       "before_range_check": 4161,
+       "before_memory_holes": 2947,
+       "after": {
+        "status": "success",
+        "values": [
+         "43680",
+         "0",
+         "1024",
+         "1769296"
+        ],
+        "steps": 91948,
+        "memory_holes": 2947,
+        "range_check": 4161,
+        "builtins": {
+         "range_check_builtin": 4161
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 532
+       }
+      },
+      {
+       "input": [
+        "63"
+       ],
+       "before_steps": 91964,
+       "before_range_check": 4033,
+       "before_memory_holes": 2854,
+       "after": {
+        "status": "success",
+        "values": [
+         "41664",
+         "0",
+         "992",
+         "1661600"
+        ],
+        "steps": 89110,
+        "memory_holes": 2854,
+        "range_check": 4033,
+        "builtins": {
+         "range_check_builtin": 4033
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 532
+       }
+      }
+     ]
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -17311,14 +19094,14 @@
       "1024",
       "1769296"
      ],
-     "steps": 94080,
+     "steps": 91133,
      "memory_holes": 2947,
      "range_check": 4161,
      "builtins": {
       "range_check_builtin": 4161
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 563
+     "bytecode_len": 557
     },
     "hairy_strict": {
      "status": "success",
@@ -17328,14 +19111,14 @@
       "1024",
       "1769296"
      ],
-     "steps": 94895,
+     "steps": 91948,
      "memory_holes": 2947,
      "range_check": 4161,
      "builtins": {
       "range_check_builtin": 4161
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 538
+     "bytecode_len": 532
     },
     "standalone": {
      "status": "success",
@@ -17345,14 +19128,14 @@
       "1024",
       "1769296"
      ],
-     "steps": 94895,
+     "steps": 91948,
      "memory_holes": 2946,
      "range_check": 4161,
      "builtins": {
       "range_check_builtin": 4161
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 538
+     "bytecode_len": 532
     },
     "cairo0": {
      "status": "success",
@@ -17382,18 +19165,18 @@
     "upstream": 1.0,
     "fork": 0.7276,
     "o1": 0.9968,
-    "hairy": 0.9914,
-    "hairy_strict": 1.0,
-    "standalone": 1.0,
+    "hairy": 0.9604,
+    "hairy_strict": 0.9689,
+    "standalone": 0.9689,
     "cairo0": 1.0634
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 0.9404,
     "fork": 0.6842,
     "o1": 0.9374,
-    "hairy": 0.9323,
-    "hairy_strict": 0.9404,
-    "standalone": 0.9404,
+    "hairy": 0.9031,
+    "hairy_strict": 0.9112,
+    "standalone": 0.9112,
     "cairo0": 1.0
    }
   },
@@ -18086,6 +19869,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -18326,6 +20113,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -18493,7 +20284,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -18731,6 +20526,10 @@
        }
       }
      ]
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -18984,6 +20783,10 @@
        }
       }
      ]
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -20140,6 +21943,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -20453,6 +22260,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -21699,6 +23510,10 @@
        }
       }
      ]
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -22012,6 +23827,10 @@
        }
       }
      ]
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -22355,7 +24174,11 @@
      }
     ],
     "loops": [],
-    "status": "no-rewrite"
+    "status": "no-rewrite",
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
+    }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
@@ -22536,6 +24359,10 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "declined",
+     "reason": "hc-superopt: no checked improvement"
     }
    },
    "memory_profile": {
@@ -22646,7 +24473,7 @@
    ],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/base.sierra.json --arg 64",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.o2.casm.json --arg 64 --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.superopt.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -22711,6 +24538,77 @@
     "unroll": {
      "status": "declined",
      "reason": "no eligible pointer loop"
+    },
+    "superopt": {
+     "status": "checked",
+     "command": "$HC_SUPEROPT $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.o2.casm.json -o $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.superopt.casm.json --cert $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.superopt.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-superopt $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.o2.casm.json $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.superopt.casm.json $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.superopt.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "32",
+       "496",
+       "1248"
+      ],
+      "steps": 4421,
+      "memory_holes": 484,
+      "range_check": 383,
+      "builtins": {
+       "range_check_builtin": 383
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 593
+     },
+     "samples": [
+      {
+       "input": [
+        "64"
+       ],
+       "before_steps": 4421,
+       "before_range_check": 383,
+       "before_memory_holes": 484,
+       "after": {
+        "status": "success",
+        "values": [
+         "32",
+         "496",
+         "1248"
+        ],
+        "steps": 4419,
+        "memory_holes": 484,
+        "range_check": 383,
+        "builtins": {
+         "range_check_builtin": 383
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 589
+       }
+      },
+      {
+       "input": [
+        "63"
+       ],
+       "before_steps": 4343,
+       "before_range_check": 375,
+       "before_memory_holes": 479,
+       "after": {
+        "status": "success",
+        "values": [
+         "31",
+         "465",
+         "1209"
+        ],
+        "steps": 4341,
+        "memory_holes": 479,
+        "range_check": 375,
+        "builtins": {
+         "range_check_builtin": 375
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 589
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -22774,14 +24672,14 @@
       "496",
       "1248"
      ],
-     "steps": 4421,
+     "steps": 4419,
      "memory_holes": 484,
      "range_check": 383,
      "builtins": {
       "range_check_builtin": 383
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 593
+     "bytecode_len": 589
     },
     "hairy_strict": {
      "status": "success",
@@ -22790,14 +24688,14 @@
       "496",
       "1248"
      ],
-     "steps": 4421,
+     "steps": 4419,
      "memory_holes": 484,
      "range_check": 383,
      "builtins": {
       "range_check_builtin": 383
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 593
+     "bytecode_len": 589
     },
     "standalone": {
      "status": "success",
@@ -22806,23 +24704,23 @@
       "496",
       "1248"
      ],
-     "steps": 4421,
+     "steps": 4419,
      "memory_holes": 483,
      "range_check": 383,
      "builtins": {
       "range_check_builtin": 383
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 593
+     "bytecode_len": 589
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.7738,
     "o1": 0.9826,
-    "hairy": 0.8928,
-    "hairy_strict": 0.8928,
-    "standalone": 0.8928
+    "hairy": 0.8924,
+    "hairy_strict": 0.8924,
+    "standalone": 0.8924
    }
   },
   {
