@@ -99,6 +99,11 @@ families =
   , ("u16_safe_divmod", "fixed", "uint_safe_divmod")
   , ("u32_safe_divmod", "fixed", "uint_safe_divmod")
   , ("u64_safe_divmod", "fixed", "uint_safe_divmod")
+  , ("unbox", "elemSize", "unbox")
+  , ("array_pop_front", "elemSize", "array_pop_front")
+  , ("array_pop_front_consume", "elemSize", "array_pop_front")
+  , ("array_snapshot_pop_front", "elemSize", "array_pop_front")
+  , ("array_len", "unitElem", "array_len")
   ]
 
 -- | @(certificate impl name, fully qualified soundness lemma)@.
@@ -106,7 +111,9 @@ lemmas :: [(String, String)]
 lemmas =
   [ ("alloc_local", "HairyCairoSpec.Refine.allocLocalImpl_sound")
   , ("array_append", "HairyCairoSpec.Refine.arrayAppendImpl_sound")
+  , ("array_len", "HairyCairoSpec.Refine.arrayLenImpl_sound")
   , ("array_new", "HairyCairoSpec.Refine.arrayNewImpl_sound")
+  , ("array_pop_front", "HairyCairoSpec.Refine.arrayPopFrontImpl_sound")
   , ("bounded_int_trim", "HairyCairoSpec.Refine.trimImpl_sound")
   , ("branch_align", "HairyCairoSpec.Refine.branchAlignImpl_sound")
   , ("const", "HairyCairoSpec.Refine.felt252ConstImpl_sound")
@@ -135,5 +142,6 @@ lemmas =
   , ("uint_eq", "HairyCairoSpec.Refine.uintEqImpl_sound")
   , ("uint_safe_divmod", "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound")
   , ("uint_wide_mul", "HairyCairoSpec.Refine.uintWideMulImpl_sound")
+  , ("unbox", "HairyCairoSpec.Refine.unboxImpl_sound")
   , ("withdraw_gas", "HairyCairoSpec.Refine.withdrawGasImpl_sound")
   ]

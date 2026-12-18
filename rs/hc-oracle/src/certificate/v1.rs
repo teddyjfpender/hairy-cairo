@@ -194,25 +194,14 @@ fn registry_only(
                     .all(|m| type_arg(m).and_then(|t| types.size(t)).is_some())
         }
         "allocLocal" => types.size(args.first().and_then(type_arg)?).is_some(),
+        // `unbox`, the array pops: the element type's size (the checker's `elemSize`).
+        "elemSize" => types.size(args.first().and_then(type_arg)?).is_some(),
+        // `array_len` of a one-cell element (the checker's `unitElem`).
+        "unitElem" => types.size(args.first().and_then(type_arg)?) == Some(1),
         "redepositGas" | "withdrawGas" => !cost_table,
-        // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`); the
-        // plain form is the baseline's.
-        "constAsImmediate" => {
-            let c = types.get(args.first().and_then(type_arg)?)?;
-            let [nz, inner] = c.generic_args.as_slice() else { return None };
-            let nz = type_arg(nz)?;
-            if c.generic_id.0 != "Const"
-                || types.get(nz)?.generic_id.0 != "NonZero"
-                || types.size(nz) != Some(1)
-            {
-                return None;
-            }
-            let inner = types.get(type_arg(inner)?)?;
-            let [inner_ty, value] = inner.generic_args.as_slice() else { return None };
-            inner.generic_id.0 == "Const"
-                && type_arg(inner_ty).is_some()
-                && value_arg(value).is_some()
-        }
+        // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
+        // struct of them, or one cell. The plain one-cell form is the baseline's.
+        "constAsImmediate" => const_cells(types, args.first().and_then(type_arg)?, 8).is_some(),
         // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
         // checker bounds the table at 127 variants. Up to two variants is the baseline's.
         "enumInit" => {
@@ -250,6 +239,38 @@ fn registry_only(
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// The number of cells of a constant type as the checker derives them (`Sierra.constCells`):
+/// `Const<T, c>` with `T` of one cell, `Const<NonZero<T>, C>`, `Const<S, C0, .., Ck>` for a struct
+/// `S`; the cells must add up to the type's size.
+fn const_cells(types: &Types<'_>, c: &ConcreteTypeId, fuel: u32) -> Option<usize> {
+    if fuel == 0 {
+        return None;
+    }
+    let cd = types.get(c)?;
+    if cd.generic_id.0 != "Const" {
+        return None;
+    }
+    let (ty, rest) = cd.generic_args.split_first()?;
+    let ty = type_arg(ty)?;
+    let td = types.get(ty)?;
+    let n = match (td.generic_id.0.as_str(), rest) {
+        ("NonZero", [a]) => const_cells(types, type_arg(a)?, fuel - 1)?,
+        ("Struct", members) => members
+            .iter()
+            .map(|a| const_cells(types, type_arg(a)?, fuel - 1))
+            .sum::<Option<usize>>()?,
+        (_, [a]) => {
+            value_arg(a)?;
+            if types.size(ty) != Some(1) {
+                return None;
+            }
+            1
+        }
+        _ => return None,
+    };
+    (types.size(ty) == Some(n)).then_some(n)
 }
 
 /// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` (the

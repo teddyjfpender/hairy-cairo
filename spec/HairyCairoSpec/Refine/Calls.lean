@@ -225,7 +225,7 @@ def Annot.StmtOkC (A : Annot) (i : Nat) : Prop :=
       rs.flatten = stackRef rs.flatten.length ∧ Slice A.words (A.pcOf i) retInstr.words ∧
       A.frm i = some f ∧ rs.map List.length = f.ret ∧ ∀ d, f.apRet = some d → f.apOff = some d
   | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
-      E.get args = some ins ∧ c.Implements sem ins ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
+      E.get args = some ins ∧ c.ImplementsH sem ins ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
       c.branches.length = brs.length ∧
       ∀ (b : Nat) br t xs, c.branches[b]? = some br → brs[b]? = some (t, xs) →
         A.BranchOk i c E args br t xs ∧ A.FrmStep i t (some br.apChange)
@@ -317,9 +317,9 @@ structure Annot.AtC (i : Nat) (u : Registers) (V : Env Value) (F : Nat) (f : Frm
 
 /-- What the theorem concludes for a run in frame `F` from statement `i` in environment `V`. -/
 def Annot.ConclC (t : Registers) (F : Nat) (R : List Nat) (D : Option Nat) (i : Nat) (V : Env Value) : Prop :=
-  (∃ vs, Returns A.stmt i V vs ∧ vs.map List.length = R ∧
+  (∃ vs, Returns A.stmt mem i V vs ∧ vs.map List.length = R ∧
     (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = F ∧ F ≤ t.ap ∧
-    ∀ d, D = some d → t.ap = F + d) ∨ IllTyped A.stmt i V
+    ∀ d, D = some d → t.ap = F + d) ∨ IllTyped A.stmt mem i V
 
 theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {base : Nat} {s₀ : Registers}
     (hbase : base + A.pcOf A.n < 2 ^ 64) (hload : Loaded mem base A.words)
@@ -362,7 +362,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {base : Nat} {s₀
     rw [hE] at hE'; cases hE'
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     obtain ⟨vals, hvals, hevals⟩ := hag.get hins
-    by_cases hpre : sem.pre vals
+    by_cases hpre : (sem mem).pre vals
     case neg => exact Or.inr (.here hst hvals hpre)
     have hend := hv.end_le hi
     rw [hsize] at hend
@@ -404,7 +404,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {base : Nat} {s₀
         rw [hsize] at this
         simp only [InRange, hpc, htr] at hin
         omega
-    have hsetting : c.Setting sem ins mem u vals := {
+    have hsetting : c.Setting (sem mem) ins mem u vals := {
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
       apBound := hap m₀ u hreach
@@ -612,9 +612,9 @@ theorem Annot.soundC {A : Annot} (hv : A.ValidC) {mem : Memory} {base : Nat} {s�
     (hap : ∀ m u, RunS mem (A.Live base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
     (hrc : ∀ m u i c, RunS mem (A.Live base s₀.fp) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
       A.comp i = some c → RcHyp mem u c) :
-    (∃ vs, Returns A.stmt entry V₀ vs ∧
+    (∃ vs, Returns A.stmt mem entry V₀ vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped A.stmt entry V₀ := by
+    IllTyped A.stmt mem entry V₀ := by
   have h := Annot.simC hv hbase hload htotal hap hrc N _ entry s₀ V₀ s₀.fp f t rfl
     { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, agree := hagree, frm := hfrm
       off := by intro a ha; rcases hoff with h | h <;> rw [h] at ha <;> cases ha; omega

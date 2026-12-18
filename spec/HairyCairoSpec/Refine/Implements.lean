@@ -116,6 +116,20 @@ def Compiled.Implements (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) :
     RunIn mem (InRange s.pc c.size) n s t → ¬ InRange s.pc c.size t.pc →
     ∃ b outs, c.Outcome sem mem s t n vals b outs
 
+/-- **OBL-LF-REFINE for a relation that reads the heap.** The heap the relation reads is the
+run's own memory: Cairo memory is write-once, so the cells a box or an array occupies hold, at
+every step, what the code that wrote them wrote (`Sierra.Heap`). For a relation that ignores the
+heap this is `Implements` (`Compiled.Implements.heap`). -/
+def Compiled.ImplementsH (c : Compiled) (sem : HeapSem) (ins : List RefExpr) : Prop :=
+  ∀ (mem : Memory) (s t : Registers) (n : Nat) (vals : List Value),
+    c.Setting (sem mem) ins mem s vals →
+    RunIn mem (InRange s.pc c.size) n s t → ¬ InRange s.pc c.size t.pc →
+    ∃ b outs, c.Outcome (sem mem) mem s t n vals b outs
+
+/-- A refinement of a heap-independent relation is one for every heap. -/
+theorem Compiled.Implements.heap {c : Compiled} {sem : LibfuncSem} {ins : List RefExpr}
+    (h : c.Implements sem ins) : c.ImplementsH (fun _ => sem) ins := h
+
 /-- **OBL-LF-HINT, as a property of whole runs.** Two runs from the same input values, whatever
 the hints wrote, leave through the same branch with the same output values. -/
 def Compiled.HintsConstrained (c : Compiled) (sem : LibfuncSem) (ins : List RefExpr) : Prop :=

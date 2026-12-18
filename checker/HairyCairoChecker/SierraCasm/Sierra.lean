@@ -166,6 +166,31 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
       | none, none => none
     | _ => none
 
+/-- The cells of a constant type, as upstream lays them out (`extract_const_value` in
+`cairo-lang-sierra-to-casm-2.19.6/src/invocations/const_type.rs`): `Const<T, c>` for `T` of one
+cell is `[c]`; `Const<NonZero<T>, C>` is `C`'s cells; `Const<S, C₀, .., Cₖ>` for a struct `S` is
+the members' cells in order. Enums and boxes are not covered. The cells must add up to the
+type's size. -/
+def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
+  | 0, _ => none
+  | fuel + 1, c => do
+    let cd ← p.types.lookup c
+    guard (cd.generic == "Const")
+    let ty ← cd.args.head? >>= typeArg
+    let td ← p.types.lookup ty
+    let cells ← match td.generic, cd.args.drop 1 with
+      | "NonZero", [a] => typeArg a >>= p.constCells fuel
+      | "Struct", args => do
+        let parts ← args.mapM fun a => typeArg a >>= p.constCells fuel
+        pure parts.flatten
+      | _, [a] => do
+        let v ← valueArg a
+        guard (p.typeSize ty == some 1)
+        pure [v]
+      | _, _ => none
+    guard (p.typeSize ty == some cells.length)
+    pure cells
+
 /-! ## Which registry implementation a libfunc has -/
 
 /-- How a generic libfunc maps to the registry, before its generic arguments are read. -/
@@ -200,6 +225,11 @@ inductive Family where
   | downcast
   /-- `bounded_int_trim_max<T>` (`max = true`) or `_min<T>`: the trimmed value from `T`'s range. -/
   | trim (max : Bool)
+  /-- A libfunc on `T` (the first generic argument) whose implementation needs `T`'s size:
+  `unbox`, `array_pop_front`, `array_pop_front_consume`, `array_snapshot_pop_front`. -/
+  | elemSize (mk : Nat → Impl)
+  /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
+  | unitElem (i : Impl)
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
 def families : List (String × Family) :=
@@ -264,7 +294,13 @@ def families : List (String × Family) :=
    ("bounded_int_trim_min", .trim false), ("bounded_int_trim_max", .trim true),
    -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
    ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
-   ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64)))]
+   ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64))),
+   -- Boxes and arrays (the heap, `Sierra.Heap`).
+   ("unbox", .elemSize .unbox),
+   ("array_pop_front", .elemSize fun n => .arrayPopFront n false),
+   ("array_pop_front_consume", .elemSize fun n => .arrayPopFront n true),
+   ("array_snapshot_pop_front", .elemSize fun n => .arrayPopFront n false),
+   ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
 metadata knows.
@@ -300,9 +336,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .feltConst => .const <$> (d.args.head? >>= valueArg)
   | .constAsImmediate =>
     let c ← d.args.head? >>= typeArg
-    let (ty, v) ← p.constValue 2 c
-    guard (p.typeSize ty == some 1)
-    pure (.const v)
+    -- One cell (`Sierra.constValue`), else the cells of a struct constant (`Sierra.constCells`).
+    (do
+      let (ty, v) ← p.constValue 2 c
+      guard (p.typeSize ty == some 1)
+      pure (.const v)) <|>
+    (.constCells <$> p.constCells 8 c)
   | .enumInit =>
     let ty ← d.args.head? >>= typeArg
     let idx ← d.args[1]? >>= valueArg
@@ -356,6 +395,13 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let ty ← d.args.head? >>= typeArg
     let (lo, hi) ← p.rangeOf ty
     pure (.trim (if max then hi - 1 else lo))
+  | .elemSize f =>
+    let ty ← d.args.head? >>= typeArg
+    f <$> p.typeSize ty
+  | .unitElem i =>
+    let ty ← d.args.head? >>= typeArg
+    guard (p.typeSize ty == some 1)
+    pure i
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
 amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and

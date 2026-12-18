@@ -709,9 +709,9 @@ def CheckSound : Prop :=
       (∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u →
         u.pc = base + pcOfCert cert i → i < p.stmts.size →
         compAt p c cert md r.envs i = some comp → RcHyp mem u comp) →
-      (∃ vs, Returns (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      (∃ vs, Returns (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
         (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-      IllTyped (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
+      IllTyped (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
 /-- **`CheckSound` for call-free programs.** -/
 theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
@@ -730,9 +730,9 @@ theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     (hrc : ∀ m u i comp, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u →
       u.pc = base + pcOfCert cert i → i < p.stmts.size →
       compAt p c cert md r.envs i = some comp → RcHyp mem u comp) :
-    (∃ vs, Returns (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+    (∃ vs, Returns (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped (meaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
+    IllTyped (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
   obtain ⟨hk, hent⟩ := check_kernel hcheck hcomplete hfree
   have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀

@@ -26,6 +26,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Array
 import HairyCairoSpec.Sierra.Libfuncs.Divmod
 import HairyCairoSpec.Sierra.Libfuncs.Arith
 import HairyCairoSpec.Sierra.Libfuncs.Bounded
+import HairyCairoSpec.Sierra.Libfuncs.Box
 import HairyCairoSpec.Core.Syntax
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
@@ -43,6 +44,8 @@ import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
 import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
+import HairyCairoSpec.Refine.Libfuncs.Box
+import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 import HairyCairoSpec.Refine.Glue
 import HairyCairoSpec.Refine.Golden
 import HairyCairoSpec.Refine.Env
