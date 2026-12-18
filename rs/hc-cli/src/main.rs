@@ -6,6 +6,7 @@
 
 mod bundle;
 mod checked;
+mod compare;
 mod output;
 mod scratch;
 
@@ -47,7 +48,8 @@ enum Command {
         /// Versioned Sierra JSON output. Use - for stdout.
         #[arg(short = 'o')]
         out: PathBuf,
-        /// Native uses hc-hs. Upstream explicitly opts into the pinned hc-oracle.
+        /// Native uses hc-hs. Upstream uses hc-oracle. Compare requires both to
+        /// agree on Sierra after renumbering declarations, then emits native output.
         #[arg(long, value_enum, default_value_t = Frontend::Native)]
         frontend: Frontend,
         /// Also write textual Sierra.
@@ -101,6 +103,7 @@ enum Command {
 enum Frontend {
     Native,
     Upstream,
+    Compare,
 }
 
 #[derive(Debug, clap::Args)]
@@ -167,6 +170,18 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
+        Frontend::Compare => {
+            let mut native = frontend_bytes(source, Frontend::Native, gas)?;
+            let upstream = frontend_bytes(source, Frontend::Upstream, gas)?;
+            compare::require_match(&native.bytes, &upstream.bytes)
+                .context("OBL-FRONTEND: native and Cairo 2.19.6 Sierra comparison failed")?;
+            for path in [tool("HC_HS", "hc-hs"), tool("HC_ORACLE", "hc-oracle")] {
+                if path.is_file() {
+                    native.sources.push(path);
+                }
+            }
+            return Ok(native);
+        }
     };
     let exe = tool(var, command);
     if matches!(mode, Frontend::Upstream) {
@@ -250,7 +265,7 @@ fn compile_cairo(
     if let Some(path) = text {
         files.push((path.to_owned(), hc_sierra::render(&program).into_bytes()));
     }
-    let root = (matches!(frontend, Frontend::Upstream) && source.is_dir()).then_some(source);
+    let root = (!matches!(frontend, Frontend::Native) && source.is_dir()).then_some(source);
     if out == Path::new("-") {
         use std::io::Write;
         options.policy.publish(&sources, files, root)?;

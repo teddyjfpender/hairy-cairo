@@ -179,7 +179,7 @@ def exercise(oracle: Path, rust: Path, hs: Path, checker: Path, tmp: Path) -> No
     # A failed stdout build must withhold Sierra too.
     refuse([*combined[:4], "-", *combined[5:]], "receipt", HC_CHECK=str(program), HC_TEST_MODE="quiet")
     source = ROOT / "bench/o1/workloads/felt_loop.cairo"
-    for front in ["native", "upstream"]:
+    for front in ["native", "upstream", "compare"]:
         subprocess.run([rust, "compile-cairo", source, "-o", native, "--frontend", front,
                         "--casm", out, "--no-gas", "--cert-v1", cert, "--require-complete",
                         "--receipt", receipt], check=True, capture_output=True,
@@ -188,7 +188,7 @@ def exercise(oracle: Path, rust: Path, hs: Path, checker: Path, tmp: Path) -> No
         if (receipt.read_bytes() != replay or json.loads(replay)["mode"] != "unmetered"
                 or b"costs_sha256" in replay or b"meta_sha256" in replay):
             raise ValueError(f"{front}: unmetered receipt differs")
-    print(f"strict driver: 4 exact replays, {checks} safe refusals")
+    print(f"strict driver: 5 exact replays, {checks} safe refusals")
 
 
 if __name__ == "__main__":

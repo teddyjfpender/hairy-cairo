@@ -8,8 +8,8 @@ which results agree with Cairo 2.19.6, and which claims the checker can prove.
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`
 uses the same front end via `hc-hs` and then performs its own CASM lowering.
-`--frontend upstream` explicitly selects the pinned compiler. Neither backend
-links the upstream compiler.
+The Rust driver can also run the pinned compiler as a separate process.
+Neither backend links it.
 
 **Experimental.** For gas-sensitive builds, select `--frontend upstream`.
 The native front end matches ordinary corpus results but can change whether a
@@ -38,6 +38,31 @@ rs/target/release/hc compile build/example/main.sierra.json -o build/example/mai
   --costs build/example/costs.json --meta build/example/gas.json --json
 build/runners/release/o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
 ```
+
+## Choose a front end
+
+| Rust `hc` option | What happens |
+| --- | --- |
+| `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
+| `--frontend upstream` | Compile with the pinned Cairo 2.19.6 oracle. |
+| `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
+
+For example, to require agreement on the program above, run
+
+```sh
+export HC_ORACLE="$PWD/rs/target/release/hc-oracle"
+rs/target/release/hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+  --frontend compare -o build/example/compared.sierra.json
+```
+
+Comparison preserves declaration order, user type hashes, debug names,
+variables, all statement operands and targets, function entries and signatures.
+A difference reports `OBL-FRONTEND` and withholds all output. Both front
+ends must accept the same source. Use an unchanged source tree during the
+build. The policy applies to `compile-cairo`, `optimize` and `verify`. Request
+it again when replaying a bundle. Gas costs and receipts bind to the native
+Sierra bytes. Agreement with the pinned compiler is a compatibility check.
+It provides no proof of the source semantics.
 
 ## Choose the verification policy
 

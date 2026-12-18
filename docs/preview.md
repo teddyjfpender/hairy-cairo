@@ -34,6 +34,11 @@ of that directory and the original program for independent replay.
   For gas-sensitive builds supply versioned Sierra JSON from the pinned
   compiler. Use `bin/hc compile INPUT -o OUTPUT --require-complete --costs TABLE`
   with a trusted local cost table bound to the exact input bytes.
+* With the separate, trusted Cairo 2.19.6 `hc-oracle` installed, set
+  `HC_ORACLE` to its absolute path and pass `--frontend compare` to
+  `compile-cairo`, `optimize` and `verify`. This emits native output only
+  on Sierra agreement after concrete declaration renumbering. A mismatch
+  or an unavailable front end stops the build.
 * A complete receipt covers Sierra to CASM. It retains typing, execution,
   memory and range-check assumptions. See `proof_scopes` for recorded
   dependencies. Use `--reject-external` on strict compilation to refuse

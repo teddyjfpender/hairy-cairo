@@ -148,6 +148,7 @@ conform: rs hs lean runners check-corelib
 	$(PYTHON) tools/check_native.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  --strict --floor conformance/native-floor.json --gas-boundaries \
 	  --work $(SCRATCH)/native-programs --report $(SCRATCH)/native.json
+	$(PYTHON) tools/check_compare.py $(HC_ORACLE) $(HC) $(HC_HS) $(SCRATCH)/native.json $(SCRATCH)/native-programs
 	$(PYTHON) bench/portfolio/gas.py $(SCRATCH)/native.json --floor bench/portfolio/results/gas.json \
 	  --out $(SCRATCH)/gas.json
 	$(PYTHON) tools/check_budgets.py $(RUNNERS)/release/o2-run $(SCRATCH)/native.json \

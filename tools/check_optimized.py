@@ -529,6 +529,16 @@ def main():
         futures = {f"{mode}/{name}": pool.submit(compare, args, work, env, mode, name, source)
                    for name, source in cases.items() for mode in ("native", "upstream")}
         rows = {key: future.result() for key, future in futures.items()}
+        # The source policy must be repeatable without replacing the native
+        # Sierra with an upstream document bearing different declaration IDs.
+        compiled = work / "compared"
+        src = cases["felt_loop"]
+        both = ["--frontend", "compare", "--no-gas", "--require-complete", "--require-rewrite"]
+        result = invoke(args.hc, "optimize", src, "-o", compiled, *both, env=env)
+        replay = [args.hc, "verify", compiled, "--against", src, *both]
+        if result != invoke(*replay, env=env):
+            raise ValueError("compared front ends changed on replay")
+        invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
         check_merge_bundle(args, work, env)

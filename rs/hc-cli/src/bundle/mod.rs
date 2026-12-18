@@ -43,7 +43,8 @@ pub(crate) struct Options {
     /// Supply versioned Sierra JSON directly, skipping the Cairo front end.
     #[arg(long, conflicts_with = "frontend")]
     sierra: bool,
-    /// Select the Cairo front end. Native is the default.
+    /// Select the Cairo front end. Compare requires native Sierra to agree with
+    /// Cairo 2.19.6 after renumbering declarations. Native is the default.
     #[arg(long, value_enum)]
     frontend: Option<Frontend>,
     /// Refuse a partial Sierra-to-CASM certificate at any included lowering.
