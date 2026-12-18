@@ -70,6 +70,12 @@ the checker, the compiler and your own trusted source. Pass `--sierra` to
 both commands to start from versioned Sierra JSON, or `--frontend upstream`
 to explicitly use the pinned Cairo front end.
 
+To compare several checked algorithms on a workload, use the
+[portfolio driver](bench/portfolio/README.md). It builds candidates with
+`hc optimize --through`, replays each one, checks outputs against upstream
+and selects one static build for the supplied input distribution. A short
+loop can favor simpler code even when powering wins on large inputs.
+
 A [guarded integer fold](docs/adr/0023-guarded-integer-folds.md) can replace
 the entry to a checked sum, paired quotient and remainder sum or modular
 recurrence. The program retains the original lowering for inputs outside
