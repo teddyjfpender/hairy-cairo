@@ -119,10 +119,11 @@ These are additional Lean witnesses, as described in
 `check_sound_local` uses the relation proved at each statement in isolation.
 For `u128_guarantee_mul` it binds the candidate result cells to a token.
 The stronger `check_sound` uses `strictMeaning`. It proves the exact
-256-bit product by requiring verification of the same token at the next
-statement. It also proves that a bad guess cannot invalidate that
-verifier's precondition. Missing or delayed verification prevents a claim,
-even in a partial certificate.
+256-bit product by requiring verification of the same token immediately
+or after [dropping one ordinary limb](../adr/0036-singleton-matches.md).
+The proof also shows that a bad guess cannot invalidate the verifier's
+precondition. A missing verifier or an intervening use of the product
+prevents a claim, even in a partial certificate.
 
 A sequence can also establish several constraints on a single result.
 For `u128_to_u32_guarantees` the producer's equations reconstruct the

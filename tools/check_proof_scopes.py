@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_downcasts import LIMIT, source as field_cast_source  # noqa: E402
-from check_sierra import CASES, CORPUS, ROOT, run  # noqa: E402
+from check_sierra import CASES, CORPUS, ROOT, casm as read_casm, run  # noqa: E402
 
 
 def invoked_ids(program: dict) -> list[str]:
@@ -1123,6 +1123,126 @@ def boxed_variant(oracle: Path, checker: Path, compilers: tuple[Path, ...],
     return trial.count
 
 
+def singleton(name: str) -> str:
+    return f"""type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type E = Enum<ut@E, felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc unwrap = {name}<E>;
+libfunc store = store_temp<felt252>;
+
+unwrap(arg) -> (x);
+store(x) -> (out);
+return(out);
+
+demo::main@0(arg: E) -> (felt252);
+"""
+
+
+def discard_product_limb(dropped: str) -> str:
+    kept = "high" if dropped == "low" else "low"
+    return f"""type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];
+type U128MulGuarantee = U128MulGuarantee [storable: true, drop: false, dup: false, zero_sized: false];
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+
+libfunc mul = u128_guarantee_mul;
+libfunc discard = drop<u128>;
+libfunc verify = u128_mul_guarantee_verify;
+libfunc store_rc = store_temp<RangeCheck>;
+libfunc store_limb = store_temp<u128>;
+
+mul(a, b) -> (high, low, token);
+discard({dropped}) -> ();
+verify(rc, token) -> (next);
+store_rc(next) -> (end);
+store_limb({kept}) -> (value);
+return(end, value);
+
+demo::main@0(rc: RangeCheck, a: u128, b: u128) -> (RangeCheck, u128);
+"""
+
+
+def positive_cast() -> str:
+    domain = "type A = BoundedInt<1, 4294967295> [storable: true, drop: true, dup: true, zero_sized: false];"
+    return (field_cast_source(1, 31)
+            .replace("type B =", domain + "\ntype B =")
+            .replace("downcast<felt252, B>", "downcast<A, B>").replace("arg: felt252", "arg: A"))
+
+
+def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
+                  program: str, impl: str) -> int:
+    """Check the exact witness before perturbing otherwise valid singleton, cast or product claims."""
+    work.mkdir()
+    text, sierra = work / "program.sierra", work / "program.sierra.json"
+    asm, cert = work / "program.casm.json", work / "cert.json"
+    meta, costs = work / "metadata.json", work / "costs.json"
+    text.write_text(program)
+    run(oracle, "assemble", text, "-o", sierra)
+    run(oracle, "casm", sierra, "-o", asm)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "gas-costs", sierra, "-o", costs)
+    data = json.loads(cert.read_bytes())
+    for compiler in compilers:
+        compiled, generated = work / "compiled.casm", work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", compiled, "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes() or read_casm(compiled) != read_casm(asm):
+            raise ValueError(f"{compiler}: different claims or CASM for {work.name}")
+    report = run(checker, "sierra-casm-complete", sierra, asm, cert, "--meta", meta, "--costs", costs)
+    if data["statements"][0]["impl"] != impl or b"check_sound applies" not in report:
+        raise ValueError(f"unverified {work.name}: {report!r}")
+    ids = invoked_ids(json.loads(sierra.read_bytes()))
+    trial = Mutations(checker, work, work, data, ids)
+    if impl == "enum_match_single":
+        edited = deepcopy(data)
+        edited["statements"][0]["branches"][0]["refs_out"][0][0]["deref"]["off"] -= 1
+        trial.reject("return the tag in place of the payload", "certificate branch disagrees", cert=edited)
+        edited = deepcopy(data)
+        edited["statements"][0]["impl"] = "enum_match"
+        trial.reject("claim a two-variant match", "expected", cert=edited)
+    elif impl == "downcast_positive":
+        if b"range_check=1" not in report:
+            raise ValueError("missing positive cast proof scope")
+        trial.words("downcast", [
+            ("wrong comparison destination", 1, 1),
+            ("wrong lower bound of the rejection arm", 3, -1),
+            ("wrong upper bound of the acceptance arm", 8, 1),
+        ])
+        edited = deepcopy(trial.casm)
+        hints = edited["instructions"][0]["hints"]
+        hints[0] = hints[0].replace("value: -32", "value: -31")
+        trial.reject("weaken the comparison hint", "OBL-GLUE-HINT", casm=edited)
+        for branch in (0, 1):
+            edited = deepcopy(data)
+            out = edited["statements"][0]["branches"][branch]["refs_out"]
+            out[0][0]["binop"]["b"]["imm"] = "2"
+            trial.reject("wrong range-check consumption", "certificate branch disagrees", cert=edited)
+    else:
+        if b"deferred=1" not in report or b"range_check=1" not in report:
+            raise ValueError("missing deferred verification or range-check proof scope")
+        for i in (1, 2):
+            edited = deepcopy(data)
+            edited["scope"] = "partial"
+            edited["statements"][i].update(impl="uncertified", hints=[])
+            trial.reject("omit a necessary drop or guarantee verifier", "OBL-GLUE-HINT", cert=edited)
+        edited = deepcopy(data)
+        values = edited["statements"][0]["branches"][0]["refs_out"][2]
+        values[2], values[3] = values[3], values[2]
+        trial.reject("swap high and low in the token", "certificate branch disagrees", cert=edited)
+    return trial.count
+
+
+def check_narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path) -> int:
+    examples = [
+        ("single", singleton("enum_match"), "enum_match_single"),
+        ("single_snapshot", singleton("enum_snapshot_match"), "enum_match_single"),
+        ("positive", positive_cast(), "downcast_positive"),
+        ("drop_high", discard_product_limb("high"), "u128_guarantee_mul"),
+        ("drop_low", discard_product_limb("low"), "u128_guarantee_mul"),
+    ]
+    return sum(narrow_shapes(oracle, checker, compilers, work / name, source, impl)
+               for name, source, impl in examples)
+
+
 def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path):
     """A valid Sierra program with a use of the product before verification.
 
@@ -1422,6 +1542,7 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         run(oracle, "casm", program, "-o", direct / "program.casm.json")
         direct_ids, direct_count = check_case(oracle, checker, direct, Path(tmp) / "widths", scopes)
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
+        delayed += check_narrow_shapes(oracle, checker, compilers, Path(tmp))
         for case, branch in (("u512_divmod", 0), ("u256_inv_mod", 0), ("u256_inv_mod", 1)):
             delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch, forward=True)
             if not branch:

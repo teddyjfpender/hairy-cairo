@@ -250,6 +250,9 @@ fn registry_only(
         }
         "enumMatch" => {
             let sizes = enum_variant_sizes(reg, prog, first?)?;
+            if sizes.len() == 1 {
+                return Some("enum_match_single");
+            }
             if sizes.len() == 2 {
                 return Some(name);
             }
@@ -319,6 +322,9 @@ fn downcast_claim(
     }
     if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
         return Some("downcast_nonnegative");
+    }
+    if fl > zero && fl == tl && tl < tu && tu < fu && fu <= bound {
+        return Some("downcast_positive");
     }
     (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
         .then_some(name)

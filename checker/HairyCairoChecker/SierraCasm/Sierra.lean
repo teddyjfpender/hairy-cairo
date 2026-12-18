@@ -719,6 +719,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .enumMatch =>
     let ty ← d.args.head? >>= typeArg
     match ← p.enumVariants ty with
+    | [n] => pure (.enumMatchOne n)
     | [s₀, s₁] => pure (.enumMatch (max s₀ s₁) s₀ s₁)
     | sizes =>
       guard (2 < sizes.length && sizes.length ≤ 127)
@@ -766,6 +767,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       return .downcastBoth tl tu
     if -(2 ^ 128) ≤ fl && fl < 0 && tl == 0 && 0 < fu && fu ≤ tu && tu ≤ 2 ^ 128 then
       return .downcastNonnegative tu
+    if d.args.length == 2 && 0 < fl && fl == tl && tl < tu && tu < fu && fu ≤ 2 ^ 128 then
+      return .positiveCast fl.toNat fu.toNat tu.toNat
     -- `casts.rs`: lower bounds 0 (no overflow below), and an overflow above (`tu < fu`, or the
     -- same type, which upstream also lowers with the check); `F ≤ 2^128`, `T < 2^128`.
     guard (fl == 0 && tl == 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
@@ -895,6 +898,7 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
     -- `enum_match`: the table offsets come from the code, the relation does not use them.
     congr 1; funext x; congr 1; funext sizes
     split
+    · simp [Impl.sem]
     · simp [Impl.sem]
     · by_cases hg : 2 < sizes.length ∧ sizes.length ≤ 127 <;> simp [hg, guard, Function.comp_def, Impl.sem]
 

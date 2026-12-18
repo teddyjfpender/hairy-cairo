@@ -88,13 +88,13 @@ structure Deferred where
     b = 0 ∧ outs.length = offset + count ∧ (∀ t ∈ outs.drop offset, kind.Ready t) ∧
       ((∀ t ∈ outs.drop offset, kind.Valid t) → strong.rel b ins outs)
 
-/-- A single multiplication producer, checked at the following invocation. -/
+/-- A multiplication producer, checked immediately or after discarding one limb. -/
 def productDeferred : Deferred where
   kind := .product
   offset := 2
   count := 1
   back := false
-  discard := false
+  discard := true
   weak := mulWitness
   strong := guaranteedMul
   pre := rfl

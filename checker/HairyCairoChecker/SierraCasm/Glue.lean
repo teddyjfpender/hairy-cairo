@@ -65,6 +65,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .eq => "uint_eq"
   | .enumInit _ _ => "enum_init"
   | .enumMatch _ _ _ => "enum_match"
+  | .enumMatchOne _ => "enum_match_single"
   | .passthrough => "passthrough"
   | .revokeAp => "revoke_ap_tracking"
   | .structConstruct => "struct_construct"
@@ -80,6 +81,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .feltDiv => "felt252_div"
   | .wideMul _ => "uint_wide_mul"
   | .downcast _ _ => "downcast"
+  | .positiveCast _ _ _ => "downcast_positive"
   | .trim _ => "bounded_int_trim"
   | .enumMatchN _ _ _ => "enum_match_long"
   | .constCells _ => "const"
@@ -384,7 +386,7 @@ def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKi
         mark i impl && chainAt p md mark k (i+1) rest
     | _ => false
 
-/-- A division can immediately discard its unused quotient or remainder. -/
+/-- A division or multiplication can immediately discard one unused ordinary result. -/
 def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
     (k : TokenKind) (i : Nat) (ts ordinary : List Nat) : Bool :=
   match sourceAt p md i with
@@ -429,8 +431,10 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
   | none => inversionMarked p md mark i
   | some (d, _, [⟨none, xs⟩]) =>
     let ids := xs.drop d.offset
+    -- Division also returns the range-check pointer, which must be kept.
+    let ordinary := (xs.take d.offset).drop (if d.back then 1 else 0)
     let check := fun ts => chainAt p md mark d.kind (i+1) ts ||
-      d.discard && afterDrop p md mark d.kind (i+1) ts ((xs.take d.offset).drop 1)
+      d.discard && afterDrop p md mark d.kind (i+1) ts ordinary
     xs.length == d.offset + d.count && decide ids.Nodup &&
       (check ids || d.back && check ids.reverse)
   | _ => false

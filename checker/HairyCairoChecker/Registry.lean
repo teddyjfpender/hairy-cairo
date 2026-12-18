@@ -8,6 +8,7 @@ import HairyCairoSpec.Refine.Libfuncs.Gas
 import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
 import HairyCairoSpec.Refine.Libfuncs.Arith
+import HairyCairoSpec.Refine.Libfuncs.Narrow
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
@@ -110,6 +111,8 @@ inductive Impl where
   | enumInit (selector : Int) (padding : Nat)
   /-- `enum_match` for a two-variant enum. -/
   | enumMatch (innerLen size₀ size₁ : Nat)
+  /-- Single-variant match. Only the selector is removed. -/
+  | enumMatchOne (size : Nat)
   /-- `build_identity`: `upcast`, every `ToFelt252`, `unwrap_non_zero`, `disable_ap_tracking`, … -/
   | passthrough
   /-- `revoke_ap_tracking`: no code; references based on `ap` are forgotten after it. -/
@@ -140,6 +143,8 @@ inductive Impl where
   | wideMul (L : Nat)
   /-- `downcast` from `[0, F)` to `[0, T)`, one upper-side check (`T < F`, or the same type). -/
   | downcast (F T : Nat)
+  /-- Narrow the upper endpoint while retaining a common positive lower bound. -/
+  | positiveCast (lo F T : Nat)
   /-- `bounded_int_trim_min` / `bounded_int_trim_max` with trimmed value `t`. -/
   | trim (t : Int)
   /-- `enum_match` for an enum with more than two variants (`build_enum_match_long`); `tbl` is
@@ -330,6 +335,7 @@ def Impl.sem : Impl → ExecSem
   | .eq => fun _ => uintEq
   | .enumInit sel pad => fun _ => Sierra.enumInit sel pad
   | .enumMatch n s₀ s₁ => fun _ => enumMatch2 n s₀ s₁
+  | .enumMatchOne n => fun _ => Sierra.enumMatchOne n
   | .passthrough => fun _ => Sierra.passthrough
   | .revokeAp => fun _ => Sierra.passthrough
   | .structConstruct => fun _ => Sierra.structConstruct
@@ -345,6 +351,7 @@ def Impl.sem : Impl → ExecSem
   | .feltDiv => fun _ => felt252Div
   | .wideMul L => fun _ => uintWideMul L
   | .downcast F T => fun _ => Sierra.downcast F T
+  | .positiveCast lo F T => fun _ => Sierra.positiveCast lo F T
   | .trim t => fun _ => boundedTrim t
   | .enumMatchN n sizes _ => fun _ => Sierra.enumMatchN n sizes
   | .constCells cs => fun _ => Sierra.constCells cs
@@ -452,6 +459,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .eq => uintEqImpl T ins
   | .enumInit sel pad => enumInitImpl sel pad ins
   | .enumMatch n s₀ s₁ => enumMatch2Impl n s₀ s₁ T ins
+  | .enumMatchOne n => enumMatchOneImpl n ins
   | .passthrough => passthroughImpl ins
   | .revokeAp => if ins = [] then passthroughImpl ins else none
   | .structConstruct => structConstructImpl ins
@@ -467,6 +475,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .feltDiv => felt252DivImpl ins
   | .wideMul L => if L ≤ 2 ^ 64 then uintWideMulImpl ins else none
   | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
+  | .positiveCast _ F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
   | .trim t => trimImpl t T ins
   | .enumMatchN n sizes tbl => enumMatchNImpl n sizes tbl ins
   | .constCells cs => constCellsImpl cs ins
@@ -599,6 +608,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | eq => intro _; exact (uintEqImpl_sound h).heap
   | enumInit sel pad => intro _; exact (enumInitImpl_sound h).heap
   | enumMatch n s₀ s₁ => intro _; exact (enumMatch2Impl_sound h).heap
+  | enumMatchOne n => intro _; exact (enumMatchOneImpl_sound h).heap
   | passthrough => intro _; exact (passthroughImpl_sound h).heap
   | revokeAp =>
     intro _
@@ -636,6 +646,13 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     split at h
     · rename_i hL
       exact (downcastImpl_sound hL.1 hL.2 h).heap
+    · cases h
+  | positiveCast lo F Tb =>
+    intro _
+    simp only [Impl.build] at h
+    split at h
+    · rename_i hL
+      exact (positiveCastImpl_sound lo hL.1 hL.2 h).heap
     · cases h
   | trim t => intro _; exact (trimImpl_sound h).heap
   | enumMatchN n sizes tbl => intro _; exact (enumMatchNImpl_sound h).heap
@@ -771,6 +788,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .eq => ``HairyCairoSpec.Refine.uintEqImpl_sound
   | .enumInit _ _ => ``HairyCairoSpec.Refine.enumInitImpl_sound
   | .enumMatch _ _ _ => ``HairyCairoSpec.Refine.enumMatch2Impl_sound
+  | .enumMatchOne _ => ``HairyCairoSpec.Refine.enumMatchOneImpl_sound
   | .passthrough => ``HairyCairoSpec.Refine.passthroughImpl_sound
   | .revokeAp => ``HairyCairoSpec.Refine.passthroughImpl_sound
   | .structConstruct => ``HairyCairoSpec.Refine.structConstructImpl_sound
@@ -786,6 +804,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .feltDiv => ``HairyCairoSpec.Refine.felt252DivImpl_sound
   | .wideMul _ => ``HairyCairoSpec.Refine.uintWideMulImpl_sound
   | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
+  | .positiveCast _ _ _ => ``HairyCairoSpec.Refine.positiveCastImpl_sound
   | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
   | .enumMatchN _ _ _ => ``HairyCairoSpec.Refine.enumMatchNImpl_sound
   | .constCells _ => ``HairyCairoSpec.Refine.constCellsImpl_sound
@@ -1214,6 +1233,7 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   | .intoBox n, _ => renderAllocation n
   | .blake _, _ => renderAllocation 8
   | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
+  | .positiveCast _ _ Tb, [_, rv]
   | .downcast _ Tb, [_, rv] =>
     match rv.asDeref with
     | some v =>

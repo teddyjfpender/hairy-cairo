@@ -159,6 +159,7 @@ registryOnly registry prog costTable (LongId generic args) = do
       | ArgType t : _ <- args
       , Just sizes <- variants t ->
           claimIf (not (null sizes) && length sizes <= 127)
+    "enumMatch" | ArgType t : _ <- args, Just [_] <- variants t -> Just "enum_match_single"
     "enumMatch" | ArgType t : _ <- args, Just [_, _] <- variants t -> Just (Text.pack name)
     "enumMatch"
       | ArgType t : _ <- args
@@ -199,6 +200,11 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (tl, tu) <- rangeOf dst
       , negate (2 ^ (128 :: Int)) <= fl && fl < 0 && tl == 0 && 0 < fu
           && fu <= tu && tu <= 2 ^ (128 :: Int) -> Just "downcast_nonnegative"
+    "downcast"
+      | [ArgType src, ArgType dst] <- args
+      , Just (fl, fu) <- rangeOf src
+      , Just (tl, tu) <- rangeOf dst
+      , 0 < fl && fl == tl && tl < tu && tu < fu && fu <= 2 ^ (128 :: Int) -> Just "downcast_positive"
     -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
     -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
     "downcast"
@@ -435,8 +441,10 @@ v1CertificateWith claims prog compiled = do
         check offset count division verifier = case adjacent idx of
           Just (_, xs) | length xs == offset + count ->
             let ts = drop offset xs
-             in if division then bothOrders (afterDrop (drop 1 (take offset xs))) ts
-                            else verify verifier (idx + 1) ts
+             in case (division, generic) of
+                  (True, _) -> bothOrders (afterDrop (drop 1 (take offset xs))) ts
+                  (_, "u128_guarantee_mul") -> afterDrop (take offset xs) ts
+                  _ -> verify verifier (idx + 1) ts
           _ -> False
           where
             afterDrop ordinary ts = case adjacent (idx + 1) of

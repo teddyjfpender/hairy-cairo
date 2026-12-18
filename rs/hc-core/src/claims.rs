@@ -101,8 +101,10 @@ pub fn paired<'a, T: Eq + 'a>(
     };
     let tokens = &outputs[offset..];
     let mut index = 1;
-    if division && let Some(Consumer::Drop(x)) = step(index) {
-        if !outputs[1..offset].contains(x) || tokens.contains(x) {
+    if !word && let Some(Consumer::Drop(x)) = step(index) {
+        // Division preserves its range-check pointer. Multiplication returns only two limbs.
+        let first = usize::from(division);
+        if !outputs[first..offset].contains(x) || tokens.contains(x) {
             return false;
         }
         index += 1;

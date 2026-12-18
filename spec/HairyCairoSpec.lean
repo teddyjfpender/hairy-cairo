@@ -47,6 +47,7 @@ import HairyCairoSpec.Refine.Libfuncs.Gas
 import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
 import HairyCairoSpec.Refine.Libfuncs.Arith
+import HairyCairoSpec.Refine.Libfuncs.Narrow
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
