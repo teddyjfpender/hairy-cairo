@@ -30,7 +30,7 @@ import Data.List (isInfixOf, isSuffixOf, sort)
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Certificate (o2CertificateJson)
 import HairyCairo.Opt.O2.Loop (LoopReport (..), defaultO2Options, o2ProgramMap)
-import O2Check (runChecker, tmpDir)
+import O2Check (runChecker, runO1Checker, tmpDir)
 import System.Directory (doesDirectoryExist, listDirectory)
 import System.Environment (lookupEnv)
 import TestKit (Test, unit)
@@ -85,7 +85,12 @@ fuzzTests = do
             BL.writeFile casm (encode (encodeDoc "hc-opt-test" o2))
             BL.writeFile cert (encode (o2CertificateJson (path <> "/o1.casm.json") casm Nothing loops pcMap))
             (ok, out) <- runChecker exe (path <> "/o1.casm.json") casm cert
-            pure
+            -- O1-LOOP: accepted wherever O1-RANGE has nothing to remove (no u32 in the program)
+            src <- readFile (path <> "/program.cairo")
+            (o1ok, o1out) <- runO1Checker exe (path <> "/base.casm.json") (path <> "/o1.casm.json")
+            putStrLn ("  fuzz " <> c <> ": o1-loop " <> (if o1ok then "accepted" else "rejected") <> (if "u32" `isInfixOf` src then " (program uses u32)" else ""))
+            let o1test = [unit ("fuzz " <> c <> ": hc-check o1-loop accepts O1 (no u32: O1-RANGE removes nothing)") (o1ok || error o1out) | not ("u32" `isInfixOf` src)]
+            pure $ o1test <>
               [ if knownBug
                   then unit ("fuzz " <> c <> ": hc-check casm-o2 rejects the miscompiled O2 output (open hc-o2 bug)") (not ok && "does not simulate" `isInfixOf` out)
                   else unit ("fuzz " <> c <> ": hc-check casm-o2 accepts the O2 output") (ok || error out)

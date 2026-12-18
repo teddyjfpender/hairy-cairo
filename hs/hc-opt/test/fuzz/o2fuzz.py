@@ -13,7 +13,7 @@ Per program, with upstream cairo-lang 2.19.6 (the bench/o1 and bench/o2 runners)
     hc-opt --range on --loop stores  -> O1 Sierra         (refused: exit 3, recorded)
     o2-run casm    -> base CASM, O1 CASM                  (upstream rejecting O1 Sierra: O1 BUG)
     hc-o2          -> O2 CASM + casm-o2 certificate       (refused: exit 3, recorded)
-    hc-check casm-o2 (the Lean checker)                   (accept / reject)
+    hc-check casm-o2, hc-check o1-loop (the Lean checker) (accept / reject)
     for every n: upstream on base Sierra, upstream on O1 Sierra, upstream's VM on O2 CASM;
                  status and values must be equal         (else MISCOMPILE)
 
@@ -236,6 +236,8 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
         rec["class"] = "O1-BUG-unlowerable"
         rec["detail"] = p.stderr.strip()[-400:]
         return rec
+    c1 = sh([tools["hc_check"], "o1-loop", d / "base.casm.json", d / "o1.casm.json"])
+    rec["o1_checker"] = "accepted" if c1.returncode == 0 else "rejected"
     up = {n: outcome(sh([tools["o1_run"], "run", base, "--arg", n])) for n in ns}
     o1r = {n: outcome(sh([tools["o1_run"], "run", o1, "--arg", n])) for n in ns}
     rec["expected"] = {str(n): up[n] for n in ns}
@@ -270,6 +272,8 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
         rec["class"] = "ok" if o2_applied else "ok-no-o2-loop"
     if rec.get("checker") == "accepted" and bad_o2:
         rec["class"] = "CHECKER-UNSOUND"
+    if rec.get("o1_checker") == "accepted" and bad_o1:
+        rec["class"] = "CHECKER-UNSOUND"
     return rec
 
 
@@ -302,12 +306,15 @@ def main() -> int:
     records = []
     counts: dict[str, int] = {}
     checker = {"accepted": 0, "rejected": 0}
+    o1checker = {"accepted": 0, "rejected": 0}
     for seed in range(a, b):
         rec = run_seed(seed, work, tools, ns)
         records.append(rec)
         counts[rec["class"]] = counts.get(rec["class"], 0) + 1
         if "checker" in rec:
             checker[rec["checker"]] += 1
+        if "o1_checker" in rec:
+            o1checker[rec["o1_checker"]] += 1
         flag = rec["class"]
         if flag not in ("ok", "ok-no-o2-loop", "o1-refused"):
             print(f"seed {seed}: {flag} {json.dumps({k: rec[k] for k in rec if k in ('detail', 'o1_diff', 'o2_diff', 'checker_detail')})[:800]}")
@@ -326,7 +333,7 @@ def main() -> int:
             (out / "expected.json").write_text(json.dumps({"seed": seed, "class": rec["class"],
                                                            "checker": rec.get("checker"),
                                                            "upstream": rec["expected"]}, indent=1) + "\n")
-    summary = {"seeds": f"{a}:{b}", "n": ns, "classes": counts, "checker_on_o2_outputs": checker, "work": str(work)}
+    summary = {"seeds": f"{a}:{b}", "n": ns, "classes": counts, "checker_on_o2_outputs": checker, "o1_loop_checker": o1checker, "work": str(work)}
     print(json.dumps(summary))
     if args.report:
         Path(args.report).write_text(json.dumps({"summary": summary, "records": records}, indent=1) + "\n")

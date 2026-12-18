@@ -14,7 +14,9 @@
 -- tests); without it these tests are PENDING.
 module O2Check
   ( o2CheckTests
+  , o1CheckTests
   , runChecker
+  , runO1Checker
   , tmpDir
   ) where
 
@@ -44,6 +46,12 @@ tmpDir = do
 runChecker :: FilePath -> FilePath -> FilePath -> FilePath -> IO (Bool, String)
 runChecker chk old new cert = do
   (code, out, err) <- readProcessWithExitCode chk ["casm-o2", old, new, cert] ""
+  pure (code == ExitSuccess, out <> err)
+
+-- | Runs @hc-check o1-loop base o1@; @(accepted, output)@.
+runO1Checker :: FilePath -> FilePath -> FilePath -> IO (Bool, String)
+runO1Checker chk base o1 = do
+  (code, out, err) <- readProcessWithExitCode chk ["o1-loop", base, o1] ""
   pure (code == ExitSuccess, out <> err)
 
 loadDoc :: FilePath -> IO CasmDoc
@@ -142,3 +150,47 @@ mutationTest chk dir w mainName rc = do
       unsound = [(k, m) | (k, m, True, False) <- accepted]
   putStrLn ("  " <> w <> ": " <> show (length results) <> " mutants, " <> show (length accepted) <> " accepted (all equivalent on n = 0..30: " <> show (null unsound) <> ")")
   pure (unit ("no accepted mutant of O2 " <> w <> " changes a result (checker soundness)") (null unsound && not (null results)))
+
+-- | O1-LOOP through upstream's lowering (@hc-check o1-loop@, test/fixtures/o1loop: upstream's
+-- CASM for the original Sierra and for O1's Sierra with @--range off@ and @--range on@):
+--
+-- * with @--range off@, every workload's loop is accepted against its tail-recursive original;
+-- * with @--range on@, felt_loop and fib (no range check removed) are accepted, recurrence and
+--   u128_checked are rejected: O1-RANGE is not checked (its removed checks change the events);
+-- * mutation: no accepted single-instruction mutant of the O1 loop function changes a result.
+o1CheckTests :: IO [Test]
+o1CheckTests =
+  lookupEnv "HC_CHECK" >>= \case
+    Nothing -> pure [unit "PENDING: HC_CHECK is not set; the o1-loop checker rule is not run" True]
+    Just chk -> do
+      dir <- tmpDir
+      let ws = [("felt_loop", "felt_loop::felt_loop::main", False, True), ("fib", "fib::fib::main", True, True), ("recurrence", "recurrence::recurrence::main", True, False), ("u128_checked", "u128_checked::u128_checked::main", True, False)]
+          fx w v = "test/fixtures/o1loop/" <> w <> "." <> v <> ".casm.json"
+      verdicts <- fmap concat . forM ws $ \(w, _, _, onOk) -> do
+        (offOk, offOut) <- runO1Checker chk (fx w "base") (fx w "o1off")
+        (onAcc, onOut) <- runO1Checker chk (fx w "base") (fx w "o1on")
+        pure
+          [ unit ("hc-check o1-loop accepts O1 (--range off) on " <> w) (offOk || error offOut)
+          , unit ("hc-check o1-loop " <> (if onOk then "accepts" else "rejects (O1-RANGE unchecked)") <> " O1 (--range on) on " <> w) (onAcc == onOk || error onOut)
+          ]
+      muts <- forM ws $ \(w, mainName, rc, _) -> do
+        base <- loadDoc (fx w "base")
+        o1 <- loadDoc (fx w "o1off")
+        let pcs = scanl (+) 0 (map instrSize (docInstrs o1))
+            loopFns = [f | f <- docFunctions o1, '[' `elem` fName f]
+            ranges = [(fEntry f, minimum (last pcs : [fEntry g | g <- docFunctions o1, fEntry g > fEntry f])) | f <- loopFns]
+            inRange pc = any (\(a, b) -> pc >= a && pc < b) ranges
+            targets = [(k, i) | (k, (pc, i)) <- zip [0 :: Int ..] (zip pcs (docInstrs o1)), inRange pc]
+            args n = [2 ^ (120 :: Int) | rc] <> [toInteger n]
+            -- O1-RANGE is off, so even the range-check pointer must agree
+            ref n = fmap oReturn (runMain base mainName (args n))
+        results <- fmap concat . forM targets $ \(k, i) -> forM (mutations i) $ \i' -> do
+          let mutant = o1 {docInstrs = take k (docInstrs o1) <> [i'] <> drop (k + 1) (docInstrs o1)}
+              path = dir <> "/" <> w <> ".o1mut.casm.json"
+          BL.writeFile path (encode (encodeDoc "hc-opt-test" mutant))
+          (ok, _) <- runO1Checker chk (fx w "base") path
+          pure (ok, and [fmap oReturn (runMain mutant mainName (args n)) == ref n | n <- [0 .. 30 :: Int]])
+        let accepted = [a | (True, a) <- results]
+        putStrLn ("  o1-loop " <> w <> ": " <> show (length results) <> " mutants, " <> show (length accepted) <> " accepted (all equivalent on n = 0..30: " <> show (and accepted) <> ")")
+        pure (unit ("no accepted mutant of O1 " <> w <> " changes a result (o1-loop soundness)") (and accepted && not (null results)))
+      pure (verdicts <> muts)

@@ -9,7 +9,7 @@ import HairyCairo.Sierra.Program (TypeId (..), VarId (..))
 import TestKit (Test, runTests, test, unit)
 import CasmVm (Outcome (..), runMain)
 import Fuzz (fuzzTests)
-import O2Check (o2CheckTests)
+import O2Check (o1CheckTests, o2CheckTests)
 import Data.Aeson (eitherDecodeStrict')
 import qualified Data.ByteString as BS
 import HairyCairo.Opt.O2.Casm (CasmDoc, decodeDoc)
@@ -23,6 +23,7 @@ main = do
   o2 <- concat <$> mapM o2Tests fixtures
   o2r <- concat <$> mapM o2Regression regressions
   o2c <- o2CheckTests
+  o1c <- o1CheckTests
   fz <- fuzzTests
   runTests $
     [ unit "empty run costs nothing" (cells (estimate table emptyReport) == 0)
@@ -40,6 +41,7 @@ main = do
       <> o2
       <> o2r
       <> o2c
+      <> o1c
       <> fz
 
 -- | Upstream's CASM for O1's Sierra of five bench/o1 workloads (o2-run casm), the name of

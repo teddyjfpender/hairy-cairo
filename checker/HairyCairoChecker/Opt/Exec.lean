@@ -40,6 +40,9 @@ inductive Mode where
   | entry
   /-- From the cut point: the origin is the cut point's `ap`, cells below it are `var`s. -/
   | loop
+  /-- One call of a tail-recursive function (O1-LOOP's input): the origin is `fp`, the
+  argument cells are `var`s, and a tail call to itself is the next iteration. -/
+  | frame
   deriving DecidableEq
 
 /-- What the lift of one segment knows. -/
@@ -62,6 +65,8 @@ structure Ctx where
   fpVals : List (Int × Poly)
   /-- How many cells below `ap` a `next` leaf records. -/
   window : Nat
+  /-- Frame segments: the function's own entry (a call to it is a tail call). -/
+  self : Option Nat := none
 
 /-- One path's state. -/
 structure St where
@@ -94,7 +99,7 @@ def locOf (cx : Ctx) (st : St) (c : CellR) : Loc :=
   match c.reg with
   | .ap => .coord (st.ap + c.off)
   | .fp => match cx.mode with
-    | .entry => .coord c.off
+    | .entry | .frame => .coord c.off
     | .loop => .fpc c.off
 
 /-- An argument cell `[fp + x]`. -/
@@ -114,6 +119,9 @@ def readCell (cx : Ctx) (st : St) (c : CellR) : Except String (Option Poly) :=
         else match cx.mode with
           | .loop => pure (some (Poly.atom (.var x)))
           | .entry => some <$> argCell cx x
+          | .frame => do
+            let _ ← argCell cx x
+            pure (some (Poly.atom (.var x)))
   | .fpc c =>
     if c ≥ 0 then
       match cx.fpVals.lookup c with
@@ -285,6 +293,27 @@ def nextCells (cx : Ctx) (st : St) : List (Int × Poly) :=
     | .ok (some p) => some (k, p)
     | _ => none
 
+/-- The code after a self call only returns the callee's return values, in order: the call is a
+tail call. (After a call whose `ap` change is unknown, upstream can only copy `[ap - k]`.) -/
+def tailReturn (doc : Doc) (r : Nat) (pc0 : Nat) : Except String Unit := do
+  let mut ap : Int := 0
+  let mut mem : List (Int × Nat) := (List.range r).map fun (j : Nat) => (-(r : Int) + j, j)
+  let mut pc := pc0
+  for _ in [0:256] do
+    let some i := doc.at? pc | throw s!"no instruction at pc {pc}"
+    match i.body, i.incAp, i.hints.isEmpty with
+    | .assert ⟨.ap, 0⟩ (.cell ⟨.ap, k⟩), true, true =>
+      match mem.lookup (ap + k) with
+      | some j => mem := (ap, j) :: mem; ap := ap + 1; pc := pc + i.size
+      | none => throw s!"the code after the self call at pc {pc} reads beyond its return values"
+    | .ret, _, true =>
+      for j in List.range r do
+        unless mem.lookup (ap - r + j) == some j do
+          throw s!"the self call is not a tail call: return value {j} is not the callee's"
+      return
+    | _, _, _ => throw s!"the self call is not a tail call (pc {pc})"
+  throw "the code after the self call does not return"
+
 /-- A leaf. -/
 def leafOf (st : St) (out : Out) : Tree := .leaf st.cs.reverse st.evs.reverse out
 
@@ -319,6 +348,13 @@ def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int �
         pure (.branch v nz z, m1 ++ m2)
     | .call (.imm k) true =>
       let target := (st.pc + k).toNat
+      if cx.mode == .frame && cx.self == some target then
+        -- a tail call to itself: the next iteration starts with these arguments
+        tailReturn cx.doc cx.returns fall
+        let mut cells : List (Int × Poly) := []
+        for i in List.range cx.params do
+          cells := cells ++ [(-(2 + (cx.params : Int)) + i, ← known cx st ⟨.ap, -((cx.params : Int)) + i⟩)]
+        return (leafOf st (.next cells), [])
       let some fn := cx.doc.fnAt? target | throw s!"call to pc {target}, not a function entry"
       let delta ← apChange cx.doc 32 target
       let mut args : List Poly := []
@@ -361,6 +397,17 @@ def liftLoop (doc : Doc) (f : Fn) (cut : Nat) (window : Nat := 256) : Except Str
   let (body, _) ← explore { base with mode := .loop, fpVals } 100000 (St.init cut)
   pure { prog := { entry, body }, fpVals }
 
+/-- Lifts a tail-recursive function: each call is one iteration, from its entry to a tail call
+to itself (`next`, the call's arguments as the new argument cells) or `ret`. The entry segment
+only hands the arguments over. -/
+def liftRec (doc : Doc) (f : Fn) : Except String LoopProg := do
+  let (lo, hi) := doc.range f
+  let cx : Ctx := { doc, mode := .frame, params := f.params, returns := f.returns, lo, hi,
+                    cut := doc.size + 1, fpVals := [], window := 0, self := some f.entry }
+  let (body, _) ← explore cx 100000 (St.init f.entry)
+  let argCells := (List.range f.params).map fun (i : Nat) => (-(2 + (f.params : Int)) + i)
+  pure { entry := .leaf [] [] (.next (argCells.map fun c => (c, Poly.atom (.arg c)))), body }
+
 /-! ## Atoms of a tree (for the coverage checks) -/
 
 /-- `var` offsets of a polynomial. -/
@@ -399,6 +446,12 @@ def Tree.covers (need : List Int) : Tree → Bool
   | .leaf _ _ (.next cells) => need.all fun k => (cells.lookup k).isSome
   | .leaf _ _ _ => true
   | .branch _ nz z => Tree.covers need nz && Tree.covers need z
+
+/-- The cells of every `next` leaf. -/
+def Tree.nexts : Tree → List (List (Int × Poly))
+  | .leaf _ _ (.next cells) => [cells]
+  | .leaf _ _ _ => []
+  | .branch _ nz z => Tree.nexts nz ++ Tree.nexts z
 
 /-- Leaves of a tree. -/
 def Tree.leaves : Tree → Nat
