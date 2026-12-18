@@ -272,6 +272,28 @@ def check_layout(check, work):
     print(f"optimizer layout: {len(edits) + 2} mutations rejected")
 
 
+def check_outputs(bins, here, s, first, old, proof):
+    """Failed validation must leave every declared and neighboring file alone."""
+    _, _, check, _, o2, power, _ = bins
+    out, cert = here / "keep", here / "keep.cert"
+    neighbor = here / "keep.gate" / "full.casm.json"
+    neighbor.parent.mkdir()
+    alias = here / "source-alias"
+    alias.hardlink_to(s)
+    for f in (out, cert, neighbor):
+        f.write_text("keep")
+    files = [s, first, old, proof, out, cert, neighbor]
+    saved = [p.read_bytes() for p in files]
+    cmd = [o2, first, "-o", out, "--cert", cert, "--sierra", s]
+    run(*cmd, "--checker", "true", expect=3)
+    run(*cmd, "--checker", check, "--v1", neighbor, alias, expect=2)
+    run(o2, first, "-o", out, "--cert", out, "--unchecked", expect=1)
+    run(*cmd[:5], alias, "--sierra", s, "--unchecked", expect=1)
+    run(power, s, old, "-o", out, "--cert", alias, "--checker", check, expect=1)
+    if saved != [p.read_bytes() for p in files]:
+        raise RuntimeError("checker refusal or output alias overwrote an existing file")
+
+
 def evaluate(bins, tmp, name):
     oracle, vm, check, opt, o2, power, unroll = bins
     here = tmp / name
@@ -304,6 +326,8 @@ def evaluate(bins, tmp, name):
         raise RuntimeError("accepted an empty checker verdict")
     run(*cmd, check)
     run(check, "casm-power", s, old, new, proof)
+    if name == "biased":
+        check_outputs(bins, here, s, first, old, proof)
 
     def execute(n, optimized):
         args = ["--casm", new] if optimized else []

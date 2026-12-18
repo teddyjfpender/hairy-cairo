@@ -40,15 +40,17 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.List (nub)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, maybeToList)
 import Data.Scientific (toBoundedInteger)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Vector as V
+import HairyCairo.Core.Output (writeArtifacts)
+import HairyCairo.Opt.O2.Checked (verdict, withScratch)
 import HairyCairo.Opt.O2.Casm (CasmDoc (..), decodeDoc, encodeDoc, instrSize)
 import HairyCairo.Opt.O2.Certificate (o2CertificateJson, remapV1)
 import HairyCairo.Opt.O2.Loop
-import System.Directory (createDirectoryIfMissing)
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (hPutStrLn, stderr)
@@ -119,7 +121,7 @@ type CheckFn = FilePath -> FilePath -> FilePath -> IO (Bool, String)
 hcCheckFn :: FilePath -> CheckFn
 hcCheckFn chk old new cert = do
   (code, out, err) <- readProcessWithExitCode chk ["casm-o2", old, new, cert] ""
-  pure (code == ExitSuccess, out <> err)
+  pure (verdict cert "casm-o2" code out err)
 
 -- | Every function a rewrite changed: loop functions rewritten, callers of an inlined or
 -- range-dropped site, and both ends of a dropped return.
@@ -159,8 +161,8 @@ gatedO2 check work input out sierra mutate opts doc = do
     Left why -> pure (Left ("refused: " <> why))
     Right full@(_, loops0, _, inlines0) -> do
       let cands = touchedFunctions loops0 inlines0
-      verdict <- candidate "full" full
-      case verdict of
+      first <- candidate full
+      case first of
         Right ok -> pure (Right (finish ok [(f, "full" :: String) | f <- cands] []))
         Left _ -> do
           -- each touched function alone, every other one skipped
@@ -171,15 +173,14 @@ gatedO2 check work input out sierra mutate opts doc = do
             [f | (f, Right _) <- alone]
             [(f, why) | (f, Left why) <- alone]
   where
-    candidate :: String -> Candidate -> IO (Either String (Candidate, String))
-    candidate tag (d, loops, pcMap, inlines) = do
+    candidate :: Candidate -> IO (Either String (Candidate, String))
+    candidate (d, loops, pcMap, inlines) = do
       let d' = mutate d
-          casm = work <> "/" <> tag <> ".casm.json"
-          cert = work <> "/" <> tag <> ".cert.json"
-      BL.writeFile casm (encode (encodeDoc "hc-o2 candidate" d') <> "\n")
-      BL.writeFile cert (encode (o2CertificateJson input casm sierra loops inlines pcMap) <> "\n")
-      (ok, msg) <- check input casm cert
-      pure $ if ok then Right ((d', loops, pcMap, inlines), msg) else Left (lastLine msg)
+          body = encode (encodeDoc "hc-o2 candidate" d') <> "\n"
+          proof casm = encode (o2CertificateJson input casm sierra loops inlines pcMap) <> "\n"
+      withScratch work body $ \casm -> withScratch work (proof casm) $ \cert -> do
+        (ok, msg) <- check input casm cert
+        pure $ if ok then Right ((d', loops, pcMap, inlines), msg) else Left (lastLine msg)
     -- the first option set under which the checker accepts function f alone
     ladder _ _ [] whys = pure (Left (unwords (reverse whys)))
     ladder cands f ((label, o) : rest) whys =
@@ -189,7 +190,7 @@ gatedO2 check work input out sierra mutate opts doc = do
           -- an option set that leaves f untouched is not an accepted rewrite of f
           | f `notElem` touchedFunctions loops inlines -> ladder cands f rest (("[" <> label <> "] nothing rewritten") : whys)
           | otherwise -> do
-              v <- candidate ("only-" <> sanitize f <> "-" <> label) r
+              v <- candidate r
               case v of
                 Right _ -> pure (Right (label, o))
                 Left why -> ladder cands f rest (("[" <> label <> "] " <> why) : whys)
@@ -200,7 +201,7 @@ gatedO2 check work input out sierra mutate opts doc = do
         go keep dropped = do
           v <- case o2ProgramMap opts {o2Skip = skipOf keep, o2Override = Map.map snd (Map.filterWithKey (\k _ -> k `elem` keep) over)} doc of
             Left why -> pure (Left why)
-            Right r -> candidate ("keep-" <> show (length keep)) r
+            Right r -> candidate r
           case v of
             Right ok -> pure (Right (finish ok [(f, maybe "full" fst (Map.lookup f over)) | f <- keep] (rejected <> dropped)))
             Left why
@@ -218,7 +219,6 @@ gatedO2 check work input out sierra mutate opts doc = do
               ]
        in GateResult d loops pcMap inlines (withGate gate (o2CertificateJson input out sierra loops inlines pcMap)) (map fst keep) rejected msg
     lastLine m = case reverse (lines m) of l : _ -> l; [] -> m
-    sanitize = map (\c -> if c `elem` (":/ " :: String) then '_' else c)
 
 -- | Weaker option sets, strongest first, for a function whose full rewrite the checker rejects:
 -- the program-level rewrites (O2-INLINE, O2-RANGE, O2-DEADRET; casm-o2 has no rule for them)
@@ -268,23 +268,27 @@ main = do
     Just f -> either (die' 2 . ("--sierra: " <>)) pure . (>>= paramTypes) . eitherDecodeStrict' =<< BS.readFile f
   let opts = (aOpts args) {o2ParamTypes = types}
   result <- case checker of
-    Just chk -> gatedO2 (hcCheckFn chk) (out <> ".gate") input out (aSierra args) id opts doc
+    Just chk -> do
+      work <- getTemporaryDirectory
+      gatedO2 (hcCheckFn chk) work input out (aSierra args) id opts doc
     Nothing -> pure $ case o2ProgramMap opts doc of
       Left why -> Left ("refused: " <> why)
       Right (d, loops, pcMap, inlines) ->
         Right (GateResult d loops pcMap inlines (o2CertificateJson input out (aSierra args) loops inlines pcMap) (touchedFunctions loops inlines) [] "UNCHECKED (--unchecked)")
   r <- either (die' 3) pure result
   let doc' = grDoc r
-  BL.writeFile out (encode (encodeDoc "hc-o2 (hs/hc-opt) on upstream cairo-lang 2.19.6 CASM" doc') <> "\n")
-  BL.writeFile cert (encode (grCert r) <> "\n")
-  case aV1 args of
-    Nothing -> pure ()
+  let body = encode (encodeDoc "hc-o2 (hs/hc-opt) on upstream cairo-lang 2.19.6 CASM" doc') <> "\n"
+      proof = encode (grCert r) <> "\n"
+      sources = input : maybeToList (aSierra args) <> maybeToList checker
+  (ins, extra) <- case aV1 args of
+    Nothing -> pure ([], [])
     Just (v1In, v1Out) -> do
       v1 <- either (die' 2) pure . eitherDecodeStrict' =<< BS.readFile v1In
       let size = sum . map instrSize . docInstrs
           rewritten = [lrFunction l | l@(LoopReport _ (Right _)) <- grLoops r] <> map irCaller (grInlines r)
       v1' <- either (die' 3) pure (remapV1 v1 (docFunctions doc) rewritten (grPcMap r) (size doc) (size doc'))
-      BL.writeFile v1Out (encode v1' <> "\n")
+      pure ([v1In], [(v1Out, encode v1' <> "\n")])
+  writeArtifacts (sources <> ins) ([(out, body), (cert, proof)] <> extra)
   BL.putStrLn
     ( encode
         ( object
