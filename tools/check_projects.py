@@ -243,6 +243,96 @@ def projections() -> Iterator[Project]:
     """, (2, 3))
 
 
+def macros() -> Iterator[Project]:
+    flag = ("user_defined_inline_macros",)
+    twice = "macro twice { ($x:expr) => { $x * 2 }; } "
+    sum_macro = "macro sum { ($($x:expr),*) => { 0 $(+ $x)* }; } "
+    convert = """
+        trait FromNum<T> { fn from_num(self:T) -> u32; }
+        macro implement {
+            ($impl_name:ident, $item:ident) => {
+                impl $impl_name of $defsite::FromNum<$item> {
+                    fn from_num(self:$item) -> u32 { self.into() }
+                }
+            };
+        }
+        implement!(FromByte, u8);
+        implement!(FromShort, u16);
+        fn main() -> u32 { 3_u8.from_num() + 7_u16.from_num() }
+    """
+    yield Project("macro/precedence", twice + "fn main() -> u32 { twice!(1 + 2) }", (5,), features=flag)
+    yield Project("macro/arguments", """
+        macro classify {
+            (named $x:ident) => { $x + 1 };
+            ($x:expr, $y:expr) => { ($x) + ($y) };
+        }
+        fn main() -> (u32, u32) { let n = 6; (classify!(named n), classify!(2 * 5, 9)) }
+    """, (7, 19), features=flag)
+    yield Project("macro/repetition", sum_macro + """
+        fn main() -> (u32, u32, u32) { (sum!(), sum!(1, 3, 9), sum!(1, 3, 9,)) }
+    """, (0, 13, 13), features=flag)
+    yield Project("macro/optional", """
+        macro optional { ($($x:expr)?) => { 9 $(+ $x)? }; }
+        fn main() -> u32 { optional!() + optional!(2) }
+    """, (20,), features=flag)
+    yield Project("macro/recursive", """
+        macro count {
+            [] => { 0 };
+            [$head:expr $(, $tail:expr)*] => { 1 + $defsite::count![$($tail),*] };
+        }
+        fn main() -> u32 { count![1, 2, 3 + 4, 5] }
+    """, (4,), features=flag)
+    yield Project("macro/defsite", """
+        mod helpers;
+        use helpers::plus as add;
+        fn helper(x:u32) -> u32 { x + 2 }
+        fn main() -> (u32, u32) { (add!(10), helper(10)) }
+    """, (14, 12), {"src/helpers.cairo": """
+        fn helper(x:u32) -> u32 { x + 4 }
+        pub macro plus { ($n:expr) => { $defsite::helper($n) }; }
+    """}, features=flag)
+    yield Project("macro/callsite", """
+        macro read { () => { { let x = 3_u32; $callsite::x + x } }; }
+        fn main() -> u32 { let x = 11_u32; read!() }
+    """, (14,), features=flag)
+    yield Project("macro/builtin", """
+        macro items { [$($v:expr),*] => { array![$($v),*] }; }
+        fn main() -> u32 { let mut x = items![7_u32,9_u32]; x.pop_front().unwrap() }
+    """, (7,), features=flag, indexed=True)
+    yield Project("macro/statement", """
+        macro make { ($name:ident) => { expose!(let $name = 7_u32;); }; }
+        macro local { () => { let tmp = 8_u32; tmp * 2 }; }
+        fn main() -> (u32, u32) { make!(answer); (answer, { local!() }) }
+    """, (7, 16), features=flag)
+    yield Project("macro/items", """
+        macro local {
+            ($name:ident) => {
+                fn private_value() -> u32 { 4 }
+                expose! { fn $name() -> u32 { private_value() + 1 } }
+            };
+        }
+        local!(get);
+        fn main() -> u32 { get() }
+    """, (5,), features=flag)
+    yield Project("macro/generate_impls", convert, (10,), features=flag)
+    yield Project("reject/macro_disabled", twice + "fn main() -> u32 { twice!(1) }")
+    yield Project("reject/macro_no_match", twice + "fn main() -> u32 { twice!() }", features=flag)
+    yield Project("reject/macro_unbound", "macro bad { ($x:expr) => { $missing }; } fn main() -> u32 { bad!(7) }",
+                  features=flag)
+    yield Project("reject/macro_cross", """
+        macro mix { ([$($x:expr),*], [$($y:expr),*]) => { 0 $(+ $x + $y)* }; }
+        fn main() -> u32 { mix!([1],[2]) }
+    """, features=flag)
+    yield Project("reject/macro_leak", """
+        macro temp { () => { let x = 7_u32; }; }
+        fn main() -> u32 { temp!(); x }
+    """, features=flag)
+    yield Project("reject/macro_capture", """
+        macro temp { () => { x }; }
+        fn main() -> (u32,u32) { let x = 7_u32; (temp!(), x) }
+    """, features=flag)
+
+
 def materialize(project: Project, directory: Path) -> None:
     roots = {"app": "src"}
     roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
@@ -317,7 +407,7 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    cases = [case for case in [*packages(), *traits(), *projections()]
+    cases = [case for case in [*packages(), *traits(), *projections(), *macros()]
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
         parser.error("expected unique projects and positive case and job counts")

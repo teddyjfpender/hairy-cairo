@@ -7,9 +7,12 @@ module HairyCairo.Front.Parser
   , parseTokens
   , parseExpression
   , parseExprTokens
+  , parseExprPrefix
+  , parseStatementTokens
   , parseArgTokens
   , parseTypeExpression
   , parsePattern
+  , parsePatternTokens
   , parseStatements
   , treeTokens
   ) where
@@ -40,6 +43,12 @@ parseExpression source = lexCairo source >>= parseExprTokens
 parseExprTokens :: [Token] -> Either SyntaxError (Expr Span)
 parseExprTokens = runParser expression
 
+parseExprPrefix :: [Token] -> Either SyntaxError (Expr Span, Int)
+parseExprPrefix = runPrefix expression
+
+parseStatementTokens :: [Token] -> Either SyntaxError [Statement Span]
+parseStatementTokens = runParser (manyUntil TEndOfFile statement)
+
 -- | Contents of a macro argument group, without the outer delimiters.
 parseArgTokens :: [Token] -> Either SyntaxError [Arg Span]
 parseArgTokens = runParser (commaList [TEndOfFile] argument)
@@ -48,10 +57,13 @@ parseTypeExpression :: Text -> Either SyntaxError (Expr Span)
 parseTypeExpression source = lexCairo source >>= runParser typeExpr
 
 parsePattern :: Text -> Either SyntaxError (Pattern Span)
-parsePattern source = lexCairo source >>= runParser patternExpr
+parsePattern source = lexCairo source >>= parsePatternTokens
+
+parsePatternTokens :: [Token] -> Either SyntaxError (Pattern Span)
+parsePatternTokens = runParser patternExpr
 
 parseStatements :: Text -> Either SyntaxError [Statement Span]
-parseStatements source = lexCairo source >>= runParser (manyUntil TEndOfFile statement)
+parseStatements source = lexCairo source >>= parseStatementTokens
 
 -- Items ----------------------------------------------------------------------
 

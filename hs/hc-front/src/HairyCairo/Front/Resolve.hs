@@ -2,7 +2,7 @@
 -- Lookup follows aliases and module visibility, independent of source order.
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
-  , resolve, itemName, itemScope, lookupSignature, visibleFrom, moduleEdition
+  , resolve, itemName, itemScope, lookupSignature, visibleFrom, moduleEdition, cratePrefix
   , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName
   ) where
 
@@ -41,6 +41,7 @@ data Index = Index
   , wildcardSites :: Map ([Text], [Text]) (Span, Visibility)
   , packageRoots :: Map Text ([Text], Text, FilePath)
   , packageAliases :: Map (Text, Text) Text
+  , macroScopes :: Map Text [Text]
   , corelib :: Maybe Index
   }
   deriving stock (Show)
@@ -61,6 +62,7 @@ itemName = \case
   ItemStruct _ _ vis i _ _ -> named i vis
   ItemEnum _ _ vis i _ _ -> named i vis
   ItemTypeAlias _ _ vis i _ _ -> named i vis
+  ItemMacroDeclaration _ _ vis i _ -> named i vis
   _ -> Nothing
   where
     named i vis = Just (identText i, vis)
@@ -146,7 +148,7 @@ visibleFrom table user owner vis =
 collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
-                      Map.empty Map.empty Map.empty Map.empty attached
+                      Map.empty Map.empty Map.empty Map.empty (crateMacroScopes crate) attached
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where
@@ -272,6 +274,7 @@ resolvePath table scope sp = start Set.empty scope
     availableCore = isJust (corelib table) || root table == ["core"]
     start _ _ [] = semError sp "empty path"
     start seen user names@(first : rest)
+      | Just defsite <- Map.lookup first (macroScopes table) = start seen defsite rest
       | first == "crate" = descend seen user (packageRoot table user) rest
       | first == "self" = descend seen user user rest
       | first == "super" = do
@@ -449,6 +452,7 @@ checkFeatures flags = \case
   ItemStruct _ _ _ _ ps _ -> check ps
   ItemEnum _ _ _ _ ps _ -> check ps
   ItemTypeAlias _ _ _ _ ps _ -> check ps
+  ItemMacroDeclaration sp _ _ _ _ -> require sp "user_defined_inline_macros"
   _ -> pure ()
   where
     trait (TraitFunction _ _ fn _) = check (fnGenerics fn)

@@ -5,6 +5,7 @@ module Main (main) where
 import Control.Exception (bracket)
 import Data.Either (isLeft, isRight)
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Foreign (lengthWord8)
@@ -40,6 +41,7 @@ main = runTests
   , unit "name resolution follows re-exports and checks editions, visibility and cycles" resolution
   , unit "generic impl candidates, associated types, defaults and explicit witnesses" traits
   , unit "macro expansion checks arguments and preserves evaluation order" expansion
+  , unit "declarative macro repetition, lexical scope and expansion limits" declarative
   , test "generated Cairo reparses to the same tree" (forAll expressions (roundtrip . function))
   , test "numeric decoding is exact for arbitrarily large decimal literals" decimalLiteral
   ]
@@ -211,3 +213,27 @@ expansion = and
        "format!(\"{}\")", "format!(\"a\", 1)", "write!(f, \"{:q}\", x)", "unknown!()"]
   ]
   where contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
+
+declarative :: Bool
+declarative = and
+  [ accepts "macro add { ($x:expr, $y:expr) => { $x + $y }; } fn main() -> u32 { add!(2,3) }"
+  , accepts "macro sum { ($($v:expr),*) => { 0 $(+ $v)* }; } fn main() -> u32 { sum!(1,2,3,) }"
+  , accepts "macro f { ($x:ident) => { let $x = 4_u32; $x }; } fn main() -> u32 { f!(v) }"
+  , accepts "macro f { ($x:ident) => { expose! { fn $x() {} } }; } f!(generated); fn main() { generated(); }"
+  , accepts "macro f { () => { 0 }; ($x:expr $(, $xs:expr)*) => { 1 + $defsite::f!($($xs),*) }; } fn main() -> u32 { f!(1,2,3) }"
+  , rejects "macro f { ($x:ident) => { $x }; } fn main() { f!(1); }"
+  , rejects "macro f { ($x:expr) => { $unknown }; } fn main() {}"
+  , rejects "macro f { ($($x:expr),*) => { $x }; } fn main() {}"
+  , rejects "macro f { ($($x:expr),+) => { 0 $(+ $x)+ }; } fn main() { f!(); }"
+  , rejects "macro f { ($()*) => { 1 }; } fn main() { f!(); }"
+  , rejects "macro f { () => { $defsite::f!() }; } fn main() { f!(); }"
+  , rejects "macro f { () => { $defsite::g!() }; } macro g { () => { $defsite::f!() }; } fn main() { f!(); }"
+  ]
+  where
+    accepts = isRight . check
+    rejects = isLeft . check
+    check input = do
+      syntax <- parseCairo input
+      let crate = (sourceCrate "macro.cairo" input syntax) {crateFeatures = Set.singleton "user_defined_inline_macros"}
+      output <- expand crate
+      parseCairo (pretty (crateFile output))

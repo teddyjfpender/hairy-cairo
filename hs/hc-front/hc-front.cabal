@@ -54,6 +54,9 @@ library
     HairyCairo.Front.Syntax.Render
     HairyCairo.Front.Expand.Builtin
     HairyCairo.Front.Expand.Attributes
+    HairyCairo.Front.Expand.Hygiene
+    HairyCairo.Front.Expand.Macros
+    HairyCairo.Front.Expand.Match
     HairyCairo.Front.Expand.Construct
     HairyCairo.Front.Expand.Format
     HairyCairo.Front.Lower.IR
