@@ -333,6 +333,22 @@ def generate(seed: int):
             let n: i128 = x.try_into().unwrap();
             panic!("{}: {}", n, n < 0);
         }""", unary(0, 7, PRIME - 19, PRIME - 2**127))
+    yield Case("format_wide", """
+        fn main(lo: u128, hi: u128) {
+            let n = u256 { low: lo, high: hi };
+            panic!("decimal {} hex {:x}", n, n);
+        }""", ((0, 0), (mask, 0), (0, 1), (1, 1), (mask, mask)))
+    yield Case("format_long", """
+        fn main(x: u64, y: u128) {
+            panic!("abcdefghijklmnopqrstuvwxyz {:?} 1234567890123456789012345678901 {}", x, y);
+        }""", ((0, 0), (7, 123), (2**64 - 1, mask)))
+    yield Case("append_word", """
+        fn main(word: felt252, count: usize) {
+            let mut value: ByteArray = "0123456789ABCDEFGHIJKLM";
+            value.append_word(word, count);
+            panic!("{}", value);
+        }""", tuple((2**(8*n) - 1, n) for n in (0, 1, 7, 8, 9, 15, 16, 22, 30, 31))
+                 + ((0, 32), (0, 2**32 - 1)))
     yield Case("short_circuit", """
         fn bump(ref n: u32) -> bool { n += 1; n < 7 }
         fn main(mut n: u32) -> (bool, bool, u32) {
