@@ -9,10 +9,11 @@ It refines [03 §3.1-3.3](03-pipeline-and-IRs.md): where the two disagree on the
 this chapter wins (03 §3.2 placed linearity and panics in Core; here they move to Lowered,
 §15.4, mirroring upstream, where `cairo-lang-lowering` makes them explicit).
 
-Target language: exactly what cairo-lang 2.19.6 accepts (ADR 0002). The front end is
-**not certified** (SPEC non-goal before M6); it is validated by differential testing against
-the oracle. It is **refuse-or-agree**: an unsupported construct is a reported error with an
-id (`FE-SYN-n`, `FE-SEM-n`, `FE-LOW-n`), never a silent miscompile.
+Select the target with `--target-cairo 2.22.0` or `--target-cairo 2.19.6`. It controls
+syntax, feature checks and Sierra generation, including the use of `enum_match_v2`
+on the newer target. Differential tests compare each version with its own oracle.
+The front end itself is **not certified**. Unsupported constructs should produce
+a diagnostic (`FE-SYN-n`, `FE-SEM-n` or `FE-LOW-n`).
 
 ## 15.1 Pipeline
 
@@ -29,12 +30,12 @@ id (`FE-SYN-n`, `FE-SEM-n`, `FE-LOW-n`), never a silent miscompile.
 
 | Stage | Module(s) | Input → output | Owner |
 |-------|-----------|----------------|-------|
-| load | `HairyCairo.Front.Syntax.Crate` | crate root path → `Crate Span` (module tree, `mod x;` resolved to files) | fe-syntax |
+| load | `HairyCairo.Front.Resolve.Project`, `HairyCairo.Front.Syntax.Crate` | project or source path → `Crate Span` (dependencies, module tree, `mod x;` resolved to files) | fe-syntax |
 | lex | `HairyCairo.Front.Lexer` | `Text` → `[Token]` | fe-syntax |
 | parse | `HairyCairo.Front.Parser` | `[Token]` → `SyntaxFile Span` | fe-syntax |
 | print | `HairyCairo.Front.Pretty` | `SyntaxFile a` → `Text` (re-parses to the same tree) | fe-syntax |
 | dump | `HairyCairo.Front.Syntax.Dump` | `SyntaxFile a` → canonical dump (§15.6) | fe-syntax |
-| expand | `HairyCairo.Front.Expand` | `Crate Span` → `Crate Span`: `#[derive]`, `#[generate_trait]`, inline macros (`array!`, `panic!`, `assert!`, `format!`, `write!`, `println!`, `selector!`, `consteval_int!`, user `macro` items), `#[starknet::contract]` (NEEDS-VERIFICATION: plugin scope matches Scarb's default for 2.19.6) | fe-sem |
+| expand | `HairyCairo.Front.Expand` | `Crate Span` → `Crate Span` for `#[derive]`, `#[generate_trait]`, inline macros (`array!`, `panic!`, `assert!`, `format!`, `write!`, `println!`, `selector!`, `consteval_int!`, user `macro` items) and a subset of Starknet contracts and components | fe-sem |
 | resolve | `HairyCairo.Front.Resolve` | names, `use`, visibility, module items | fe-sem |
 | check | `HairyCairo.Front.Typecheck` | inference, trait/impl selection, associated items, closures, `Core.Program` | fe-sem |
 | mono | `HairyCairo.Front.Mono` | `Core.Program` → closed monomorphic `Core.Program` | fe-sem |
@@ -45,6 +46,42 @@ id (`FE-SYN-n`, `FE-SEM-n`, `FE-LOW-n`), never a silent miscompile.
 Further passes go in submodules of the owning stage (`HairyCairo.Front.Typecheck.Infer`,
 `HairyCairo.Front.Lower.Borrow`, ...). No module imports a later stage. `hc-front` depends on
 `hc-core` and `hc-sierra` (DEP-9 as amended in 11 §11.3; the gen stage needs Sierra types).
+
+### Offline Scarb projects
+
+The native loader accepts a `.cairo` file, a crate directory or a `cairo_project.toml`
+or `Scarb.toml` manifest. It resolves local path dependencies directly. For registry
+and Git dependencies, use an existing checkout and the project's pinned Scarb
+with every dependency already present in its cache. From the project directory,
+generate metadata and supply it explicitly to the native loader.
+
+```sh
+scarb --offline --quiet --manifest-path Scarb.toml metadata --format-version 1 > metadata.json
+HC_SCARB_METADATA="$PWD/metadata.json" hc-hs compile-cairo Scarb.toml -o program.json --target-cairo 2.22.0
+```
+
+**Only use metadata from a trusted build.** The JSON is a build input that names
+absolute paths, including sources outside the workspace. Regenerate it when
+changing checkout, cache, package versions or features. The loader checks the
+selected manifest, package and component identities, declared dependency edges
+and source targets. These consistency checks cannot authenticate a supplied
+graph or its files. Include the metadata and its referenced sources in the
+same trust boundary as local path dependencies. The compiler never fetches a
+dependency or executes a plugin from this file.
+
+Choose a member's `Scarb.toml` when a virtual workspace has multiple buildable
+members. The loader prefers a `starknet-contract` unit and otherwise selects a
+`lib` unit. Ambiguous choices fail. Each component supplies its own dependency
+namespace and configuration. Older metadata without component edges uses
+declared package dependency names when unambiguous. The selected Cairo target
+remains explicit. Direct source files and `cairo_project.toml` inputs ignore
+`HC_SCARB_METADATA`.
+
+`hc-syntax --starknet` can inventory contracts, components and interfaces
+without lowering a package. A successful inventory alone does not establish
+that all methods compile. Native `compile-cairo` emits a Sierra program.
+Building a deployable contract class and running third-party plugins still
+require the corresponding Scarb toolchain.
 
 ## 15.2 Syntax (`HairyCairo.Front.Syntax`, fe-syntax)
 
