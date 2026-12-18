@@ -31,6 +31,7 @@ import HairyCairo.Front.Typecheck.Deref qualified as Deref
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Identity qualified as Identity
 import HairyCairo.Front.Typecheck.Iterator qualified as Iterator
 import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored, checkLayout)
 import HairyCairo.Front.Typecheck.Match qualified as Match
@@ -71,7 +72,7 @@ checkInstance table prog q args = runTC $ do
     checked env sp name noPanic policy ps ret e = do
       let linear t = not (copyable prog t && droppable prog t)
       staged <- Clone.materialize env prog e
-      closed <- Fields.separate prog linear ps staged >>= finish prog
+      closed <- Fields.separate prog linear ps staged >>= finish env prog
       Ownership.validateConcrete env prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
@@ -158,11 +159,11 @@ inlinePolicy attrs fn = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["i
 
 -- | Substitute solved inference variables everywhere, including the generic
 -- arguments recorded at calls. No defaulting occurs during code generation.
-finish :: Program -> Expr -> TC Expr
-finish prog (Expr ty s kind) = do
+finish :: Env -> Program -> Expr -> TC Expr
+finish env prog (Expr ty s kind) = do
   t <- close s ty
   checkLayout prog s t
-  let rec = finish prog
+  let rec = finish env prog
       args = mapArgsM (close s)
   e <- case kind of
     ELet p a b -> ELet p <$> rec a <*> rec b
@@ -173,6 +174,14 @@ finish prog (Expr ty s kind) = do
         CallExtern n as -> CallExtern n <$> args as
         CallImplVar {} -> semError s "unresolved impl"
       ECall dst <$> traverse rec xs
+    EIntrinsic op _ [] | op `elem` ["identity_zero","identity_one"] -> do
+      proof <- Traits.selectImpl prog env s (if op == "identity_zero" then "Zero" else "One") [t]
+      Identity.materialize s t op proof
+    EIntrinsic op [GType a] [x] | Just n <- Text.stripPrefix "identity_" op -> do
+      target <- close s a
+      proof <- Traits.selectImpl prog env s (if "zero" `Text.isSuffixOf` n then "Zero" else "One") [target]
+      input <- rec x
+      Identity.predicate s target n input proof
     EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
     EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
     EConstruct n xs -> EConstruct n <$> traverse rec xs
@@ -530,7 +539,10 @@ call env sp receiver path raw = do
                                 "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0002: method not found " <> n)
                             _ -> throwError err
-                  Callable.dispatch env sp q (isJust receiver) path raw args >>= \case
+                  let invoke = Identity.dispatch env sp q (isJust receiver) path raw args >>= \case
+                        Just x -> pure (Just x)
+                        Nothing -> Callable.dispatch env sp q (isJust receiver) path raw args
+                  invoke >>= \case
                     Just value -> pure value
                     Nothing -> Traits.dispatch env sp q (isJust receiver)
                       (\name def -> apply env sp name def path raw (isJust receiver) args) fallback

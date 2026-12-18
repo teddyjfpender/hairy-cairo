@@ -29,6 +29,38 @@ class Project:
 
 
 def traits() -> Iterator[Project]:
+    numeric = "use core::num::traits::{Zero, One};\n"
+    yield Project("trait/identity_values", numeric + """
+        fn main()->(bool,bool,u32,felt252) {
+            let z:u256 = Zero::zero();
+            let one:i128 = One::one();
+            (z.is_zero(), one.is_non_zero(), One::<u32>::one(), Zero::zero())
+        }
+    """, (1,1,1,0))
+    yield Project("trait/identity_bound", """
+        use core::num::traits::*;
+        fn zero<T, +Zero<T>>()->T { Zero::zero() }
+        fn check<T, impl I:One<T>>(x:@T)->bool { I::is_one(x) }
+        fn main()->(u32,bool) { (zero::<u32>(), check(@1_u64)) }
+    """, (0,1))
+    yield Project("trait/identity_qualified", """
+        fn test<T, +Drop<T>, +core::num::traits::Zero<T>>(x:T)->bool { x.is_non_zero() }
+        fn main()->bool { test(9_u256) }
+    """, (1,))
+    yield Project("trait/identity_late", """
+        use core::num::traits::One;
+        fn main()->bool { let x = One::one(); let b = x.is_one(); let _:u32 = x; b }
+    """, (1,))
+    yield Project("trait/identity_bare", "fn main()->bool { 3_u32.is_zero() }", error="E0002")
+    yield Project("trait/identity_argument", """
+        use core::num::traits::Zero;
+        fn main()->bool { Zero::is_zero(0_u128) }
+    """, error="E2041")
+    yield Project("trait/identity_missing_bound", """
+        use core::num::traits::One;
+        fn missing<T>()->T { One::one() }
+        fn main()->u32 { missing::<u32>() }
+    """, error="E2311")
     identity = "trait Identity<T> { fn id(self: T) -> T; }\n"
     generic = identity + "impl Generic<T> of Identity<T> { fn id(self:T) -> T { self } }\n"
     single = identity + "impl NumId of Identity<u32> { fn id(self:u32) -> u32 { self } }\n"

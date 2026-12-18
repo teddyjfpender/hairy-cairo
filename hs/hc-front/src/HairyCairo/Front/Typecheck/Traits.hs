@@ -28,6 +28,7 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Clone.Plan qualified as Clone
 import HairyCairo.Front.Typecheck.DerivedEq qualified as DerivedEq
 import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Identity qualified as Identity
 import HairyCairo.Front.Types hiding (members, result)
 
 type Param = S.GenericParam Span
@@ -59,6 +60,7 @@ probe test = do
 -- share a single identity. A user-defined trait with that spelling does not.
 canonical :: QualName -> QualName
 canonical q@(QualName names)
+  | Just tr <- Identity.canonical q = tr
   | Just mode <- Function.mode q = Function.owner mode
   | names `elem` [["Deref"],["core","ops","Deref"]] = QualName ["core","ops","deref","Deref"]
   | names == ["Clone"] = Clone.owner
@@ -70,9 +72,13 @@ canonical q@(QualName names)
 
 goal :: Env -> S.Path Span -> TC Goal
 goal env path = do
-  target <- canonical <$> lookupName env path
+  resolved <- canonical <$> lookupName env path
   let args = genericArgs path
       sp = S.pathAnn path
+      target | QualName [n] <- resolved, n `elem` ["Zero","One"]
+             , Identity.imported env sp n = Identity.trait n
+             | otherwise = resolved
+  when (target `elem` map (QualName . pure) ["Zero","One"]) (semError sp ("E0006: trait not found " <> nameText target))
   when (Function.bare target /= Nothing) (semError sp ("E0006: trait not found " <> nameText target))
   types <- case lookupTrait (index env) target of
     Just (Definition _ trait@S.ItemTrait {} _) ->
@@ -101,7 +107,8 @@ valuesFor sp env params = forM (argumentNames params) $ \name ->
 
 selectImpl :: Program -> Env -> Span -> Text -> [Ty] -> TC GenericArgC
 selectImpl program env sp name types =
-  let trait = fromMaybe (canonical (QualName [name])) (Operator.byName name)
+  let trait | name `elem` ["Zero","One"] = Identity.trait name
+            | otherwise = fromMaybe (canonical (QualName [name])) (Operator.byName name)
    in positive program env [] sp (trait, map GType types) Nothing []
 
 -- Probe a protocol with a builtin fallback. Ambiguous instances still fail,
@@ -182,10 +189,12 @@ witness program stack env = \case
     let key = S.identText name
     target <- goal env path
     selected <- positive program env stack sp target (Map.lookup key (generics env)) (fromMaybe [] constraints)
-    pure (rememberFunction env selected) {generics = Map.insert key selected (generics env)}
+    pure (rememberFunction env selected) {generics = Map.insert key selected (generics env),
+                                          boundTraits = Set.insert (fst target) (boundTraits env)}
   S.GPImplAnonymous sp path constraints -> do
     target <- goal env path
-    rememberFunction env <$> positive program env stack sp target Nothing (fromMaybe [] constraints)
+    selected <- positive program env stack sp target Nothing (fromMaybe [] constraints)
+    pure (rememberFunction env selected) {boundTraits = Set.insert (fst target) (boundTraits env)}
   S.GPNegativeImpl sp path -> do
     target@(trait, args) <- goal env path
     when (any (not . Set.null . freeTypes) (typedArgs args)) (outside sp "unresolved negative constraint")
@@ -200,6 +209,7 @@ builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
 builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
 builtinTrait (QualName ["core","serde","Serde"]) = True
+builtinTrait q | Just _ <- Identity.canonical q = True
 builtinTrait q | Just _ <- Function.mode q = True
 builtinTrait q | q == Clone.owner = True
 builtinTrait q = Operator.standard q
@@ -213,6 +223,7 @@ builtinWitness program q args = case (lastName q, args) of
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
+  (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
     primitive base lhs && primitive base rhs && compatible lhs rhs

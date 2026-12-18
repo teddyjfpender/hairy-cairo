@@ -58,12 +58,13 @@ data Env = Env
   , opened :: Map Text [Text]
   , expanding :: [QualName]
   , assumptions :: [(QualName, [GenericArgC])]
+  , boundTraits :: Set.Set QualName
   , functionBounds :: [Function.Bound]
   , activeFeatures :: Set.Set Text
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] [] Set.empty
+initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] mempty [] Set.empty
 
 data Obligation = Obligation Span Text [Ty]
 

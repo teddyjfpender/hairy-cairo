@@ -345,7 +345,8 @@ builtinCall method env sp q raw args = do
     ("bounded_int_is_zero", [a]) -> typed "is_zero_result" (App "IsZeroResult" a)
     ("is_zero", [a]) | owner `elem` ["bounded_int","zeroable"] -> typed "is_zero_result" (App "IsZeroResult" a)
     ("is_zero", [a]) | peel a `elem` [point,nonzero point] -> semError sp "E0002: is_zero is not defined for an EC point"
-    ("is_zero", [_]) -> typed "is_zero" bool
+    (op, [_]) | method && op `elem` ["is_zero","is_non_zero","is_one","is_non_one"] ->
+      semError sp ("E0002: method not found " <> op)
     (op, [a,b]) | op == "bounded_int_div_rem" || (op == "div_rem" && owner == "bounded_int") -> do
       (lhs,rhs) <- case raw of
         [x,y] -> (,) <$> parseType env x <*> parseType env y
