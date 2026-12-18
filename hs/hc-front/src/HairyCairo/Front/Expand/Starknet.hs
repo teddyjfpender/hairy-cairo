@@ -43,6 +43,7 @@ data Entry = Entry
   { entryName :: Text
   , entryKind :: Text
   , entryOrigin :: QualName
+  , entryWrapper :: Maybe QualName
   , entrySelector :: Integer
   , entryReadOnly :: Bool
   , entryInputs :: [Text]
@@ -51,6 +52,7 @@ data Entry = Entry
 data Unit = Unit
   { unitName :: QualName
   , unitContract :: Bool
+  , unitDependency :: Bool
   , unitStorage :: [Text]
   , unitEvents :: [Text]
   , unitBindings :: [Binding]
@@ -235,7 +237,7 @@ entry origin kind fn =
         Param _ _ _ (Just (EUnary _ UAt _)) : _ -> True
         _ -> False
       inputs = [identText key | Param _ _ key _ <- drop 1 (fnParams fn)]
-  in Entry name kind origin selector view inputs
+  in Entry name kind origin Nothing selector view inputs
 
 -- Plugin diagnostics precede type checking, even for unused methods.
 -- Type aliases and the exact state identity are checked on the call
@@ -308,7 +310,9 @@ entries table ns links body = concat <$> traverse scan body
         expose kind = do
           validateEntry attrs fn
           code <- Generate.wrapper prefix path slot (has ["raw_output"] attrs) fn
-          pure [(entry owner kind fn,code)]
+          let info = entry owner kind fn
+              wrapper = QualName (ns <> ["__wrapper__" <> prefix <> entryName info])
+          pure [(info {entryWrapper = Just wrapper},code)]
 
 -- Consume component! after the ordinary declaration macros have settled.
 -- The report is a source-level inventory. It does not assert that the body
@@ -364,6 +368,7 @@ inspectWith table crate = do
         let exposed = map fst compiled
             wrappers = concatMap snd compiled
         let record = Unit (QualName name) (contract attrs)
+              (maybe False packageDependency (cratePackage crate))
               [identText field | Member _ _ _ field _ <- storageFields storage]
               [identText tag | Variant _ _ tag _ <- eventTags storage] links exposed
         let labels = map entrySelector exposed

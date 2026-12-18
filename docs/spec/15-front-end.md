@@ -83,6 +83,34 @@ that all methods compile. Native `compile-cairo` emits a Sierra program.
 Building a deployable contract class and running third-party plugins still
 require the corresponding Scarb toolchain.
 
+### Checking a Starknet project
+
+From the compiler repository, use the matching pinned `hc-syntax`, `hc-hs` and
+`hc-oracle` executables. Point `--contracts` at the directory containing the
+existing Scarb `*.starknet_artifacts.json` and contract classes. If the package
+requires registry or Git dependencies, also export `HC_SCARB_METADATA` as
+described above.
+
+```sh
+python3 -I tools/check_starknet.py "$(command -v hc-syntax)" \
+    --project /path/to/package/Scarb.toml --contracts /path/to/target/dev \
+    --compile-project --hs "$(command -v hc-hs)" --oracle "$(command -v hc-oracle)"
+```
+
+`--contracts` compares module paths, selectors, entry kinds, input names and
+order, mutability, event variants and component payloads. It requires the same
+set of contracts in the source inventory and artifact manifests.
+
+`--compile-project` is independent and optional. It compiles the root package
+to ordinary metered Sierra and verifies each generated entry wrapper by its
+qualified name, including embedded implementation aliases. The signature
+must accept a felt span, return a panic result containing a felt span and
+thread the same builtins, including gas and system state. Unused dependency
+wrappers can be absent. The tool compares instructions and bytecode from
+both CASM compilers on this native Sierra. It does not compare generated
+Sierra with Scarb's Sierra, execute the project's transactions or determine
+whether a contract can be deployed.
+
 ## 15.2 Syntax (`HairyCairo.Front.Syntax`, fe-syntax)
 
 An abstract syntax tree that keeps every distinction upstream's green tree makes
