@@ -2,7 +2,7 @@
 -- ap-relative values. A function has an unknown change if it is recursive,
 -- invokes a non-static primitive, or reaches another such function.
 module HairyCairo.Front.Lower.Placement
-  ( unknownCalls, unstable, placement, delayStores, joinFailures, threadEnums
+  ( unknownCalls, unstable, placement, delayStores, joinFailures, threadProducts, threadEnums
   ) where
 
 import Control.Monad (guard)
@@ -11,8 +11,33 @@ import Data.List (find, foldl', sort, transpose)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
-import HairyCairo.Front.Core (QualName)
+import HairyCairo.Front.Core (Program, QualName, Ty (..))
+import HairyCairo.Front.Types (copyable, droppable)
 import HairyCairo.Front.Lower.IR
+
+-- | A product which is immediately split again at a join can pass its
+-- fields independently. Keep arbitrary user structs and linear products
+-- unchanged, since destroying their fields must preserve ownership checks.
+threadProducts :: Program -> LFunction -> LFunction
+threadProducts prog fn = foldr visit fn (blockOrder fn)
+  where
+    visit target current
+      | Just (LBlock (Invoke (Op "struct_deconstruct" [Type t@(TyTuple _)]) [productId] fields : rest) end) <-
+          Map.lookup target blocks
+      , copyable prog t && droppable prog t
+      , let count = useCount current
+            sources = [(bid,ss,edges) | (bid,LBlock ss (EndGoto dest edges)) <- Map.toList blocks, dest == target]
+            unpack (bid,ss,edges) = do
+              (Invoke (Op "struct_construct" [Type u]) args [v] : prefix) <- pure (reverse ss)
+              guard (u == t && lookup productId edges == Just v && count v == 1 && length args == length fields)
+              let new = zip fields args <> filter ((/= productId) . fst) edges
+              pure (bid,LBlock (reverse prefix) (EndGoto target new))
+      , not (null sources), count productId == 1, Just arrivals <- traverse unpack sources =
+          current {lfnBlocks = Map.insert target (LBlock rest end) (Map.fromList arrivals <> blocks)}
+      | otherwise = current
+      where blocks = lfnBlocks current
+
+
 
 -- | Thread a known variant through a match on a freshly joined enum.
 -- Each variant must arrive from exactly one predecessor and its payload

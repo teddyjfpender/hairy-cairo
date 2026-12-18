@@ -21,7 +21,7 @@ import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
-import HairyCairo.Front.Lower.Placement (joinFailures, threadEnums)
+import HairyCairo.Front.Lower.Placement (joinFailures, threadEnums, threadProducts)
 import HairyCairo.Front.Lower.Specialize (specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
@@ -41,7 +41,7 @@ lowerWithEstimator estimate metered core = do
       loops = names p Set.\\ names typedProgram
       compile fn = do
         (lowered,panics) <- lowerFn p fn (tailExpression (fnBody fn))
-        let shared = joinFailures (threadEnums lowered)
+        let shared = joinFailures (threadEnums (threadProducts p lowered))
         pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
       assemble pairs = do
         let (fns,requests) = unzip pairs

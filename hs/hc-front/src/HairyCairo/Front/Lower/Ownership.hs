@@ -6,7 +6,7 @@ module HairyCairo.Front.Lower.Ownership (linearise) where
 
 import Control.Monad (forM, unless)
 import Control.Monad.State.Strict (StateT, get, put, runStateT)
-import Data.List (foldl', mapAccumL)
+import Data.List (elemIndex, foldl', mapAccumL, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -51,6 +51,65 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
       Just (LBlock ss end) -> Map.insert b (foldr before (endLive d end) ss) d
       Nothing -> d
 
+-- The semantic demand is a set. Order the drops as the generator discovers
+-- the last uses, independently of our internal variable IDs. Backwards
+-- traversal sees arguments right to left. An introduced value frees its
+-- position in that order, filled by the last outstanding value.
+dropOrder :: LFunction -> Map BlockId [LVar]
+dropOrder fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
+  where
+    release xs v = case break (== v) xs of
+      (_,[]) -> xs
+      (prefix,_:rest) -> case reverse rest of
+        v' : tail' -> prefix <> [v'] <> reverse tail'
+        [] -> prefix
+    append xs v | elem v xs = xs
+                | otherwise = xs <> [v]
+    merge = foldl' append
+    use vs inputs = merge vs (reverse inputs)
+    stmt (Invoke _ args outs) after = use (foldl' release after outs) args
+    remap (dst,src) vs | dst `elem` vs = append (release vs dst) src
+                       | otherwise = vs
+    visit bid table@(entries,ordered) = case Map.lookup bid (lfnBlocks fn) of
+      Nothing -> table
+      Just (LBlock ss end) ->
+        let entry to = Map.findWithDefault [] to entries
+            leave (MatchArmL to outs) = foldl' release (entry to) outs
+            (vs,drops) = case end of
+              EndReturn args -> (use [] args,ordered)
+              EndGoto to pairs -> (foldr remap (entry to) pairs,ordered)
+              EndMatch _ args arms ->
+                let shared = foldl' merge [] (map leave arms)
+                    order m (MatchArmL to outputs) = Map.insert to (outputs <> shared) m
+                in (use shared args,foldl' order ordered arms)
+        in (Map.insert bid (foldr stmt vs ss) entries, drops)
+
+-- Keep a returned product intact while a later call may panic. If only
+-- one successor demands its fields, deconstruct in that arm. Otherwise
+-- keep the product at the original site to avoid duplicated work.
+delayProjections :: Program -> LFunction -> LFunction
+delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrder fn)}
+  where
+    d = demandOf fn
+    count = useCount fn
+    visit blocks bid = case Map.lookup bid blocks of
+      Just (LBlock ss end@(EndMatch _ inputs arms)) ->
+        let choose stmt@(Invoke op args outs) (kept,moved,used) =
+              let successors = [to | MatchArmL to _ <- arms, any (`Set.member` live d to) outs]
+                  next = Set.fromList args <> used
+              in case (op,args,successors) of
+                (Op "struct_deconstruct" [Type t@(TyTuple _)], [v], [to])
+                  | count v == 1, all ((> 0) . count) outs, droppable prog t, all (`Set.notMember` used) outs ->
+                      (kept, Map.insertWith (<>) to [stmt] moved, next)
+                _ -> (stmt:kept,moved,next)
+            (remaining,delayed,_) = foldr choose ([],Map.empty,Set.fromList inputs) ss
+            prepend stmts (LBlock other term) =
+              let (deposits,tail') = span (\(Invoke (Op name _) _ _) -> name == "redeposit_gas") other
+              in LBlock (deposits <> stmts <> tail') term
+            move acc to stmts = Map.adjust (prepend stmts) to acc
+        in Map.foldlWithKey' move (Map.insert bid (LBlock remaining end) blocks) delayed
+      _ -> blocks
+
 -- These outputs have the same underlying reference as the input, or
 -- project an individual member from it. In particular both outputs of
 -- get_available_gas alias its input. Only the first output does for
@@ -65,22 +124,22 @@ reinterpret name =
                   "contract_address_to_felt252", "class_hash_to_felt252"]
   || intLib name ["_to_felt252"]
 
-aliases :: LFunction -> Live -> Live
-aliases fn initial = foldl' add initial statements
+projections :: LFunction -> Live -> Live
+projections fn initial = foldl' add Set.empty statements
   where
     statements = [s | bid <- blockOrder fn, Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks fn)], s <- ss]
     add seen (Invoke (Op op _) [src] outs)
-      | Set.member src seen =
+      | Set.member src initial || Set.member src seen =
           let stable
                 | op == "get_unspent_gas" = take 1 outs
                 | op `elem` ["get_available_gas","snapshot_take","struct_deconstruct",
                              "struct_snapshot_deconstruct","rename"] || reinterpret op = outs
                 | otherwise = []
-          in seen <> Set.fromList stable
+          in seen <> Set.fromList (filter (/= src) stable)
     add seen _ = seen
 
 fixedValues :: LFunction -> Live
-fixedValues fn = aliases fn (Set.fromList (lfnParams fn)) <>
+fixedValues fn = let params = Set.fromList (lfnParams fn) in params <> projections fn params <>
                  Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
                                  , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
 
@@ -90,7 +149,8 @@ fixedValues fn = aliases fn (Set.fromList (lfnParams fn)) <>
 needsTracking :: Set QualName -> LFunction -> Set BlockId
 needsTracking unknown fn =
   let demand = demandOf fn
-      fixed = fixedValues fn <> locals unknown (Map.keysSet (lfnBlocks fn)) fn demand
+      saves = locals unknown (Map.keysSet (lfnBlocks fn)) fn demand
+      fixed = fixedValues fn <> saves <> projections fn saves
   in Set.fromList [to | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)
                       , (v,w) <- bindings demand to pairs, v == w, Set.notMember v fixed]
 
@@ -98,7 +158,9 @@ needsTracking unknown fn =
 -- resides at a fixed fp offset. A temporary surviving a join must likewise
 -- have a stable address, or be a freshly packed block parameter.
 locals :: Set QualName -> Set BlockId -> LFunction -> Demand -> Live
-locals unknown tracked fn d = foldMap scan (lfnBlocks fn) Set.\\ fixedValues fn
+locals unknown tracked fn d =
+  let saves = foldMap scan (lfnBlocks fn) Set.\\ fixedValues fn
+  in saves Set.\\ projections fn saves
   where
     scan (LBlock ss end) =
       let cross = case end of
@@ -331,8 +393,6 @@ prepare forms shared (Op name _) original args = do
     pure [(v,v) | needsStore name index t ref]
   pack (concat stores)
 
-
-
 -- A call pushes operands in argument order. Duplicate immediate values
 -- just before their own push. For other deferred references a single
 -- materialisation suffices and both aliases can refer to that address.
@@ -391,7 +451,7 @@ linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let reduced = foldPrivateArrays prog (boxedProjection raw)
+        let reduced = delayProjections prog (foldPrivateArrays prog (boxedProjection raw))
             (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
@@ -404,18 +464,31 @@ lineariseFn prog signatures fn = do
       counts = useCount fn
       joins = joinStacks fn d
       forms = referenceForms signatures fn
+      dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (dropOrder fn)
+      paramTypes = [lvarTy info | v <- lfnParams fn, Just info <- [Map.lookup v (lfnVars fn)]]
+      stackRank (dst,_) =
+        let builtins = ["RangeCheck","RangeCheck96","Bitwise","EcOp","SegmentArena","GasBuiltin",
+                        "Pedersen","Poseidon","AddMod","MulMod","System"]
+        in case Map.lookup dst (lfnVars fn) of
+          Just info | let t = lvarTy info, nameOf t `elem` builtins
+                    , Just i <- elemIndex t paramTypes -> (i,dst)
+          _ -> (length paramTypes,dst)
       direct = Map.keysSet (Map.filter (== Direct) forms)
       immediate = Map.keysSet (Map.filter (== Pending R.DConst) forms)
-      incoming = Map.fromList ((lfnEntry fn, Set.fromList (lfnParams fn)) :
-        [(to, survivors d arms <> Set.fromList outs)
+      incoming = Map.fromList ((lfnEntry fn, (Set.empty, Set.fromList (lfnParams fn))) :
+        [(to, (Set.fromList outs, survivors d arms))
         | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn), MatchArmL to outs <- arms])
       block bid (LBlock ss end) = do
         let required = live d bid
-            available = Map.findWithDefault required bid incoming
+            (outputs,carried) = Map.findWithDefault (Set.empty,required) bid incoming
             afters = drop 1 (scanr before (endLive d end) ss)
         dead <- case end of
           EndMatch (Op "unsafe_panic" _) _ [] -> pure []
-          _ -> destruct prog (available Set.\\ required)
+          _ -> do
+            let priority = Map.findWithDefault Map.empty bid dropIndices
+                rank (Invoke _ [v] _) = Map.findWithDefault maxBound v priority
+                rank _ = maxBound
+            sortOn rank <$> destruct prog ((outputs <> carried) Set.\\ required)
         let previous = Nothing : map Just ss
             sharedBoxes = Set.fromList
               [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1]
@@ -457,7 +530,7 @@ lineariseFn prog signatures fn = do
           EndGoto to pairs -> do
             let (unchanged, pending) = foldl' split (Set.empty, []) (bindings d to pairs)
                 changed = case Map.lookup to joins of
-                  Nothing -> pending
+                  Nothing -> sortOn stackRank pending
                   Just (order,_,_) -> [(dst,src) | dst <- order, Just src <- [lookup dst pending]]
                 split (keep, pushed) pair@(dst, src)
                   | dst == src = (Set.insert dst keep, pushed)
