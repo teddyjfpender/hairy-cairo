@@ -121,5 +121,6 @@ import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Opt.ZeroRange
 import HairyCairoSpec.Opt.WideFold
 import HairyCairoSpec.Opt.Compact
+import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Opt.Sort
 import HairyCairoSpec.Gas.Cost
