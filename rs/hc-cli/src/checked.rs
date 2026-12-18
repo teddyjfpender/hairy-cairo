@@ -104,6 +104,20 @@ pub(crate) fn read_costs(
 }
 
 impl Policy {
+    pub(crate) fn project(
+        key: &str,
+        require_complete: bool,
+        costs: Option<PathBuf>,
+        reject_external: bool,
+    ) -> Self {
+        Self {
+            require_complete,
+            costs,
+            reject_external,
+            receipt: require_complete.then(|| format!("{key}.receipt.json").into()),
+        }
+    }
+
     pub(crate) fn validate(&self, options: &Backend) -> Result<()> {
         if self.require_complete {
             ensure!(

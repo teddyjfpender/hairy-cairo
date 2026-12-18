@@ -1,0 +1,321 @@
+//! Offline Scarb v1 graph selection. Path-bearing metadata stays in private
+//! scratch space. Published source identities are workspace or package relative.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail, ensure};
+use hc_core::{CairoTarget, sha256_hex};
+use serde_json::{Value, json};
+
+use crate::tool;
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Selection {
+    /// A workspace or member Scarb.toml.
+    #[arg(long, default_value = "Scarb.toml")]
+    manifest_path: PathBuf,
+    /// Path to the Scarb metadata provider. Defaults to `HC_SCARB` or `scarb` on PATH.
+    #[arg(long)]
+    scarb: Option<PathBuf>,
+    /// Version of both Cairo and the Scarb metadata provider.
+    #[arg(long, value_name = "VERSION")]
+    target_cairo: Option<CairoTarget>,
+    /// Limit compilation to these workspace package names.
+    #[arg(long, short = 'p', value_delimiter = ',')]
+    package: Vec<String>,
+    /// Select a target by name.
+    #[arg(long)]
+    target_name: Option<String>,
+    /// Select a Scarb target kind.
+    #[arg(long)]
+    target_kind: Option<String>,
+    /// Scarb compilation profile.
+    #[arg(long, default_value = "dev")]
+    profile: String,
+    /// Enable these Scarb features.
+    #[arg(long, value_delimiter = ',', conflicts_with = "all_features")]
+    features: Vec<String>,
+    #[arg(long, conflicts_with = "no_default_features")]
+    all_features: bool,
+    #[arg(long)]
+    no_default_features: bool,
+    /// Require an up-to-date existing Scarb.lock.
+    #[arg(long)]
+    locked: bool,
+}
+
+pub(super) struct Workspace {
+    pub(super) metadata: Value,
+    pub(super) units: BTreeMap<String, Value>,
+    pub(super) root: PathBuf,
+    pub(super) profile: String,
+    pub(super) target: CairoTarget,
+}
+
+pub(super) fn string<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
+    obj[key].as_str().with_context(|| format!("missing Scarb {key}"))
+}
+
+fn array<'a>(obj: &'a Value, key: &str) -> Result<&'a [Value]> {
+    obj[key].as_array().map(Vec::as_slice).with_context(|| format!("missing Scarb {key}"))
+}
+
+pub(super) fn package<'a>(doc: &'a Value, id: &str) -> Result<&'a Value> {
+    let mut matches = array(doc, "packages")?.iter().filter(|v| v["id"] == id);
+    let found = matches.next().context("missing Scarb package")?;
+    ensure!(matches.next().is_none(), "ambiguous Scarb package");
+    Ok(found)
+}
+
+fn filename_part(name: &str) -> Result<()> {
+    ensure!(
+        !name.is_empty()
+            && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'),
+        "invalid package, component or target name {name:?}"
+    );
+    Ok(())
+}
+
+impl Selection {
+    fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
+        let tool = self.scarb.clone().unwrap_or_else(|| tool("HC_SCARB", "scarb"));
+        let release = Command::new(&tool).arg("--version").output().context("cannot run Scarb")?;
+        let version = std::str::from_utf8(&release.stdout)?;
+        let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
+        let sierra = match target {
+            CairoTarget::V2_19_6 => "1.9.5",
+            CairoTarget::V2_22_0 => "1.10.0",
+        };
+        ensure!(
+            release.status.success()
+                && lines.next() == Some(format!("scarb {target}").as_str())
+                && lines.next() == Some(format!("cairo: {target}").as_str())
+                && lines.next() == Some(format!("sierra: {sierra}").as_str()),
+            "expected Scarb and Cairo {target} with Sierra {sierra}"
+        );
+        let mut command = Command::new(&tool);
+        command
+            .arg("--offline")
+            .arg("--manifest-path")
+            .arg(manifest)
+            .arg("--profile")
+            .arg(&self.profile);
+        for name in ["SCARB_FEATURES", "SCARB_ALL_FEATURES", "SCARB_NO_DEFAULT_FEATURES"] {
+            command.env_remove(name);
+        }
+        command.args(["metadata", "--format-version", "1"]);
+        if local {
+            command.arg("--no-deps");
+        }
+        if !self.features.is_empty() {
+            command.arg("--features").arg(self.features.join(","));
+        }
+        if self.all_features {
+            command.arg("--all-features");
+        }
+        if self.no_default_features {
+            command.arg("--no-default-features");
+        }
+        let output = command.output().context("running offline Scarb metadata")?;
+        ensure!(
+            output.status.success(),
+            "Scarb metadata failed: {}{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let doc: Value =
+            serde_json::from_slice(&output.stdout).context("invalid Scarb metadata")?;
+        ensure!(
+            doc["version"] == 1
+                && doc["current_profile"] == self.profile
+                && doc["app_version_info"]["version"] == target.version()
+                && doc["app_version_info"]["cairo"]["version"] == target.version(),
+            "Scarb metadata profile or compiler mismatch"
+        );
+        Ok(doc)
+    }
+
+    pub(super) fn resolve(&self) -> Result<Workspace> {
+        let manifest = self.manifest_path.canonicalize().context("resolving Scarb manifest")?;
+        let target = self.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+        let metadata = if self.locked {
+            let local = self.metadata(&manifest, target, true)?;
+            super::locked::resolve(&manifest, &local, |path| self.metadata(path, target, false))?
+        } else {
+            self.metadata(&manifest, target, false)?
+        };
+        let workspace = &metadata["workspace"];
+        let root = Path::new(string(workspace, "root")?).canonicalize()?;
+        let primary = Path::new(string(workspace, "manifest_path")?).canonicalize()?;
+        ensure!(primary == root.join("Scarb.toml"), "invalid Scarb workspace manifest");
+        let members = array(workspace, "members")?;
+        let mut selected = BTreeSet::new();
+        let mut known = primary == manifest;
+        for id in members {
+            let pkg = package(&metadata, id.as_str().context("invalid Scarb member id")?)?;
+            let name = string(pkg, "name")?;
+            let path = Path::new(string(pkg, "manifest_path")?).canonicalize()?;
+            known |= path == manifest;
+            if if self.package.is_empty() {
+                manifest == primary || manifest == path
+            } else {
+                self.package.iter().any(|p| p == name)
+            } {
+                selected.insert(string(pkg, "id")?);
+            }
+        }
+        ensure!(known, "Scarb metadata does not name the requested manifest");
+        let mut units = BTreeMap::new();
+        let mut built = BTreeSet::new();
+        for unit in array(&metadata, "compilation_units")? {
+            let id = string(unit, "package")?;
+            if !selected.contains(id) {
+                continue;
+            }
+            let name = string(package(&metadata, id)?, "name")?;
+            let t = &unit["target"];
+            let kind = string(t, "kind")?;
+            let label = string(t, "name")?;
+            if kind == "test"
+                || self.target_kind.as_ref().is_some_and(|k| k != kind)
+                || self.target_name.as_ref().is_some_and(|k| k != label)
+            {
+                continue;
+            }
+            for part in [name, kind, label] {
+                filename_part(part)?;
+            }
+            let key = format!("{name}.{kind}.{label}");
+            ensure!(
+                units.insert(key.clone(), unit.clone()).is_none(),
+                "duplicate Scarb target {key}"
+            );
+            built.insert(name);
+        }
+        for name in &self.package {
+            ensure!(built.contains(name.as_str()), "missing requested package or target {name}");
+        }
+        ensure!(!units.is_empty(), "no matching Scarb compilation units");
+        Ok(Workspace { metadata, units, root, profile: self.profile.clone(), target })
+    }
+}
+
+/// Bind every module under the target directory, including conditionally
+/// inactive files. A new module or edited dependency also invalidates replay.
+#[derive(PartialEq, Eq, Default)]
+pub(super) struct Snapshot {
+    pub(super) files: BTreeMap<String, String>,
+    paths: BTreeMap<PathBuf, String>,
+}
+
+impl Snapshot {
+    fn file(&mut self, path: &Path, name: String) -> Result<()> {
+        ensure!(path.symlink_metadata()?.is_file(), "expected regular file {}", path.display());
+        let digest = sha256_hex(&fs::read(path)?);
+        ensure!(
+            self.files.insert(name.clone(), digest).is_none(),
+            "duplicate project input {name}"
+        );
+        self.paths.insert(path.canonicalize()?, name);
+        Ok(())
+    }
+
+    fn sources(&mut self, root: &Path, label: &str) -> Result<()> {
+        for item in fs::read_dir(root)? {
+            let item = item?;
+            let kind = item.file_type()?;
+            let name = item
+                .file_name()
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("non-UTF-8 source path"))?;
+            let key = format!("{label}/{name}");
+            ensure!(!kind.is_symlink(), "unsupported source tree link {key}");
+            if kind.is_dir() {
+                self.sources(&item.path(), &key)?;
+            } else if item.path().extension().is_some_and(|ext| ext == "cairo") {
+                self.file(&item.path(), key)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn loaded(&self, sources: &[PathBuf], metadata: &Path) -> Result<BTreeSet<String>> {
+        let private = metadata.canonicalize()?;
+        let mut files = BTreeSet::new();
+        for source in sources {
+            let path = source.canonicalize()?;
+            if private == path {
+                continue;
+            }
+            let name = self
+                .paths
+                .get(&path)
+                .with_context(|| format!("unbound native source {}", source.display()))?;
+            files.insert(name.clone());
+        }
+        ensure!(!files.is_empty(), "no Scarb inputs loaded");
+        Ok(files)
+    }
+}
+
+impl Workspace {
+    pub(super) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {
+        let mut result = Snapshot::default();
+        result.file(&self.root.join("Scarb.toml"), "workspace/Scarb.toml".into())?;
+        let lock = self.root.join("Scarb.lock");
+        if lock.try_exists()? {
+            result.file(&lock, "workspace/Scarb.lock".into())?;
+        }
+        let mut labels = BTreeMap::new();
+        let components = array(unit, "components_data")?;
+        for item in components {
+            let pkg = package(&self.metadata, string(item, "package")?)?;
+            let name = string(pkg, "name")?;
+            filename_part(name)?;
+            let label = format!("{name}@{}", string(pkg, "version")?);
+            ensure!(
+                labels.insert(string(item, "id")?, label.clone()).is_none(),
+                "duplicate component"
+            );
+            let source = Path::new(string(item, "source_path")?).canonicalize()?;
+            let root = Path::new(string(pkg, "root")?).canonicalize()?;
+            ensure!(source.starts_with(&root), "component root mismatch {name}");
+            result.file(Path::new(string(pkg, "manifest_path")?), format!("{label}/Scarb.toml"))?;
+            result.sources(
+                source.parent().context("missing component directory")?,
+                &format!("{label}/src"),
+            )?;
+        }
+        let mut graph = BTreeMap::new();
+        for item in components {
+            let pkg = package(&self.metadata, string(item, "package")?)?;
+            let label = &labels[string(item, "id")?];
+            let mut deps = BTreeSet::new();
+            for dependency in array(item, "dependencies")? {
+                let id = string(dependency, "id")?;
+                if let Some(name) = labels.get(id) {
+                    deps.insert(name);
+                } else if !array(unit, "cairo_plugins")?
+                    .iter()
+                    .any(|p| p["component_dependency_id"] == id)
+                {
+                    bail!("missing dependency edge for {label}");
+                }
+            }
+            let origin = string(pkg, "source")?.split('+').next().context("empty source")?;
+            let entry =
+                Path::new(string(item, "source_path")?).strip_prefix(string(pkg, "root")?)?;
+            let fields = json!({"origin":origin,"edition":pkg["edition"],"entry":entry,
+                               "cfg":item["cfg"],"dependencies":deps});
+            ensure!(graph.insert(label, fields).is_none(), "ambiguous project dependency {label}");
+        }
+        Ok((
+            result,
+            json!({"components":graph,"cfg":unit["cfg"],"compiler":unit["compiler_config"],
+                           "params":unit["target"]["params"]}),
+        ))
+    }
+}

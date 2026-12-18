@@ -9,7 +9,7 @@ mod inline;
 mod narrow;
 mod propose;
 mod share;
-mod store;
+pub(crate) mod store;
 mod tail;
 pub(crate) mod traces;
 mod widths;

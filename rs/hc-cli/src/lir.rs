@@ -39,6 +39,15 @@ pub(crate) struct Capture<'a> {
 }
 
 impl Options {
+    pub(crate) fn project(key: &str, require_lir: bool) -> Self {
+        Self {
+            lir: Some(format!("{key}.lir.json").into()),
+            lir_cert: Some(format!("{key}.lir-cert.json").into()),
+            require_lir,
+            lir_receipt: require_lir.then(|| format!("{key}.lir-receipt.json").into()),
+        }
+    }
+
     pub(crate) fn capture(
         &self,
         frontend: Frontend,

@@ -9,6 +9,7 @@ mod checked;
 mod compare;
 mod lir;
 mod output;
+mod project;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -31,6 +32,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Build native artifacts for an offline Scarb workspace.
+    Build(project::Options),
     /// Compile Sierra text or versioned JSON to the CASM artifact (`casm.json`), optionally writing the
     /// `hc-cert/sierra-casm/v1` certificate (canonical JSON).
     #[command(visible_alias = "compile-sierra")]
@@ -234,6 +237,17 @@ fn frontend_bytes(
     target: CairoTarget,
     capture: Option<&lir::Capture<'_>>,
 ) -> Result<FrontInput, Failure> {
+    frontend_with_metadata(source, mode, gas, target, capture, None)
+}
+
+fn frontend_with_metadata(
+    source: &Path,
+    mode: Frontend,
+    gas: bool,
+    target: CairoTarget,
+    capture: Option<&lir::Capture<'_>>,
+    metadata: Option<&Path>,
+) -> Result<FrontInput, Failure> {
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
@@ -269,6 +283,9 @@ fn frontend_bytes(
         .args(["-o", "-"]);
     if matches!(mode, Frontend::Native) {
         proc.arg("--with-sources").args(["--target-cairo", target.version()]);
+        if let Some(path) = metadata {
+            proc.env("HC_SCARB_METADATA", path);
+        }
         if let Some(capture) = capture {
             capture.request(&mut proc);
         }
@@ -480,6 +497,7 @@ fn compile(
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
+        Command::Build(options) => project::run(&options)?,
         Command::Compile { sierra, out, entry_costs, options } => {
             options.policy.validate(&options)?;
             let bytes =

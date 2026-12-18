@@ -1,0 +1,205 @@
+//! Native offline workspace builds. Scarb resolves the graph, hc-hs produces
+//! the placed program and Sierra, and the normal Rust driver performs lowering.
+//! Replay reconstructs filenames and content from an independent workspace.
+
+mod graph;
+mod locked;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+
+use self::graph::{Selection, Workspace, package, string};
+use crate::bundle::store::Store;
+use crate::scratch::Scratch;
+use crate::{
+    Backend, ClaimsArg, Failure, FrontInput, Frontend, checked, compile, frontend_with_metadata,
+    lir,
+};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Options {
+    #[command(flatten)]
+    selection: Selection,
+    /// Fresh output directory, or an existing build to check with --verify.
+    #[arg(short = 'o', long)]
+    out: PathBuf,
+    /// Rebuild from current inputs and require an exact match to all supplied files.
+    #[arg(long)]
+    verify: bool,
+    #[command(flatten)]
+    evidence: Evidence,
+}
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent CLI switches for metering and the two proof stages"
+)]
+#[derive(Debug, clap::Args)]
+struct Evidence {
+    /// Disable automatic withdrawals even if the selected profile enables them.
+    #[arg(long)]
+    no_gas: bool,
+    /// Directory of verifier-supplied <package>.<kind>.<target>.costs.json files.
+    #[arg(long, requires = "require_complete", conflicts_with = "no_gas")]
+    costs: Option<PathBuf>,
+    /// Directory of <package>.<kind>.<target>.entries.json files.
+    #[arg(long, conflicts_with = "no_gas")]
+    entry_costs: Option<PathBuf>,
+    /// Require dual production and the complete Lean lowering verdict for every unit.
+    #[arg(long)]
+    require_complete: bool,
+    /// Require a matching placed Lowered receipt for every native compilation.
+    #[arg(long, requires = "require_complete")]
+    require_lir: bool,
+    /// Disallow every external proof scope.
+    #[arg(long, requires = "require_complete")]
+    reject_external: bool,
+}
+
+impl Evidence {
+    fn backend(
+        &self,
+        workspace: &Workspace,
+        key: &str,
+        unit: &Value,
+        store: &mut Store,
+    ) -> Result<Backend> {
+        let gas =
+            unit["compiler_config"]["enable_gas"].as_bool().context("missing Scarb enable_gas")?
+                && !self.no_gas;
+        ensure!(
+            gas || (self.costs.is_none() && self.entry_costs.is_none()),
+            "unexpected gas inputs for unmetered target {key}"
+        );
+        let costs = self.costs.as_ref().map(|dir| bind(store, dir, key, "costs")).transpose()?;
+        let options = Backend {
+            target_cairo: Some(workspace.target),
+            no_gas: !gas,
+            cert_v1: Some(format!("{key}.cert.json").into()),
+            gas_meta: gas.then(|| format!("{key}.gas.json").into()),
+            claims: Some(ClaimsArg::Registry),
+            o2_ir: None,
+            policy: checked::Policy::project(
+                key,
+                self.require_complete,
+                costs,
+                self.reject_external,
+            ),
+        };
+        options.policy.validate(&options)?;
+        Ok(options)
+    }
+}
+
+fn bind(store: &mut Store, dir: &Path, key: &str, suffix: &str) -> Result<PathBuf> {
+    let name = format!("{key}.{suffix}.json");
+    let source = dir.join(&name);
+    let bytes =
+        fs::read(&source).with_context(|| format!("reading trusted input {}", source.display()))?;
+    store.put(&name, bytes)?;
+    Ok(store.path(&name))
+}
+
+fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
+    let plugins = unit["cairo_plugins"].as_array().context("missing plugin list")?;
+    if !plugins.is_empty() {
+        return Err(Failure::Unsupported(format!(
+            "OBL-PROJECT-PLUGIN: unsupported Scarb plugins in {key}"
+        )));
+    }
+    if unit["target"]["kind"] != "lib" {
+        return Err(Failure::Unsupported(format!(
+            "OBL-PROJECT-TARGET: packaging unavailable for {key}"
+        )));
+    }
+    Ok(())
+}
+
+impl Workspace {
+    fn build_unit(
+        &self,
+        store: &mut Store,
+        key: &str,
+        unit: &Value,
+        policy: &Evidence,
+    ) -> Result<Value, Failure> {
+        let (snapshot, graph) = self.snapshot(unit)?;
+        let pkg = package(&self.metadata, string(unit, "package")?)?;
+        let source = Path::new(string(pkg, "manifest_path")?);
+        let work = Scratch::new(&std::env::temp_dir())?;
+        let metadata = work.path("metadata.json");
+        let mut selected = self.metadata.clone();
+        selected["compilation_units"] = json!([unit]);
+        fs::write(&metadata, serde_json::to_vec(&selected).context("encoding metadata")?)
+            .context("staging selected compilation unit")?;
+        let options = policy.backend(self, key, unit, store)?;
+        let gas = !options.no_gas;
+        let proof = lir::Options::project(key, policy.require_lir);
+        let capture = proof.capture(Frontend::Native, &options)?.context("missing project LIR")?;
+        let FrontInput { bytes, sources } = frontend_with_metadata(
+            source,
+            Frontend::Native,
+            gas,
+            self.target,
+            Some(&capture),
+            Some(&metadata),
+        )?;
+        let loaded = snapshot.loaded(&sources, &metadata)?;
+        let program = hc_sierra::parse_json(&bytes).context("expected native Sierra")?;
+        let entries =
+            policy.entry_costs.as_ref().map(|dir| bind(store, dir, key, "entries")).transpose()?;
+        let casm = format!("{key}.casm.json");
+        let mut artifacts = compile(
+            &bytes,
+            &program,
+            Path::new(&casm),
+            &options,
+            ClaimsArg::Registry,
+            entries.as_deref(),
+        )?;
+        artifacts.extend(capture.collect(&bytes, &program, self.target, gas)?);
+        store.put(&format!("{key}.sierra.json"), bytes)?;
+        for (path, contents) in artifacts {
+            store.put(path.to_str().context("expected UTF-8 artifact filename")?, contents)?;
+        }
+        Ok(json!({
+            "name":pkg["name"],"version":pkg["version"],"name_in_profile":unit["target"]["name"],
+            "kind":unit["target"]["kind"],"metered":gas,"graph":graph,
+            "sources":snapshot.files,"loaded":loaded
+        }))
+    }
+}
+
+pub(crate) fn run(options: &Options) -> Result<(), Failure> {
+    let workspace = options.selection.resolve()?;
+    for (key, unit) in &workspace.units {
+        supported(key, unit)?;
+    }
+    let mut store = Store::open(&options.out, options.verify)?;
+    let mut units = serde_json::Map::new();
+    for (key, unit) in &workspace.units {
+        units.insert(key.clone(), workspace.build_unit(&mut store, key, unit, &options.evidence)?);
+    }
+    for (key, unit) in &workspace.units {
+        let (snapshot, graph) = workspace.snapshot(unit)?;
+        if units[key]["sources"] != json!(snapshot.files) || units[key]["graph"] != graph {
+            return Err(anyhow::anyhow!("project inputs changed during build of {key}").into());
+        }
+    }
+    let manifest = json!({
+        "format":"hc-project/v1", "frontend":"native", "target":workspace.target.version(),
+        "scarb":workspace.metadata["app_version_info"], "profile":workspace.profile,
+        "require_complete":options.evidence.require_complete,
+        "require_lir":options.evidence.require_lir,
+        "reject_external":options.evidence.reject_external,
+        "units":units,"sha256":store.hashes()
+    });
+    store.json("manifest.json", &manifest)?;
+    store.finish(&options.out)?;
+    let action = if options.verify { "verified" } else { "built" };
+    println!("{action} {} native target(s) for Cairo {}", workspace.units.len(), workspace.target);
+    Ok(())
+}
