@@ -184,10 +184,12 @@ builtin env sp q raw args = do
     (op, [t]) | peel t == Named "ByteArray", op `elem` ["clone","rev"] ->
       bySnap ("byte_array_" <> op) (Named "ByteArray")
     ("append", [a, v]) -> unify sp a (array v) >> byRef "array_append" unit
+    ("span", [t]) | App "Box" (TySnapshot (TyFixedArray a k)) <- peel t, k > 0 ->
+      bySnap "boxed_span" (App "Span" a)
     ("span", [t]) -> do
       a <- asCollection t
       case peel t of
-        TyFixedArray {} -> typed "fixed_span" (App "Span" a)
+        TyFixedArray {} -> bySnap "fixed_span" (App "Span" a)
         _ -> bySnap "span" (App "Span" a)
     ("len", [t]) | peel t == Named "ByteArray" -> bySnap "byte_array_len" usize
     ("len", [t]) -> asCollection t >> arr "array_len" usize

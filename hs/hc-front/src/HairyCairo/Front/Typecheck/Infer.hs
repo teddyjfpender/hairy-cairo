@@ -324,7 +324,7 @@ parseType env = \case
   S.EParenthesized _ t -> parseType env t
   S.EFixedSizeArray s [ty] (Just size) -> do
     n <- constInteger env size
-    unless (n > 0 && n <= 32767) (outside s "fixed array length outside 1..32767")
+    unless (n >= 0 && n <= 32767) (outside s "fixed array length outside 0..32767")
     TyFixedArray <$> parseType env ty <*> pure n
   S.EUnderscore _ -> freshType
   x -> outside (S.exprAnn x) "expected a type"

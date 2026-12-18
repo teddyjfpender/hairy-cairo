@@ -135,6 +135,12 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic "fixed_span" _ [Expr _ _ (ESnapshot arr)]
+    | ty'@(TyFixedArray item k) <- exprTy arr, k > 0, Just c <- constantExpr arr -> do
+        ds <- typesOf
+        if sierraCopy ds ty'
+          then one (Op "const_as_box" [Type c,Value 0]) [] (box (TySnapshot ty')) >>= tupleSpan item ty'
+          else expression arr >>= snapshot >>= boxedSpan item ty'
   EIntrinsic op _ [x] | op `elem` ["Box","Nullable"], App wrapper item <- ty
     , wrapper == op, Just c <- constantExpr x -> do
         ptr <- one (Op "const_as_box" [Type c,Value 0]) [] (box item)
@@ -327,6 +333,17 @@ arraySnapshot firstTy a = case firstTy of
   TySnapshot (App "Array" item) -> pure (item,a)
   _ -> refuse ("array receiver " <> tyName firstTy)
 
+-- Fixed-size arrays use the tuple layout. A single boxed snapshot backs
+-- the entire span, including elements with nontrivial snapshot layouts.
+tupleSpan :: Ty -> Ty -> LVar -> Build LVar
+tupleSpan item tupleTy ptr = do
+  sa <- one (typed "span_from_tuple" tupleTy) [ptr] (TySnapshot (array item))
+  construct (App "Span" item) [sa]
+
+boxedSpan :: Ty -> Ty -> LVar -> Build LVar
+boxedSpan item tupleTy value =
+  one (typed "into_box" (TySnapshot tupleTy)) [value] (box (TySnapshot tupleTy)) >>= tupleSpan item tupleTy
+
 intrinsic :: Text -> [GenericArgC] -> Ty -> [Expr] -> [LVar] -> Build LVar
 intrinsic op gs t raw xs = do
   let firstTy = case raw of a : _ -> exprTy a; _ -> unit
@@ -405,10 +422,13 @@ intrinsic op gs t raw xs = do
       one (typed "array_append" item) [a,x] (array item) >>= setVar v
       unitValue
     ("span",_,[snap]) -> construct t [snap]
-    ("fixed_span",App "Span" item,[arr]) -> do
-      vals <- deconstruct arr
-      sa <- arrayOf item vals >>= snapshot
-      construct t [sa]
+    ("fixed_span",App "Span" item,[arr])
+      | TySnapshot tupleTy@(TyFixedArray _ k) <- firstTy ->
+        if k == 0 then arrayOf item [] >>= snapshot >>= \sa -> construct t [sa]
+        else boxedSpan item tupleTy arr
+    ("boxed_span",App "Span" item,[ptr])
+      | TySnapshot ptrTy@(App "Box" (TySnapshot tupleTy)) <- firstTy ->
+        one (typed "rename" ptrTy) [ptr] ptrTy >>= tupleSpan item tupleTy
     (_,_,[a]) | op `elem` ["array_len","is_empty"] -> do
       (item,sa) <- arrayInput a
       len <- one (typed "array_len" item) [sa] usize
@@ -547,9 +567,9 @@ intrinsic op gs t raw xs = do
     ("secp_generator",_,[]) -> generatorPoint t
     (_,_,[v]) | op `elem` ["set_block_number","set_block_timestamp","set_contract_address","set_caller_address"] -> do
       arg <- cast "into" felt v
-      snap <- arrayOf felt [arg] >>= snapshot
-      let spanTy = App "Span" felt
-      input <- construct spanTy [snap]
+      let tupleTy = TyTuple [felt]
+          spanTy = App "Span" felt
+      input <- construct tupleTy [arg] >>= snapshot >>= boxedSpan felt tupleTy
       _ <- one (Op "cheatcode" [Value (shortString op)]) [input] spanTy
       unitValue
     (_,App2 "Result" ok err,_) | "_syscall" `T.isSuffixOf` op -> do

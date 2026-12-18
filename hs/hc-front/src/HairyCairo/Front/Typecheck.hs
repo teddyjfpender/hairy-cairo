@@ -379,16 +379,23 @@ expression env raw = case raw of
   S.EInlineMacro _ path _ -> outside s ("macro " <> nameText (QualName (S.pathIdents path)))
   S.EFixedSizeArray _ xs count -> do
     es <- traverse rec xs
-    ys <- case (es, count) of
-      (_, Nothing) -> pure es
+    case (es, count) of
+      (_, Nothing) -> do
+        t <- if null es then freshType else common s es
+        pure (Expr (TyFixedArray t (toInteger (length es))) s (ETuple es))
       ([one], Just size) -> do
         n <- constInteger env size
         unless (n > 0 && n <= 32767) (outside s "fixed array size")
-        require s "Copy" [exprTy one]
-        pure (replicate (fromInteger n) one)
+        -- Cairo evaluates the initializer once. Repeating the expression
+        -- itself would also repeat calls, ref writes and gas withdrawals.
+        let t = exprTy one
+            arr = TyFixedArray t n
+        if n == 1 then pure (Expr arr s (ETuple [one])) else do
+          require s "Copy" [t]
+          v <- newVar
+          let values = replicate (fromInteger n) (Expr t s (EVar v))
+          pure (Expr arr s (ELet (PBind v) one (Expr arr s (ETuple values))))
       _ -> semError s "invalid fixed-size array"
-    t <- common s ys
-    pure (Expr (TyFixedArray t (toInteger (length ys))) s (ETuple ys))
   S.EUnderscore _ -> semError s "unexpected placeholder"
   where
     s = S.exprAnn raw

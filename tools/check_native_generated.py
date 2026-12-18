@@ -209,6 +209,55 @@ def generate(seed: int):
             *words.at(0)
         }
         """, unary(0, 1, PRIME - 1))
+    yield Case("fixed_span", """
+        #[inline(never)]
+        fn read(words: @[felt252; 3]) -> felt252 {
+            let mut s = words.span();
+            *s.pop_front().unwrap() + *s.at(1)
+        }
+        fn main(x: felt252) -> (felt252, felt252, felt252) {
+            let words = [x, 7, x + 11];
+            let fixed = [17, 19, 23].span();
+            (read(@words), *words.span().at(1), *fixed.at(2))
+        }
+        """, unary(0, 1, 11, PRIME - 1))
+    yield Case("fixed_span_box", """
+        fn main(x: u32) -> (u32, u32) {
+            let words = BoxTrait::new(@[x, 7_u32, x]);
+            let s = (@words).span();
+            (*s.at(0), *s.at(1))
+        }
+        """, unary(0, 7, 65536, 2**32 - 1))
+    yield Case("fixed_span_empty", """
+        fn main() -> u32 {
+            let words: [felt252; 0] = [];
+            words.span().len()
+        }
+        """, ((),))
+    yield Case("fixed_repeat_once", """
+        #[inline(never)]
+        fn advance(ref x: felt252) -> felt252 { x += 1; x }
+        fn main(mut x: felt252) -> (felt252, felt252, felt252, felt252) {
+            let [a, b, c] = [advance(ref x); 3];
+            (x, a, b, c)
+        }
+        """, unary(0, 37, PRIME - 1))
+    yield Case("fixed_repeat_one_linear", """
+        fn main(x: u64) -> u64 {
+            let [words] = [array![x]; 1];
+            *words.at(0)
+        }
+        """, unary(0, 37, 2**64 - 1))
+    yield Case("fixed_span_linear", """
+        fn main(x: felt252) -> (u32, felt252, felt252) {
+            let words = [array![x, 7], array![x + 11]];
+            let s = words.span();
+            let n = s.len();
+            let a = *s.at(0).at(0);
+            let [_, last] = words;
+            (n, a, *last.at(0))
+        }
+        """, unary(0, 13, PRIME - 1))
     divisor = 19
     yield Case("bounded_divrem", f"""
         #[feature("bounded-int-utils")]
@@ -779,6 +828,9 @@ def generate(seed: int):
         "negative_u8": "fn main() -> u8 { -1 }",
         "overflow_u16": "fn main() -> u16 { 65536 }",
         "missing_type": "fn main() { let _ = array![]; }",
+        "fixed_repeat_zero": "fn main() -> u32 { let words = [7; 0]; words.span().len() }",
+        "fixed_repeat_linear": "fn main() -> u32 { let words = [array![7]; 2]; words.span().len() }",
+        "fixed_span_uninferred": "fn main() -> u32 { let words = []; words.span().len() }",
         "bad_arg": "fn f(x: u8) {} fn main() { f(4_u64); }",
         "missing_ref": "fn f(ref x: u8) {} fn main() { let mut x = 4; f(x); }",
         "immutable": "fn main() { let n = 0; n = 1; }",
