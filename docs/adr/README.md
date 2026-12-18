@@ -27,4 +27,5 @@ except to mark them superseded.
 | [0020](0020-checked-builds.md) | Replayable off-chain compiler output | Accepted |
 | [0021](0021-priced-gas.md) | Bind builtin counts to verifier-supplied gas prices | Proposed |
 | [0022](0022-typed-refinement.md) | Typed refinement and complete-only verification | Proposed |
-| [0023](0023-guarded-integer-folds.md) | Guarded integer folds for unmetered programs | Proposed |
+| [0023](0023-guarded-integer-folds.md) | Guarded integer folds for unmetered programs | Accepted |
+| [0024](0024-narrow-product.md) | Wide multiplication with a narrow factor | Proposed |
