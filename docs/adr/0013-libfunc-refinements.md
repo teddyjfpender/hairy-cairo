@@ -235,3 +235,18 @@ are verified in order, the u32 bounds turn the equations into the unique
 natural decomposition of the input. All three producers agree to leave
 the split unclaimed when the tokens cross a call, as in blake_guarantees.
 The partial checker rejects a claim if any required consumer is missing.
+
+## Two-limb division
+
+The six range checks of u256_safe_divmod bound both quotient limbs, both
+remainder limbs, one difference and the smaller factor of a cross term.
+Selecting a comparison arm by hint cannot evade either bound. The VM
+itself forces the other cross term to vanish. The single carry between
+limbs is a bit by the Cairo primality proof.
+
+One multiplication remains in a linear guarantee. Either its verifier
+runs immediately or one unused quotient or remainder is dropped first.
+The kernel checks the source variable identities, and a partial claim
+also requires the intervening drop and the verifier to be claimed.
+Together these obligations prove natural quotient and remainder, with
+canonical u128 limbs, for every 256-bit input and nonzero divisor.

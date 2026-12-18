@@ -35,6 +35,7 @@ import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.Words
+import HairyCairoSpec.Refine.Libfuncs.DoubleDiv
 
 /-! # Registry of certified libfunc implementations
 
@@ -229,6 +230,8 @@ inductive Impl where
   | doubleRoot
   /-- Split one 128-bit cell into four bounded-int guarantees. -/
   | wordWitness
+  /-- Unsigned 256-bit division with one multiplication guarantee. -/
+  | doubleDiv
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -269,6 +272,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .doubleDiv => fun _ => Sierra.doubleDivWitness
   | .wordWitness => fun _ => Sierra.wordWitness
   | .doubleRoot => fun _ => Sierra.doubleRoot
   | .byteReverse => Sierra.byteReverse.atRun
@@ -360,6 +364,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .doubleDiv => doubleDivImpl ins
   | .wordWitness => wordWitnessImpl ins
   | .doubleRoot => doubleRootImpl ins
   | .byteReverse => byteReverseImpl ins
@@ -492,6 +497,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | doubleDiv => intro _; exact (doubleDivImpl_sound h).heap
   | wordWitness => intro _; exact (wordWitnessImpl_sound h).heap
   | doubleRoot => intro _; exact (doubleRootImpl_sound h).heap
   | byteReverse => intro _; exact byteReverseImpl_sound h
@@ -610,6 +616,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .doubleDiv => ``HairyCairoSpec.Refine.doubleDivImpl_sound
   | .wordWitness => ``HairyCairoSpec.Refine.wordWitnessImpl_sound
   | .doubleRoot => ``HairyCairoSpec.Refine.doubleRootImpl_sound
   | .byteReverse => ``HairyCairoSpec.Refine.byteReverseImpl_sound
@@ -691,6 +698,16 @@ def renderCellTest (name : String) (lhs rhs : CellRef) : String :=
   s!"Core(Core({name} \{ lhs: Deref({renderCell lhs}), rhs: Deref({renderCell rhs}), \
     dst: {renderCell ⟨.ap, 0⟩} }))"
 
+/-- The high and low candidate cells appear explicitly in the hint. -/
+def renderWideMul (a b hi lo : CellRef) : String :=
+  s!"Core(Core(WideMul128 \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+    high: {renderCell hi}, low: {renderCell lo} }))"
+
+/-- The comparison selects an order for two multiplication operands. -/
+def renderOrder (a b dst : CellRef) : String :=
+  s!"Core(Core(TestLessThan \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+    dst: {renderCell dst} }))"
+
 /-- Check the advertised linear split parameters as well as the constrained code. -/
 def renderLinearSplit (value : CellRef) (limit M : Nat) (x y : CellRef) : String :=
   s!"Core(Core(LinearSplit \{ value: Deref({renderCell value}), \
@@ -756,8 +773,7 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       [(0, renderTestLessThan canonical (2 ^ 128) (tmp 0))]
     | none => []
   | .mulWitness, [[.deref a], [.deref b]] =>
-    [(0, s!"Core(Core(WideMul128 \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
-      high: {renderCell (tmp 0)}, low: {renderCell (tmp 1)} }))")]
+    [(0, renderWideMul a b (tmp 0) (tmp 1))]
   | .verifyMul, [_, [.deref a, _, _, .deref lo]] =>
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
@@ -805,6 +821,15 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       sqrt1: {renderCell (tmp 1)}, remainder_low: {renderCell (tmp 2)}, \
       remainder_high: {renderCell (tmp 3)}, \
       sqrt_mul_2_minus_remainder_ge_u128: {renderCell (tmp 4)} }))")]
+  | .doubleDiv, [_, [.deref x, .deref y], [.deref d, .deref e]] =>
+    [(0, s!"Core(Core(Uint256DivMod \{ dividend0: Deref({renderCell x}), \
+      dividend1: Deref({renderCell y}), divisor0: Deref({renderCell d}), \
+      divisor1: Deref({renderCell e}), quotient0: {renderCell (tmp 0)}, \
+      quotient1: {renderCell (tmp 1)}, remainder0: {renderCell (tmp 2)}, \
+      remainder1: {renderCell (tmp 3)} }))"),
+     (16, renderWideMul ((tmp 0).shift 7) (d.shift 7) (tmp 1) (tmp 0)),
+     (23, renderOrder ((tmp 0).shift 12) (e.shift 12) (tmp 2)),
+     (35, renderOrder ((tmp 1).shift 13) (d.shift 13) (tmp 1))]
   | .wordWitness, [[.deref a]] =>
     [(0, renderDivMod a (2 ^ 32) (tmp 3) (tmp 5)),
      (0, renderDivMod (tmp 3) (2 ^ 32) (tmp 4) (tmp 6)),

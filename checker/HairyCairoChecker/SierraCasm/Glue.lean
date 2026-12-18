@@ -86,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .doubleDiv => "u256_safe_divmod"
   | .wordWitness => "u128_to_u32_guarantees"
   | .doubleRoot => "u256_sqrt"
   | .byteReverse => "u128_byte_reverse"
@@ -266,7 +267,7 @@ structure Report where
 /-- An additional assumption or a restriction on what the refinement establishes.
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
-  | .mulWitness | .wordWitness => some "deferred"
+  | .mulWitness | .wordWitness | .doubleDiv => some "deferred"
   | .syscallFrame _ => some "external_system"
   | .builtin _ | .byteReverse => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
@@ -324,6 +325,7 @@ def deferredAt (p : Sierra) (md : Meta) (i : Nat) :
   match sourceAt p md i with
   | some (.mulWitness, args, brs) => some (productDeferred, args, brs)
   | some (.wordWitness, args, brs) => some (wordDeferred, args, brs)
+  | some (.doubleDiv, args, brs) => some (doubleDivDeferred, args, brs)
   | _ => none
 
 /-- Exactly the verifier for this kind of token. -/
@@ -345,10 +347,10 @@ def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKi
 
 /-- A division can immediately discard its unused quotient or remainder. -/
 def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
-    (k : TokenKind) (i : Nat) (ts : List Nat) : Bool :=
+    (k : TokenKind) (i : Nat) (ts ordinary : List Nat) : Bool :=
   match sourceAt p md i with
   | some (.drop, [x], [⟨none, []⟩]) =>
-    !ts.contains x && mark i .drop && chainAt p md mark k (i+1) ts
+    !ts.contains x && ordinary.contains x && mark i .drop && chainAt p md mark k (i+1) ts
   | _ => false
 
 /-- Source-level shape and variable checks. A partial certificate must
@@ -361,7 +363,7 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
     let ts := if d.back then ids.reverse else ids
     xs.length == d.offset + d.count && decide ids.Nodup &&
       (chainAt p md mark d.kind (i+1) ts ||
-        d.discard && afterDrop p md mark d.kind (i+1) ts)
+        d.discard && afterDrop p md mark d.kind (i+1) ts ((xs.take d.offset).drop 1))
   | _ => false
 
 /-- The kernel uses only the source and verifier metadata. -/

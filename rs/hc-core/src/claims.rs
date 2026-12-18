@@ -61,6 +61,8 @@ pub fn lemma(implementation: &str) -> Option<&'static str> {
 /// A single-fallthrough statement that can discharge a pending guarantee.
 #[derive(Debug)]
 pub enum Consumer<'a, T> {
+    /// A discarded ordinary result before checking the product tokens.
+    Drop(&'a T),
     /// Range-check argument, guarantee, and range-check result.
     Product(&'a T, &'a T, &'a T),
     /// The analogous arguments for the zero-based u32 verifier.
@@ -75,24 +77,36 @@ pub fn paired<'a, T: Eq + 'a>(
     results: Option<&'a [T]>,
     mut step: impl FnMut(usize) -> Option<Consumer<'a, T>>,
 ) -> bool {
-    let (offset, count, word) = match name {
-        "u128_guarantee_mul" => (2, 1, false),
-        "u128_to_u32_guarantees" => (0, 4, true),
+    let (offset, count, word, division) = match name {
+        "u128_guarantee_mul" => (2, 1, false, false),
+        "u128_to_u32_guarantees" => (0, 4, true, false),
+        "u256_safe_divmod" => (3, 1, false, true),
         _ => return true,
     };
     let Some(outputs) = results.filter(|xs| xs.len() == offset + count) else {
         return false;
     };
-    let tokens = &outputs[offset..];
-    for (index, token) in tokens.iter().enumerate() {
-        let (rc, arg, out) = match step(index + 1) {
+    let mut tokens = &outputs[offset..];
+    let mut index = 1;
+    if division && let Some(Consumer::Drop(x)) = step(index) {
+        if !outputs[1..offset].contains(x) || tokens.contains(x) {
+            return false;
+        }
+        index += 1;
+    }
+    while let Some((token, rest)) =
+        if division { tokens.split_last() } else { tokens.split_first() }
+    {
+        let (rc, arg, out) = match step(index) {
             Some(Consumer::Word(r, t, w)) if word => (r, t, w),
             Some(Consumer::Product(r, t, w)) if !word => (r, t, w),
             _ => return false,
         };
-        if arg != token || [rc, arg, out].iter().any(|x| tokens[index + 1..].contains(x)) {
+        if arg != token || [rc, arg, out].iter().any(|x| rest.contains(x)) {
             return false;
         }
+        tokens = rest;
+        index += 1;
     }
     true
 }

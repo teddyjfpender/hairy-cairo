@@ -322,15 +322,26 @@ v1CertificateWith claims prog compiled = do
         Just (inv, ws)
       _ -> Nothing
     paired idx generic = case generic of
-      "u128_guarantee_mul" -> check 2 1 (LongId "u128_mul_guarantee_verify" [])
-      "u128_to_u32_guarantees" -> check 0 4
+      "u128_guarantee_mul" -> check 2 1 False productVerifier
+      "u256_safe_divmod" -> check 3 1 True productVerifier
+      "u128_to_u32_guarantees" -> check 0 4 False
         (LongId "bounded_int_guarantee_verify" [ArgValue 0, ArgValue (2 ^ (32 :: Int) - 1)])
       _ -> True
       where
-        check offset count verifier = case adjacent idx of
+        productVerifier = LongId "u128_mul_guarantee_verify" []
+        check offset count division verifier = case adjacent idx of
           Just (_, xs) | length xs == offset + count ->
-            verify verifier (idx + 1) (drop offset xs)
+            let ts = drop offset xs
+             in if division then afterDrop (drop 1 (take offset xs)) (reverse ts)
+                            else verify verifier (idx + 1) ts
           _ -> False
+          where
+            afterDrop ordinary ts = case adjacent (idx + 1) of
+              Just (inv, [])
+                | [x] <- invArgs inv
+                , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
+                , x `elem` ordinary && x `notElem` ts -> verify verifier (idx + 2) ts
+              _ -> verify verifier (idx + 1) ts
         verify _ _ [] = True
         verify verifier i (t : rest) = case adjacent i of
           Just (inv, [w])

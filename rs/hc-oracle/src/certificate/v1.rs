@@ -184,6 +184,7 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
         let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
         let (id, args) = (long.generic_id.0.as_str(), long.generic_args.as_slice());
         match (id, args, inv.args.as_slice(), outputs) {
+            ("drop", _, [x], []) => Some(Consumer::Drop(x)),
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
                 "bounded_int_guarantee_verify",

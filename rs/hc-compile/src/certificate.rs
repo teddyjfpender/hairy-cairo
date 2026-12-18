@@ -83,6 +83,7 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
         let long = program.libfunc(inv.libfunc)?;
         let (id, args) = (long.generic.as_str(), long.args.as_slice());
         match (id, args, inv.args.as_slice(), outputs) {
+            ("drop", _, [x], []) => Some(Consumer::Drop(x)),
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
                 "bounded_int_guarantee_verify",

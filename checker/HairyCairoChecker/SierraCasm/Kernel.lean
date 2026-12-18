@@ -132,13 +132,13 @@ theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
 
 theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     {k : TokenKind} {i : Nat} {ts : List Nat}
-    (h : afterDrop p md mark k i ts = true) : Chain.Plan (meaning p md) k i ts := by
+    {ordinary : List Nat} (h : afterDrop p md mark k i ts ordinary = true) : Chain.Plan (meaning p md) k i ts := by
   unfold afterDrop at h
   split at h
   case h_2 => cases h
   rename_i x src
   simp only [Bool.and_eq_true] at h
-  exact Or.inr ⟨x, by simpa using h.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
+  exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
 
 theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     (h : pairedAt p md i = true) :

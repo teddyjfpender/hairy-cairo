@@ -421,6 +421,27 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.boxed()
     elif source.name == "amm_swap":
         trials.words("u256_is_zero", [("change the low exit", 1, 1), ("change the high exit", 3, 1)])
+        trials.words("u256_safe_divmod", [
+            ("compare the wrong limb", 4, -(1 << 32)),
+            ("skip the comparison when high words agree", 6, 2),
+            ("allow equality of divisor and remainder", 9, -1),
+            ("misalign the second arm", 14, 1),
+            ("offset the low multiplication", 16, 1 << 32),
+            ("change the carry radix", 19, -1),
+            ("disable the carry bit check", 20, 1 << 32),
+            ("skip the zero high divisor check", 22, 2),
+            ("use the same operand twice", 26, -(1 << 32)),
+            ("jump past the small-factor bound", 28, 2),
+            ("force a nonzero high divisor", 34, 1),
+            ("weaken the cross-term bound", 44, -1),
+            ("reconstruct the wrong dividend", 49, 1 << 32),
+        ])
+        i = ids.index("u256_safe_divmod")
+        for j in (1, 2):
+            cert = deepcopy(trials.cert)
+            cert["scope"] = "partial"
+            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            trials.reject(f"omit division obligation {j}", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "u128_math":
         trials.product()
     elif source.name == "byte_array":
