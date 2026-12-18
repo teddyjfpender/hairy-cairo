@@ -56,11 +56,16 @@ library
     HairyCairo.Front.Resolve.Version
     HairyCairo.Front.Resolve.Features
     HairyCairo.Front.Resolve.Operator
+    HairyCairo.Front.Resolve.Iterator
     HairyCairo.Front.Resolve.Source
     HairyCairo.Front.Typecheck.Nopanic
     HairyCairo.Front.Typecheck.Operator
     HairyCairo.Front.Typecheck.DerivedEq
     HairyCairo.Front.Typecheck.Range
+    HairyCairo.Front.Typecheck.Iterator
+    HairyCairo.Front.Typecheck.Iterator.Core
+    HairyCairo.Front.Typecheck.Iterator.Protocol
+    HairyCairo.Front.Typecheck.Iterator.Consume
     HairyCairo.Front.Typecheck.Match
     HairyCairo.Front.Typecheck.Ownership
     HairyCairo.Front.Typecheck.Fields

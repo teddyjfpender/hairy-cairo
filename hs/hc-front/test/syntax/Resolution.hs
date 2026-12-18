@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership, closures) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership, closures, iterators) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -310,6 +310,26 @@ closures = and
   , rejects "cannot infer" "let _f=|a|a;3"
   , rejects "missing Copy" "let a=array![1_u32,2];let f=||a;f().len()+f().len()"
   , rejects "expected" "let f=|x|x;let _:u8=f(3_u8);f(4_u32)"
+  ]
+  where
+    check body = collected "2024_07" True ("fn main()->u32{" <> body <> "}")
+      >>= first show . monomorphise
+    accepts = isRight . check
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+iterators :: Bool
+iterators = and
+  [ accepts "(1_u32..=4).into_iter().filter(|x|*x!=2).map(|x|x+1).take(2).sum()"
+  , accepts "let mut it=Some(3_u32).into_iter();it.next().unwrap()+it.next().unwrap_or(1)"
+  , accepts "let a=array![1_u32,2]; let b=(@a).into_iter().collect(); let c:Array<@u32> = b;c.len()+a.len()"
+  , accepts "let mut n=0; for (i,x) in array![4_u32,5].into_iter().enumerate() {n+=i*x;}n"
+  , accepts "let k=2_u32; let f=|x:u32|x+k; (1_u32..5).into_iter().map(f).fold(0,|a,x|a+x)"
+  , rejects "E2314" "let _=Some(2_u32).into_iter().collect();1"
+  , rejects "E2046" "let a=Some(2_u32).into_iter().collect();a.len()"
+  , rejects "E2064" "let mut a=Some(2_u32).into_iter();a.next();1"
+  , rejects "mutable" "let a=Some(2_u32).into_iter();a.next().unwrap()"
+  , rejects "missing Copy" "let a=Some(2_u32).into_iter();a.sum()+a.sum()"
+  , rejects "E0002" "(1_u32..4).into_iter().peekable().peek().unwrap()"
   ]
   where
     check body = collected "2024_07" True ("fn main()->u32{" <> body <> "}")

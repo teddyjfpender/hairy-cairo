@@ -4,7 +4,7 @@
 -- of a structurally duplicatable type. Cairo's Copy and Drop traits still
 -- govern the source program, even when two layouts coincide.
 module HairyCairo.Front.Types
-  ( pattern Named, pattern App, pattern App2, pattern IndexEnum
+  ( pattern Named, pattern App, pattern App2, pattern IndexEnum, pattern Callable
   , nameText, lastName, tyName, genericName, instantiate, nameOf
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
@@ -36,6 +36,11 @@ pattern App n x = TyCon (QualName [n]) [GType x]
 
 pattern App2 :: Text -> Ty -> Ty -> Ty
 pattern App2 n x y = TyCon (QualName [n]) [GType x, GType y]
+
+-- The lifted function's signature travels with the environment. Only the
+-- captured values occupy Sierra cells, including for an empty environment.
+pattern Callable :: QualName -> [Ty] -> Ty -> [Ty] -> Ty
+pattern Callable q inputs output captures = TyClosure q [TyTuple inputs, output, TyTuple captures]
 
 -- Private representation of the unit-payload enum used for jump tables.
 pattern IndexEnum :: Integer -> Ty
@@ -84,6 +89,11 @@ tyName = \case
       , ("bytes31", "bytes_31"), ("ByteArray", "byte_array")
       , ("Range", "ops::range"), ("RangeInclusive", "ops::range")
       , ("RangeIterator", "ops::range"), ("RangeInclusiveIterator", "ops::range")
+      , ("ArrayIter","array"), ("SpanIter","array"), ("OptionIter","option")
+      , ("Map","iter::adapters::map"), ("Filter","iter::adapters::filter")
+      , ("Take","iter::adapters::take"), ("Enumerate","iter::adapters::enumerate")
+      , ("Zip","iter::adapters::zip"), ("Chain","iter::adapters::chain")
+      , ("Peekable","iter::adapters::peekable")
       , ("IntRange", "ops::range::internal"), ("BoundedInt", "internal::bounded_int"), ("Felt252Dict", "dict")
       , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
       , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
@@ -207,6 +217,7 @@ shape :: Map QualName TypeDecl -> Ty -> Maybe (Bool, [(Text, Ty)])
 shape types = \case
   IndexEnum k | k >= 2 && k <= 32767 -> Just (True, fields (replicate (fromInteger k) unit))
   TyTuple ts -> Just (False, fields ts)
+  Callable _ _ _ captures -> Just (False, fields captures)
   TyFixedArray t n | n >= 0 && n <= 32767 -> Just (False, fields (replicate (fromInteger n) t))
   TySnapshot t -> fmap (map (fmap TySnapshot)) <$> shape types t
   TyCon (QualName ["core","gas","BuiltinCosts"]) [] -> Just (False, [])
@@ -231,6 +242,16 @@ shape types = \case
   App n t | n `elem` ["Range","RangeInclusive"] -> Just (False, [("start",t),("end",t)])
   App "RangeIterator" t -> Just (False, [("cur",t),("end",t)])
   App "RangeInclusiveIterator" t -> Just (False, [("cur",t),("end",t),("exhausted",bool)])
+  App "ArrayIter" t -> Just (False, [("array",array t)])
+  App "SpanIter" t -> Just (False, [("span",App "Span" t)])
+  App "OptionIter" t -> Just (False, [("inner",option t)])
+  App "Take" t -> Just (False, [("iter",t),("n",usize)])
+  App "Enumerate" t -> Just (False, [("iter",t),("count",usize)])
+  App2 "Map" t f -> Just (False, [("iter",t),("f",f)])
+  App2 "Filter" t f -> Just (False, [("iter",t),("predicate",f)])
+  App2 "Zip" x y -> Just (False, [("a",x),("b",y)])
+  App2 "Peekable" t item -> Just (False, [("iter",t),("peeked",option (option item))])
+  App2 "Chain" x y -> Just (True, [("Both",TyTuple [x,y]),("Second",y)])
   Named "ByteArray" -> Just (False, [("data", array (Named "bytes31")), ("pending_word", felt), ("pending_word_len", usize)])
   t | Just fields' <- executionFields t -> Just (False, fields')
   TyCon q as ->
@@ -292,6 +313,11 @@ meets ds program = go Set.empty
                 tr `elem` ["Drop","PartialEq"] && rec x
               App "RangeInclusiveIterator" x | Just _ <- program -> tr == "Drop" && rec x
               App "IntRange" _ | Just _ <- program -> tr `elem` ["Copy","Drop"]
+              App "SpanIter" _ | Just _ <- program -> tr `elem` ["Copy","Drop"]
+              TyCon (QualName [family]) _ | Just _ <- program
+                , family `elem` ["ArrayIter","OptionIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] ->
+                    tr == "Drop" && fieldsOK
+              Callable _ _ _ captured -> tr `elem` ["Copy","Drop"] && all rec captured
               App "Uninitialized" _ -> tr == "Drop"
               App "Felt252Dict" _ -> False
               App "Felt252DictEntry" _ -> False

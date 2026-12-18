@@ -2,7 +2,7 @@
 -- Upstream checks unused locals even in uninstantiated generic functions.
 -- A separate field check uses the actual receiver type after inference.
 module HairyCairo.Front.Typecheck.Lint
-  ( validateUser, checkField
+  ( validateUser, checkField, checkIgnored
   ) where
 
 import Control.Monad (forM_, unless, void, when)
@@ -13,6 +13,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core (QualName (..), Ty (..))
+import HairyCairo.Front.Core qualified as C
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
@@ -20,14 +21,43 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
 import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
-import HairyCairo.Front.Types (lastName, nameOf)
+import HairyCairo.Front.Types (lastName, nameOf, tyName)
+
+-- The pinned driver rejects warnings. A discarded expression statement is
+-- different from an explicit `let _ = ...` acknowledgement. The type-level
+-- check applies to compound expressions as well as direct calls.
+checkIgnored :: Env -> S.Expr Span -> C.Expr -> TC ()
+checkIgnored env raw expr = when (scope env /= ["core","native"]) $ do
+  t <- walk (C.exprTy expr)
+  let table = index env
+      marker = any ((== ["must_use"]) . S.pathIdents . S.attrPath)
+      markedType = case t of
+        TyCon (QualName [name]) _ -> name `elem` ["Option","Result","Take","Enumerate","Map","Filter","Peekable","Zip"]
+        TyCon q _ -> case Map.lookup q (items table) of
+          Just (Definition _ (S.ItemStruct _ attrs _ _ _ _) _) -> marker attrs
+          Just (Definition _ (S.ItemEnum _ attrs _ _ _ _) _) -> marker attrs
+          _ -> False
+        _ -> False
+      directCall = case raw of
+        S.EFunctionCall {} -> True
+        S.EBinary _ _ S.BDot S.EFunctionCall {} -> True
+        _ -> False
+      markedCall = case C.exprKind expr of
+        C.ECall (C.CallFn q _) _ -> case Map.lookup q (items table) of
+          Just (Definition _ (S.ItemFunction _ attrs _ _ _) _) -> marker attrs
+          _ -> False
+        C.EIntrinsic name _ _ -> name `elem` ["array_len","is_empty","span","fixed_span","is_some","is_none"]
+        _ -> False
+  when markedType (semError (S.exprAnn raw) ("E2064: unhandled #[must_use] type " <> tyName t))
+  when (directCall && markedCall) (semError (S.exprAnn raw) "E2069: unhandled #[must_use] function")
 
 checkField :: Env -> Span -> Ty -> Text -> TC ()
 checkField env sp ty field = walk ty >>= inspect
   where
     table = index env
     inspect (TySnapshot t) = inspect t
-    inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator"]
+    inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator","ArrayIter","SpanIter","OptionIter",
+                                  "Take","Enumerate","Map","Zip","Peekable"]
               , TyCon (QualName [_]) _ <- t =
       semError sp ("private struct member " <> field)
     inspect (TyCon q _) = case Map.lookup q (items table) of
@@ -54,7 +84,10 @@ validateUser :: Index -> Either FrontError ()
 validateUser table = do
   validateImports table
   forM_ (Map.elems (items table)) $ \(Definition ns item _) -> withinSource table ns $ do
-    let check attrs fn body = void (block table ns fn (allows "unused_variables" attrs) body)
+    let check attrs fn body = do
+          when (allows "unused_must_use" attrs)
+            (semError (S.fnAnn fn) "E2153: unsupported allow attribute unused_must_use")
+          void (block table ns fn (allows "unused_variables" attrs) body)
     case item of
       S.ItemFunction _ attrs _ fn body | ns /= ["core", "native"] -> check attrs fn body
       S.ItemExternFunction sp _ _ fn -> Nopanic.extern sp fn

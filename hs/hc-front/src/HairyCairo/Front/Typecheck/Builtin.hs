@@ -1,7 +1,7 @@
 -- | The corelib operations with native lowering rules. These signatures
 -- express relations between arguments before literal defaults, in particular
 -- the target of Into/TryInto can be fixed by uses several statements later.
-module HairyCairo.Front.Typecheck.Builtin (builtin, intrinsic, mutableRef, borrow) where
+module HairyCairo.Front.Typecheck.Builtin (builtin, builtinCall, intrinsic, mutableRef, borrow) where
 
 import Control.Monad (unless)
 import Data.Text (Text)
@@ -12,7 +12,7 @@ import HairyCairo.Front.Resolve (itemScope, visibleFrom, withdrawGas)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
-import HairyCairo.Front.Typecheck.Projection (mutableRef)
+import HairyCairo.Front.Typecheck.Projection (isReference, isTemporary, mutableRef)
 import HairyCairo.Front.Typecheck.Traits (projectTypes)
 import HairyCairo.Front.Types
 
@@ -23,7 +23,10 @@ borrow :: Expr -> Expr
 borrow e = Expr (TySnapshot (exprTy e)) (exprSpan e) (ESnapshot e)
 
 builtin :: Env -> Span -> QualName -> [S.Expr Span] -> [Expr] -> TC Expr
-builtin env sp q raw args = do
+builtin = builtinCall False
+
+builtinCall :: Bool -> Env -> Span -> QualName -> [S.Expr Span] -> [Expr] -> TC Expr
+builtinCall method env sp q raw args = do
   tys <- traverse (walk . exprTy) args
   let owner = lastName (QualName (itemScope q))
       n = lastName q
@@ -44,9 +47,15 @@ builtin env sp q raw args = do
         [t] -> parseType env t
         _ -> semError sp "invalid cast arguments"
       byRef op ret = case args of
-        x : xs -> do
-          ref <- mutableRef env x
-          pure (intrinsic sp op ret (ref : xs))
+        x : xs
+          | method && isTemporary x -> do
+              temp <- newVar
+              let receiver = Expr (exprTy x) sp (ERef temp)
+              pure (Expr ret sp (ELet (PBind temp) x (intrinsic sp op ret (receiver : xs))))
+          | method || isReference x -> do
+              ref <- mutableRef env x
+              pure (intrinsic sp op ret (ref : xs))
+          | otherwise -> semError sp "missing ref modifier for mutable receiver"
         _ -> semError sp "missing receiver"
       bySnap op ret = case (args, tys) of
         (x : xs, t : _) -> pure (intrinsic sp op ret ((if peel t == t then borrow x else x) : xs))

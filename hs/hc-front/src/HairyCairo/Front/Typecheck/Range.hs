@@ -6,7 +6,6 @@ module HairyCairo.Front.Typecheck.Range
   ) where
 
 import Control.Monad (forM_, unless, when)
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
@@ -16,7 +15,6 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Builtin (borrow, intrinsic)
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
-import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Types
 
 new :: Span -> Ty -> [Expr] -> Expr
@@ -114,7 +112,7 @@ pop env sp t item ident = case t of
 -- Explicit trait calls have their own argument and snapshot checks.
 dispatch :: Env -> Span -> QualName -> Bool -> S.Path Span -> [S.Arg Span] -> [Expr] -> TC (Maybe Expr)
 dispatch env sp q method path raw args = case args of
-  owner : rest | name `elem` ["contains","is_empty","clone","into_iter","next"] -> do
+  owner : rest | name `elem` ["contains","is_empty","clone"] -> do
     t <- walk (exprTy owner)
     case peel t of
       carrier@(App family item)
@@ -128,37 +126,11 @@ dispatch env sp q method path raw args = case args of
               (semError sp "range method expects a snapshot")
             let receiver = if t == carrier then borrow owner else owner
             Just <$> inspect env sp carrier item receiver name rest
-        | (range family || iterator family), name == "into_iter" -> do
-            signature "IntoIterator" carrier []
-            unless (t == carrier) (semError sp "into_iter takes the range by value")
-            fmap snd <$> prepare env sp owner
-        | iterator family, name == "next" -> do
-            signature "Iterator" carrier []
-            unless (t == carrier) (semError sp "next requires a mutable iterator")
-            reference <- case exprKind owner of
-              ERef _ -> pure (Just owner)
-              EVar _ -> Just <$> Projection.mutableRef env owner
-              EMember _ _ -> Just <$> Projection.mutableRef env owner
-              _ -> pure Nothing
-            resultExpr <- case reference of
-              Just ref -> Projection.updateRef env sp ref (pop env sp t item)
-              Nothing -> do
-                v <- newVar
-                bind sp (PBind v) owner <$> pop env sp t item v
-            pure (Just resultExpr)
       _ -> pure Nothing
   _ -> pure Nothing
   where
     name = lastName q
-    table = index env
-    ns = scope env
-    visible trait =
-      let matches candidate = case resolve table ns sp [candidate] of
-            Right target -> lastName target == trait && itemScope target `elem` [["core","ops"],["core","ops","range"]]
-            _ -> False
-          imports = [lastName key | key <- Map.keys (aliases table), itemScope key == ns]
-          glob = any (`elem` [["core","ops"],["core","ops","range"]]) (Map.findWithDefault [] ns (wildcards table))
-       in glob || any matches (trait:imports)
+    visible = traitInScope (index env) (scope env) sp [["core","ops"],["core","ops","range"]]
     signature trait generic other = do
       let names = ["self" | not method] <> other
           parameters = genericArgs path
@@ -167,8 +139,7 @@ dispatch env sp q method path raw args = case args of
       unless (length names == length raw) (semError sp "incorrect range method argument count")
       forM_ (zip names raw) $ \(expected,S.Arg at mods clause) -> do
         let label n = unless (S.identText n == expected) (semError at ("E2124: expected argument " <> expected))
-        unless ((S.ModRef `elem` mods) == (expected == "self" && name == "next"))
-          (semError at "incorrect ref modifier")
+        unless (null mods) (semError at "incorrect argument modifier")
         case clause of
           S.ArgNamed _ n _ -> label n
           S.ArgFieldInitShorthand _ n -> label n

@@ -2,7 +2,7 @@
 -- Lookup follows aliases and module visibility, independent of source order.
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
-  , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix
+  , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix, traitInScope
   , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource
   ) where
 
@@ -20,6 +20,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core (Marker, QualName (..))
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Resolve.Source (Boundaries, boundaries, sourceLocation)
 import HairyCairo.Front.Syntax
@@ -417,6 +418,17 @@ associated table owner name = case lookupSignature table (QualName owner) of
 resolve :: Index -> [Text] -> Span -> [Text] -> Either FrontError QualName
 resolve table scope sp names = QualName <$> resolvePath table scope sp names
 
+-- A method's trait may be imported under an alias. With no corelib index
+-- a direct glob over its public module still brings the trait into scope.
+traitInScope :: Index -> [Text] -> Span -> [[Text]] -> Text -> Bool
+traitInScope table ns sp owners target =
+  let matches candidate = case resolve table ns sp [candidate] of
+        Right name -> lastName name == target && itemScope name `elem` owners
+        _ -> False
+      imports = [lastName key | key <- Map.keys (aliases table), itemScope key == ns]
+      glob = any (`elem` owners) (Map.findWithDefault [] ns (wildcards table))
+  in glob || any matches (target:imports)
+
 validateImports :: Index -> Either FrontError ()
 validateImports table = do
   forM_ (Map.toList (importSites table)) $ \(name, (sp, _)) -> withinSource table (itemScope name) $ do
@@ -458,7 +470,10 @@ installDefaults table = foldM install table (impls table)
         unless (Set.member feature (enabledFeatures table scope attrs))
           (semError sp ("deprecated trait requires feature " <> feature))
       case lookupTrait table target of
-        Nothing -> pure acc -- Corelib trait signatures may be loaded separately.
+        Nothing -> do
+          forM_ (Iterator.protocol target) $ \protocol ->
+            Iterator.verify sp protocol (fromMaybe [] body)
+          pure acc
         Just (Definition traitScope (ItemTrait _ _ _ _ _ members) _) -> do
           let required = fromMaybe [] members
               allowed = Set.fromList (map traitItemName required)

@@ -2,7 +2,7 @@
 -- reconstruction. Core and Lower continue to pass individual variable ids by
 -- reference. Field markers exist only while checking the immediate call.
 module HairyCairo.Front.Typecheck.Projection
-  ( mutableRef, isReference, asValue, assign, projectCall, updateRef, readField
+  ( mutableRef, isReference, asValue, assign, projectCall, updateRef, readField, isTemporary
   ) where
 
 import Control.Monad (forM, when)
@@ -29,6 +29,15 @@ place = go []
 
 isReference :: Expr -> Bool
 isReference = isJust . place
+
+-- Method syntax can create a mutable temporary for a computed receiver.
+-- A field of an immutable variable remains a place and must be rejected.
+isTemporary :: Expr -> Bool
+isTemporary e = case exprKind e of
+  EVar _ -> False
+  ERef _ -> False
+  EMember parent _ -> isTemporary parent
+  _ -> True
 
 asValue :: Expr -> Expr
 asValue arg = case exprKind arg of

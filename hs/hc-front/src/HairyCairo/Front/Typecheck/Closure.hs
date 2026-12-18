@@ -1,9 +1,11 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | Type a local Cairo closure once at its definition. Capture only the
 -- places it uses, moving owned values at that point and retaining snapshots
 -- for read-only access. The resulting private function has its own return
 -- and loop scope and a single inferred signature shared by all calls.
 module HairyCairo.Front.Typecheck.Closure
-  ( define, defineExpected, alias, apply, bind, arguments, resolve
+  ( define, defineExpected, alias, apply, bind, arguments, resolve, valueOf, invokeValue
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -21,6 +23,7 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Pattern (bindFresh)
+import HairyCairo.Front.Types (pattern Callable)
 
 type Place = (VarId,[Int])
 type Bindings = [(VarId,Expr)]
@@ -122,6 +125,27 @@ alias sp cl = do
     v <- newVar
     pure (Param v t False,(v,local sp p))
   pure (cl {closureCaptures = map fst items},map snd items)
+
+-- A named local closure normally passes its captures directly. An adapter
+-- or a generic function can also store it as a first-class value, carrying
+-- the same lifted function identity across the call boundary.
+valueOf :: Span -> (Closure,Bindings) -> Expr
+valueOf sp (cl,bs) =
+  let types ps = [ty | Param _ ty _ <- ps]
+      t = Callable (closureName cl) (types (closureInputs cl)) (closureOutput cl) (types (closureCaptures cl))
+  in Expr t sp (EConstruct (closureName cl) (map snd bs))
+
+invokeValue :: Env -> Span -> Expr -> [Expr] -> TC Expr
+invokeValue env sp fn args = walk (exprTy fn) >>= \case
+  Callable q inputs output captured -> do
+    Nopanic.closureCall sp (declaredNopanic env)
+    unifyList sp (map exprTy args) inputs
+    vars <- traverse (const newVar) captured
+    let pat = PStruct q (map PBind vars)
+        saved = zipWith (\t v -> Expr t sp (EVar v)) captured vars
+        call = Expr output sp (ECall (CallFn q []) (saved <> args))
+    pure (Expr output sp (ELet pat fn call))
+  _ -> semError sp "expected a callable closure"
 
 bind :: Env -> Span -> Maybe Text -> (Closure,Bindings) -> (Env -> TC Expr) -> TC Expr
 bind env sp name (cl,bindings) next = do

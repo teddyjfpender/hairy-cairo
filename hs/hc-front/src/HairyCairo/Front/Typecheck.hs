@@ -27,7 +27,8 @@ import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
-import HairyCairo.Front.Typecheck.Lint (checkField)
+import HairyCairo.Front.Typecheck.Iterator qualified as Iterator
+import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored)
 import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
@@ -106,6 +107,7 @@ checkBody prog base fn body = do
   (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
   e <- block env' body
   unify resultSite (exprTy e) ret
+  resolveDeferred
   defaultNumbers
   nested <- localFunctions
   let called = Set.fromList [q | current <- e : map closureBody nested
@@ -252,7 +254,9 @@ block e (S.Block sp statements) = go e statements
         checkFollowing val rest
         if null rest && not semi
           then pure val
-          else seqExpr s val <$> go env rest
+          else do
+            checkIgnored env raw val
+            seqExpr s val <$> go env rest
       S.SContinue s _ -> do
         unless (isJust (loopType env)) (semError s "continue outside a loop")
         let node = Expr never s EContinue
@@ -388,7 +392,8 @@ expression env raw = case raw of
         pure (Expr (TyFixedArray t (toInteger (length es))) s (ETuple es))
       ([one], Just size) -> do
         n <- constInteger env size
-        unless (n > 0 && n <= 32767) (outside s "fixed array size")
+        when (n <= 0) (semError s "E3013: repeated element size must be greater than zero")
+        when (n > 32767) (outside s "fixed array size")
         -- Cairo evaluates the initializer once. Repeating the expression
         -- itself would also repeat calls, ref writes and gas withdrawals.
         let t = exprTy one
@@ -452,7 +457,12 @@ call env sp receiver path raw = do
     (Just _, [method]) -> pure (QualName [method])
     _ -> lookupName env path
   let table = index env
-  combined <- Combinator.dispatch expression env sp receiver q path raw
+  forM_ receiver $ \owner -> do
+    reason <- deferredReason (exprTy owner)
+    forM_ reason $ \label -> semError sp ("E2046: ambiguous method on untyped " <> label)
+  combined <- Combinator.dispatch expression env sp receiver q path raw >>= \case
+    Just ready -> pure (Just ready)
+    Nothing -> Iterator.dispatch expression env sp receiver q path raw
   invocation <- case combined of
     Just value -> pure value
     Nothing -> do
@@ -479,10 +489,13 @@ call env sp receiver path raw = do
                         | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
                             semError sp ("comparison function " <> n <> " has no self parameter")
                         | otherwise = Range.dispatch env sp q (isJust receiver) path raw args >>= maybe known pure
-                      known = builtin env sp q explicit args `catchError` \err -> case err of
+                      known = builtinCall (isJust receiver) env sp q explicit args `catchError` \err -> case err of
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
+                              | Just _ <- receiver, n `elem` ["next","skip","into_iter","slice","pop_front","pop_back"],
+                                "unresolved call " `Text.isPrefixOf` detail ->
+                                  semError sp ("E0002: method not found " <> n)
                             _ -> throwError err
                   Traits.dispatch env sp q (isJust receiver)
                     (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
@@ -643,18 +656,7 @@ forExpr :: Env -> Span -> S.Pattern Span -> S.Expr Span -> S.Block Span -> TC Ex
 forExpr env sp pat iterable body = do
   iter <- newVar
   value <- expression env iterable
-  (item, state, next) <- Range.prepare env sp value >>= \case
-    Just (item, state) -> do
-      t <- walk (exprTy state)
-      step <- Range.pop env sp t item iter
-      pure (item,state,step)
-    Nothing -> do
-      t <- walk (exprTy value)
-      let cursor a op = pure (a,value,intrinsic sp op (option a) [Expr t sp (ERef iter)])
-      case t of
-        App "Span" a -> cursor (TySnapshot a) "span_pop_front"
-        App "Array" a -> cursor a "array_pop_front"
-        _ -> outside sp ("iterator " <> tyName t)
+  (item, state, next) <- Iterator.forLoop env sp value iter
   (env', p) <- bindPattern env item pat
   unless (irrefutable p) (semError sp "refutable for pattern")
   b <- block env' {loopType = Just unit} body

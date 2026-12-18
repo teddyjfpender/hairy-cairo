@@ -36,8 +36,10 @@ dispatch expression env sp receiver q path raw
   | method `notElem` (common <> optional <> fallible) = pure Nothing
   | otherwise = case (receiver, raw) of
       (Just value, rest) -> attempt value rest
-      (Nothing, first:rest) | owner `elem` ["OptionTrait","ResultTrait","OptionFlattenTrait"] -> do
+      (Nothing, first@(S.Arg at mods _):rest) | owner `elem` ["OptionTrait","ResultTrait","OptionFlattenTrait"] -> do
         value <- argument "self" first >>= expression env
+        unless ((method == "take") == (S.ModRef `elem` mods)) (semError at "incorrect ref modifier")
+        when (method == "take" && Projection.isTemporary value) (semError at "expected a mutable variable")
         attempt value rest
       _ -> pure Nothing
   where
@@ -196,8 +198,9 @@ build expression env sp path input container item err actuals = do
           lift (unify sp item (option t))
           pure (match x (none t))
         ("take",[],Nothing) -> do
-          write <- lift (Projection.assign env sp input (none item) Nothing)
-          pure (Expr container sp (ESeq write value))
+          if Projection.isTemporary input then pure value else do
+            write <- lift (Projection.assign env sp input (none item) Nothing)
+            pure (Expr container sp (ESeq write value))
         ("ok",[],Just t) -> do
           dropType t
           dropType item

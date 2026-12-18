@@ -98,6 +98,9 @@ validateConcrete env program params body = do
         TyCon q _ | Map.member q (progTypes program) -> not (copyable program t && droppable program t)
         App "Array" _ -> True
         App family _ | family `elem` ["Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] -> True
+        TyCon (QualName [family]) _
+          | family `elem` ["ArrayIter","OptionIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] -> True
+        Callable _ _ _ captures -> any tracked captures
         Named "ByteArray" -> True
         TyCon _ args -> any tracked (typedArgs args)
         TyTuple ts -> any tracked ts

@@ -4,6 +4,7 @@
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
+  , deferType, deferredReason, resolveDeferred
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
@@ -69,6 +70,7 @@ data Infer = Infer
   , links :: !(Map TyVarId Ty)
   , numeric :: ![(Span, Ty, Integer)]
   , pending :: ![Obligation]
+  , deferred :: ![(Span,Text,Ty,Ty)]
   , ownerName :: !QualName
   , lifted :: ![Closure]
   }
@@ -76,7 +78,7 @@ data Infer = Infer
 type TC = StateT Infer (Either FrontError)
 
 runTC :: TC a -> Either FrontError a
-runTC m = evalStateT m (Infer 0 mempty [] [] (QualName []) [])
+runTC m = evalStateT m (Infer 0 mempty [] [] [] (QualName []) [])
 
 setClosureOwner :: QualName -> TC ()
 setClosureOwner q = modify' (\s -> s {ownerName = q})
@@ -146,6 +148,7 @@ unify s actual expected = do
     (src, TyVar v) -> bind v src
     (TyCon a as, TyCon b bs) | a == b && length as == length bs -> zipWithM_ arg as bs
     (TyTuple as, TyTuple bs) -> unifyList s as bs
+    (TyClosure q as, TyClosure r bs) | q == r -> unifyList s as bs
     (TySnapshot a, TySnapshot b) -> unify s a b
     (TyFixedArray a i, TyFixedArray b j) | i == j -> unify s a b
     _ -> mismatch
@@ -166,6 +169,30 @@ numericHole t@TyVar {} = do
   ns <- gets numeric
   any (== t) <$> traverse (\(_, u, _) -> walk u) ns
 numericHole _ = pure False
+
+-- The implemented representation of a generic result does not uniquely
+-- determine its source type. Let the surrounding expression constrain it
+-- first, including a type annotation on a later use of the same binding.
+deferType :: Span -> Text -> Ty -> TC Ty
+deferType sp label representation = do
+  target <- freshType
+  modify' (\st -> st {deferred = (sp,label,target,representation) : deferred st})
+  pure target
+
+deferredReason :: Ty -> TC (Maybe Text)
+deferredReason ty = walk ty >>= \case
+  unresolved@TyVar{} -> do
+    entries <- gets deferred
+    choices <- forM entries $ \(_,label,target,_) -> (label,) <$> walk target
+    pure (lookup unresolved [(t,label) | (label,t) <- choices])
+  _ -> pure Nothing
+
+resolveDeferred :: TC ()
+resolveDeferred = do
+  entries <- gets deferred
+  forM_ entries $ \(sp,label,target,representation) -> walk target >>= \case
+    TyVar{} -> semError sp ("E2314: type annotations needed for " <> label)
+    supplied -> unify sp supplied representation
 
 defaultNumbers :: TC ()
 defaultNumbers = do
@@ -360,6 +387,13 @@ typeApplication env path = do
     _ | q == QualName ["core","sha256","u2"], null raw -> pure (bounded 0 3)
     _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
     _ | n == "BuiltinCosts", null raw -> pure (builtinCosts (withdrawGas (index env)))
+    _ | n `elem` ["ArrayIter","SpanIter","OptionIter"] -> do
+      let owner = if n == "OptionIter" then "option" else "array"
+      unless (itemScope q == ["core",owner]) (semError sp ("E0006: type not found " <> nameText q))
+      case raw of
+        [] -> App n <$> freshType
+        [arg] -> App n <$> parseType env arg
+        _ -> semError sp ("incorrect type arguments for " <> n)
     _ | n `elem` ["Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] -> do
       unless (itemScope q `elem` [["core","ops"],["core","ops","range"]])
         (semError sp ("E0006: type not found " <> nameText q))

@@ -5,6 +5,7 @@
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
   , programFor, parameterType, projectTypes, validateSignatures, operatorImpl, projection, abstractContext
+  , protocol
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -18,6 +19,7 @@ import Data.Text (Text)
 import HairyCairo.Front.Core hiding (Param)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
@@ -56,7 +58,7 @@ canonical :: QualName -> QualName
 canonical q@(QualName names)
   | (length names == 1 || take 1 names == ["core"])
   , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
-  | otherwise = Operator.canonical q
+  | otherwise = Iterator.canonical (Operator.canonical q)
 
 goal :: Env -> S.Path Span -> TC Goal
 goal env path = do
@@ -92,6 +94,12 @@ selectImpl :: Program -> Env -> Span -> Text -> [Ty] -> TC GenericArgC
 selectImpl program env sp name types =
   let trait = fromMaybe (canonical (QualName [name])) (Operator.byName name)
    in positive program env [] sp (trait, map GType types) Nothing []
+
+-- Probe a protocol with a builtin fallback. Ambiguous instances still fail,
+-- and a successful probe retains its type and witness constraints.
+protocol :: Env -> Span -> Text -> Ty -> TC (Maybe GenericArgC)
+protocol env sp name t =
+  search (programFor env) env [] sp (canonical (QualName [name]), [GType t]) Nothing []
 
 -- Indexing has two possible protocols. Probe both from the same inference
 -- state so that resolving a view cannot bias selection of a mutable index.
@@ -436,7 +444,7 @@ functionScope env q = case parentImpl (index env) q of
 -- even when the caller would accept the incorrect implementation's result.
 signature :: Env -> QualName -> S.FunctionDecl Span -> TC ()
 signature env q fn = methodTrait env q >>= \case
-  Nothing -> pure ()
+  Nothing -> iteratorSignature env q fn
   Just (_, _, True) -> pure ()
   Just (local, expected, False) -> do
     let sp = S.fnAnn fn
@@ -453,6 +461,29 @@ signature env q fn = methodTrait env q >>= \case
     actual <- maybe (pure unit) (parseType env) (S.fnReturn fn)
     required <- maybe (pure unit) (parseType traitEnv) (S.fnReturn expected)
     unify sp actual required
+
+iteratorSignature :: Env -> QualName -> S.FunctionDecl Span -> TC ()
+iteratorSignature env q fn = case parentImpl (index env) q of
+  Just (_, Definition ns (S.ItemImpl _ _ _ _ _ path _) _) -> do
+    let owner = env {scope = ns, opened = mempty}
+        sp = S.fnAnn fn
+    trait <- lookupName owner path
+    forM_ (Iterator.protocol trait) $ \family -> do
+      (_,types) <- goal owner path
+      case (types,S.fnParams fn,Map.lookup "Self" (generics env)) of
+        ([GType t],S.Param at _ _ (Just ann):_,Just witnessSelf) -> do
+          parseType env ann >>= unify at t
+          actual <- maybe (pure unit) (parseType env) (S.fnReturn fn)
+          let check field wrap = projection env sp witnessSelf field >>= unify sp actual . wrap
+          case (family,lastName q) of
+            (Iterator.IntoIterator,"into_iter") -> check "IntoIter" id
+            (Iterator.Iterator,n) | n `elem` ["next","last","nth","find"] -> check "Item" option
+            (Iterator.Iterator,n) | n `elem` ["sum","product"] -> check "Item" id
+            (Iterator.Iterator,n) | n `elem` ["any","all"] -> unify sp actual bool
+            (Iterator.Iterator,"count") -> unify sp actual usize
+            _ -> pure ()
+        _ -> semError sp "invalid iterator receiver"
+  _ -> pure ()
 
 -- A non-generic declaration must match its trait even if the program
 -- never calls the method. Polymorphic methods are checked at instantiation.
@@ -528,7 +559,7 @@ dispatch env sp wanted method apply fallback = do
           let receiver = case S.fnParams fn of
                 S.Param _ _ i _ : _ -> S.identText i == "self"
                 _ -> False
-              eligible = if method then receiver && visible target else owner == target
+              eligible = if method then receiver && visible target else canonical owner == canonical target
           pure (if eligible then Just (apply member def) else Nothing)
       candidate _ = pure Nothing
       visible target =
@@ -536,7 +567,7 @@ dispatch env sp wanted method apply fallback = do
             names = lastName target : imports
             local name' = resolve table (scope env) sp [name'] == Right target
             openedTrait path = resolve table (scope env) sp path == Right target
-         in any local names || any openedTrait (Map.elems (opened env))
+         in Iterator.protocol target /= Nothing || any local names || any openedTrait (Map.elems (opened env))
   attempts <- catMaybes <$> traverse candidate (impls table)
   results <- traverse probe attempts
   case [commit | Right commit <- results] of
