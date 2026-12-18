@@ -61,6 +61,60 @@ def traits() -> Iterator[Project]:
         fn missing<T>()->T { One::one() }
         fn main()->u32 { missing::<u32>() }
     """, error="E2311")
+    into = """
+        #[derive(Copy, Drop)] struct Count { n:u128 }
+        impl AsCount of Into<u128,Count> {
+            fn into(self:u128)->Count { Count { n:self + 3 } }
+        }
+    """
+    yield Project("trait/conversion_wide_mul", into + """
+        use core::num::traits::WideMul;
+        fn main()->(u128,u128,u128) {
+            let value = 11_u128;
+            let product = WideMul::wide_mul(9_u256, value.into());
+            let custom:Count = value.into();
+            (product.limb0, product.limb1, custom.n)
+        }
+    """, (99,0,14))
+    yield Project("trait/conversion_late", into + """
+        fn main()->(felt252,u128) {
+            let a = 42_u128.into();
+            let b = 4_u128.into();
+            let custom:Count = b;
+            (a, custom.n)
+        }
+    """, (42,7))
+    yield Project("trait/conversion_wide_literals", """
+        use core::num::traits::WideMul;
+        fn main()->(u128,u128) {
+            let a = WideMul::<u128,u128>::wide_mul(9, 11);
+            let b = WideMul::wide_mul(7, 5_u128);
+            (a.low,b.low)
+        }
+    """, (99,35))
+    yield Project("trait/conversion_try", """
+        #[derive(Copy, Drop)] struct Count { n:u32 }
+        impl TryCount of TryInto<u32,Count> {
+            fn try_into(self:u32)->Option<Count> { Some(Count { n:self + 1 }) }
+        }
+        fn main()->(u8,u32) {
+            let a:Option<u8> = 21_u32.try_into();
+            let b:Option<Count> = 22_u32.try_into();
+            (a.unwrap(), b.unwrap().n)
+        }
+    """, (21,23))
+    yield Project("trait/conversion_default", """
+        #[derive(Copy, Drop)] struct Count { n:u32 }
+        impl Initial of Default<Count> {
+            fn default()->Count { Count { n:13 } }
+        }
+        fn main()->(u32,u32) {
+            let mut xs:Array<u8> = Default::default();
+            xs.append(9);
+            let count:Count = Default::default();
+            (xs.len(), count.n)
+        }
+    """, (1,13))
     identity = "trait Identity<T> { fn id(self: T) -> T; }\n"
     generic = identity + "impl Generic<T> of Identity<T> { fn id(self:T) -> T { self } }\n"
     single = identity + "impl NumId of Identity<u32> { fn id(self:u32) -> u32 { self } }\n"

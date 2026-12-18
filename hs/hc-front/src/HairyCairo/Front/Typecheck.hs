@@ -182,6 +182,9 @@ finish env prog (Expr ty s kind) = do
       proof <- Traits.selectImpl prog env s (if "zero" `Text.isSuffixOf` n then "Zero" else "One") [target]
       input <- rec x
       Identity.predicate s target n input proof
+    EIntrinsic op [] xs | Just method <- Text.stripPrefix "overload_" op -> do
+      inputs <- traverse rec xs
+      Traits.selectOverload prog env s method inputs t
     EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
     EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
     EConstruct n xs -> EConstruct n <$> traverse rec xs
@@ -542,8 +545,17 @@ call env sp receiver path raw = do
                   let invoke = Identity.dispatch env sp q (isJust receiver) path raw args >>= \case
                         Just x -> pure (Just x)
                         Nothing -> Callable.dispatch env sp q (isJust receiver) path raw args
+                  defer <- case receiver of
+                    Just x | null raw, null (genericArgs path), n `elem` ["into","try_into"] ->
+                      Traits.deferredCast env sp n <$> walk (exprTy x)
+                    Nothing | null raw, null (genericArgs path) -> pure (Traits.deferredDefault env sp q)
+                    _ -> pure False
                   invoke >>= \case
                     Just value -> pure value
+                    Nothing | defer -> do
+                      target <- freshType
+                      let output = if n == "try_into" then option target else target
+                      pure (intrinsic sp ("overload_" <> n) output args)
                     Nothing -> Traits.dispatch env sp q (isJust receiver)
                       (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   when (declaredNopanic env) (Nopanic.invocation table sp q invocation)

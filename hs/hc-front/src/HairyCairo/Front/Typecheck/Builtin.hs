@@ -370,8 +370,10 @@ builtinCall method env sp q raw args = do
     ("div_rem", [a,b]) -> unify sp b (nonzero a) >> typed "div_rem" (TyTuple [a,a])
     ("felt252_div", _) -> exact "felt252_div" [felt, nonzero felt] felt
     ("wide_mul", [a,b]) -> do
+      unless (null raw) (traverse (parseType env) raw >>= unifyList sp [a,b])
       unify sp a b
-      requireWidth a (\sig w -> typed "wide_mul" (nextWidth sig w))
+      operand <- walk a
+      requireWidth operand (\sig w -> typed "wide_mul" (nextWidth sig w))
     ("sqrt", [a]) -> requireWidth a (\_ w -> typed "sqrt" (uint (max 8 (w `div` 2))))
     ("u512_safe_div_rem_by_u256", _) -> exact "u512_div" [uint 512, nonzero (uint 256)] (TyTuple [uint 512, uint 256])
     ("u256_inv_mod", _) -> exact "inv_mod" [uint 256, nonzero (uint 256)] (option (nonzero (uint 256)))

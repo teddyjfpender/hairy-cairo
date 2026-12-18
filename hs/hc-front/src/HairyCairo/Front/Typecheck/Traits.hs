@@ -5,7 +5,7 @@
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
   , programFor, parameterType, projectTypes, validateSignatures, operatorImpl, projection, abstractContext
-  , protocol
+  , protocol, deferredCast, deferredDefault, selectOverload
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -61,6 +61,7 @@ probe test = do
 canonical :: QualName -> QualName
 canonical q@(QualName names)
   | Just tr <- Identity.canonical q = tr
+  | [n] <- names, n `elem` ["Into","TryInto","Default"] = QualName ["core","traits",n]
   | Just mode <- Function.mode q = Function.owner mode
   | names `elem` [["Deref"],["core","ops","Deref"]] = QualName ["core","ops","deref","Deref"]
   | names == ["Clone"] = Clone.owner
@@ -116,6 +117,49 @@ selectImpl program env sp name types =
 protocol :: Env -> Span -> Text -> Ty -> TC (Maybe GenericArgC)
 protocol env sp name t =
   search (programFor env) env [] sp (canonical (QualName [name]), [GType t]) Nothing []
+
+-- A numeric receiver has several builtin conversions. A user impl with
+-- the same input cannot select the destination before the enclosing
+-- expression (e.g. a wide multiplication) has constrained the result.
+-- Keep unrelated traits that happen to name their method "into" in the
+-- ordinary method resolver.
+deferredCast :: Env -> Span -> Text -> Ty -> Bool
+deferredCast env sp op src =
+  op `elem` ["into","try_into"] && (integerWidth src /= Nothing || src == felt)
+  && hasOverload env sp op
+
+deferredDefault :: Env -> Span -> QualName -> Bool
+deferredDefault env sp q = lastName q == "default"
+  && canonical (QualName (itemScope q)) == overloadTrait "default"
+  && hasOverload env sp "default"
+
+hasOverload :: Env -> Span -> Text -> Bool
+hasOverload env sp op =
+  not (null candidates) && all (== Right (overloadTrait op)) candidates
+  where
+    table = index env
+    candidates = [canonical <$> resolve table ns sp (S.pathIdents path)
+      | (QualName owner, Definition ns (S.ItemImpl _ _ _ _ _ path _) _) <- impls table
+      , Map.member (QualName (owner <> [op])) (items table)]
+
+overloadTrait :: Text -> QualName
+overloadTrait op = QualName ["core","traits",case op of
+  "into" -> "Into"
+  "try_into" -> "TryInto"
+  _ -> "Default"]
+
+selectOverload :: Program -> Env -> Span -> Text -> [Expr] -> Ty -> TC ExprKind
+selectOverload program env sp op inputs output = do
+  let target = case (op,output) of
+        ("try_into",App "Option" item) -> item
+        _ -> output
+      args = map (GType . exprTy) inputs <> [GType target]
+  search program env [] sp (overloadTrait op,args) Nothing [] >>= \case
+    Nothing -> pure (EIntrinsic op [] inputs)
+    Just (GImpl (QualName owner) actual) -> do
+      closed <- mapArgsM (close sp) actual
+      pure (ECall (CallFn (QualName (owner <> [op])) closed) inputs)
+    _ -> semError sp "unresolved overload witness"
 
 -- Indexing has two possible protocols. Probe both from the same inference
 -- state so that resolving a view cannot bias selection of a mutable index.
