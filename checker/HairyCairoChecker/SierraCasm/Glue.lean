@@ -3,6 +3,7 @@ import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
 import HairyCairoSpec.Refine.Glue
 import HairyCairoSpec.Refine.Chain
+import HairyCairoSpec.Refine.TupleChecks
 
 /-! # Checking a `sierra-casm` certificate: the glue between proved statements
 
@@ -416,6 +417,58 @@ def productBody (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (f : SFu
         storesType p (f.entry+1) rc && mark f.entry .verifyMul && mark (f.entry+1) .storeTemp)
   | _, _, _, _, _ => false
 
+/-- The symbolic interpreter has no branch, hint or general arithmetic operation. -/
+def tupleOp : Impl → Option TupleChecks.Op
+  | .storeTemp => some .save
+  | .structConstruct => some .construct
+  | .structDeconstruct sizes => some (.deconstruct sizes)
+  | .verifyMul => some .verify
+  | .drop => some .drop
+  | _ => none
+
+/-- Resolve a straight-line helper instruction using certified statements and
+the actual program. Calls and returns are checked by the ordinary glue obligations. -/
+def tupleSource (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) :
+    Option TupleChecks.Command :=
+  match sourceAt p md i with
+  | some (impl, args, [⟨none, xs⟩]) =>
+    if mark i impl then (tupleOp impl).map (.step · args xs) else none
+  | _ =>
+    match directCallAt p md i with
+    | some (f, args, xs) => some (.call f.entry (f.params.map (·.1)) args xs)
+    | _ =>
+      match p.stmts[i]? with
+      | some (.ret args) => some (.ret args)
+      | _ => none
+
+/-- The caller packs exactly two product guarantees of the helper's input type. -/
+def productPair (p : Sierra) (i ty : Nat) : Bool :=
+  match p.stmts[i]?, p.types.lookup ty with
+  | some (.invoke lf _ _), some d =>
+    d.generic == "Struct" && (p.libfuncs.lookup lf).any (fun f =>
+      f.generic == "struct_construct" && f.args.mapM typeArg == some [ty]) &&
+    match (d.args.drop 1).mapM typeArg with
+    | some [a,b] => a == b && plainType p a "U128MulGuarantee"
+    | _ => false
+  | _, _ => false
+
+/-- A pair of inversion products can be passed to the recursive tuple verifier.
+Require the actual tuple and range-check stack stores and helper signature before
+replaying every instruction of the helper, including all of its own callees. -/
+def tupleAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : List Nat) (i : Nat) : Bool :=
+  match sourceAt p md i, sourceAt p md (i+1), sourceAt p md (i+2), directCallAt p md (i+3) with
+  | some (.structConstruct, [a,b], [⟨none,[g]⟩]), some (.storeTemp, [r], [⟨none,[u]⟩]),
+    some (.storeTemp, [h], [⟨none,[v]⟩]), some (f, [s,t], [_]) =>
+    (xs == [a,b] && r == u && g == h && g == v && r == s && g == t) &&
+      (r != g && mark i .structConstruct && mark (i+1) .storeTemp && mark (i+2) .storeTemp &&
+        match f.params, f.rets with
+        | [(z,rc),(w,pair)], [out] =>
+          z != w && out == rc && plainType p rc "RangeCheck" && productPair p i pair &&
+          storesType p (i+1) rc && storesType p (i+2) pair
+        | _, _ => false) &&
+      TupleChecks.verified (tupleSource p md mark) f.entry (f.params.map (·.1))
+  | _, _, _, _ => false
+
 /-- Return the range-check input, token, and range-check output for either
 the direct verifier or its fully checked out-of-line implementation. -/
 def consumerAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
@@ -466,6 +519,7 @@ def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : Lis
   | 0, i => chainAt p md mark .product i xs
   | n+1, i =>
     match sourceAt p md i with
+    | some (.structConstruct, _, _) => tupleAt p md mark xs i
     | some (.drop, [x], [⟨none, []⟩]) =>
       !xs.contains x && mark i .drop && afterDrops p md mark xs n (i+1)
     | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
