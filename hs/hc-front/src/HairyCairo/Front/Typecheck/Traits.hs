@@ -30,7 +30,7 @@ type Bindings = [(Text, GenericArgC)]
 
 -- | The caller has a type environment, without any function bodies.
 programFor :: Env -> Program
-programFor env = Program (declarations env) (Map.mapMaybe derives (items (index env))) [] []
+programFor env = Program (declarations env) (Map.mapMaybe derives (items (index env))) [] [] (explicitMarkers (index env))
   where
     derives (Definition _ item _) = case item of
       S.ItemEnum _ as _ _ _ _ -> Just (attributeNames as)
@@ -173,7 +173,7 @@ builtinTrait q = Operator.standard q
 builtinWitness :: Program -> QualName -> [GenericArgC] -> Bool
 builtinWitness program q args = case (lastName q, args) of
   (_, [GType (TyCon (QualName ["$parameter", _]) _)]) -> False
-  (tr, [GType ty]) | tr `elem` ["Copy", "Drop", "PartialEq"] -> hasTrait program tr ty
+  (tr, [GType ty]) | tr `elem` ["Copy", "Drop", "PartialEq"] -> derivedTrait program tr ty
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> droppable program ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->

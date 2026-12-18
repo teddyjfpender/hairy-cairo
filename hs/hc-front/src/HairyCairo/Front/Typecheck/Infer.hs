@@ -405,4 +405,4 @@ resolveTypes table = do
         save EnumDecl attrs fs
       _ -> pure []
   let defs = concat entries
-  pure (Program (Map.fromList [(q, decl) | (q, decl, _) <- defs]) (Map.fromList [(q, ds) | (q, _, ds) <- defs]) [] [])
+  pure (Program (Map.fromList [(q, decl) | (q, decl, _) <- defs]) (Map.fromList [(q, ds) | (q, _, ds) <- defs]) [] [] [])

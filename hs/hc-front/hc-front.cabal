@@ -62,6 +62,7 @@ library
     HairyCairo.Front.Typecheck.Fields
     HairyCairo.Front.Typecheck.Closure
     HairyCairo.Front.Typecheck.Combinator
+    HairyCairo.Front.Typecheck.Markers
     HairyCairo.Front.Core.Traversal
     HairyCairo.Front.Parser.Macro
     HairyCairo.Front.Syntax.Render

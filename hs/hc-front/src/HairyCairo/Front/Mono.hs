@@ -18,14 +18,16 @@ import HairyCairo.Front.Resolve
 import HairyCairo.Front.Typecheck (checkInstance, validateGenericBodies)
 import HairyCairo.Front.Typecheck.Infer (resolveTypes, runTC)
 import HairyCairo.Front.Typecheck.Lint (validateUser)
+import HairyCairo.Front.Typecheck.Markers qualified as Markers
 import HairyCairo.Front.Typecheck.Traits (validateSignatures)
 import HairyCairo.Front.Types
 
 monomorphise :: Index -> Either FrontError Program
 monomorphise user = do
   validateUser user
-  table <- install user
-  prog <- runTC (resolveTypes table)
+  loaded <- install user
+  prog <- runTC (resolveTypes loaded >>= Markers.install loaded)
+  let table = loaded {explicitMarkers = progMarkers prog}
   validateSignatures table prog
   validateGenericBodies table prog
   let build seen done queue = case Seq.viewl queue of

@@ -9,11 +9,12 @@ module HairyCairo.Front.Types
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult
   , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
-  , copyable, droppable, hasTrait, sierraCopy, sierraDrop, peel
+  , copyable, droppable, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
   , execution, curveName
   , decimal, shortString, shortStringBytes, unknownSpan
   ) where
 
+import Control.Monad (foldM)
 import Data.ByteString qualified as BS
 import Data.List (find)
 import Data.Map.Strict (Map)
@@ -242,40 +243,80 @@ variants ds t = do
 -- | Cairo requires a corresponding impl even where the Sierra layout could
 -- be duplicated or discarded. Generic derives also require the field traits.
 hasTrait :: Program -> Text -> Ty -> Bool
-hasTrait p tr = meets (progTypes p) (Just (progDerives p)) tr
+hasTrait p = meets (progTypes p) (Just p) True
+
+-- A trait solver enumerates explicit impls separately at the root. An
+-- explicit impl on a child can still discharge a derived parent's bound.
+derivedTrait :: Program -> Text -> Ty -> Bool
+derivedTrait p = meets (progTypes p) (Just p) False
 
 copyable, droppable :: Program -> Ty -> Bool
 copyable p = hasTrait p "Copy"
 droppable p = hasTrait p "Drop"
 
 sierraCopy, sierraDrop :: Map QualName TypeDecl -> Ty -> Bool
-sierraCopy ds = meets ds Nothing "Copy"
-sierraDrop ds = meets ds Nothing "Drop"
+sierraCopy ds = meets ds Nothing False "Copy"
+sierraDrop ds = meets ds Nothing False "Drop"
 
-meets :: Map QualName TypeDecl -> Maybe (Map QualName (Set Text)) -> Text -> Ty -> Bool
-meets ds derives tr = go Set.empty
+meets :: Map QualName TypeDecl -> Maybe Program -> Bool -> Text -> Ty -> Bool
+meets ds program = go Set.empty
   where
-    go seen t
-      | t `Set.member` seen = False
-      | otherwise = let rec = go (Set.insert t seen) in case t of
-          TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
-          App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
-          App "Box" x -> rec x
-          App "Nullable" x -> rec x
-          App "NonZero" x -> rec x
-          App "Uninitialized" _ -> tr == "Drop"
-          App "Felt252Dict" _ -> False
-          App "Felt252DictEntry" _ -> False
-          App "SquashedFelt252Dict" _ -> tr == "Drop"
-          TyCon (QualName ["BoundedIntGuarantee"]) _ -> False
-          _ | nameOf t `elem` ["CircuitInputAccumulator","CircuitPartialOutputs","CircuitData"] -> tr == "Drop"
-            | nameOf t `elem` ["U96Guarantee","U96LimbsLtGuarantee","CircuitFailureGuarantee"] || circuitType t -> False
-          Named "Error" | Just _ <- derives -> tr == "Drop"
-          Named "GasReserve" -> tr == "Drop"
-          Named n | n `elem` ["RangeCheck","RangeCheck96","Bitwise","GasBuiltin","System","Pedersen","Poseidon","EcOp","SegmentArena","AddMod","MulMod","U128MulGuarantee"] -> False
-          TyCon q _ | Just ds' <- derives, Just ts <- Map.lookup q ds', tr `Set.notMember` ts -> False
-          _ | Just (_, fields) <- shape ds t -> all (rec . snd) fields
-            | otherwise -> tr `elem` ["Copy", "Drop", "PartialEq"]
+    go seen explicit tr t
+      | (tr,t) `Set.member` seen || Set.size seen >= 64 = False
+      | otherwise =
+          let nested = go (Set.insert (tr,t) seen) True
+              rec = nested tr
+              fieldsOK = maybe True (all (rec . snd) . snd) (shape ds t)
+              matches (Marker trait target constraints) =
+                tr == trait && case matchMarker target t of
+                  Nothing -> False
+                  Just args -> all (\(name,ty) -> nested name (substitute args ty)) constraints
+           in case t of
+              TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
+              App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
+              App "Box" x -> rec x
+              App "Nullable" x -> rec x
+              App "NonZero" x -> rec x
+              App "Uninitialized" _ -> tr == "Drop"
+              App "Felt252Dict" _ -> False
+              App "Felt252DictEntry" _ -> False
+              App "SquashedFelt252Dict" _ -> tr == "Drop"
+              TyCon (QualName ["BoundedIntGuarantee"]) _ -> False
+              _ | nameOf t `elem` ["CircuitInputAccumulator","CircuitPartialOutputs","CircuitData"] -> tr == "Drop"
+                | nameOf t `elem` ["U96Guarantee","U96LimbsLtGuarantee","CircuitFailureGuarantee"] || circuitType t -> False
+              Named "Error" | Just _ <- program -> tr == "Drop"
+              Named "GasReserve" -> tr == "Drop"
+              Named n | n `elem` ["RangeCheck","RangeCheck96","Bitwise","GasBuiltin","System","Pedersen","Poseidon","EcOp","SegmentArena","AddMod","MulMod","U128MulGuarantee"] -> False
+              TyCon q _ | Just p <- program, Just ts <- Map.lookup q (progDerives p) ->
+                let derived = tr `Set.member` ts && fieldsOK
+                    candidates = if explicit then filter matches (progMarkers p) else []
+                 in case candidates of
+                   [] -> derived
+                   [_] -> not derived
+                   _ -> False
+              _ | Just (_, fields) <- shape ds t -> all (rec . snd) fields
+                | otherwise -> tr `elem` ["Copy", "Drop", "PartialEq"]
+
+-- Unify a declaration pattern with a fixed type without instantiating
+-- anything on the queried side. Repeated variables must agree.
+matchMarker :: Ty -> Ty -> Maybe (Map TyVarId Ty)
+matchMarker target actual = match Map.empty (target,actual)
+  where
+    match bindings (TyVar v,t) = case Map.lookup v bindings of
+      Nothing -> Just (Map.insert v t bindings)
+      Just previous | previous == t -> Just bindings
+      _ -> Nothing
+    match bindings (TyCon left xs,TyCon right ys)
+      | left == right && length xs == length ys = foldM argument bindings (zip xs ys)
+    match bindings (TyTuple xs,TyTuple ys)
+      | length xs == length ys = foldM match bindings (zip xs ys)
+    match bindings (TySnapshot x,TySnapshot y) = match bindings (x,y)
+    match bindings (TyFixedArray x k,TyFixedArray y j) | k == j = match bindings (x,y)
+    match bindings (x,y) | x == y = Just bindings
+    match _ _ = Nothing
+    argument bindings (GType x,GType y) = match bindings (x,y)
+    argument bindings (x,y) | x == y = Just bindings
+    argument _ _ = Nothing
 
 shortStringBytes :: BS.ByteString -> Integer
 shortStringBytes = BS.foldl' (\acc x -> 256 * acc + toInteger x) 0

@@ -16,7 +16,7 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import HairyCairo.Front.Core (QualName (..))
+import HairyCairo.Front.Core (Marker, QualName (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax
@@ -47,6 +47,7 @@ data Index = Index
   , macroScopes :: Map Text [Text]
   , corelib :: Maybe Index
   , withdrawGas :: Bool
+  , explicitMarkers :: [Marker]
   }
   deriving stock (Show)
 
@@ -170,7 +171,7 @@ collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
                       Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
-                      (crateMetered crate)
+                      (crateMetered crate) []
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where

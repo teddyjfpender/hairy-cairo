@@ -20,6 +20,7 @@ module HairyCairo.Front.Core
   , InlinePolicy (..)
   , FnDecl (..)
   , TypeDecl (..)
+  , Marker (..)
   , Program (..)
   ) where
 
@@ -145,11 +146,17 @@ data TypeDecl
   | ExternTypeDecl QualName [TyVarId]
   deriving stock (Eq, Show)
 
+-- | A checked Copy or Drop impl. Variables in the target and constraints
+-- are bound independently in each rule, as in a generic type declaration.
+data Marker = Marker Text Ty [(Text,Ty)]
+  deriving stock (Eq, Show)
+
 -- | A whole program.
 data Program = Program
   { progTypes :: Map QualName TypeDecl
   , progDerives :: Map QualName (Set Text)
   , progFns :: [FnDecl]
   , progRoots :: [QualName] -- ^ Non-generic free functions in source order.
+  , progMarkers :: [Marker]
   }
   deriving stock (Eq, Show)
