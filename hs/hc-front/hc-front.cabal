@@ -97,6 +97,7 @@ library
     HairyCairo.Front.Expand.Construct
     HairyCairo.Front.Expand.Format
     HairyCairo.Front.Lower.IR
+    HairyCairo.Front.Lir
     HairyCairo.Front.Lower.Builder
     HairyCairo.Front.Library
     HairyCairo.Front.Derive

@@ -1,7 +1,9 @@
 -- | Generate a version-1 Sierra program directly from linear SSA. Concrete
 -- types are interned by long id after their dependencies. The last check
 -- independently specialises every invocation with hc-sierra's registry.
-module HairyCairo.Front.Sierra (generate, referenceInfo, signatureInfo) where
+module HairyCairo.Front.Sierra
+  ( generate, generateRecorded, Emission (..), FunctionLayout (..), referenceInfo, signatureInfo
+  ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
@@ -70,17 +72,32 @@ signatureInfo annotations program@(LProgram _ fns) = do
         Nothing -> lowError unknownSpan "missing reference signature"
   (known ts,) <$> traverse lookupSig ids
 
+-- | Decisions actually taken by the emitter. Keep pre-numbering names in
+-- the LIR input, and the assignments to Sierra slots in a separate witness.
+data FunctionLayout = FunctionLayout
+  { blockRanges :: [(BlockId, Int, Int)]
+  , variableSlots :: Map LVar S.VarId
+  }
+
+data Emission = Emission
+  { typeSlots :: Map Ty S.TypeId
+  , functionLayouts :: [FunctionLayout]
+  }
+
 generate :: LProgram -> Either FrontError S.Program
-generate raw@(LProgram _ fns) = do
-  ((fs, statements), ts) <- runStateT (foldM emit ([], Seq.empty) fns) (initialTables raw)
+generate = fmap fst . generateRecorded
+
+generateRecorded :: LProgram -> Either FrontError (S.Program, Emission)
+generateRecorded raw@(LProgram _ fns) = do
+  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables raw)
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
-  ordered <- orderTypes program
+  (ordered, indices) <- orderTypes program
   check ordered
-  pure ordered
+  pure (ordered, Emission (Map.mapMaybe (`Map.lookup` indices) (known ts)) (reverse layouts))
   where
-    emit (fs, stmts) f = do
-      (fn, ss) <- emitFunction (Seq.length stmts) f
-      pure (fn : fs, stmts <> Seq.fromList ss)
+    emit (fs, stmts, layouts) f = do
+      (fn, ss, layout) <- emitFunction (Seq.length stmts) f
+      pure (fn : fs, stmts <> Seq.fromList ss, layout : layouts)
 
 functionId :: QualName -> Gen S.FunctionId
 functionId q = gets (Map.lookup q . functions) >>= maybe (lowError unknownSpan ("unknown function " <> nameText q)) pure
@@ -194,7 +211,7 @@ signature start f = do
   returns <- traverse internType (lfnReturns f)
   pure (S.Function fid params returns (zip (map var (lfnParams f)) params) start)
 
-emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement])
+emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement], FunctionLayout)
 emitFunction start f = do
   sig <- signature start f
   let ordered = blockOrder f
@@ -207,7 +224,8 @@ emitFunction start f = do
     LBlock ss end <- maybe (lowError unknownSpan "missing destination block") pure (Map.lookup b blocks)
     let jump = case end of EndGoto to _ -> next /= Just to; _ -> True
     pure (b, annotate b ss, if jump then Just end else Nothing)
-  let starts = Map.fromList (zip ordered (scanl (+) start [length ss + maybe 0 (const 1) e | (_, ss, e) <- chunks]))
+  let offsets = scanl (+) start [length ss + maybe 0 (const 1) e | (_, ss, e) <- chunks]
+      starts = Map.fromList (zip ordered offsets)
       target b = maybe (lowError unknownSpan "undefined branch label") (pure . S.ToStatement) (Map.lookup b starts)
       invoke op ins bs = do
         l <- internOp op
@@ -229,8 +247,10 @@ emitFunction start f = do
       reserved = concat [[var v,var slot] | (_,ss,_) <- chunks
                          , Invoke (Op "alloc_local" _) [] [slot] <- ss
                          , Just v <- [Map.lookup slot slots]]
-      (parameters,statements) = renumber (map var (lfnParams f)) reserved code
-  pure (sig {S.fnParams = zip parameters (S.fnParamTypes sig)}, statements)
+      (parameters,statements,mapping) = renumber (map var (lfnParams f)) reserved code
+      toLVar (S.VarId i) = LVar (fromInteger i)
+      layout = FunctionLayout (zip3 ordered offsets (drop 1 offsets)) (Map.mapKeysMonotonic toLVar mapping)
+  pure (sig {S.fnParams = zip parameters (S.fnParamTypes sig)}, statements, layout)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
 -- This checks signature arity, types, branch joins, and that every variable
@@ -283,7 +303,7 @@ data DeclarationOrder = DeclarationOrder
   , done :: [S.TypeDecl]
   }
 
-orderTypes :: S.Program -> Either FrontError S.Program
+orderTypes :: S.Program -> Either FrontError (S.Program, Map S.TypeId S.TypeId)
 orderTypes p = do
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry p)
   let needed decl = do
@@ -309,10 +329,10 @@ orderTypes p = do
                      , S.fnParams = map (fmap replace) (S.fnParams f) }
       ns = S.progNames p
       labels = Map.fromList [(new,name) | (old,new) <- Map.toList mapping, Just name <- [Map.lookup old (S.namesTypes ns)]]
-  pure p { S.progTypes = map typeDecl decls'
+  pure (p { S.progTypes = map typeDecl decls'
          , S.progLibfuncs = map libDecl (S.progLibfuncs p)
          , S.progFunctions = map function (S.progFunctions p)
-         , S.progNames = ns {S.namesTypes = labels} }
+         , S.progNames = ns {S.namesTypes = labels} }, mapping)
   where
     table = Map.fromList [(S.tdId d,d) | d <- S.progTypes p]
     dependencies long = [t | S.ArgType t <- S.longArgs long]
@@ -339,8 +359,8 @@ orderTypes p = do
 
 -- Allocate function-local Sierra identifiers in first-appearance order.
 -- The ownership pass may introduce a dup before its original consumer.
-renumber :: [S.VarId] -> [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement])
-renumber params reserved code = (map use params,map statement code)
+renumber :: [S.VarId] -> [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement],Map S.VarId S.VarId)
+renumber params reserved code = (map use params,map statement code,mapping)
   where
     variables (S.Return vs) = vs
     variables (S.Invoke (S.Invocation _ vs branches)) = vs <> concatMap S.biResults branches

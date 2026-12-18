@@ -5,6 +5,7 @@ module HairyCairo.Front
   ( FrontError (..), parseCairo, compileCairo, compileCairoWithSources, compileCairoWithEstimator, compileSource, compileCrate
   , checkCrate, compileWithCorelib, renderFrontError, unsupported
   , CairoTarget (..), defaultCairoTarget, parseCairoFor, compileSourceFor, compileCairoFor, compileCairoWithEstimatorFor
+  , compileCairoRecordedFor, Recorded, lirDocuments
   ) where
 
 import Data.Bifunctor (first)
@@ -12,13 +13,14 @@ import Data.Text (Text)
 import HairyCairo.Front.Core qualified as Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Expand (expandWith)
+import HairyCairo.Front.Lir (Recorded (..), lirDocuments)
 import HairyCairo.Front.Lower (lowerFor)
 import HairyCairo.Front.Mono (monomorphise)
 import HairyCairo.Front.Parser (SyntaxError (..), parseCairo, parseCairoFor)
 import HairyCairo.Front.Resolve (Index, collect, collectWithCorelib)
 import HairyCairo.Front.Resolve.Corelib (loadCorelibWithSourcesFor)
 import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
-import HairyCairo.Front.Sierra (generate)
+import HairyCairo.Front.Sierra (generate, generateRecorded)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax.Crate (Crate (crateTarget), sourceCrate)
 import HairyCairo.Sierra.Program (Program)
@@ -64,7 +66,14 @@ compileCairoWithEstimator = compileCairoWithEstimatorFor defaultCairoTarget
 
 compileCairoWithEstimatorFor :: CairoTarget -> Maybe (Program -> Maybe [Int]) -> FilePath -> Bool
                              -> IO (Either FrontError ([FilePath],Program))
-compileCairoWithEstimatorFor target estimator path gas = do
+compileCairoWithEstimatorFor target estimator path gas =
+  fmap (\(paths,p,_) -> (paths,p)) <$> compileCairoRecordedFor target estimator path gas
+
+-- | Preserve the verified post-placement blocks and the numbering from
+-- this very emission. An optional witness never re-lowers a source file.
+compileCairoRecordedFor :: CairoTarget -> Maybe (Program -> Maybe [Int]) -> FilePath -> Bool
+                        -> IO (Either FrontError ([FilePath],Program,Recorded))
+compileCairoRecordedFor target estimator path gas = do
   tree <- loadProjectFor target gas path
   library <- lookupEnv "HC_CORELIB" >>= \case
     Nothing -> pure (Right Nothing)
@@ -75,8 +84,9 @@ compileCairoWithEstimatorFor target estimator path gas = do
     expanded <- first fromSyntax (expandWith gas crate)
     table <- maybe collect (collectWithCorelib . snd) core expanded
     let cost estimate = either (const Nothing) estimate . generate
-    prog <- monomorphise table >>= lowerFor target (cost <$> estimator) gas >>= generate
-    pure (projectSources crate <> maybe [] fst core,prog)
+    lowered <- monomorphise table >>= lowerFor target (cost <$> estimator) gas
+    (prog,layout) <- generateRecorded lowered
+    pure (projectSources crate <> maybe [] fst core,prog,Recorded target gas lowered layout prog)
 
 -- | Reuse a pre-indexed corelib across a batch of crates.
 compileWithCorelib :: Index -> Crate Span -> Bool -> Either FrontError Program

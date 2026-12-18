@@ -36,7 +36,7 @@ import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInf
 import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Cli.EntryCosts (parseEntryCosts)
-import HairyCairo.Front (compileCairoWithEstimatorFor, renderFrontError, unsupported)
+import HairyCairo.Front (Recorded, compileCairoRecordedFor, lirDocuments, renderFrontError, unsupported)
 import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
@@ -79,6 +79,8 @@ data CairoOptions = CairoOptions
   , cairoIR :: Maybe FilePath
   , withSources :: Bool
   , cairoTarget :: Maybe CairoTarget
+  , lirOutput :: Maybe FilePath
+  , lirCertOutput :: Maybe FilePath
   }
   deriving stock (Eq, Show)
 
@@ -112,6 +114,7 @@ usage =
     , "         [--target-cairo 2.22.0|2.19.6]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
+    , "         [--lir <lir.json> --lir-cert <lir-sierra.json> (native only)]"
     , "         [--target-cairo 2.22.0|2.19.6]"
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0|2.19.6]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0|2.19.6]"
@@ -124,13 +127,17 @@ usage =
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
   ("compile-cairo" : src : "-o" : out : rest) -> do
-    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing) False rest
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing) False rest
     let paths = cairoPaths src out opts
     guard (length (nub paths) == length paths)
     guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing && cairoIR opts == Nothing))
     guard (metered opts || cairoGasMeta opts == Nothing)
     guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
     guard (not (withSources opts) || (out == "-" && frontend opts == Native))
+    guard $ case (lirOutput opts,lirCertOutput opts) of
+      (Nothing,Nothing) -> True
+      (Just lp,Just cp) -> frontend opts == Native && lp /= "-" && cp /= "-"
+      _ -> False
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["sierra-text", path] -> Just (SierraText path)
@@ -160,6 +167,8 @@ cairoOptions opts selected = \case
     cairoOptions opts {frontend = mode} True rest
   ("--no-gas" : rest) | metered opts -> cairoOptions opts {metered = False} selected rest
   ("--text" : dst : rest) | Nothing <- textOutput opts -> cairoOptions opts {textOutput = Just dst} selected rest
+  ("--lir" : dst : rest) | Nothing <- lirOutput opts -> cairoOptions opts {lirOutput = Just dst} selected rest
+  ("--lir-cert" : dst : rest) | Nothing <- lirCertOutput opts -> cairoOptions opts {lirCertOutput = Just dst} selected rest
   ("--o2-ir" : dst : rest) | Nothing <- cairoIR opts -> cairoOptions opts {cairoIR = Just dst} selected rest
   ("--gas-meta" : dst : rest) | Nothing <- cairoGasMeta opts -> cairoOptions opts {cairoGasMeta = Just dst} selected rest
   ("--casm" : dst : rest) | Nothing <- casmOutput opts -> cairoOptions opts {casmOutput = Just dst} selected rest
@@ -221,7 +230,18 @@ runCommand command = do
   pure (either (Left . Failure . show) id result)
 
 cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
-cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts]
+cairoPaths src out opts = src : out : catMaybes
+  [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts, lirOutput opts, lirCertOutput opts]
+
+lirArtifacts :: CairoOptions -> BS.ByteString -> Maybe Recorded -> Either Failure [ArtifactFile]
+lirArtifacts opts bytes recorded = case (lirOutput opts,lirCertOutput opts,recorded) of
+  (Nothing,Nothing,_) -> pure []
+  (Just lp,Just cp,Just emission) -> do
+    (doc,cert) <- first (Failure . renderFrontError) (lirDocuments emission)
+    let raw = canonicalJson doc <> "\n"
+        witness = cert (digestBytes raw) (digestBytes (LBS.fromStrict bytes))
+    pure [(lp,raw),(cp,canonicalJson witness <> "\n")]
+  _ -> Left (Failure "both --lir and --lir-cert require the native frontend")
 
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
 sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts, coEntryCosts opts]
@@ -292,23 +312,28 @@ execute = \case
     let target = fromMaybe defaultCairoTarget (cairoTarget opts)
     input <- case frontend opts of
       Native -> do
-        parsed <- compileCairoWithEstimatorFor target (Just functionSizes) src (metered opts)
+        parsed <- compileCairoRecordedFor target (Just functionSizes) src (metered opts)
         pure $ case parsed of
           Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
-          Right (paths,p) -> Right (paths,encodeProgram p,p)
+          Right (paths,p,emission) -> do
+            let bytes = encodeProgram p
+            evidence <- lirArtifacts opts bytes (Just emission)
+            pure (paths,bytes,p,evidence)
       Upstream -> do
         result <- compileUpstream target src (metered opts)
         tree <- loadProjectFor target (metered opts) src
         let paths = either (const []) projectSources tree
-        pure $ first Failure $ do
-          bytes <- result
-          prog <- decodeProgram bytes
-          pure (paths,bytes,prog)
+        pure $ do
+          bytes <- first Failure result
+          prog <- first Failure (decodeProgram bytes)
+          evidence <- lirArtifacts opts bytes Nothing
+          pure (paths,bytes,prog,evidence)
     case input of
       Left err -> pure (Left err)
-      Right (sources,bytes,prog)
+      Right (sources,bytes,prog,evidence)
         | Left err <- programTarget (Just target) prog -> pure (Left err)
         | out == "-" -> do
+            unless (null evidence) (writeArtifacts (src : sources) evidence)
             BS.putStr bytes
             when (withSources opts) (LBS8.hPutStrLn stderr ("hc-sources " <> Data.Aeson.encode sources))
             pure (Right ())
@@ -320,7 +345,7 @@ execute = \case
               Nothing -> pure []
               Just dst -> compiledArtifacts bytes prog dst Nothing
                 (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts) Nothing (Just target))
-            pure (base : text <> extras)
+            pure (base : text <> evidence <> extras)
   Compile sierra out opts -> do
     bytes <- BS.readFile sierra
     entryBytes <- traverse BS.readFile (coEntryCosts opts)
