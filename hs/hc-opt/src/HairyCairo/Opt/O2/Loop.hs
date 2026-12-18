@@ -1221,23 +1221,33 @@ build p opts l consts0 fuses = do
     unless (o2Rotate opts) (Left "a preheader needs the rotated loop (the back edge would target the glue)")
     when (any (`elem` regionPcs) (lPre l)) (Left "the preheader shares code with the loop region")
   -- O2-EXITDUP: the straight-line exit block (fallthrough from the header test's exit up to
-  -- the first ret or jmp, at most 16 instructions, all in the region) is copied after the
+  -- a ret or jmp, at most 16 instructions, all in the region) is copied after the
   -- rotated back edge, which then needs no jmp. The copy runs at the same ap offset and
   -- deletion list as the original (the back edge reaches the exit exactly as the header does).
   exitChain <-
     if not (o2Rotate opts && o2ExitDup opts) then pure Nothing else do
-      let walk pc acc
-            | length acc >= 16 = pure Nothing
+      -- An empty jump to a shared exit would leave the extra branch in
+      -- place. Follow plain forward jumps within the budget. The original
+      -- exit stays available to the zero-trip path and any other users.
+      let walk fuel pc acc
+            | fuel <= (0 :: Int) = pure Nothing
             | not (Map.member pc (lT l)) = pure Nothing
             | otherwise = do
                 i <- instrAt p pc
                 case iBody i of
                   BRet -> pure (Just (reverse (pc : acc)))
-                  BJump (DImm _) True -> pure (Just (reverse (pc : acc)))
+                  BJump (DImm k) True -> do
+                    let stop = Just (reverse (pc : acc))
+                        target = toInteger pc + k
+                    if k > 0 && target <= toInteger (maxBound :: Int) && not (iIncAp i) && null (iHints i)
+                      then do
+                        more <- walk (fuel - 1) (fromInteger target) acc
+                        pure (maybe stop Just more)
+                      else pure stop
                   BJump _ _ -> pure Nothing
                   BCall _ _ -> pure Nothing
-                  _ -> fallOf p pc >>= \f -> walk f (pc : acc)
-      walk (lExit l) []
+                  _ -> fallOf p pc >>= \f -> walk (fuel - 1) f (pc : acc)
+      walk 16 (lExit l) []
   -- dead code in the function (not prologue, not region) is dropped
   rendered <- forM regionPcs $ \pc ->
     if Set.member pc deleted then pure [] else
