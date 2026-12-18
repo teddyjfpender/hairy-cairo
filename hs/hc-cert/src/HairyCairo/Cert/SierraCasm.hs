@@ -196,8 +196,16 @@ registryOnly registry types costTable (LongId generic args) = do
     "boundedDiv"
       | [ArgType lhs, ArgType rhs] <- args
       , Just (lo, hi) <- rangeOf lhs
-      , Just (l, u) <- rangeOf rhs ->
-          claimIf (lo >= 0 && hi <= 2 ^ (128 :: Int) && l >= 0 && u <= 2 ^ (120 :: Int))
+      , Just (l, u) <- rangeOf rhs
+      , let first = max 1 l
+      , let bound = 2 ^ (128 :: Int)
+      , let limit = primeP `div` bound
+      , 0 <= lo && lo < hi && hi <= primeP && 0 <= l && l < u && u <= bound + 1
+      , hi <= first * bound ->
+          if u <= limit then claimIf True
+          else if hi <= first * limit || hi <= limit * limit
+            then Just "bounded_div_rem_four"
+            else Nothing
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
     "downcast"
       | [ArgType src, ArgType dst] <- args

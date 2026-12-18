@@ -306,15 +306,7 @@ fn registry_only(
             matches!(libfunc.args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
                 if *lo == BigInt::from(0) && *hi == BigInt::from(u32::MAX))
         }
-        "boundedDiv" => {
-            let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = libfunc.args.as_slice() else {
-                return None;
-            };
-            let (lo, hi) = checker_range(prog, *lhs)?;
-            let (l, u) = checker_range(prog, *rhs)?;
-            let zero = BigInt::from(0);
-            lo >= zero && hi <= BigInt::from(1) << 128 && l >= zero && u <= BigInt::from(1) << 120
-        }
+        "boundedDiv" => return division_claim(prog, &libfunc.args, name),
         "trim" => {
             let [GenericArg::Type(t)] = libfunc.args.as_slice() else { return None };
             checker_range(prog, *t).is_some()
@@ -323,6 +315,36 @@ fn registry_only(
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Select the number of checks by the exact Sierra intervals. The checked
+/// builder derives the actual quotient or square-root limit independently.
+fn division_claim(
+    prog: &SierraProgram,
+    args: &[GenericArg],
+    name: &'static str,
+) -> Option<&'static str> {
+    let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = args else { return None };
+    let (lo, hi) = checker_range(prog, *lhs)?;
+    let (min, end) = checker_range(prog, *rhs)?;
+    let factor = BigInt::from(hc_core::claims::DIV_FACTOR_LIMIT);
+    let range = BigInt::from(1) << 128_u32;
+    let first = min.clone().max(BigInt::from(1));
+    if lo < BigInt::from(0)
+        || lo >= hi
+        || hi > &factor * &range + 1
+        || min < BigInt::from(0)
+        || min >= end
+        || end > &range + 1
+        || hi > &first * &range
+    {
+        return None;
+    }
+    if end <= factor {
+        Some(name)
+    } else {
+        (hi <= &first * &factor || hi <= &factor * &factor).then_some("bounded_div_rem_four")
+    }
 }
 
 /// Derive the number and direction of checked bounds from Sierra's two ranges.

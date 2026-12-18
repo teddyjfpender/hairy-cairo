@@ -836,8 +836,17 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let [lhs, rhs] ← d.args.mapM typeArg | none
     let (lo, hi) ← p.rangeOf lhs
     let (l, u) ← p.rangeOf rhs
-    guard (0 ≤ lo && hi ≤ 2 ^ 128 && 0 ≤ l && u ≤ 2 ^ 120)
-    pure (.boundedDiv hi.toNat u.toNat)
+    guard (0 ≤ lo && lo < hi && hi ≤ (PRIME : Int) && 0 ≤ l && l < u && u ≤ 2 ^ 128 + 1)
+    let N := hi.toNat
+    let D := u.toNat
+    let quotient := (N - 1) / max 1 l.toNat + 1
+    guard (quotient ≤ 2 ^ 128)
+    if D ≤ factorLimit then return .boundedDiv N D
+    if quotient ≤ factorLimit then return .wideDiv N D false quotient
+    -- For positive N, ceil(sqrt N) = floor(sqrt(N - 1)) + 1.
+    let root := Nat.sqrt (N - 1) + 1
+    guard (root ≤ factorLimit)
+    pure (.wideDiv N D true root)
   | .verifyU32 =>
     let [lo, hi] ← d.args.mapM valueArg | none
     guard (lo == 0 && hi == 2 ^ 32 - 1)

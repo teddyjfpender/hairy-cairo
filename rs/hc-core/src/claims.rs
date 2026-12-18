@@ -14,6 +14,9 @@ use crate::claim_table::{FAMILIES, LEMMAS};
 /// 2^251 + 17 * 2^192 + 1 modulo 2^128 - 1 folds the powers by 128.
 pub const FIELD_CAST_LIMIT: u128 = (1 << 123) + (17 << 64) + 1;
 
+/// Largest integer factor whose product with 2^128 is below Cairo's prime.
+pub const DIV_FACTOR_LIMIT: u128 = (1 << 123) + (17 << 64);
+
 /// The family kinds the producers know how to claim. The drift test fails when the registry
 /// gains another.
 pub const KNOWN_FAMILIES: &[&str] = &[

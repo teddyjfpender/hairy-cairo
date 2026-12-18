@@ -415,18 +415,7 @@ fn registry_only(
             matches!(args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
                 if *lo == num_bigint::BigInt::from(0) && *hi == num_bigint::BigInt::from(u32::MAX))
         }
-        "boundedDiv" => {
-            let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = args.as_slice() else {
-                return None;
-            };
-            let (lo, hi) = range_of(types, lhs)?;
-            let (l, u) = range_of(types, rhs)?;
-            let zero = num_bigint::BigInt::from(0);
-            lo >= zero
-                && hi <= num_bigint::BigInt::from(1) << 128
-                && l >= zero
-                && u <= num_bigint::BigInt::from(1) << 120
-        }
+        "boundedDiv" => return division_claim(types, args, name),
         "trim" => {
             let [t] = args.as_slice() else { return None };
             range_of(types, type_arg(t)?).is_some()
@@ -435,6 +424,37 @@ fn registry_only(
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Select the number of checks by the exact Sierra intervals. The checked
+/// builder derives the actual quotient or square-root limit independently.
+fn division_claim(
+    types: &Types<'_>,
+    args: &[GenericArg],
+    name: &'static str,
+) -> Option<&'static str> {
+    use num_bigint::BigInt;
+    let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = args else { return None };
+    let (lo, hi) = range_of(types, lhs)?;
+    let (min, end) = range_of(types, rhs)?;
+    let factor = BigInt::from(hc_core::claims::DIV_FACTOR_LIMIT);
+    let range = BigInt::from(1) << 128_u32;
+    let first = min.clone().max(BigInt::from(1));
+    if lo < BigInt::from(0)
+        || lo >= hi
+        || hi > &factor * &range + 1
+        || min < BigInt::from(0)
+        || min >= end
+        || end > &range + 1
+        || hi > &first * &range
+    {
+        return None;
+    }
+    if end <= factor {
+        Some(name)
+    } else {
+        (hi <= &first * &factor || hi <= &factor * &factor).then_some("bounded_div_rem_four")
+    }
 }
 
 /// Derive the number and direction of checked bounds from Sierra's two ranges.
