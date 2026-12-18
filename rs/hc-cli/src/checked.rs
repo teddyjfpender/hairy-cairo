@@ -29,6 +29,42 @@ pub(crate) struct Policy {
     reject_external: bool,
 }
 
+/// Reject a partial certificate with concrete zero-based Sierra locations.
+/// These come from our own producer, before any output has been published.
+pub(crate) fn require_complete(program: &hc_sierra::SierraProgram, cert: &Value) -> Result<()> {
+    if cert["scope"] == "complete" {
+        return Ok(());
+    }
+    let claims = cert["statements"].as_array().context("missing certificate statements")?;
+    ensure!(claims.len() == program.statements.len(), "statement table length differs");
+    let mut locations = Vec::new();
+    let mut total = 0;
+    for (index, (claim, statement)) in claims.iter().zip(&program.statements).enumerate() {
+        if claim["impl"] != "uncertified" {
+            continue;
+        }
+        total += 1;
+        if locations.len() < 8 {
+            let kind = match statement {
+                hc_sierra::Statement::Invoke(call) => {
+                    program.libfunc(call.libfunc).map_or("unknown", |op| op.generic.as_str())
+                }
+                hc_sierra::Statement::Return(_) => "return",
+            };
+            locations.push(format!("#{index} {kind}"));
+        }
+    }
+    if total > locations.len() {
+        locations.push(format!("and {} more", total - locations.len()));
+    }
+    anyhow::bail!(
+        "OBL-COMPLETE: --require-complete refuses partial Sierra-to-CASM evidence. \
+         Unproved Sierra statements ({total}/{}): {}",
+        claims.len(),
+        locations.join(", ")
+    )
+}
+
 pub(crate) struct Evidence<'a> {
     pub(crate) sierra: &'a [u8],
     pub(crate) casm: &'a [u8],
@@ -118,12 +154,8 @@ impl Policy {
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        let scopes = inputs.verify_receipt(&output.stdout, costs.as_deref())?;
-        if self.reject_external {
-            for name in scopes.keys() {
-                ensure!(!name.starts_with("external_"), "--reject-external refuses {name}");
-            }
-        }
+        let scopes =
+            inputs.verify_receipt(&output.stdout, costs.as_deref(), self.reject_external)?;
         eprintln!("Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
         Ok(output.stdout)
     }
@@ -169,10 +201,11 @@ impl Evidence<'_> {
         Ok(())
     }
 
-    fn verify_receipt(
+    pub(crate) fn verify_receipt(
         &self,
         bytes: &[u8],
         costs: Option<&[u8]>,
+        reject_external: bool,
     ) -> Result<serde_json::Map<String, Value>> {
         let verdict: Value = serde_json::from_slice(bytes).context("invalid hc-check receipt")?;
         let scopes =
@@ -200,6 +233,11 @@ impl Evidence<'_> {
             bytes == canonical(&expected)?,
             "hc-check receipt does not match the verified inputs"
         );
+        if reject_external {
+            for name in scopes.keys() {
+                ensure!(!name.starts_with("external_"), "--reject-external refuses {name}");
+            }
+        }
         Ok(scopes.clone())
     }
 }

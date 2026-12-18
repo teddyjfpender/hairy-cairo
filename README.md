@@ -95,6 +95,15 @@ the checker, the compiler and your own trusted source. Pass `--sierra` to
 both commands to start from versioned Sierra JSON, or `--frontend upstream`
 to explicitly use the pinned Cairo front end.
 
+For each complete lowering, both commands ask the Lean checker for a
+fresh receipt bound to the exact Sierra, CASM and certificate bytes. The
+driver compares the hashes with its private snapshots and prints the
+proof scopes to stderr. Add `--reject-external` together with
+`--require-complete` to refuse lowerings that rely on an external
+scope. Replay recreates receipts, including for older v1 bundles. It
+needs no optimizer executables. The rewrite checks remain separate from
+the proof of each Sierra lowering.
+
 To compare several checked algorithms on a workload, use the
 [portfolio driver](bench/portfolio/README.md). It builds candidates with
 `hc optimize --through`, replays each one, checks outputs against upstream
@@ -127,6 +136,11 @@ Use ordinary compilation for metered code.
 Use `hc-check sierra-casm-complete` with the same arguments as
 `hc-check sierra-casm` to refuse partial certificates. This policy also
 runs inside `hc verify --require-complete` for every included lowering.
+A single unproved Sierra statement makes the program partial. The Rust
+driver reports the number of gaps and the first eight zero-based statement
+indices with their libfunc IDs. For example, `#209 felt252_dict_squash`
+points to the invocation at index 209 in the Sierra JSON. A loop counts
+once per static statement regardless of its runtime iteration count.
 The [typed refinement decision](docs/adr/0022-typed-refinement.md) explains
 which conclusions require additional witnesses.
 

@@ -15,6 +15,7 @@ use hc_compile::{certificate, ir};
 use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
+use crate::checked::Evidence;
 use crate::{Failure, Frontend, frontend_bytes, tool};
 use store::Store;
 
@@ -47,6 +48,9 @@ pub(crate) struct Options {
     /// Refuse a partial Sierra-to-CASM certificate at any included lowering.
     #[arg(long)]
     require_complete: bool,
+    /// Refuse any external_* proof scope in a complete lowering.
+    #[arg(long, requires = "require_complete")]
+    reject_external: bool,
     /// Refuse a build with no accepted optimization.
     #[arg(long)]
     require_rewrite: bool,
@@ -91,7 +95,7 @@ fn check(store: &Store, stage: &str, files: &[&str], verdict: &str) -> Result<()
     for name in files {
         cmd.arg(store.path(name));
     }
-    if matches!(stage, "sierra-casm" | "sierra-casm-complete") {
+    if stage == "sierra-casm" {
         cmd.arg("--no-gas");
     }
     let out = cmd.output().context("cannot run hc-check (set HC_CHECK)")?;
@@ -107,25 +111,63 @@ fn check(store: &Store, stage: &str, files: &[&str], verdict: &str) -> Result<()
     Ok(())
 }
 
-fn lower(store: &mut Store, stage: &str, bytes: &[u8], complete: bool) -> Result<Lowering> {
+// Recover each digest from the in-memory snapshot to be published or
+// compared. A path-prefixed success message cannot stand in for a receipt.
+// Recreate this evidence on every replay, preserving existing v1 bundles.
+fn check_complete(
+    store: &Store,
+    stage: &str,
+    names: [&str; 3],
+    reject_external: bool,
+) -> Result<()> {
+    let [s, c, t] = names;
+    let evidence = Evidence {
+        sierra: store.bytes(s)?,
+        casm: store.bytes(c)?,
+        cert: store.bytes(t)?,
+        meta: None,
+        ir: None,
+    };
+    let output = Command::new(tool("HC_CHECK", "hc-check"))
+        .arg("sierra-casm-complete")
+        .args(names.map(|name| store.path(name)))
+        .args(["--no-gas", "--json"])
+        .output()
+        .context("cannot run hc-check (set HC_CHECK)")?;
+    ensure!(
+        output.status.success(),
+        "hc-check rejected {stage} lowering ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let scopes = evidence.verify_receipt(&output.stdout, None, reject_external)?;
+    eprintln!("{stage} Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
+    Ok(())
+}
+
+fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Result<Lowering> {
     let program = hc_sierra::parse_json(bytes).map_err(|e| anyhow!("{e}"))?;
     let code = hc_compile::compile_with_gas(&program, false).map_err(|e| anyhow!("{e}"))?;
     let casm = certificate::casm_artifact(&code, PRODUCER).map_err(anyhow::Error::msg)?;
     let cert = certificate::v1_with(&program, &code, certificate::Claims::Registry)
         .map_err(anyhow::Error::msg)?;
     let scope = cert["scope"].as_str().context("missing certificate scope")?.to_owned();
-    ensure!(
-        scope == "complete" || (!complete && scope == "partial"),
-        "{stage} requires a complete Sierra-to-CASM certificate"
-    );
+    ensure!(matches!(scope.as_str(), "complete" | "partial"), "unknown certificate scope");
+    if options.require_complete {
+        crate::checked::require_complete(&program, &cert)
+            .with_context(|| format!("checking {stage} lowering"))?;
+    }
     let s = format!("{stage}.sierra.json");
     let c = format!("{stage}.casm.json");
     let t = format!("{stage}.cert.json");
     store.put(&s, bytes.to_vec())?;
     store.json(&c, &casm)?;
     store.json(&t, &cert)?;
-    let command = if complete { "sierra-casm-complete" } else { "sierra-casm" };
-    check(store, command, &[&s, &c, &t], &format!("sierra-casm v1 ({scope}),"))?;
+    if scope == "complete" {
+        check_complete(store, stage, [&s, &c, &t], options.reject_external)?;
+    } else {
+        check(store, "sierra-casm", &[&s, &c, &t], "sierra-casm v1 (partial),")?;
+    }
     let ir = match ir::o2_document(&program, &code, false) {
         Ok(doc) => {
             ensure!(
@@ -141,8 +183,13 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], complete: bool) -> Result
     Ok(Lowering { program, casm, ir, scope })
 }
 
-fn o1(store: &mut Store, base: &SierraProgram, bytes: &[u8], complete: bool) -> Result<Lowering> {
-    let rewritten = lower(store, "o1", bytes, complete)?;
+fn o1(
+    store: &mut Store,
+    base: &SierraProgram,
+    bytes: &[u8],
+    options: &Options,
+) -> Result<Lowering> {
+    let rewritten = lower(store, "o1", bytes, options)?;
     ensure!(rewritten.ir.is_some(), "no structured CASM for O1");
     let program = &rewritten.program;
     ensure!(
@@ -202,7 +249,7 @@ fn rewrite(
 }
 
 fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value> {
-    let base = lower(store, "base", source, options.require_complete)?;
+    let base = lower(store, "base", source, options)?;
     let mut scopes = json!({"base":base.scope});
     let mut passes = Vec::new();
     // Specialized checks use the original statement map. A whole-entry
@@ -229,7 +276,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
     {
-        match o1(store, &base.program, &candidate, options.require_complete) {
+        match o1(store, &base.program, &candidate, options) {
             Ok(result) => {
                 ensure!(
                     result.ir.as_ref().map(|d| &d["instructions"])

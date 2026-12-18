@@ -36,6 +36,16 @@ def check_driver(rust: Path, hs: Path, checker: Path, work: Path, sierra: Path,
         if (result.returncode != 1 or b"OBL-COMPLETE" not in result.stderr
                 or any(p.exists() for p in (output, proof, gas, receipt))):
             raise ValueError(f"strict driver failed to withhold partial output for {sierra}")
+        data = json.loads(sierra.read_bytes())
+        statements = json.loads(cert.read_bytes())["statements"]
+        missing = [i for i, row in enumerate(statements) if row["impl"] == "uncertified"]
+        kinds = {row["id"]["id"]: row["long_id"]["generic_id"] for row in data["libfunc_declarations"]}
+        expected = [f"({len(missing)}/{len(statements)})"]
+        for i in missing[:8]:
+            ident = data["statements"][i]["Invocation"]["libfunc_id"]["id"]
+            expected.append(f"#{i} {kinds[ident]}")
+        if any(s.encode() not in result.stderr for s in expected):
+            raise ValueError(f"{sierra}: incomplete or incorrect proof-gap diagnostic: {result.stderr!r}")
         return
     if result.returncode:
         raise ValueError(f"{sierra}: strict lowering refused: {result.stderr!r}")
@@ -80,6 +90,14 @@ def stand_in(args: list[str]) -> None:
     target.write_text(json.dumps(data))
 
 
+def test_double(tmp: Path) -> Path:
+    program = tmp / "stand-in"
+    program.write_text("#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", str(Path(__file__).resolve()),
+                                                         "--stand-in"]) + ' "$@"\n')
+    program.chmod(0o700)
+    return program
+
+
 def exercise(oracle: Path, rust: Path, hs: Path, checker: Path, tmp: Path) -> None:
     env = environment(hs, checker, tmp)
     sierra = CORPUS / "loop_sum/program.sierra.json"
@@ -103,10 +121,7 @@ def exercise(oracle: Path, rust: Path, hs: Path, checker: Path, tmp: Path) -> No
     linked.symlink_to(costs)
     hard = tmp / "costs-hard"
     os.link(costs, hard)
-    program = tmp / "stand-in"
-    program.write_text("#!/bin/sh\nexec " + shlex.join([sys.executable, "-I", str(Path(__file__).resolve()),
-                                                         "--stand-in"]) + ' "$@"\n')
-    program.chmod(0o700)
+    program = test_double(tmp)
     env.update(HC_TEST_RECEIPT=str(receipt), HC_TEST_CHECKER=str(checker.resolve()),
                HC_TEST_HS=str(hs.resolve()))
     checks = 0

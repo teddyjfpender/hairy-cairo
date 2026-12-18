@@ -298,11 +298,8 @@ fn compile(
         };
         let cert = hc_compile::certificate::v1_with(program, &compiled, claims)
             .map_err(|e| anyhow!("{e}"))?;
-        if strict && cert["scope"] != "complete" {
-            return Err(anyhow!(
-                "OBL-COMPLETE: --require-complete refuses partial Sierra-to-CASM evidence"
-            )
-            .into());
+        if strict {
+            checked::require_complete(program, &cert)?;
         }
         Some(canonical(&cert)?)
     } else {

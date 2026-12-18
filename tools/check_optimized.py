@@ -16,6 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
+from check_strict import test_double  # noqa: E402
 
 
 def invoke(*cmd, env=None, success=True):
@@ -44,6 +45,30 @@ def reject_changes(hc, env, work):
     for flag in ("--standalone", "--memory-profile"):
         invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
     invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
+    # An old path-based success line or a stale receipt cannot authorize
+    # a complete lowering. The replay still needs no secondary compiler.
+    fake = test_double(work)
+    stale = work / "stale.json"
+    invoke(*args, "--reject-external", env=standalone)
+    invoke(*args[:-2], "--reject-external", env=standalone, success=False)
+    for stage in ("base", "o1"):
+        files = [moved / f"{stage}.{kind}.json" for kind in ("sierra", "casm", "cert")]
+        stale.write_bytes(invoke(env["HC_CHECK"], "sierra-casm-complete", *files, "--no-gas", "--json"))
+        # A base receipt passes for base but must fail when reused for O1.
+        bad = dict(standalone, HC_CHECK=str(fake), HC_TEST_RECEIPT=str(stale),
+                   HC_TEST_CHECKER=env["HC_CHECK"], HC_TEST_MODE="stale")
+        invoke(*args, env=bad, success=False)
+    for mode in ("quiet", "wrong-stage", "scope", "kernel", "certificate_sha256", "proof_scopes"):
+        invoke(*args, env=dict(bad, HC_TEST_MODE=mode), success=False)
+    external = work / "native-pedersen_chain"
+    s = external / "base.sierra.json"
+    invoke(hc, "verify", external, "--against", s, *flags, env=standalone)
+    invoke(hc, "verify", external, "--against", s, *flags, "--reject-external",
+           env=standalone, success=False)
+    denied = work / "external-denied"
+    invoke(hc, "optimize", s, "-o", denied, *flags, "--reject-external", env=env, success=False)
+    if denied.exists():
+        raise ValueError("published a bundle under a rejected external scope")
     other = work / "native-fib" / "base.sierra.json"
     invoke(hc, "verify", moved, "--against", other, *flags, env=standalone, success=False)
     invoke(hc, "verify", moved, "--against", trusted, "--sierra", env=standalone, success=False)

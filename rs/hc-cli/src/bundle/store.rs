@@ -66,6 +66,11 @@ impl Store {
         self.supplied.as_ref()?.get(name).map(Vec::as_slice)
     }
 
+    /// Original snapshot, independent of the files given to subprocesses.
+    pub(super) fn bytes(&self, name: &str) -> Result<&[u8]> {
+        self.files.get(name).map(Vec::as_slice).with_context(|| format!("missing {name}"))
+    }
+
     pub(super) fn path(&self, name: &str) -> PathBuf {
         self.scratch.path(name)
     }
