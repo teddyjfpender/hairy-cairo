@@ -178,21 +178,21 @@ python3 -I tools/check_budgets.py build/runners/release/o2-run build/gas-compari
   build/gas-cases --out build/transitions.json
 ```
 
-The 66e39f4 checkpoint returned matching status and values on all 100 ordinary
+The `f8ad661` checkpoint returned matching status and values on all 100 ordinary
 runs at a budget of 2⁴⁰. Of the 55 visible gas counters, native used more gas
-on 27, less on ten and the same amount on 18. Two tests explore tighter budgets.
+on 18, less on ten and the same amount on 27. Two tests explore tighter budgets.
 
 * [Final spend](results/gas.json) compares one below, at and one above each
-  observed consumption. Across 276 case and budget pairs, 15 programs differed
+  observed consumption. Across 249 case and budget pairs, 10 programs differed
   in status or return values. These probes can all panic even when both
   implementations agree on spend. For example, both versions of `loop_sum`
   spent 462,260 gas and needed 465,270 to reach the observed success.
 * [Execution transitions](results/transitions.json) start with that ordinary
   result, then bracket and bisect until two adjacent VM runs witness a switch
   back to it. The tool probes both programs at one below, at and one above
-  each observed transition. Across 273 case and budget pairs, 36 programs
-  had different outcomes. The transitions coincided on 19 and all outcomes
-  and counters coincided on 18. A program can observe gas or branch on it,
+  each observed transition. Across 252 case and budget pairs, 29 programs
+  had different outcomes. The transitions coincided on 26 and all outcomes
+  and counters coincided on 25. A program can observe gas or branch on it,
   so this method establishes local transitions. Other transitions may exist.
 
 `make conform` compares each program against both reviewed reports. It
