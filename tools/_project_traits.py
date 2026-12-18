@@ -9,6 +9,29 @@ from _project_language import Project
 
 def nested_equality() -> Iterator[Project]:
     """Make structural equality disagree with every handwritten comparison."""
+    yield Project("protocol/qualified_conversion", """
+        #[derive(Copy, Drop)] struct Source { n: u32 }
+        #[derive(Copy, Drop)] struct Target { n: u32 }
+        impl First of Into<Source,Target> {
+            fn into(self: Source) -> Target { Target { n: self.n + 9 } }
+        }
+        impl Other of Into<Source,u32> {
+            fn into(self: Source) -> u32 { self.n * 2 }
+        }
+        impl Checked of TryInto<Source,u64> {
+            fn try_into(self: Source) -> Option<u64> {
+                if self.n == 0 { None } else { Some(self.n.into()) }
+            }
+        }
+        fn main() -> (u32, u32, u64, bool) {
+            let s=Source { n: 7 };
+            let a=Into::<Source, Target>::into(s);
+            let b=Into::<Source, u32>::into(s);
+            let c=TryInto::<Source, u64>::try_into(s);
+            let d=TryInto::<Source, u64>::try_into(Source { n: 0 });
+            (a.n, b, c.unwrap(), d.is_none())
+        }
+    """, (16, 14, 7, 1))
     yield Project("protocol/serde_return", """
         #[derive(Drop, Serde)] struct Measurement { sample:u32 }
         fn decode<T, +Serde<T>>(ref input: Span<felt252>) -> T {

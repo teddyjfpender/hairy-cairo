@@ -180,6 +180,47 @@ theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
   simp only [Bool.and_eq_true] at h
   exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
 
+theorem tupleOp_sound {impl : Impl} {op : TupleChecks.Op}
+    (h : tupleOp impl = some op) : impl.sem = (fun _ => op.sem) := by
+  unfold tupleOp at h
+  split at h <;> cases h <;> rfl
+
+theorem tupleSource_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    (i : Nat) (cmd : TupleChecks.Command) (h : tupleSource p md mark i = some cmd) :
+    meaning p md i = some (cmd.stmt i) := by
+  unfold tupleSource at h
+  split at h
+  · rename_i impl args xs src
+    split at h
+    case isFalse => cases h
+    obtain ⟨op, found, rfl⟩ := Option.map_eq_some_iff.mp h
+    have actual := meaning_of_sourceAt src
+    rw [tupleOp_sound found] at actual
+    exact actual
+  · split at h
+    · rename_i f args xs src
+      cases h
+      exact meaning_of_directCallAt src
+    · split at h
+      · rename_i args src
+        cases h
+        simp only [meaning, src, TupleChecks.Command.stmt]
+      · cases h
+
+theorem tupleAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {i : Nat} {xs : List Nat} (h : tupleAt p md mark xs i = true) :
+    TupleChecks.Bundle (meaning p md) xs i := by
+  unfold tupleAt at h
+  split at h
+  case h_2 => cases h
+  rename_i a b g r u y v f s t w pack saveR saveG call
+  obtain ⟨prior, verified⟩ := (Bool.and_eq_true _ _ |>.mp h)
+  have shape := (Bool.and_eq_true _ _ |>.mp prior).1
+  simp only [Bool.and_eq_true, beq_iff_eq] at shape
+  obtain ⟨⟨⟨⟨⟨hxs, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := shape
+  exact ⟨_, _, _, _, _, _, _, _, hxs, meaning_of_sourceAt pack, meaning_of_sourceAt saveR,
+    meaning_of_sourceAt saveG, meaning_of_directCallAt call, tupleSource_sound, verified⟩
+
 theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     {i n : Nat} {xs : List Nat} (h : afterDrops p md mark xs n i = true) :
     Chain.AfterDrops (meaning p md) xs i := by
@@ -188,6 +229,7 @@ theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
   | succ n ih =>
     rw [afterDrops] at h
     split at h
+    · exact .bundle (tupleAt_sound h)
     · rename_i x src
       simp only [Bool.and_eq_true] at h
       exact .drop (by simpa using h.1.1) (meaning_of_sourceAt src) (ih h.2)

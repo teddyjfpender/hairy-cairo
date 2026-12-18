@@ -296,6 +296,14 @@ pub fn put(hash:starknet::ClassHash, key:u32) {
 pub fn put_safe(hash:starknet::ClassHash, key:u32)->starknet::SyscallResult<()> {
     IOpsSafeLibraryDispatcher { class_hash:hash }.set(key, 13)
 }
+pub fn inspect_reply(addr:starknet::ContractAddress, key:u32) -> felt252 {
+    let input = array![key.into()];
+    let payload = starknet::syscalls::call_contract_syscall(addr, 15, input.span()).unwrap_err();
+    let mut view = payload.span();
+    let tag = view.pop_front().expect('missing');
+    if *tag != 0 { panic(payload); };
+    *view.pop_front().unwrap()
+}
 """
 
 
@@ -404,6 +412,7 @@ def execute_dispatch(hs: Path, oracle: Path, tmp: Path) -> None:
     sierra = compile_program(hs, oracle, src, tmp)
     for entry, errors in (
         ("fetch", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
+        ("inspect_reply", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
         ("read_safe", None),
         ("put", [b"CLASS_HASH_NOT_DECLARED"]),
         ("put_safe", None),
@@ -774,11 +783,12 @@ pub mod Tables {
         row.child.count.write(11);
         row.child.entries.write(2, 73);
         state.first.count.write(51);
+        let view: starknet::storage::StoragePath<Container> = row.into();
         let k = core::pedersen::pedersen(selector!("cells"), 7);
         let key = core::pedersen::pedersen(k, selector!("size"));
         let slot = storage_address_from_base(storage_base_address_from_felt252(key));
         let value = storage_read_syscall(0, slot).unwrap_syscall();
-        (row.row.count.read(), row.child.count.read(), row.child.entries.read(2),
+        (view.row.count.read(), view.child.count.read(), view.child.entries.read(2),
          state.rows.entry(8).row.count.read(), state.first.count.read(), value)
     }
 }
@@ -803,6 +813,119 @@ def execute_storage_nodes(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> No
     ):
         src.write_text(NESTED_STORAGE.replace(old, new), encoding="utf-8")
         run(syntax, "--starknet", src, "E2200")
+
+
+DIRECT_STORAGE = """use starknet::{Store, SyscallResultTrait};
+use starknet::storage_access::storage_base_address_from_felt252;
+
+#[derive(Copy, Drop, starknet::Store)]
+struct Point { flag: bool, value: u256 }
+
+fn check() -> felt252 {
+    let base = storage_base_address_from_felt252(67);
+    match Store::<felt252>::read(0, base) {
+        Result::Ok(value) => value,
+        Result::Err(data) => *data.at(0),
+    }
+}
+fn main() -> (felt252, u8, bool, u256, felt252, u8, u64, felt252) {
+    let base = storage_base_address_from_felt252(67);
+    Store::write(0, base, 41_felt252).unwrap_syscall();
+    let first: felt252 = Store::read(0, base).expect('read');
+    let p = Point { flag: true, value: u256 { low: 7, high: 3 } };
+    Store::write_at_offset(0, base, 1, p).unwrap_syscall();
+    let q = Store::<Point>::read_at_offset(0, base, 1).unwrap_syscall();
+    let cell: felt252 = Store::read_at_offset(0, base, 3).unwrap_syscall();
+    Store::write_at_offset(0, base, 5, Some(73_u64)).unwrap_syscall();
+    let w: Option<u64> = Store::read_at_offset(0, base, 5).unwrap_syscall();
+    (first, Store::<Point>::size(), q.flag, q.value, cell,
+     Store::<Option<u64>>::size(), w.unwrap(), check())
+}
+"""
+
+
+def execute_direct_store(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Direct Store returns errors to its caller. The accessor API unwraps them."""
+    src = tmp / "direct.cairo"
+    src.write_text(DIRECT_STORAGE, encoding="utf-8")
+    for flags in ((), ("--no-gas",)):
+        sierra = compile_program(hs, oracle, src, tmp, flags)
+        entry = ("--entry", "::check") if flags else ()
+        result = json.loads(checked(oracle, "run", sierra, *entry, *flags))
+        expected = ([int.from_bytes(b"Syscall out of gas", "big")] if flags
+                    else [41, 3, 1, 7, 3, 3, 2, 73, 41])
+        require(result["status"] == "success" and list(map(int, result["values"])) == expected,
+                f"incorrect direct Store result {result}")
+    for old, new, diagnostic in (
+        ("Store::read(0, base)", "Store::read(0)", "E2030"),
+        ("Store::read(0, base)", "Store::read(domain: 0, base: base)", "E2124"),
+        ("Store::<Point>::size()", "Store::<Point, u8>::size()", "E2163"),
+    ):
+        src.write_text(DIRECT_STORAGE.replace(old, new), encoding="utf-8")
+        sierra.unlink(missing_ok=True)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        require(p.returncode > 0 and diagnostic in p.stderr and not sierra.exists(),
+                f"expected Store rejection {diagnostic}: {p.stderr.strip()}")
+
+
+BYTE_STORAGE = """use starknet::{Store, SyscallResultTrait};
+use starknet::storage_access::{storage_base_address_from_felt252, storage_address_from_base};
+use starknet::syscalls::{storage_write_syscall, storage_read_syscall};
+
+fn inspect() -> (felt252, felt252, felt252) {
+    let base = storage_base_address_from_felt252(88);
+    let slot = storage_address_from_base(base);
+    let (ptr, _, _) = core::poseidon::hades_permutation(slot.into(), 0, 'ByteArray');
+    let data = storage_address_from_base(storage_base_address_from_felt252(ptr));
+    storage_write_syscall(0, slot, 0x100000000).unwrap_syscall();
+    let bad_len = Store::<ByteArray>::read(0, base).unwrap_err();
+    storage_write_syscall(0, slot, 31).unwrap_syscall();
+    storage_write_syscall(0, data, 0x100000000000000000000000000000000000000000000000000000000000000).unwrap_syscall();
+    let bad_word = Store::<ByteArray>::read(0, base).unwrap_err();
+    storage_write_syscall(0, slot, 1).unwrap_syscall();
+    storage_write_syscall(0, data, 256).unwrap_syscall();
+    let bad_tail = Store::<ByteArray>::read(0, base).unwrap_err();
+    (*bad_len.at(0), *bad_word.at(0), *bad_tail.at(0))
+}
+
+fn main() -> (u8, bool, u32, felt252, u8, u8, u32) {
+    let base = storage_base_address_from_felt252(33);
+    let value: ByteArray = "0123456789abcdefghijklmnopqrstuvwxyz";
+    Store::write(0, base, value).unwrap_syscall();
+    let got: ByteArray = Store::read(0, base).unwrap_syscall();
+    let size = storage_read_syscall(0, storage_address_from_base(base)).unwrap_syscall();
+    let expected: ByteArray = "0123456789abcdefghijklmnopqrstuvwxyz";
+    Store::<ByteArray>::write_at_offset(0, base, 0, "").unwrap_syscall();
+    let empty = Store::<ByteArray>::read_at_offset(0, base, 0).unwrap_syscall();
+    (Store::<ByteArray>::size(), got == expected, got.len(), size, got[30], got[31], empty.len())
+}
+
+fn across() -> (u32, u8, u8, felt252) {
+    let base = storage_base_address_from_felt252(42);
+    let value: ByteArray = "PAYLOAD";
+    Store::write(0, base, value).unwrap_syscall();
+    let got: ByteArray = Store::read(0, base).unwrap_syscall();
+    let (ptr, _, _) = core::poseidon::hades_permutation(42, 1, 'ByteArray');
+    let data = storage_address_from_base(storage_base_address_from_felt252(ptr));
+    (got.len(), got[7935], got[7936], storage_read_syscall(0, data).unwrap_syscall())
+}
+"""
+
+
+def execute_byte_storage(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Check a full 256-word page followed by a partial word in a different page."""
+    src = tmp / "byte_storage.cairo"
+    src.write_text(BYTE_STORAGE.replace("PAYLOAD", "b" * (31 * 256 - 1) + "YZ"), encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    errors = [b"Invalid ByteArray length", b"Invalid value", b"Invalid pending word"]
+    for entry, expected in (
+        ("main", [1, 1, 36, 36, ord("u"), ord("v"), 0]),
+        ("across", [7937, ord("Y"), ord("Z"), ord("Z")]),
+        ("inspect", [int.from_bytes(e, "big") for e in errors]),
+    ):
+        result = json.loads(checked(oracle, "run", sierra, "--entry", "::" + entry))
+        require(result["status"] == "success" and list(map(int, result["values"])) == expected,
+                f"ByteArray storage {entry} returned {result}")
 
 
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
@@ -866,9 +989,11 @@ def main() -> None:
             execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
             execute_storage_nodes(args.syntax, args.hs, args.oracle, Path(d))
+            execute_direct_store(args.hs, args.oracle, Path(d))
+            execute_byte_storage(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
-                  "and 6 invalid accesses and packing signatures passed")
+            print("Native wrappers, component calls, events and storage passed CASM and VM checks, "
+                  "including zero-budget syscall errors and invalid accesses")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:
