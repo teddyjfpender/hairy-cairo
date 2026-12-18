@@ -371,7 +371,10 @@ def explore (cx : Ctx) : Nat → St → Except String (Tree × List (List (Int �
       for i in List.range cx.returns do
         vals := vals ++ [← known cx st ⟨.ap, -((cx.returns : Int)) + i⟩]
       pure (leafOf st (.exit vals), [])
-    | .addAp (.imm k) => explore cx fuel { st with pc := fall, ap := st.ap + k }
+    | .addAp (.imm k) =>
+      -- `ap` never moves down: cells at and above `ap` stay unwritten (LIFT-1)
+      if k < 0 then throw s!"ap += {k} at pc {st.pc}"
+      explore cx fuel { st with pc := fall, ap := st.ap + k }
     | _ => throw s!"unsupported instruction at pc {st.pc}"
 
 /-- The empty path state. -/
