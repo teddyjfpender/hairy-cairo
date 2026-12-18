@@ -17,20 +17,36 @@ PINS = {
 }
 
 
-def vector(root, variant):
-    if variant == "preset":
-        src = root / "OpenZeppelin__cairo-contracts/packages/test_common/src/falcon_512/fixture.cairo"
-    else:
-        src = root / "OpenZeppelin__cairo-pq-verifiers/crates/falcon_512/src/fixtures" / f"{variant}.cairo"
+INTEGRATION = {
+    "rotation": ("fd0a11ca8220a9d9587774dd6d92630b3dd3cb668c62f40196b21115d3fb9bef",
+                 "new_public_key", ("accept_ownership", "second_accept_ownership", "outside_execution")),
+    "migration": ("8962680c31f66b53e3581a37a0c3349529051aaccfcad4d56f90602c4def2194",
+                  "public_key", ("accept_ownership", "transaction")),
+}
+
+
+def read_fixture(src, digest):
     raw = src.read_bytes()
-    if sha256(raw).hexdigest() != PINS[variant]:
+    if sha256(raw).hexdigest() != digest:
         raise ValueError(f"fixture changed in {src}")
     text = raw.decode()
 
     def body(name):
         return text.split(f"pub fn {name}()", 1)[1].split("{", 1)[1].split("}", 1)[0].strip()
 
-    key, signature = [re.findall(r"\b0x[0-9a-fA-F]+\b", body(name)) for name in ("public_key", "signature")]
+    def array(name):
+        return re.findall(r"\b0x[0-9a-fA-F]+\b", body(name))
+
+    return body, array
+
+
+def vector(root, variant):
+    if variant == "preset":
+        src = root / "OpenZeppelin__cairo-contracts/packages/test_common/src/falcon_512/fixture.cairo"
+    else:
+        src = root / "OpenZeppelin__cairo-pq-verifiers/crates/falcon_512/src/fixtures" / f"{variant}.cairo"
+    body, array = read_fixture(src, PINS[variant])
+    key, signature = array("public_key"), array("signature")
     msg = int(body("msg"))
     if len(key) != 29 or len(signature) != 60 or msg != int.from_bytes(b"BENCH_MSG", "big"):
         raise ValueError(f"unexpected vector layout in {src}")
@@ -67,6 +83,42 @@ def calls(vec, direct, target):
     trace.append(step("__validate__", [0], [hex(int.from_bytes(reason, "big"))], caller=0, status="panic",
                       transaction_hash=str(msg + 1), signature=sig, case="different-message"))
     return trace
+
+
+def integration_vectors(root):
+    yield "benchmark", vector(root, "preset")
+    for source, (digest, pk, cases) in INTEGRATION.items():
+        src = root / "OpenZeppelin__cairo-contracts/packages/test_common/src/falcon_512" / f"{source}_fixture.cairo"
+        body, array = read_fixture(src, digest)
+        key = array(pk)
+        for name in cases:
+            sig = array(name + "_signature")
+            msg = int(body(name + "_hash"), 0)
+            if len(key) != 29 or len(sig) != 60:
+                raise ValueError(f"unexpected {source} fixture layout")
+            yield source + "-" + name.replace("_", "-"), (key, sig, msg)
+
+
+def vector_workloads(ecosystem):
+    """Use a fresh contract address per public example, without actual migrations."""
+    vectors = list(integration_vectors(ecosystem / "src"))
+    if len({v[2] for _, v in vectors}) != 6 or len({tuple(v[0]) for _, v in vectors}) != 3:
+        raise ValueError("expected six distinct SHAKE messages under three keys")
+    refs = {k: check_vector(msg, pk, sig) for k, (pk, sig, msg) in vectors}
+    reference = {"fixture_sha256": {"preset": PINS["preset"], **{k: v[0] for k, v in INTEGRATION.items()}},
+                 "shake": refs}
+    result = {}
+    for direct in [False, True]:
+        name = "preset-shake-" + ("direct" if direct else "hint")
+        suffix = "_direct" if direct else ""
+        contract = "Falcon512Shake" + ("Direct" if direct else "") + "AccountUpgradeable"
+        module = f"openzeppelin_presets::falcon_512_shake{suffix}_account::{contract}"
+        trace = []
+        for i, (tag, vec) in enumerate(vectors):
+            for call in calls(vec, direct, "preset"):
+                trace.append(dict(call, vector=tag, address=12345 + i))
+        result[name] = module, trace
+    return result, reference
 
 
 def workloads(ecosystem):

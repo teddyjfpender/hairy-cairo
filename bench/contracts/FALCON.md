@@ -22,6 +22,33 @@ ISRC6 controls, invoke checks and constructors. Each minimal target uses
 only construction and its validation entry point. The 74 calls share four
 pinned source fixtures, with the two SHAKE fixtures checked for equality.
 
+## First measured comparison
+
+On the published `BENCH_MSG` fixture with a starting budget of `2^40`, all
+21 calls across the two release presets agreed on status, return values,
+gas, ordered syscalls and builtin use. There were no additional memory
+holes. The [layout-only replay](falcon-layout.json) and [checked arithmetic
+replay](falcon-presets.json) use identical baseline lowering receipts.
+
+| Valid invoke | Stock steps | Layout | Layout + arithmetic | Compiler saving | Runner gas on all three |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct, 31 felts | 322,271 | 320,585 | 310,119 | 3.77% | 43,631,725 |
+| Verified product hint, 60 felts | 207,759 | 206,850 | 194,905 | 6.19% | 31,419,675 |
+
+The [typed division rule](../../docs/adr/0044-metered-division.md) applies
+at 293 sites in the direct program and 333 in the hinted program.
+The reference PC trace visits those sites 10,466 and 11,945 times
+respectively on the valid invoke. On this path the additional step savings
+over layout exactly match those counts. There are 49,302 and 39,278 range
+checks respectively. Both use 11,745 bitwise and 29 Pedersen builtin
+instances on that input. Class sizes fell from 37,663 to 36,306 and from
+32,758 to 31,587 words.
+
+Comparing stock direct with optimized hinted gives a 39.52% step reduction.
+The larger share is due to the change in account interface. The 28.0%
+difference in runner gas between accounts is entirely present upstream.
+The measurements exclude data availability, proving time and live fees.
+
 ## Reproduce
 
 Use the [runner setup](README.md#reproduce) and the ecosystem source
@@ -34,6 +61,13 @@ python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
   --profile --out build/falcon-profile.json
 python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
   --save build/falcon-bundles --out build/falcon.json
+python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
+  --only preset-shake-hint --only preset-shake-direct --compact-arithmetic \
+  --save build/falcon-checked --out build/falcon-presets.json
+python3 -I tools/falcon_graph.py --source "$work/src" --negative-controls \
+  --report build/falcon-graph.json
+python3 -I bench/contracts/run.py --suite falcon-vectors --ecosystem "$work" \
+  --compact-arithmetic --bundle-root build/falcon-checked --out build/falcon-vectors.json
 ```
 
 [The Python cross-check](falcon_reference.py) independently decodes
@@ -41,10 +75,21 @@ base-12289 coefficients, reads a SHAKE-256 stream with the submission
 message layout, performs the forward and inverse transforms and checks
 the centered squared norm. It rejects the same message, length, salt
 and product mutations tested by the account. This is one positive SHAKE
-vector. Neither the measurements nor the reference establish FN-DSA
+vector in the main suite. `--suite falcon-vectors` runs that vector and
+five additional published messages from the rotation and migration tests,
+under three distinct keys. Each case uses a fresh simulated address and
+injects the reference hash. This exercises validation without executing a
+key migration or a rotation. Neither the measurements nor the reference establish FN-DSA
 conformance, implementation security or transaction costs.
 
 ## Formal scope
+
+[The pinned source comparison](falcon-graph.json) checks the 6,912
+arithmetic nodes in both generated forward transforms, all 512 outputs,
+the shifts, bounded helper intervals, root tables and selected public
+bindings. It rejects 12 altered sources in memory. This is a separate
+Python structural check. The valid SHAKE fixture's squared norm is
+29,666,975 against a limit of 34,034,726.
 
 [The Lean model](../../spec/HairyCairoSpec/Verify/Falcon.lean) proves
 `public_iff`, `public_sound`, `public_reject_wrong_hint` and
@@ -60,8 +105,25 @@ of an accepted product suffix. It derives the two packed channels from
 the same linear transform graph, field equations and bounds. The new
 conclusions are `release_iff`, `release_exists_hint` and `release_unique_hint`.
 
-Inverse-transform laws, a shared challenge function and correspondence
-between the concrete graph, decoder, SHAKE code and the model still
-require justification. Compiler receipts check particular lowerings. They
-do not prove the account implements the model or that its running time is
-globally minimal.
+[The fixed-instance proof](../../spec/HairyCairoSpec/Verify/FalconFixed.lean)
+now derives all five transform laws. The kernel evaluates the interval
+bounds for all 512 positions. For any common hash-to-point function, any
+public key and any 31-felt body, `unique_extension_iff` proves that the
+direct predicate accepts exactly when there exists a unique accepted
+29-felt suffix. `acceptance` identifies it as the canonical encoding of
+`inverse(forward(s) * keyNTT)`, with coordinate-wise multiplication.
+A valid prefix with a changed suffix fails the hinted check.
+
+[The execution-cost proof](../../spec/HairyCairoSpec/Opt/DivisionCost.lean)
+compares emitted instructions on two successful runs with the same typed
+inputs, potentially different memory and no agreement assumption on VM
+hints. It proves equal outputs, exactly seven versus six steps, and the
+minimum over mixtures of these two local division algorithms.
+
+The graph source check and the compiled-code receipts are separate
+evidence. Lean does not derive its graph from the Cairo files or prove a
+source-to-bytecode theorem for this account. The model assumes a common
+challenge function. It abstracts account initialization, failure timing,
+host behavior and transaction costs. These results establish neither
+cryptographic security, global optimality nor correctness of the SHAKE
+permutation itself.

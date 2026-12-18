@@ -60,6 +60,9 @@ def select(args, parser):
     if args.suite == "falcon":
         from falcon import workloads
         selected, args.details["public_vectors"] = workloads(args.ecosystem)
+    elif args.suite == "falcon-vectors":
+        from falcon import vector_workloads
+        selected, args.details["public_vectors"] = vector_workloads(args.ecosystem)
     elif args.suite == "clob":
         from clob_cases import workloads
         from workloads import step, text
@@ -78,7 +81,7 @@ def select(args, parser):
 def execute(args, name, index, work):
     module, calls = args.fixtures[name]
     if args.profile:
-        calls = [dict(c, profile=True) if args.suite != "falcon"
+        calls = [dict(c, profile=True) if not args.suite.startswith("falcon")
                  or (c["name"] in ("__validate__", "validate") and c["case"] == "valid")
                  else c for c in calls]
     src, entries, stock, path = resolve(args, module, index)
@@ -91,8 +94,9 @@ def execute(args, name, index, work):
     if args.stock_only:
         rows = json.loads(call(*command))
         for row, step in zip(rows["calls"], calls, strict=True):
-            if "case" in step:
-                row["case"] = step["case"]
+            for key in ("case", "vector"):
+                if key in step:
+                    row[key] = step[key]
         return meta | rows
     if args.bundle_root is None:
         target = work
@@ -132,8 +136,9 @@ def execute(args, name, index, work):
     require(result["candidate_words"] == report["output_words"] <= result["stock_words"],
             "wrong executable size")
     for out, step in zip(result["calls"], calls, strict=True):
-        if "case" in step:
-            out["case"] = step["case"]
+        for key in ("case", "vector"):
+            if key in step:
+                out[key] = step[key]
         require(out["name"] == step["name"] and out["status"] == step.get("status", "success"),
                 "different outcome")
         require(out["steps"][0] >= out["steps"][1] > 0 and out["memory_holes"][0] >= out["memory_holes"][1],
@@ -174,7 +179,7 @@ def main():
     bundles = parser.add_mutually_exclusive_group()
     bundles.add_argument("--save", type=Path, help="save each built bundle and reference cost table")
     bundles.add_argument("--bundle-root", type=Path, help="independently recheck existing bundles")
-    parser.add_argument("--suite", choices=["contracts", "falcon", "clob"], default="contracts")
+    parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()

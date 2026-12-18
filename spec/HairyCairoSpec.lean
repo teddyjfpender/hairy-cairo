@@ -131,6 +131,8 @@ import HairyCairoSpec.Opt.WideFold
 import HairyCairoSpec.Opt.Limbs
 import HairyCairoSpec.Verify.Falcon
 import HairyCairoSpec.Verify.FalconPacking
+import HairyCairoSpec.Verify.FalconFixed
+import HairyCairoSpec.Opt.DivisionCost
 import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Opt.Sort
