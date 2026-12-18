@@ -1,0 +1,237 @@
+import HairyCairoSpec.Refine.Libfuncs.FromFelt
+
+/-! # Range reduction for felt252
+
+The successful and unsuccessful branches prove complementary intervals.
+A LinearSplit hint need not have a unique decomposition. Bounding both
+components is sufficient to constrain the branch and all outputs.
+-/
+
+namespace HairyCairoSpec.Refine
+
+open HairyCairoSpec.Casm HairyCairoSpec.Sierra
+
+/-- The split v = x * (limit / M) + y, with x ≤ M and y < limit % M,
+puts v below limit. The proof also holds when M does not divide limit. -/
+theorem split_bound {v x y : Felt} {limit M : Nat}
+    (eq : v = x * Felt.ofInt (limit / M : Nat) + y)
+    (hx : x.val ≤ M) (hy : y.val < limit % M) : v.val < limit := by
+  have h₁ : (Felt.ofInt (limit / M : Nat)).val ≤ limit / M := by
+    rw [Felt.ofInt_natCast, Felt.val_ofNat']
+    apply Nat.mod_le
+  have h₂ := Nat.mul_le_mul hx h₁
+  have h₃ := Nat.add_lt_add_of_le_of_lt h₂ hy
+  rw [Nat.div_add_mod] at h₃
+  rw [eq, Felt.val_add, Felt.val_mul]
+  exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.lt_of_le_of_lt
+    (Nat.add_le_add_right (Nat.mod_le _ _) _) h₃)
+
+/-- A bound on the shifted value constrains the rejected side of an interval. -/
+theorem complement {v : Felt} {shift len : Nat} (hs : shift ≤ len) (hl : len < PRIME)
+    (h : (v - Felt.ofInt (len - shift : Nat)).val < PRIME - len) :
+    len ≤ (v + Felt.ofInt shift).val := by
+  have hv := v.isLt
+  rw [Felt.val_sub, Felt.val_ofInt_of_nonneg (by omega) (by omega)] at h
+  rw [Felt.val_add, Felt.val_ofInt_of_nonneg (by omega) (by omega)]
+  simp only [PRIME_eq] at h hv hl ⊢
+  omega
+
+/-- First split scheme. The maximum permitted x is 2^128 - 1. -/
+def splitOne (rc : CellRef) (k : Nat) (a : CellRef) (limit : Nat) (inc : Bool := false) :
+    Checks :=
+  let M := 2 ^ 128 - 1
+  [times (tmp 2) (tmp 0) (.imm (limit / M : Nat)),
+   plus a (tmp 2) (.deref (tmp 1)),
+   atPtr (tmp 0) rc k true, atPtr (tmp 1) rc (k+1) true,
+   plus (tmp 3) (tmp 1) (.imm (2 ^ 128 - (limit % M : Nat) : Int)) inc,
+   atPtr (tmp 3) rc (k+2)]
+
+/-- Second split scheme. A final nonzero test excludes 2^128 - 1 as x. -/
+def splitTwo (rc : CellRef) (k : Nat) (a : CellRef) (limit start : Nat) : Checks :=
+  let M := 2 ^ 128 - 2
+  let x := tmp start
+  let y := tmp (start+1)
+  let part := tmp (start+2)
+  let shifted := tmp (start+3)
+  [times part x (.imm (limit / M : Nat)), plus a part (.deref y), atPtr y rc k true,
+   plus shifted y (.imm (2 ^ 128 - (limit % M : Nat) : Int)),
+   atPtr shifted rc (k+1) true, atPtr x rc (k+2),
+   diff (tmp (start+4)) x (.imm (2 ^ 128 - 1)) false]
+
+variable {mem : Memory} {s : Registers} {vs : List Value} {ins : List RefExpr}
+    {sem : LibfuncSem} {rc a : CellRef} {k limit : Nat} {p v : Felt}
+
+theorem splitOne_bound {inc : Bool} (e : Entry mem s sem ins vs (some (rc, k)) 3)
+    (hp : rc.read mem s = some p) (hv : a.read mem s = some v)
+    (checks : (splitOne rc k a limit inc).Holds mem s) : v.val < limit := by
+  obtain ⟨x, hx⟩ := read_tmp s 0 e.total
+  obtain ⟨y, hy⟩ := read_tmp s 1 e.total
+  obtain ⟨mul, sum, rx, ry, add, rf, -⟩ := checks
+  have eq := Option.some.inj (hv.symm.trans (read_plus sum (read_times mul hx rfl) hy))
+  have h₁ := check_bound e hp rx hx
+  have h₂ := check_bound e hp ry hy
+  have h₃ := check_bound e hp rf (read_plus add hy rfl)
+  have m := Nat.mod_lt limit (show 0 < 2 ^ 128 - 1 by decide)
+  exact split_bound (M := 2 ^ 128 - 1) eq (by omega) (shifted_bound (by omega) h₂ h₃)
+
+theorem splitTwo_bound {start : Nat} (e : Entry mem s sem ins vs (some (rc, k)) 3)
+    (hp : rc.read mem s = some p) (hv : a.read mem s = some v)
+    (checks : (splitTwo rc k a limit start).Holds mem s)
+    (nz : (tmp (start+4)).read mem s ≠ some 0) : v.val < limit := by
+  obtain ⟨x, hx⟩ := read_tmp s start e.total
+  obtain ⟨y, hy⟩ := read_tmp s (start+1) e.total
+  obtain ⟨mul, sum, ry, add, rf, rx, sub, -⟩ := checks
+  have eq := Option.some.inj (hv.symm.trans (read_plus sum (read_times mul hx rfl) hy))
+  have h₁ := check_bound e hp rx hx
+  have h₂ := check_bound e hp ry hy
+  have h₃ := check_bound e hp rf (read_plus add hy rfl)
+  have ne : x.val ≠ 2 ^ 128 - 1 := by
+    intro he
+    apply nz
+    rw [read_diff sub hx rfl]
+    exact congrArg some (Fin.ext (by rw [Felt.val_sub, he]; decide))
+  have m := Nat.mod_lt limit (show 0 < 2 ^ 128 - 2 by decide)
+  exact split_bound (M := 2 ^ 128 - 2) eq (by omega) (shifted_bound (by omega) h₂ h₃)
+
+/-- The two linear splits for bytes31 and Starknet addresses. -/
+def wideInterval (rc : CellRef) (k : Nat) (a : CellRef) (len : Nat) : Choice :=
+  { start := []
+    flag := tmp 4
+    inc := true
+    ok := ⟨splitOne rc k a len, [advance rc k 3, [.deref a]]⟩
+    fail := ⟨diff (tmp 5) a (.imm len) :: splitOne rc k (tmp 5) (PRIME - len),
+      [advance rc k 3]⟩ }
+
+/-- Unsigned narrowing to more than 128 bits. -/
+def wideIntervalImpl (len : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
+  match ins with
+  | [r, ra] => do
+    let (rc, k) ← r.asBuffer
+    let a ← ra.asDeref
+    (wideInterval rc k a len).build T (some (rc, k)) 3
+  | _ => none
+
+theorem wideIntervalImpl_sound {len : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
+    (hl : len < PRIME) (h : wideIntervalImpl len T ins = some c) :
+    c.Implements (intoInterval 0 len 3 3) ins := by
+  unfold wideIntervalImpl at h
+  split at h
+  case h_2 => cases h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  apply Choice.sound (sem := fun _ => intoInterval 0 len 3 3) h
+  intro mem s vs e _ _ _
+  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
+  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
+  cases h₂
+  constructor
+  · intro _ checks
+    refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3], [x]], ?_,
+      p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, ?_⟩⟩
+    · simp [wideInterval, evalRefs, eval_advance _ _ hp]
+      simp [RefExpr.eval, CellExpr.eval, hx]
+    · rw [show Felt.ofInt (0 : Nat) = 0 by decide, Fin.add_zero]
+      exact splitOne_bound e hp hx checks
+  · intro _ checks
+    refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3]], by simp [wideInterval, evalRefs, eval_advance _ _ hp],
+      p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, rfl, ?_⟩⟩
+    exact complement (Nat.zero_le _) hl
+      (splitOne_bound e hp (read_diff checks.1 hx rfl) checks.2)
+
+/-- Number of range-check cells used on successful narrow conversions. -/
+def narrowUses (len : Nat) : Nat := if len = 2 ^ 128 then 1 else 2
+
+/-- Signed conversions canonicalize by adding shift. Unsigned ones use
+the input directly. At the full range-check width one check suffices. -/
+def narrowChecks (rc : CellRef) (k : Nat) (a : CellRef) (shift len : Nat) : Checks :=
+  let fix := DerefOrImm.imm (2 ^ 128 - (len - shift : Nat) : Int)
+  if shift = 0 then
+    [atPtr a rc k, plus (tmp 1) a fix, atPtr (tmp 1) rc (k+1)]
+  else if len = 2 ^ 128 then
+    [plus (tmp 1) a (.imm shift), atPtr (tmp 1) rc k]
+  else
+    [plus (tmp 1) a (.imm shift), atPtr (tmp 1) rc k, plus (tmp 2) a fix, atPtr (tmp 2) rc (k+1)]
+
+theorem narrow_bound {shift len : Nat} (hs : shift ≤ len) (hl : len ≤ 2 ^ 128)
+    (e : Entry mem s sem ins vs (some (rc, k)) 3)
+    (hp : rc.read mem s = some p) (hv : a.read mem s = some v)
+    (checks : (narrowChecks rc k a shift len).Holds mem s) :
+    (v + Felt.ofInt shift).val < len := by
+  unfold narrowChecks at checks
+  split at checks
+  · rename_i hz
+    subst shift
+    obtain ⟨lo, add, hi, -⟩ := checks
+    rw [show Felt.ofInt (0 : Nat) = 0 by decide, Fin.add_zero]
+    exact shifted_bound hl (check_bound e hp lo hv) (check_bound e hp hi (read_plus add hv rfl))
+  split at checks
+  · rename_i full
+    subst len
+    exact check_bound e hp checks.2.1 (read_plus checks.1 hv rfl)
+  · obtain ⟨add₁, lo, add₂, hi, -⟩ := checks
+    have h₁ := check_bound e hp lo (read_plus add₁ hv rfl)
+    have h₂ := check_bound e hp hi (read_plus add₂ hv rfl)
+    apply shifted_bound hl h₁
+    rw [Felt.add_assoc', show Felt.ofInt shift + Felt.ofInt (2 ^ 128 - (len : Int)) =
+      Felt.ofInt (2 ^ 128 - (len - shift : Nat) : Int) from ?_]
+    · exact h₂
+    · apply Fin.ext
+      have := two_pow_251_lt_PRIME
+      rw [Felt.val_add, Felt.val_ofInt_of_nonneg (by omega) (by omega),
+          Felt.val_ofInt_of_nonneg (by omega) (by omega), Felt.val_ofInt_of_nonneg (by omega) (by omega),
+          Nat.mod_eq_of_lt (by omega)]
+      omega
+
+/-- The guarded split proves the complement of the accepted narrow interval. -/
+def narrowInterval (rc : CellRef) (k : Nat) (a : CellRef) (shift len : Nat) : Guarded :=
+  { flag := tmp 0
+    ok := ⟨narrowChecks rc k a shift len, [advance rc k (narrowUses len), [.deref a]]⟩
+    pre := diff (tmp 1) a (.imm (len - shift : Nat)) :: splitTwo rc k (tmp 1) (PRIME - len) 2
+    middle := .empty
+    fail := ⟨[], [advance rc k 3]⟩
+    guard := tmp 6 }
+
+/-- Signed and unsigned field narrowing. Exclude unsigned 128-bit, which
+uses a separate split into two limbs. -/
+def narrowIntervalImpl (shift len : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
+  match ins with
+  | [r, ra] => do
+    let (rc, k) ← r.asBuffer
+    let a ← ra.asDeref
+    if shift ≤ len ∧ len ≤ 2 ^ 128 ∧ (shift = 0 → len < 2 ^ 128) then
+      (narrowInterval rc k a shift len).build T (some (rc, k)) 3
+    else none
+  | _ => none
+
+theorem narrowIntervalImpl_sound {shift len : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
+    (h : narrowIntervalImpl shift len T ins = some c) :
+    c.Implements (intoInterval shift len (narrowUses len) 3) ins := by
+  unfold narrowIntervalImpl at h
+  split at h
+  case h_2 => cases h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  split at h
+  case isFalse => cases h
+  rename_i limits
+  obtain ⟨hs, hl, -⟩ := limits
+  apply Guarded.sound (sem := fun _ => intoInterval shift len (narrowUses len) 3) h
+  intro mem s vs e
+  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
+  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
+  cases h₂
+  constructor
+  · intro checks
+    refine ⟨[[p + Felt.ofInt k + Felt.ofNat' (narrowUses len)], [x]], ?_,
+      p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, narrow_bound hs hl e hp hx checks⟩⟩
+    simp [narrowInterval, evalRefs, eval_advance _ _ hp]
+    simp [RefExpr.eval, CellExpr.eval, hx]
+  · intro checks _ _ nz
+    refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3]], ?_,
+      p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, rfl, ?_⟩⟩
+    · simp [narrowInterval, evalRefs, eval_advance _ _ hp]
+    · have := two_pow_251_lt_PRIME
+      exact complement hs (by omega)
+        (splitTwo_bound e hp (read_diff checks.1 hx rfl) checks.2 nz)
+
+end HairyCairoSpec.Refine

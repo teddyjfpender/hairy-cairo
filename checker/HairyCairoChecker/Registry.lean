@@ -18,6 +18,8 @@ import HairyCairoSpec.Refine.Libfuncs.Boolean
 import HairyCairoSpec.Refine.Libfuncs.Segments
 import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Refine.Libfuncs.Divmod128
+import HairyCairoSpec.Refine.Libfuncs.FromFelt
+import HairyCairoSpec.Refine.Libfuncs.Interval
 
 /-! # Registry of certified libfunc implementations
 
@@ -161,6 +163,12 @@ inductive Impl where
   | boundedDiv (N : Nat) (D : Nat)
   /-- 128-bit division with four range checks. -/
   | uint128Divmod
+  /-- An exact one- or two-limb decomposition of a field element. -/
+  | uint128sFromFelt
+  /-- Test whether a field element is below len. -/
+  | wideInterval (len : Nat)
+  /-- Narrow a field element to a signed or unsigned integer. -/
+  | narrowInterval (shift : Nat) (len : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -201,6 +209,9 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
+  | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
+  | .uint128sFromFelt => fun _ => Sierra.uint128sFromFelt
   | .uint128Divmod => fun _ => Sierra.uint128Divmod
   | .boundedDiv N D => fun _ => rangedDivmod N D
   | .verifyU32 => fun _ => Sierra.verifyU32
@@ -267,6 +278,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .narrowInterval shift len => narrowIntervalImpl shift len T ins
+  | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
+  | .uint128sFromFelt => uint128sFromFeltImpl T ins
   | .uint128Divmod => uint128DivmodImpl ins
   | .boundedDiv _ D => if D ≤ 2 ^ 120 then uintSafeDivmodImpl ins else none
   | .verifyU32 => verifyU32Impl ins
@@ -360,6 +374,14 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | narrowInterval shift len => exact (narrowIntervalImpl_sound h).heap
+  | wideInterval len =>
+    simp only [Impl.build] at h
+    split at h
+    · rename_i hl
+      exact (wideIntervalImpl_sound hl h).heap
+    · cases h
+  | uint128sFromFelt => exact (uint128sFromFeltImpl_sound h).heap
   | uint128Divmod => exact (uint128DivmodImpl_sound h).heap
   | boundedDiv N D =>
     simp only [Impl.build] at h
@@ -437,6 +459,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
+  | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
+  | .uint128sFromFelt => ``HairyCairoSpec.Refine.uint128sFromFeltImpl_sound
   | .uint128Divmod => ``HairyCairoSpec.Refine.uint128DivmodImpl_sound
   | .boundedDiv _ _ => ``HairyCairoSpec.Refine.rangedDivmodImpl_sound
   | .verifyU32 => ``HairyCairoSpec.Refine.verifyU32Impl_sound
@@ -493,12 +518,41 @@ def renderCellTest (name : String) (lhs rhs : CellRef) : String :=
   s!"Core(Core({name} \{ lhs: Deref({renderCell lhs}), rhs: Deref({renderCell rhs}), \
     dst: {renderCell ⟨.ap, 0⟩} }))"
 
+/-- Check the advertised linear split parameters as well as the constrained code. -/
+def renderLinearSplit (value : CellRef) (limit M : Nat) (x y : CellRef) : String :=
+  s!"Core(Core(LinearSplit \{ value: Deref({renderCell value}), \
+    scalar: Immediate(BigIntAsHex \{ value: {limit / M} }), \
+    max_x: Immediate(BigIntAsHex \{ value: {M} }), x: {renderCell x}, y: {renderCell y} }))"
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .uint128sFromFelt, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      [(0, renderTestLessThan s!"Deref({renderCell a})" (2 ^ 128) (tmp 0)),
+       (2, s!"Core(Core(DivMod \{ lhs: Deref({renderCell (a.shift 1)}), \
+        rhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), quotient: {renderCell (tmp 3)}, \
+        remainder: {renderCell (tmp 4)} }))")]
+    | none => []
+  | .wideInterval len, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      [(0, renderTestLessThan s!"Deref({renderCell a})" len (tmp 4)),
+       (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
+       (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
+    | none => []
+  | .narrowInterval shift len, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
+        b: Immediate(BigIntAsHex \{ value: {shift} }) })"
+      [(0, renderTestLessThan canonical len (tmp 0)),
+       (4, renderLinearSplit ⟨.ap, -1⟩ (PRIME - len) (2 ^ 128 - 2) (tmp 0) (tmp 1))]
+    | none => []
   | .uintSqrt, [_, ra] =>
     match ra.asDeref with
     | some a => [(0, s!"Core(Core(SquareRoot \{ value: Deref({renderCell a}), \

@@ -142,6 +142,21 @@ def unsafePanicInstr : Instr :=
 def unsafePanicImpl (ins : List RefExpr) : Option Compiled :=
   if ins = [] then some ⟨[unsafePanicInstr], [], 0, none⟩ else none
 
+/-- No VM step can execute unsafe_panic, whatever values the hints chose. -/
+theorem panic_absurd {mem : Memory} {s t : Registers} {n : Nat} {inside : Nat → Prop}
+    (hin : inside s.pc) (loaded : Loaded mem s.pc unsafePanicInstr.words)
+    (run : RunIn mem inside n s t) (exit : ¬ inside t.pc) : False := by
+  obtain ⟨_, _, _, ⟨⟨x, hx, eq⟩, _⟩, _⟩ :=
+    run.stepAt (ins := unsafePanicInstr) hin exit (by decide) loaded
+  simp only [ResOperand.eval, hx, DerefOrImm.eval, Option.bind_some, Option.map_some,
+    Option.some.injEq, Operation.apply] at eq
+  have hval := congrArg Fin.val eq
+  rw [Felt.val_add, show (Felt.ofInt 1).val = 1 by decide] at hval
+  have hlt := x.isLt
+  generalize x.val = v at hval hlt
+  rw [PRIME_eq] at hval hlt
+  omega
+
 theorem unsafePanicImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : unsafePanicImpl ins = some c) : c.Implements unsafePanic ins := by
   unfold unsafePanicImpl at h
@@ -152,15 +167,6 @@ theorem unsafePanicImpl_sound {ins : List RefExpr} {c : Compiled}
   have e : codeSize [unsafePanicInstr] = 2 := rfl
   simp only [Compiled.size, e] at run exit
   obtain ⟨load, -⟩ := loaded_cons.mp hs.loaded
-  obtain ⟨_, _, _, ⟨⟨x, hx, eq⟩, _⟩, _⟩ :=
-    run.stepAt (ins := unsafePanicInstr) ⟨by omega, by omega⟩ exit (by decide) load
-  simp only [ResOperand.eval, hx, DerefOrImm.eval, Option.bind_some, Option.map_some,
-    Option.some.injEq, Operation.apply] at eq
-  have hval := congrArg Fin.val eq
-  rw [Felt.val_add, show (Felt.ofInt 1).val = 1 by decide] at hval
-  have hlt := x.isLt
-  generalize x.val = v at hval hlt
-  rw [PRIME_eq] at hval hlt
-  omega
+  exact False.elim (panic_absurd ⟨by omega, by omega⟩ load run exit)
 
 end HairyCairoSpec.Refine

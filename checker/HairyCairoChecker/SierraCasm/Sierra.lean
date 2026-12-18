@@ -393,6 +393,20 @@ def families : List (String × Family) :=
    ("bounded_int_guarantee_verify", .verifyU32),
    ("bounded_int_div_rem", .boundedDiv),
    ("u128_safe_divmod", .fixed .uint128Divmod),
+   ("u128s_from_felt252", .fixed .uint128sFromFelt),
+   ("class_hash_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
+   ("contract_address_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
+   ("storage_address_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
+   ("bytes31_try_from_felt252", .fixed (.wideInterval (2 ^ 248))),
+   ("u8_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 8))),
+   ("u16_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 16))),
+   ("u32_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 32))),
+   ("u64_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 64))),
+   ("i8_try_from_felt252", .fixed (.narrowInterval (2 ^ 7) (2 ^ 8))),
+   ("i16_try_from_felt252", .fixed (.narrowInterval (2 ^ 15) (2 ^ 16))),
+   ("i32_try_from_felt252", .fixed (.narrowInterval (2 ^ 31) (2 ^ 32))),
+   ("i64_try_from_felt252", .fixed (.narrowInterval (2 ^ 63) (2 ^ 64))),
+   ("i128_try_from_felt252", .fixed (.narrowInterval (2 ^ 127) (2 ^ 128))),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

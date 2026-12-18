@@ -77,3 +77,14 @@ on the selected path. Either constraint suffices to preclude modular wrap.
 Thus the hinted quotient and remainder are unique even when the prover may
 select either path. For unsigned square roots the two shifted range checks
 bound the candidate and its residual, establishing the unique integer floor.
+
+## Casts and limb decomposition
+
+The linear split used by narrowing conversions can have several valid
+witnesses. The relation for each branch constrains the observable output and
+proves membership in either the accepted interval or its complement. On the
+guarded failure path the last inequality follows from the impossibility of
+executing unsafe_panic. The same guarded exit forces a nonzero high limb for
+the two-limb result of u128s_from_felt252. Its internal test admits PRIME - 1
+only with a zero low limb. Neither a division hint nor a comparison hint is
+assumed to be correct.
