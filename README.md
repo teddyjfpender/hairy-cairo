@@ -151,6 +151,16 @@ once per static statement regardless of its runtime iteration count.
 The [typed refinement decision](docs/adr/0022-typed-refinement.md) explains
 which conclusions require additional witnesses.
 
+Run `make proof-gaps` to inspect the pinned regression floor, or
+`python3 -I tools/proof_gaps.py --program erc20_transfer` for one case.
+Use `--json` to see every program and its Sierra digest. The report uses
+the libfunc declaration ID for each missing operation. The nearest preceding
+function entry provides context for reading the Sierra file. Shared code
+may be reachable from several functions. `make conform` produces
+`build/conform/proof-gaps.json` from freshly verified certificates, which
+may improve on the floor. Both reports count the pinned metered Sierra
+inputs and exclude alternative lowerings emitted by the native front end.
+
 **Read the scope in the checker verdict.** The whole-program Lean theorem
 [`check_sound`](checker/HairyCairoChecker/SierraCasm/Kernel.lean) applies to
 `complete` certificates. For a CASM run that returns in its own frame,

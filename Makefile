@@ -55,7 +55,7 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check ci package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean conform bench check ci proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
 	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci package libfuncs pin-corpus forge clean runners fuzz-o2"
@@ -136,7 +136,8 @@ conform: rs hs lean runners check-corelib
 	$(HC_CONFORM) verify --corpus $(CORPUS)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
-	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver
+	$(PYTHON) tools/test_proof_gaps.py
+	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
 	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX)
@@ -196,6 +197,10 @@ FUZZ_SEEDS ?= 1000:1300
 fuzz-o2: runners hs lean
 	O2FUZZ_TARGET=$(abspath $(RUNNERS))/release HC_CHECK=$(abspath $(HC_CHECK)) \
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
+
+## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
+proof-gaps:
+	$(PYTHON) tools/proof_gaps.py
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform

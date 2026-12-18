@@ -16,7 +16,7 @@ or on-chain readiness.
 The full repository gate passed at `7b75af5`. Focused runs cover the
 [benchmark board](../../bench/board/BOARD.md) with the changes in `1dd5f4d`,
 native gas transitions at `f8ad661` and [strict publication](../../README.md#choose-the-verification-policy)
-on the expanded registry at `1479800`.
+on the expanded registry at `1dd5f4d`.
 
 ## Source compatibility
 
@@ -79,7 +79,7 @@ does not prove all its specializations.
 The registry counts at `31f492c` apply to the pinned inputs. A statement
 is a single position in Sierra, counted once regardless of how many times
 it executes. A single missing proof makes a whole program partial. Strict
-mode at `1479800` published 88 complete lowerings and withheld 12. In
+mode at `1dd5f4d` published 89 complete lowerings and withheld 11. In
 [`erc20_transfer`](../../conformance/corpus/erc20_transfer/program.cairo)
 the only gap is the dictionary squash at zero-based statement 209 of 423.
 

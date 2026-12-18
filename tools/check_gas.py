@@ -1,6 +1,6 @@
 """Verify every gas amount and registry certificate across all producers.
 
-Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER [--write-floor PATH | --check-driver]
+Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER [--write-floor PATH | --check-driver [--report PATH]]
 
 Both back ends must produce the oracle's exact metadata and registry claims. Lean
 independently solves the wallet using local costs and builtin counts from the
@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_sierra import CASES, CORPUS, casm, circuit_v2, run  # noqa: E402
 from check_strict import check_driver  # noqa: E402
+from proof_gaps import report  # noqa: E402
 
 
 def check_floor(sierra: Path, data: dict, floor: dict) -> None:
@@ -143,8 +144,11 @@ def negative_tests(args: list[Path | str], meta: Path, costs: Path, cert: Path) 
 
 
 def main() -> None:
-    strict_driver = sys.argv[5:] == ["--check-driver"]
-    if len(sys.argv) != 5 and not strict_driver and not (len(sys.argv) == 7 and sys.argv[5] == "--write-floor"):
+    options = sys.argv[5:]
+    strict_driver = options[:1] == ["--check-driver"]
+    write_floor = len(options) == 2 and options[0] == "--write-floor"
+    write_report = len(options) == 3 and options[:2] == ["--check-driver", "--report"]
+    if len(sys.argv) < 5 or (options not in ([], ["--check-driver"]) and not write_floor and not write_report):
         sys.exit(__doc__)
     oracle, rust, haskell, checker = map(Path, sys.argv[1:5])
     with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
@@ -184,7 +188,14 @@ def main() -> None:
         # Only publish a stricter floor after all producers, the independent
         # checker and the existing per-statement gates agree. The destination
         # must be new so the caller can review the proposed update first.
-        if len(sys.argv) == 7:
+        if write_report:
+            data = report(CORPUS.parent, work)
+            if (data["complete"], data["statements"], data["unproved"]) != (complete, statements, unproved):
+                raise ValueError("proof gap report disagrees with the checker")
+            target = Path(options[-1])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(data, indent=2) + "\n")
+        if write_floor:
             lines = []
             for name, row in sorted(floor.items()):
                 cert = json.loads((work / name / "cert.json").read_bytes())
