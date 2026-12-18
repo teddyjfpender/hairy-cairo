@@ -115,6 +115,30 @@ main =
     , unit "rejects unmetered gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--gas-meta", "g", "--no-gas"] == Nothing
     , unit "rejects unknown commands" (parseCommand ["frobnicate"] == Nothing)
+    , unit "constant bounded division folds before range-check inference" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            dst = dir </> "main.json"
+            listing = dir </> "main.sierra"
+        writeFile src (unlines
+          [ "#[feature(\"bounded-int-utils\")]"
+          , "use core::internal::bounded_int::{BoundedInt, DivRemHelper, div_rem, upcast};"
+          , "impl Divide of DivRemHelper<u16, BoundedInt<19,19>> {"
+          , "    type DivT = BoundedInt<0,3449>; type RemT = BoundedInt<0,18>;"
+          , "}"
+          , "fn main() -> (u16,u8) {"
+          , "    let rhs: NonZero<BoundedInt<19,19>> = 19;"
+          , "    let (q,r) = div_rem(65535_u16, rhs);"
+          , "    (upcast(q), upcast(r))"
+          , "}"
+          ])
+        outcome <- run ["compile-cairo",src,"-o",dst,"--text",listing,"--casm",dir </> "asm"]
+        case outcome of
+          Left _ -> pure False
+          Right () -> do
+            text <- readFile listing
+            let present op = isInfixOf op text
+            pure (all present ["Const<u16, 3449>", "Const<u8, 4>"]
+                  && not (any present ["bounded_int_div_rem", "BoundedInt", "RangeCheck"]))
     , unit "native loop specialization retains the general recursive body" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "main.cairo"
             dst = dir </> "main.json"

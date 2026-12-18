@@ -2,7 +2,7 @@
 -- candidate per distinct literal tuple at its incoming call sites. A
 -- recursive continuation may retain a subset of those facts. Repeated
 -- choices share a body, and changing counters lose their specialization.
-module HairyCairo.Front.Lower.Specialize (specializeCalls, foldScalars) where
+module HairyCairo.Front.Lower.Specialize (specializeCalls, foldScalars, foldBounded) where
 
 import Data.Functor.Identity (Identity (..))
 import Data.Graph (SCC (..), stronglyConnComp)
@@ -13,6 +13,7 @@ import Data.Maybe (isNothing)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric (literalTry)
@@ -117,6 +118,49 @@ knownCondition _ = Nothing
 
 foldScalars :: Expr -> Expr
 foldScalars = simplify Map.empty
+
+-- A static bounded division does not need a range-check input. Reduce
+-- it before inferring function signatures, including in a root function
+-- that never gets inlined. Keep control flow and side effects intact.
+-- Discard a binding only if its value is a product of proven, droppable
+-- integer literals and its variables have all been substituted.
+foldBounded :: FnDecl -> FnDecl
+foldBounded fn
+  | any division (descendants (fnBody fn)) = fn {fnBody = visit Map.empty (fnBody fn)}
+  | otherwise = fn
+  where
+    division (Expr _ _ (EIntrinsic "bounded_int_div_rem" _ _)) = True
+    division _ = False
+    disposable (Expr t _ (ELit n)) | Just (lo,hi) <- integerRange t =
+      t == bounded lo hi && lo <= n && n <= hi
+    disposable (Expr (App "NonZero" t) _ (ELit n)) | Just (lo,hi) <- integerRange t =
+      t == bounded lo hi && n /= 0 && lo <= n && n <= hi
+    disposable (Expr _ _ (ETuple xs)) = all disposable xs
+    disposable _ = False
+    unconditional PBind{} = True
+    unconditional PWild = True
+    unconditional (PTuple ps) = all unconditional ps
+    unconditional _ = False
+    visit known e = case exprKind e of
+      ELet p rhs body ->
+        let value = visit known rhs
+            next = invalidate rhs known
+            facts = maybe next (\fact -> bindFact p fact next) (knownValue known value)
+            body' = visit facts body
+        in if disposable value && unconditional p && Set.disjoint (Traversal.bound p) (Map.keysSet (Traversal.captures body'))
+             then body'
+             else e {exprKind = ELet p value body'}
+      EIntrinsic op gs args | op `elem` ["bounded_int_div_rem","upcast"] ->
+        let next = invalidate e known
+            operand arg = case knownValue next arg of
+              Just (Scalar n) -> arg {exprKind = ELit n}
+              _ -> visit next arg
+            folded = arithmetic (e {exprKind = EIntrinsic op gs (map operand args)})
+        in case exprKind folded of
+          ELit _ -> folded
+          ETuple _ -> folded
+          _ -> e
+      _ -> runIdentity (mapChildren (Identity . visit (invalidate e known)) e)
 
 -- A straight-line write kills the old fact but can establish a new one
 -- if its reduced RHS is a literal. Only carry the fact past that write,

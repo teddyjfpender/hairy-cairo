@@ -21,7 +21,7 @@ import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Placement (joinTails, threadEnums, threadProducts)
-import HairyCairo.Front.Lower.Specialize (foldScalars, specializeCalls)
+import HairyCairo.Front.Lower.Specialize (foldBounded, foldScalars, specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
@@ -35,7 +35,8 @@ lower = lowerWithEstimator Nothing
 lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
 lowerWithEstimator estimate metered core = do
   typedProgram <- derive core
-  p <- inferEffects metered (liftLoops typedProgram)
+  let lifted = liftLoops typedProgram
+  p <- inferEffects metered lifted {progFns = map foldBounded (progFns lifted)}
   let compile fn = do
         (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
         let shared = joinTails (threadEnums (threadProducts p lowered))

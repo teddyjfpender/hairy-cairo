@@ -316,6 +316,40 @@ def generate(seed: int):
             (n, a, *last.at(0))
         }
         """, unary(0, 13, PRIME - 1))
+    bounded_header = """
+        #[feature("bounded-int-utils")]
+        use core::internal::bounded_int::{BoundedInt, DivRemHelper, div_rem, upcast};
+        impl Divide of DivRemHelper<u32, BoundedInt<512,512>> {
+            type DivT = BoundedInt<0,8388607>;
+            type RemT = BoundedInt<0,511>;
+        }
+        """
+    yield Case("bounded_divrem_constant", bounded_header + """
+        fn main() -> (u32,u32) {
+            let rhs: NonZero<BoundedInt<512,512>> = 512;
+            let (q,r) = div_rem(1234567_u32, rhs);
+            (upcast(q), upcast(r))
+        }
+        """)
+    yield Case("bounded_divrem_mutated", bounded_header + """
+        #[inline(never)]
+        fn write(ref value: u32, input: u32) { value = input; }
+        fn main(input: u32) -> (u32,u32) {
+            let mut value = 1234567_u32;
+            let rhs: NonZero<BoundedInt<512,512>> = 512;
+            write(ref value, input);
+            let (q,r) = div_rem(value, rhs);
+            (upcast(q), upcast(r))
+        }
+        """, unary(0, 511, 512, 1234567, 2**32 - 1))
+    yield Case("bounded_divrem_conditional", bounded_header + """
+        fn main(input: u32) -> (u32,u32) {
+            let mut value = 1234567_u32;
+            if input < 800 { value = input; }
+            let (q,r) = div_rem::<u32, BoundedInt<512,512>>(value, 512);
+            (upcast(q), upcast(r))
+        }
+        """, unary(0, 511, 799, 800, 2**32 - 1))
     divisor = 19
     yield Case("bounded_divrem", f"""
         #[feature("bounded-int-utils")]
