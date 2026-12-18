@@ -170,6 +170,43 @@ private def division (p : Plan) (n : CellR) (step base : Input) (m : Nat) : Gen 
         ⟨.assert total (.bin false (ap 0) (.cell (ap (-1)))),true,[]⟩]
   emit (result (push (.cell (ap (-3)))) (.cell (ap (-6))) (.cell (ap (-4))))
 
+-- A bit consumes the stack pair (x,n), leaving (x',q) on both exits.
+-- A nonzero hinted remainder must equal one. The quotient is determined
+-- retrospectively by the terminal zero and the chain of at most 32 bits.
+private def bitCode (a b : Nat) : List Ins :=
+  let hint := Json.mkObj [("DivMod",Json.mkObj [
+    ("lhs",readCell (ap (-1))), ("rhs",rhs 2),
+    ("quotient",cell (ap 0)), ("remainder",cell (ap 1))])]
+  [⟨.assert (ap 2) (.bin true (ap 0) (.imm 2)),true,[hint]⟩,
+   ⟨.assert (ap (-2)) (.bin false (ap 1) (.cell (ap 0))),true,[]⟩,
+   ⟨.jnz (.imm 6) (ap (-1)),true,[]⟩,
+   push (.cell (ap (-5))), push (.cell (ap (-4))),
+   ⟨.jump (.imm 9) true,false,[]⟩,
+   eq (ap (-2)) (.imm 1),
+   push (.bin true (ap (-5)) (.imm a)), push (.bin false (ap (-1)) (.imm b)),
+   push (.cell (ap (-5)))]
+
+private def recurrence (p : Plan) (n : CellR) (seed : Input) (a b m : Nat) : Gen Unit := do
+  let x ← put (operand p seed)
+  guardLt p x m
+  emit [push (.cell x),push (.cell n)]
+  let mut u := a%m
+  let mut v := b%m
+  let mut rc := (← get).rc
+  for j in [:32] do
+    emit (bitCode u v)
+    v := (u*v+v)%m
+    u := (u*u)%m
+    if j%3 == 2 || j == 31 then
+      emit (fixedDiv p (-2) m rc)
+      rc := rc + 3
+      let done := result (advance p rc) (.imm 0) (.cell (ap (-6)))
+      if j == 31 then
+        emit (eq (ap (-5)) (.imm 0) :: done)
+      else
+        emit (skip (ap (-5)) done)
+        emit [push (.cell (ap (-3))),push (.cell (ap (-6)))]
+
 private def program (p : Plan) : Gen Unit := do
   let n := arg p p.count
   let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
@@ -177,11 +214,10 @@ private def program (p : Plan) : Gen Unit := do
   match p.rule with
   | .square s t bias scale => square p n s t bias scale
   | .division s t m => division p n s t m
-  | .recurrence .. => pure ()
+  | .recurrence x a b m => recurrence p n x a b m
 
 /-- Expected prefix, including all branch destinations and fallback calls. -/
 def entryCode (p : Plan) (oldEntry : Nat) : Except String (List Ins) := do
-  if let .recurrence .. := p.rule then throw "template not available"
   let body := ((program p).run {}).2.code.toList
   let target := words body + oldEntry
   let mut pc := 0

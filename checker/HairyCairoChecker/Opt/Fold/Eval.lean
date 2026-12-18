@@ -72,8 +72,9 @@ private structure Step where
 
 private def castWidth (p : Sierra) (d : Decl) : Except String Nat := do
   let [a,b] := d.args | throw "cast arguments"
-  let some _ := typeArg a >>= width p | throw "cast source"
   let some w := typeArg b >>= width p | throw "cast destination"
+  let some (lo,hi) := typeArg a >>= p.rangeOf | throw "cast source"
+  unless 0 ≤ lo && lo < hi && (d.generic != "upcast" || hi ≤ 2^w) do throw "unsafe cast"
   return w
 
 private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except String Step := do
@@ -99,6 +100,18 @@ private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except 
   | "int_range_pop_front", [.range i n] =>
     return {out := if more then [.range (.add i (.lit 1)) n, .num i] else [],
             branch := if more then 1 else 0, pop := some (i,n)}
+  -- Upstream can implement checked +1 by branching on the maximum
+  -- value, narrowing the type, then using a total bounded addition.
+  | "bounded_int_trim_max", [.num v] =>
+    let [a] := d.args | throw "trim arguments"
+    let some w := typeArg a >>= width p | throw "unsigned trim source"
+    return {out := [.num v], branch := 1, bound := some (w,.add v (.lit 1))}
+  | "bounded_int_add", [.num v, .num (.lit 1)] =>
+    let [a,b] := d.args | throw "bounded increment arguments"
+    let some (0,hi) := typeArg a >>= p.rangeOf | throw "bounded increment source"
+    unless (hi == 2^32-1 || hi == 2^64-1) && (typeArg b >>= p.rangeOf) == some (1,2) do
+      throw "expected trimmed integer and a singleton one"
+    return {out := [.num (.add v (.lit 1))]}
   | "upcast", [.num v] =>
     let _ ← castWidth p d
     return {out := [.num v]}

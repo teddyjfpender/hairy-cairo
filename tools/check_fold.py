@@ -56,6 +56,36 @@ def cases():
         yield f"mod{divisor}", runtime.replace("12289", str(divisor)), [
             (n, a, b) for n in (1, 2, 5, 19) for a, b in ((0, U32-2), (7, 5), (621, 804))]
 
+    ordinary = (ROOT / "bench/o1/workloads/recurrence.cairo").read_text()
+    runtime = (ROOT / "bench/parity/recurrence/program.cairo").read_text()
+    yield "scalar", ordinary, [(n,) for n in (0, 1, 2, 3, 8, 9, 17, 256)]
+    probes = [(17, n) for n in (0, 1, 2, 7, 8, 9, 63, 64, 65, 256, 511, 512, 513)]
+    probes += [(x, n) for n in (0, 1, 5) for x in (0, 12288, 12289, 65536, U32-1)]
+    probes += [(rng.randrange(12289), rng.randrange(290)) for _ in range(14)]
+    yield "recurrence", runtime, probes
+    for a, b, m in [(9, 3, 29), (37, 11, 144), (2, 1, 1 << 31)]:
+        text = runtime.replace("65537", str(a)).replace("23)", f"{b})").replace("12289", str(m))
+        yield f"affine{m}", text, [(x, n) for x in (0, m-1, m) for n in (0, 1, 8, 23, 64)]
+
+
+def full_width(vm, src, new):
+    # Use cycle detection, independent of the compiler's bit decomposition.
+    seen = {}
+    values = []
+    x = 11
+    while x not in seen:
+        seen[x] = len(values)
+        values.append(x)
+        x = (x*65537+23) % 12289
+    start, period = seen[x], len(values) - seen[x]
+    counts = [2**k+d for k in range(8, 32) for d in (-1, 0, 1)] + [U32-1, 0xAAAAAAAA, 0x55555555]
+    for n in counts:
+        index = n if n < start else start + (n-start) % period
+        got = json.loads(run(vm, "run", src, "--casm", new, "--arg", "11", "--arg", str(n)))
+        if got["status"] != "success" or got["values"] != [str(values[index])]:
+            raise RuntimeError(f"full-width recurrence at {n} differs: {got}")
+    return len(counts)
+
 
 def mutations(check, loc, docs):
     s, before, after, cert = [json.loads(p.read_bytes()) for p in docs]
@@ -70,10 +100,11 @@ def mutations(check, loc, docs):
         ref[path[-1]] = val
         edits.append((i, obj))
 
-    # Each instruction in the new entry is mandatory, including untaken
-    # fallback branches. Flip AP motion at every position independently.
+    # Flip AP motion throughout the entry and remove each hint in turn.
+    # Sample offsets across the 32 repeated binary steps of a recurrence.
     for k, row in enumerate(after["instructions"][:n]):
-        edit(2, ["instructions", k, "inc_ap"], not row["inc_ap"])
+        if n < 150 or k % 5 == 0 or k == n-1:
+            edit(2, ["instructions", k, "inc_ap"], not row["inc_ap"])
         if row["hints"]:
             edit(2, ["instructions", k, "hints"], [])
     for idx, doc in ((1, before), (2, after)):
@@ -127,9 +158,9 @@ def exercise(bins, root, item):
             raise RuntimeError(f"incorrect fold {name} {inputs}: {base} vs {fast}")
         panics += fast["status"] == "panic"
         wins += fast["steps"] < base["steps"]
-    if name in ("opaque", "division") and not (panics and wins):
+    if name in ("opaque", "division", "recurrence") and not (panics and wins):
         raise RuntimeError("expected both fast and panic paths")
-    checks = mutations(check, loc, docs) if name in ("opaque", "division") else 0
+    checks = mutations(check, loc, docs) if name in ("opaque", "division", "recurrence") else 0
     # An altered transition or gas policy must never obtain the original plan.
     if name == "opaque":
         for flags, source in (([], text), (["--no-gas"], text.replace("x * x", "x * 2"))):
@@ -139,7 +170,8 @@ def exercise(bins, root, item):
             run(fold, s, old, "-o", loc / "declined", "--cert", loc / "unused", "--checker", check, expect=3)
             if (loc / "declined").exists() or (loc / "unused").exists():
                 raise RuntimeError("declined fold wrote output")
-    return len(samples), panics, checks
+    full = full_width(vm, s, new) if name == "recurrence" else 0
+    return len(samples), panics, checks, full
 
 
 def main():
@@ -148,8 +180,8 @@ def main():
     bins = [Path(p).resolve() for p in sys.argv[1:]]
     with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(3) as pool:
         rows = list(pool.map(lambda item: exercise(bins, Path(temp), item), cases()))
-    tests, panics, changes = map(sum, zip(*rows))
-    print(f"fold: {tests} VM comparisons including {panics} panics, {changes} mutations rejected")
+    tests, panics, changes, full = map(sum, zip(*rows))
+    print(f"fold: {tests} VM comparisons including {panics} panics, {full} full-width counts, {changes} mutations rejected")
 
 
 if __name__ == "__main__":

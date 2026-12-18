@@ -15,7 +15,10 @@ import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Rewrite (sizeOf)
 
 data Input = Param Int | Constant Integer
-data Rule = Square Input Input Integer Integer | Division Input Input Integer
+data Rule
+  = Square Input Input Integer Integer
+  | Division Input Input Integer
+  | Recurrence Input Integer Integer Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
 
 parseInput :: Value -> Parser Input
@@ -34,6 +37,10 @@ parsePlan = withObject "fold" $ \o -> do
       m <- o .: "modulus"
       unless (m > 0) (fail "zero divisor")
       Division <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput) <*> pure m
+    "recurrence" -> do
+      m <- o .: "modulus"
+      unless (m > 1) (fail "invalid modulus")
+      Recurrence <$> (o .: "seed" >>= parseInput) <*> o .: "a" <*> o .: "b" <*> pure m
     _ -> fail "unsupported fold"
   Plan <$> o .: "function" <*> o .: "entry" <*> o .: "params" <*> o .: "count" <*> pure r
 
@@ -239,13 +246,52 @@ division p n step base m = do
         Instr (BAssert total (RBin OAdd (ap 0) (DCell (ap (-1))))) True []]
   emit (result (push (RCell (ap (-3)))) (RCell (ap (-6))) (RCell (ap (-4))))
 
+-- Apply a pre-squared map exactly when the next bit is set. Both arms
+-- leave the state and the next count in the top two stack slots.
+bitCode :: Integer -> Integer -> [Instr]
+bitCode a b =
+  let setBit = [plain (BAssert (ap (-2)) (RImm 1)),
+                push (RBin OMul (ap (-5)) (DImm a)), push (RBin OAdd (ap (-1)) (DImm b)),
+                push (RCell (ap (-5)))]
+      clear = [push (RCell (ap (-5))), push (RCell (ap (-4))),
+               plain (BJump (DImm (2+toInteger (sizeOf setBit))) True)]
+   in [ Instr (BAssert (ap 2) (RBin OMul (ap 0) (DImm 2))) True [divHint (ap (-1)) (immJSON 2)]
+      , Instr (BAssert (ap (-2)) (RBin OAdd (ap 1) (DCell (ap 0)))) True []
+      , Instr (BJnz (DImm (2+toInteger (sizeOf clear))) (ap (-1))) True []
+      ] <> clear <> setBit
+
+recurrence :: Plan -> Cell -> Input -> Integer -> Integer -> Integer -> Gen ()
+recurrence p n seed a b m = do
+  x <- load (operand p seed)
+  guardLt p x m
+  emit [push (RCell x), push (RCell n)]
+  rc <- gets consumed
+  loop 1 (mod a m) (mod b m) rc
+  where
+    loop :: Int -> Integer -> Integer -> Int -> Gen ()
+    loop i u v rc = do
+      emit (bitCode u v)
+      let step = loop (i+1) (mod (u*u) m) (mod (u*v+v) m)
+      if mod i 3 /= 0 && i < 32 then step rc else do
+        emit (fixedDiv p (-2) m rc)
+        let done = result (pointer p (rc+3)) (RImm 0) (RCell (ap (-6)))
+        if i == 32 then emit (plain (BAssert (ap (-5)) (RImm 0)) : done)
+        else do
+          emit (skip (ap (-5)) done)
+          emit [push (RCell (ap (-3))), push (RCell (ap (-6)))]
+          step (rc+3)
+
 program :: Plan -> Gen ()
 program p = do
   let n = arg p (count p)
-  emit (skip n (result (pointer p 0) (RImm 0) (RImm 0)))
+      zero = case rule p of
+        Recurrence seed _ _ _ -> operand p seed
+        _ -> RImm 0
+  emit (skip n (result (pointer p 0) (RImm 0) zero))
   case rule p of
     Square a b c d -> square p n a b c d
     Division a b m -> division p n a b m
+    Recurrence x a b m -> recurrence p n x a b m
 
 -- | Move the original program as a unit. The new main enters at word zero.
 foldProgram :: Value -> CasmDoc -> Either String CasmDoc
