@@ -78,6 +78,7 @@ import HairyCairoSpec.Refine.Boxed.Settlement
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
+import HairyCairoSpec.Refine.Libfuncs.EnumV2
 import HairyCairoSpec.Refine.Libfuncs.Storage
 import HairyCairoSpec.Refine.Libfuncs.Double
 import HairyCairoSpec.Refine.Libfuncs.Static

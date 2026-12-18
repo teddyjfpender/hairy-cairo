@@ -194,10 +194,19 @@ impl CasmInstr {
 
     /// The words the instruction occupies: the encoded word, then the immediate if any.
     pub fn words(&self) -> Result<Vec<BigInt>, String> {
-        let (w, imm) = self.assemble()?;
-        let mut out = vec![BigInt::from(encode(&w))];
-        out.extend(imm);
+        let mut out = Vec::with_capacity(self.size());
+        self.append_words(&mut out)?;
         Ok(out)
+    }
+
+    /// Append the instruction and its optional immediate to an existing program.
+    pub fn append_words(&self, out: &mut Vec<BigInt>) -> Result<(), String> {
+        let (w, imm) = self.assemble()?;
+        out.push(BigInt::from(encode(&w)));
+        if let Some(v) = imm {
+            out.push(v);
+        }
+        Ok(())
     }
 
     /// Upstream's `text`: Python renderings of the hints, one `%{ … %}` line each, then the body.

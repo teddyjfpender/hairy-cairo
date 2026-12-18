@@ -4,6 +4,7 @@ module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix, traitInScope
   , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource
+  , inheritedAttributes
   ) where
 
 import Control.Applicative ((<|>))
@@ -28,6 +29,7 @@ import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..), sourcePath)
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Types (lastName, nameText, unknownSpan)
+import HairyCairo.Sierra.Target (CairoTarget)
 import System.FilePath (takeBaseName)
 
 data Definition = Definition
@@ -54,6 +56,7 @@ data Index = Index
   , withdrawGas :: Bool
   , explicitMarkers :: [Marker]
   , sourceRanges :: Map [Text] Boundaries
+  , indexTarget :: CairoTarget
   }
   deriving stock (Show)
 
@@ -186,7 +189,7 @@ collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
                       Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
-                      (crateMetered crate) [] Map.empty
+                      (crateMetered crate) [] Map.empty (crateTarget crate)
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where
@@ -447,16 +450,18 @@ validateImports table = do
   where
     external target = packageOf target == "core" && not (isJust (corelib table))
 
--- | Features declared directly on an item or one of its enclosing
--- modules, including modules whose bodies are in separate files.
+-- | Attributes on enclosing modules, including declarations whose bodies
+-- are in separate files.
+inheritedAttributes :: Index -> [Text] -> [Attribute Span]
+inheritedAttributes table scope =
+  [a | prefix <- inits scope
+     , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName prefix) (items table)]
+     , a <- as]
+
 enabledFeatures :: Index -> [Text] -> [Attribute Span] -> Set Text
 enabledFeatures table scope attrs = Set.fromList
-  [feature | Attribute _ key (Just [Arg _ [] (ArgUnnamed (EString _ raw))]) <- attrs <> inherited,
+  [feature | Attribute _ key (Just [Arg _ [] (ArgUnnamed (EString _ raw))]) <- attrs <> inheritedAttributes table scope,
              pathIdents key == ["feature"], Right feature <- [decodeString raw]]
-  where
-    inherited = [a | prefix <- inits scope
-                   , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName prefix) (items table)]
-                   , a <- as]
 
 -- | Impl items live under the impl's name. A default body keeps the trait's
 -- lexical scope and is instantiated with the impl's concrete trait arguments

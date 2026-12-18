@@ -6,7 +6,7 @@ import Control.Exception (bracket)
 import Data.List (isInfixOf)
 import System.Directory (createDirectory, getTemporaryDirectory, listDirectory, removeFile, removePathForcibly)
 import System.FilePath ((</>))
-import System.IO (hClose, openTempFile)
+import System.IO (hClose, openTempFile, readFile')
 #ifndef mingw32_HOST_OS
 import System.Posix.Files (createLink, createSymbolicLink)
 #endif
@@ -157,6 +157,28 @@ main =
             text <- readFile listing
             prior <- readFile asm
             pure ("enum_match_v2<Snapshot<" `isInfixOf` text && "2.22.0" `isInfixOf` msg && prior == "previous")
+          _ -> pure False
+    , unit "Sierra 1.10 enum certificates require v1 registry claims" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "owned.cairo"
+            ir = dir </> "owned.json"
+            asm = dir </> "owned.casm"
+            proof = dir </> "owned.cert"
+            metadata = dir </> "owned.meta"
+            compile opts = run (["compile-sierra",ir,"-o",asm,"--target-cairo","2.22.0"] <> opts)
+        writeFile src ("#[derive(Drop)] enum E { A:felt252, B } "
+          <> "fn main(x:E)->felt252 { match x { E::A(a) => a, E::B => 0 } }")
+        _ <- run ["compile-cairo",src,"-o",ir,"--target-cairo","2.22.0"]
+        writeFile proof "previous"
+        baseline <- compile ["--cert-v1",proof,"--claims","baseline"]
+        m0 <- compile ["--cert",proof]
+        prior <- readFile' proof
+        valid <- compile ["--cert-v1",proof,"--claims","registry","--gas-meta",metadata]
+        m0Only <- run ["cert-casm",ir,asm,"-o",proof,"--target-cairo","2.22.0"]
+        case valid of
+          Right () -> do
+            content <- readFile proof
+            pure (all refused [baseline,m0,m0Only] && prior == "previous"
+               && "\"upstream\":\"cairo-lang-2.22.0\"" `isInfixOf` content)
           _ -> pure False
     , unit "constant bounded division folds before range-check inference" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "main.cairo"

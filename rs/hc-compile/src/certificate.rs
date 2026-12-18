@@ -256,6 +256,7 @@ fn registry_only(
             let i = usize::try_from(i).ok()?;
             sizes.len() > 2 && sizes.len() <= 127 && i < sizes.len()
         }
+        "enumMatchV2" => v2_variants(reg, prog, &libfunc.args)? < 1 << 30,
         "boxedEnum" => {
             let sizes = enum_variant_sizes(reg, prog, first?)?;
             !sizes.is_empty() && sizes.len() <= 127
@@ -423,6 +424,22 @@ fn enum_variant_sizes(reg: &Registry, prog: &SierraProgram, t: TypeId) -> Option
     long.args.iter().skip(1).map(|m| reg.type_size(type_arg(Some(m))?)).collect()
 }
 
+/// Match exactly Box? Snapshot? Enum, with known sizes for every field.
+fn v2_variants(reg: &Registry, prog: &SierraProgram, args: &[GenericArg]) -> Option<usize> {
+    let [arg] = args else { return None };
+    let mut ty = type_arg(Some(arg))?;
+    for wrapper in ["Box", "Snapshot"] {
+        let long = long_of(prog, ty)?;
+        if long.generic == wrapper {
+            let [GenericArg::Type(inner)] = long.args.as_slice() else { return None };
+            ty = *inner;
+        }
+    }
+    let long = long_of(prog, ty)?;
+    matches!(long.args.first(), Some(GenericArg::UserType(_))).then_some(())?;
+    Some(enum_variant_sizes(reg, prog, ty)?.len())
+}
+
 /// The implementation a certificate claims for a libfunc (04 §4.2.1), if any.
 pub fn implementation(
     reg: &Registry,
@@ -582,16 +599,18 @@ pub fn v1_for(
     compiled: &CompiledProgram,
     claims: Claims,
 ) -> Result<Value, String> {
-    if uses_extensions(prog) {
-        return Err("enum_match_v2 has no v1 checker rule".into());
+    if uses_extensions(prog) && (target != CairoTarget::V2_22_0 || claims != Claims::Registry) {
+        return Err("enum_match_v2 requires Cairo 2.22.0 registry claims".into());
     }
     let reg = Registry::new(prog).map_err(|e| e.to_string())?;
     let functions = functions_table(&reg, prog, compiled, claims)?;
 
-    let mut pcs = Vec::with_capacity(compiled.instructions.len());
+    let mut hinted = Vec::new();
     let mut pc = 0;
     for i in &compiled.instructions {
-        pcs.push(pc);
+        if !i.hints.is_empty() {
+            hinted.push(pc);
+        }
         pc += i.size();
     }
     let mut statements = Vec::with_capacity(compiled.statements.len());
@@ -641,12 +660,9 @@ pub fn v1_for(
         };
         let hints: Vec<Value> = match lemma(name) {
             None => Vec::new(),
-            Some(lemma) => compiled
-                .instructions
+            Some(lemma) => hc_core::claims::hint_addresses(&hinted, si.start, si.end)
                 .iter()
-                .zip(&pcs)
-                .filter(|(i, pc)| !i.hints.is_empty() && (si.start..si.end).contains(*pc))
-                .map(|(_, pc)| json!({ "pc": pc, "constrained_by": { "lemma": lemma } }))
+                .map(|pc| json!({ "pc": pc, "constrained_by": { "lemma": lemma } }))
                 .collect(),
         };
         let mut entry =

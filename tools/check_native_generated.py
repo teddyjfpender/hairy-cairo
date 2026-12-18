@@ -20,6 +20,7 @@ import tempfile
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import UPSTREAM_VERSION  # noqa: E402
 from check_sierra import casm  # noqa: E402
 
 PRIME = 2**251 + 17 * 2**192 + 1
@@ -1242,6 +1243,8 @@ def generate(seed: int):
             bounded_int_guarantee_verify(a);
             bounded_int_guarantee_verify(c);
         }"""
+    if UPSTREAM_VERSION == "2.22.0":
+        guarantees = guarantees.replace("extern ", "#[allow(extern_outside_corelib)] extern ")
     yield Case("consume_guarantees", guarantees, unary(0, 1, 2**64, 2**128 - 1))
     yield Case("duplicate_guarantee", guarantees.replace(
         "bounded_int_guarantee_verify(c);",

@@ -20,7 +20,7 @@ import HairyCairo.Front.Diagnostic (FrontError (..))
 import HairyCairo.Front.Expand.Attributes (itemAttributes)
 import HairyCairo.Front.Expand.Construct (Expansion, invalid, unsupported)
 import HairyCairo.Front.Expand.Starknet.Generate qualified as Generate
-import HairyCairo.Front.Parser (SyntaxError (..), parseArgTokens, treeTokens)
+import HairyCairo.Front.Parser (SyntaxError (..), parseArgTokensFor, treeTokens)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
@@ -104,7 +104,7 @@ resolveHere table ns sp = first syntax . resolve table ns sp
 parseBinding :: Index -> [Text] -> Span -> TokenTree Span -> Expansion Binding
 parseBinding table ns sp tree = do
   args <- case tree of
-    TTNode _ DParen children -> case parseArgTokens (concatMap treeTokens children) of
+    TTNode _ DParen children -> case parseArgTokensFor (indexTarget table) (concatMap treeTokens children) of
       Right [a,b,c] -> pure [(a,"path"),(b,"storage"),(c,"event")]
       _ -> malformed
     _ -> malformed

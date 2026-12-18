@@ -7,15 +7,16 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Construct
 import HairyCairo.Front.Expand.Format (formatting)
-import HairyCairo.Front.Parser (parseArgTokens, treeTokens)
+import HairyCairo.Sierra.Target (CairoTarget)
+import HairyCairo.Front.Parser (parseArgTokensFor, treeTokens)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Literal (decodeNumber, decodeString)
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program (UserTypeId (..))
 import Numeric (showHex)
 
-builtin :: Maybe Text -> Text -> Span -> Path Span -> TokenTree Span -> Expansion (Expr Span)
-builtin source prefix a macro tree = case pathIdents macro of
+builtin :: CairoTarget -> Maybe Text -> Text -> Span -> Path Span -> TokenTree Span -> Expansion (Expr Span)
+builtin version source prefix a macro tree = case pathIdents macro of
   ["array"] -> array a prefix <$> arguments DBrack
   ["consteval_int"] -> integer a <$> (oneArgument >>= evaluate)
   ["selector"] -> oneArgument >>= \case
@@ -30,7 +31,7 @@ builtin source prefix a macro tree = case pathIdents macro of
   names -> unsupported a ("unresolved inline macro " <> T.intercalate "::" names <> "!")
   where
     arguments expected = case tree of
-      TTNode _ delim children | delim == expected -> parseArgTokens (concatMap treeTokens children)
+      TTNode _ delim children | delim == expected -> parseArgTokensFor version (concatMap treeTokens children)
       _ -> invalid a "wrong delimiters for inline macro"
     oneArgument = arguments DParen >>= \case
       [Arg _ [] (ArgUnnamed value)] -> pure value
