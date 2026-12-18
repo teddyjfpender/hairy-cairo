@@ -319,6 +319,9 @@ typeApplication env path = do
       k <- constInteger env x
       when (k < 0 || k >= 32767) (semError sp "invalid circuit input number")
       pure (TyCon (QualName ["CircuitInput"]) [GConst (ConstInt k)])
+    _ | n == "UnitInt", [x] <- raw -> do
+      k <- constInteger env x
+      pure (bounded k k)
     _ | n == "BoundedInt" && length raw == 2 -> do
       ns <- traverse (constInteger env) raw
       pure (TyCon (QualName [n]) (map (GConst . ConstInt) ns))
