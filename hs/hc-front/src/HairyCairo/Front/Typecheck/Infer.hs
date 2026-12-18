@@ -4,7 +4,7 @@
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
-  , number, require, obligations, withSpan, parseType, genericArgs, argExpr
+  , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
   , argumentNames, parentImpl, projectedBindings
@@ -47,10 +47,11 @@ data Env = Env
   , loopType :: Maybe Ty
   , opened :: Map Text [Text]
   , expanding :: [QualName]
+  , assumptions :: [(QualName, [GenericArgC])]
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty []
+initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] []
 
 data Obligation = Obligation Span Text [Ty]
 
@@ -134,6 +135,12 @@ number sp t n = do
   modify' (\s -> s {numeric = (sp, t, n) : numeric s})
   pure (Expr t sp (ELit n))
 
+numericHole :: Ty -> TC Bool
+numericHole t@TyVar {} = do
+  ns <- gets numeric
+  any (== t) <$> traverse (\(_, u, _) -> walk u) ns
+numericHole _ = pure False
+
 defaultNumbers :: TC ()
 defaultNumbers = do
   ns <- gets numeric
@@ -146,6 +153,7 @@ defaultNumbers = do
           Just (lo, hi) -> unless (lo <= n && n <= hi) (semError sp ("literal " <> decimal n <> " out of range for " <> tyName u))
           Nothing -> semError sp ("invalid numeric type " <> tyName target)
     case target of
+      Named "bytes31" -> semError sp "a bytes31 value cannot be created from a numeric literal"
       App "NonZero" inner -> when (n == 0) (semError sp "expected a nonzero literal") >> check inner
       _ -> check target
 

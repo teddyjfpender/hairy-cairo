@@ -54,7 +54,9 @@ library
     HairyCairo.Front.Resolve.Manifest
     HairyCairo.Front.Resolve.Scarb
     HairyCairo.Front.Resolve.Features
+    HairyCairo.Front.Resolve.Operator
     HairyCairo.Front.Typecheck.Nopanic
+    HairyCairo.Front.Typecheck.Operator
     HairyCairo.Front.Typecheck.Match
     HairyCairo.Front.Parser.Macro
     HairyCairo.Front.Syntax.Render

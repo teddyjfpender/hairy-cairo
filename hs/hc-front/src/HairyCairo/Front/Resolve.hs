@@ -2,13 +2,13 @@
 -- Lookup follows aliases and module visibility, independent of source order.
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
-  , resolve, itemName, itemScope, lookupSignature, visibleFrom, moduleEdition, cratePrefix
+  , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix
   , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows
   ) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (foldM, forM, forM_, unless, when)
-import Data.List (isPrefixOf, nub)
+import Data.List (inits, isPrefixOf, nub)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, fromMaybe, isJust)
@@ -18,8 +18,10 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core (QualName (..))
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..))
+import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Types (lastName, nameText, unknownSpan)
 import System.FilePath (takeBaseName)
 
@@ -101,6 +103,16 @@ traitItemName = \case
 -- declarations do not become compilation roots or user type definitions.
 lookupSignature :: Index -> QualName -> Maybe Definition
 lookupSignature table q = Map.lookup q (items table) <|> (corelib table >>= Map.lookup q . items)
+
+-- The declaration of a built-in operator is part of the source language
+-- contract. Retain the pinned signature when the source index is present.
+lookupTrait :: Index -> QualName -> Maybe Definition
+lookupTrait table name
+  | Operator.standard name || isJust (Operator.legacy name) = lookupSignature table q <|>
+      (Definition (itemScope q) <$> Operator.interface q <*> pure VisPub)
+  | otherwise = Map.lookup name (items table)
+  where
+    q = Operator.canonical name
 
 collect :: Crate Span -> Either FrontError Index
 collect = collectProject Nothing
@@ -406,9 +418,17 @@ validateImports table = do
 installDefaults :: Index -> Either FrontError Index
 installDefaults table = foldM install table (impls table)
   where
-    install acc (owner@(QualName ns), Definition scope (ItemImpl sp _ _ _ _ path body) _) = do
+    install acc (owner@(QualName ns), Definition scope (ItemImpl sp attrs _ _ _ path body) _) = do
       target <- resolve table scope sp (pathIdents path)
-      case Map.lookup target (items table) of
+      forM_ (Operator.legacy target) $ \(feature, _) -> do
+        let inherited = [a | prefix <- inits scope
+                           , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName prefix) (items table)]
+                           , a <- as]
+            enabled (Attribute _ key (Just [Arg _ [] (ArgUnnamed (EString _ raw))])) =
+              pathIdents key == ["feature"] && decodeString raw == Right feature
+            enabled _ = False
+        unless (any enabled (attrs <> inherited)) (semError sp ("deprecated trait requires feature " <> feature))
+      case lookupTrait table target of
         Nothing -> pure acc -- Corelib trait signatures may be loaded separately.
         Just (Definition traitScope (ItemTrait _ _ _ _ _ members) _) -> do
           let required = fromMaybe [] members

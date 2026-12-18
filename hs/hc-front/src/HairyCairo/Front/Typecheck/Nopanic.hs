@@ -82,13 +82,13 @@ contract table q = associatedMethod <|> direct
         S.ItemExternFunction _ _ _ fn -> Just (S.fnNoPanic fn)
         _ -> Nothing
     associatedMethod = do
-      Definition ns parent _ <- lookupSignature table owner
+      Definition ns parent _ <- lookupSignature table owner <|> lookupTrait table owner
       trait <- case parent of
         S.ItemTrait {} -> pure owner
         S.ItemImpl _ _ _ _ _ path _ ->
           either (const Nothing) Just (resolve table ns (S.pathAnn path) (S.pathIdents path))
         _ -> Nothing
-      Definition _ (S.ItemTrait _ _ _ _ _ (Just members)) _ <- lookupSignature table trait
+      Definition _ (S.ItemTrait _ _ _ _ _ (Just members)) _ <- lookupSignature table trait <|> lookupTrait table trait
       S.TraitFunction _ _ fn _ <- find ((== lastName q) . traitItemName) members
       pure (S.fnNoPanic fn)
 

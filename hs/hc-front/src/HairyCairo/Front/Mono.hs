@@ -17,9 +17,10 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (install)
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Typecheck (checkFunction)
+import HairyCairo.Front.Typecheck (checkFunction, validateGenericBodies)
 import HairyCairo.Front.Typecheck.Infer (resolveTypes, runTC)
 import HairyCairo.Front.Typecheck.Lint (validateUser)
+import HairyCairo.Front.Typecheck.Traits (validateSignatures)
 import HairyCairo.Front.Types
 
 monomorphise :: Index -> Either FrontError Program
@@ -27,6 +28,8 @@ monomorphise user = do
   validateUser user
   table <- install user
   prog <- runTC (resolveTypes table)
+  validateSignatures table prog
+  validateGenericBodies table prog
   let build seen done queue = case Seq.viewl queue of
         Seq.EmptyL -> pure prog {progFns = reverse done, progRoots = rootFns table}
         key@(q, args) Seq.:< rest
