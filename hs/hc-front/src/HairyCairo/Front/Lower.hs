@@ -16,7 +16,7 @@ import HairyCairo.Front.Derive (derive)
 import HairyCairo.Front.Diagnostic (FrontError)
 import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
-import HairyCairo.Front.Lower.Effects (inferEffects)
+import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Ownership (linearise)
@@ -28,7 +28,7 @@ lower :: Bool -> Program -> Either FrontError LProgram
 lower metered core = do
   p <- derive core >>= inferEffects metered . liftLoops
   fns <- forM (progFns p) $ \f -> lowerFn p f (expression (fnBody f))
-  LProgram (progTypes p) <$> linearise p fns
+  LProgram (progTypes p) <$> linearise p (if metered then map redeposit fns else fns)
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).
@@ -57,9 +57,7 @@ expression (Expr ty sp kind) = at sp $ case kind of
       _ -> failAt "member index outside struct"
   ESnapshot x -> expression x >>= snapshot
   EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
-  EIf cond yes no -> do
-    b <- expression cond
-    branchBool b (expression yes) (expression no)
+  EIf cond yes no -> condition cond (expression yes) (expression no)
   EMatch value arms -> expression value >>= \v -> matchValue v arms
   EReturn x -> expression x >>= finish
   EPanic x -> expression x >>= panicArray
@@ -67,6 +65,36 @@ expression (Expr ty sp kind) = at sp $ case kind of
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
   _ -> failAt "unresolved call or loop after monomorphisation"
+
+-- A comparison in control position can transfer directly to its true
+-- and false successors. A boolean used as a value still has its enum ABI.
+-- Evaluate the source operands in order even for reversed comparisons.
+condition :: Expr -> Build LVar -> Build LVar -> Build LVar
+condition e yes no = at (exprSpan e) $ case exprKind e of
+  EIntrinsic "not" _ [x] -> condition x no yes
+  EIntrinsic "is_zero" _ [x] -> expression x >>= \v -> zeroCase v yes (const no)
+  EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"], zeroable (exprTy a) -> do
+    let (same,different) = if cmp == "eq" then (yes,no) else (no,yes)
+        test v = zeroCase v same (const different)
+        t = exprTy a
+    case (exprKind a,exprKind b) of
+      (_,ELit 0) -> expression a >>= test
+      (ELit 0,_) -> expression b >>= test
+      _ -> do
+        xs <- traverse expression [a,b]
+        if t == felt then one (plain "felt252_sub") xs t >>= test
+        else split [] (plain (nameOf t <> "_eq")) xs [([], const different),([], const same)]
+  EIntrinsic cmp _ [a,b] | cmp `elem` ["lt","gt","le","ge"]
+    , Just (signed,width) <- integerWidth (exprTy a), width <= 128 -> do
+      x <- expression a
+      y <- expression b
+      let args = if cmp `elem` ["lt","ge"] then [x,y] else [y,x]
+          (lt,ge) = if cmp `elem` ["lt","gt"] then (yes,no) else (no,yes)
+          op = nameOf (exprTy a) <> if signed then "_diff" else "_overflowing_sub"
+      split [rc] (plain op) args [([uint width],const ge),([uint width],const lt)]
+  _ -> expression e >>= \v -> branchBool v yes no
+  where
+    zeroable t = t == felt || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
 
 bind :: Pattern -> LVar -> Build ()
 bind p v = case p of

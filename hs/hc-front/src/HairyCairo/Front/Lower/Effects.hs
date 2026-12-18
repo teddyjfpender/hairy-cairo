@@ -1,8 +1,10 @@
 -- | Infer builtins and the panic ABI over the call graph. A metered recursive
 -- SCC pays at every member entry, including lifted loop back edges.
-module HairyCairo.Front.Lower.Effects (inferEffects) where
+module HairyCairo.Front.Lower.Effects (inferEffects, redeposit) where
 
 import Control.Monad (forM, when)
+import Data.List (find, foldl', mapAccumL)
+import Data.Maybe (fromMaybe)
 import Data.Graph (SCC (..), stronglyConnComp)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -10,6 +12,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (calls, descendants)
 import HairyCairo.Front.Types
 
@@ -81,3 +84,54 @@ effects e = case exprKind e of
                        ,"nullable_deref","byte_at","byte_array_at","append_byte"]
     in (Set.fromList builtins, canPanic)
   _ -> (mempty, False)
+
+-- | Return the unused part of a metered branch budget to the gas counter.
+-- A split that immediately reaches a join or successful return needs a
+-- redeposit in that arm. Nested splits account for their own arms, while a
+-- panic never spends the returned credit. Re-thread just the implicit gas
+-- value so the other ownership edges keep their original identifiers.
+redeposit :: LFunction -> LFunction
+redeposit fn = case find isGas (lfnParams fn) of
+  Nothing -> fn
+  Just initial ->
+    let (_,blocks,vars) = foldl' rebuild (Map.singleton (lfnEntry fn) initial,mempty,lfnVars fn) order
+    in fn {lfnBlocks = blocks, lfnVars = vars}
+  where
+    order = blockOrder fn
+    original = lfnBlocks fn
+    isGas v = (lvarTy <$> Map.lookup v (lfnVars fn)) == Just gas
+    allArms = Set.fromList [bid | LBlock _ (EndMatch _ _ arms) <- Map.elems original, MatchArmL bid _ <- arms]
+    hasSuccess (LBlock ss end) = case end of
+      EndReturn vs -> case reverse vs of
+        v : _ -> not (any (isPanic v) ss)
+        _ -> True
+      EndGoto {} -> True
+      EndMatch {} -> False
+    isPanic v (Invoke (Op "enum_init" [Type (App "PanicResult" _), Value 1]) _ [w]) = v == w
+    isPanic _ _ = False
+    fresh vars = let v = LVar (Map.size vars)
+                 in (v, Map.insert v (LVarInfo gas unknownSpan) vars)
+    replace current v = if isGas v then current else v
+    next current outs = fromMaybe current (find isGas outs)
+    thread current (Invoke op args outs) =
+      (next current outs, Invoke op (map (replace current) args) outs)
+    rebuild state@(incoming,blocks,vars) bid = case (Map.lookup bid original,Map.lookup bid incoming) of
+      (Just block@(LBlock ss end), Just old) ->
+        let (start,vars',prefix) = if Set.member bid allArms && hasSuccess block
+              then let (g,updated) = fresh vars
+                   in (g,updated,[Invoke (plain "redeposit_gas") [old] [g]])
+              else (old,vars,[])
+            (current,steps) = mapAccumL thread start ss
+            put e = Map.insert bid (LBlock (prefix <> steps) e) blocks
+        in case end of
+          EndReturn vs -> (incoming,put (EndReturn (map (replace current) vs)),vars')
+          EndMatch op args arms ->
+            let add m (MatchArmL to outs) = Map.insert to (next current outs) m
+            in (foldl' add incoming arms,put (EndMatch op (map (replace current) args) arms),vars')
+          EndGoto to pairs ->
+            let (dst,updated) = case Map.lookup to incoming of
+                  Just g -> (g,vars')
+                  Nothing -> fresh vars'
+                edges = (dst,current) : filter (not . isGas . fst) pairs
+            in (Map.insert to dst incoming,put (EndGoto to edges),updated)
+      _ -> state

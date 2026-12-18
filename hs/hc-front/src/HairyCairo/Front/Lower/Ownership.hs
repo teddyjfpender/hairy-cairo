@@ -11,7 +11,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
-import HairyCairo.Front.Core (Program, QualName, Ty)
+import HairyCairo.Front.Core (Program (progTypes), QualName, Ty (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Placement
@@ -72,10 +72,35 @@ nextId vs = case Map.lookupMax vs of
   Just (LVar i, _) -> i + 1
   Nothing -> 0
 
-insertLocals :: Set QualName -> Set BlockId -> LFunction -> LFunction
-insertLocals unknown tracked fn =
+-- The pinned Sierra generator uses local_into_box for fp-relative
+-- objects of three or more cells. The size test is saturated at three,
+-- avoiding a dependency on a specialised Sierra registry at this stage.
+largeBoxes :: Program -> LFunction -> Live
+largeBoxes prog fn =
+  let constants = Set.fromList [v | LBlock ss _ <- blocks, Invoke (Op "const_as_immediate" _) [] [v] <- ss]
+      blocks = Map.elems (lfnBlocks fn)
+  in Set.fromList [v | LBlock ss _ <- blocks, Invoke (Op "into_box" [Type t]) [v] _ <- ss
+                     , size Set.empty t >= 3, Set.notMember v constants]
+  where
+    size :: Set Ty -> Ty -> Int
+    size seen t
+      | Set.member t seen || Set.size seen > 128 = 0
+      | otherwise = let child = size (Set.insert t seen) in case t of
+          App "Array" _ -> 2
+          App "NonZero" u -> child u
+          TySnapshot u -> child u
+          Named "EcPoint" -> 2
+          Named "EcState" -> 3
+          Named "qm31" -> 3
+          _ | Just (True, fields) <- shape (progTypes prog) t -> min 3 (1 + maximum (0 : map (child . snd) fields))
+            | Just (False, fields) <- shape (progTypes prog) t -> min 3 (sum (map (child . snd) fields))
+            | otherwise -> 1
+
+insertLocals :: Program -> Set QualName -> Set BlockId -> LFunction -> LFunction
+insertLocals prog unknown tracked fn =
   let vs = lfnVars fn
-      needed = Set.toAscList (locals unknown tracked fn (demandOf fn))
+      large = largeBoxes prog fn
+      needed = Set.toAscList (locals unknown tracked fn (demandOf fn) <> (large Set.\\ Set.fromList (lfnParams fn)))
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
         [ (slot, LVarInfo (App "Uninitialized" t) sp)
@@ -89,7 +114,11 @@ insertLocals unknown tracked fn =
         EndReturn _ -> []) (Map.elems (lfnBlocks fn))
       stores outs = [Invoke (typed "store_local" (lvarTy info)) [slot, v] [v]
                     | v <- outs, Just slot <- [Map.lookup v slots], Just info <- [Map.lookup v vs]]
-      wrap stmt@(Invoke _ args outs) = stmt : stores (filter (`notElem` args) outs)
+      wrap stmt@(Invoke op args outs) =
+        let adapted = case (op,args) of
+              (Op "into_box" gs,[v]) | Set.member v large -> Invoke (Op "local_into_box" gs) args outs
+              _ -> stmt
+        in adapted : stores (filter (`notElem` args) outs)
       insert b (LBlock ss end) =
         let pre = if b == lfnEntry fn then prologue else stores (Map.findWithDefault [] b incoming)
         in LBlock (delayStores unknown (pre <> concatMap wrap ss)) end
@@ -185,12 +214,15 @@ linearise prog fns = traverse (lineariseFn prog (unknownCalls fns)) fns
 lineariseFn :: Program -> Set QualName -> LFunction -> Either FrontError LFunction
 lineariseFn prog unknown raw = do
   let (tracked,scheduled) = placement unknown (boxedProjection raw)
-      fn = insertLocals unknown tracked scheduled
+      fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
       direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                         , Invoke (Op op _) _ outs <- statements
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box"]
-                        , v <- outs])
+                        , v <- outs]
+                        <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
+                              , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
+                        <> [v | LBlock _ (EndGoto _ pairs) <- Map.elems (lfnBlocks fn), (v,_) <- pairs])
       immediate = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                           , Invoke (Op "const_as_immediate" _) _ [v] <- statements]
       incoming = Map.fromList ((lfnEntry fn, Set.fromList (lfnParams fn)) :
@@ -205,8 +237,8 @@ lineariseFn prog unknown raw = do
         body <- fmap concat $ forM (zip3 previous ss afters) $ \(prev,Invoke op args outs,after) -> do
           (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
           prefix <- case (prev,op) of
-            (Just (Invoke (Op "function_call" _) _ returned),Op "function_call" _)
-              | returned == values -> pure []
+            (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
+              | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
             _ -> prepare direct immediate op args values
           drops <- destruct prog (Set.fromList outs Set.\\ after)
           pure (dups <> prefix <> [Invoke op values outs] <> drops)
@@ -214,7 +246,7 @@ lineariseFn prog unknown raw = do
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args
             let onStack = case reverse ss of
-                  Invoke (Op "function_call" _) _ returned : _ -> returned == values
+                  Invoke (Op previousOp _) _ returned : _ -> previousOp `elem` ["function_call","into_box"] && returned == values
                   _ -> False
             stores <- if onStack then pure [] else pack (zip values values)
             pure (dups <> stores, EndReturn values)
