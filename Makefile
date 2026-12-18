@@ -124,6 +124,7 @@ test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
 
 test-lean: lean
+	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
