@@ -99,7 +99,23 @@ project dir = do
   writeFile (dir </> "cairo_project.toml") "[crate_roots]\napp = 'src'\n[config.global]\nedition = '2023_11'\n"
   writeFile (src </> "lib.cairo") "fn main() {}"
   legacy <- readProject
-  pure (good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
+  let cairo = dir </> "cairo_project.toml"
+      conf values = "[crate_roots]\napp = 'src'\n[config.global]\nedition = '2024_07'\ncfg_set = " <> values
+      withCfg values = do
+        writeFile cairo (conf values)
+        result <- loadProjectWith False dir
+        pure $ do
+          tree <- first show (result >>= expandWith False)
+          table <- first show (collect tree)
+          pure (rootFns table)
+  writeFile (src </> "lib.cairo") $
+    "#[cfg(and(enabled, feature:\"fast\"))] fn fast() {} #[cfg(gas:\"disabled\")] fn gas() {} "
+    <> "#[cfg(not(enabled))] fn fallback() {} #[cfg(feature:\"missing\")] mod absent;"
+  selected <- withCfg "['enabled', ['feature','fast']]"
+  overridden <- withCfg "[]"
+  malformed <- withCfg "[['key']]"
+  pure (selected == Right [QualName ["app","fast"]] && overridden == Right [QualName ["app","fallback"]]
+        && isLeft malformed && good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
         && isLeft remote && fmap cratePackage legacy == Right (Just (Package "app" "2023_11" False)))
 
 -- The base cases here are independently compilable in cairo-lang 2.19.6.

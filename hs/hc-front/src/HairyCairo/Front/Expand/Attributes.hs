@@ -3,10 +3,12 @@
 module HairyCairo.Front.Expand.Attributes
   ( configure
   , enabled
+  , enabledWith
   , itemAttributes
   ) where
 
 import Control.Monad (filterM, unless)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import HairyCairo.Front.Expand.Construct (Expansion, invalid)
 import HairyCairo.Front.Syntax
@@ -36,8 +38,15 @@ named name attr = pathIdents (attrPath attr) == [name]
 -- | A regular compilation has no test configuration. The gas-disabled flag
 -- selects the alternate definitions in the core library.
 enabled :: Bool -> [Attribute Span] -> Expansion Bool
-enabled metered attrs = and <$> traverse condition (filter (named "cfg") attrs)
+enabled metered = enabledWith metered compilerConfig
+
+enabledWith :: Bool -> Configuration -> [Attribute Span] -> Expansion Bool
+enabledWith metered config attrs = and <$> traverse condition (filter (named "cfg") attrs)
   where
+    keys = case config of
+      ExplicitConfig values -> values
+      InheritConfig values | metered -> values
+                           | otherwise -> Set.insert ("gas", Just "disabled") values
     condition attr = and <$> traverse predicate (maybe [] id (attrArgs attr))
     predicate (Arg a [] clause) = case clause of
       ArgNamed _ name value -> do
@@ -45,8 +54,8 @@ enabled metered attrs = and <$> traverse condition (filter (named "cfg") attrs)
           EString _ text -> either (invalid a) pure (decodeString text)
           EShortString _ text -> either (invalid a) pure (decodeString text)
           _ -> invalid a "expected a string configuration value"
-        pure (not metered && identText name == "gas" && word == "disabled")
-      ArgUnnamed (EPath p) | [_] <- pathSegments p -> pure False
+        pure (Set.member (identText name, Just word) keys)
+      ArgUnnamed (EPath p) | [name] <- pathIdents p -> pure (Set.member (name, Nothing) keys)
       ArgUnnamed (EFunctionCall _ p args) -> case (pathIdents p, args) of
         (["not"], [arg]) -> not <$> predicate arg
         (["and"], _ : _ : _) -> and <$> traverse predicate args
@@ -65,17 +74,16 @@ configure metered crate = do
   pure crate {crateFile = root, crateModules = modules, crateDependencies = dependencies}
   where
     file (SyntaxFile a body) = SyntaxFile a <$> declarations body
-    declarations body = filterM (enabled metered . itemAttributes) body >>= fmap concat . traverse declaration
+    keep = enabledWith metered (crateConfig crate)
+    declarations body = filterM (keep . itemAttributes) body >>= fmap concat . traverse declaration
     declaration item = do
       kept <- case item of
         ItemModule a attrs vis n body -> ItemModule a attrs vis n <$> traverse declarations body
         ItemImpl a attrs vis n ps p body -> ItemImpl a attrs vis n ps p <$> traverse declarations body
         ItemTrait a attrs vis n ps body ->
-          ItemTrait a attrs vis n ps <$> traverse (filterM (enabled metered . traitAttrs)) body
-        ItemStruct a attrs vis n ps fields ->
-          ItemStruct a attrs vis n ps <$> filterM (\(Member _ as _ _ _) -> enabled metered as) fields
-        ItemEnum a attrs vis n ps fields ->
-          ItemEnum a attrs vis n ps <$> filterM (\(Variant _ as _ _) -> enabled metered as) fields
+          ItemTrait a attrs vis n ps <$> traverse (filterM (keep . traitAttrs)) body
+        -- The upstream config plugin rewrites trait and impl bodies.
+        -- Attributes on struct members and enum variants do not remove them.
         _ -> pure item
       generateTrait kept
     traitAttrs = \case

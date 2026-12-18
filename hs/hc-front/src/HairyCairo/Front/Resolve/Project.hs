@@ -15,7 +15,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import HairyCairo.Front.Expand.Attributes (enabled)
+import HairyCairo.Front.Expand.Attributes (enabledWith)
 import HairyCairo.Front.Parser (SyntaxError)
 import HairyCairo.Front.Resolve.Manifest
 import HairyCairo.Front.Resolve.Scarb
@@ -39,12 +39,14 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
       when (Set.member root ancestors) (problem ("cyclic project dependency " <> T.pack root))
       let active = Set.insert root ancestors
           base = takeDirectory root
-          source file = ExceptT (loadCrateWith (either (const True) id . enabled metered) file)
-          library name edition file = do
+          source cfg file = do
+            crate <- ExceptT (loadCrateWith (either (const True) id . enabledWith metered cfg) file)
+            pure crate {crateConfig = cfg}
+          library name edition cfg file = do
             unless (edition `elem` ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"])
               (unavailable ("unsupported Cairo edition " <> edition))
             when (T.null name) (problem "empty package name")
-            crate <- source file
+            crate <- source cfg file
             pure crate {cratePackage = Just (Package name edition dependency)}
       case takeFileName root of
         "cairo_project.toml" -> do
@@ -76,7 +78,8 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
               let options = settings ident
                   edition = fromMaybe "2023_01" (stringAt ["edition"] options)
               bindings <- imports options
-              crate <- library (key ident) edition (base </> T.unpack dir </> "lib.cairo")
+              cfg <- configuration options
+              crate <- library (key ident) edition cfg (base </> T.unpack dir </> "lib.cairo")
               pure (ident, crate {crateFeatures = features options, crateImports = Just bindings})
             _ -> problem "expected a named Cairo crate root directory"
           case crates of
@@ -86,14 +89,15 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
           plan <- resolveScarb root
           let selected = scarbManifest plan
           when (Set.member selected ancestors) (problem ("cyclic project dependency " <> T.pack selected))
-          main <- library (scarbName plan) (scarbEdition plan) (scarbEntry plan)
+          let cfg = InheritConfig (Set.singleton ("target", Just "lib"))
+          main <- library (scarbName plan) (scarbEdition plan) cfg (scarbEntry plan)
           libraries <- traverse (load (Set.insert selected active) True) (scarbPaths plan)
           pure main {crateDependencies = libraries, crateFeatures = scarbFeatures plan,
                      crateManifests = scarbInputs plan}
         "lib.cairo" -> do
           let stem = takeFileName (if isDirectory then target else base)
-          library (T.pack stem) "2023_01" root
-        _ | takeExtension root == ".cairo" -> source root
+          library (T.pack stem) "2023_01" compilerConfig root
+        _ | takeExtension root == ".cairo" -> source compilerConfig root
           | otherwise -> problem ("expected a Cairo source or package at " <> T.pack root)
 
     discover base = do
@@ -103,6 +107,18 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
             present <- fileIO (doesFileExist (base </> candidate))
             if present then pure (base </> candidate) else first rest
       first choices
+
+-- | A cfg_set may contain bare names or pairs of a key and a value.
+-- Even an explicit empty set overrides the compiler defaults.
+configuration :: Manifest -> Load Configuration
+configuration options = case lookup ["cfg_set"] options of
+  Nothing -> pure compilerConfig
+  Just (Array values) -> ExplicitConfig . Set.fromList <$> traverse entry values
+  _ -> problem "expected cfg_set to be an array"
+  where
+    entry (Quoted name) = pure (name, Nothing)
+    entry (Array [Quoted name, Quoted value]) = pure (name, Just value)
+    entry _ = problem "expected a cfg name or a pair of strings"
 
 -- | All package roots in deterministic dependency order.
 sourceRoots :: Crate a -> [FilePath]

@@ -8,7 +8,6 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import HairyCairo.Front.Expand.Attributes (enabled)
 import HairyCairo.Front.Expand.Builtin (builtin)
 import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupported)
 import HairyCairo.Front.Expand.Hygiene (patternNames)
@@ -25,7 +24,6 @@ data Context = Context
   , registry :: Macros
   , scope :: [Text]
   , locals :: Set Text
-  , metered :: Bool
   }
 
 expand :: Crate Span -> Expansion (Crate Span)
@@ -34,19 +32,19 @@ expand = expandWith True
 expandWith :: Bool -> Crate Span -> Expansion (Crate Span)
 expandWith gas crate = do
   (macros, prepared) <- prepare gas crate
-  expandConfigured gas macros prepared
+  expandConfigured macros prepared
 
-expandConfigured :: Bool -> Macros -> Crate Span -> Expansion (Crate Span)
-expandConfigured gas macros crate = do
+expandConfigured :: Macros -> Crate Span -> Expansion (Crate Span)
+expandConfigured macros crate = do
   root <- expandFile [] (crateFile crate)
   modules <- Map.traverseWithKey expandModule (crateModules crate)
-  dependencies <- traverse (expandConfigured gas macros) (crateDependencies crate)
+  dependencies <- traverse (expandConfigured macros) (crateDependencies crate)
   pure crate {crateFile = root, crateModules = modules, crateDependencies = dependencies}
   where
     expandModule key (file, syntax) = (file,) <$> expandFile key syntax
     expandFile key (SyntaxFile a items) = do
       let text = Map.lookup key (crateSources crate)
-          ctx = Context text (generatedPrefix macros) [] macros (cratePrefix crate ++ key) Set.empty gas
+          ctx = Context text (generatedPrefix macros) [] macros (cratePrefix crate ++ key) Set.empty
       SyntaxFile a <$> moduleItems ctx items
 
 moduleItems :: Context -> [Item Span] -> Expansion [Item Span]
@@ -74,8 +72,10 @@ expandBlock ctx (Block a body) = Block a <$> statements ctx body
 statements :: Context -> [Statement Span] -> Expansion [Statement Span]
 statements _ [] = pure []
 statements ctx (current : rest) = do
-  include <- enabled (metered ctx) (attrs current)
-  expanded <- if include then expandStatement else pure []
+  case [attrAnn attr | attr <- attrs current, pathIdents (attrPath attr) == ["cfg"]] of
+    sp : _ -> invalid sp "cfg is not a valid statement attribute"
+    [] -> pure ()
+  expanded <- expandStatement
   let next = withLocals ctx (foldMap names expanded)
   (expanded ++) <$> statements next rest
   where

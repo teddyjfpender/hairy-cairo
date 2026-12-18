@@ -122,6 +122,53 @@ def packages() -> Iterator[Project]:
     yield Project("reject/orphan_module", "mod absent; fn main() {}")
 
 
+def configurations() -> Iterator[Project]:
+    enabled = 'cfg_set = ["special", ["feature", "fast"]]\n'
+    yield Project("cfg/values", """
+        #[cfg(and(special,not(test),feature:"fast"))] fn main()->u32 { 13 }
+        #[cfg(or(not(special),test,feature:"slow"))] fn main()->u32 { 42 }
+    """, (13,), config=enabled)
+    yield Project("cfg/modules", """
+        #[cfg(feature:'fast')] mod fast;
+        #[cfg(not(feature:"fast"))] mod absent;
+        fn main()->u32 { fast::score() }
+    """, (19,), {"src/fast.cairo": "pub fn score()->u32 {19}"}, config=enabled)
+    yield Project("cfg/trait_impl", """
+        trait Pick<T> {
+            #[cfg(special)] fn select(self:T)->T;
+            #[cfg(not(special))] fn absent(self:T)->T;
+        }
+        impl Number of Pick<u32> {
+            #[cfg(special)] fn select(self:u32)->u32 { self }
+            #[cfg(not(special))] fn select(self:u32)->u32 { 2 }
+        }
+        fn main()->u32 { 17_u32.select() }
+    """, (17,), config=enabled)
+    # Cairo's config plugin only rewrites items, trait bodies and impl bodies.
+    yield Project("cfg/fields", """
+        #[derive(Copy,Drop)] struct A { x:u32, #[cfg(test)] y:u32 }
+        #[derive(Copy,Drop)] enum E { A, #[cfg(test)] B }
+        fn main()->u32 { match E::B { E::A => 0, E::B => A {x:1,y:7}.y } }
+    """, (7,))
+    yield Project("reject/cfg_missing_field", """
+        #[derive(Copy,Drop)] struct A { x:u32, #[cfg(test)] y:u32 }
+        fn main()->u32 { A {x:1}.x }
+    """, error="E0003")
+    yield Project("reject/cfg_statement", "fn main()->u32 { #[cfg(test)] let _x=3_u32; 1 }", error="E2155")
+    yield Project("reject/cfg_predicate", "#[cfg(not(test,special))] fn main()->u32 { 1 }", error="E2200")
+    gas = """
+        #[cfg(gas:"disabled")] fn main()->u32 { 4 }
+        #[cfg(not(gas:"disabled"))] fn main()->u32 { 5 }
+    """
+    yield Project("cfg/empty_overrides_gas", gas, (5,), config="cfg_set = []\n")
+    yield Project("cfg/value_overrides_gas", gas, (4,), config='cfg_set = [["gas", "disabled"]]\n')
+    yield Project("cfg/scarb_target", """
+        #[cfg(target:"lib")] fn main()->u32 { 7 }
+        #[cfg(not(target:"lib"))] fn main()->u32 { 3 }
+    """, (7,), {"Scarb.toml": '[package]\nname="app"\nversion="1.0.0"\nedition="2024_07"\n'},
+                  config='cfg_set = [["target","lib"]]\n', scarb="Scarb.toml")
+
+
 def workspaces() -> Iterator[Project]:
     workspace = """
         [workspace]
@@ -640,7 +687,8 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    projects = [*packages(), *workspaces(), *traits(), *projections(), *macros(), *fields_and_lints(), *nopanic()]
+    projects = [*packages(), *workspaces(), *configurations(), *traits(), *projections(),
+                *macros(), *fields_and_lints(), *nopanic()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
