@@ -306,7 +306,8 @@ expression env raw = case raw of
         full = [Expr wordTy s (ELit (shortStringBytes w)) | w <- ws]
     pending <- number s felt (shortStringBytes remBytes)
     size <- number s usize (toInteger (BS.length remBytes))
-    pure (Expr (Named "ByteArray") s (EConstruct (QualName ["ByteArray"]) [intrinsic s "array_init" (array wordTy) full, pending, size]))
+    target <- stringLiteral s
+    pure (Expr target s (EConstruct (QualName ["ByteArray"]) [intrinsic s "array_init" (array wordTy) full, pending, size]))
   S.EFalse _ -> pure (truth False)
   S.ETrue _ -> pure (truth True)
   S.EParenthesized _ x -> rec x
@@ -459,8 +460,17 @@ call env sp receiver path raw = do
     _ -> lookupName env path
   let table = index env
   forM_ receiver $ \owner -> do
-    reason <- deferredReason (exprTy owner)
-    forM_ reason $ \label -> semError sp ("E2046: ambiguous method on untyped " <> label)
+    t <- walk (exprTy owner)
+    let name = lastName q
+    reason <- deferredReason (peel t)
+    forM_ reason $ \label -> case label of
+      "string literal"
+        | name `elem` ["append_byte","append_word"] || name == "rev" && t /= peel t ->
+            unify sp (peel t) (Named "ByteArray")
+        | name == "clone" -> pure ()
+        | name == "rev" -> semError sp "E2311: string literal cannot construct a snapshot"
+        | name `elem` ["serialize","into","try_into"] -> semError sp "E2314: type annotations needed for string literal"
+      _ -> semError sp ("E2046: ambiguous method on untyped " <> label)
   combined <- Combinator.dispatch expression env sp receiver q path raw >>= \case
     Just ready -> pure (Just ready)
     Nothing -> Iterator.dispatch expression env sp receiver q path raw

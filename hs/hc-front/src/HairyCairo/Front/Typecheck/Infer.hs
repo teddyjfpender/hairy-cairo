@@ -4,7 +4,7 @@
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
-  , deferType, deferredReason, resolveDeferred
+  , deferType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
@@ -178,6 +178,15 @@ deferType sp label representation = do
   target <- freshType
   modify' (\st -> st {deferred = (sp,label,target,representation) : deferred st})
   pure target
+
+-- Cairo selects StringLiteral<T> from the surrounding type. Its builtin
+-- ByteArray representation does not make an unconstrained literal an
+-- unambiguous method receiver or a default type for an equality operand.
+stringLiteral :: Span -> TC Ty
+stringLiteral sp = deferType sp "string literal" (Named "ByteArray")
+
+stringHole :: Ty -> TC Bool
+stringHole t = (== Just "string literal") <$> deferredReason t
 
 deferredReason :: Ty -> TC (Maybe Text)
 deferredReason ty = walk ty >>= \case

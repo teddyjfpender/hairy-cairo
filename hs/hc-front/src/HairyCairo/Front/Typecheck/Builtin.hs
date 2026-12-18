@@ -194,6 +194,9 @@ builtinCall method env sp q raw args = do
       typed "byte_array_concat" (Named "ByteArray")
     (op, [t]) | peel t == Named "ByteArray", op `elem` ["clone","rev"] ->
       bySnap ("byte_array_" <> op) (Named "ByteArray")
+    ("clone", [t]) | TyVar{} <- peel t -> do
+      deferred <- stringHole (peel t)
+      if deferred then bySnap "byte_array_clone" (peel t) else notSupported
     ("append", [a, v]) -> unify sp a (array v) >> byRef "array_append" unit
     ("span", [t]) | App "Box" (TySnapshot (TyFixedArray a k)) <- peel t, k > 0 ->
       bySnap "boxed_span" (App "Span" a)

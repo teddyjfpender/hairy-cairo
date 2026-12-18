@@ -98,3 +98,33 @@ def builtins() -> Iterator[Project]:
         ("default_generic", "Default::default::<u32>()", "E2163"),
     ):
         yield Project("reject/builtin_" + label, "fn main()->u32{" + expression + "}", error=code)
+    yield Project("builtin/string_context", """
+        fn main()->(u32,bool,bool) {
+            let mut s="ab";
+            s.append_byte(99);
+            let t:ByteArray="a"+"bc";
+            let x="abc";
+            let matches=x=="abc";
+            let _:ByteArray=x;
+            (s.len(),s==t,matches)
+        }
+    """, (3, 1, 1))
+    yield Project("builtin/string_snapshot", """
+        fn main()->(u32,u32,u32) {
+            let x="abc";
+            let y:ByteArray=x.clone();
+            let z="ef";
+            let mut w="a";
+            w.append_word(0x6263,2);
+            (y.len(),(@z).rev().len(),w.len())
+        }
+    """, (3, 2, 3))
+    for label, source, code in (
+        ("ambiguous", 'fn main()->u32 { "ab".len() }', "E2046"),
+        ("late", 'fn main()->ByteArray {let x="ab";let _=x.len();x}', "E2046"),
+        ("unused", 'fn main()->u32 { let _="abc"; 42 }', "E2314"),
+        ("comparison", 'fn main()->bool { "a"=="b" }', "E2314"),
+        ("nested", 'fn main()->bool { Some("a")==Some("b") }', "E2314"),
+        ("index", 'fn main()->u8 { "abc"[1] }', "E2139"),
+    ):
+        yield Project("reject/builtin_string_" + label, source, error=code)

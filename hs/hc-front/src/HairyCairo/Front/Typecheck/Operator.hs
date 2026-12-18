@@ -81,11 +81,15 @@ invoke env sp style op args = case (O.kind op, args) of
     constrain sp style [exprTy x, exprTy y]
     t <- walk (exprTy x)
     u <- walk (exprTy y)
-    selected <- lookupImpl [t,u]
+    delayed <- stringHole t
+    selected <- if delayed then pure Nothing else lookupImpl [t,u]
     case selected of
       Nothing -> Projection.assign env sp (Projection.asValue x) y $ Just $ \a b -> do
-        unify sp (exprTy a) (exprTy b)
-        pure (intrinsic sp (if t == Named "ByteArray" && O.intrinsic op == "add"
+        if delayed then do
+          unless (O.intrinsic op == "add") (missing sp op [t,u])
+          unify sp (exprTy b) (Named "ByteArray")
+        else unify sp (exprTy a) (exprTy b)
+        pure (intrinsic sp (if (delayed || t == Named "ByteArray") && O.intrinsic op == "add"
                             then "byte_array_add" else O.intrinsic op) (exprTy a) [a,b])
       Just impl -> do
         lhs <- reference x
@@ -129,7 +133,15 @@ invoke env sp style op args = case (O.kind op, args) of
     reference value
       | Projection.isReference value = pure value
       | otherwise = Projection.mutableRef env value
-    apply types output inputs primitive = do
+    apply declared output inputs primitive = do
+      -- Select the representation without resolving the source literal.
+      -- A later return type can still fix a concatenation's result, while
+      -- comparing two unannotated strings leaves both types unresolved.
+      types <- case declared of
+        [t] -> do
+          delayed <- stringHole t
+          pure (if delayed then [Named "ByteArray"] else declared)
+        _ -> pure declared
       selected <- lookupImpl types
       case selected of
         Just impl -> concrete env sp op impl output inputs
@@ -181,6 +193,8 @@ subscript env sp style choices collection key = do
       viewable op = t == carrier || O.kind op == IndexView
       candidates = filter viewable choices
   constrain sp style [carrier, exprTy key]
+  deferred <- stringHole carrier
+  when deferred (semError sp "E2139: ambiguous indexing of an untyped string literal")
   indexType <- walk (exprTy key)
   selected <- Traits.operatorImpl env sp candidates [carrier,indexType]
   case selected of

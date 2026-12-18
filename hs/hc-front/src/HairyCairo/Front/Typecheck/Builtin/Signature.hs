@@ -146,6 +146,15 @@ arguments env sp method q path raw actuals
                 unless (prelude owner || inScope env sp ["core",namespace owner] name)
                   (semError sp ("E0002: method " <> n <> " requires " <> name <> " in scope"))
                 checked owner sig
+            -- A cast or generic result may still need its destination
+            -- inferred. Only one visible trait may constrain it here.
+            Nothing | TyVar {} <- unsnap t, strictMember ->
+              case [(owner,sig) | owner <- traits, Just sig@(Signature _ mode _ _) <- [signature n owner]
+                               , mode `elem` [Value,Ref,Borrow]
+                               , prelude owner || inScope env sp ["core",namespace owner] (trait owner)] of
+                [] -> missing
+                [(owner,sig)] -> checked owner sig
+                _ -> semError sp ("E2046: ambiguous method " <> n)
             _ | n == "deref" -> keep
               | strictMember || isJust (receiverTrait n (unsnap t)) && n == "add" -> missing
               | otherwise -> keep
