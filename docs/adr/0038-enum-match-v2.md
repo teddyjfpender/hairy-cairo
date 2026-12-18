@@ -23,6 +23,10 @@ The checker independently reads the enum, optionally wrapped in Snapshot
 and then Box. Sizes, selectors and payloads depend only on Sierra types.
 A match on an empty enum must execute an impossible assertion. The proof
 allows arbitrary input values and derives the contradiction from the code.
+When that match is the entire body of a helper, its inferred AP change
+is zero. A call to it accounts for the two frame cells. Both accounting
+passes recognize this case directly from the typed implementation.
+Neither the control-flow graph nor the theorem gains a return edge.
 A singleton forwards the whole payload. Two variants use a conditional
 jump. Larger matches use a selector tree.
 
