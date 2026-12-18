@@ -185,6 +185,23 @@ def check_unroll(bins, here, base, s, old, new, proof):
     bad = here / "forged"
     doc = json.loads(new.read_bytes())
     claim = json.loads(proof.read_bytes())
+    # A loop helper may have an extra zero-cell result. Exercise the ABI
+    # reader directly. Neither a debug name nor a declared flag determines size.
+    layout = json.loads(s.read_bytes())
+    new_id = {"id": max(d["id"]["id"] for d in layout["type_declarations"]) + 1, "debug_name": "Unit"}
+    args = [{"UserType": {"id": [17], "debug_name": "Tuple"}}]
+    layout["type_declarations"].append({
+        "id": new_id, "long_id": {"generic_id": "Struct", "generic_args": args},
+        "declared_type_info": {"zero_sized": True, "droppable": True, "duplicatable": True, "storable": True},
+    })
+    rets = layout["funcs"][-1]["signature"]["ret_types"]
+    rets.append(new_id)
+    bad.write_text(json.dumps(layout))
+    run(check, "casm-unroll", bad, old, new, proof)
+    args.append({"Type": rets[1]})
+    bad.write_text(json.dumps(layout))
+    run(check, "casm-unroll", bad, old, new, proof, expect=1)
+    count += 1
     for key, val in (("factor", 1), ("factor", 5), ("width", 5), ("stride", 7)):
         changed = deepcopy(claim)
         changed["loops"][0][key] = val

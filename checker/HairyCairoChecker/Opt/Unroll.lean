@@ -78,6 +78,24 @@ private def localDoc (f : Fn) (code : List Ins) : Doc := Id.run do
     pc := pc + i.size
   return ⟨[{f with entry := 0}], ins, pc⟩
 
+-- Count cells, not Sierra type IDs. A helper can also return a unit
+-- value for the loop expression. Require an actual empty struct and a
+-- computed size of zero, independent of debug names and declared flags.
+private def scalarWidth (p : V1.Sierra) (ts : List Nat) : Except String Nat := do
+  let mut width := 0
+  for t in ts do
+    let some ty := p.types.lookup t | throw "unknown scalar type"
+    let some cells := p.typeSize t | throw "unsized scalar type"
+    if ty.generic == "Struct" then
+      let [name] := ty.args | throw "nonempty struct"
+      unless (name.getObjVal? "UserType").isOk && cells == 0 do throw "expected empty struct"
+    else
+      unless ty.args.isEmpty && cells == 1 &&
+          ["felt252","u8","u16","u32","u64","u128"].contains ty.generic do
+        throw "expected a scalar argument"
+    width := width + cells
+  pure width
+
 private def checkTypes (p : V1.Sierra) (entry : Nat) (f : Fn) (stride : Nat) :
     Except String Unit := do
   let some sf := p.funcs.find? (·.entry == entry) | throw "no Sierra signature"
@@ -89,12 +107,11 @@ private def checkTypes (p : V1.Sierra) (entry : Nat) (f : Fn) (stride : Nat) :
     | "Poseidon" => 6
     | "Bitwise" => 5
     | _ => 0
+  let inputs ← scalarWidth p (args.map Prod.snd)
+  let outputs ← scalarWidth p rets
   unless stride == size && size > 0 && d.args.isEmpty && out == ptr &&
-      f.params == args.length + 1 && f.returns == rets.length + 1 do throw "builtin ABI differs"
-  for t in args.map Prod.snd ++ rets do
-    let some ty := p.types.lookup t | throw "unknown parameter"
-    unless ty.args.isEmpty && ["felt252","u8","u16","u32","u64","u128"].contains ty.generic do
-      throw "expected a scalar argument"
+      p.typeSize ptr == some 1 && f.params == inputs + 1 && f.returns == outputs + 1 do
+    throw "builtin ABI differs"
 
 private def checkBlock (p : V1.Sierra) (entry : Nat) (f : Fn) (old new : List Ins) (j : Json) :
     Except String Unit := do
