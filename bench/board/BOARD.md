@@ -14,35 +14,35 @@ Measured 131 programs and skipped 1.
 |---|---:|---:|
 | fork | 121 | 0.935 |
 | o1 | 131 | 0.9605 |
-| hairy | 131 | 0.6714 |
-| hairy_strict | 131 | 0.6761 |
+| hairy | 131 | 0.6607 |
+| hairy_strict | 131 | 0.6652 |
 
-On the 18 Cairo 0 comparisons, the geometric mean step ratios were 1.5752 for upstream, 0.1173 for hairy and 0.1173 for strict. Strict matched or beat Cairo 0 in steps on 18 rows.
+On the 18 Cairo 0 comparisons, the geometric mean step ratios were 1.5752 for upstream, 0.1043 for hairy and 0.1043 for strict. Strict matched or beat Cairo 0 in steps on 18 rows.
 
 On the 7 runtime-input comparisons, the strict step ratio was 0.1074 against Cairo 0. The raw data includes short runs and bytecode sizes for powered, unrolled and folded loops.
 
-Counting each of the 11 kernels once, using the O1 row where available, the strict step ratio was 0.1452 against Cairo 0.
+Counting each of the 11 kernels once, using the O1 row where available, the strict step ratio was 0.1197 against Cairo 0.
 
-The strict path met the [resource parity criterion](../../docs/adr/0009-cairo0-parity-north-star.md) on 0 of 11 distinct kernels. This requires steps, holes and every builtin count to fit the Cairo 0 baseline together. Bytecode size is reported separately. Ratios use only pairs with two positive counts.
+The strict path met the [resource parity criterion](../../docs/adr/0009-cairo0-parity-north-star.md) on 1 of 11 distinct kernels. This requires steps, holes and every builtin count to fit the Cairo 0 baseline together. Bytecode size is reported separately. Ratios use only pairs with two positive counts.
 
 | Resource | At or below | Positive pairs | Geometric mean ratio | Exceeded a zero baseline |
 |---|---:|---:|---:|---:|
-| steps | 11/11 | 11 | 0.1452 | 0 |
-| memory_holes | 0/11 | 2 | 6.8947 | 9 |
+| steps | 11/11 | 11 | 0.1197 | 0 |
+| memory_holes | 1/11 | 2 | 0.1796 | 9 |
 | pedersen_builtin | 11/11 | 1 | 1.0 | 0 |
 | poseidon_builtin | 11/11 | 1 | 1.0 | 0 |
-| range_check_builtin | 9/11 | 6 | 0.0425 | 0 |
-| bytecode_len | 1/11 | 11 | 3.2695 | 0 |
+| range_check_builtin | 10/11 | 6 | 0.03 | 0 |
+| bytecode_len | 1/11 | 11 | 3.3499 | 0 |
 
 ### Standalone unmetered VM
 
 The paired runner re-executed the same checked code on 131 programs without installing the runtime cost table. Each pair must match the stock return or panic, gas counter, steps and builtin counts. Both hole counts come directly from the VM.
 
-With this runtime, 9 of 11 distinct kernels met the same joint resource criterion. The stock scores above retain the original runtime.
+With this runtime, 10 of 11 distinct kernels met the same joint resource criterion. The stock scores above retain the original runtime.
 
 | Kernel | Stock holes | Standalone holes | Cairo 0 holes | Standalone costs above Cairo 0 |
 |---|---:|---:|---:|---|
-| parity/array_sort | 2947 | 2946 | 62 | memory_holes, range_check_builtin |
+| parity/array_sort | 2 | 1 | 62 | — |
 | parity/dict_transfers | 761 | 760 | 0 | memory_holes, range_check_builtin |
 | parity/fib_rec | 10947 | 10946 | 10946 | — |
 | parity/u256_arith | 1 | 0 | 0 | — |
@@ -60,10 +60,10 @@ Each row compares the strict pipeline immediately before and after the final pas
 
 | Resource | Improved | Unchanged | Increased | Before | After |
 |---|---:|---:|---:|---:|---:|
-| Bytecode words | 26 | 0 | 0 | 13570 | 13404 |
-| Steps | 24 | 2 | 0 | 191618 | 187120 |
-| Memory holes | 0 | 26 | 0 | 6306 | 6306 |
-| Range checks | 0 | 26 | 0 | 30479 | 30479 |
+| Bytecode words | 25 | 0 | 0 | 13032 | 12872 |
+| Steps | 23 | 2 | 0 | 96723 | 95172 |
+| Memory holes | 0 | 25 | 0 | 3359 | 3359 |
+| Range checks | 0 | 25 | 0 | 26318 | 26318 |
 
 ### Wide multiplication by a narrow factor
 
@@ -73,24 +73,25 @@ Each execution replaces nine range checks with three. Both output limbs and the 
 |---|---:|---:|---:|---:|
 | parity/dict_transfers | 8271 | 7247 | 1204 | 820 |
 
-### Guarded integer folds
+### Guarded folds and array algorithms
 
 The reference run and the most expensive sampled change in steps use the same generated code. The latter includes short inputs and fallbacks where available. An unsampled input may cost more.
 
-| Program | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |
-|---|---:|---:|---:|---|---|
-| parity/div12289 | 10770 → 248 | 259 → 393 | +22 | 2, 4294967295, 1 | panic |
-| parity/recurrence | 6424 → 93 | 133 → 891 | +11 | 12289, 1 | success |
-| parity/u128_checked | 20126 → 38 | 272 → 357 | +20 | 2, 4294967296, 0 | panic |
-| parity/u256_arith | 5367 → 37 | 441 → 550 | -5165 | 31, 24197857200151252728969465429440056815, 1, 78876037347534273875487275672 | success |
-| o1/recurrence | 6406 → 93 | 152 → 911 | +8 | 1 | success |
-| o1/u128_checked | 20124 → 38 | 272 → 355 | -18 | 0 | success |
-| o1/div12289 | 10768 → 248 | 261 → 394 | +20 | 257 | panic |
+| Program | Algorithm | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |
+|---|---|---:|---:|---:|---|---|
+| parity/array_sort | merge | 94895 → 10972 | 538 → 695 | +7 | 0 | panic |
+| parity/div12289 | division | 10770 → 248 | 259 → 393 | +22 | 2, 4294967295, 1 | panic |
+| parity/recurrence | recurrence | 6424 → 93 | 133 → 891 | +11 | 12289, 1 | success |
+| parity/u128_checked | square | 20126 → 38 | 272 → 357 | +20 | 2, 4294967296, 0 | panic |
+| parity/u256_arith | wide | 5367 → 37 | 441 → 550 | -5165 | 31, 24197857200151252728969465429440056815, 1, 78876037347534273875487275672 | success |
+| o1/recurrence | recurrence | 6406 → 93 | 152 → 911 | +8 | 1 | success |
+| o1/u128_checked | square | 20124 → 38 | 272 → 355 | -18 | 0 | success |
+| o1/div12289 | division | 10768 → 248 | 261 → 394 | +20 | 257 | panic |
 
 ### All programs
 
 Strict used fewer steps than upstream on 60 programs and more on 0.
-Hairy used fewer steps than upstream on 67 programs and more on 2. The checker accepted O2 changes to 52 functions in this variant.
+Hairy used fewer steps than upstream on 67 programs and more on 2. The checker accepted O2 changes to 49 functions in this variant.
 
 | program | upstream | fork | o1 | hairy | strict | strict/up | Cairo 0 | strict/C0 | Rewrite for hairy | gas up → hairy |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -204,7 +205,7 @@ Hairy used fewer steps than upstream on 67 programs and more on 2. The checker a
 | programs/sha256_block | 5516/515/2 | 5494/515/2 | 5516/515/2 | 5516/515/2 | 5516/515/2 | 1.0 | - | - | unsupported |  |
 | programs/u256_mulmod | 68024/19800/1601 | 56424/17000/601 | 66834/19800/1601 | 64838/19800/1601 | 64838/19800/1601 | 0.9532 | - | - | certified (o2, skip 0) + superopt |  |
 | programs/u512_divmod_chain | 13391/4000/277 | 11071/3440/121 | 13391/4000/277 | 13195/4000/277 | 13195/4000/277 | 0.9854 | - | - | superopt |  |
-| parity/array_sort | 94895/4161/2947 | 69041/4099/2 | 94595/4161/2947 | 91133/4161/2947 | 91948/4161/2947 | 0.9689 | 100907/3907/62 | 0.9112 | certified (o2, skip 0) + superopt |  |
+| parity/array_sort | 94895/4161/2947 | 69041/4099/2 | 94595/4161/2947 | 10972/511/2 | 10972/511/2 | 0.1156 | 100907/3907/62 | 0.1087 | guarded + fold |  |
 | parity/dict_transfers | 8271/1204/761 | 6799/628/937 | 8258/1204/761 | 7247/820/761 | 7247/820/761 | 0.8762 | 8063/416/0 | 0.8988 | specialized + product |  |
 | parity/div12289 | 10770/1791/1 | 10258/1791/1 | 10010/1791/1 | 248/56/1 | 248/56/1 | 0.023 | 7953/1280/2 | 0.0312 | guarded + fold |  |
 | parity/felt_loop | 8011/0/1 | 8011/0/1 | 6013/0/1 | 422/0/1 | 422/0/1 | 0.0527 | 5009/0/0 | 0.0842 | certified (o2, skip 0) + power |  |
@@ -230,9 +231,9 @@ Hairy used fewer steps than upstream on 67 programs and more on 2. The checker a
 ### O2 loop refusal counts
 
 - 2 × `pc N reached with two ap offsets (N, N)`
-- 2 × `recursive call to the function at N`
 - 1 × `unsupported instruction at pc N: jmp rel [ap + -N]`
 - 1 × `the header has no test`
+- 1 × `recursive call to the function at N`
 
 ## metered
 

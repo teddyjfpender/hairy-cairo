@@ -3,8 +3,8 @@
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs
-the checked pipeline used 0.6761 times the upstream VM steps by geometric
-mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, nine also met all runtime resource limits
+the checked pipeline used 0.6652 times the upstream VM steps by geometric
+mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, ten also met all runtime resource limits
 together. Metered compatibility is the largest practical gap. At the observed execution transitions, 24 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
@@ -13,8 +13,8 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `1dd5f4d`. Focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) with the changes in `1dd5f4d`,
+The full repository gate passed at `1611374`. Focused runs cover the
+[benchmark board](../../bench/board/BOARD.md) with the changes in `8c30716`,
 native gas transitions at `1611374` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry at `bc0ed62`.
 
@@ -109,11 +109,13 @@ Sierra for both optimization paths. The strict path requires an independent
 checker verdict for each changed stage. The CASM lift and calling convention
 remain trusted. On 131 unmetered programs, the strict path reduced VM steps
 on 60 and matched on 71. [Final compaction](../adr/0030-checked-superopt.md)
-shortened bytecode in 26 programs and saved steps in 24, including 2,947
-on array sorting. The
-geometric mean ratio to upstream was 0.6761. In metered mode it matched
+reduces code size on 25 programs. The [sort rule](../adr/0031-sorting.md)
+reduced a 64-element array from 94,895 to 10,972 steps and from 4,161 to
+511 range checks. Both front ends produced complete base lowerings. The
+replacement added 157 words and cost seven more steps on the empty-input
+panic. The geometric mean ratio to upstream was 0.6652. In metered mode it matched
 upstream overall. The 11 distinct Cairo 0 workloads gave a step ratio
-of 0.1452. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
+of 0.1197. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
 the 32-term u256 example from 5,367 to 37 steps and from 1,089 to seven
 range checks. Its bytecode grew from 441 to 550 words. The [narrow product check](../adr/0024-narrow-product.md)
 reduced dictionary transfers from 8,271 to 7,247 steps against 8,063 for
@@ -123,13 +125,13 @@ Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
 | Comparison with Cairo 0 | At or below across 11 distinct workloads |
 | --- | --- |
 | Checked VM steps | 11 |
-| Steps, memory holes and all builtins together, stock runner | 0 |
-| Same criteria, standalone unmetered VM | 9 |
+| Steps, memory holes and all builtins together, stock runner | 1 |
+| Same criteria, standalone unmetered VM | 10 |
 
 The paired runs of the same code observed one fewer memory hole on
 every unmetered program when the runtime cost table was omitted. No
 counts are subtracted. The [range proof](../adr/0027-unsigned-range.md) removed the last range check
-from powered Fibonacci. Array sorting and dictionary transfers still exceed at least one standalone resource baseline.
+from powered Fibonacci. Dictionary transfers still exceed the standalone memory-hole and range-check limits.
 
 The [algorithm selection experiments](../../bench/portfolio/README.md)
 choose a single program for an input distribution after replay. Binary
