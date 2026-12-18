@@ -299,6 +299,30 @@ foldPrivateArrays p fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
               in (arrays,removed <> chain,Invoke (typed "const_as_immediate" tyConst) [] [out]:rev)
         _ -> unchanged
 
+-- A private box consumed by its matching unbox in the same block never
+-- escapes. The rename still consumes the value, including non-Copy types.
+-- Retain dynamic evaluation and preserve nested constant structure.
+foldBoxes :: LFunction -> LFunction
+foldBoxes fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
+  where
+    count = useCount fn
+    rewrite (LBlock ss end) =
+      let unboxed = Map.fromList [(v,t) | Invoke (Op "unbox" [Type t]) [v] _ <- ss, count v == 1]
+          compatible (Op "into_box" [Type t]) v [_] = Map.lookup v unboxed == Just t
+          compatible (Op "const_as_box" [Type (TyCon _ (GType t : _)),Value _]) v [] =
+            Map.lookup v unboxed == Just t
+          compatible _ _ _ = False
+          producers = Map.fromList
+            [ (b,(op,args)) | Invoke op args [b] <- ss, compatible op b args]
+          change (Invoke (Op "unbox" [Type t]) [v] outs)
+            | Just (Op "into_box" [Type u],args) <- Map.lookup v producers, t == u =
+                [Invoke (typed "rename" t) args outs]
+            | Just (Op "const_as_box" [Type c,Value _],[]) <- Map.lookup v producers =
+                [Invoke (typed "const_as_immediate" c) [] outs]
+          change (Invoke _ _ [v]) | Map.member v producers = []
+          change stmt = [stmt]
+      in LBlock (concatMap change ss) end
+
 -- Projecting a single field and immediately boxing it again can reuse the
 -- original box. Require a single use of the product and no other use of its
 -- fields. The ordinary linearity pass still checks Drop on discarded fields.
@@ -451,7 +475,7 @@ linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let reduced = delayProjections prog (foldPrivateArrays prog (boxedProjection raw))
+        let reduced = delayProjections prog (foldPrivateArrays prog (boxedProjection (foldBoxes raw)))
             (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
@@ -505,7 +529,7 @@ lineariseFn prog signatures fn = do
                 take (length stack) values == stack ->
                   let rest = drop (length stack) values in pack (zip rest rest)
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
-              | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
+              | previousOp `elem` ["function_call","into_box","const_as_box"], returned == values -> pure []
             _ -> prepare forms sharedBoxes op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
@@ -519,7 +543,7 @@ lineariseFn prog signatures fn = do
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args
             let onStack = case reverse ss of
-                  Invoke (Op previousOp _) _ returned : _ -> previousOp `elem` ["function_call","into_box"] && returned == values
+                  Invoke (Op previousOp _) _ returned : _ -> previousOp `elem` ["function_call","into_box","const_as_box"] && returned == values
                   _ -> False
             stores <- if onStack then pure [] else pack (zip values values)
             pure (dups <> stores, EndReturn values)

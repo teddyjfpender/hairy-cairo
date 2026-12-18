@@ -42,6 +42,14 @@ main = runTests
   , unit "procedures elide the unwrapped Unit return" (case compileSource "fn main() {}" True of
       Right p -> null (operations p)
       Left _ -> False)
+  , emits "boxed sum literals use static data"
+      ("#[derive(Drop)] enum A { Left: felt252, Right: (u32, u64) } "
+      <> "fn main() -> Box<A> { BoxTrait::new(A::Right((4, 7))) }")
+      ["const_as_box"]
+  , unit "private dynamic boxes disappear" (case compileSource
+      "fn main(x: u128) -> u128 { let y = BoxTrait::new(x); y.unbox() }" True of
+        Right p -> all (`notElem` operations p) ["into_box","unbox"]
+        Left _ -> False)
   , emits "u128 multiplication verifies the guarantee"
       "fn main(a: u128, b: u128) -> u128 { a * b }"
       ["u128_guarantee_mul", "u128_mul_guarantee_verify"]

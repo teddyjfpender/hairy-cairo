@@ -74,6 +74,12 @@ arguments args = do
 -- tail calls whose entire return ABI can be forwarded by the caller.
 tailExpression :: Expr -> Build LVar
 tailExpression e = at (exprSpan e) $ case exprKind e of
+  -- A private round-trip through Box carries no observable identity.
+  -- Keep an effectful producer in tail position and evaluate it once.
+  ELet (PBind v) rhs (Expr _ _ (EVar w)) | v == w -> tailExpression rhs
+  ELet (PBind v) (Expr _ _ (EIntrinsic "Box" _ [inner]))
+      (Expr _ _ (EIntrinsic "unbox" _ [Expr _ _ (EVar w)])) | v == w -> tailExpression inner
+  EIntrinsic "unbox" _ [Expr _ _ (EIntrinsic "Box" _ [inner])] -> tailExpression inner
   ELet p rhs body -> expression rhs >>= bind p >> tailExpression body
   ESeq a b -> expression a >> tailExpression b
   EIf cond yes no -> condition cond (emitResult yes) (emitResult no)
@@ -108,6 +114,10 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic op _ [x] | op `elem` ["Box","Nullable"], App wrapper item <- ty
+    , wrapper == op, Just c <- constantExpr x -> do
+        ptr <- one (Op "const_as_box" [Type c,Value 0]) [] (box item)
+        if op == "Box" then pure ptr else one (typed "nullable_from_box" item) [ptr] ty
   EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
     v <- expression value
     enumCase v [pure,const (expression fallback)]

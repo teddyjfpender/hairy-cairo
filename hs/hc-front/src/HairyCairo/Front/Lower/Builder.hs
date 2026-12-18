@@ -5,7 +5,7 @@ module HairyCairo.Front.Lower.Builder
   ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, enumCase, branchBool, finish, halt
-  , construct, deconstruct, enum, literalValue, unitValue, boolValue, snapshot
+  , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
   , arrayOf, panic, panicFelt, panicArray, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns
   ) where
@@ -292,17 +292,34 @@ literalValue t n = do
     App "NonZero" _ | n == 0 -> invalid "zero value for NonZero"
     _ -> pure ()
   one (typed "const_as_immediate" (constant t n)) [] t
-  where
-    constant ty value =
-      let limbs :: Int -> [GenericArgC]
-          limbs k = [GType (constant (uint 128) (value `div` (base ^ i) `mod` base)) | i <- [0..k-1]]
-          base = 2 ^ (128 :: Int)
-          payload = case ty of
-            Named "u256" -> limbs 2
-            Named "u512" -> limbs 4
-            App "NonZero" inner -> [GType (constant inner value)]
-            _ -> [GConst (ConstInt value)]
-      in TyCon (QualName ["Const"]) (GType ty : payload)
+
+constant :: Ty -> Integer -> Ty
+constant ty value =
+  let limbs :: Int -> [GenericArgC]
+      limbs k = [GType (constant (uint 128) (value `div` (base ^ i) `mod` base)) | i <- [0..k-1]]
+      base = 2 ^ (128 :: Int)
+      payload = case ty of
+        Named "u256" -> limbs 2
+        Named "u512" -> limbs 4
+        App "NonZero" inner -> [GType (constant inner value)]
+        _ -> [GConst (ConstInt value)]
+  in TyCon (QualName ["Const"]) (GType ty : payload)
+
+-- A boxed literal is represented by a nested Const type, including the
+-- selector of each enum. Keep calls and variable uses on the ordinary
+-- path so we never skip an effect or disguise a move.
+constantExpr :: Expr -> Maybe Ty
+constantExpr (Expr t _ node) =
+  let apply payload = TyCon (QualName ["Const"]) (GType t : payload)
+      productType fields = apply . map GType <$> traverse constantExpr fields
+  in case node of
+    ELit n | Just (lo,hi) <- integerRange t, lo <= n && n <= hi -> Just (constant t n)
+    EConstruct _ fields -> productType fields
+    ETuple fields -> productType fields
+    EEnumVariant _ idx field -> do
+      c <- constantExpr field
+      pure (apply [GConst (ConstInt (toInteger idx)), GType c])
+    _ -> Nothing
 
 unitValue :: Build LVar
 unitValue = construct unit []
