@@ -35,6 +35,7 @@ HC         := $(RS_BIN)/hc
 HC_CHECK   := checker/.lake/build/bin/hc-check
 HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
 
+HC_SYNTAX   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-syntax)
 HC_OPT      = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-opt:exe:hc-opt)
 HC_O2       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-o2)
 HC_POWER    = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-power)
@@ -118,6 +119,7 @@ conform: rs hs lean runners
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX)
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER)
