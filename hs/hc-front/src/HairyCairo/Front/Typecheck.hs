@@ -23,6 +23,7 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
+import HairyCairo.Front.Typecheck.Callable qualified as Callable
 import HairyCairo.Front.Typecheck.Clone qualified as Clone
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
@@ -31,7 +32,7 @@ import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Iterator qualified as Iterator
-import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored)
+import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored, checkLayout)
 import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
@@ -73,6 +74,8 @@ checkInstance table prog q args = runTC $ do
       Ownership.validateConcrete env prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
+      checkLayout prog sp ret'
+      forM_ ps' $ \(Param _ t _) -> checkLayout prog sp t
       let labels = Map.fromList [(s,label) | Expr _ s (ELoop _) <- descendants closed,
                         Just label <- [loopLabel (sourceRanges table) (scope env) sp s]]
       pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
@@ -157,6 +160,7 @@ inlinePolicy attrs fn = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["i
 finish :: Program -> Expr -> TC Expr
 finish prog (Expr ty s kind) = do
   t <- close s ty
+  checkLayout prog s t
   let rec = finish prog
       args = mapArgsM (close s)
   e <- case kind of
@@ -380,7 +384,7 @@ expression env raw = case raw of
     unify s (exprTy branch) unit
     pure (Expr unit s (ELoop branch))
   S.EFor _ pat iterable body -> forExpr env s pat iterable body
-  S.EClosure {} -> outside s "closure outside a local binding"
+  S.EClosure at ps ret _ body -> Closure.valueOf at <$> Closure.define expression env at ps ret body
   S.EErrorPropagate _ x -> rec x >>= propagate env s
   S.EIndexed _ a k -> do
     xs <- rec a
@@ -431,6 +435,7 @@ ident env path = do
       local = case S.pathIdents path of [one] -> Map.lookup one (locals env); _ -> Nothing
   case local of
     Just (Binding v t _) -> pure (Expr t sp (EVar v))
+    Nothing | Just cl <- Closure.resolve env path -> Closure.valueOf sp <$> Closure.alias sp cl
     Nothing -> case Map.lookup q (items (index env)) of
       Just (Definition ns (S.ItemConst _ _ _ _ ann raw) _) -> do
         when (q `elem` expanding env) (semError sp "recursive constant")
@@ -491,8 +496,13 @@ call env sp receiver path raw = do
             Just def@(Definition _ S.ItemFunction{} _) -> Just def
             Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
             _ -> Nothing
+      let variable = case S.pathIdents path of
+            [key] -> Map.lookup key (locals env)
+            _ -> Nothing
       case (receiver, Closure.resolve env path) of
         (Nothing, Just closure) -> Closure.apply env sp closure raw es
+        (Nothing, _) | Just (Binding v t _) <- variable ->
+          Callable.local env sp (Expr t sp (EVar v)) raw es
         _ | Nothing <- receiver, Just def <- user q -> apply env sp q def path raw False args
           | Nothing <- receiver, Just operator <- Operator.explicit env sp q path raw args -> operator
           | otherwise -> do
@@ -512,12 +522,14 @@ call env sp receiver path raw = do
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
-                              | Just _ <- receiver, n `elem` ["next","skip","into_iter","slice","pop_front","pop_back"],
+                              | Just _ <- receiver, n `elem` ["next","skip","into_iter","slice","pop_front","pop_back","replace","as_ref"],
                                 "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0002: method not found " <> n)
                             _ -> throwError err
-                  Traits.dispatch env sp q (isJust receiver)
-                    (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
+                  Callable.dispatch env sp q (isJust receiver) path raw args >>= \case
+                    Just value -> pure value
+                    Nothing -> Traits.dispatch env sp q (isJust receiver)
+                      (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   when (declaredNopanic env) (Nopanic.invocation table sp q invocation)
   Projection.projectCall env invocation
 

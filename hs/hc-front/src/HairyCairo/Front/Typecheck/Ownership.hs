@@ -217,9 +217,12 @@ validate tracked env abstract params body = do
       let refs = [v | Expr _ _ (ERef v) <- args]
           byValue = [a | a <- args, case exprKind a of ERef _ -> False; _ -> True]
       beforeOutputs <- foldM (\d v -> define ctx sp v d) after refs
-      when (mayPanic (index env) kind) (canPanic ctx sp beforeOutputs)
       beforeRefs <- foldM (\d v -> consume ctx sp v d) beforeOutputs refs
-      inputs ctx byValue beforeRefs
+      before <- inputs ctx byValue beforeRefs
+      -- Diagnose a second move of the same input before the derivative
+      -- unwind obligation. The panic path still sees the post-input set.
+      when (mayPanic (index env) kind) (canPanic ctx sp beforeOutputs)
+      pure before
 
     -- Compute live inputs to a back edge before enforcing linearity. A
     -- provisional empty back edge would incorrectly discard loop state.

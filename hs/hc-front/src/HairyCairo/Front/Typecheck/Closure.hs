@@ -5,7 +5,7 @@
 -- for read-only access. The resulting private function has its own return
 -- and loop scope and a single inferred signature shared by all calls.
 module HairyCairo.Front.Typecheck.Closure
-  ( define, defineExpected, alias, apply, bind, arguments, resolve, valueOf, invokeValue
+  ( define, defineExpected, alias, apply, bind, arguments, resolve, valueOf, invokeValue, checkArgs
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -137,6 +137,9 @@ valueOf sp (cl,bs) =
 
 invokeValue :: Env -> Span -> Expr -> [Expr] -> TC Expr
 invokeValue env sp fn args = walk (exprTy fn) >>= \case
+  TySnapshot inner -> do
+    require sp "Copy" [inner]
+    invokeValue env sp (Expr inner sp (EDesnap fn)) args
   Callable q inputs output captured -> do
     Nopanic.closureCall sp (declaredNopanic env)
     unifyList sp (map exprTy args) inputs
@@ -159,14 +162,18 @@ resolve env path = case S.pathIdents path of
   [n] -> Map.lookup n (closures env)
   _ -> Nothing
 
-apply :: Env -> Span -> Closure -> [S.Arg Span] -> [Expr] -> TC Expr
-apply env sp cl raw values = do
-  Nopanic.closureCall sp (declaredNopanic env)
+checkArgs :: [S.Arg Span] -> TC ()
+checkArgs raw =
   forM_ raw $ \(S.Arg at mods item) -> do
     when (S.ModRef `elem` mods) (semError at "E2185: closure arguments cannot be references")
     case item of
       S.ArgUnnamed {} -> pure ()
       _ -> semError at "E2121: closure arguments cannot be named"
+
+apply :: Env -> Span -> Closure -> [S.Arg Span] -> [Expr] -> TC Expr
+apply env sp cl raw values = do
+  Nopanic.closureCall sp (declaredNopanic env)
+  checkArgs raw
   let params = closureInputs cl
   unless (length params == length values) (semError sp "closure argument count mismatch")
   zipWithM_ (\(Param _ t _) value -> unify sp (exprTy value) t) params values

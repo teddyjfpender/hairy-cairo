@@ -19,6 +19,7 @@ import Data.Text (Text)
 import HairyCairo.Front.Core hiding (Param)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Function qualified as Function
 import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax (Span)
@@ -57,6 +58,7 @@ probe test = do
 -- share a single identity. A user-defined trait with that spelling does not.
 canonical :: QualName -> QualName
 canonical q@(QualName names)
+  | Just mode <- Function.mode q = Function.owner mode
   | names `elem` [["Deref"],["core","ops","Deref"]] = QualName ["core","ops","deref","Deref"]
   | names == ["Clone"] = Clone.owner
   | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
@@ -69,6 +71,7 @@ goal env path = do
   target <- canonical <$> lookupName env path
   let args = genericArgs path
       sp = S.pathAnn path
+  when (Function.bare target /= Nothing) (semError sp ("E0006: trait not found " <> nameText target))
   types <- case lookupTrait (index env) target of
     Just (Definition _ trait@S.ItemTrait {} _) ->
       map snd <$> bindGenerics env sp (paramsOf trait) args
@@ -157,16 +160,30 @@ projection env sp selected field = do
 
 type Constraint = S.AssocConstraint Span
 
+rememberFunction :: Env -> GenericArgC -> Env
+rememberFunction env selected = case Function.project selected of
+  Nothing -> env
+  Just proof -> env {functionBounds = nub (proof : functionBounds env)}
+
+-- Fn and FnOnce have exactly one associated type. Reject duplicate and
+-- unknown selectors before inference can silently identify the two types.
+functionResult :: Env -> [Constraint] -> TC (Maybe Ty)
+functionResult _ [] = pure Nothing
+functionResult env [S.AssocConstraint sp name expected]
+  | S.identText name == "Output" = Just <$> parseType env expected
+  | otherwise = semError sp "expected a constraint on Output"
+functionResult _ (S.AssocConstraint sp _ _:_) = semError sp "duplicate constraint on Output"
+
 witness :: Program -> [Goal] -> Env -> Param -> TC Env
 witness program stack env = \case
   S.GPImplNamed sp name path constraints -> do
     let key = S.identText name
     target <- goal env path
     selected <- positive program env stack sp target (Map.lookup key (generics env)) (fromMaybe [] constraints)
-    pure env {generics = Map.insert key selected (generics env)}
+    pure (rememberFunction env selected) {generics = Map.insert key selected (generics env)}
   S.GPImplAnonymous sp path constraints -> do
     target <- goal env path
-    env <$ positive program env stack sp target Nothing (fromMaybe [] constraints)
+    rememberFunction env <$> positive program env stack sp target Nothing (fromMaybe [] constraints)
   S.GPNegativeImpl sp path -> do
     target@(trait, args) <- goal env path
     when (any (not . Set.null . freeTypes) (typedArgs args)) (outside sp "unresolved negative constraint")
@@ -180,6 +197,7 @@ witness program stack env = \case
 builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
 builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
+builtinTrait q | Just _ <- Function.mode q = True
 builtinTrait q | q == Clone.owner = True
 builtinTrait q = Operator.standard q
 
@@ -269,6 +287,20 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         t <- walk item
         positive program env (target : stack) sp (name, [GType t]) Nothing []
       builtin
+        | Just mode <- Function.mode trait, given trait
+        , [GType t,GType argsTy] <- args
+        , Just bound@(Function.Bound _ _ inputs output) <- Function.shapeOf mode t =
+          [do
+            let inner (TySnapshot ty) = inner ty
+                inner ty = ty
+            -- A borrowed call unpacks a copy of the environment. A
+            -- snapshot of a move-only closure is never callable.
+            when (mode == Function.Shared || t /= inner t) $ do
+              _ <- component (QualName ["core","Copy"]) (inner t)
+              pure ()
+            unify sp argsTy inputs
+            functionResult env constraints >>= mapM_ (unify sp output)
+            pure (Function.witness bound)]
         | not (builtinTrait trait && given trait && null constraints) = []
         | lastName trait == "PartialEq", [GType t] <- args =
             [mapM_ (component trait) (nub fields) >> primitive | Just fields <- [DerivedEq.components program t]]
@@ -527,16 +559,25 @@ abstractContext env params = do
       base = env {generics = types}
       add local = \case
         S.GPType {} -> pure local
-        S.GPImplAnonymous _ path Nothing -> assume local Nothing path
-        S.GPImplNamed _ key path Nothing -> assume local (Just (S.identText key)) path
+        S.GPImplAnonymous _ path cs -> assume local Nothing path cs
+        S.GPImplNamed _ key path cs -> assume local (Just (S.identText key)) path cs
         _ -> outside unknownSpan "abstract associated, negative or constant bound"
-      assume local key path = do
+      assume local key path constraints = do
         target <- canonical <$> lookupName local path
+        when (Function.bare target /= Nothing) (semError (S.pathAnn path) ("E0006: trait not found " <> nameText target))
         unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView"])
           (outside (S.pathAnn path) "abstract trait signature")
-        fact <- goal local path
-        let named = maybe (generics local) (\k -> Map.insert k (GImpl target []) (generics local)) key
-        pure local {generics = named, assumptions = fact : assumptions local}
+        fact@(_,args) <- goal local path
+        selected <- case Function.mode target of
+          Just mode | [GType t, GType inputs] <- args -> do
+            explicit <- functionResult local (fromMaybe [] constraints)
+            let opaqueOutput = TyCon (QualName ["$parameter", fromMaybe (nameText target <> genericName args) key <> "::Output"]) []
+            pure (Function.witness (Function.Bound mode t inputs (fromMaybe opaqueOutput explicit)))
+          Just _ -> semError (S.pathAnn path) "a function trait requires a callable and its argument tuple"
+          Nothing | Nothing <- constraints -> pure (GImpl target [])
+          Nothing -> outside (S.pathAnn path) "abstract associated item constraint"
+        let named = maybe (generics local) (\k -> Map.insert k selected (generics local)) key
+        pure (rememberFunction local selected) {generics = named, assumptions = fact : assumptions local}
   foldM add base params
 
 -- | Complete constraints after inference. The stored key contains the impl's

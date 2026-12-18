@@ -2,7 +2,7 @@
 -- Upstream checks unused locals even in uninstantiated generic functions.
 -- A separate field check uses the actual receiver type after inference.
 module HairyCairo.Front.Typecheck.Lint
-  ( validateUser, checkField, checkIgnored
+  ( validateUser, checkField, checkIgnored, checkLayout
   ) where
 
 import Control.Monad (forM_, unless, void, when)
@@ -16,13 +16,40 @@ import HairyCairo.Front.Core (QualName (..), Ty (..))
 import HairyCairo.Front.Core qualified as C
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Function qualified as Function
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
 import HairyCairo.Front.Typecheck.Builtin.Signature (traitMethods)
 import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
-import HairyCairo.Front.Types (lastName, nameOf, tyName)
+import HairyCairo.Front.Types (lastName, nameOf, tyName, typedArgs)
+import HairyCairo.Front.Types qualified as Types
+
+-- Array indexing requires a nonzero stride. This is a semantic restriction
+-- on the source type, including closure environments and nested products.
+-- An enum has a discriminant even when all its payloads are empty.
+checkLayout :: C.Program -> Span -> Ty -> TC ()
+checkLayout program sp = check
+  where
+    check = \case
+      Types.App family item | family `elem` ["Array","Span"] -> do
+        when (empty Set.empty item) (semError sp ("E2053: zero-sized " <> family <> " element " <> tyName item))
+        check item
+      TyTuple items -> mapM_ check items
+      TySnapshot item -> check item
+      TyFixedArray item _ -> check item
+      TyCon _ args -> mapM_ check (typedArgs args)
+      _ -> pure ()
+    empty seen t = case t of
+      TySnapshot item -> empty seen item
+      TyFixedArray item n -> n == 0 || empty seen item
+      TyTuple items -> all (empty seen) items
+      Types.Callable _ _ _ captures -> all (empty seen) captures
+      TyCon key _ | Set.notMember key seen, Just C.StructDecl {} <- Map.lookup key (C.progTypes program)
+                  , Just fields <- Types.members (C.progTypes program) t ->
+                      all (empty (Set.insert key seen)) fields
+      _ -> False
 
 -- The pinned driver rejects warnings. A discarded expression statement is
 -- different from an explicit `let _ = ...` acknowledgement. The type-level
@@ -101,7 +128,18 @@ validateUser table = do
 block :: Index -> [Text] -> S.FunctionDecl Span -> Bool -> S.Block Span -> Uses
 block table ns fn permitted (S.Block _ body) = statements body
   where
-    statements = foldr statement (pure Set.empty)
+    statements xs = do
+      forM_ (take (length xs - 1) xs) $ \case
+        S.SExpr sp _ value False -> case value of
+          S.EBlock {} -> pure ()
+          S.EIf {} -> pure ()
+          S.EMatch {} -> pure ()
+          S.ELoop {} -> pure ()
+          S.EWhile {} -> pure ()
+          S.EFor {} -> pure ()
+          _ -> semError sp "E2133: missing semicolon after expression"
+        _ -> pure ()
+      foldr statement (pure Set.empty) xs
     nested = block table ns fn permitted
 
     bind :: Text -> Bool -> Names -> Uses -> Uses
@@ -229,6 +267,9 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
   unless (exempt || mentioned) $ withinSource table ns $ do
     target <- resolve table ns sp [name]
     let implicit = case lookupSignature table target of
+          _ | Just mode <- Function.mode target ->
+              Set.member "call" wordsInScope &&
+               (mode == Function.Once || not (traitInScope table ns sp [["core","ops"],["core","ops","function"]] "FnOnce"))
           Just (Definition _ S.ItemMacroDeclaration {} _) -> True
           Just (Definition _ (S.ItemTrait _ _ _ _ _ (Just body)) _) ->
             any (\member -> Set.member (traitItemName member) wordsInScope) body

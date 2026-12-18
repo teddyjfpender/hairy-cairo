@@ -14,6 +14,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Builtin (intrinsic)
 import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
+import HairyCairo.Front.Typecheck.Callable qualified as Callable
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Pattern (variant)
@@ -114,15 +115,24 @@ build expression env sp path input container item err actuals = do
     eager label arg = lift (argument label arg >>= expression env) >>= stage
     callback label arg inputs ret = do
       syntaxArg <- lift (argument label arg)
-      (closure,bindings) <- lift $ case syntaxArg of
+      let direct make = do
+            (closure,bindings) <- lift make
+            modify' (reverse bindings <>)
+            lift $ do
+              forM_ (closureCaptures closure) $ \(Param _ t _) -> require sp "Drop" [t]
+              Closure.apply env sp closure [] inputs
+      call <- case syntaxArg of
         S.EClosure at ps annotation _ body ->
-          Closure.defineExpected (Just (map exprTy inputs)) expression env at ps annotation body
-        S.EPath p | Just cl <- Closure.resolve env p -> Closure.alias (S.pathAnn p) cl
-        _ -> semError (S.exprAnn syntaxArg) "expected a callable closure"
-      modify' (reverse bindings <>)
+          direct (Closure.defineExpected (Just (map exprTy inputs)) expression env at ps annotation body)
+        S.EPath p | Just cl <- Closure.resolve env p -> direct (Closure.alias (S.pathAnn p) cl)
+        _ -> do
+          -- The callback expression itself is eager. Only its invocation
+          -- is conditional, so a skipped branch still owns its captures.
+          fn <- lift (expression env syntaxArg) >>= stage
+          lift $ do
+            require sp "Drop" [exprTy fn]
+            Callable.local env sp fn [] inputs
       lift $ do
-        forM_ (closureCaptures closure) $ \(Param _ t _) -> require sp "Drop" [t]
-        call <- Closure.apply env sp closure [] inputs
         unify sp (exprTy call) ret
         pure call {exprTy = ret}
     expect t e = lift (unify sp (exprTy e) t)

@@ -28,6 +28,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Parser (SyntaxError (..))
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Function qualified as Function
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeNumber, decodeString)
@@ -57,11 +58,12 @@ data Env = Env
   , opened :: Map Text [Text]
   , expanding :: [QualName]
   , assumptions :: [(QualName, [GenericArgC])]
+  , functionBounds :: [Function.Bound]
   , activeFeatures :: Set.Set Text
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] Set.empty
+initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] [] Set.empty
 
 data Obligation = Obligation Span Text [Ty]
 
@@ -372,6 +374,17 @@ typeApplication env path = do
       sp = S.pathAnn path
       raw = genericArgs path
   case (S.pathIdents path, Map.lookup n (generics env), Map.lookup q (items (index env))) of
+    ([key,"Output"],_,_) | Just (Function.Bound _ _ _ out) <- Map.lookup key (generics env) >>= Function.project -> do
+      unless (null raw) (semError sp "Output takes no generic arguments")
+      pure out
+    (_,_,_) | n == "Output", Just mode <- Function.mode (QualName (itemScope q)), [owner,inputs] <- raw -> do
+      ty <- parseType env owner >>= walk
+      args <- parseType env inputs >>= walk
+      let fits (Function.Bound f t a _) = f == mode && t == ty && a == args
+      case filter fits (functionBounds env) of
+        [Function.Bound _ _ _ out] -> pure out
+        [] -> semError sp "no matching function trait for Output"
+        _ -> semError sp "ambiguous function Output"
     ([_], Just (GType ty), _) -> do
       unless (null raw) (semError sp "type parameter takes no arguments")
       pure ty

@@ -20,6 +20,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core (Marker, QualName (..))
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Resolve.Function qualified as Function
 import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Resolve.Source (Boundaries, boundaries, sourceLocation)
@@ -466,6 +467,8 @@ installDefaults table = foldM install table (impls table)
   where
     install acc (owner@(QualName ns), Definition scope (ItemImpl sp attrs _ _ _ path body) _) = withinSource table scope $ do
       target <- resolve table scope sp (pathIdents path)
+      when (isJust (Function.mode target) && take 1 scope /= ["core"])
+        (semError sp ("E2181: cannot implement " <> nameText target <> " outside of corelib"))
       forM_ (Operator.legacy target) $ \(feature, _) ->
         unless (Set.member feature (enabledFeatures table scope attrs))
           (semError sp ("deprecated trait requires feature " <> feature))

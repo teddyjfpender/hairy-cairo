@@ -30,14 +30,19 @@ monomorphise user = do
   let table = loaded {explicitMarkers = progMarkers prog}
   validateSignatures table prog
   validateGenericBodies table prog
-  let build seen done queue = case Seq.viewl queue of
+  -- A closure need not be called in the function which defined it.
+  -- Retain its checked declaration for later generic instances without
+  -- lowering unused closures or typechecking their bodies a second time.
+  let build seen known done queue = case Seq.viewl queue of
         Seq.EmptyL -> pure prog {progFns = reverse done, progRoots = rootFns table}
         key@(q, args) Seq.:< rest
-          | Set.member key seen -> build seen done rest
+          | Set.member key seen -> build seen known done rest
           | Set.size seen >= 4096 || length (show args) > 16384 ->
               outside unknownSpan ("unbounded instantiation of " <> nameText q)
           | otherwise -> do
-              (fn,nested) <- checkInstance table prog q args
+              (fn,nested) <- case Map.lookup q known of
+                Just lifted | null args -> pure (lifted,[])
+                _ -> checkInstance table prog q args
               let locals = Map.fromList [(fnName f,f) | f <- nested]
                   reach visited [] = visited
                   reach visited (n:ns)
@@ -45,13 +50,14 @@ monomorphise user = do
                         reach (Set.insert n visited) (calls (fnBody f) <> ns)
                     | otherwise = reach visited ns
                   needed = reach Set.empty (calls (fnBody fn))
+                  emitted = Set.insert key (seen <> Set.map (,[]) needed)
                   declarations = fn : [f | f <- nested, Set.member (fnName f) needed]
                   edges = [(n, gs) | f <- declarations
                             , Expr _ _ (ECall (CallFn n gs) _) <- descendants (fnBody f)
                             , Map.notMember n locals]
                   closed f = f {fnBody = specialise (fnBody f)}
-              build (Set.insert key seen) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
-  build Set.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+              build emitted (locals <> known) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
+  build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
   where
     specialise expr =
       let e = runIdentity (mapChildren (Identity . specialise) expr)
