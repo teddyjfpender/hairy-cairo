@@ -65,6 +65,27 @@ def nested_equality() -> Iterator[Project]:
     yield Project("reject/eth_address_import", "fn main(x:EthAddress)->felt252 { x.into() }", error="E0006")
     yield Project("reject/eth_address_into", "fn main(x:felt252)->starknet::EthAddress { x.into() }",
                   error="E2311")
+    yield Project("protocol/account_call", """
+        use starknet::{ResourcesBounds, BlockInfo};
+        use starknet::account::Call;
+        fn main() -> (felt252, felt252, u32, felt252, u64, u128, u64, u32) {
+            let to = 97_felt252.try_into().unwrap();
+            let call = Call { to, selector: 43, calldata: array![17, 21].span() };
+            let resource = ResourcesBounds { resource: 'L1_GAS', max_amount: 450, max_price_per_unit: 8 };
+            let block = BlockInfo { block_number: 132, block_timestamp: 200, sequencer_address: to };
+            let mut output = array![];
+            (call, resource, block).serialize(ref output);
+            let mut input = output.span();
+            let decoded: (Call, ResourcesBounds, BlockInfo) = Serde::deserialize(ref input).unwrap();
+            let (message, bounds, header) = decoded;
+            (message.to.into(), message.selector, message.calldata.len(), *message.calldata[1],
+             bounds.max_amount, bounds.max_price_per_unit, header.block_number, input.len())
+        }
+    """, (97, 43, 2, 21, 450, 8, 132, 0), indexed=True)
+    yield Project("reject/account_call_eq", """
+        use starknet::account::Call;
+        fn main(x:Call, y:Call) -> bool { x == y }
+    """, error="E2311")
     point = "#[derive(Copy, Drop)] struct Point { n:u32 }\n"
     shifted = point + """
         impl Shifted of PartialEq<Point> {
