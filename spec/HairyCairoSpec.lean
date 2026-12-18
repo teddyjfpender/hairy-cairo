@@ -47,6 +47,9 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.CurveRoot
+import HairyCairoSpec.Refine.Libfuncs.Secant
+import HairyCairoSpec.Refine.Libfuncs.Curve
 import HairyCairoSpec.Refine.Libfuncs.Diagnostic
 import HairyCairoSpec.Refine.Libfuncs.FieldCast
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
@@ -83,7 +86,9 @@ import HairyCairoSpec.Refine.Golden
 import HairyCairoSpec.Refine.Env
 import HairyCairoSpec.Refine.Field
 import HairyCairoSpec.Refine.Quotient
+import HairyCairoSpec.Refine.Curve
 import HairyCairoSpec.Refine.Flow
+import HairyCairoSpec.Refine.Decision
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Opt.Poly

@@ -26,12 +26,13 @@ typing and lowering are outside this theorem.
 | `Felt.lean` | Field elements `Felt` are naturals below `2^251 + 17·2^192 + 1`. |
 | `Refine/Field.lean` | `CairoPrime.prime` proves that the Cairo modulus is prime. Consequences include no zero divisors, cancellation and `x² = x → x = 0 ∨ x = 1`. |
 | `Refine/Quotient.lean` | `CairoPrime.fermat` proves inversion succeeds for every nonzero denominator. `CairoPrime.div_iff` identifies the VM multiplication constraint with the unique quotient returned by `Felt.div?`. |
+| `Refine/Curve.lean` | A checked polynomial identity excludes zero ordinates. The module proves uniqueness of the canonical ordinate, secant closure and cancellation of the initial offset after one update. |
 | `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
 | `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |
 | `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
 | `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can inspect memory. `ExecSem` can also inspect the end address of the loaded bytecode. |
 | `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |
-| `Refine/{Paths,Equations,Test,Choice,Join,Flow,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
+| `Refine/{Paths,Equations,Test,Choice,Join,Flow,Decision,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
 | `Refine/Libfuncs/*.lean` | Instantiation and proof for each supported family. The registry maps the concrete declaration to a specialization. |
 | `Refine/{Glue,Golden,Env}.lean` | Reference environments, assembly of statements and comparisons with upstream examples. |
 | `Refine/{Soundness,Calls}.lean` | `PStmt`, `Returns`, `IllTyped`, program annotations and their composition, including calls and recursion. |

@@ -300,3 +300,34 @@ The checker and all three producers enforce that bound. The new tests
 include offsets of both signs near 2^248 and the largest admissible
 width. They compare registry certificates and require complete checking
 with the local gas solver as well as upstream metadata.
+
+## Elliptic curve points
+
+The finite representation has a nonzero ordinate. To prove this for the
+actual curve, reduce polynomials modulo X³+X+β and exhibit a polynomial
+inverse of X^(P−1)−1. A root of the cubic could not be zero, and evaluation
+at any other root contradicts Fermat's theorem. Lean checks the three
+coefficients of the inverse by repeated squaring. This proof uses only
+the pinned curve coefficient and modulus.
+
+The point constructors check both coordinates or compute an ordinate
+for a supplied abscissa. The latter has two possible paths. A successful
+execution establishes the curve equation and forces the unique root
+below (P+1)/2 by range checks. A failure must supply a square equal to
+three times the right hand side of the equation. A second power calculation
+excludes a square root of three. Multiplication by the inverse of any
+candidate true ordinate would contradict that calculation. Neither the
+FieldSqrt hint nor the split hint is trusted.
+
+State initialization checks that the chosen offset point is finite and
+stored in the two cells of the returned box. The sampling distribution
+and freshness of that box are external. An update checks the denominator
+and uses the exact secant slope. Finalization reads the same point from
+the heap and subtracts it. It returns the identity only if the two points
+are equal. The arithmetic proof includes closure on the curve and shows
+that one successful update and finalization recover the input point for
+every valid initial offset. An exceptional offset can prevent a successful
+execution. Scalar multiplication goes through a seven-cell EC-op record.
+The caller proof checks both points, the scalar, both result lanes and the
+carried box pointer. Its mathematical result requires the explicit builtin
+contract described in ADR 0018.

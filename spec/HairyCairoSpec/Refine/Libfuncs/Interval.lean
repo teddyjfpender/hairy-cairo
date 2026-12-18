@@ -37,14 +37,14 @@ theorem complement {v : Felt} {shift len : Nat} (hs : shift ≤ len) (hl : len <
   omega
 
 /-- First split scheme. The maximum permitted x is 2^128 - 1. -/
-def splitOne (rc : CellRef) (k : Nat) (a : CellRef) (limit : Nat) (inc : Bool := false) :
-    Checks :=
+def splitOne (rc : CellRef) (k : Nat) (a : CellRef) (limit : Nat)
+    (inc : Bool := false) (start : Nat := 0) : Checks :=
   let M := 2 ^ 128 - 1
-  [times (tmp 2) (tmp 0) (.imm (limit / M : Nat)),
-   plus a (tmp 2) (.deref (tmp 1)),
-   atPtr (tmp 0) rc k true, atPtr (tmp 1) rc (k+1) true,
-   plus (tmp 3) (tmp 1) (.imm (2 ^ 128 - (limit % M : Nat) : Int)) inc,
-   atPtr (tmp 3) rc (k+2)]
+  [times (tmp (start+2)) (tmp start) (.imm (limit / M : Nat)),
+   plus a (tmp (start+2)) (.deref (tmp (start+1))),
+   atPtr (tmp start) rc k true, atPtr (tmp (start+1)) rc (k+1) true,
+   plus (tmp (start+3)) (tmp (start+1)) (.imm (2 ^ 128 - (limit % M : Nat) : Int)) inc,
+   atPtr (tmp (start+3)) rc (k+2)]
 
 /-- Second split scheme. A final nonzero test excludes 2^128 - 1 as x. -/
 def splitTwo (rc : CellRef) (k : Nat) (a : CellRef) (limit start : Nat) : Checks :=
@@ -61,11 +61,11 @@ def splitTwo (rc : CellRef) (k : Nat) (a : CellRef) (limit start : Nat) : Checks
 variable {mem : Memory} {s : Registers} {vs : List Value} {ins : List RefExpr}
     {sem : LibfuncSem} {rc a : CellRef} {k limit : Nat} {p v : Felt}
 
-theorem splitOne_bound {inc : Bool} (e : Entry mem s sem ins vs (some (rc, k)) 3)
+theorem splitOne_bound {inc : Bool} {start : Nat} (e : Entry mem s sem ins vs (some (rc, k)) 3)
     (hp : rc.read mem s = some p) (hv : a.read mem s = some v)
-    (checks : (splitOne rc k a limit inc).Holds mem s) : v.val < limit := by
-  obtain ⟨x, hx⟩ := read_tmp s 0 e.total
-  obtain ⟨y, hy⟩ := read_tmp s 1 e.total
+    (checks : (splitOne rc k a limit inc start).Holds mem s) : v.val < limit := by
+  obtain ⟨x, hx⟩ := read_tmp s start e.total
+  obtain ⟨y, hy⟩ := read_tmp s (start+1) e.total
   obtain ⟨mul, sum, rx, ry, add, rf, -⟩ := checks
   have eq := Option.some.inj (hv.symm.trans (read_plus sum (read_times mul hx rfl) hy))
   have h₁ := check_bound e hp rx hx

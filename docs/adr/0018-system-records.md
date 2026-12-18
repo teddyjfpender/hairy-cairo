@@ -52,6 +52,7 @@ proof_scope field records these additional limits in libfunc.toml.
 | external_system | Starknet call frame | Handler response and effects |
 | external_debug | Trace flag or print buffers and a VM step with no results | Logging, host output and validity of the referenced span |
 | external_air | Builtin record | Computation performed by the builtin |
+| external_random | Finite initial EC point and its offset box | Sampling distribution and allocation freshness |
 | external_arena | Arena counter update and indexed start | Bounded counters, address bounds and distinct starts |
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |

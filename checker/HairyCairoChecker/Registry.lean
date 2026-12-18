@@ -40,6 +40,9 @@ import HairyCairoSpec.Refine.Libfuncs.QuadDiv
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
 import HairyCairoSpec.Refine.Libfuncs.FieldCast
 import HairyCairoSpec.Refine.Libfuncs.Diagnostic
+import HairyCairoSpec.Refine.Libfuncs.Curve
+import HairyCairoSpec.Refine.Libfuncs.Secant
+import HairyCairoSpec.Refine.Libfuncs.CurveRoot
 
 /-! # Registry of certified libfunc implementations
 
@@ -248,6 +251,18 @@ inductive Impl where
   | fieldDowncast (lo : Int) (hi : Int)
   /-- Exact trace flag or print buffer, with host output external. -/
   | diagnostic (op : Sierra.Diagnostic.Op)
+  /-- Check both affine coordinates and select the matching branch. -/
+  | ecTryNew
+  /-- Initial affine point and the same two coordinates in the offset box. -/
+  | ecInit
+  /-- The exact five inputs and two outputs of an EC-op record. -/
+  | ecAddMul
+  /-- Secant addition with a checked nonzero denominator. -/
+  | ecAdd
+  /-- Subtract the stored initial point, including the equality case. -/
+  | ecFinalize
+  /-- Prove the canonical lower-half root or the absence of a point. -/
+  | ecFromX
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -288,6 +303,12 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .ecFromX => fun _ => Sierra.Curve.fromX
+  | .ecFinalize => Sierra.Curve.finalize.atRun
+  | .ecAdd => fun _ => Sierra.Curve.add
+  | .ecAddMul => Sierra.Curve.addMul.atRun
+  | .ecInit => Sierra.Curve.init.atRun
+  | .ecTryNew => fun _ => Sierra.Curve.tryNew
   | .diagnostic op => fun _ => Sierra.Diagnostic.meaning op
   | .fieldDowncast lo hi => fun _ => Sierra.fieldDowncast lo hi
   | .dictFinalize => Sierra.dictFinalize.atRun
@@ -386,6 +407,12 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .ecFromX => ecFromXImpl T ins
+  | .ecFinalize => ecFinalizeImpl T ins
+  | .ecAdd => ecAddImpl ins
+  | .ecAddMul => ecAddMulImpl ins
+  | .ecInit => ecInitImpl ins
+  | .ecTryNew => ecTryNewImpl T ins
   | .diagnostic op => diagnosticImpl op ins
   | .fieldDowncast lo hi => fieldDowncastImpl lo hi T ins
   | .dictFinalize => dictFinalizeImpl ins
@@ -525,6 +552,12 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | ecFromX => intro _; exact (ecFromXImpl_sound h).heap
+  | ecFinalize => intro _; exact ecFinalizeImpl_sound h
+  | ecAdd => intro _; exact (ecAddImpl_sound h).heap
+  | ecAddMul => intro _; exact ecAddMulImpl_sound h
+  | ecInit => intro _; exact ecInitImpl_sound h
+  | ecTryNew => intro _; exact (ecTryNewImpl_sound h).heap
   | diagnostic op => intro _; exact (diagnosticImpl_sound h).heap
   | fieldDowncast lo hi => intro _; exact (fieldDowncastImpl_sound h).heap
   | dictFinalize => intro _; exact dictFinalizeImpl_sound h
@@ -650,6 +683,12 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .ecFromX => ``HairyCairoSpec.Refine.ecFromXImpl_sound
+  | .ecFinalize => ``HairyCairoSpec.Refine.ecFinalizeImpl_sound
+  | .ecAdd => ``HairyCairoSpec.Refine.ecAddImpl_sound
+  | .ecAddMul => ``HairyCairoSpec.Refine.ecAddMulImpl_sound
+  | .ecInit => ``HairyCairoSpec.Refine.ecInitImpl_sound
+  | .ecTryNew => ``HairyCairoSpec.Refine.ecTryNewImpl_sound
   | .diagnostic _ => ``HairyCairoSpec.Refine.diagnosticImpl_sound
   | .fieldDowncast _ _ => ``HairyCairoSpec.Refine.fieldDowncastImpl_sound
   | .dictFinalize => ``HairyCairoSpec.Refine.dictFinalizeImpl_sound
@@ -867,6 +906,14 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
        (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
        (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
     | none => []
+  | .ecInit, [] =>
+    [(0, s!"Core(Core(RandomEcPoint \{ x: {renderCell (tmp 4)}, y: {renderCell (tmp 5)} }))"),
+     (0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: 2 }), \
+       dst: {renderCell (tmp 6)} }))")]
+  | .ecFromX, _ =>
+    [(5, s!"Core(Core(FieldSqrt \{ val: Deref({renderCell ⟨.ap, -4⟩}), \
+       sqrt: {renderCell (tmp 0)} }))"),
+     (15, renderLinearSplit ⟨.ap, -3⟩ ((PRIME + 1) / 2) (2 ^ 128 - 1) (tmp 0) (tmp 1))]
   | .diagnostic op, _ =>
     match diagnosticHint op ins with
     | some (.trace n) =>

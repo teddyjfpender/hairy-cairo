@@ -59,17 +59,21 @@ inductive Builtin where
   | pedersen
   /-- The three input lanes, then the three output lanes. -/
   | poseidon
+  /-- Two input points and a scalar, then two output coordinates. -/
+  | ecOp
   deriving DecidableEq, Repr
 
 /-- How many cells the libfunc supplies to the builtin. -/
 def Builtin.inputs : Builtin → Nat
   | .bitwise | .pedersen => 2
   | .poseidon => 3
+  | .ecOp => 5
 
 /-- How many cells the libfunc reads back. -/
 def Builtin.outputs : Builtin → Nat
   | .bitwise | .poseidon => 3
   | .pedersen => 1
+  | .ecOp => 2
 
 /-- Total number of cells in one builtin record. -/
 def Builtin.width (op : Builtin) := op.inputs + op.outputs

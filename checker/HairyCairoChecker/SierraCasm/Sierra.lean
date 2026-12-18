@@ -527,6 +527,13 @@ def families : List (String × Family) :=
    ("felt252_dict_entry_finalize", .unitElem .dictFinalize),
    ("print", .noArgs (.diagnostic .print)),
    ("trace", .traceFlag),
+   -- EC point and accumulator operations.
+   ("ec_point_try_new_nz", .noArgs .ecTryNew),
+   ("ec_state_init", .noArgs .ecInit),
+   ("ec_state_add_mul", .noArgs .ecAddMul),
+   ("ec_state_add", .noArgs .ecAdd),
+   ("ec_state_try_finalize_nz", .noArgs .ecFinalize),
+   ("ec_point_from_x_nz", .noArgs .ecFromX),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

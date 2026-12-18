@@ -110,6 +110,74 @@ class Mutations:
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
 
+    def curve(self):
+        self.words("ec_state_try_finalize_nz", [
+            ("read another offset y", 1, -(1 << 32)),
+            ("change the saved x", 2, 1 << 32),
+            ("skip the equal-coordinate check", 4, 1),
+            ("allow different ordinates", 5, -1),
+            ("use the wrong branch for the identity", 7, -1),
+            ("corrupt subtraction of the initial point", 8, 1 << 32),
+            ("change the secant denominator", 9, 1 << 32),
+        ])
+        self.words("ec_state_init", [
+            ("incorrect point box", 1, -(1 << 32)),
+            ("wrong initial curve coefficient", 6, 1),
+        ])
+        initial = self.cert["statements"][self.ids.index("ec_state_init")]
+        for alter in ("swap", "offset", "size"):
+            asm = deepcopy(self.casm)
+            hints = next(i["hints"] for i in asm["instructions"] if i["pc"] == initial["pc"])
+            if alter == "swap":
+                hints.reverse()
+            elif alter == "offset":
+                hints[0] = hints[0].replace("offset: 4", "offset: 5")
+            else:
+                hints[1] = hints[1].replace("value: 2", "value: 1")
+            self.reject(f"alter EC initialization {alter}", "OBL-GLUE-HINT", casm=asm)
+        if "ec_state_add_mul" in self.ids:
+            self.words("ec_point_try_new_nz", [
+                ("change cubic exponent", 2, 1 << 32), ("change curve beta", 4, -1),
+                ("test an input instead of the equation", 7, -1),
+            ])
+            self.words("ec_state_add_mul", [
+                ("overwrite an EC-op lane", 1, -(1 << 32)),
+                ("change the supplied point", 2, 1),
+                ("change the scalar", 4, 1),
+            ])
+            for slot in ("advance", "output", "box"):
+                edited = deepcopy(self.cert)
+                i = self.ids.index("ec_state_add_mul")
+                out = edited["statements"][i]["branches"][0]["refs_out"]
+                if slot == "advance":
+                    out[0][0]["binop"]["b"]["imm"] = "6"
+                elif slot == "output":
+                    out[1][0]["double_deref"][1] += 1
+                else:
+                    out[1][2]["deref"]["off"] += 1
+                self.reject(f"change EC-op {slot}", "certificate branch disagrees", cert=edited)
+        else:
+            self.words("ec_state_add", [
+                ("bypass distinct abscissae", 2, 1),
+                ("satisfiable dead equation", 4, -1),
+                ("alter slope numerator", 5, 1 << 32),
+                ("change result sign", 12, 1 << 32),
+            ])
+            self.words("ec_point_from_x_nz", [
+                ("change the curve polynomial", 3, 1),
+                ("choose the wrong branch", 8, -1),
+                ("skip the first root assertion", 10, 2),
+                ("allow a square multiplier", 12, -2),
+                ("different non-residue exit", 14, 1),
+                ("weaken the root range split", 16, 1),
+                ("allow the upper-half root", 21, -1),
+            ])
+            for pc in (5, 15):
+                asm = deepcopy(self.casm)
+                hints = next(i["hints"] for i in asm["instructions"] if i["pc"] == pc)
+                hints[0] = re.sub(r"offset: -?\d+", "offset: 7", hints[0], count=1)
+                self.reject("different root or split argument", "OBL-GLUE-HINT", casm=asm)
+
     def diagnostics(self):
         for op in ("print", "trace"):
             self.words(op, [(f"allocate a cell during {op}", 1, 1)])
@@ -454,6 +522,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name in ("ec_points", "ec_ops"):
+        trials.curve()
     elif source.name == "debug_branch":
         trials.diagnostics()
     elif source.name == "bounded_guarantees":
