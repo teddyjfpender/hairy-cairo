@@ -224,36 +224,27 @@ private def edgesOf (steps : Array FrameStep) (apc : Nat → Option Nat) (i : Na
 /-- `ap - fp` at each statement reachable from `entry` (`some none`: reachable, offset unknown).
 A worklist; every value moves at most twice (unset, known, unknown). -/
 def offsetsFrom (n entry : Nat) (edges : Nat → List (Nat × Option Nat)) :
-    Array (Option (Option Nat)) := Id.run do
-  let mut st : Array (Option (Option Nat)) := Array.replicate n none
-  if entry < n then st := st.set! entry (some (some 0))
+    Std.HashMap Nat (Option Nat) := Id.run do
+  let mut st : Std.HashMap Nat (Option Nat) := {}
+  if entry < n then st := st.insert entry (some 0)
   let mut work : List Nat := [entry]
-  for _ in [0:4 * n + 4] do
-    match work with
-    | [] => break
-    | i :: rest =>
-      work := rest
-      let o : Option Nat := match st[i]? with
-        | some (some o) => o
-        | _ => none
-      for (t, d) in edges i do
-        if t < n then
-          let new : Option Nat := match o, d with
-            | some a, some e => some (a + e)
-            | _, _ => none
-          match st[t]? with
-          | some none => st := st.set! t (some new); work := t :: work
-          | some (some (some old)) =>
-            if new != some old then
-              st := st.set! t (some none); work := t :: work
-          | _ => pure ()
+  for _ in [0:2 * n + 1] do
+    let i :: rest := work | break
+    work := rest
+    let some o := st[i]? | continue
+    for (t, d) in edges i do
+      if t < n then
+        let new : Option Nat := match o, d with
+          | some a, some e => some (a + e)
+          | _, _ => none
+        match st[t]? with
+        | none => st := st.insert t new; work := t :: work
+        | some (some old) =>
+          if new != some old then
+            st := st.insert t none
+            work := t :: work
+        | _ => pure ()
   pure st
-
-/-- The offset `offsetsFrom` found at `i`. -/
-def offAt (st : Array (Option (Option Nat))) (i : Nat) : Option Nat :=
-  match st[i]? with
-  | some (some o) => o
-  | _ => none
 
 /-- Every function's `ap` change, keyed by its entry statement: callees first; a function that
 can reach itself through calls stays unknown. -/
@@ -261,29 +252,31 @@ private def funcApChanges (p : Sierra) (steps : Array FrameStep) :
     List (Nat × Option Nat) := Id.run do
   let n := p.stmts.size
   let fuel := p.bodyFuel
-  let mut known : List (Nat × Option Nat) := []
+  -- Reachable statements and callees do not change between solver passes.
+  let bodies := p.funcs.map fun f =>
+    let body := p.body f.entry fuel
+    let callees := body.filterMap fun i => match steps[i]? with
+      | some (FrameStep.call e) => some e
+      | _ => none
+    let rets := body.filter fun i => match steps[i]? with
+      | some FrameStep.ret => true
+      | _ => false
+    (f.entry, callees, rets)
+  let mut known : Std.HashMap Nat (Option Nat) := {}
   for _ in [0:p.funcs.length + 1] do
     let mut changed := false
-    for f in p.funcs do
-      if (known.lookup f.entry).isNone then
-        let body := p.body f.entry fuel
-        let callees := body.filterMap fun (i : Nat) => match steps[i]? with
-          | some (FrameStep.call e) => some e
+    for (entry, callees, rets) in bodies do
+      if !known.contains entry && callees.all known.contains then
+        let apc := fun e => known[e]?.getD none
+        let st := offsetsFrom n entry (edgesOf steps apc)
+        let d := match rets.map (fun i => st[i]?.getD none) with
+          | some a :: rest => if rest.all (· == some a) then some a else none
           | _ => none
-        if callees.all fun e => (known.lookup e).isSome then
-          let apc := fun e => (known.lookup e).getD none
-          let st := offsetsFrom n f.entry (edgesOf steps apc)
-          let rets := body.filter fun (i : Nat) => match steps[i]? with
-            | some FrameStep.ret => true
-            | _ => false
-          let d := match rets.map (offAt st) with
-            | some a :: rest => if rest.all (· == some a) then some a else none
-            | _ => none
-          known := (f.entry, d) :: known
-          changed := true
+        known := known.insert entry d
+        changed := true
     -- No unresolved component can become known on an identical sweep.
     if !changed then break
-  pure known
+  pure known.toList
 
 /-- The frame facts of every statement (first function to reach it wins). -/
 def frmsOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
@@ -298,9 +291,9 @@ def frmsOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opti
       | .ok s => s
       | .error _ => []
     let st := offsetsFrom n f.entry (edgesOf steps apc)
-    for i in [0:n] do
-      if let some (some o) := st[i]? then
-        if (out[i]?.bind id).isNone then out := out.set! i (some ⟨R, apc f.entry, o⟩)
+    let d := apc f.entry
+    for (i, o) in st do
+      if (out[i]?.bind id).isNone then out := out.set! i (some ⟨R, d, o⟩)
   pure out
 
 /-- The frame facts at statement `i`. -/

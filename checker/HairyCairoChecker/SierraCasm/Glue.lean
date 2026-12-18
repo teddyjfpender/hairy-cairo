@@ -1,3 +1,5 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
@@ -233,15 +235,22 @@ reachable; `unknown` if two paths disagree or no `return` is reachable. -/
 def functionApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry : Nat) :
     Option ApVal := Id.run do
   let n := flows.size
-  let mut vals : Array (Option ApVal) := (Array.replicate n none).set! entry (some (.known 0))
-  -- Every value only moves up (unset, known, unknown), so 2n + 1 sweeps reach the fixpoint.
+  if entry ≥ n then return some .unknown
+  let mut vals : Std.HashMap Nat ApVal := {}
+  vals := vals.insert entry (.known 0)
+  let mut pending := [entry]
+  let mut result : Option ApVal := none
+  -- Each offset changes at most twice (unset, known, unknown). A work
+  -- item is added only for a change, even across backward jumps.
   for _ in [0:2 * n + 1] do
-    let mut changed := false
-    for i in [0:n] do
-      let some v := vals[i]! | continue
-      let .edges es := flows[i]! | continue
+    let i :: rest := pending | break
+    pending := rest
+    let some v := vals[i]? | continue
+    match flows[i]! with
+    | .ret => result := some ((result.map (·.join v)).getD v)
+    | .edges es =>
       for (t, step) in es do
-        -- `none`: the step calls a function whose ap change is not known yet.
+        if t ≥ n then continue
         let step? : Option ApVal := match v, step with
           | .unknown, _ | _, .unknown => some .unknown
           | .known a, .known b => some (.known (a + b))
@@ -249,34 +258,26 @@ def functionApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry
             | .known b => .known (a + 2 + b)
             | .unknown => .unknown
         let some w := step? | return none
-        let new := match vals[t]? with
-          | some (some old) => old.join w
-          | _ => w
-        if t < n && vals[t]! != some new then
-          vals := vals.set! t (some new)
-          changed := true
-    if !changed then break
-  let mut result : Option ApVal := none
-  for i in [0:n] do
-    if let (.ret, some v) := (flows[i]!, vals[i]!) then
-      result := some (match result with
-        | some r => r.join v
-        | none => v)
+        let old := vals[t]?
+        let new := (old.map (·.join w)).getD w
+        if old != some new then
+          vals := vals.insert t new
+          pending := t :: pending
   pure (some (result.getD .unknown))
 
 /-- Every function's ap change. Functions are resolved callees first; a function that can reach
 itself through calls never resolves, and its ap change is unknown (its depth is unbounded). -/
 def functionApChanges (p : Sierra) (flows : Array Flow) : List (Nat × ApVal) := Id.run do
-  let mut known : List (Nat × ApVal) := []
+  let mut known : Std.HashMap Nat ApVal := {}
   for _ in [0:p.funcs.length + 1] do
     let mut changed := false
     for f in p.funcs do
-      if (known.lookup f.id).isNone then
-        if let some v := functionApChange flows (List.lookup · known) f.entry then
-          known := (f.id, v) :: known
+      if !(known.contains f.id) then
+        if let some v := functionApChange flows (fun id => known[id]?) f.entry then
+          known := known.insert f.id v
           changed := true
     if !changed then break
-  pure (p.funcs.map fun f => (f.id, (known.lookup f.id).getD .unknown))
+  pure (p.funcs.map fun f => (f.id, known[f.id]?.getD .unknown))
 
 /-! ## The check -/
 
@@ -653,7 +654,7 @@ def Sierra.body (p : Sierra) (entry : Nat) (fuel : Nat := p.bodyFuel) : List Nat
   let succs (i : Nat) : List Nat := match p.stmts[i]? with
     | some (.invoke _ _ brs) => brs.map fun b => b.target.getD (i + 1)
     | _ => []
-  let mut seen : Array Bool := Array.replicate p.stmts.size false
+  let mut seen : Std.HashSet Nat := {}
   let mut stack : List Nat := [entry]
   let mut out : List Nat := []
   for _ in [0:fuel] do
@@ -661,8 +662,8 @@ def Sierra.body (p : Sierra) (entry : Nat) (fuel : Nat := p.bodyFuel) : List Nat
     | [] => break
     | i :: rest =>
       stack := rest
-      if i < p.stmts.size && !seen[i]! then
-        seen := seen.set! i true
+      if i < p.stmts.size && !seen.contains i then
+        seen := seen.insert i
         out := i :: out
         stack := succs i ++ stack
   pure out
@@ -678,9 +679,10 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
   let fuel := p.bodyFuel
   for f in p.funcs do
     let body := p.body f.entry fuel
-    let as := allocs.filter fun (i, _) => body.contains i
+    let members := Std.HashSet.ofList body
+    let as := allocs.filter fun (i, _) => members.contains i
     if as.isEmpty then continue
-    let fs := finals.filter fun (i, _) => body.contains i
+    let fs := finals.filter fun (i, _) => members.contains i
     for i in body do
       if let some (.invoke lf _ _) := p.stmts[i]? then
         if let some d := p.libfuncs.lookup lf then
