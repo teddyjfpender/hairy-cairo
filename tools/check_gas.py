@@ -8,6 +8,7 @@ verifier. The two external files are bound to the exact input Sierra JSON.
 """
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import subprocess
 import sys
@@ -19,8 +20,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_sierra import CASES, CORPUS, casm, circuit_v2, run  # noqa: E402
 
 
+def check_floor(sierra: Path, data: dict, floor: dict) -> None:
+    """An improvement on another statement must never mask a regression here."""
+    name = sierra.parent.name
+    row = floor[name]
+    source = sierra.read_bytes()
+    if sha256(source).hexdigest() != row["sha256"]:
+        raise ValueError(f"{name}: review the registry floor for changed Sierra")
+    if len(data["statements"]) != len(json.loads(source)["statements"]):
+        raise ValueError(f"{name}: incomplete statement table")
+    actual = {i for i, stmt in enumerate(data["statements"]) if stmt["impl"] == "uncertified"}
+    lost = actual.difference(row["unproved"])
+    if lost:
+        raise ValueError(f"{name}: lost proofs at statements {sorted(lost)}")
+
+
 def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
-            sierra: Path, reference: Path) -> tuple[bool, int, int, int]:
+            sierra: Path, reference: Path, floor: dict | None = None) -> tuple[bool, int, int, int]:
     meta, cert, costs = [work / f"{k}.json" for k in ("meta", "cert", "costs")]
     run(oracle, "gas-meta", sierra, "-o", meta)
     run(oracle, "gas-costs", sierra, "-o", costs)
@@ -41,6 +57,16 @@ def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
     complete = data["scope"] == "complete"
     if complete != (b"(complete)" in accepted) or (complete and b"check_sound applies" not in accepted):
         raise ValueError(f"unexpected scope or missing kernel evidence for {sierra}: {accepted!r}")
+    if floor is not None:
+        check_floor(sierra, data, floor)
+        strict = [checker, "sierra-casm-complete", sierra, reference, cert, "--costs", costs]
+        if complete:
+            if b"check_sound applies" not in run(*strict):
+                raise ValueError(f"{sierra}: missing complete kernel verdict")
+        else:
+            attempt = subprocess.run(strict, capture_output=True)
+            if attempt.returncode != 1 or b"OBL-COMPLETE" not in attempt.stderr:
+                raise ValueError(f"{sierra}: complete-only policy failed to reject a partial proof")
     rows = json.loads(meta.read_bytes())["gas"]
     if work.name == "loop_sum":
         run(*args, "--costs", costs)
@@ -91,12 +117,16 @@ def main() -> None:
     oracle, rust, haskell, checker = map(Path, sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
         work = Path(tmp)
+        floor = json.loads((CORPUS.parent / "registry-floor.json").read_bytes())
+
         def test(source: Path):
             target = work / source.parent.name
             target.mkdir()
-            return compare(oracle, rust, haskell, checker, target, source, source.with_name("program.casm.json"))
+            return compare(oracle, rust, haskell, checker, target, source, source.with_name("program.casm.json"), floor)
 
         cases = sorted(CORPUS.glob("*/program.sierra.json"))
+        if set(floor) != {s.parent.name for s in cases}:
+            raise ValueError("registry floor must cover exactly the pinned corpus")
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(test, cases))
         complete, rows, statements, unproved = map(sum, zip(*results))
