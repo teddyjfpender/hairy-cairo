@@ -46,7 +46,7 @@ checkInstance table prog q args = runTC $ do
   setClosureOwner (instantiate q args)
   Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
   case item of
-    S.ItemFunction sp attrs _ fn body -> do
+    S.ItemFunction sp attrs _ fn body -> withinSource table ns $ do
       policy <- inlinePolicy attrs fn
       let names = argumentNames (Traits.instanceParams table q item)
           env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args),
@@ -76,7 +76,7 @@ checkInstance table prog q args = runTC $ do
 -- checkFunction, which must still check every reachable instance.
 validateGenericBodies :: Index -> Program -> Either FrontError ()
 validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
-  (q, Definition ns item@(S.ItemFunction _ attrs _ fn body) _) | take 1 ns /= ["core"] -> do
+  (q, Definition ns item@(S.ItemFunction _ attrs _ fn body) _) | take 1 ns /= ["core"] -> withinSource table ns $ do
       _ <- runTC (inlinePolicy attrs fn)
       let params = Traits.instanceParams table q item
           check = runTC $ do
@@ -96,11 +96,15 @@ checkBody :: Program -> Env -> S.FunctionDecl Span -> S.Block Span -> TC ([Param
 checkBody prog base fn body = do
   let sp = S.fnAnn fn
       ids = [S.identText i | S.Param _ _ i _ <- S.fnParams fn]
+      S.Block blockSite statements = body
+      resultSite = case reverse statements of
+        S.SExpr _ _ value False : _ -> S.exprAnn value
+        _ -> blockSite
   ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
   unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
   (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
   e <- block env' body
-  unify sp (exprTy e) ret
+  unify resultSite (exprTy e) ret
   defaultNumbers
   nested <- localFunctions
   let called = Set.fromList [q | current <- e : map closureBody nested
@@ -230,7 +234,7 @@ block e (S.Block sp statements) = go e statements
         val <- expression env raw
         checkFollowing val rest
         t <- maybe (pure (exprTy val)) (parseType env) ann
-        unify s (exprTy val) t
+        unify (S.exprAnn raw) (exprTy val) t
         (env', p) <- bindPattern env t pat
         body <- go env' rest
         case fallback of
@@ -256,13 +260,13 @@ block e (S.Block sp statements) = go e statements
       S.SBreak s _ x -> do
         ty <- maybe (semError s "break outside a loop") pure (loopType env)
         val <- traverse (expression env) x
-        unify s (maybe unit exprTy val) ty
+        unify (maybe s S.exprAnn x) (maybe unit exprTy val) ty
         let node = Expr never s (EBreak val)
         checkFollowing node rest
         pure node
       S.SReturn s _ x -> do
         val <- maybe (pure (empty s)) (expression env) x
-        unify s (exprTy val) (returnType env)
+        unify (maybe s S.exprAnn x) (exprTy val) (returnType env)
         let node = Expr never s (EReturn val)
         checkFollowing node rest
         pure node

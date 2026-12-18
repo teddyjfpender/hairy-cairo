@@ -29,6 +29,7 @@ import TestKit (runTests, test, unit)
 main :: IO ()
 main = runTests
   [ unit "UTF-8 offsets include comments, CRLF and trailing trivia" byteOffsets
+  , unit "file positions retain byte spans and count Unicode columns" positions
   , unit "all keyword and operator spellings survive lexing" spellings
   , unit "grouped numbers and suffixes follow the maximal valid radix prefix" numbers
   , unit "quote styles, escaped bytes and ASCII limits" escapes
@@ -62,6 +63,17 @@ byteOffsets = case lexCairo "// π🦀\r\nfn x() {}  " of
   Right (Token TFunction "fn" (Span 11 13) : rest) ->
     Token TEndOfFile "" (Span 22 22) `elem` rest
   _ -> False
+
+positions :: Bool
+positions = and
+  [ position 6 == "child.cairo:1:3"
+  , position 12 == "child.cairo:2:2"
+  , position 13 == "child.cairo:2:3"
+  , position 4 == "child.cairo"
+  , position 14 == "child.cairo"
+  ]
+  where
+    position n = sourcePosition "child.cairo" "α🦀X\r\n漢!" (Span n n)
 
 spellings :: Bool
 spellings = all emits [TAs .. TDollar]

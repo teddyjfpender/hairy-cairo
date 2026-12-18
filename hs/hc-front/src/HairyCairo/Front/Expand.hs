@@ -46,7 +46,7 @@ expandConfigured macros crate = do
   pure crate {crateFile = root, crateModules = modules, crateDependencies = dependencies}
   where
     expandModule key (file, syntax) = (file,) <$> expandFile key syntax
-    expandFile key (SyntaxFile a items) = do
+    expandFile key (SyntaxFile a items) = inSourceFile crate key $ do
       let text = Map.lookup key (crateSources crate)
           ctx = Context text (generatedPrefix macros) [] macros (cratePrefix crate ++ key) Set.empty Set.empty
       inherited <- withFeatures ctx (moduleFeatures crate key)

@@ -3,11 +3,12 @@
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix
-  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures
+  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource
   ) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (foldM, forM, forM_, unless, when)
+import Control.Monad.Except (MonadError, catchError, throwError)
 import Data.List (inits, isPrefixOf, nub)
 import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
@@ -20,9 +21,9 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core (Marker, QualName (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve.Operator qualified as Operator
-import HairyCairo.Front.Resolve.Source (Boundaries, boundaries)
+import HairyCairo.Front.Resolve.Source (Boundaries, boundaries, sourceLocation)
 import HairyCairo.Front.Syntax
-import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..))
+import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..), sourcePath)
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Types (lastName, nameText, unknownSpan)
 import System.FilePath (takeBaseName)
@@ -53,6 +54,15 @@ data Index = Index
   , sourceRanges :: Map [Text] Boundaries
   }
   deriving stock (Show)
+
+-- Source files have independent byte coordinates. Resolve the nearest
+-- enclosing file while the owning module is still known, including for
+-- inline modules, generic functions and their concrete instantiations.
+withinSource :: MonadError FrontError m => Index -> [Text] -> m a -> m a
+withinSource table scope action = catchError action $ \err@(FrontError code sp detail) ->
+  case sourceLocation (sourceRanges table) scope sp of
+    Just position -> throwError (FrontError code sp (position <> ": " <> detail))
+    Nothing -> throwError err
 
 itemScope :: QualName -> [Text]
 itemScope (QualName ns) = reverse (drop 1 (reverse ns))
@@ -195,7 +205,7 @@ collectPackages library attached crate = do
           let withRoot = table
                 { packageRoots = Map.insert name (prefix, edition, source) (packageRoots table)
                 , packageAliases = Map.union mappings (packageAliases table)
-                , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,boundaries text)
+                , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,boundaries (sourcePath unit key) text)
                                       | (key,text) <- Map.toList (crateSources unit)]) (sourceRanges table)
                 }
           current <- addModule unit entry prefix withRoot (fileItems (crateFile unit))
@@ -204,8 +214,9 @@ collectPackages library attached crate = do
     -- Roots are enumerated module-first, then recursively in declaration order,
     -- matching find_all_free_function_ids in the pinned Sierra generator.
     addModule unit entry scope table body = do
-      unless library (mapM_ (checkFeatures (crateFeatures unit)) body)
-      declared <- foldM (add entry scope False) table body
+      declared <- withinSource table scope $ do
+        unless library (mapM_ (checkFeatures (crateFeatures unit)) body)
+        foldM (add entry scope False) table body
       foldM (descend unit entry scope) declared body
 
     descend unit entry scope table (ItemModule sp _ _ name body) = do
@@ -404,13 +415,13 @@ resolve table scope sp names = QualName <$> resolvePath table scope sp names
 
 validateImports :: Index -> Either FrontError ()
 validateImports table = do
-  forM_ (Map.toList (importSites table)) $ \(name, (sp, _)) -> do
+  forM_ (Map.toList (importSites table)) $ \(name, (sp, _)) -> withinSource table (itemScope name) $ do
     let scope = itemScope name
     target <- resolvePath table scope sp [lastName name]
     let known = isJust (lookupSignature table (QualName target)) ||
                 associated table (parent target) (lastName (QualName target))
     unless (known || external target) (semError sp ("unresolved import " <> nameText name))
-  forM_ (Map.toList (wildcardSites table)) $ \((scope, path), (sp, _)) -> do
+  forM_ (Map.toList (wildcardSites table)) $ \((scope, path), (sp, _)) -> withinSource table scope $ do
     target <- resolvePath table scope sp path
     case lookupSignature table (QualName target) of
       Just (Definition _ ItemModule {} _) -> pure ()
@@ -437,7 +448,7 @@ enabledFeatures table scope attrs = Set.fromList
 installDefaults :: Index -> Either FrontError Index
 installDefaults table = foldM install table (impls table)
   where
-    install acc (owner@(QualName ns), Definition scope (ItemImpl sp attrs _ _ _ path body) _) = do
+    install acc (owner@(QualName ns), Definition scope (ItemImpl sp attrs _ _ _ path body) _) = withinSource table scope $ do
       target <- resolve table scope sp (pathIdents path)
       forM_ (Operator.legacy target) $ \(feature, _) ->
         unless (Set.member feature (enabledFeatures table scope attrs))

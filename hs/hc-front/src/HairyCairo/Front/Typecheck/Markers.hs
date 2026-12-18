@@ -10,7 +10,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
-import HairyCairo.Front.Resolve (Definition (..), Index (impls), itemScope)
+import HairyCairo.Front.Resolve (Definition (..), Index (impls), itemScope, withinSource)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
@@ -19,11 +19,11 @@ import HairyCairo.Front.Types
 install :: Index -> Program -> TC Program
 install table program = do
   entries <- catMaybes <$> traverse collect (impls table)
-  let updated = program {progMarkers = [rule | (_,rule) <- entries]}
-  forM_ entries (validate updated)
+  let updated = program {progMarkers = [rule | (_, _, rule) <- entries]}
+  forM_ entries $ \(ns, sp, rule) -> withinSource table ns (validate updated (sp, rule))
   pure updated
   where
-    collect (_,Definition ns item@(S.ItemImpl sp _ _ _ _ path body) _) = do
+    collect (_,Definition ns item@(S.ItemImpl sp _ _ _ _ path body) _) = withinSource table ns $ do
       let ps = paramsOf item
           names = typeParamNames ps
           ids = take (length names) (map TyVarId [-1,-2..])
@@ -40,7 +40,7 @@ install table program = do
           _ -> outside sp "non-type or associated constraint on Copy or Drop")
         case target of
           TyCon q _ | Map.member q (progTypes program), freeTypes target == Set.fromList ids ->
-            pure (Just (sp,Marker (lastName name) target bounds))
+            pure (Just (ns,sp,Marker (lastName name) target bounds))
           _ -> pure Nothing
     collect _ = pure Nothing
 

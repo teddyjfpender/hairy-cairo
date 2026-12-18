@@ -50,7 +50,7 @@ gather f = foldr (union . f) (pure Set.empty)
 validateUser :: Index -> Either FrontError ()
 validateUser table = do
   validateImports table
-  forM_ (Map.elems (items table)) $ \(Definition ns item _) -> do
+  forM_ (Map.elems (items table)) $ \(Definition ns item _) -> withinSource table ns $ do
     let check attrs fn body = void (block table ns fn (allows "unused_variables" attrs) body)
     case item of
       S.ItemFunction _ attrs _ fn body | ns /= ["core", "native"] -> check attrs fn body
@@ -188,7 +188,7 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
                || moduleEdition table ns `elem` ["2023_01", "2023_10"]
       wordsInScope = Set.unions [refs | (owner, refs) <- Map.toList uses, ns `isPrefixOf` owner]
       mentioned = Set.member name wordsInScope || any (refersTo q) (Map.toList (aliases table))
-  unless (exempt || mentioned) $ do
+  unless (exempt || mentioned) $ withinSource table ns $ do
     target <- resolve table ns sp [name]
     let implicit = case lookupSignature table target of
           Just (Definition _ S.ItemMacroDeclaration {} _) -> True

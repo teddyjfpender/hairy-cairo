@@ -389,7 +389,7 @@ ctor sp n ts = do
 
 resolveTypes :: Index -> TC Program
 resolveTypes table = do
-  entries <- forM (Map.toList (items table)) $ \(q, Definition ns item _) -> do
+  entries <- forM (Map.toList (items table)) $ \(q, Definition ns item _) -> withinSource table ns $ do
     let ps = paramsOf item
         gs = typeParamNames ps
         ids = take (length gs) (map TyVarId [-1, -2 ..])

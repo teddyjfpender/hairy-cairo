@@ -10,6 +10,9 @@ module HairyCairo.Front.Syntax.Crate
   , loadCrate
   , loadCrateWith
   , parseFile
+  , sourcePosition
+  , sourcePath
+  , inSourceFile
   ) where
 
 import Control.Monad (foldM, when)
@@ -21,7 +24,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding (decodeUtf8')
+import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -79,6 +82,32 @@ singleFileCrate path root =
 sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
 sourceCrate path text root = (singleFileCrate path root) {crateSources = Map.singleton [] text}
 
+-- | Spans remain byte ranges. The displayed location is one-based and
+-- counts Unicode scalar values from the beginning of the source line.
+-- A generated location outside the original file has only a path.
+sourcePosition :: FilePath -> Text -> Span -> Text
+sourcePosition path source (Span start _)
+  | start >= 0, start <= BS.length bytes
+  , Right before <- decodeUtf8' (BS.take start bytes) =
+      T.pack path <> coordinate (T.count "\n" before) <> coordinate (T.length (snd (T.breakOnEnd "\n" before)))
+  | otherwise = T.pack path
+  where
+    bytes = encodeUtf8 source
+    coordinate offset = ":" <> T.pack (show (offset + 1))
+
+sourcePath :: Crate a -> [Text] -> FilePath
+sourcePath crate key = maybe (crateRoot crate) fst (Map.lookup key (crateModules crate))
+
+-- | Attach a location at the file boundary, before processing siblings
+-- or dependencies with independent byte offsets.
+inSourceFile :: Crate a -> [Text] -> Either SyntaxError b -> Either SyntaxError b
+inSourceFile crate key (Left err) | Just text <- Map.lookup key (crateSources crate) =
+  Left (located (sourcePath crate key) text err)
+inSourceFile _ _ value = value
+
+located :: FilePath -> Text -> SyntaxError -> SyntaxError
+located path text err = err {errMessage = sourcePosition path text (errSpan err) <> ": " <> errMessage err}
+
 -- | Read bytes directly to preserve CRLFs and byte-exact source offsets.
 parseFile :: FilePath -> IO (Either SyntaxError (SyntaxFile Span))
 parseFile path = runExceptT (snd <$> readSource (Span 0 0) path)
@@ -99,7 +128,7 @@ readSource location path = do
     Left _ -> throwError (SyntaxError "FE-SYN-6" location (T.pack path <> ": invalid UTF-8"))
     Right text -> pure text
   case parseCairo source of
-    Left err -> throwError err {errMessage = T.pack path <> ": " <> errMessage err}
+    Left err -> throwError (located path source err)
     Right file -> pure (source, file)
 
 -- | Load every declared file, including test modules. A caller doing conditional

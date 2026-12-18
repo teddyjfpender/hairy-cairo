@@ -280,8 +280,21 @@ def refusals(args: argparse.Namespace, root: Path, work: Path) -> int:
     write(other / "left" / "Scarb.toml", header + '[dependencies]\nright.path="../right"')
     write(other / "right" / "src" / "lib.cairo", "pub mod broken;")
     broken = other / "right" / "src" / "broken.cairo"
-    write(broken, "pub fn broken( -> u32 { 1 }")
-    reject(other / "left", 1, "FE-SYN-", "right/src/broken.cairo")
+    write(other / "left" / "src" / "lib.cairo", "fn main()->u32{right::broken::inner::value()}")
+    diagnostics = (
+        ("pub fn value( -> u32 { 1 }", 1, 19, "expected identifier"),
+        ("pub fn value()->u32 { false }", 1, 27, "expected core::integer::u32"),
+        ("pub fn value()->u32 { let abc = 2; 7 }", 1, 31, "unused variable abc"),
+        ("use missing::f; pub fn value()->u32{f()}", 1, 5, "unresolved import"),
+        ("#[cfg(and(x))] pub fn value()->u32 { 2 }", 1, 11, "invalid configuration"),
+        ("pub fn value()->u32 { unimplemented_call!() }", 3, 27, "unresolved inline macro"),
+    )
+    for source, code, column, reason in diagnostics:
+        # The line starts in an out-of-line file, inside an inline module in
+        # a dependency, following a UTF-8 comment and CRLF line boundaries.
+        text = f"// π🦀\r\npub mod inner {{\r\n    {source}\r\n}}\r\n"
+        broken.write_bytes(text.encode("utf-8"))
+        reject(other / "left", code, f"right/src/broken.cairo:3:{column}:", reason)
     # Even a valid project must not overwrite a dependency or an inherited
     # workspace manifest. Compare the whole source tree after these probes.
     for path in (root / "Scarb.toml", root / "examples" / "Scarb.toml", root / "examples" / "src" / "fib.cairo"):

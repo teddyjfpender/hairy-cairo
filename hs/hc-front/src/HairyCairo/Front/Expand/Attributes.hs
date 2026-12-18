@@ -8,6 +8,7 @@ module HairyCairo.Front.Expand.Attributes
   ) where
 
 import Control.Monad (filterM, unless)
+import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
 import HairyCairo.Front.Expand.Construct (Expansion, invalid)
@@ -68,12 +69,12 @@ enabledWith metered config attrs = and <$> traverse condition (filter (named "cf
 -- The corelib index uses this same pass as project compilation.
 configure :: Bool -> Crate Span -> Expansion (Crate Span)
 configure metered crate = do
-  root <- file (crateFile crate)
-  modules <- traverse (traverse file) (crateModules crate)
+  root <- file [] (crateFile crate)
+  modules <- Map.traverseWithKey (\key -> traverse (file key)) (crateModules crate)
   dependencies <- traverse (configure metered) (crateDependencies crate)
   pure crate {crateFile = root, crateModules = modules, crateDependencies = dependencies}
   where
-    file (SyntaxFile a body) = SyntaxFile a <$> declarations body
+    file key (SyntaxFile a body) = inSourceFile crate key (SyntaxFile a <$> declarations body)
     keep = enabledWith metered (crateConfig crate)
     declarations body = filterM (keep . itemAttributes) body >>= fmap concat . traverse declaration
     declaration item = do

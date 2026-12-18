@@ -449,7 +449,7 @@ validateSignatures table program = runTC $
   forM_ (impls table) $ \case
     (QualName owner, Definition ns (S.ItemImpl _ _ _ _ Nothing _ body) _) ->
       forM_ (fromMaybe [] body) $ \case
-        S.ItemFunction _ _ _ fn _ | Nothing <- S.fnGenerics fn -> do
+        S.ItemFunction _ _ _ fn _ | Nothing <- S.fnGenerics fn -> withinSource table ns $ do
           let q = QualName (owner ++ [S.identText (S.fnName fn)])
               env = (initial table) {scope = ns, declarations = progTypes program}
           checked <- functionScope env q

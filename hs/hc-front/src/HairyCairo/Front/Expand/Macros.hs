@@ -106,7 +106,8 @@ expandItems registry crate = do
   deps <- traverse (expandItems registry) (crateDependencies crate)
   pure crate {crateFile = top, crateModules = nested, crateDependencies = deps}
   where
-    file key (SyntaxFile sp body) = SyntaxFile sp <$> declarations (cratePrefix crate ++ key) body
+    file key (SyntaxFile sp body) =
+      inSourceFile crate key (SyntaxFile sp <$> declarations (cratePrefix crate ++ key) body)
     declarations ns body = do
       expanded <- concat <$> traverse (declaration ns) body
       when (length expanded > 65536) (invalid (fileAnn (crateFile crate)) "too many generated items")
