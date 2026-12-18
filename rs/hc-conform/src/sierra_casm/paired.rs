@@ -106,7 +106,14 @@ fn render(
 ) -> Option<(CasmArtifact, Value)> {
     let artifact = hc_compile::certificate::casm_artifact(compiled, "").ok()?;
     let casm: CasmArtifact = serde_json::from_value(artifact).ok()?;
-    let cert = hc_compile::certificate::v1(program, compiled).ok()?;
+    let target = hc_oracle::UPSTREAM_VERSION.parse().ok()?;
+    let cert = hc_compile::certificate::v1_for(
+        target,
+        program,
+        compiled,
+        hc_compile::certificate::Claims::Baseline,
+    )
+    .ok()?;
     Some((casm, cert))
 }
 

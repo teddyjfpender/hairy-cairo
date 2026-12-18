@@ -10,7 +10,7 @@
 //! |-------|---------|------------|
 //! | `sierra-sections` | `<bin> sierra-sections <program.sierra>` | the other implementation |
 //! | `sierra-text` | `<bin> sierra-text <program.sierra.json>` (stdout) | pinned `program.sierra` |
-//! | `casm` | `<bin> compile <program.sierra.json> -o <out> --cert-v1 <cert>` | pinned `program.casm.json`, every field but `producer` |
+//! | `casm` | `<bin> compile <program.sierra.json> -o <out> --cert-v1 <cert> --claims registry --target-cairo VERSION` | pinned `program.casm.json`, every field but `producer` |
 //! | Sierra text input | compile-sierra <program.sierra> with certificate | same CASM and certificate as JSON input |
 //! | `certificate` | the `<cert>` that `compile` wrote | the oracle's v1 certificate, byte for byte |
 //! | `checked` | `hc-check sierra-casm <pinned sierra> <out> <cert>` | exit 0 |
@@ -154,7 +154,7 @@ impl Tally {
 /// The oracle's v1 certificate of a corpus program, as a producer must write it.
 fn oracle_certificate(dir: &Path) -> Result<Vec<u8>> {
     let program = sierra::read_json(&dir.join(SIERRA_JSON))?;
-    let cert = certificate::v1::sierra_casm(&program)?;
+    let cert = certificate::v1::sierra_casm_with(&program, certificate::v1::Claims::Registry)?;
     Ok((hc_core::to_canonical(&cert)? + "\n").into_bytes())
 }
 
@@ -211,6 +211,31 @@ fn floor(expected: &Expected, supported: &BTreeMap<&'static str, BTreeSet<String
     failures
 }
 
+/// Use the exact same producer options regardless of input encoding.
+fn compile_registry(
+    binary: &Path,
+    mode: &str,
+    source: &Path,
+    out: &Path,
+    cert: &Path,
+) -> Result<Outcome> {
+    invoke(
+        binary,
+        mode,
+        &[
+            source,
+            Path::new("-o"),
+            out,
+            Path::new("--cert-v1"),
+            cert,
+            Path::new("--claims"),
+            Path::new("registry"),
+            Path::new("--target-cairo"),
+            Path::new(hc_oracle::UPSTREAM_VERSION),
+        ],
+    )
+}
+
 fn compare_text_input(
     tallies: &mut BTreeMap<String, Tally>,
     implementation: &Implementation,
@@ -227,10 +252,12 @@ fn compare_text_input(
     for stale in [&text_out, &text_cert] {
         let _ = std::fs::remove_file(stale);
     }
-    let text_compile = invoke(
+    let text_compile = compile_registry(
         &implementation.binary,
         "compile-sierra",
-        &[sierra_text, Path::new("-o"), &text_out, Path::new("--cert-v1"), &text_cert],
+        sierra_text,
+        &text_out,
+        &text_cert,
     )?;
     let stage = format!("compile-sierra ({name} text = JSON)");
     let compared = text_compile.then(|| {
@@ -309,11 +336,8 @@ pub fn run(
             for stale in [&out, &cert] {
                 let _ = std::fs::remove_file(stale);
             }
-            let compiled = invoke(
-                &implementation.binary,
-                "compile",
-                &[&sierra_json, Path::new("-o"), &out, Path::new("--cert-v1"), &cert],
-            )?;
+            let compiled =
+                compile_registry(&implementation.binary, "compile", &sierra_json, &out, &cert)?;
 
             let stage = format!("casm ({name} = oracle)");
             let casm = compiled.then(|| Ok(Outcome::Output(std::fs::read(&out)?)))?;

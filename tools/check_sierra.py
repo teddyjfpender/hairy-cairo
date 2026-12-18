@@ -15,10 +15,10 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_corpus import CORPUS, HISTORICAL  # noqa: E402
 from check_downcasts import check as check_downcasts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = ROOT / "conformance/corpus"
 CASES = ROOT / "conformance/sierra"
 INITIAL_GAS = 1 << 40
 RESULTS = {
@@ -27,6 +27,8 @@ RESULTS = {
     "estimation": ("success", [9]),
     "estimate_signature": ("success", [17]),
     "circuit_v2": ("success", [7819]),
+    "circuit_inverse": ("success", [7819]),
+    "snapshots_bytes31": ("success", [448378203254]),
     "circuit_v2_failure": ("panic", [30828113188794245257250221355944970489240709081949230]),
 }
 
@@ -43,7 +45,7 @@ def circuit_v2() -> str:
     Keep the exact two four-limb destructors as the substitution boundary. Everything else
     (branches, range-check inputs, live results and panic path) comes from this Cairo case.
     """
-    text = (CORPUS / "circuit_inverse/program.sierra").read_text()
+    text = (HISTORICAL / "circuit_inverse/program.sierra").read_text()
     decl = "libfunc u96_limbs_less_than_guarantee_verify<4> ="
     text = text.replace(decl, "libfunc verify_v2 = u96_limbs_less_than_guarantee_verify_v2<4>;\n" + decl)
     ladder = (
@@ -128,7 +130,7 @@ def main() -> None:
     expected = set(json.loads(run(oracle, "libfuncs")))
     cairo: set[str] = set()
     cases = sorted(CORPUS.glob("*/program.sierra.json"))
-    floor = json.loads((CORPUS.parent / "expected-support.json").read_text())
+    floor = json.loads((HISTORICAL.parent / "expected-support.json").read_text())
     for compiler in ("haskell", "rust"):
         if set(floor[compiler]) != {p.parent.name for p in cases}:
             raise ValueError(f"{compiler}: coverage floor must include every Cairo case")
@@ -138,6 +140,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="hc-sierra-") as directory:
         work = Path(directory)
         sources = {s.stem: s.read_text() for s in CASES.glob("*.sierra")}
+        # New Cairo stops emitting the original enum and limb verification IDs.
+        # Replay these real Sierra programs on the current oracle and both backends.
+        for case in ("circuit_inverse", "snapshots_bytes31"):
+            sources[case] = (HISTORICAL / case / "program.sierra").read_text()
         sources["circuit_v2"] = circuit_v2()
         sources["circuit_v2_failure"] = sources["circuit_v2"].replace(", 7919>", ", 16>")
         if set(sources) != set(RESULTS) | {"limbs"}:

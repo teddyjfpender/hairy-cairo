@@ -2,7 +2,7 @@
 
 The checker restates upstream's `get_type_size_map` in `spec/HairyCairoSpec/Sierra/TypeSize.lean`;
 this runs `hc-check type-sizes` and `hc-oracle type-sizes` (cairo-lang 2.19.6) on each
-`conformance/corpus/*/program.sierra.json` and requires the two maps to be equal: the same types
+`build/targets/VERSION/corpus/*/program.sierra.json` and requires the two maps to be equal: the same types
 sized, with the same sizes.
 
 Usage: python3 -I tools/check_type_sizes.py <hc-check> <hc-oracle>
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from release_corpus import CORPUS  # noqa: E402
 
 
 def sizes(tool: str, sierra: Path) -> dict[str, int]:
@@ -29,7 +29,7 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
     checker, oracle = sys.argv[1:]
-    programs = sorted((REPO / "conformance" / "corpus").glob("*/program.sierra.json"))
+    programs = sorted(CORPUS.glob("*/program.sierra.json"))
     failures = types = 0
     for sierra in programs:
         ours, upstream = sizes(checker, sierra), sizes(oracle, sierra)

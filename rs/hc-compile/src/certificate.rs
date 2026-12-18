@@ -20,8 +20,8 @@ use crate::registry::Registry;
 /// Format tag.
 pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 
-/// Historical default when no compiler profile is specified.
-pub const UPSTREAM: &str = CairoTarget::V2_19_6.upstream();
+/// Default when no compiler profile is specified.
+pub const UPSTREAM: &str = CairoTarget::DEFAULT.upstream();
 
 fn uses_extensions(prog: &SierraProgram) -> bool {
     prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")

@@ -31,6 +31,8 @@ endif
 
 RS_BIN     := rs/target/release
 HC_ORACLE  := $(RS_BIN)/hc-oracle
+LEGACY_BIN := rs/oracle-219/target/release
+HC_LEGACY  := $(LEGACY_BIN)/hc-oracle-219
 HC_CONFORM := $(RS_BIN)/hc-conform
 HC_BENCH   := $(RS_BIN)/hc-bench
 HC         := $(RS_BIN)/hc
@@ -46,7 +48,9 @@ HC_PRODUCT  = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-product)
 HC_SUPEROPT = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-superopt)
 HC_FOLD     = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-fold)
 
-CORPUS     := conformance/corpus
+LEGACY_CORPUS := conformance/corpus
+CORPUS     := build/targets/2.22.0/corpus
+PROFILE    := conformance/profiles/2.22.0
 FORGERIES  := conformance/forgeries
 COST_TABLE := bench/cost-tables/stwo-cairo-v0.json
 SCOREBOARD := bench/results/baseline-upstream-2.19.6.json
@@ -55,16 +59,17 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
 	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
-## setup: warm the caches for the offline gate. Resolve all three Rust workspaces
+## setup: warm the caches for the offline gate. Resolve both compiler profiles
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
 setup:
-	$(PYTHON) tools/fetch_corelib.py
+	$(PYTHON) tools/fetch_corelib.py --all
 	cd rs && $(CARGO) fetch --locked
+	cd rs && $(CARGO) fetch --locked --manifest-path oracle-219/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o2/runner/Cargo.toml
 	cd spec && $(LAKE) --version
@@ -74,8 +79,8 @@ setup:
 	@command -v ormolu >/dev/null || echo "note: ormolu not installed (optional)"
 
 check-corelib:
-	$(PYTHON) tools/fetch_corelib.py --verify-only
-	$(PYTHON) tools/check_corelib.py
+	$(PYTHON) tools/fetch_corelib.py --verify-only --all
+	$(PYTHON) tools/check_corelib.py --all
 
 ## lean: build spec and checker with warnings as errors
 lean:
@@ -93,6 +98,7 @@ hs:
 ## rs: build the Rust workspace (release binaries are what conform and bench run)
 rs:
 	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace
+	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace --manifest-path oracle-219/Cargo.toml
 
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
@@ -128,13 +134,17 @@ test-lean: lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
+## corpus: regenerate and validate the current profile against the committed artifact hashes.
+corpus: rs check-corelib
+	$(PYTHON) tools/release_corpus.py --conform $(HC_CONFORM)
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
 ## review 4 needs the bench runners, D re-measures when C0_PYTHON is set). Stages an implementation lacks are PENDING and
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
-conform: rs hs lean runners check-corelib
-	$(HC_CONFORM) verify --corpus $(CORPUS)
+conform: rs hs lean runners check-corelib corpus
+	$(LEGACY_BIN)/hc-conform-219 verify --corpus $(LEGACY_CORPUS)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
@@ -144,12 +154,13 @@ conform: rs hs lean runners check-corelib
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
-	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX)
+	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX) --corpus $(CORPUS)
 	$(PYTHON) tools/check_starknet.py $(HC_SYNTAX) --hs $(HC_HS) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_entry_costs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
+	$(PYTHON) tools/check_profiles.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) --rust $(HC) --hs $(HC_HS) --checker $(HC_CHECK)
 	$(PYTHON) tools/check_entry_proofs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(PYTHON) tools/check_point_constants.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
-	$(PYTHON) tools/check_enum_v2.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
+	$(PYTHON) tools/check_enum_v2.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(RS_BIN)/hc-backend-bench --rounds 1 $(CORPUS)/*/program.sierra.json > $(SCRATCH)/backend.jsonl
 	$(PYTHON) bench/backend/run.py --upstream-fixtures --binary $(RS_BIN)/hc-backend-bench --rounds 1
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
@@ -178,17 +189,19 @@ conform: rs hs lean runners check-corelib
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
+	$(LEGACY_BIN)/hc-conform-219 differential --corpus $(LEGACY_CORPUS) --rust $(HC) --haskell $(HC_HS) \
+	  --checker $(HC_CHECK) --scratch $(SCRATCH)/legacy-differential --expect conformance/expected-support.json
 	mkdir -p $(CERTS)
 	find $(CERTS) -name '*.json' -delete
-	for dir in $(CORPUS)/*/; do \
+	for dir in $(LEGACY_CORPUS)/*/; do \
 	  name=$$(basename $$dir); \
-	  $(HC_HS) cert-casm $$dir/program.sierra.json $$dir/program.casm.json -o $(CERTS)/$$name.json; \
+	  $(HC_HS) cert-casm $$dir/program.sierra.json $$dir/program.casm.json -o $(CERTS)/$$name.json --target-cairo 2.19.6; \
 	done
 	$(HC_CHECK) $(CERTS)/*.json
-	$(HC_CONFORM) forgeries --checker $(HC_CHECK) --scratch $(SCRATCH)/forgeries \
+	$(LEGACY_BIN)/hc-conform-219 forgeries --checker $(HC_CHECK) --scratch $(SCRATCH)/forgeries \
 	  --envelopes $(FORGERIES)/encoding --envelopes $(FORGERIES)/envelope \
 	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done) \
-	  --recipes $(RECIPES) --corpus $(CORPUS)
+	  --recipes $(RECIPES) --corpus $(LEGACY_CORPUS)
 	O1_RUN="$(or $(O1_RUN),$(abspath $(RUNNERS))/release/o1-run)" $(PYTHON) $(FORGERIES)/review2/run.py
 	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
@@ -200,7 +213,7 @@ readiness:
 
 ## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
 ## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)
-bench: rs lean check-corelib
+bench: rs lean check-corelib corpus
 	$(HC_BENCH) --programs bench/programs --programs $(CORPUS) \
 	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5 \
 	  --parity bench/parity --cairo0 bench/cairo0/results.json \
@@ -220,7 +233,7 @@ fuzz-o2: runners hs lean
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
 
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
-proof-gaps:
+proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
 
 ## check: the gate
@@ -232,7 +245,7 @@ ci: check
 	$(MAKE) package
 
 ## package: local, unsigned host artifact. The oracle and VM only run during qualification.
-package: hs rs lean runners check-corelib
+package: hs rs lean runners check-corelib corpus
 	$(PYTHON) tools/package_preview.py create --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run \
 	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT)
 
@@ -244,11 +257,11 @@ libfuncs: rs
 
 ## pin-corpus: re-pin the corpus from the oracle (review the diff before committing)
 pin-corpus: rs check-corelib
-	$(HC_CONFORM) pin --corpus $(CORPUS)
+	$(PYTHON) tools/release_corpus.py --conform $(HC_CONFORM) --update
 
 ## forge: regenerate the Sierra->CASM forgery recipes from the corpus (review the diff)
 forge: rs
-	$(HC_CONFORM) forge --corpus $(CORPUS) --out $(RECIPES)
+	$(LEGACY_BIN)/hc-conform-219 forge --corpus $(LEGACY_CORPUS) --out $(RECIPES)
 
 ## clean: build outputs only (never sources); run `cargo clean`, `cabal clean`, `lake clean` per tree
 clean:

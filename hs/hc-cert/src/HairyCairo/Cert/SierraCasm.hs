@@ -58,7 +58,7 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
-import HairyCairo.Sierra.Target (CairoTarget (..), targetMarker)
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, targetMarker)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize, usesSierraExtensions)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
@@ -391,7 +391,7 @@ v1Certificate = v1CertificateWith Baseline
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
 v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateWith claims prog compiled =
-  v1CertificateFor (effectiveTarget Cairo219 prog compiled) claims prog compiled
+  v1CertificateFor (effectiveTarget defaultCairoTarget prog compiled) claims prog compiled
 
 -- | Bind v1 to the selected compiler even when the declarations alone are ambiguous.
 v1CertificateFor :: CairoTarget -> Claims -> Program -> CompiledProgram -> Either String Value
@@ -556,7 +556,7 @@ gasMetaFormat = "hc-meta/gas/v1"
 -- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
 -- checker recomputes and compares (OBL-META-BIND).
 gasMeta :: Text -> Program -> CompiledProgram -> Value
-gasMeta = gasMetaFor Cairo219
+gasMeta = gasMetaFor defaultCairoTarget
 
 -- | Retain the minimum supported profile on extensions even if a caller
 -- bypasses the CLI's target validation.
