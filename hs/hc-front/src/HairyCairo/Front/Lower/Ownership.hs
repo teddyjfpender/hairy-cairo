@@ -12,7 +12,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
-import HairyCairo.Front.Core (Program (progTypes), QualName, Ty (..))
+import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), Program (progTypes), QualName (..), Ty (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Placement
@@ -189,6 +189,44 @@ pack = traverse $ \(dst, src) -> do
   t <- ty src
   pure (Invoke (typed "store_temp" t) [src] [dst])
 
+useCount :: LFunction -> LVar -> Int
+useCount fn = count
+  where
+    inputs (LBlock ss end) = concat [args | Invoke _ args _ <- ss] <> case end of
+      EndMatch _ xs _ -> xs
+      EndGoto _ pairs -> map snd pairs
+      EndReturn xs -> xs
+    used = Map.fromListWith (+) [(v, 1 :: Int) | block <- Map.elems (lfnBlocks fn), v <- inputs block]
+    count v = Map.findWithDefault 0 v used
+
+-- A private array whose only observation is its final length need not
+-- allocate a segment. Require one use of each array and snapshot. Keep
+-- element evaluation, including calls and side effects, and only discard
+-- elements with both Copy and Drop so this cannot conceal a linearity error.
+foldPrivateArrays :: Program -> LFunction -> LFunction
+foldPrivateArrays p fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
+  where
+    count = useCount fn
+    rewrite (LBlock ss end) =
+      let (_,removed,rev) = foldl' visit (Map.empty,Set.empty,[]) ss
+          keep (Invoke _ _ outs) = not (any (`Set.member` removed) outs)
+      in LBlock (filter keep (reverse rev)) end
+    visit (arrays,removed,rev) stmt =
+      let unchanged = (arrays,removed,stmt:rev)
+          record v n chain = (Map.insert v (n,Set.insert v chain) arrays,removed,stmt:rev)
+      in case stmt of
+        Invoke (Op "array_new" [Type item]) [] [v]
+          | copyable p item && droppable p item -> record v 0 Set.empty
+        Invoke (Op "array_append" _) [prev,_] [v]
+          | count prev == 1, Just (n,chain) <- Map.lookup prev arrays -> record v (n+1) chain
+        Invoke (Op "snapshot_take" _) [prev] [_,snap]
+          | count prev == 1, Just (n,chain) <- Map.lookup prev arrays -> record snap n chain
+        Invoke (Op "array_len" _) [snap] [out]
+          | count snap == 1, Just (n,chain) <- Map.lookup snap arrays ->
+              let tyConst = TyCon (QualName ["Const"]) [GType usize,GConst (ConstInt n)]
+              in (arrays,removed <> chain,Invoke (typed "const_as_immediate" tyConst) [] [out]:rev)
+        _ -> unchanged
+
 -- Projecting a single field and immediately boxing it again can reuse the
 -- original box. Require a single use of the product and no other use of its
 -- fields. The ordinary linearity pass still checks Drop on discarded fields.
@@ -201,12 +239,7 @@ boxedProjection fn =
         | otherwise = info
   in fn {lfnBlocks = fmap fst reduced, lfnVars = Map.mapWithKey adjust (lfnVars fn)}
   where
-    inputs (LBlock ss end) = concat [args | Invoke _ args _ <- ss] <> case end of
-      EndMatch _ xs _ -> xs
-      EndGoto _ pairs -> map snd pairs
-      EndReturn xs -> xs
-    used = Map.fromListWith (+) [(v, 1 :: Int) | block <- Map.elems (lfnBlocks fn), v <- inputs block]
-    count v = Map.findWithDefault 0 v used
+    count = useCount fn
     rewrite (LBlock ss end) = let (ss',bs) = go ss in (LBlock ss' end,bs)
     go ( Invoke (Op "unbox" [Type t]) [arg] [value]
        : Invoke (Op "struct_deconstruct" [Type u]) [value'] fields
@@ -245,7 +278,7 @@ linearise prog fns = traverse (lineariseFn prog (unknownCalls fns)) fns
 
 lineariseFn :: Program -> Set QualName -> LFunction -> Either FrontError LFunction
 lineariseFn prog unknown raw = do
-  let (tracked,scheduled) = placement unknown (boxedProjection raw)
+  let (tracked,scheduled) = placement unknown (foldPrivateArrays prog (boxedProjection raw))
       fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
       plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
@@ -284,6 +317,9 @@ lineariseFn prog unknown raw = do
             _ -> prepare direct immediate plus op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
+            (Op "const_as_immediate" _, [], [v]) | Set.notMember v after -> do
+              _ <- destruct prog (Set.singleton v)
+              pure []
             _ -> do
               drops <- destruct prog (Set.fromList outs Set.\\ after)
               pure (dups <> prefix <> [Invoke op values outs] <> drops)
