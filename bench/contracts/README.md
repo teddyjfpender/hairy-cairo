@@ -6,34 +6,45 @@ and [ecosystem](../ecosystem/README.md) suites. The latter includes the
 standalone Death Mountain NFT renderer. The main game requires Dojo and
 is outside the suite.
 
-## First measured layout
+## Checked execution with the original charges
 
-The [v2 layout run](layout.json) uses checked stack reservations and
-direct branches. All 281 high-budget calls matched their expected return
-or panic data, visible gas, builtin counts and syscall traces. Across
-this mix of calls, 187 used fewer VM steps and 94 tied. No call used
-more steps or memory holes. The ten complete classes shrank from
-302,139 to 301,103 words.
+The [v4 layout and short product run](results.json) uses a separate
+checked lowering for classes with eligible multiplications and a new
+layout for direct branches. All 281 calls took fewer VM steps, including
+the 14 expected panics. No call used more memory holes or range checks.
+The return or panic data, gas and ordered host effects matched. This
+result describes these specific fixtures, with one initial budget of
+2^40 gas. A shared suite with more inexpensive getters or fewer swaps
+would have a different aggregate.
 
-| Workload | Calls | Fewer steps | Upstream steps | Packed steps |
+| Workload | Calls | Upstream steps | Optimized steps | Reduction |
 | --- | ---: | ---: | ---: | ---: |
-| Ekubo Core | 180 | 133 | 253,509 | 250,822 |
-| OpenZeppelin ERC20 | 11 | 4 | 2,455 | 2,438 |
-| OpenZeppelin account | 5 | 3 | 857 | 854 |
-| OpenZeppelin ERC721 | 12 | 7 | 7,578 | 7,567 |
-| OpenZeppelin multisig mock | 14 | 4 | 3,710 | 3,698 |
-| Death Mountain renderer | 9 | 7 | 13,044 | 13,030 |
-| Golden Token | 11 | 7 | 3,048 | 3,036 |
-| Number Guess | 10 | 0 | 6,443 | 6,443 |
-| Vesu SingletonV2 | 14 | 11 | 5,982 | 5,899 |
-| Vesu Pool | 15 | 11 | 6,077 | 5,994 |
-| Total | 281 | 187 | 302,703 | 299,781 |
+| Ekubo Core | 180 | 253,509 | 224,921 | 11.28% |
+| OpenZeppelin ERC20 | 11 | 2,455 | 2,401 | 2.20% |
+| OpenZeppelin account | 5 | 857 | 839 | 2.10% |
+| OpenZeppelin ERC721 | 12 | 7,578 | 7,245 | 4.39% |
+| OpenZeppelin multisig mock | 14 | 3,710 | 3,623 | 2.35% |
+| Death Mountain renderer | 9 | 13,044 | 12,634 | 3.14% |
+| Golden Token | 11 | 3,048 | 2,855 | 6.33% |
+| Number Guess | 10 | 6,443 | 6,331 | 1.74% |
+| Vesu SingletonV2 | 14 | 5,982 | 4,948 | 17.29% |
+| Vesu Pool | 15 | 6,077 | 5,040 | 17.06% |
+| **Total** | **281** | **302,703** | **270,837** | **10.53%** |
 
-The ten successful swaps took 118,064 → 116,567 steps. The first took
-8,932 → 8,811, spent 2,612,604 runner gas in both versions and returned
-989 for 1,000 in. ERC20 `transfer_from` took 573 → 566 and the renderer's
-`token_uri` took 10,813 → 10,807. The aggregate step reduction is 0.97%
-and depends on the calls. Ekubo accounts for 84% of baseline steps.
+| Resource | Upstream | Optimized | Reduction |
+| --- | ---: | ---: | ---: |
+| Range checks | 47,866 | 37,741 | 21.15% |
+| Memory holes | 214,386 | 185,021 | 13.70% |
+| CASM words across ten complete classes | 302,139 | 289,385 | 4.22% |
+
+The ten successful Ekubo swaps took 118,064 → 101,331 steps and
+21,973 → 16,456 range checks. Savings ranged from 12.97% to 15.07%
+of steps per swap. The first swap spent 2,612,604 runner gas on both
+paths and returned 989 for 1,000 in. ERC20 `transfer_from` took
+573 → 560 steps and the renderer's `token_uri` took 10,813 → 10,438.
+Ekubo accounts for 84% of baseline steps. The earlier
+[v2 layout run](layout.json) used 299,781 steps on the same calls,
+with 187 improvements, 94 ties and the original multiplication verifier.
 
 ## Reproduce
 
@@ -50,13 +61,21 @@ python3 -I bench/backend/run.py --classes "$CLASSES" --rounds 1 \
 export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
 python3 -I bench/contracts/run.py --ekubo "$CLASSES" \
   --decoded build/decoded-ekubo --ecosystem "$work" \
-  --save build/contract-bundles --out build/execution.json
+  --compact-products --save build/contract-bundles --out build/execution.json
 ```
 
 Choose fresh output paths. Use `--bundle-root build/contract-bundles`
 in place of `--save` to independently verify and replay a previous build.
 `--stock-only` checks just the reference fixtures. Add `--profile` for
 per-PC reference counts or `--only ekubo` for a single class.
+
+Use `--compact-products` on both construction and replay for the
+[alternative multiplication verifier](../../docs/adr/0043-metered-products.md).
+Each changed lowering has its own complete receipt. The runner requires
+the same counts for all builtins apart from the reported range-check pair.
+The `builtins` object records the reference counts. Where `range_checks` is
+absent the candidate used the same number. Omit `--compact-products` on
+both commands for the ordinary metered layout.
 
 ## What is measured
 
@@ -66,7 +85,7 @@ rolls back the transaction. Expectations include ABI-encoded return
 values. Every observed syscall must have a trace handler. The driver
 compares ordered effects including storage keys and values and event
 payloads before retaining a digest. It also compares return or panic
-data, gas counters, builtins and syscall counts. Step counts exclude
+data, gas counters, builtin usage and syscall counts. Step counts exclude
 the runner's entry wrapper. Memory holes come from the complete VM run.
 The default starting budget is 2^40. The gas number measures the change
 in the runner's gas counter, including its entry charge.

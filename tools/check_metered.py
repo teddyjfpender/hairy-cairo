@@ -229,6 +229,52 @@ def challenge(tools, source, work, bundle, verify):
     return count
 
 
+def check_products(tools, work):
+    """Expose the corpus mix function as main, preserving its numeric IDs."""
+    work.mkdir()
+    source = work / "mix.sierra.json"
+    original = (CORPUS / "wide_mul/program.sierra.json").read_text()
+    source.write_text(original.replace("::main", "::example").replace("::mix", "::main"))
+    options = argparse.Namespace(**vars(tools))
+    options.compact_products = True
+    report, bundle, verify = build(options, source, work, must_change=True)
+    require("products" in report["rewrites"], "did not exercise short products")
+    limit = 1 << 128
+    inputs = (0, 1, (1 << 64) - 1, 1 << 64, limit - 1)
+    for x in inputs:
+        for y in inputs:
+            args = [0, 0, x, y]
+            pair = compare(tools.runner, source, bundle, args, GAS, products=True)
+            expected = [str((x * y) % limit), str((x * y) // limit)]
+            digest = sha256(json.dumps(expected, separators=(",", ":")).encode()).hexdigest()
+            a, b = pair["range_checks"]
+            require(pair["status"] == "success" and pair["values_sha256"] == digest
+                    and a - b == 3 and pair["steps"][0] > pair["steps"][1],
+                    f"incorrect or unsaved product {x} * {y}")
+    flags = ["--meta", bundle / "base.meta.json", "--costs", work / "trusted.json", "--json"]
+    short = [tools.check, "sierra-casm-products", source]
+    normal = [tools.check, "sierra-casm-complete", source]
+    for cmd, stage in ((normal, "products"), (short, "base")):
+        call(*cmd, bundle / f"{stage}.casm.json", bundle / f"{stage}.cert.json", *flags, reject=True)
+    proof = bundle / "products.cert.json"
+    for hint in ("DivMod", "WideMul128"):
+        changed = read(bundle / "products.casm.json")
+        row = next(i for i in changed["instructions"] if any(hint in h for h in i["hints"]))
+        row["hints"] = []
+        bad = work / "edited.json"
+        bad.write_text(json.dumps(changed, sort_keys=True, separators=(",", ":")) + "\n")
+        call(*short, bad, proof, *flags, reject=True)
+    env = environment(tools)
+    call(*(item for item in verify if item != "--compact-products"), env=env, reject=True)
+    receipt = bundle / "products.receipt.json"
+    original_bytes = receipt.read_bytes()
+    receipt.write_bytes((bundle / "base.receipt.json").read_bytes())
+    call(*verify, env=env, reject=True)
+    receipt.write_bytes(original_bytes)
+    call(*verify, env=env)
+    return len(inputs) ** 2, 6
+
+
 def arguments(parser):
     for name in ("hc", "oracle", "check", "runner", "superopt"):
         parser.add_argument(name, type=Path)
@@ -253,6 +299,8 @@ def main():
         require(outcomes[0] == "entry-refusal" and outcomes[edge - 1] == "panic" and outcomes[edge] == "success",
                 f"lost metered regression coverage {outcomes}")
         attacks = challenge(tools, source, work, bundle, verify)
+        cases, controls = check_products(tools, work / "products")
+        attacks += controls
         second = work / "entry"
         second.mkdir()
         entries = second / "entries.json"
@@ -262,7 +310,7 @@ def main():
         call(*check, env=environment(tools), reject=True)
         print(f"Metered bundles: {changed['steps']} steps, {changed['bytecode_len']} words, "
               f"unchanged gas {changed['gas_consumed']}, {len(budgets) + 1} budgets, "
-              f"{attacks + 1} negative checks including changed entry costs")
+              f"{cases} boundary products, {attacks + 1} negative checks including changed entry costs")
 
 
 if __name__ == "__main__":

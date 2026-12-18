@@ -134,6 +134,28 @@ pass separately. It requires the same return or panic data, observable
 gas and builtin usage, and rejects increases in steps, bytecode words or
 memory holes. A lower step count alone does not lower the gas charge.
 
+The separate [metered replay](metered.json) uses the original Sierra
+and charges with `--compact-products`. The 132 primary inputs included
+74 with fewer steps, 58 ties and no regressions. CASM shrank on 98
+programs, 20 used fewer range checks and two had fewer memory holes.
+The primary total was 1,344,980 → 1,309,840 steps. For example,
+`programs/u256_mulmod` fell from 68,840 to 54,239 and the corpus
+`amm_swap` from 3,116 to 2,564. There are also
+[contract entry-point results](../contracts/README.md).
+
+The run covers 444 cases including alternate arguments on changed
+programs and selected budgets near gas transitions. Of these, 43
+were refused at entry and 111 panicked. All 401 executed cases matched
+the reference status, values, gas and non-range-check builtins.
+No measured resource increased. Fifteen programs could only be
+returned verbatim. Their entries copy the reference counts after
+checking byte identity. The 117 others used structured CASM.
+
+```sh
+export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+python3 -I bench/board/metered.py --compact-products --out build/metered.json
+```
+
 The resource comparison applies [ADR 0009](../../docs/adr/0009-cairo0-parity-north-star.md)
 to each distinct workload. It compares every builtin individually and
 retains zero baselines for pass counts. Ratios use only pairs where

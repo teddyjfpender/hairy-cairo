@@ -76,7 +76,11 @@ def stats(rows):
               "entry_refusals": sum(t["status"] == "entry-refusal" for t in tests)}
     for group, records in (("primary", first), ("all", tests)):
         for metric in ("steps", "memory_holes", "bytecode_len", "range_checks"):
-            pairs = [t[metric] for t in records if metric in t]
+            if metric == "range_checks":
+                pairs = [t.get(metric, [t["builtins"].get("range_check_builtin", 0)] * 2)
+                         for t in records if "builtins" in t]
+            else:
+                pairs = [t[metric] for t in records if metric in t]
             counts[f"{group}_{metric}"] = dict(fewer=sum(a > b for a, b in pairs), tied=sum(a == b for a, b in pairs),
                                                more=sum(a < b for a, b in pairs))
     return counts
