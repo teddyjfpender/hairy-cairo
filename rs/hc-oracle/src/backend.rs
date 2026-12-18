@@ -61,14 +61,18 @@ impl Trial {
         })
     }
 
-    /// Decode a Starknet class and obtain the entry indices from its ABI
-    /// table. The packaged class must agree with the provided Scarb output.
-    pub fn starknet(source: &[u8], scarb: &[u8]) -> Result<Self> {
+    /// Extract both backend inputs before calling either compiler. This also
+    /// permits a rejection comparison if the reference wrapper cannot lower.
+    pub fn extract_class(source: &[u8]) -> Result<Self> {
         let class: ContractClass = serde_json::from_slice(source)?;
         let extracted = class.extract_sierra_program(false)?;
-        let sierra = serde_json::to_vec(&extracted.program.clone().into_artifact())?;
+        Self::from_entries(&class, &extracted.program)
+    }
+
+    fn from_entries(class: &ContractClass, program: &Program) -> Result<Self> {
+        let sierra = serde_json::to_vec(&program.clone().into_artifact())?;
         let mut trial = Self::ordinary(sierra)?;
-        ensure!(trial.program == extracted.program, "Sierra round trip changed the program");
+        ensure!(&trial.program == program, "Sierra round trip changed the program");
         let points = &class.entry_points_by_type;
         for point in points.constructor.iter().chain(&points.external).chain(&points.l1_handler) {
             let func =
@@ -76,6 +80,15 @@ impl Trial {
             trial.entries.insert(func.entry_point.0, i64::from(ENTRY_POINT_COST));
         }
         trial.config = crate::casm::entry_config(&trial.program, &trial.entries)?;
+        Ok(trial)
+    }
+
+    /// Decode a Starknet class and obtain the entry indices from its ABI
+    /// table. The packaged class must agree with the provided Scarb output.
+    pub fn starknet(source: &[u8], scarb: &[u8]) -> Result<Self> {
+        let class: ContractClass = serde_json::from_slice(source)?;
+        let extracted = class.extract_sierra_program(false)?;
+        let mut trial = Self::from_entries(&class, &extracted.program)?;
         let packaged = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
         let reference: CasmContractClass = serde_json::from_slice(scarb)?;
         ensure!(packaged.bytecode == reference.bytecode, "Scarb and oracle bytecode differ");
