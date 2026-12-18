@@ -5,6 +5,7 @@ module HairyCairo.Front.Resolve.Project
   ( loadProject
   , loadProjectWith
   , loadProjectFor
+  , loadProjectWithMetadataFor
   , sourceRoots
   , projectSources
   ) where
@@ -19,11 +20,13 @@ import Data.Text qualified as T
 import HairyCairo.Front.Expand.Attributes (enabledWith)
 import HairyCairo.Front.Parser (SyntaxError)
 import HairyCairo.Front.Resolve.Manifest
+import HairyCairo.Front.Resolve.Metadata (loadMetadata)
 import HairyCairo.Front.Resolve.Scarb
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist)
+import System.Environment (lookupEnv)
 import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
 
 loadProject :: FilePath -> IO (Either SyntaxError (Crate Span))
@@ -35,7 +38,14 @@ loadProjectWith :: Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
 loadProjectWith = loadProjectFor defaultCairoTarget
 
 loadProjectFor :: CairoTarget -> Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
-loadProjectFor version metered path = runExceptT (load Map.empty Set.empty False path)
+loadProjectFor version metered path = do
+  metadata <- lookupEnv "HC_SCARB_METADATA"
+  loadProjectWithMetadataFor version metered metadata path
+
+-- | Explicit metadata selects a trusted, already-resolved Scarb graph for
+-- package inputs. Direct .cairo files and cairo_project.toml are unchanged.
+loadProjectWithMetadataFor :: CairoTarget -> Bool -> Maybe FilePath -> FilePath -> IO (Either SyntaxError (Crate Span))
+loadProjectWithMetadataFor version metered metadata path = runExceptT (load Map.empty Set.empty False path)
   where
     load known ancestors dependency input = do
       target <- fileIO (canonicalizePath input)
@@ -90,6 +100,7 @@ loadProjectFor version metered path = runExceptT (load Map.empty Set.empty False
           case crates of
             [] -> problem "missing [crate_roots] in cairo_project.toml"
             (_, main) : rest -> pure main {crateDependencies = Map.fromList rest, crateManifests = [root]}
+        "Scarb.toml" | Just file <- metadata -> loadMetadata version metered root file
         "Scarb.toml" -> do
           plans <- if Map.member root known then pure known else resolveScarb root
           plan <- maybe (problem ("missing Scarb package " <> T.pack root)) pure (Map.lookup root plans)
@@ -108,7 +119,10 @@ loadProjectFor version metered path = runExceptT (load Map.empty Set.empty False
           | otherwise -> problem ("expected a Cairo source or package at " <> T.pack root)
 
     discover base = do
-      let choices = ["cairo_project.toml", "Scarb.toml", "lib.cairo", "src" </> "lib.cairo"]
+      let project = case metadata of
+            Just _ -> ["Scarb.toml", "cairo_project.toml"]
+            Nothing -> ["cairo_project.toml", "Scarb.toml"]
+          choices = project <> ["lib.cairo", "src" </> "lib.cairo"]
           first [] = problem ("no Cairo project at " <> T.pack base)
           first (candidate : rest) = do
             present <- fileIO (doesFileExist (base </> candidate))

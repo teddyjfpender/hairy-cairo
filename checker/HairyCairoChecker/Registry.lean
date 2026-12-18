@@ -112,6 +112,8 @@ inductive Impl where
   | enumInit (selector : Int) (padding : Nat)
   /-- `enum_match` for a two-variant enum. -/
   | enumMatch (innerLen size₀ size₁ : Nat)
+  /-- Empty legacy match under the constructor validity premise. -/
+  | enumMatchZero
   /-- Single-variant match. Only the selector is removed. -/
   | enumMatchOne (size : Nat)
   /-- `build_identity`: `upcast`, every `ToFelt252`, `unwrap_non_zero`, `disable_ap_tracking`, … -/
@@ -340,6 +342,7 @@ def Impl.sem : Impl → ExecSem
   | .eq => fun _ => uintEq
   | .enumInit sel pad => fun _ => Sierra.enumInit sel pad
   | .enumMatch n s₀ s₁ => fun _ => enumMatch2 n s₀ s₁
+  | .enumMatchZero => fun _ => Sierra.enumMatchN 0 []
   | .enumMatchOne n => fun _ => Sierra.enumMatchOne n
   | .passthrough => fun _ => Sierra.passthrough
   | .revokeAp => fun _ => Sierra.passthrough
@@ -466,6 +469,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .eq => uintEqImpl T ins
   | .enumInit sel pad => enumInitImpl sel pad ins
   | .enumMatch n s₀ s₁ => enumMatch2Impl n s₀ s₁ T ins
+  | .enumMatchZero => enumMatchZeroImpl ins
   | .enumMatchOne n => enumMatchOneImpl n ins
   | .passthrough => passthroughImpl ins
   | .revokeAp => if ins = [] then passthroughImpl ins else none
@@ -618,6 +622,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | eq => intro _; exact (uintEqImpl_sound h).heap
   | enumInit sel pad => intro _; exact (enumInitImpl_sound h).heap
   | enumMatch n s₀ s₁ => intro _; exact (enumMatch2Impl_sound h).heap
+  | enumMatchZero => intro _; exact (enumMatchZeroImpl_sound h).2.heap
   | enumMatchOne n => intro _; exact (enumMatchOneImpl_sound h).heap
   | passthrough => intro _; exact (passthroughImpl_sound h).heap
   | revokeAp =>
@@ -806,6 +811,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .eq => ``HairyCairoSpec.Refine.uintEqImpl_sound
   | .enumInit _ _ => ``HairyCairoSpec.Refine.enumInitImpl_sound
   | .enumMatch _ _ _ => ``HairyCairoSpec.Refine.enumMatch2Impl_sound
+  | .enumMatchZero => ``HairyCairoSpec.Refine.enumMatchZeroImpl_sound
   | .enumMatchOne _ => ``HairyCairoSpec.Refine.enumMatchOneImpl_sound
   | .passthrough => ``HairyCairoSpec.Refine.passthroughImpl_sound
   | .revokeAp => ``HairyCairoSpec.Refine.passthroughImpl_sound

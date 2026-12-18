@@ -1174,9 +1174,9 @@ def positive_cast() -> str:
             .replace("downcast<felt252, B>", "downcast<A, B>").replace("arg: felt252", "arg: A"))
 
 
-def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
-                  program: str, impl: str) -> int:
-    """Check the exact witness before perturbing otherwise valid singleton, cast or product claims."""
+def checked_sample(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
+                   program: str) -> tuple[Mutations, bytes]:
+    """Compare all three producers and check the metered proof before mutation."""
     work.mkdir()
     text, sierra = work / "program.sierra", work / "program.sierra.json"
     asm, cert = work / "program.casm.json", work / "cert.json"
@@ -1190,14 +1190,234 @@ def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work
     data = json.loads(cert.read_bytes())
     for compiler in compilers:
         compiled, generated = work / "compiled.casm", work / "compiled.json"
-        run(compiler, "compile", sierra, "-o", compiled, "--cert-v1", generated, "--claims", "registry")
+        run(compiler, "compile", sierra, "-o", compiled, "--cert-v1", generated, "--claims", "registry",
+            "--target-cairo", data["upstream"].removeprefix("cairo-lang-"))
         if generated.read_bytes() != cert.read_bytes() or read_casm(compiled) != read_casm(asm):
             raise ValueError(f"{compiler}: different claims or CASM for {work.name}")
     report = run(checker, "sierra-casm-complete", sierra, asm, cert, "--meta", meta, "--costs", costs)
-    if data["statements"][0]["impl"] != impl or b"check_sound applies" not in report:
+    if data["scope"] != "complete" or b"check_sound applies" not in report:
         raise ValueError(f"unverified {work.name}: {report!r}")
     ids = invoked_ids(json.loads(sierra.read_bytes()))
-    trial = Mutations(checker, work, work, data, ids)
+    return Mutations(checker, work, work, data, ids), report
+
+
+def declared_type(name: str, body: str, *, linear: bool = False) -> str:
+    can_copy = str(not linear).lower()
+    return (f"type {name} = {body} [storable: true, drop: {can_copy}, dup: {can_copy}, "
+            "zero_sized: false];\n")
+
+
+def bounded_division(n: int, d: int, lo: int = 1) -> str:
+    """Sierra ranges are inclusive. Reuse a name if two output types coincide."""
+    types = declared_type("RangeCheck", "RangeCheck", linear=True)
+    names = {}
+    for ty, bounds in (("A", (0, n-1)), ("B", (lo, d-1)), ("Q", (0, (n-1)//max(lo, 1))),
+                       ("R", (0, d-2))):
+        if bounds not in names:
+            types += declared_type(ty, f"BoundedInt<{bounds[0]}, {bounds[1]}>")
+            names[bounds] = ty
+    types += declared_type("NZ", "NonZero<B>")
+    return types + f"""
+libfunc div = bounded_int_div_rem<A, B>;
+libfunc discard_q = drop<{names[0, (n-1)//max(lo, 1)]}>;
+libfunc discard_r = drop<{names[0, d-2]}>;
+libfunc store = store_temp<RangeCheck>;
+
+div(rc, a, b) -> (next, q, r);
+discard_q(q) -> ();
+discard_r(r) -> ();
+store(next) -> (end);
+return(end);
+
+demo::main@0(rc: RangeCheck, a: A, b: NZ) -> (RangeCheck);
+"""
+
+
+def split_number(nonzero: bool) -> str:
+    types = declared_type("RangeCheck", "RangeCheck", linear=True)
+    if nonzero:
+        for name, ty in (("i8", "i8"), ("A", "NonZero<i8>"), ("L", "BoundedInt<-128, -1>"),
+                         ("H", "BoundedInt<0, 127>"), ("Low", "NonZero<L>"), ("High", "NonZero<H>")):
+            types += declared_type(name, ty)
+        op = "bounded_int_constrain<A, 0>"
+    else:
+        types += declared_type("A", "u16") + declared_type("Low", "i8")
+        op = "downcast<A, Low>"
+    return types + f"""
+libfunc split = {op};
+libfunc discard = drop<Low>;
+{"libfunc other = drop<High>;" if nonzero else ""}
+libfunc align = branch_align;
+libfunc store = store_temp<RangeCheck>;
+
+split(rc, x) {{ fallthrough(r, low) miss(s{", high" if nonzero else ""}) }};
+align() -> ();
+discard(low) -> ();
+store(r) -> (out);
+return(out);
+miss:
+align() -> ();
+{"other(high) -> ();" if nonzero else ""}
+store(s) -> (end);
+return(end);
+
+demo::main@0(rc: RangeCheck, x: A) -> (RangeCheck);
+"""
+
+
+def delayed_inverse() -> str:
+    types = "".join(declared_type(name, name, linear=True)
+                    for name in ("RangeCheck", "GasBuiltin", "U128MulGuarantee"))
+    types += declared_type("u128", "u128")
+    types += declared_type("U", "Struct<ut@core::integer::u256, u128, u128>")
+    types += declared_type("NZ", "NonZero<U>")
+    verified = "\n".join(f"verify(rc{i}, g{i}) -> (rc{i+1});" for i in range(8))
+    return types + f"""
+libfunc inv = u256_guarantee_inv_mod_n;
+libfunc discard = drop<NZ>;
+libfunc verify = u128_mul_guarantee_verify;
+libfunc align = branch_align;
+libfunc store = store_temp<RangeCheck>;
+libfunc store_gas = store_temp<GasBuiltin>;
+libfunc refund = redeposit_gas;
+
+inv(rc, a, b) {{ fallthrough(rc0, answer, g0, g1, g2, g3, g4, g5, g6, g7) miss(r0, h0, h1) }};
+align() -> ();
+discard(answer) -> ();
+store_gas(gas) -> (saved);
+refund(saved) -> (balance);
+{verified}
+store(rc8) -> (out);
+store_gas(balance) -> (ok);
+return(out, ok);
+miss:
+align() -> ();
+store_gas(gas) -> (saved2);
+refund(saved2) -> (balance2);
+verify(r0, h1) -> (r1);
+verify(r1, h0) -> (r2);
+store(r2) -> (end);
+store_gas(balance2) -> (err);
+return(end, err);
+
+demo::main@0(rc: RangeCheck, gas: GasBuiltin, a: U, b: NZ) -> (RangeCheck, GasBuiltin);
+"""
+
+
+def empty_match() -> str:
+    """A dead branch has a typed uninhabited payload and no legacy CASM trap."""
+    return """type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Never = Enum<ut@Never> [storable: true, drop: true, dup: true, zero_sized: false];
+type E = Enum<ut@E, felt252, Never> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc unwrap = enum_match<E>;
+libfunc align = branch_align;
+libfunc store = store_temp<felt252>;
+libfunc absurd = enum_match<Never>;
+
+unwrap(arg) { fallthrough(x) dead(y) };
+align() -> ();
+store(x) -> (out);
+return(out);
+dead:
+align() -> ();
+absurd(y) { };
+
+demo::main@0(arg: E) -> (felt252);
+"""
+
+
+def reject_source(trial: Mutations, program: dict, label: str, reason: str):
+    """Rebind metadata so only the changed Sierra obligation explains refusal."""
+    source, meta = trial.command[2], trial.command[-1]
+    try:
+        changed, metadata = source.with_name("altered.json"), meta.with_name("altered.meta")
+        changed.write_text(json.dumps(program))
+        data = json.loads(meta.read_bytes())
+        data["sierra_sha256"] = hashlib.sha256(changed.read_bytes()).hexdigest()
+        metadata.write_text(json.dumps(data))
+        trial.command[2], trial.command[-1] = changed, metadata
+        trial.reject(label, reason)
+    finally:
+        trial.command[2], trial.command[-1] = source, meta
+
+
+def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
+    """Reach both sides of each bounded division rule, and the largest legal denominator."""
+    def check(name: str, program: str) -> tuple[Mutations, bytes]:
+        return checked_sample(oracle, checker, compilers, root / name, program)
+
+    factor = 2**123 + 17 * 2**64
+    cases = [
+        ("small_rhs", bounded_division(2**128, factor), "bounded_div_rem", (2,)),
+        ("small_q", bounded_division(factor, factor+1), "bounded_div_rem_four", (3, 7)),
+        ("split", bounded_division(factor+1, factor+1), "bounded_div_rem_four", (3, 7, 9, 13)),
+        ("split_max", bounded_division(2**128, 2**128+1), "bounded_div_rem_four", (3, 7, 9, 13)),
+        ("split_nz", split_number(True), "bounded_int_constrain", (1, 6)),
+        ("cast_signed", split_number(False), "downcast", (3, 8)),
+    ]
+    count = 0
+    for name, program, impl, offsets in cases:
+        trial, _ = check(name, program)
+        first = trial.cert["statements"][0]
+        if first["impl"] != impl or len(first["hints"]) != (2 if len(offsets) == 4 else 1):
+            raise ValueError(f"{name}: unexpected layout")
+        trial.words(trial.ids[0], [(f"alter bound or split jump at word {i}", i, -1) for i in offsets])
+        for hint in first["hints"]:
+            asm = deepcopy(trial.casm)
+            row = next(r for r in asm["instructions"] if r["pc"] == hint["pc"])
+            row["hints"][0] = re.sub(r"offset: -?\d+", "offset: 37", row["hints"][0], count=1)
+            trial.reject("change arithmetic hint input", "OBL-GLUE-HINT", casm=asm)
+        edited = deepcopy(trial.cert)
+        edited["statements"][0]["branches"][0]["refs_out"][0][0]["binop"]["b"]["imm"] = "0"
+        trial.reject("omit range-check consumption", "certificate branch disagrees", cert=edited)
+        count += trial.count
+
+    trial, report = check("dead_arm", empty_match())
+    if (trial.cert["statements"][-1]["impl"] != "enum_match_empty"
+            or b"external_empty_enum=1" not in report):
+        raise ValueError("unlabelled reliance on an uninhabited enum")
+    for site in (0, 4):
+        edited = deepcopy(trial.cert)
+        edited["scope"] = "partial"
+        edited["statements"][site].update(impl="uncertified", hints=[])
+        trial.reject("omit the carrier or its alignment", "OBL-GLUE-EMPTY", cert=edited)
+    program = json.loads(trial.command[2].read_bytes())
+    fields = program["type_declarations"][-1]["long_id"]["generic_args"]
+    fields[2] = fields[1]
+    reject_source(trial, program, "substitute an inhabited one-cell payload", "OBL-GLUE-EMPTY")
+    count += trial.count
+
+    trial, report = check("postpone_inverse", delayed_inverse())
+    if b"deferred=1" not in report:
+        raise ValueError("missing verification for deferred inversion")
+    for site in (3, 4, 17, 18):
+        if trial.ids[site] not in {"store_temp", "redeposit_gas"}:
+            raise ValueError("missing expected store or refund before verification")
+        edited = deepcopy(trial.cert)
+        edited["scope"] = "partial"
+        edited["statements"][site].update(impl="uncertified", hints=[])
+        trial.reject("omit a necessary intervening consumer", "OBL-GLUE-HINT", cert=edited)
+        for overwrite in (False, True):
+            program = json.loads(trial.command[2].read_bytes())
+            stmts = program["statements"]
+            token = stmts[0]["Invocation"]["branches"][int(site > 4)]["results"][-1]
+            step = stmts[site]["Invocation"]
+            if overwrite:
+                step["branches"][0]["results"][0] = token
+            else:
+                step["args"][0] = token
+            reject_source(trial, program, "use or shadow a live product token", "OBL-GLUE-HINT")
+    return count + trial.count
+
+
+def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
+                  program: str, impl: str) -> int:
+    """Check the exact witness before perturbing otherwise valid singleton, cast or product claims."""
+    trial, report = checked_sample(oracle, checker, compilers, work, program)
+    data = trial.cert
+    if data["statements"][0]["impl"] != impl:
+        raise ValueError(f"unverified {work.name}: {report!r}")
     if impl == "enum_match_single":
         edited = deepcopy(data)
         edited["statements"][0]["branches"][0]["refs_out"][0][0]["deref"]["off"] -= 1
@@ -1558,6 +1778,7 @@ def main(oracle: Path, legacy_oracle: Path, checker: Path, *compilers: Path):
         direct_ids, direct_count = check_case(oracle, checker, direct, Path(tmp) / "widths", scopes)
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
         delayed += check_narrow_shapes(oracle, checker, compilers, Path(tmp))
+        delayed += check_boundaries(oracle, checker, compilers, Path(tmp))
         for case, branch in (("u512_divmod", 0), ("u256_inv_mod", 0), ("u256_inv_mod", 1)):
             delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch, forward=True)
             if not branch:

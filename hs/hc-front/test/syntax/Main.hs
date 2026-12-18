@@ -19,7 +19,7 @@ import HairyCairo.Front.Syntax.Dump
 import HairyCairo.Front.Syntax.Literal
 import HairyCairo.Front.Syntax.Token
 import Resolution (closures, featureSelection, iterators, operators, ownership, patterns, project, resolution, sourceDiagnostics, traits, workspace)
-import Scarb (developmentGraph, manifestFields, packageVersions)
+import Scarb (developmentGraph, manifestFields, metadataGraph, packageVersions)
 import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile)
@@ -45,6 +45,7 @@ main = runTests
   , unit "Scarb manifests validate names, tables and dependency sources" (ioProperty (bracket temporary removeDirectoryRecursive manifestFields))
   , unit "Scarb dependency SemVer checks include partial bounds and prereleases" (ioProperty (bracket temporary removeDirectoryRecursive packageVersions))
   , unit "development manifests are protected without loading test code" (ioProperty (bracket temporary removeDirectoryRecursive developmentGraph))
+  , unit "offline Scarb metadata selects source targets, dependency edges and features" (ioProperty (bracket temporary removeDirectoryRecursive metadataGraph))
   , unit "name resolution follows re-exports and checks editions, visibility and cycles" resolution
   , unit "generic impl candidates, associated types, defaults and explicit witnesses" traits
   , unit "lexical bindings, private fields and struct updates" sourceDiagnostics

@@ -8,6 +8,28 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
+/-- Legacy matching on a zero-variant enum emits no instruction. It can
+only consume a single dereferenced selector and has no exit. The v2
+implementation instead emits a real trap, even on malformed inputs. -/
+def enumMatchZeroImpl : List RefExpr → Option Compiled
+  | [[.deref _]] => some ⟨[], [], 0, none⟩
+  | _ => none
+
+/-- The usual constructor validity condition for an enum is impossible
+when its constructor table is empty. This is a typing obligation, not
+an assertion that a VM trap would occur. -/
+theorem enumMatchZeroImpl_sound {ins : List RefExpr} {c : Compiled}
+    (h : enumMatchZeroImpl ins = some c) :
+    c = ⟨[], [], 0, none⟩ ∧ c.Implements (enumMatchN 0 []) ins := by
+  unfold enumMatchZeroImpl at h
+  split at h
+  case h_2 => cases h
+  cases h
+  refine ⟨rfl, ?_⟩
+  intro mem s t n vs hs
+  obtain ⟨_, _, _, _, k, hk, _⟩ := hs.typed
+  exact False.elim (Nat.not_lt_zero k hk)
+
 /-- The singleton match consumes exactly one selector and retains the
 entire payload. It needs no VM branch or selector-dependent jump. -/
 def enumMatchOneImpl (n : Nat) : List RefExpr → Option Compiled

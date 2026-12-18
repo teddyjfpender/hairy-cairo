@@ -1,11 +1,14 @@
 -- | Exercise the public file loader. Every valid case has a local package
 -- graph, so neither an installed Scarb nor a registry is required.
-module Scarb (manifestFields, packageVersions, developmentGraph) where
+module Scarb (manifestFields, packageVersions, developmentGraph, metadataGraph) where
 
+import Data.Aeson (Value (String), encodeFile, object, (.=))
 import Data.Either (isLeft, isRight)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
-import HairyCairo.Front.Resolve.Project (loadProject, projectSources)
+import Data.Text (Text)
+import HairyCairo.Front (CairoTarget (Cairo222), compileCrate)
+import HairyCairo.Front.Resolve.Project (loadProject, loadProjectWithMetadataFor, projectSources)
 import HairyCairo.Front.Syntax.Crate (crateDependencies)
 import System.Directory (canonicalizePath, createDirectoryIfMissing)
 import System.FilePath ((</>))
@@ -14,6 +17,78 @@ library :: FilePath -> IO ()
 library dir = do
   createDirectoryIfMissing True (dir </> "src")
   writeFile (dir </> "src/lib.cairo") "pub fn number()->u32 { 7 }"
+
+-- One application, a registry dependency and an unrelated unit. No registry
+-- is accessed. The graph determines which dependency and features are active.
+metadataGraph :: FilePath -> IO Bool
+metadataGraph base = do
+  dir <- canonicalizePath base
+  let app = dir </> "app"
+      dep = dir </> "cache/helper"
+      extra = dir </> "other"
+      manifest folder = folder </> "Scarb.toml"
+      src folder = folder </> "src/lib.cairo"
+      file = dir </> "metadata.json"
+      target kind path = object ["kind" .= String kind, "source_path" .= path]
+      pkg :: Text -> FilePath -> FilePath -> [Text] -> Value
+      pkg name folder entry deps = object
+        [ "id" .= (name <> "-id"), "name" .= name, "root" .= folder, "manifest_path" .= manifest folder
+        , "targets" .= [target "lib" entry, target "starknet-contract" entry]
+        , "dependencies" .= [object ["name" .= d] | d <- deps]
+        ]
+      component :: Text -> FilePath -> [Text] -> Value
+      component name path deps = object
+        [ "package" .= (name <> "-id"), "name" .= name, "id" .= name, "source_path" .= path
+        , "dependencies" .= [object ["id" .= d] | d <- name : deps]
+        , "cfg" .= if name == "helper" then Just [[String "feature", String "math"]] else Nothing
+        ]
+      unit entry components = object
+        [ "package" .= String "app-id", "target" .= target "starknet-contract" entry
+        , "cfg" .= [[String "target", String "starknet-contract"]], "components_data" .= components
+        ]
+      root = pkg "app" app (src app) ["helper"]
+      helper = pkg "helper" dep (src dep) []
+      mainComponent = component "app" (src app) ["app","helper"]
+      linked = component "helper" (src dep) []
+      other = component "other" (src extra) []
+      packages = [root,helper,pkg "other" extra (src extra) []]
+      selected = unit (src app) [mainComponent,linked,other]
+      load = loadProjectWithMetadataFor Cairo222 True
+      check version entries units = do
+        encodeFile file $ object
+          [ "version" .= (version :: Int), "packages" .= entries, "compilation_units" .= units
+          , "workspace" .= object ["manifest_path" .= manifest app, "members" .= [String "app-id"]]
+          ]
+        load (Just file) app
+  mapM_ library [app,dep,extra]
+  writeFile (manifest app) (package "app" "0.1.0" <> "[dependencies]\nhelper='1'\n")
+  writeFile (manifest dep) (package "helper" "1.0.0")
+  writeFile (manifest extra) (package "other" "1.0.0")
+  writeFile (src app) $
+    "#[cfg(target: \"starknet-contract\")] fn active() -> u32 { helper::number() }\n" <>
+    "fn main() -> u32 { active() }"
+  writeFile (src dep) "#[cfg(feature: \"math\")] pub fn number()->u32 { helper::answer() } fn answer()->u32 { 7 }"
+  writeFile (src extra) "invalid, unreachable syntax"
+  local <- load Nothing app
+  valid <- check 1 packages [selected]
+  mismatch <- load (Just file) dep
+  direct <- load (Just (dir </> "missing.json")) (src app)
+  rejected <- sequence
+    [ check 2 packages [selected]
+    , check 1 packages [selected,selected]
+    , check 1 (helper : packages) [selected]
+    , check 1 packages [unit (src dep) [mainComponent,linked]]
+    , check 1 packages [unit (src app) [mainComponent,linked,linked]]
+    , check 1 packages [unit (src app) [mainComponent]]
+    , check 1 [pkg "app" app (src app) [],helper] [unit (src app) [mainComponent,linked]]
+    , check 1 [root,pkg "helper" dep (src dep) ["app"]]
+        [unit (src app) [mainComponent,component "helper" (src dep) ["app"]]]
+    , check 1 [root,pkg "helper" dep (src app) []]
+        [unit (src app) [mainComponent,component "helper" (src app) []]]
+    ]
+  let compiled crate = isRight (compileCrate crate True) && Map.keys (crateDependencies crate) == ["helper"]
+        && Set.fromList (projectSources crate) == Set.fromList [manifest app,src app,manifest dep,src dep,file]
+  pure (isLeft local && isLeft mismatch && isRight direct && all isLeft rejected && either (const False) compiled valid)
 
 package :: String -> String -> String
 package name version = "[package]\nname='" <> name <> "'\nversion='" <> version <> "'\nedition='2024_07'\n"
