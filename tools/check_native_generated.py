@@ -349,6 +349,25 @@ def generate(seed: int):
             panic!("{}", value);
         }""", tuple((2**(8*n) - 1, n) for n in (0, 1, 7, 8, 9, 15, 16, 22, 30, 31))
                  + ((0, 32), (0, 2**32 - 1)))
+    yield Case("bytearray_join", """
+        fn main(n: usize) -> (bool, bool, usize, u8, u8) {
+            let mut left: ByteArray = "xyz";
+            for i in 0..n { left.append_byte((i + 1).try_into().unwrap()); };
+            let right: ByteArray = "abcdefghijklmnopqrstuvwxyz0123456789";
+            let joined = ByteArrayTrait::concat(@left, @right);
+            let via_add = left.clone() + right.clone();
+            left += right;
+            (joined == left, via_add != joined, left.len(), left[n+3], left[n+38])
+        }""", unary(0, 1, 15, 26, 27, 28, 29, 31, 62))
+    yield Case("bytearray_copy", """
+        fn main(n: usize) {
+            let mut msg: ByteArray = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            for i in 0..n { msg.append_byte((i + 61).try_into().unwrap()); };
+            let snapshot = @msg;
+            msg.append(snapshot);
+            let reverse = msg.rev();
+            panic!("{} or {}", msg, reverse);
+        }""", unary(0, 5, 6, 35))
     for bits in (256, 512):
         width = bits // 8
         boundary = bits // 4 - bits // 32

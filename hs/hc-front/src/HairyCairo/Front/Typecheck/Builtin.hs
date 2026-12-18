@@ -174,6 +174,14 @@ builtin env sp q raw args = do
       unify sp s (App "Span" felt)
       a <- sized freshType
       typed "deserialize" (option a)
+    ("append", [Named "ByteArray", v]) -> do
+      unify sp v (TySnapshot (Named "ByteArray"))
+      byRef "byte_array_append" unit
+    ("concat", [a,b]) | owner == "ByteArrayTrait" || peel a == Named "ByteArray" -> do
+      mapM_ (unify sp (TySnapshot (Named "ByteArray"))) [a,b]
+      typed "byte_array_concat" (Named "ByteArray")
+    (op, [t]) | peel t == Named "ByteArray", op `elem` ["clone","rev"] ->
+      bySnap ("byte_array_" <> op) (Named "ByteArray")
     ("append", [a, v]) -> unify sp a (array v) >> byRef "array_append" unit
     ("span", [t]) -> do
       a <- asCollection t

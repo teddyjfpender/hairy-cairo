@@ -84,7 +84,8 @@ invoke env sp style op args = case (O.kind op, args) of
     case selected of
       Nothing -> Projection.assign env sp (Projection.asValue x) y $ Just $ \a b -> do
         unify sp (exprTy a) (exprTy b)
-        pure (intrinsic sp (O.intrinsic op) (exprTy a) [a,b])
+        pure (intrinsic sp (if t == Named "ByteArray" && O.intrinsic op == "add"
+                            then "byte_array_add" else O.intrinsic op) (exprTy a) [a,b])
       Just impl -> do
         lhs <- reference x
         concrete env sp op impl unit [lhs,y]
@@ -131,6 +132,11 @@ invoke env sp style op args = case (O.kind op, args) of
       selected <- lookupImpl types
       case selected of
         Just impl -> concrete env sp op impl output inputs
+        Nothing | types == [Named "ByteArray"], O.kind op == Equality ->
+          let same = intrinsic sp "byte_array_equal" bool inputs
+          in pure (if O.method op == "ne" then intrinsic sp "not" bool [same] else same)
+        Nothing | types == [Named "ByteArray"], O.intrinsic op == "add" ->
+          pure (intrinsic sp "byte_array_add" output primitive)
         Nothing -> pure (intrinsic sp (O.intrinsic op) output primitive)
     lookupImpl types
       -- A literal may acquire its type only from the result or a later
