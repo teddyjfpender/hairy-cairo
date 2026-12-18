@@ -42,8 +42,13 @@ pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8])
             }
         }
     }
+    let upstream = if prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2") {
+        "cairo-lang-2.22.0"
+    } else {
+        UPSTREAM
+    };
     let mut meta = json!({
-        "format": "hc-meta/gas/v1", "upstream": UPSTREAM,
+        "format": "hc-meta/gas/v1", "upstream": upstream,
         "sierra_sha256": hc_core::digest::sha256_hex(source), "gas": rows
     });
     if !token_usages.is_empty() {
