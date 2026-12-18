@@ -75,6 +75,12 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .withdrawGas _ => "withdraw_gas"
   | .arrayNew => "array_new"
   | .divmod _ => "uint_safe_divmod"
+  | .arrayAppend => "array_append"
+  | .feltDiv => "felt252_div"
+  | .wideMul _ => "uint_wide_mul"
+  | .downcast _ _ => "downcast"
+  | .trim _ => "bounded_int_trim"
+  | .enumMatchN _ _ _ => "enum_match_long"
 
 /-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
 def onStackTop (rs : List RefExpr) : Bool :=
@@ -236,7 +242,7 @@ metadata. -/
 def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
   | some cs =>
-    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 8, md.gas.lookup i⟩
+    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256, md.gas.lookup i⟩
   | none => ⟨0, [], [], md.gas.lookup i⟩
 
 theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :

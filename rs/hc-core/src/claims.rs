@@ -26,6 +26,8 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "finalizeLocals",
     "redepositGas",
     "withdrawGas",
+    "trim",
+    "downcast",
 ];
 
 /// The registry family of a generic libfunc: `(kind, certificate impl name)`.

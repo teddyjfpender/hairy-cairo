@@ -125,7 +125,7 @@ runCommand = \case
             Just path -> case encodingCertificate inputSha outputSha compiled of
               Left err -> pure (Left (Failure err))
               Right v -> Right () <$ LBS.writeFile path (Data.Aeson.encode v <> "\n")
-          traverse_ (\path -> LBS.writeFile path (canonicalJson (gasMeta prog compiled) <> "\n")) metaOut
+          traverse_ (\path -> do sha <- digest sierra; LBS.writeFile path (canonicalJson (gasMeta sha prog compiled) <> "\n")) metaOut
           case (v1, certificate) of
             (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
             _ -> pure written

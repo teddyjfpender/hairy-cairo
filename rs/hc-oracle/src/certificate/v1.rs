@@ -195,9 +195,82 @@ fn registry_only(
         }
         "allocLocal" => types.size(args.first().and_then(type_arg)?).is_some(),
         "redepositGas" | "withdrawGas" => !cost_table,
+        // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`); the
+        // plain form is the baseline's.
+        "constAsImmediate" => {
+            let c = types.get(args.first().and_then(type_arg)?)?;
+            let [nz, inner] = c.generic_args.as_slice() else { return None };
+            let nz = type_arg(nz)?;
+            if c.generic_id.0 != "Const"
+                || types.get(nz)?.generic_id.0 != "NonZero"
+                || types.size(nz) != Some(1)
+            {
+                return None;
+            }
+            let inner = types.get(type_arg(inner)?)?;
+            let [inner_ty, value] = inner.generic_args.as_slice() else { return None };
+            inner.generic_id.0 == "Const"
+                && type_arg(inner_ty).is_some()
+                && value_arg(value).is_some()
+        }
+        // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
+        // checker bounds the table at 127 variants. Up to two variants is the baseline's.
+        "enumInit" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            let index = usize::try_from(args.get(1).and_then(value_arg)?).ok()?;
+            sizes.len() > 2 && sizes.len() <= 127 && index < sizes.len()
+        }
+        "enumMatch" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            if sizes.len() <= 2 || sizes.len() > 127 {
+                return None;
+            }
+            return Some("enum_match_long");
+        }
+        "trim" => {
+            let [t] = args.as_slice() else { return None };
+            range_of(types, type_arg(t)?).is_some()
+        }
+        // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
+        // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.
+        "downcast" => {
+            let [src, dst] = args.as_slice() else { return None };
+            let (src, dst) = (type_arg(src)?, type_arg(dst)?);
+            let (fl, fu) = range_of(types, src)?;
+            let (tl, tu) = range_of(types, dst)?;
+            let bound = num_bigint::BigInt::from(1) << 128;
+            let zero = num_bigint::BigInt::from(0);
+            fl == zero
+                && tl == zero
+                && tu > zero
+                && fu <= bound
+                && tu < bound
+                && (tu < fu || src == dst)
+        }
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` (the
+/// checker's `Sierra.rangeOf`).
+fn range_of(
+    types: &Types<'_>,
+    ty: &ConcreteTypeId,
+) -> Option<(num_bigint::BigInt, num_bigint::BigInt)> {
+    let long = types.get(ty)?;
+    let bits = match (long.generic_id.0.as_str(), long.generic_args.as_slice()) {
+        ("u8", []) => 8,
+        ("u16", []) => 16,
+        ("u32", []) => 32,
+        ("u64", []) => 64,
+        ("u128", []) => 128,
+        ("BoundedInt", [lo, hi]) => {
+            return Some((value_arg(lo)?.clone(), value_arg(hi)? + 1));
+        }
+        _ => return None,
+    };
+    Some((num_bigint::BigInt::from(0), num_bigint::BigInt::from(1) << bits))
 }
 
 fn cell(c: CellRef) -> Value {

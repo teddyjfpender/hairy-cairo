@@ -37,8 +37,10 @@ pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
 ///
 /// This is the one input the checker takes from upstream rather than re-deriving: the gas
 /// amounts change what those statements mean, so they must not come from the certificate or the
-/// code under check (review2 finding 1).
-pub fn gas_meta(program: &Program) -> Result<Value> {
+/// code under check (review2 finding 1). `sierra_sha256` is the SHA-256 of the Sierra file the
+/// amounts were computed from (`sierra_bytes`); the checker recomputes it from the file under
+/// check and rejects metadata for any other program (OBL-META-BIND).
+pub fn gas_meta(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
     let builder =
         RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
     let values = &builder.metadata().gas_info.variable_values;
@@ -64,6 +66,7 @@ pub fn gas_meta(program: &Program) -> Result<Value> {
     Ok(json!({
         "format": GAS_META_FORMAT,
         "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
+        "sierra_sha256": hc_core::digest::sha256_hex(sierra_bytes),
         "gas": gas,
     }))
 }

@@ -117,7 +117,8 @@ fn main() -> Result<()> {
         }
         Command::GasMeta { sierra: input, output } => {
             let program = sierra::read_json(&input)?;
-            let meta = hc_core::to_canonical(&certificate::gas_meta(&program)?)?;
+            let bytes = std::fs::read(&input)?;
+            let meta = hc_core::to_canonical(&certificate::gas_meta(&program, &bytes)?)?;
             write(&output, &(meta + "\n"))?;
         }
         Command::TypeSizes { sierra: input } => {

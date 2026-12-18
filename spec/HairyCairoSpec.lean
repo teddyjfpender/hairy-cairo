@@ -24,11 +24,14 @@ import HairyCairoSpec.Sierra.Libfuncs.Locals
 import HairyCairoSpec.Sierra.Libfuncs.Gas
 import HairyCairoSpec.Sierra.Libfuncs.Array
 import HairyCairoSpec.Sierra.Libfuncs.Divmod
+import HairyCairoSpec.Sierra.Libfuncs.Arith
+import HairyCairoSpec.Sierra.Libfuncs.Bounded
 import HairyCairoSpec.Core.Syntax
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
 import HairyCairoSpec.Refine.Implements
 import HairyCairoSpec.Refine.Exec
+import HairyCairoSpec.Refine.Block
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Control
 import HairyCairoSpec.Refine.Libfuncs.Mem
@@ -38,6 +41,8 @@ import HairyCairoSpec.Refine.Libfuncs.Locals
 import HairyCairoSpec.Refine.Libfuncs.Gas
 import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
+import HairyCairoSpec.Refine.Libfuncs.Arith
+import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Glue
 import HairyCairoSpec.Refine.Golden
 import HairyCairoSpec.Refine.Env

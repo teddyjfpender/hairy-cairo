@@ -9,6 +9,7 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
 import Control.Monad (filterM, forM, unless)
 import Data.Char (isDigit)
+import Data.Digest.Pure.SHA (sha256, showDigest)
 import Data.List (isInfixOf, isPrefixOf, sort)
 import qualified Data.Map.Strict as Map
 import Data.Foldable (toList)
@@ -139,7 +140,9 @@ registryClaims =
       createDirectoryIfMissing True dir
       copyFile (corpusDir </> name </> "program.sierra.json") (dir </> "program.sierra.json")
       LBS.writeFile (dir </> "program.casm.json") (encode (casmJson c))
-      LBS.writeFile (dir </> "program.gas-meta.json") (canonicalJson (gasMeta prog c) <> "\n")
+      sierraBytes <- LBS.readFile (dir </> "program.sierra.json")
+      let sierraSha = Text.pack (showDigest (sha256 sierraBytes))
+      LBS.writeFile (dir </> "program.gas-meta.json") (canonicalJson (gasMeta sierraSha prog c) <> "\n")
       case v1CertificateWith RegistryClaims prog c of
         Left e -> (False, False) <$ putStrLn (name <> ": " <> e)
         Right v -> do

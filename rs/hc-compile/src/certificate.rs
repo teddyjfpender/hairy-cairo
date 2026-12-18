@@ -9,6 +9,7 @@
 
 use hc_casm::{CellRef, DerefOrImm, Register};
 use hc_sierra::{GenericArg, LongId, SierraProgram, Statement, TypeId};
+use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use crate::compiler::CompiledProgram;
@@ -62,9 +63,77 @@ fn registry_only(
         }
         "allocLocal" => reg.type_size(first?).is_some(),
         "redepositGas" | "withdrawGas" => !cost_table,
+        // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`); the
+        // plain form is the baseline's.
+        "constAsImmediate" => {
+            let c = long_of(prog, first?)?;
+            let [GenericArg::Type(nz), GenericArg::Type(inner)] = c.args.as_slice() else {
+                return None;
+            };
+            let inner = long_of(prog, *inner)?;
+            c.generic == "Const"
+                && long_of(prog, *nz)?.generic == "NonZero"
+                && reg.type_size(*nz) == Some(1)
+                && inner.generic == "Const"
+                && matches!(inner.args.as_slice(), [GenericArg::Type(_), GenericArg::Value(_)])
+        }
+        // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
+        // checker bounds the table at 127 variants. Up to two variants is the baseline's.
+        "enumInit" => {
+            let sizes = enum_variant_sizes(reg, prog, first?)?;
+            let Some(GenericArg::Value(i)) = libfunc.args.get(1) else { return None };
+            let i = usize::try_from(i).ok()?;
+            sizes.len() > 2 && sizes.len() <= 127 && i < sizes.len()
+        }
+        "enumMatch" => {
+            let sizes = enum_variant_sizes(reg, prog, first?)?;
+            if sizes.len() <= 2 || sizes.len() > 127 {
+                return None;
+            }
+            return Some("enum_match_long");
+        }
+        "trim" => {
+            let [GenericArg::Type(t)] = libfunc.args.as_slice() else { return None };
+            checker_range(prog, *t).is_some()
+        }
+        // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
+        // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.
+        "downcast" => {
+            let [GenericArg::Type(src), GenericArg::Type(dst)] = libfunc.args.as_slice() else {
+                return None;
+            };
+            let (fl, fu) = checker_range(prog, *src)?;
+            let (tl, tu) = checker_range(prog, *dst)?;
+            let bound = BigInt::from(1) << 128;
+            let zero = BigInt::from(0);
+            fl == zero
+                && tl == zero
+                && tu > zero
+                && fu <= bound
+                && tu < bound
+                && (tu < fu || src == dst)
+        }
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` only (the
+/// checker's `Sierra.rangeOf`).
+fn checker_range(prog: &SierraProgram, t: TypeId) -> Option<(BigInt, BigInt)> {
+    let long = long_of(prog, t)?;
+    let bits = match (long.generic.as_str(), long.args.as_slice()) {
+        ("u8", []) => 8,
+        ("u16", []) => 16,
+        ("u32", []) => 32,
+        ("u64", []) => 64,
+        ("u128", []) => 128,
+        ("BoundedInt", [GenericArg::Value(lo), GenericArg::Value(hi)]) => {
+            return Some((lo.clone(), hi + 1));
+        }
+        _ => return None,
+    };
+    Some((BigInt::from(0), BigInt::from(1) << bits))
 }
 
 fn type_arg(a: Option<&GenericArg>) -> Option<TypeId> {

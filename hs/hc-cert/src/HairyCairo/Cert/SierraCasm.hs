@@ -121,10 +121,59 @@ registryOnly registry prog costTable (LongId generic args) = do
     "finalizeLocals" -> claimIf True
     "redepositGas" -> claimIf (not costTable)
     "withdrawGas" -> claimIf (not costTable)
+    -- @Const<NonZero<T>, Const<T, c>>@ of one cell (the checker's @Sierra.constValue@); the
+    -- plain form is the baseline's.
+    "constAsImmediate"
+      | ArgType c : _ <- args
+      , Just (LongId "Const" [ArgType nz, ArgType inner]) <- Map.lookup c (typeTable prog)
+      , Just (LongId "NonZero" _) <- Map.lookup nz (typeTable prog)
+      , Just (LongId "Const" [ArgType _, ArgValue _]) <- Map.lookup inner (typeTable prog)
+      , typeSize registry nz == Just 1 ->
+          claimIf True
+    -- More than two variants (@build_enum_match_long@, selector @2 (n - k) - 1@); the checker
+    -- bounds the table at 127 variants. Up to two variants is the baseline's.
+    "enumInit"
+      | ArgType t : ArgValue i : _ <- args
+      , Just sizes <- variants t ->
+          claimIf (length sizes > 2 && length sizes <= 127 && 0 <= i && i < fromIntegral (length sizes))
+    "enumMatch"
+      | ArgType t : _ <- args
+      , Just sizes <- variants t
+      , length sizes > 2
+      , length sizes <= 127 ->
+          Just "enum_match_long"
+    "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
+    -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
+    -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
+    "downcast"
+      | [ArgType src, ArgType dst] <- args
+      , Just (fl, fu) <- rangeOf src
+      , Just (tl, tu) <- rangeOf dst ->
+          claimIf
+            ( fl == 0
+                && tl == 0
+                && 0 < tu
+                && fu <= 2 ^ (128 :: Int)
+                && tu < 2 ^ (128 :: Int)
+                && (tu < fu || src == dst)
+            )
     _ -> Nothing
   where
     memberSize = \case
       ArgType m -> typeSize registry m
+      _ -> Nothing
+    variants t = case Map.lookup t (typeTable prog) of
+      Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
+      _ -> Nothing
+    -- Upstream's @Range::from_type_info@, half-open, for @u8@ .. @u128@ and @BoundedInt@.
+    rangeOf :: TypeId -> Maybe (Integer, Integer)
+    rangeOf t = case Map.lookup t (typeTable prog) of
+      Just (LongId "u8" []) -> Just (0, 2 ^ (8 :: Int))
+      Just (LongId "u16" []) -> Just (0, 2 ^ (16 :: Int))
+      Just (LongId "u32" []) -> Just (0, 2 ^ (32 :: Int))
+      Just (LongId "u64" []) -> Just (0, 2 ^ (64 :: Int))
+      Just (LongId "u128" []) -> Just (0, 2 ^ (128 :: Int))
+      Just (LongId "BoundedInt" [ArgValue lo, ArgValue hi]) -> Just (lo, hi + 1)
       _ -> Nothing
 
 -- | The implementation a certificate claims for a libfunc (§4.2.1), if any.
@@ -239,12 +288,14 @@ gasMetaFormat = "hc-meta/gas/v1"
 -- | This compiler's own gas metadata in the shape of @hc-oracle gas-meta@: the constant amount of
 -- every @withdraw_gas@ / @redeposit_gas@ statement. The checker trusts only upstream's; this one
 -- exists so that the two can be compared (the Haskell gas solver against upstream's) and so that
--- tests run without the oracle.
-gasMeta :: Program -> CompiledProgram -> Value
-gasMeta prog compiled =
+-- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
+-- checker recomputes and compares (OBL-META-BIND).
+gasMeta :: Text -> Program -> CompiledProgram -> Value
+gasMeta sierraSha prog compiled =
   object
     [ "format" .= gasMetaFormat
     , "upstream" .= ("cairo-lang-2.19.6" :: Text)
+    , "sierra_sha256" .= sierraSha
     , "gas" .=
         [ object ["statement" .= idx, "amount" .= gasValue (mdGas (cpMetadata compiled)) idx TConst]
         | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))

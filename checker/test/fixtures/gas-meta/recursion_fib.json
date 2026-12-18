@@ -1,1 +1,1 @@
-{"format":"hc-meta/gas/v1","gas":[{"amount":4550,"statement":3},{"amount":5450,"statement":10},{"amount":5250,"statement":29},{"amount":0,"statement":55},{"amount":4250,"statement":101},{"amount":0,"statement":118}],"upstream":"cairo-lang-2.19.6"}
+{"format":"hc-meta/gas/v1","gas":[{"amount":4550,"statement":3},{"amount":5450,"statement":10},{"amount":5250,"statement":29},{"amount":0,"statement":55},{"amount":4250,"statement":101},{"amount":0,"statement":118}],"sierra_sha256":"c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0","upstream":"cairo-lang-2.19.6"}
