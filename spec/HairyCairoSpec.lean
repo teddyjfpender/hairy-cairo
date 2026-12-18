@@ -73,6 +73,7 @@ import HairyCairoSpec.Refine.Glue
 import HairyCairoSpec.Refine.Runner
 import HairyCairoSpec.Refine.Golden
 import HairyCairoSpec.Refine.Env
+import HairyCairoSpec.Refine.Field
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Opt.Poly

@@ -179,3 +179,18 @@ and the destination of each bit. Input byte j becomes output byte 15-j,
 with its bit order preserved. An arithmetic proof relates each unaligned
 stage to a fixed-width swap. The kernel evaluates the 128 index mappings
 independently of the data. The final inverse cancels all 120 shift bits.
+
+## Checking the field modulus
+
+Some multi-limb arithmetic verifies a Boolean witness through the single
+field equality x² = x. This enforces a bit only when the residue ring has
+no nontrivial idempotents. Refine/Field.lean proves primality for the
+actual Cairo modulus and derives the required Booleanity theorem.
+
+The witness is an integer whose 2^127-th power has residue −1. Lean
+checks this claim by 127 modular squarings. Every nontrivial divisor d of
+the odd modulus inherits this residue. An order argument proves that the
+first 2^128 powers are distinct modulo d, so d is at least 2^128. Two
+such factors would exceed the modulus. The proof uses only Lean core
+and the existing felt representation. No primality hypothesis enters the
+checker. The separate inverse validation in ADR 0011 remains unchanged.

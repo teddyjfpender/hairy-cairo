@@ -24,6 +24,7 @@ typing and lowering are outside this theorem.
 | Module | Current role |
 |--------|--------------|
 | `Felt.lean` | Field elements `Felt` are naturals below `2^251 + 17·2^192 + 1`. |
+| `Refine/Field.lean` | `CairoPrime.prime` proves that the Cairo modulus is prime. Consequences include no zero divisors, cancellation and `x² = x → x = 0 ∨ x = 1`. |
 | `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
 | `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |
 | `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
