@@ -1,6 +1,6 @@
 # 0031. Replace repeated adjacent sweeps with merge sort
 
-**Proposed**
+**Accepted**
 
 ## Context
 
@@ -27,14 +27,40 @@ This gives termination for every finite nonempty list. Each pass preserves
 the input multiset. A pass with a clear flag is sorted. Uniqueness of a
 sorted permutation establishes equality with merge sort.
 
+## Executable check
+
+The [recognizer](../../checker/HairyCairoChecker/Opt/Fold/Sort.lean)
+follows live variables through both branches of the unsigned subtraction.
+It checks the empty traversal, allocation, bounds of the slice, final
+append and recursive continuation. It identifies the element type from
+Sierra. Both front ends are covered. No code outside the routine needs
+to generate a particular kind of input.
+
+The [template](../../checker/HairyCairoChecker/Opt/Fold/Merge.lean)
+first copies an ordered prefix. An inversion enters merge sort on the
+original input. Singleton slices inside recursion stay private to the
+parent merge. The split requires a range-checked quotient, a bit and
+reconstruction of the length. Comparison branches constrain the unsigned
+difference or its complement by a range check. The checker compares all
+instructions, hints, function entries and redirected calls. Old code is
+retained for the empty input, including its panic path.
+
+[Tests](../../tools/check_sort.py) replace the generator and the observer
+with runtime arguments and an entire array returned as a tuple. The pinned
+VM and Python sorting must agree on all values for each of the five widths.
+Separate bundle tests check both compiler paths including the panic on
+empty input. Altered branches, hints and near-miss source programs must
+be rejected.
+
 ## Consequences
 
 The algorithm changes allocation order, range check usage and stack depth.
 Restrict it to unmetered, typed inputs and callers of a recursive function
 with unknown allocation pointer change. Each successful return must carry
 a fresh output segment. Preserve the entry, exit and panic conventions.
-Already sorted data can benefit from the early exit in the source algorithm.
-Measure it separately alongside reverse order and duplicate-heavy inputs.
+Already sorted inputs take the linear path. Reverse order and duplicate-heavy
+inputs are checked separately. A partially written prefix may be discarded,
+and the replacement increases bytecode size.
 
 The list proof does not cover Sierra recognition, CASM emission, the VM
 calling convention or external contracts. These need independent validation

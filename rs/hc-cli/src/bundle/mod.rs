@@ -269,7 +269,9 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
             (Through::Product, "product", "u128_guarantee_mul"),
         ] {
             if options.through >= level
-                && base.program.libfuncs.iter().any(|d| d.long.generic == marker)
+                && base.program.libfuncs.iter().any(|d| {
+                    d.long.generic == marker || (stage == "fold" && d.long.generic == "array_slice")
+                })
                 && let Some(ir) = rewrite(store, "base.sierra.json", "base.ir.json", doc, stage)?
             {
                 passes.push(stage);

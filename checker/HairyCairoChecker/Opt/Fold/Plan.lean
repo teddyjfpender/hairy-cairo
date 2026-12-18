@@ -1,4 +1,6 @@
 import HairyCairoChecker.Opt.Fold.Lift
+import HairyCairoChecker.Opt.Fold.Sort
+import HairyCairoSpec.Opt.Sort
 import HairyCairoSpec.Opt.Recurrence
 import HairyCairoSpec.Opt.WideFold
 
@@ -33,6 +35,8 @@ private def input (l : Loop) (w : Nat) (v : E) : Except String Input := do
 
 /-- Sum of scaled squares, paired division sums, or a modular transition. -/
 inductive Rule where
+  /-- Replace a nonempty repeated adjacent sweep, preserving order and multiplicity. -/
+  | merge (sweepEntry : Nat) (scalar : String)
   /-- Sum of checked products with two-limb accumulation. -/
   | wide (low high factor : Nat)
   /-- Checked quadratic sum. -/
@@ -51,7 +55,7 @@ structure Plan where
   entry : Nat
   /-- Number of parameters including range check. -/
   params : Nat
-  /-- ABI index of the number of iterations. -/
+  /-- ABI index of the iteration count or the upper array cursor. -/
   count : Nat
   /-- Admitted operation and its parameters. -/
   rule : Rule
@@ -116,13 +120,21 @@ private def recognize (l : Loop) : Except String Rule := do
     recurrence l i x m
   | _, _ => throw "no supported transition"
 
-/-- Reconstruct the only plan admissible for this source. -/
-def plan (s : Json) : Except String Plan := do
+private def numeric (s : Json) : Except String Plan := do
   match lift s with
   | .ok l => return ⟨l.name, l.entry, l.inputs.length + 1, l.count, ← recognize l⟩
   | .error reason =>
     match liftWide s with
     | .ok l => return ⟨l.name, l.entry, l.params, l.count, .wide l.low l.high l.factor⟩
+    | .error other => throw s!"{reason} / {other}"
+
+/-- Attempt a scalar fold, then a typed recursive array algorithm. -/
+def plan (s : Json) : Except String Plan := do
+  match numeric s with
+  | .ok p => return p
+  | .error reason =>
+    match Sort.recognize s with
+    | .ok (name,entry,inner,scalar) => return ⟨name,entry,3,2,.merge inner scalar⟩
     | .error other => throw s!"{reason} / {other}"
 
 private def field : Input → Json
@@ -132,6 +144,8 @@ private def field : Input → Json
 /-- Canonical certificate. The proposal is checked by re-derivation. -/
 def Plan.json (p : Plan) : Json :=
   let rule := match p.rule with
+    | .merge inner scalar => [("kind",Json.str "merge"), ("sweep_entry",toJson inner),
+                               ("element",Json.str scalar)]
     | .wide a b c => [("kind",Json.str "wide"), ("low",toJson a), ("high",toJson b),
                       ("factor",toJson c)]
     | .square a b c d => [("kind",Json.str "square"), ("step",field a), ("base",field b),

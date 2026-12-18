@@ -35,4 +35,4 @@ except to mark them superseded.
 | [0028](0028-wide-fold.md) | Guard a checked two-limb product sum | Accepted |
 | [0029](0029-vm-extensions.md) | Decode packed arithmetic and BLAKE2s operations | Proposed |
 | [0030](0030-checked-superopt.md) | Check loop proposals and stack compaction before publication | Accepted |
-| [0031](0031-sorting.md) | Replace repeated adjacent sweeps with merge sort | Proposed |
+| [0031](0031-sorting.md) | Replace repeated adjacent sweeps with merge sort | Accepted |

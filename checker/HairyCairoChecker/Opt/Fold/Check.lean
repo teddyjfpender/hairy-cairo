@@ -28,7 +28,7 @@ def check (s old new cert : Json) : Except String String := do
   let b ← parseDoc new
   validateDoc prog s old a
   validateDoc prog s new b
-  let some f := a.fnNamed? p.name | throw "no original main"
+  let some f := a.fnNamed? p.name | throw "no original entry"
   unless f.params == p.params && f.returns == 4 do throw "fold ABI differs"
   let code ← Code.entryCode p f.entry
   let delta := words code
@@ -36,7 +36,9 @@ def check (s old new cert : Json) : Except String String := do
     let dest := if x.name == p.name then 0 else x.entry + delta
     unless x.name == y.name && x.params == y.params && x.returns == y.returns && y.entry == dest do
       throw "incorrect function relocation"
-  let suffix := a.code.toList.map (·.2)
+  let suffix := a.code.toList.map fun (pc,i) => match p.rule with
+    | .merge .. => Merge.redirect f.entry delta pc i
+    | _ => i
   unless suffix.all relative do throw "relocation of an indirect or absolute target"
   unless sameCode (code ++ suffix) (b.code.toList.map (·.2)) do throw "guarded entry or fallback differs"
   return s!"accepted: casm-fold, {p.name}, {delta} guard and fast-path words"

@@ -120,6 +120,13 @@ the proved bounds. These rewrites can change range-check consumption,
 including on fallback, and can increase bytecode size. Their checker
 assumes the typed input ABI and trusts its Sierra and CASM interpretation.
 
+The [sorting rule](docs/adr/0031-sorting.md) recognizes an unsigned
+adjacent sweep repeated until it makes no swaps. It copies already
+ordered values in one traversal and switches to merge sort at the
+first inversion. An empty input keeps the source panic behaviour. The
+Lean list proof covers arbitrary inputs and duplicate values. The
+recognizer and the executable CASM template remain trusted.
+
 For a wide product with a constant u64 factor the [narrow verifier](docs/adr/0024-narrow-product.md)
 can reduce nine range checks to three. It checks both output limbs, including
 the high limb that signals overflow. This optimization also starts from

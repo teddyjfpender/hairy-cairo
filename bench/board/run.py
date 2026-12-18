@@ -98,6 +98,7 @@ def discover():
             progs[f"programs/{d.name}"] = {"src": d / "program.cairo", "ref": ref, "alts": alts, "cairo0": []}
     # Keep fallback costs in the same record as reference-input wins.
     edges = {
+        "array_sort": [["0"], ["1"], ["2"], ["3"], ["13"], ["33"]],
         "u128_checked": [["0", "1", "0"], ["1", "0", "4294967295"], ["2", "4294967296", "0"]],
         "div12289": [["0", "0", "0"], ["1", "0", "0"], ["2", "4294967295", "1"]],
         "recurrence": [["12289", "0"], ["12289", "1"], ["4294967295", "1"]],
@@ -347,6 +348,8 @@ def one(name, prog, mode, tools):
                             "before_memory_holes": prior["memory_holes"], "after": result})
         record[stage] = {"status": "checked", "command": show(cmd), "check": show(replay),
                            "before": before, "samples": samples}
+        if stage == "fold":
+            record[stage]["kind"] = json.loads(cert.read_bytes())["kind"]
         if stage == "superopt":
             if any(r["after"]["steps"] > r["before_steps"] for r in samples):
                 raise SystemExit(f"{name}: superoptimizer increased VM steps")
@@ -414,7 +417,7 @@ def one(name, prog, mode, tools):
         source = base.read_text()
         for stage, marker, status in [("fold", "int_range_pop_front", "guarded"),
                                       ("product", "u128_guarantee_mul", "specialized")]:
-            if marker not in source:
+            if marker not in source and not (stage == "fold" and "array_slice" in source):
                 continue
             record = {"status": status}
             target, result = checked_pass(stage, base, w / "base.casm.json", record, "base", arms["upstream"])
@@ -696,18 +699,18 @@ def md(doc):
                                  f"{prior['range_check']} | {after['range_check']} |")
             folded = [r for r in rows if r.get("o2", {}).get("fold", {}).get("status") == "checked"]
             if folded:
-                lines += ["", "### Guarded integer folds", "",
+                lines += ["", "### Guarded folds and array algorithms", "",
                           "The reference run and the most expensive sampled change in steps use the same generated code. "
                           "The latter includes short inputs and fallbacks where available. An unsampled input may cost more.",
-                          "", "| Program | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |",
-                          "|---|---:|---:|---:|---|---|"]
+                          "", "| Program | Algorithm | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |",
+                          "|---|---|---:|---:|---:|---|---|"]
                 for r in folded:
                     data = r["o2"]["fold"]
                     def change(sample):
                         return sample["after"]["steps"] - sample["before_steps"]
                     worst = max(data["samples"], key=change)
                     before, after = data["before"], r["arms"]["hairy_strict"]
-                    lines.append(f"| {r['program']} | {before['steps']} → {after['steps']} | "
+                    lines.append(f"| {r['program']} | {data.get('kind', 'numeric')} | {before['steps']} → {after['steps']} | "
                                  f"{before['bytecode_len']} → {after['bytecode_len']} | {change(worst):+d} | "
                                  f"{', '.join(worst['input'])} | {worst['after']['status']} |")
                 lines += ["", "### All programs"]

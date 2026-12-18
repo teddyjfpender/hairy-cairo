@@ -223,6 +223,34 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_merge_bundle(args, work, env):
+    """Require independent source pipelines and exact replay of the sorting function."""
+    src = ROOT / "bench/parity/array_sort/program.cairo"
+    sizes = [0, 1, 2, 3, 4, 5, 9, 17, 32, 63, 64, 65]
+    for mode in ("native", "upstream"):
+        bundle = work / f"sort-{mode}"
+        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
+        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
+                or json.loads((bundle / "fold.cert.json").read_bytes())["kind"] != "merge"):
+            raise ValueError(f"{mode} missing complete sort rewrite")
+        check = [args.hc, "verify", bundle, "--against", src, *flags]
+        if json.loads(invoke(*check, env=dict(setup, HC_FOLD="/disabled/fold"))) != built:
+            raise ValueError(f"{mode} changed sort on replay")
+        for n in sizes:
+            cmd = [args.runner, "run", bundle / "base.sierra.json", "--arg", str(n)]
+            ref = json.loads(invoke(*cmd))
+            got = json.loads(invoke(*cmd, "--casm", bundle / "output.ir.json", "--standalone"))
+            if (any(got[k] != ref[k] for k in ("status", "values", "gas_consumed"))
+                    or got["status"] != ("success" if n else "panic")):
+                raise ValueError(f"{mode} sorting mismatch for {n}")
+            if n == 64 and (got["steps"] >= ref["steps"] or got["steps"] > 100907
+                            or got["memory_holes"] > 62 or got["builtins"]["range_check_builtin"] > 3907):
+                raise ValueError(f"{mode} sorting regression against pinned Cairo 0 resources")
+    print(f"merge sort: both front ends and complete lowerings replayed, {2*len(sizes)} VM comparisons")
+
+
 def check_wide_bundle(args, work, env):
     """Both compilers must handle the carry and enter the original panic path on overflow."""
     src = ROOT / "bench/parity/u256_arith/program.cairo"
@@ -460,6 +488,7 @@ def main():
         rows = {key: future.result() for key, future in futures.items()}
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
+        check_merge_bundle(args, work, env)
         check_wide_bundle(args, work, env)
         check_superopt(args, work, env)
         check_product_bundle(args, work, env)

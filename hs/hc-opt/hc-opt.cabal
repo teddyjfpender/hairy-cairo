@@ -30,6 +30,7 @@ library
     HairyCairo.Opt.O2.Rewrite
     HairyCairo.Opt.O2.Checked
     HairyCairo.Opt.O2.Fold
+    HairyCairo.Opt.O2.Merge
     HairyCairo.Opt.O2.Product
     HairyCairo.Opt.O2.Unroll
     HairyCairo.Opt.Range

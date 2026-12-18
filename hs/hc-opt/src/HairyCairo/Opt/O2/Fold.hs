@@ -12,6 +12,7 @@ import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Numeric (showHex)
 import HairyCairo.Opt.O2.Casm
+import HairyCairo.Opt.O2.Merge (mergeProgram)
 import HairyCairo.Opt.O2.Rewrite (sizeOf)
 
 data Input = Param Int | Constant Integer
@@ -19,6 +20,7 @@ data Rule
   = Square Input Input Integer Integer
   | Wide Int Int Int
   | Division Input Input Integer
+  | Merge
   | Recurrence Input Integer Integer Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
 
@@ -34,6 +36,7 @@ parsePlan = withObject "fold" $ \o -> do
       unless (scale > 0) (fail "nonpositive scale")
       Square <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput)
              <*> o .: "bias" <*> pure scale
+    "merge" -> pure Merge
     "wide" -> Wide <$> o .: "low" <*> o .: "high" <*> o .: "factor"
     "division" -> do
       m <- o .: "modulus"
@@ -318,6 +321,7 @@ program p = do
         _ -> RImm 0
   emit (skip n (result (pointer p 0) (RImm 0) zero))
   case rule p of
+    Merge -> pure ()  -- emitted as a separate recursive routine below
     Wide lo hi b -> wide p n lo hi b
     Square a b c d -> square p n a b c d
     Division a b m -> division p n a b m
@@ -332,6 +336,12 @@ foldProgram claim (CasmDoc fs old) = do
     _ -> Left "missing or duplicate entry"
   unless (fParams f == params p && fReturns f == 4 && fEntryStatement f == Just (statement p))
     (Left "entry mismatch")
+  case rule p of
+    Merge -> mergeProgram f (CasmDoc fs old)
+    _ -> scalarProgram p f fs old
+
+scalarProgram :: Plan -> Func -> [Func] -> [Instr] -> Either String CasmDoc
+scalarProgram p f fs old = do
   let body = reverse (stream (execState (program p) (Build [] 0 0)))
       shift = sizeOf body
       move fn = fn {fEntry = if fName fn == target p then 0 else fEntry fn + shift}

@@ -37,6 +37,11 @@ input must still match on other builtins, status and values, including
 panic payloads. The recorded samples include code size, short runs and
 fallback costs. A fallback enters the original code after doing extra work.
 
+The same stage also checks [array sorting](../../docs/adr/0031-sorting.md).
+It accepts repeated adjacent sweeps on unsigned arrays. Extra samples
+cover empty, short and odd lengths. The conformance suite also supplies
+unrelated arrays and checks every output element.
+
 Where no fold applies, both paths check for a [wide product with a narrow
 factor](../../docs/adr/0024-narrow-product.md) at the original statement
 boundaries. The independent checker must accept the shorter verifier and all

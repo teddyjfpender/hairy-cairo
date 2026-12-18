@@ -24,8 +24,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   `inputs.optimised` are read relative to the certificate.
 * `hc-check plan-product <sierra> <old>` locates a narrow multiplication and its verifier.
 * `hc-check casm-product <sierra> <old> <new> <cert>` checks the product and its transport.
-* `hc-check plan-fold <sierra>` extracts a candidate unmetered integer transition.
-* `hc-check casm-fold <sierra> <old> <new> <cert>` checks a guarded integer fold.
+* `hc-check plan-fold <sierra>` extracts an unmetered fold or sort proposal.
+* `hc-check casm-fold <sierra> <old> <new> <cert>` checks a guarded fold or sort.
 * `hc-check casm-power <sierra> <old> <new> <cert>` checks an unmetered power rewrite.
 * `hc-check casm-unroll <sierra> <old> <new> <cert>` checks grouped builtin accesses.
 * `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:

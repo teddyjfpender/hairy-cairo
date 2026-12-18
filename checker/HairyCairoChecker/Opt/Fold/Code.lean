@@ -1,3 +1,4 @@
+import HairyCairoChecker.Opt.Fold.Merge
 import HairyCairoChecker.Opt.Fold.Plan
 import HairyCairoChecker.Opt.Rewrite
 
@@ -238,6 +239,7 @@ private def program (p : Plan) : Gen Unit := do
   let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
   emit (skip n (result (advance p 0) (.imm 0) zero))
   match p.rule with
+  | .merge .. => pure ()  -- recursive entry is built separately
   | .wide lo hi b => wide p n lo hi b
   | .square s t bias scale => square p n s t bias scale
   | .division s t m => division p n s t m
@@ -245,6 +247,7 @@ private def program (p : Plan) : Gen Unit := do
 
 /-- Expected prefix, including all branch destinations and fallback calls. -/
 def entryCode (p : Plan) (oldEntry : Nat) : Except String (List Ins) := do
+  if let .merge .. := p.rule then return ← Merge.entryCode oldEntry
   let body := ((program p).run {}).2.code.toList
   let target := words body + oldEntry
   let mut pc := 0
