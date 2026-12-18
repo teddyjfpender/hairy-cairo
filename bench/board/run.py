@@ -12,7 +12,7 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
              `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
              checker accepts (or nothing is rewritten). Only accepted output is scored.
   hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
-  Both pipelines first try hc-fold on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
+  Both pipelines first try hc-fold or hc-product on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
 
@@ -130,7 +130,7 @@ def show(cmd):
     # Record portable commands even when the binaries were copied aside
     # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
-    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
+    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
         if path := os.environ.get(key):
             text = text.replace(path, "$" + key)
     if C0_PYTHON:
@@ -334,7 +334,7 @@ def one(name, prog, mode, tools):
             result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args)])))
             prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
             def fixed_builtins(r):
-                return {k: v for k, v in r["builtins"].items() if stage != "fold" or k != "range_check_builtin"}
+                return {k: v for k, v in r["builtins"].items() if stage not in ("fold", "product") or k != "range_check_builtin"}
             if fixed_builtins(result) != fixed_builtins(prior):
                 raise SystemExit(f"{name}: {stage} changed a preserved builtin count on {args}")
             samples.append({"input": args, "before_steps": prior["steps"], "before_range_check": prior["range_check"],
@@ -388,18 +388,23 @@ def one(name, prog, mode, tools):
         rec["status"] = "no-rewrite" if nothing else "refused"
         return None, rec, casm_in
 
-    # A whole-entry fold always starts from the original program. Do
-    # not let O1 or O2 change the overflow path retained by the checker.
-    if mode == "unmetered" and "int_range_pop_front" in base.read_text():
-        record = {"status": "guarded"}
-        target, result = checked_pass("fold", base, w / "base.casm.json", record, "base", arms["upstream"])
-        if record["fold"]["status"] == "checked":
-            row["o2"] = record
-            arms["hairy"] = arms["hairy_strict"] = result
-            profile(base, target)
-            row["arms"] = arms
-            return finish(row, prog, mode, ref)
-        row["fold_declined"] = record["fold"]["reason"].split("declined: ")[-1]
+    # Both specialized rules use the original Sierra statement boundaries.
+    # The slower generic path in the fold must remain unchanged.
+    if mode == "unmetered":
+        source = base.read_text()
+        for stage, marker, status in [("fold", "int_range_pop_front", "guarded"),
+                                      ("product", "u128_guarantee_mul", "specialized")]:
+            if marker not in source:
+                continue
+            record = {"status": status}
+            target, result = checked_pass(stage, base, w / "base.casm.json", record, "base", arms["upstream"])
+            if record[stage]["status"] == "checked":
+                row["o2"] = record
+                arms["hairy"] = arms["hairy_strict"] = result
+                profile(base, target)
+                row["arms"] = arms
+                return finish(row, prog, mode, ref)
+            row[stage + "_declined"] = record[stage]["reason"].split("declined: ")[-1]
 
     res, rec, target = o2_arm(o1, o1_casm, "o2")
     row["o2"] = rec
@@ -567,7 +572,7 @@ def summarise(rows):
             "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
             **{"strict_" + stage: [r["program"] for r in rs if
                                     r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
-               for stage in ("fold", "power", "unroll")},
+               for stage in ("fold", "product", "power", "unroll")},
             "distinct_geomean_steps_vs_cairo0": comparison(distinct),
             "strict_faster_than_upstream": sum(r["arms"]["hairy_strict"]["steps"] < r["arms"]["upstream"]["steps"] for r in rs),
             "strict_slower_than_upstream": [r["program"] for r in rs if r["arms"]["hairy_strict"]["steps"] > r["arms"]["upstream"]["steps"]],
@@ -588,7 +593,7 @@ def md(doc):
         "# Benchmark board", "",
         "Generated by `python3 -I bench/board/run.py`. See [method and limits](README.md) and [raw data](results.json).", "",
         "`hairy` allows unchecked O1 rewrites. `strict` requires checker acceptance of O1 rewrites. "
-        "Both require checker acceptance of O2, powering, unrolling and guarded folds. The executable lifts are trusted.", "",
+        "Both require checker acceptance of O2, powering, unrolling, narrow products and guarded folds. The executable lifts are trusted.", "",
         "Cells give steps / range checks / memory holes. Lower step ratios are better.", "",
     ]
     for mode in MODES:
@@ -644,6 +649,17 @@ def md(doc):
                     over = ", ".join(bare["above_baseline"].get(name, [])) or "—"
                     lines.append(f"| {name} | {arm['hairy_strict']['memory_holes']} | "
                                  f"{arm['standalone']['memory_holes']} | {arm['cairo0']['memory_holes']} | {over} |")
+            products = [r for r in rows if r.get("o2", {}).get("product", {}).get("status") == "checked"]
+            if products:
+                lines += ["", "### Wide multiplication by a narrow factor", "",
+                          "Each execution replaces nine range checks with three. Both output limbs and "
+                          "the overflow branch are preserved. Counts compare to the same original lowering.",
+                          "", "| Program | Original steps | Checked steps | Original range checks | Checked range checks |",
+                          "|---|---:|---:|---:|---:|"]
+                for r in products:
+                    prior, after = r["o2"]["product"]["before"], r["arms"]["hairy_strict"]
+                    lines.append(f"| {r['program']} | {prior['steps']} | {after['steps']} | "
+                                 f"{prior['range_check']} | {after['range_check']} |")
             folded = [r for r in rows if r.get("o2", {}).get("fold", {}).get("status") == "checked"]
             if folded:
                 lines += ["", "### Guarded integer folds", "",
@@ -680,7 +696,7 @@ def md(doc):
             c = lambda k: f"{a[k]['steps']}/{a[k]['range_check']}/{a[k]['memory_holes']}" if k in a else "-"  # noqa: E731
             o2 = r.get("o2", {})
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
-            for stage in ("fold", "power", "unroll"):
+            for stage in ("fold", "product", "power", "unroll"):
                 if o2.get(stage, {}).get("status") == "checked":
                     tag += " + " + stage
             gas = ""
@@ -707,6 +723,7 @@ def main():
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
     tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
+             "product": os.environ.get("HC_PRODUCT") or cabal_bin("hc-opt:exe:hc-product"),
              "fold": os.environ.get("HC_FOLD") or cabal_bin("hc-opt:exe:hc-fold"),
              "power": os.environ.get("HC_POWER") or cabal_bin("hc-opt:exe:hc-power"),
              "unroll": os.environ.get("HC_UNROLL") or cabal_bin("hc-opt:exe:hc-unroll")}
@@ -734,7 +751,7 @@ def main():
     doc = {
         "format": "hc-board/v0",
         "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes "
-        "them. All arms can see corpus constants. Guarded unmetered folds use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under "
+        "them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under "
         "certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. "
         "O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
         "gas": {"metered_available_gas": GAS},

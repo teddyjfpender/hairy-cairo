@@ -1,10 +1,10 @@
 {
  "format": "hc-board/v0",
- "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them. All arms can see corpus constants. Guarded unmetered folds use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
+ "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 112.9,
+ "elapsed_s": 90.3,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -14,15 +14,15 @@
    "geomean_steps_vs_upstream": {
     "fork": 0.935,
     "o1": 0.9605,
-    "hairy": 0.6999,
-    "hairy_strict": 0.7047
+    "hairy": 0.6992,
+    "hairy_strict": 0.704
    },
    "geomean_steps_vs_cairo0": {
     "upstream": 1.5752,
     "fork": 1.4279,
     "o1": 1.3268,
-    "hairy": 0.1558,
-    "hairy_strict": 0.1558,
+    "hairy": 0.1546,
+    "hairy_strict": 0.1547,
     "rows": 18
    },
    "runtime_geomean_steps_vs_cairo0": {
@@ -38,9 +38,9 @@
     "at_parity": 2,
     "metrics": {
      "steps": {
-      "at_or_below": 17,
+      "at_or_below": 18,
       "positive_ratios": 18,
-      "geomean_positive": 0.1558,
+      "geomean_positive": 0.1547,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -64,13 +64,13 @@
      "range_check_builtin": {
       "at_or_below": 14,
       "positive_ratios": 9,
-      "geomean_positive": 0.0477,
+      "geomean_positive": 0.0457,
       "zero_baseline_exceeded": 2
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 18,
-      "geomean_positive": 3.8765,
+      "geomean_positive": 3.8706,
       "zero_baseline_exceeded": 0
      }
     },
@@ -80,7 +80,6 @@
       "range_check_builtin"
      ],
      "parity/dict_transfers": [
-      "steps",
       "memory_holes",
       "range_check_builtin"
      ],
@@ -135,9 +134,9 @@
     "at_parity": 0,
     "metrics": {
      "steps": {
-      "at_or_below": 10,
+      "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.2306,
+      "geomean_positive": 0.2279,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -161,13 +160,13 @@
      "range_check_builtin": {
       "at_or_below": 8,
       "positive_ratios": 6,
-      "geomean_positive": 0.1052,
+      "geomean_positive": 0.0987,
       "zero_baseline_exceeded": 1
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2659,
+      "geomean_positive": 3.2577,
       "zero_baseline_exceeded": 0
      }
     },
@@ -199,7 +198,6 @@
       "range_check_builtin"
      ],
      "parity/dict_transfers": [
-      "steps",
       "memory_holes",
       "range_check_builtin"
      ],
@@ -217,9 +215,9 @@
     "at_parity": 7,
     "metrics": {
      "steps": {
-      "at_or_below": 10,
+      "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.2306,
+      "geomean_positive": 0.2279,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -243,13 +241,13 @@
      "range_check_builtin": {
       "at_or_below": 8,
       "positive_ratios": 6,
-      "geomean_positive": 0.1052,
+      "geomean_positive": 0.0987,
       "zero_baseline_exceeded": 1
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2659,
+      "geomean_positive": 3.2577,
       "zero_baseline_exceeded": 0
      }
     },
@@ -262,7 +260,6 @@
       "range_check_builtin"
      ],
      "parity/dict_transfers": [
-      "steps",
       "memory_holes",
       "range_check_builtin"
      ],
@@ -271,7 +268,7 @@
      ]
     }
    },
-   "strict_at_or_below_cairo0": 17,
+   "strict_at_or_below_cairo0": 18,
    "strict_fold": [
     "parity/div12289",
     "parity/recurrence",
@@ -279,6 +276,9 @@
     "o1/recurrence",
     "o1/u128_checked",
     "o1/div12289"
+   ],
+   "strict_product": [
+    "parity/dict_transfers"
    ],
    "strict_power": [
     "parity/felt_loop",
@@ -296,8 +296,8 @@
     "upstream": 1.5349,
     "fork": 1.3802,
     "o1": 1.3205,
-    "hairy": 0.2304,
-    "hairy_strict": 0.2306,
+    "hairy": 0.2277,
+    "hairy_strict": 0.2279,
     "rows": 11
    },
    "strict_faster_than_upstream": 44,
@@ -306,16 +306,17 @@
    ],
    "hairy_better_than_upstream": 55,
    "hairy_worse_than_upstream": 3,
-   "hairy_at_or_below_cairo0": 17,
+   "hairy_at_or_below_cairo0": 18,
    "o2_status": {
-    "certified": 42,
+    "certified": 41,
     "no-rewrite": 67,
     "unsupported": 14,
     "refused": 2,
+    "specialized": 1,
     "guarded": 6
    },
-   "o2_loops_seen": 61,
-   "o2_functions_certified": 54,
+   "o2_loops_seen": 60,
+   "o2_functions_certified": 53,
    "o2_loop_refusal_reasons": {
     "pc N reached with two ap offsets (N, N)": 2,
     "recursive call to the function at N": 2,
@@ -325,8 +326,8 @@
    "totals_steps": {
     "upstream": 960444,
     "o1": 918730,
-    "hairy": 822227,
-    "hairy_strict": 825260
+    "hairy": 821233,
+    "hairy_strict": 824266
    }
   },
   "metered": {
@@ -432,6 +433,7 @@
    },
    "strict_at_or_below_cairo0": 0,
    "strict_fold": [],
+   "strict_product": [],
    "strict_power": [],
    "strict_unroll": [],
    "distinct_geomean_steps_vs_cairo0": {
@@ -674,6 +676,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -6353,6 +6356,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -7249,6 +7253,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__keccak_u256/base.sierra.json -o $BOARD_WORK/unmetered/corpus__keccak_u256/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__keccak_u256/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "rejected: program::program::digest: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -10888,6 +10893,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__shifts_pow2/base.sierra.json -o $BOARD_WORK/unmetered/corpus__shifts_pow2/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__shifts_pow2/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 8 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -13401,6 +13407,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -13686,6 +13693,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__u256_checked_math/base.sierra.json -o $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 6 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -14001,6 +14009,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -14209,6 +14218,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -14357,6 +14367,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -14681,6 +14692,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -15453,6 +15465,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -16834,6 +16847,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/programs__u256_mulmod/base.sierra.json -o $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 7 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -16995,6 +17009,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {
@@ -17400,7 +17415,7 @@
    ],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --arg 8 --arg 8 --arg 100",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.casm.json --arg 8 --arg 8 --arg 100 --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --casm $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json --arg 8 --arg 8 --arg 100 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17433,37 +17448,81 @@
    },
    "fold_declined": "metered Sierra",
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[134-204]"
+    "status": "specialized",
+    "product": {
+     "status": "checked",
+     "command": "$HC_PRODUCT $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json -o $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/base.product.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-product $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.product.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "800",
+       "2928",
+       "64"
       ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 12 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "program::program::main[134-204]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2",
-    "skipped": [],
-    "rewritten": [
-     "program::program::main[134-204]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/parity__dict_transfers/o1.casm.json -o $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.casm.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.sierra.json",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/parity__dict_transfers/o1.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "metered Sierra"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "metered Sierra"
+      "steps": 8271,
+      "memory_holes": 761,
+      "range_check": 1204,
+      "builtins": {
+       "range_check_builtin": 1204
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 913
+     },
+     "samples": [
+      {
+       "input": [
+        "8",
+        "8",
+        "100"
+       ],
+       "before_steps": 8271,
+       "before_range_check": 1204,
+       "before_memory_holes": 761,
+       "after": {
+        "status": "success",
+        "values": [
+         "800",
+         "2928",
+         "64"
+        ],
+        "steps": 7247,
+        "memory_holes": 761,
+        "range_check": 820,
+        "builtins": {
+         "range_check_builtin": 820
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 892
+       }
+      },
+      {
+       "input": [
+        "8",
+        "8",
+        "101"
+       ],
+       "before_steps": 8271,
+       "before_range_check": 1204,
+       "before_memory_holes": 761,
+       "after": {
+        "status": "success",
+        "values": [
+         "808",
+         "2964",
+         "64"
+        ],
+        "steps": 7247,
+        "memory_holes": 761,
+        "range_check": 820,
+        "builtins": {
+         "range_check_builtin": 820
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 892
+       }
+      }
+     ]
     }
    },
    "memory_profile": {
@@ -17527,14 +17586,14 @@
       "2928",
       "64"
      ],
-     "steps": 8241,
+     "steps": 7247,
      "memory_holes": 761,
-     "range_check": 1204,
+     "range_check": 820,
      "builtins": {
-      "range_check_builtin": 1204
+      "range_check_builtin": 820
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 917
+     "bytecode_len": 892
     },
     "hairy_strict": {
      "status": "success",
@@ -17543,14 +17602,14 @@
       "2928",
       "64"
      ],
-     "steps": 8241,
+     "steps": 7247,
      "memory_holes": 761,
-     "range_check": 1204,
+     "range_check": 820,
      "builtins": {
-      "range_check_builtin": 1204
+      "range_check_builtin": 820
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 917
+     "bytecode_len": 892
     },
     "standalone": {
      "status": "success",
@@ -17559,14 +17618,14 @@
       "2928",
       "64"
      ],
-     "steps": 8241,
+     "steps": 7247,
      "memory_holes": 760,
-     "range_check": 1204,
+     "range_check": 820,
      "builtins": {
-      "range_check_builtin": 1204
+      "range_check_builtin": 820
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 917
+     "bytecode_len": 892
     },
     "cairo0": {
      "status": "success",
@@ -17595,18 +17654,18 @@
     "upstream": 1.0,
     "fork": 0.822,
     "o1": 0.9984,
-    "hairy": 0.9964,
-    "hairy_strict": 0.9964,
-    "standalone": 0.9964,
+    "hairy": 0.8762,
+    "hairy_strict": 0.8762,
+    "standalone": 0.8762,
     "cairo0": 0.9749
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 1.0258,
     "fork": 0.8432,
     "o1": 1.0242,
-    "hairy": 1.0221,
-    "hairy_strict": 1.0221,
-    "standalone": 1.0221,
+    "hairy": 0.8988,
+    "hairy_strict": 0.8988,
+    "standalone": 0.8988,
     "cairo0": 1.0
    }
   },
@@ -19694,6 +19753,7 @@
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 7 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
    "fold_declined": "unsupported input widths",
+   "product_declined": "no immediately verified multiplication with a narrow factor",
    "o2": {
     "attempts": [
      {

@@ -3,9 +3,8 @@
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs
-the checked pipeline used 0.7047 times the upstream VM steps by geometric
-mean. On 11 distinct hand-written Cairo 0 comparisons it met or beat 10 step
-counts. In the standalone VM, seven also met all runtime resource limits
+the checked pipeline used 0.7040 times the upstream VM steps by geometric
+mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, seven also met all runtime resource limits
 together. Metered compatibility is the largest practical gap. In 21 programs,
 a budget near an observed gas cost changed status or return data.
 
@@ -15,10 +14,10 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `ccc4f2e`. Later focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) at `fa3791d`, project checks at
+The full repository gate passed at `b36af3f`. Focused runs cover the
+[benchmark board](../../bench/board/BOARD.md) using `c6c0cd8` and its board update, project checks at
 `dbb2630`, gas thresholds at `757bb7b` and the
-[per-statement proof floor](../../conformance/registry-floor.json) at `2a28f3b`.
+[per-statement proof floor](../../conformance/registry-floor.json) at `2271d73`.
 
 ## Source compatibility
 
@@ -37,11 +36,11 @@ return or panic data to the upstream source compilation.
 | Unsupported unmetered source | Both rejected `boxed_enum_gas` because the reserve API is disabled |
 | Runtime-input workloads | Seven programs, 51 input vectors per mode, all matched |
 | Equal gas and adjacent budget probes when a counter is visible | 15/55 metered corpus programs |
-| Matching runtime resource counts at the full gate | 33/99 unmetered and 34/100 metered |
+| Matching runtime resource counts at the full gate | 34/99 unmetered and 36/100 metered |
 | Sierra equal after declaration renumbering in both modes at the full gate | 20 corpus programs |
 | Byte-identical native Sierra in both modes | 0 corpus programs |
 | Project and trait cases | 117 output cases and 115 diagnostic cases agreed in both modes |
-| Generated programs, seed 21906 | 892 VM comparisons including 146 panics, plus 46 rejection checks |
+| Generated programs, seed 21906 | 1,036 VM comparisons including 166 panics, plus 46 rejection checks |
 | Pinned corelib parser | 165/165 files accepted |
 | Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 | Parser cross-checks | 2,209 compiler fixtures, 4,409 mutations and 800 operator pairs matched |
@@ -69,9 +68,9 @@ does not prove all its specializations.
 | Metric on the pinned upstream Sierra | Result |
 | --- | --- |
 | Generic libfunc IDs with an exercised lowering | 287/287 |
-| Generic IDs with a proved specialization in the catalogue | 245/287 |
-| Complete whole-program certificates | 79/100 |
-| Statements left unproved in the registry certificates | 214/26,612 |
+| Generic IDs with a proved specialization in the catalogue | 249/287 |
+| Complete whole-program certificates | 81/100 |
+| Statements left unproved in the registry certificates | 118/26,612 |
 | Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
 The registry counts apply to the pinned inputs. Native Sierra can contain
@@ -81,7 +80,7 @@ states the hypotheses and the ill-typed invocation alternative for a complete
 certificate. See [verification scopes](../../libfuncs/README.md) and the
 [trust base](../spec/02-trust-base.md). In particular, 27 syscall IDs have
 checked request and response layouts with the response itself supplied by an
-external System contract. Seven IDs use external AIR contracts. The gas
+external System contract. Seven IDs use external AIR contracts. Dictionary records rely on explicit history and arena contracts. The gas
 solver uses verifier-supplied local costs. No external review or protocol
 approval is implied.
 
@@ -92,14 +91,16 @@ Sierra for both optimization paths. The strict path requires an independent
 checker verdict for each changed stage. The CASM lift and calling convention
 remain trusted. On 131 unmetered programs, the strict path reduced VM steps
 on 44 and increased them on one, `generics_traits`, by one step. The
-geometric mean ratio to upstream was 0.7047. In metered mode it matched
+geometric mean ratio to upstream was 0.7040. In metered mode it matched
 upstream overall. The 11 distinct Cairo 0 workloads gave a step ratio
-of 0.2306. The dictionary transfer loop is the remaining step regression
-against Cairo 0.
+of 0.2279. The [narrow product check](../adr/0024-narrow-product.md)
+reduced dictionary transfers from 8,271 to 7,247 steps against 8,063 for
+Cairo 0. Its dictionary squash lowering still has an incomplete certificate.
+Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
 
 | Comparison with Cairo 0 | At or below across 11 distinct workloads |
 | --- | --- |
-| Checked VM steps | 10 |
+| Checked VM steps | 11 |
 | Steps, memory holes and all builtins together, stock runner | 0 |
 | Same criteria, standalone unmetered VM | 7 |
 
@@ -112,9 +113,11 @@ The [algorithm selection experiments](../../bench/portfolio/README.md)
 choose a single program for an input distribution after replay. Binary
 powering won the longer Fibonacci comparison. For inputs 0, 1 and 7 the
 simpler O2 version took 99 total steps against 313 for powering. Larger
-algorithms can increase code size and lose on short inputs. These counts
-measure the VM. Compiler latency, proof time and on-chain costs require
-separate measurements.
+algorithms can increase code size and lose on short inputs. In a separate [128-proof CPU experiment](../../bench/portfolio/README.md#measured-cpu-proof-times),
+powering won both selections. On two held-out inputs the sum of median
+proving times improved 38% for Fibonacci and regressed 8% for the felt
+recurrence. Independent Rust verification and public program/output checks
+passed for all proofs. This sample gives no general proof-time guarantee.
 
 ## Reproduce
 
@@ -136,6 +139,6 @@ python3 -I tools/check_native.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" \
 python3 -I tools/check_native.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" \
     build/runners/release/o2-run --strict --gas-boundaries --metered-corpus --report build/gas.json
 python3 -I bench/portfolio/gas.py build/gas.json
-git grep -h '^status =' 2a28f3b -- 'libfuncs/*/libfunc.toml' | sort | uniq -c
+git grep -h '^status =' 2271d73 -- 'libfuncs/*/libfunc.toml' | sort | uniq -c
 python3 -I bench/board/run.py
 ```

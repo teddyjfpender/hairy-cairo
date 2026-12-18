@@ -30,6 +30,13 @@ input must still match on other builtins, status and values, including
 panic payloads. The recorded samples include code size, short runs and
 fallback costs. A fallback enters the original code after doing extra work.
 
+Where no fold applies, both paths check for a [wide product with a narrow
+factor](../../docs/adr/0024-narrow-product.md) at the original statement
+boundaries. The independent checker must accept the shorter verifier and all
+changes to branches, range-check indices, stack and hint references. A row
+labelled `specialized` runs this code directly. The dictionary transfer
+program still has a partial lowering certificate.
+
 On other unmetered inputs both paths try two further transformations on an accepted
 O2 candidate. [Binary powering](../../docs/adr/0014-affine-power.md) targets
 pure affine loops. [Unrolling](../../docs/adr/0017-unroll.md) combines pointer
@@ -77,7 +84,7 @@ python3 -I bench/board/run.py
 The optional fork comparison uses `O1_RUN_FORK` and `FORK_CORELIB`. Set
 `C0_PYTHON` to the interpreter in a Cairo 0 environment for the Cairo 0 rows.
 See the [O1 runner instructions](../o1/README.md) for the external toolchains.
-The recorded commands use `HC_OPT`, `HC_O2`, `HC_FOLD`, `HC_POWER`, `HC_UNROLL` and
+The recorded commands use `HC_OPT`, `HC_O2`, `HC_FOLD`, `HC_PRODUCT`, `HC_POWER`, `HC_UNROLL` and
 `HC_CHECK` for the corresponding executables. The driver locates them
 automatically in a local build.
 Use `--only o1/fib` for a quick check that writes `partial.json` under
