@@ -16,21 +16,12 @@ import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
--- Keep a bare array or span in a for loop unwrapped. Their iterator is a
--- one-field product and the existing fused pop-and-match lowering has no
--- need to construct it.
 forLoop :: Env -> Span -> Expr -> VarId -> TC (Ty, Expr, Expr)
 forLoop env sp input owner = do
-  t <- walk (exprTy input)
-  let cursor a op = pure (a,input,intrinsic sp op (option a) [ref sp t owner])
-  case t of
-    App "Array" a -> cursor a "array_pop_front"
-    App "Span" a -> cursor (TySnapshot a) "span_pop_front"
-    _ -> do
-      iterator <- prepare env sp True input
-      driver <- expectDriver env sp (exprTy iterator)
-      next <- step driver owner
-      pure (element driver,iterator,next)
+  iterator <- prepare env sp True input
+  driver <- expectDriver env sp (exprTy iterator)
+  next <- step driver owner
+  pure (element driver,iterator,next)
 
 prepare :: Env -> Span -> Bool -> Expr -> TC Expr
 prepare env sp auto input = do
@@ -81,10 +72,8 @@ driverFor env sp ty = do
   let simple item pop = pure (Just (Driver item pop))
       inner = expectDriver env sp
       numberAt = number sp usize
-      single field item op = simple item $ \owner ->
-        stored sp t owner [field] $ \case
-          [v] -> pure (intrinsic sp op (option item) [ref sp field v])
-          _ -> invalid
+      single item op = simple item $ \owner ->
+        pure (intrinsic sp op (option item) [ref sp t owner])
       pair a b item action = simple item $ \owner ->
         stored sp t owner [a,b] $ \case
           [x,y] -> action x y
@@ -93,8 +82,8 @@ driverFor env sp ty = do
   case t of
     App family u | family `elem` ["IntRange","RangeIterator","RangeInclusiveIterator"] ->
       simple u (Range.pop env sp t u)
-    App "ArrayIter" u -> single (array u) u "array_pop_front"
-    App "SpanIter" u -> single (App "Span" u) (TySnapshot u) "span_pop_front"
+    App "ArrayIter" u -> single u "array_pop_front"
+    App "SpanIter" u -> single (TySnapshot u) "span_pop_front"
     App "OptionIter" u -> simple u $ \owner -> do
       v <- newVar
       let p = PStruct (QualName ["OptionIter"]) [PBind v]
