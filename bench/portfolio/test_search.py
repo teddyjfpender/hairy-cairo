@@ -18,7 +18,7 @@ class Portfolio(unittest.TestCase):
     def test_scores(self):
         # Check all committed results against an independent recurrence.
         p = 2**251 + 17 * 2**192 + 1
-        for name in ("fib", "felt_loop", "fib_short"):
+        for name in ("fib", "felt_loop", "fib_short", "fib_range"):
             report = json.loads((HERE / "results" / (name + ".json")).read_text())
             rows = report["candidates"]
             self.assertEqual(report["objective"], "steps")
@@ -35,7 +35,7 @@ class Portfolio(unittest.TestCase):
                     self.assertEqual(sample["value"], expected[sample["input"]])
 
     def test_published_proof_totals(self):
-        for name in ("fib", "felt_loop"):
+        for name in ("fib", "felt_loop", "fib_range"):
             report = json.loads((HERE / "results" / f"proof_{name}.json").read_bytes())
             vm = json.loads((HERE / "results" / f"{name}.json").read_bytes())
             self.assertEqual(report["source_sha256"], vm["source_sha256"])

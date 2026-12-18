@@ -4,7 +4,7 @@
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 90.3,
+ "elapsed_s": 133.6,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -14,23 +14,23 @@
    "geomean_steps_vs_upstream": {
     "fork": 0.935,
     "o1": 0.9605,
-    "hairy": 0.6992,
-    "hairy_strict": 0.704
+    "hairy": 0.699,
+    "hairy_strict": 0.7039
    },
    "geomean_steps_vs_cairo0": {
     "upstream": 1.5752,
     "fork": 1.4279,
     "o1": 1.3268,
-    "hairy": 0.1546,
-    "hairy_strict": 0.1547,
+    "hairy": 0.1544,
+    "hairy_strict": 0.1545,
     "rows": 18
    },
    "runtime_geomean_steps_vs_cairo0": {
     "upstream": 2.0965,
     "fork": 1.9248,
     "o1": 1.6631,
-    "hairy": 0.1076,
-    "hairy_strict": 0.1076,
+    "hairy": 0.1074,
+    "hairy_strict": 0.1074,
     "rows": 7
    },
    "strict_resources_vs_cairo0": {
@@ -40,7 +40,7 @@
      "steps": {
       "at_or_below": 18,
       "positive_ratios": 18,
-      "geomean_positive": 0.1547,
+      "geomean_positive": 0.1545,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -62,15 +62,15 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 14,
+      "at_or_below": 16,
       "positive_ratios": 9,
       "geomean_positive": 0.0457,
-      "zero_baseline_exceeded": 2
+      "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 18,
-      "geomean_positive": 3.8706,
+      "geomean_positive": 3.8034,
       "zero_baseline_exceeded": 0
      }
     },
@@ -87,8 +87,7 @@
       "memory_holes"
      ],
      "parity/fib": [
-      "memory_holes",
-      "range_check_builtin"
+      "memory_holes"
      ],
      "parity/fib_rec": [
       "memory_holes"
@@ -109,8 +108,7 @@
       "memory_holes"
      ],
      "o1/fib": [
-      "memory_holes",
-      "range_check_builtin"
+      "memory_holes"
      ],
      "o1/recurrence": [
       "memory_holes"
@@ -136,7 +134,7 @@
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.2279,
+      "geomean_positive": 0.2276,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -158,15 +156,15 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 8,
+      "at_or_below": 9,
       "positive_ratios": 6,
       "geomean_positive": 0.0987,
-      "zero_baseline_exceeded": 1
+      "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2577,
+      "geomean_positive": 3.2117,
       "zero_baseline_exceeded": 0
      }
     },
@@ -175,8 +173,7 @@
       "memory_holes"
      ],
      "o1/fib": [
-      "memory_holes",
-      "range_check_builtin"
+      "memory_holes"
      ],
      "o1/recurrence": [
       "memory_holes"
@@ -212,12 +209,12 @@
    "standalone_runs": 131,
    "distinct_standalone_vs_cairo0": {
     "rows": 11,
-    "at_parity": 7,
+    "at_parity": 8,
     "metrics": {
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.2279,
+      "geomean_positive": 0.2276,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -239,22 +236,19 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 8,
+      "at_or_below": 9,
       "positive_ratios": 6,
       "geomean_positive": 0.0987,
-      "zero_baseline_exceeded": 1
+      "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.2577,
+      "geomean_positive": 3.2117,
       "zero_baseline_exceeded": 0
      }
     },
     "above_baseline": {
-     "o1/fib": [
-      "range_check_builtin"
-     ],
      "parity/array_sort": [
       "memory_holes",
       "range_check_builtin"
@@ -296,8 +290,8 @@
     "upstream": 1.5349,
     "fork": 1.3802,
     "o1": 1.3205,
-    "hairy": 0.2277,
-    "hairy_strict": 0.2279,
+    "hairy": 0.2275,
+    "hairy_strict": 0.2276,
     "rows": 11
    },
    "strict_faster_than_upstream": 44,
@@ -326,8 +320,8 @@
    "totals_steps": {
     "upstream": 960444,
     "o1": 918730,
-    "hairy": 821233,
-    "hairy_strict": 824266
+    "hairy": 821217,
+    "hairy_strict": 824250
    }
   },
   "metered": {
@@ -18298,14 +18292,12 @@
         "values": [
          "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "steps": 576,
+        "steps": 568,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 143
+        "bytecode_len": 122
        }
       },
       {
@@ -18322,17 +18314,16 @@
         "values": [
          "323071309598530935807669251486926020882501164087434113682727768309822627042"
         ],
-        "steps": 576,
+        "steps": 568,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 143
+        "bytecode_len": 122
        }
       }
-     ]
+     ],
+     "zero_range": true
     },
     "unroll": {
      "status": "declined",
@@ -18392,42 +18383,36 @@
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 1,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 143
+     "bytecode_len": 122
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 1,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 143
+     "bytecode_len": 122
     },
     "standalone": {
      "status": "success",
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 0,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 143
+     "bytecode_len": 122
     },
     "cairo0": {
      "status": "success",
@@ -18453,18 +18438,18 @@
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.8759,
-    "hairy": 0.0718,
-    "hairy_strict": 0.0718,
-    "standalone": 0.0718,
+    "hairy": 0.0708,
+    "hairy_strict": 0.0708,
+    "standalone": 0.0708,
     "cairo0": 0.4996
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 2.0017,
     "fork": 2.0017,
     "o1": 1.7532,
-    "hairy": 0.1437,
-    "hairy_strict": 0.1437,
-    "standalone": 0.1437,
+    "hairy": 0.1417,
+    "hairy_strict": 0.1417,
+    "standalone": 0.1417,
     "cairo0": 1.0
    }
   },
@@ -20330,14 +20315,12 @@
         "values": [
          "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "steps": 576,
+        "steps": 568,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       },
       {
@@ -20352,14 +20335,12 @@
         "values": [
          "0"
         ],
-        "steps": 25,
+        "steps": 17,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       },
       {
@@ -20374,14 +20355,12 @@
         "values": [
          "1"
         ],
-        "steps": 90,
+        "steps": 82,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       },
       {
@@ -20396,14 +20375,12 @@
         "values": [
          "1"
         ],
-        "steps": 144,
+        "steps": 136,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       },
       {
@@ -20418,14 +20395,12 @@
         "values": [
          "13"
         ],
-        "steps": 198,
+        "steps": 190,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       },
       {
@@ -20440,17 +20415,16 @@
         "values": [
          "10610209857723"
         ],
-        "steps": 414,
+        "steps": 406,
         "memory_holes": 1,
-        "range_check": 1,
-        "builtins": {
-         "range_check_builtin": 1
-        },
+        "range_check": 0,
+        "builtins": {},
         "builtin_instances_other": 0,
-        "bytecode_len": 145
+        "bytecode_len": 124
        }
       }
-     ]
+     ],
+     "zero_range": true
     },
     "unroll": {
      "status": "declined",
@@ -20510,42 +20484,36 @@
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 1,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 145
+     "bytecode_len": 124
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 1,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 145
+     "bytecode_len": 124
     },
     "standalone": {
      "status": "success",
      "values": [
       "136380566276010706690742754800077408887173906373294333363333681744450488681"
      ],
-     "steps": 576,
+     "steps": 568,
      "memory_holes": 0,
-     "range_check": 1,
-     "builtins": {
-      "range_check_builtin": 1
-     },
+     "range_check": 0,
+     "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 145
+     "bytecode_len": 124
     },
     "cairo0": {
      "status": "success",
@@ -20570,18 +20538,18 @@
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.8759,
-    "hairy": 0.0718,
-    "hairy_strict": 0.0718,
-    "standalone": 0.0718,
+    "hairy": 0.0708,
+    "hairy_strict": 0.0708,
+    "standalone": 0.0708,
     "cairo0": 0.3754
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 2.6637,
     "fork": 2.6637,
     "o1": 2.333,
-    "hairy": 0.1912,
-    "hairy_strict": 0.1912,
-    "standalone": 0.1912,
+    "hairy": 0.1886,
+    "hairy_strict": 0.1886,
+    "standalone": 0.1886,
     "cairo0": 1.0
    }
   },

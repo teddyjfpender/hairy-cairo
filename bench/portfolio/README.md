@@ -65,6 +65,12 @@ At 65536 iterations, fib fell from 524311 to 954 steps and felt_loop from
 The larger algorithms increase code size from 49 to 145 and 24 to 102 words.
 See results/ for per-input data. These ratios measure VM work only.
 
+The [typed range specialization](results/fib_range.json) lowered the
+powered Fibonacci total to 3,047 on the same seven inputs. It used 124
+words and 946 steps at 65,536. At each input the power stage eliminated
+one range check and eight steps. The previous results above are retained
+for comparison.
+
 ## Stwo-Zig objective
 
 Use a trusted checkout of starknet-innovation/stwo-zig at
@@ -143,6 +149,23 @@ trial directories. Recheck a run against its own receipts with
 ```sh
 python3 -I bench/portfolio/replay.py build/prove-fib --verifier "$VERIFIER"
 ```
+
+### Retest after range specialization
+
+The [second Fibonacci run](results/proof_fib_range.json) used the same
+four-input protocol with the compiler tools from `119022f` and checker and
+powering changes through `8d6a74d`. All 64 additional proofs and public
+statements passed independent replay. Compare stages within this run.
+The machine was under heavier concurrent build load.
+
+| Inputs | Base | O1 | O2 | Power |
+|---|---:|---:|---:|---:|
+| Selection | 4.849 | 4.085 | 4.640 | **3.875** |
+| Held out | 4.926 | **3.440** | 4.584 | 4.335 |
+
+On the held-out pair, powering saved about 12% against base, but O1
+was faster. A proof-time selector needs representative input sizes and
+repeated measurements even when VM steps strongly favour one candidate.
 
 ## Metered compatibility
 

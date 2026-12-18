@@ -3,8 +3,8 @@
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs
-the checked pipeline used 0.7040 times the upstream VM steps by geometric
-mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, seven also met all runtime resource limits
+the checked pipeline used 0.7039 times the upstream VM steps by geometric
+mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, eight also met all runtime resource limits
 together. Metered compatibility is the largest practical gap. At the observed execution transitions, 36 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
@@ -14,7 +14,7 @@ Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
 The full repository gate passed at `729394f`. Focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) using `c6c0cd8` and its board update,
+[benchmark board](../../bench/board/BOARD.md) using `5b732b9`,
 native gas transitions at `66e39f4`, [strict publication](../../README.md#choose-the-verification-policy)
 at `9377841` and the pinned Scarb examples at `1cd436f`.
 
@@ -94,9 +94,9 @@ Sierra for both optimization paths. The strict path requires an independent
 checker verdict for each changed stage. The CASM lift and calling convention
 remain trusted. On 131 unmetered programs, the strict path reduced VM steps
 on 44 and increased them on one, `generics_traits`, by one step. The
-geometric mean ratio to upstream was 0.7040. In metered mode it matched
+geometric mean ratio to upstream was 0.7039. In metered mode it matched
 upstream overall. The 11 distinct Cairo 0 workloads gave a step ratio
-of 0.2279. The [narrow product check](../adr/0024-narrow-product.md)
+of 0.2276. The [narrow product check](../adr/0024-narrow-product.md)
 reduced dictionary transfers from 8,271 to 7,247 steps against 8,063 for
 Cairo 0. Its dictionary squash lowering still has an incomplete certificate.
 Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
@@ -105,11 +105,12 @@ Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
 | --- | --- |
 | Checked VM steps | 11 |
 | Steps, memory holes and all builtins together, stock runner | 0 |
-| Same criteria, standalone unmetered VM | 7 |
+| Same criteria, standalone unmetered VM | 8 |
 
 The paired runs of the same code observed one fewer memory hole on
 every unmetered program when the runtime cost table was omitted. No
-counts are subtracted. Array sorting, dictionary transfers, Fibonacci and
+counts are subtracted. The [range proof](../adr/0027-unsigned-range.md) removed the last range check
+from powered Fibonacci. Array sorting, dictionary transfers and
 u256 arithmetic still exceed at least one standalone resource baseline.
 
 The [algorithm selection experiments](../../bench/portfolio/README.md)
@@ -120,7 +121,10 @@ algorithms can increase code size and lose on short inputs. In a separate [128-p
 powering won both selections. On two held-out inputs the sum of median
 proving times improved 38% for Fibonacci and regressed 8% for the felt
 recurrence. Independent Rust verification and public program/output checks
-passed for all proofs. This sample gives no general proof-time guarantee.
+passed for all proofs. A [64-proof retest](../../bench/portfolio/README.md#retest-after-range-specialization)
+of Fibonacci with the range change saved 12% against the baseline on
+the held-out inputs, where O1 was faster still. These samples give no
+general proof-time guarantee.
 
 ## Reproduce
 
