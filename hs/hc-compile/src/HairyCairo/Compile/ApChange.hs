@@ -218,16 +218,10 @@ computeMetadata prog reg = do
   post <- computePostcost prog reg (\i -> Map.findWithDefault 0 i values) pre
   pure (Metadata values functions (combineGas pre post))
 
--- | Unmetered programs use only the AP solver. Reject operations that
--- would silently take a zero charge if handed an empty wallet.
+-- | Upstream's explicit unmetered mode disables wallet checks. Queries
+-- of unspent gas and explicit withdrawals use zero token amounts.
 apMetadata :: Program -> Registry -> Either String Metadata
 apMetadata prog reg = do
-  let needsWallet (Invoke inv) = case Map.lookup (invLibfunc inv) decls of
-        Just g -> g `elem` ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"]
-        Nothing -> False
-      needsWallet (Return _) = False
-      decls = Map.fromList [(ldId d, longGeneric (ldLong d)) | d <- progLibfuncs prog]
-  when (any needsWallet (progStatements prog)) (Left "gas operation requires metered compilation")
   (values, functions) <- computeApChanges prog reg (\_ _ -> 0)
   pure (Metadata values functions (GasInfo Map.empty Map.empty))
 

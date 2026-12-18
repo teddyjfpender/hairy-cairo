@@ -299,19 +299,9 @@ pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata
 }
 
 /// Unmetered metadata as in `calc_metadata_ap_change_only` (metadata.rs).
-/// A gas observer or withdrawal cannot be compiled with a zeroed wallet.
+/// In this explicit mode upstream disables the wallet and token usages
+/// default to zero, including explicit unspent gas queries.
 pub fn ap_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata, String> {
-    if prog.statements.iter().any(|st| match st {
-        Statement::Invoke(inv) => reg.libfunc(inv.libfunc).is_some_and(|lf| {
-            matches!(
-                lf.kind,
-                Kind::WithdrawGas | Kind::WithdrawGasAll | Kind::RedepositGas | Kind::UnspentGas
-            )
-        }),
-        Statement::Return(_) => false,
-    }) {
-        return Err("gas operation requires metered compilation".into());
-    }
     let gas = GasInfo::default();
     let (values, functions) = compute_ap_changes(prog, reg, &gas)?;
     Ok(Metadata { variable_values: values, function_ap_change: functions, gas })

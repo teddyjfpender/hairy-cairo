@@ -9,7 +9,8 @@ import HairyCairoChecker
 * `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>
   [--meta <gas-meta.json>] [--costs <gas-costs.json>]`: the verifier may supply upstream
   amounts, a table of local costs for the Lean solver, or both for an exact comparison.
-  Without either input, withdrawals and redeposits remain unproved.
+  The independent --no-gas option selects the unmetered semantics (zero charges).
+  If all three options are omitted, withdrawals and redeposits remain unproved.
 
 The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the verifier supplies
 it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
@@ -63,7 +64,7 @@ def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
-    (costs? : Option System.FilePath := none) : IO (Except String String) := do
+    (costs? : Option System.FilePath := none) (unmetered : Bool := false) : IO (Except String String) := do
   let sbytes ← IO.FS.readBinFile sierra
   let sj ← match String.fromUTF8? sbytes >>= fun t => (Json.parse t).toOption with
     | some j => pure j
@@ -78,9 +79,11 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let supplied ← mj.mapM (fun j => parseMeta j sdigest)
-    let md ← match kj with
-      | none => pure (supplied.getD {})
-      | some k => do
+    let md ← match unmetered, kj, supplied with
+      | true, none, none => pure { gas := ← Gas.amountRows p (fun _ => pure 0) }
+      | true, _, _ => throw "cannot mix unmetered and metered verification"
+      | false, none, _ => pure (supplied.getD {})
+      | false, some k, _ => do
         let table ← Gas.Costs.parse k
         for (i, ap) in table.apChanges do
           unless (t.stmts[i]?.map (·.align)) == some ap do
@@ -90,7 +93,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           let _ ← Gas.checkAmounts solved ext.gas
         pure { gas := solved }
     let r ← V1.check p c t md
-    let used := match meta? with
+    let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
+      else match meta? with
       | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
           {sdigest})"
       | none => if costs?.isSome then "derived gas metadata" else "no gas metadata"
@@ -163,13 +167,13 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest =>
       let (meta?, costs?) ← match rest with
-        | [] => pure (none, none)
+        | [] | ["--no-gas"] => pure (none, none)
         | ["--meta", m] => pure (some (System.FilePath.mk m), none)
         | ["--costs", k] => pure (none, some (System.FilePath.mk k))
         | ["--meta", m, "--costs", k] | ["--costs", k, "--meta", m] =>
           pure (some (System.FilePath.mk m), some (System.FilePath.mk k))
-        | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>]")
-      match ← checkV1 s c t meta? costs? with
+        | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>] | --no-gas")
+      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) with
       | .ok summary => IO.println s!"{t}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | args =>

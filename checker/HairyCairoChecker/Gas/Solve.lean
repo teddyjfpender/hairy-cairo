@@ -279,6 +279,20 @@ def solve (stmts : Array GStmt) : Except String Solution := do
     throw "the solved wallet does not cover every branch (WalletCovers)"
   pure { wallet := w, vars := ← variables stmts w }
 
+/-- Enumerate exactly the gas-sensitive actions from Sierra. The verifier chooses
+the schedule independently of the program and certificate. -/
+def amountRows (p : Sierra) (amount : Nat → Except String Nat) :
+    Except String (List (Nat × Nat)) := do
+  let mut rows := []
+  for h : i in [0:p.stmts.size] do
+    if let .invoke lf _ _ := p.stmts[i] then
+      match (p.libfuncs.lookup lf).map (·.generic) with
+      | some "withdraw_gas" | some "withdraw_gas_all"
+      | some "redeposit_gas" | some "get_unspent_gas" =>
+        rows := (i, ← amount i) :: rows
+      | _ => pure ()
+  return rows.reverse
+
 /-- Compute the metadata from verifier-supplied local costs, in statement order. -/
 def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
     Except String (List (Nat × Nat)) := do
@@ -287,19 +301,10 @@ def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
       the program under check has {sierraDigest}"
   let stmts ← build p c
   let sol ← solve stmts
-  let mut expected : List (Nat × Nat) := []
-  for h : i in [0:p.stmts.size] do
-    match p.stmts[i] with
-    | .invoke lf _ _ =>
-      match (p.libfuncs.lookup lf).map (·.generic) with
-      | some "withdraw_gas" | some "withdraw_gas_all"
-      | some "redeposit_gas" | some "get_unspent_gas" =>
-        let v := sol.vars.getD i 0
-        if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"
-        expected := (i, v.toNat) :: expected
-      | _ => pure ()
-    | .ret _ => pure ()
-  pure expected.reverse
+  amountRows p fun i => do
+    let v := sol.vars.getD i 0
+    if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"
+    pure v.toNat
 
 /-- **OBL-META-SOLVE.** Require the supplied gas rows to match the solution exactly. -/
 def checkAmounts (expected md : List (Nat × Nat)) : Except String Nat := do

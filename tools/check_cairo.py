@@ -56,7 +56,7 @@ def cli_case(oracle: Path, compilers: tuple[Path, Path], checker: Path, work: Pa
             cert.write_bytes(proof.read_bytes())
         if proof.read_bytes() != cert.read_bytes():
             raise ValueError(f"{compiler.name} certificate differs for {source}")
-        run(checker, "sierra-casm", dest, out, proof, *(["--meta", charges] if gas else []))
+        run(checker, "sierra-casm", dest, out, proof, *(["--meta", charges] if gas else mode))
     return json.loads(cert.read_bytes())["scope"] == "complete"
 
 
@@ -79,7 +79,32 @@ def negative_tests(work: Path, compilers: tuple[Path, Path]) -> None:
         reject(*cmd, output, "--frontend", "upstream", "--cert-v1", work / "proof")
         reject(*cmd, output, "--frontend", "upstream", env=dict(os.environ, HC_ORACLE="/usr/bin/false"))
         reject(compiler, "compile-sierra", CORPUS / "loop_sum/program.sierra.json",
-               "-o", output, "--no-gas")
+               "-o", output, "--no-gas", "--gas-meta", work / "meta.json")
+
+
+def unmetered_queries(oracle: Path, compilers: tuple[Path, Path], checker: Path, work: Path) -> None:
+    # Explicit queries can occur in unmetered source, and the upstream AP-only
+    # mode also supports unmetered lowering of Sierra with a gas withdrawal.
+    for case in ("gas_balance", "gas_with_builtins", "loop_sum"):
+        source = CORPUS / case / "program.sierra.json"
+        expected = work / f"{case}.expected"
+        run(oracle, "casm", source, "-o", expected, "--no-gas")
+        meta = work / f"{case}.meta"
+        run(oracle, "gas-meta", source, "-o", meta)
+        for compiler in compilers:
+            out = work / f"{case}.{compiler.name}"
+            proof = work / f"{case}.{compiler.name}.proof"
+            run(compiler, "compile-sierra", source, "-o", out, "--no-gas", "--cert-v1", proof, "--claims", "registry")
+            if casm(out) != casm(expected):
+                raise ValueError(f"{compiler.name} unmetered gas operation mismatch on {case}")
+            check = [checker, "sierra-casm", source, out, proof]
+            if b"UNMETERED" not in run(*check, "--no-gas"):
+                raise ValueError("checker must explicitly label zero-charge verdicts")
+            for opts in ([], ["--meta", meta], ["--no-gas", "--meta", meta],
+                         ["--costs", meta, "--no-gas"]):
+                result = subprocess.run([*check, *opts], capture_output=True)
+                if result.returncode != (2 if "--no-gas" in opts else 1):
+                    raise ValueError(f"expected refusal on {case} with {opts}: {result}")
 
 
 def main() -> None:
@@ -99,6 +124,7 @@ def main() -> None:
         (src / "calc.cairo").write_text("pub fn add(x: felt252) -> felt252 { x + 2 }\n")
         cli_case(oracle, compilers, checker, work / "project", project, True)
         negative_tests(work, compilers)
+        unmetered_queries(oracle, compilers, checker, work)
 
         def check(path: Path) -> bool:
             pinned = path.name == "program.cairo"
@@ -116,7 +142,7 @@ def main() -> None:
             loop_complete = sum(pool.map(check, loops))
         print(f"explicit upstream frontend, both backends: 1 multi-file project, {len(cases)} pinned "
               f"({complete} complete), {len(loops)} unmetered ({loop_complete} complete), "
-              "10 rejection controls")
+              "3 AP-only gas controls, 10 rejection controls")
 
 
 if __name__ == "__main__":
