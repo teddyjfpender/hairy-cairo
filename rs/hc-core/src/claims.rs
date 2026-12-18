@@ -184,6 +184,7 @@ pub fn paired_inverse<'a, T: Eq + 'a>(
     yes: (usize, &'a [T]),
     no: (usize, &'a [T]),
     mut step: impl FnMut(usize) -> Option<Consumer<'a, T>>,
+    bundle: impl Fn(usize, &[T]) -> bool,
 ) -> bool {
     [(yes, 2, 8), (no, 1, 2)].into_iter().all(|((i, outputs), offset, count)| {
         if outputs.len() != offset + count || !matches!(step(i), Some(Consumer::Align)) {
@@ -201,6 +202,7 @@ pub fn paired_inverse<'a, T: Eq + 'a>(
         }
         verify(tokens, index, false, true, &mut step)
             || verify(tokens, index, false, false, &mut step)
+            || bundle(index, tokens)
     })
 }
 
@@ -235,6 +237,147 @@ fn verify<'a, T: Eq + 'a>(
         index += 1;
     }
     true
+}
+
+/// Source operations recognized by the tuple verifier. Type identifiers on
+/// stack writes and tuple construction bind the caller to the helper signature.
+#[derive(Debug)]
+pub enum TupleOp {
+    /// Store of the given type.
+    Save(u64),
+    /// Struct construction of the given type.
+    Pack(u64),
+    /// Struct deconstruction by declared field widths.
+    Unpack(Vec<usize>),
+    /// Discard the empty unit.
+    Drop,
+    /// Consume a four-cell product.
+    Verify,
+    /// Direct call with parameter variables and optional (range-check, pair)
+    /// input types when this callee has the required top-level signature.
+    Call(usize, Vec<u64>, Option<(u64, u64)>),
+    /// End a helper.
+    Return,
+}
+
+/// Operation, input variables and declared result bindings.
+#[derive(Debug)]
+pub struct TupleStep(pub TupleOp, pub Vec<u64>, pub Vec<u64>);
+
+enum Packet {
+    Pointer,
+    Products(Vec<bool>),
+}
+
+fn split_products(widths: &[usize], labels: Vec<bool>) -> Option<Vec<Packet>> {
+    let mut labels = labels.into_iter();
+    let mut values = Vec::with_capacity(widths.len());
+    for width in widths {
+        values.push(Packet::Products(match width {
+            0 => vec![],
+            4 => vec![labels.next()?],
+            _ => return None,
+        }));
+    }
+    labels.next().is_none().then_some(values)
+}
+
+fn bind_packets(
+    env: &mut std::collections::BTreeMap<u64, Packet>,
+    ids: &[u64],
+    values: Vec<Packet>,
+) -> Option<()> {
+    if ids.len() != values.len() || ids.iter().enumerate().any(|(i, v)| ids[..i].contains(v)) {
+        return None;
+    }
+    env.extend(ids.iter().copied().zip(values));
+    Some(())
+}
+
+/// Replay the same bounded symbolic trace as TupleChecks.run. Reading
+/// arguments consumes the bindings, including when crossing a call.
+fn run_tuple(
+    source: &impl Fn(usize) -> Option<TupleStep>,
+    mut index: usize,
+    params: &[u64],
+    inputs: Vec<Packet>,
+    budget: &mut usize,
+    checked: &mut Vec<bool>,
+) -> Option<Vec<Packet>> {
+    use Packet::{Pointer, Products};
+    let mut env = std::collections::BTreeMap::new();
+    bind_packets(&mut env, params, inputs)?;
+    loop {
+        *budget = budget.checked_sub(1)?;
+        let TupleStep(op, args, outs) = source(index)?;
+        let values = args.iter().map(|x| env.remove(x)).collect::<Option<Vec<_>>>()?;
+        let results = match op {
+            TupleOp::Return => return Some(values),
+            TupleOp::Call(entry, ids, _) => {
+                run_tuple(source, entry, &ids, values, budget, checked)?
+            }
+            TupleOp::Save(_) if values.len() == 1 => values,
+            TupleOp::Pack(_) => {
+                let mut labels = Vec::new();
+                for packet in values {
+                    let Products(items) = packet else { return None };
+                    labels.extend(items);
+                }
+                vec![Products(labels)]
+            }
+            TupleOp::Unpack(widths) if values.len() == 1 => {
+                let Products(labels) = values.into_iter().next()? else { return None };
+                split_products(&widths, labels)?
+            }
+            TupleOp::Drop if matches!(values.as_slice(), [Products(ls)] if ls.is_empty()) => vec![],
+            TupleOp::Verify => {
+                let [Pointer, Products(ls)] = values.as_slice() else { return None };
+                let [label] = ls.as_slice() else { return None };
+                checked.push(*label);
+                vec![Pointer]
+            }
+            _ => return None,
+        };
+        bind_packets(&mut env, &outs, results)?;
+        index += 1;
+    }
+}
+
+/// The packed pair must reach a helper that checks each product exactly
+/// once and returns only the range-check pointer.
+pub fn tuple_products(
+    index: usize,
+    tokens: [u64; 2],
+    source: impl Fn(usize) -> Option<TupleStep>,
+) -> Option<bool> {
+    use Packet::{Pointer, Products};
+    let TupleStep(TupleOp::Pack(pair), args, packed) = source(index)? else { return None };
+    let [tuple] = packed.as_slice() else { return None };
+    let TupleStep(TupleOp::Save(rc), pointer, saved) = source(index + 1)? else { return None };
+    let [range] = pointer.as_slice() else { return None };
+    let TupleStep(TupleOp::Save(ty), fields, stored) = source(index + 2)? else { return None };
+    let TupleStep(TupleOp::Call(entry, params, Some(signature)), inputs, outputs) =
+        source(index + 3)?
+    else {
+        return None;
+    };
+    if tokens[0] == tokens[1]
+        || (args != tokens && args != [tokens[1], tokens[0]])
+        || tuple == range
+        || saved != pointer
+        || ty != pair
+        || fields != packed
+        || stored != packed
+        || signature != (rc, pair)
+        || inputs != [*range, *tuple]
+        || outputs.len() != 1
+    {
+        return None;
+    }
+    let mut checked = vec![];
+    let params_in = vec![Pointer, Products(vec![false, true])];
+    let results = run_tuple(&source, entry, &params, params_in, &mut 64, &mut checked)?;
+    Some(matches!(results.as_slice(), [Pointer]) && matches!(checked.as_slice(), [x,y] if x != y))
 }
 
 /// Only split words can postpone their verification across a function

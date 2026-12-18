@@ -37,6 +37,7 @@ module HairyCairo.Cert.SierraCasm
   , canonicalJson
   ) where
 
+import Control.Monad (guard)
 import qualified Data.Aeson as Aeson
 import Data.Aeson (Value (..), object, toJSON, (.=))
 import qualified Data.Aeson.Encoding as Encoding
@@ -406,6 +407,9 @@ v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateWith claims prog compiled =
   v1CertificateFor (effectiveTarget Cairo219 prog compiled) claims prog compiled
 
+-- Tuple replay preserves the identity of each multiplication guarantee.
+data Packet = Pointer | Products [Bool]
+
 -- | Bind v1 to the selected compiler even when the declarations alone are ambiguous.
 v1CertificateFor :: CairoTarget -> Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateFor target claims prog compiled = do
@@ -428,7 +432,7 @@ v1CertificateFor target claims prog compiled = do
   functions <- traverse function (progFunctions prog)
   let exports = [idx | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
                      , Just (LongId "u128_to_u32_guarantees" []) <- [Map.lookup (invLibfunc inv) decls]
-                     , not (paired idx "u128_to_u32_guarantees")]
+                     , not (paired registry idx "u128_to_u32_guarantees")]
       allow = claims == RegistryClaims && not (null exports) && boxedWords prog decls exports
       emit boxes = traverse (statement registry boxes) (zip [0 :: Int ..] (cpStatements compiled))
   first <- emit allow
@@ -490,8 +494,78 @@ v1CertificateFor target claims prog compiled = do
                   else name `elem` ["disable_ap_tracking", "store_temp", "redeposit_gas",
                                     "const_as_immediate", "array_append"] && origin x False j
           _ -> False
-    paired :: Int -> String -> Bool
-    paired idx generic = case generic of
+    -- A linear argument is removed on read. A tuple flattens to an ordered
+    -- list of labels for the two original products. Passing a tuple into a
+    -- callee transfers just those bindings, with a shared instruction budget.
+    tupleRun :: Registry -> Int -> Int -> Map.Map VarId Packet
+             -> Maybe ([Packet], [Bool], Int)
+    tupleRun registry budget i env
+      | budget <= 0 = Nothing
+      | Just (Return xs) <- statementAt prog i = do
+          values <- arguments xs
+          pure (values, [], budget - 1)
+      | otherwise = do
+          (inv, outs) <- adjacent i
+          op <- Map.lookup (invLibfunc inv) decls
+          let args = invArgs inv
+          values <- arguments args
+          (results, checks, remaining) <- case op of
+            LongId "function_call" [ArgUserFunc fid] -> do
+              [f] <- pure (filter ((== fid) . fnId) (progFunctions prog))
+              entry <- bindPackets (map fst (fnParams f)) values
+              tupleRun registry (budget - 1) (fnEntry f) entry
+            _ -> do
+              (results, labels) <- execute op values
+              pure (results, labels, budget - 1)
+          bindings <- bindPackets outs results
+          let next = Map.union bindings (foldr Map.delete env args)
+          (returns, later, left) <- tupleRun registry remaining (i + 1) next
+          pure (returns, checks ++ later, left)
+      where
+        arguments xs = do
+          guard (nub xs == xs)
+          traverse (`Map.lookup` env) xs
+        bindPackets ids values = do
+          guard (nub ids == ids && length ids == length values)
+          pure (Map.fromList (zip ids values))
+        execute (LongId "store_temp" [ArgType _]) [packet] = Just ([packet], [])
+        execute (LongId "struct_construct" [ArgType _]) packets = do
+          labels <- traverse (\case Products ls -> Just ls; _ -> Nothing) packets
+          pure ([Products (concat labels)], [])
+        execute (LongId "struct_deconstruct" [ArgType ty]) [Products labels] = do
+          LongId "Struct" (_ : fields) <- Map.lookup ty types
+          widths <- traverse (\case ArgType t -> typeSize registry t; _ -> Nothing) fields
+          packets <- unpack widths labels
+          pure (packets, [])
+        execute (LongId "drop" [ArgType _]) [Products []] = Just ([], [])
+        execute (LongId "u128_mul_guarantee_verify" []) [Pointer, Products [label]] =
+          Just ([Pointer], [label])
+        execute _ _ = Nothing
+        unpack [] [] = Just []
+        unpack (0 : ns) ls = (Products [] :) <$> unpack ns ls
+        unpack (4 : ns) (l : ls) = (Products [l] :) <$> unpack ns ls
+        unpack _ _ = Nothing
+    tupleAt registry i ts
+      | [a,b] <- ts, a /= b
+      , Just (pack, [g]) <- adjacent i, invArgs pack == ts
+      , Just (LongId "struct_construct" [ArgType pair]) <- Map.lookup (invLibfunc pack) decls
+      , Just (LongId "Struct" [_, ArgType first, ArgType second]) <- Map.lookup pair types
+      , first == second, Map.lookup first types == Just (LongId "U128MulGuarantee" [])
+      , Just (saveR, [r]) <- adjacent (i + 1), r /= g, invArgs saveR == [r]
+      , Just (LongId "store_temp" [ArgType rc]) <- Map.lookup (invLibfunc saveR) decls
+      , Map.lookup rc types == Just (LongId "RangeCheck" [])
+      , Just (saveG, [saved]) <- adjacent (i + 2), saved == g, invArgs saveG == [g]
+      , Map.lookup (invLibfunc saveG) decls == Just (LongId "store_temp" [ArgType pair])
+      , Just (call, [_]) <- adjacent (i + 3), invArgs call == [r,g]
+      , Just (LongId "function_call" [ArgUserFunc fid]) <- Map.lookup (invLibfunc call) decls
+      , [f] <- filter ((== fid) . fnId) (progFunctions prog)
+      , [(p, ty), (q, group)] <- fnParams f
+      , p /= q, ty == rc, group == pair, fnRetTypes f == [rc]
+      , let env = Map.fromList [(p, Pointer), (q, Products [False, True])]
+      , Just ([Pointer], [x,y], _) <- tupleRun registry 64 (fnEntry f) env = x /= y
+      | otherwise = False
+    paired :: Registry -> Int -> String -> Bool
+    paired registry idx generic = case generic of
       "u128_guarantee_mul" -> check 2 1 False productVerifier
       "u256_safe_divmod" -> check 3 1 True productVerifier
       "u512_safe_divmod_by_u256" -> check 3 5 True productVerifier
@@ -522,7 +596,7 @@ v1CertificateFor target claims prog compiled = do
             , Just op <- Map.lookup (invLibfunc inv) decls
             , disjointUnary op
             , x `notElem` ts && y `notElem` ts -> afterDrops (i + 1) ts
-          _ -> verify productVerifier i ts
+          _ -> verify productVerifier i ts || tupleAt registry i ts
         disjointUnary (LongId "store_temp" [ArgType _]) = True
         disjointUnary (LongId "redeposit_gas" []) = True
         disjointUnary _ = False
@@ -577,7 +651,7 @@ v1CertificateFor target claims prog compiled = do
         | LongId "enum_match" [ArgType t] <- long
         , Just (LongId "Enum" [ArgUserType _]) <- Map.lookup t types
         , not (emptyArm idx t) -> Nothing
-        | not (paired idx (longGeneric long))
+        | not (paired registry idx (longGeneric long))
         , not (boxes && longGeneric long == "u128_to_u32_guarantees") -> Nothing
         | LongId "coupon_call" [ArgUserFunc _] <- long -> Just "coupon_call"
         | LongId "dummy_function_call" (ArgUserFunc fid : ArgValue flag : sig) <- long
