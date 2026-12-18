@@ -322,6 +322,7 @@ fn rewrite(
     };
     let new = format!("{stage}.ir.json");
     let proof = format!("{stage}.cert.json");
+    ensure!(ir.get("constant_words") == doc.get("constant_words"), "changed constant segment");
     ensure!(ir["instructions"] != doc["instructions"], "empty {stage} rewrite");
     ensure!(ir.get("statements").is_none(), "stale statement map on rewrite");
     if metered {
@@ -334,6 +335,7 @@ fn rewrite(
                             | "hc-cert/casm-metered-pack/v2"
                             | "hc-cert/casm-metered-pack/v3"
                             | "hc-cert/casm-metered-pack/v4"
+                            | "hc-cert/casm-metered-pack/v5"
                     )
                 ),
             "missing gas-preserving evidence"

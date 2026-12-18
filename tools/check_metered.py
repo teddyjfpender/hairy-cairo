@@ -86,8 +86,12 @@ def build(tools, source, work, *, entries=None, must_change=False):
                 "decline must return the original code")
     if "superopt" in report["rewrites"]:
         witness = read(bundle / "superopt.cert.json")
-        require(witness["format"] == "hc-cert/casm-metered-pack/v4" and witness["compact"]
+        final = read(bundle / "output.ir.json")
+        version = 5 if "constant_words" in final else 4
+        require(witness["format"] == f"hc-cert/casm-metered-pack/v{version}" and witness["compact"]
                 and witness["functions"] == [], "unexpected metered witness")
+        require(read(bundle / "base.ir.json").get("constant_words") == final.get("constant_words"),
+                "changed constant segment")
     # Replay against a caller-selected table without any proposer or oracle.
     offline = dict(env, HC_SUPEROPT="/unavailable/superopt", HC_ORACLE="/unavailable/oracle",
                    HC_HS="/unavailable/hs")

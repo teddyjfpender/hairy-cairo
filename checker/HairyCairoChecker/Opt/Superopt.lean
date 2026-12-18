@@ -1,4 +1,5 @@
 import HairyCairoChecker.Opt.Schedule
+import HairyCairoChecker.Opt.Constants
 import HairyCairoChecker.Opt.Traces
 import HairyCairoChecker.Opt.So
 import HairyCairoChecker.Opt.Rewrite
@@ -125,7 +126,7 @@ private def fallthrough (i : Ins) : Bool :=
 
 -- The entire metered layout is deterministic. The proposed witness
 -- selects no targets, values, register mappings or slices of the code.
-private def checkLayout (scheduled reorder : Bool) (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
+private def checkLayout (tail : Constants.Tail) (scheduled reorder : Bool) (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
     (names : List String) : Except String Unit := do
   let mut entries : Std.HashMap Nat (Nat × String) := {}
   let mut incoming : Std.HashSet Nat := {}
@@ -133,7 +134,7 @@ private def checkLayout (scheduled reorder : Bool) (p : V1.Sierra) (starts : Arr
     entries := entries.insert f.entry (g.entry,f.name)
     incoming := incoming.insert f.entry
   let gas := gasSites p starts
-  let mut pointers : Std.HashSet Nat := {}
+  let mut pointers : Std.HashMap Nat Nat := {}
   let mut owners : Std.HashMap Nat Nat := {}
   let mut owner := 0
   for (pc,i) in a.code do
@@ -144,15 +145,26 @@ private def checkLayout (scheduled reorder : Bool) (p : V1.Sierra) (starts : Arr
       incoming := incoming.insert ((pc : Int)+k).toNat
     | .call (.imm k) true =>
       let target := ((pc : Int)+k).toNat
-      if target == a.size then
-        unless gas.contains pc && i.hints.isEmpty do throw "unexpected call to the runtime footer"
-        let some addr := a.at? (pc+2) | throw "missing builtin cost pointer"
-        unless same addr (costPointer a.size (pc+2)) do throw "invalid builtin cost pointer"
-        pointers := pointers.insert (pc+2)
+      if target ≥ a.size then
+        unless i.hints.isEmpty do throw "unexpected hint on segment call"
+        if tail.locals.contains pc then
+          unless target == a.size + tail.size do throw "invalid local box footer"
+        else
+          let (base, off) ← match tail.boxes[pc]? with
+            | some pair => pure pair
+            | none => do
+              unless gas.contains pc do throw "unexpected segment call"
+              pure (tail.size, tail.size)
+          unless target == a.size + base do throw "wrong segment return"
+          let some addr := a.at? (pc+2) | throw "missing segment pointer"
+          unless same addr (costPointer (a.size + off) (pc+2)) do throw "invalid segment pointer"
+          pointers := pointers.insert (pc+2) off
       else unless entries.contains target do throw "non-entry call"
     | .call .. | .jump .. | .jnz .. => throw "unsupported metered control flow"
     | _ => pure ()
-  for addr in pointers do
+  for (pc, _) in tail.boxes do
+    unless pointers.contains (pc+2) do throw "missing constant access"
+  for (addr, _) in pointers do
     if incoming.contains addr then throw "control enters builtin pointer pair"
   let mut changed : Std.HashSet String := {}
   let mut pcs : Std.HashMap Nat Nat := {}
@@ -210,13 +222,14 @@ private def checkLayout (scheduled reorder : Bool) (p : V1.Sierra) (starts : Arr
     let offset := fun (k : Int) => do
       let some dst := pcs[((pc : Int) + k).toNat]? | throw "missing metered destination"
       pure (DoI.imm ((dst : Int)-q))
-    let expected ← if pointers.contains pc then pure (costPointer b.size q) else
+    let expected ← if let some off := pointers[pc]? then pure (costPointer (b.size + off) q) else
       match i.body with
       | .jump (.imm k) true => pure {i with body := .jump (← offset k) true}
       | .jnz (.imm k) c => pure {i with body := .jnz (← offset k) c}
       | .call (.imm k) true =>
-        if (pc : Int) + k == (a.size : Int) then
-          pure {i with body := .call (.imm ((b.size : Int)-q)) true}
+        if (pc : Int) + k ≥ (a.size : Int) then
+          let extra := (pc : Int) + k - a.size
+          pure {i with body := .call (.imm ((b.size : Int) + extra - q)) true}
         else pure {i with body := .call (← offset k) true}
       | _ => pure i
     unless same expected j do throw s!"metered instruction differs at {q}"
@@ -228,15 +241,19 @@ def check (s old new cert : Json) : Except String String := do
   unless (← s.getObjValAs? Nat "version") == 1 && !(s.getObjVal? "sierra_program").isOk do
     throw "expected Sierra v1"
   let fmt ← cert.getObjValAs? String "format"
-  let reorder := fmt == "hc-cert/casm-metered-pack/v4"
+  let constants := fmt == "hc-cert/casm-metered-pack/v5"
+  let reorder := constants || fmt == "hc-cert/casm-metered-pack/v4"
   let scheduled := reorder || fmt == "hc-cert/casm-metered-pack/v3"
   let layout := scheduled || fmt == "hc-cert/casm-metered-pack/v2"
   let metered := layout || fmt == "hc-cert/casm-metered-pack/v1"
   unless metered || fmt == "hc-cert/casm-superopt/v1" do throw "unknown superoptimizer format"
   let p ← V1.Sierra.parse s
   if !metered && p.types.any (fun (_,d) => d.generic == "GasBuiltin") then throw "metered Sierra"
-  let a ← parseDoc old
-  let b ← parseDoc new
+  let tail : Constants.Tail ← if constants then Constants.verify p old new else pure {}
+  if metered && !constants && p.libfuncs.any (fun (_, d) => d.generic == "const_as_box") then
+    throw "missing metered data segment"
+  let a ← parseDoc old tail.size
+  let b ← parseDoc new tail.size
   validateDoc p s old a metered
   validateDoc p s new b metered
   if metered then
@@ -269,7 +286,7 @@ def check (s old new cert : Json) : Except String String := do
                              ("functions",toJson fs),("compact",toJson compact)] do
     throw "unexpected superoptimizer certificate"
   if layout then
-    checkLayout scheduled reorder p (← old.getObjValAs? (Array Nat) "statements") a b compact
+    checkLayout tail scheduled reorder p (← old.getObjValAs? (Array Nat) "statements") a b compact
     return s!"accepted: casm-superopt, {compact.length} metered function(s)"
   for (f,g) in a.fns.zip b.fns do
     if let some witness := loops.lookup f.name then

@@ -220,7 +220,9 @@ def Doc.at? (d : Doc) (pc : Nat) : Option Ins :=
   go 0 d.code.size 64
 
 /-- An `o2-casm/v0` document. -/
-def parseDoc (j : Json) : Except String Doc := do
+def parseDoc (j : Json) (dataSize : Nat := 0) : Except String Doc := do
+  unless (j.getObjVal? "constant_words").isOk == (dataSize != 0) do
+    throw "unexpected constant data"
   let fmt ← j.getObjValAs? String "format"
   unless fmt == "o2-casm/v0" do throw s!"format {fmt}, expected o2-casm/v0"
   let fns ← (← j.getObjValAs? (Array Json) "functions").toList.mapM fun f => do
@@ -249,12 +251,14 @@ def parseDoc (j : Json) : Except String Doc := do
     unless (d.at? entry).isSome do throw s!"invalid function entry {entry}"
   -- The executor converts relative targets to Nat. Check the signed sum first,
   -- so a negative target cannot alias the entry at zero. Calls may refer to
-  -- the return instruction in the runner's builtin-cost footer.
+  -- a segment or footer. A metered caller that supplies dataSize must
+  -- independently check each such target and its trailing data.
   for (addr, i) in d.code do
     let validate := fun (k : Int) (footer : Bool) => do
       let target := (addr : Int) + k
       unless 0 ≤ target &&
-          ((footer && target == (d.size : Int)) || (d.at? target.toNat).isSome) do
+          ((footer && (d.size : Int) ≤ target && target ≤ (d.size : Int) + dataSize)
+            || (d.at? target.toNat).isSome) do
         throw s!"invalid relative target {target} at {addr}"
     match i.body with
     | .jump (.imm k) true | .jnz (.imm k) _ => validate k false

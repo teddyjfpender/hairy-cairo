@@ -145,7 +145,16 @@ main = do
   unless (if metered then gas == Just (Bool True) else maybe True (== Bool False) gas)
     (die' 3 "CASM gas flag and --preserve-gas must agree")
   dir <- getTemporaryDirectory
-  let mark (Object o) | metered = Object (KM.insert "gas" (Bool True) o)
+  let constants = case raw of
+        Object o -> KM.lookup "constant_words" o
+        _ -> Nothing
+  tailSize <- case constants of
+    Nothing -> pure 0
+    Just (Array ws) | metered && not (null ws) -> pure (length ws)
+    _ -> die' 3 "invalid metered constant segment"
+  let mark (Object o) | metered =
+        let tags = KM.insert "gas" (Bool True) o
+        in Object (maybe tags (\ws -> KM.insert "constant_words" ws tags) constants)
       mark v = v
       output d = encode (mark (encodeDoc "hc-superopt 1" d)) <> "\n"
       proof w = encode w <> "\n"
@@ -164,12 +173,13 @@ main = do
     else superopt (aOpts args) accept doc >>= either (die' 3 . ("refused: " <>)) pure
   let changed = [f | (_,f,_) <- srApplied r]
   (result, addresses, packed) <- either (die' 3) pure $
-    if metered then meteredCompact doc else compact changed (srDoc r)
+    if metered then meteredCompact tailSize doc else compact changed (srDoc r)
   let relocation = Map.fromList addresses
       moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [Map.lookup middle relocation]]
       cert
         | metered = object
-            [ "format" .= ("hc-cert/casm-metered-pack/v4" :: String)
+            [ "format" .= (if tailSize == 0 then "hc-cert/casm-metered-pack/v4"
+                           else "hc-cert/casm-metered-pack/v5" :: String)
             , "compact" .= packed
             , "functions" .= ([] :: [Value])
             ]

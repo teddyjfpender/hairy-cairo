@@ -54,8 +54,8 @@ compact skip doc = do
 -- | Keep all original labels until the last pass. Index once even when a
 -- class has hundreds of entry wrappers. Entry boundaries and all incoming
 -- destinations are protected, including those of bypassed jump blocks.
-meteredCompact :: CasmDoc -> Either String (CasmDoc, [(Int, Int)], [String])
-meteredCompact (CasmDoc fs instructions) = do
+meteredCompact :: Int -> CasmDoc -> Either String (CasmDoc, [(Int, Int)], [String])
+meteredCompact tailSize (CasmDoc fs instructions) = do
   let oldPC = scanl (+) 0 (map instrSize instructions)
       ending = last oldPC
       old = zip oldPC instructions
@@ -67,8 +67,11 @@ meteredCompact (CasmDoc fs instructions) = do
         BCall (DImm k) True -> Just (pc + fromInteger k)
         _ -> Nothing
       incoming = IM.keysSet entries <> IS.fromList (mapMaybe (uncurry target) old)
-      footerPointers = IS.fromList
-        [pc + 2 | (pc, Instr (BCall (DImm k) True) False []) <- old, toInteger pc + k == toInteger ending]
+      external pc k =
+        let dest = toInteger pc + k
+        in dest >= toInteger ending && dest <= toInteger ending + toInteger tailSize
+      returnAddresses = IS.fromList
+        [pc + 2 | (pc, Instr (BCall (DImm k) True) False []) <- old, external pc k]
       shorten pc k =
         let via = pc + fromInteger k
          in case IM.lookup via code of
@@ -96,14 +99,18 @@ meteredCompact (CasmDoc fs instructions) = do
         [name | (pc,i) <- old, IM.lookup pc retained /= Just i, Just (_,name) <- [IM.lookupLE pc entries]]
       locate label = maybe (Left ("missing metered target " <> show label)) Right (IM.lookup label labels)
       rel pc q k = DImm . toInteger . subtract q <$> locate (pc + fromInteger k)
-      -- A call to the runtime footer leaves its return PC in [ap-1].
-      -- Relocate the paired address calculation to the word after ret.
-      pointer size pc = Instr (BAssert (Cell AP 0)
-        (RBin OAdd (Cell AP (-1)) (DImm (toInteger size + 1 - toInteger pc)))) True []
+      -- Segment and footer calls store a return address. A const_as_box
+      -- or gas-table pair adds a displacement to that address. Keep the
+      -- offset inside the data tail, including its leading returns.
+      move pc q k = DImm (k + toInteger pc - toInteger q + toInteger limit - toInteger ending)
       resolve (pc,i) q
-        | IS.member pc footerPointers =
-            if i == pointer ending pc then Right (pointer limit q) else Left "unexpected builtin cost pointer"
+        | IS.member pc returnAddresses
+        , Instr (BAssert dst@(Cell AP 0) (RBin OAdd src@(Cell AP (-1)) (DImm k))) True [] <- i
+        , let address = toInteger pc + k
+        , address > toInteger ending && address <= toInteger ending + toInteger tailSize + 1 =
+            Right (Instr (BAssert dst (RBin OAdd src (move pc q k))) True [])
         | otherwise = case iBody i of
+            BCall (DImm k) True | external pc k -> Right i {iBody = BCall (move pc q k) True}
             BCall (DImm k) True -> (\t -> i {iBody = BCall t True}) <$> rel pc q k
             BJump (DImm k) True -> (\t -> i {iBody = BJump t True}) <$> rel pc q k
             BJnz (DImm k) c -> (\t -> i {iBody = BJnz t c}) <$> rel pc q k
