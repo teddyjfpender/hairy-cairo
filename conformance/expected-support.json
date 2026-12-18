@@ -27,6 +27,7 @@
     "i128_math",
     "i8_math",
     "insertion_sort",
+    "int_consts",
     "integer_sqrt",
     "keccak_u256",
     "loop_break",
@@ -60,6 +61,7 @@
     "u512_divmod",
     "u64_math",
     "u8_math",
+    "uint_narrow",
     "wide_mul"
   ],
   "rust": [
@@ -89,6 +91,7 @@
     "i128_math",
     "i8_math",
     "insertion_sort",
+    "int_consts",
     "integer_sqrt",
     "keccak_u256",
     "loop_break",
@@ -122,6 +125,7 @@
     "u512_divmod",
     "u64_math",
     "u8_math",
+    "uint_narrow",
     "wide_mul"
   ]
 }

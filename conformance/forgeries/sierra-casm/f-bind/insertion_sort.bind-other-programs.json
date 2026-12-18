@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "insertion_sort",
   "claimed": true,
-  "description": "the certificate of insertion_sort presented with the Sierra and CASM of integer_sqrt",
+  "description": "the certificate of insertion_sort presented with the Sierra and CASM of int_consts",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "integer_sqrt"
+      "with": "int_consts"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
   },
   "forged_sha256": {
-    "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
-    "casm": "bebea72ce73608b314ea7148fda93372c85633afa921bcfd7c34b1a302eaf8ca",
+    "sierra": "617d0965af7ff91e93a235098855d122c23164005647e506ac7a5c45abe6deda",
+    "casm": "9436ba4503c36d50e2e6046d5d749be7d56d30817186101d3ac6eb4f8bcc23ec",
     "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
   },
   "execution": {

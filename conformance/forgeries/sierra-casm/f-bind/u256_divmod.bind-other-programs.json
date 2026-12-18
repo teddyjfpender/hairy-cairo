@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "u256_divmod",
   "claimed": true,
-  "description": "the certificate of u256_divmod presented with the Sierra and CASM of u256_math",
+  "description": "the certificate of u256_divmod presented with the Sierra and CASM of u256_inv_mod",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "u256_math"
+      "with": "u256_inv_mod"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "29fa2b1fe6374c89991b3a91d5f449ddc8f762704e93ef076800d0501e5f591f"
   },
   "forged_sha256": {
-    "sierra": "4fffadeaad46fac99cec7313d2a9255da54e1a49cf9e9e23ee5feafde723305c",
-    "casm": "023341df6ffbb7eb87567ea48b4585800f15a30e8d98292fd7f976e08aab7607",
+    "sierra": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+    "casm": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
     "cert": "29fa2b1fe6374c89991b3a91d5f449ddc8f762704e93ef076800d0501e5f591f"
   },
   "execution": {

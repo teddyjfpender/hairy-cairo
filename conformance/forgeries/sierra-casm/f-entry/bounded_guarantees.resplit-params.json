@@ -1,0 +1,64 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "resplit-params",
+  "case": "bounded_guarantees",
+  "claimed": true,
+  "description": "function 1: the first cell of parameter 1 is claimed as the last of                      parameter 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/1/params",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ],
+        []
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "3639da34adddd98e8dc9b240fb69bbe62ed7363618b06fd0c0fba4f5b15137d9",
+    "casm": "b9e67ffc31e1a655cfee71a5691a7319fcaefbad8cfbd7d38934bc9bf0e58053",
+    "cert": "d2e6819b156a92448b7a7a2b07c3800f1fd5c64818f011385df7b3bd62b1439a"
+  },
+  "forged_sha256": {
+    "sierra": "3639da34adddd98e8dc9b240fb69bbe62ed7363618b06fd0c0fba4f5b15137d9",
+    "casm": "b9e67ffc31e1a655cfee71a5691a7319fcaefbad8cfbd7d38934bc9bf0e58053",
+    "cert": "1ca82174da107d2274241ab41c5bd701751fa7ecb413cd8d66b7fd87a31048e0"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

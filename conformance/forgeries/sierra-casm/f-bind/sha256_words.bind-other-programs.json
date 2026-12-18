@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "sha256_words",
   "claimed": true,
-  "description": "the certificate of sha256_words presented with the Sierra and CASM of shifts_pow2",
+  "description": "the certificate of sha256_words presented with the Sierra and CASM of sha512_block",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "shifts_pow2"
+      "with": "sha512_block"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "882e913ec735b1af61e1f4bf43f4580a9d8018adfed99ca2696568a3fc148f47"
   },
   "forged_sha256": {
-    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
-    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "sierra": "3596291cbd4b2b6ab5135f77ba3a944e6f2bde314b4640d836538d3da9f8252c",
+    "casm": "32cdd9db3b2b2ac4df0af22bec02341f7e49e32393012b784b7f2e983170c87f",
     "cert": "882e913ec735b1af61e1f4bf43f4580a9d8018adfed99ca2696568a3fc148f47"
   },
   "execution": {
