@@ -74,7 +74,7 @@ private def castWidth (p : Sierra) (d : Decl) : Except String Nat := do
   let [a,b] := d.args | throw "cast arguments"
   let some w := typeArg b >>= width p | throw "cast destination"
   let some (lo,hi) := typeArg a >>= p.rangeOf | throw "cast source"
-  unless 0 ≤ lo && lo < hi && (d.generic != "upcast" || hi ≤ 2^w) do throw "unsafe cast"
+  unless 0 ≤ lo && lo < hi && (d.generic != "upcast" || hi ≤ 2^w) do throw "cast outside unsigned domain"
   return w
 
 private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except String Step := do
