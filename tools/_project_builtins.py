@@ -128,3 +128,68 @@ def builtins() -> Iterator[Project]:
         ("index", 'fn main()->u8 { "abc"[1] }', "E2139"),
     ):
         yield Project("reject/builtin_string_" + label, source, error=code)
+    yield Project("builtin/nullable", """
+        use core::nullable::null as empty;
+        fn main()->(bool,bool,u32,u32,u32) {
+            let x=NullableTrait::new(4_u32);
+            let y=empty::<u32>();
+            let a=12_u32;
+            let fallback=||a+1;
+            (x.is_null(),NullableTrait::is_null(@y),(@x).deref_or(7),
+             y.deref_or_else(fallback),x.deref_or_else(||panic!("not null")))
+        }
+    """, (0, 1, 4, 13, 4), indexed=True)
+    yield Project("builtin/nullable_linear", """
+        fn main()->(bool,u32,u32) {
+            let x=NullableTrait::new(array![9_u32,8]);
+            let y:Nullable<Array<u32>> = Default::default();
+            let empty=x.is_null();
+            let xs=x.deref_or(array![1_u32]);
+            let ys=NullableTrait::deref_or_else(self:y,f:||array![1_u32,2,3]);
+            (empty,xs.len(),ys.len())
+        }
+    """, (0, 2, 3))
+    yield Project("builtin/dict_witness", """
+        fn zero<T, impl I:Felt252DictValue<T>>()->T { I::zero_default() }
+        fn check<T,+Destruct<T>>()->u32 { 77 }
+        fn main()->(u32,bool,u32,u32) {
+            let z:Nullable<Array<u32>> = zero();
+            (zero::<u32>(),zero::<bool>(),z.deref_or(array![42]).len(),
+             check::<core::dict::Felt252Dict<Nullable<u32>>>())
+        }
+    """, (0, 0, 1, 77))
+    yield Project("builtin/dict_legacy", """
+        fn main()->u32 { let mut d:Felt252Dict<u32> = Default::default(); d.insert(1,14); d.get(1) }
+    """, (14,), edition="2023_10")
+    for label, expression, code in (
+        ("dict_name", "let mut d:Felt252Dict<u32> = Default::default();d.get(1)", "E0006"),
+        ("dict_drop", "check::<core::dict::Felt252Dict<Nullable<u32>>>()", "E2311"),
+        ("dict_unsigned", "let mut d:core::dict::Felt252Dict<u256> = Default::default();d.insert(1,7);3", "E0002"),
+        ("dict_signed", "let mut d:core::dict::Felt252Dict<i32> = Default::default();d.insert(1,7);3", "E0002"),
+        ("dict_copy", "let mut d:core::dict::Felt252Dict<Nullable<Array<u32>>> = Default::default();"
+                      "let _=d.get(0);42", "E2311"),
+        ("dict_default", "Felt252DictValue::<i32>::zero_default().try_into().unwrap()", "E2311"),
+        ("nullable_free", "null::<u32>().deref_or(1)", "E0006"),
+        ("nullable_arg", "let x=NullableTrait::new(1_u32);x.deref_or(f:2)", "E2124"),
+        ("nullable_owner", "let x=NullableTrait::new(1_u32);NullableTrait::<u64>::deref_or(x,2)", "E2041"),
+        ("nullable_snapshot", "let x=NullableTrait::new(1_u32);NullableTrait::deref_or(@x,2)", "E2041"),
+    ):
+        prefix = "fn check<T,+Drop<T>>()->u32{0}" if label == "dict_drop" else ""
+        yield Project("reject/builtin_" + label, prefix + "fn main()->u32{" + expression + "}", error=code)
+    yield Project("reject/builtin_nullable_ignore", """
+        fn main()->u32 { let x=NullableTrait::new(3_u32); x.is_null(); 3 }
+    """, warning="E2069")
+    yield Project("builtin/nullable_panic", """
+        fn main()->u32 { core::nullable::null::<u32>().deref() }
+    """, (int.from_bytes(b"Attempted to deref null value", "big"),), status="panic")
+    yield Project("builtin/dict_linear", """
+        use core::dict::{Felt252Dict,Felt252DictEntryTrait};
+        fn main()->(bool,u32) {
+            let mut data:Felt252Dict<Nullable<Array<u32>>> = Default::default();
+            data.insert(1,NullableTrait::new(array![7_u32,8,9]));
+            let (entry,old)=data.entry(1);
+            data=entry.finalize(Default::default());
+            let (_,empty)=data.entry(1);
+            (empty.is_null(),old.deref_or(array![]).len())
+        }
+    """, (1, 3), indexed=True)

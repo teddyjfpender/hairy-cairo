@@ -1,16 +1,19 @@
--- | Corelib Option and Result methods. Eager arguments and callback
+-- | Corelib Option, Result and Nullable methods. Eager arguments and callback
 -- environments are evaluated in source order before branching. Only the
 -- selected arm runs its callback, including any panic or early return.
 module HairyCairo.Front.Typecheck.Combinator (dispatch) where
 
 import Control.Monad (forM_, unless, when)
 import Control.Monad.State.Strict (StateT, lift, modify', runStateT)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve (itemScope)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Typecheck.Builtin (intrinsic)
+import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Pattern (variant)
@@ -26,17 +29,20 @@ stage value = do
   modify' ((key,value):)
   pure (Expr (exprTy value) (exprSpan value) (EVar key))
 
-common, optional, fallible :: [Text]
+common, optional, fallible, nullable :: [Text]
 common = ["map","map_or","map_or_else","and_then","or_else","and","or","unwrap_or_else","unwrap_or_default"]
 optional = ["ok_or","ok_or_else","is_some_and","is_none_or","filter","xor","flatten","take"]
 fallible = ["map_err","ok","err","into_is_ok","into_is_err"]
+nullable = ["deref_or","deref_or_else"]
 
 dispatch :: Check -> Env -> Span -> Maybe Expr -> QualName -> S.Path Span -> [S.Arg Span] -> TC (Maybe Expr)
 dispatch expression env sp receiver q path raw
-  | method `notElem` (common <> optional <> fallible) = pure Nothing
+  | method `notElem` (common <> optional <> fallible <> nullable) = pure Nothing
   | otherwise = case (receiver, raw) of
       (Just value, rest) -> attempt value rest
-      (Nothing, first@(S.Arg at mods _):rest) | owner `elem` ["OptionTrait","ResultTrait","OptionFlattenTrait"] -> do
+      (Nothing, first@(S.Arg at mods _):rest)
+        | owner `elem` ["OptionTrait","ResultTrait","OptionFlattenTrait"] ||
+          method `elem` nullable && owner `elem` ["NullableTrait","NullableImpl"] -> do
         value <- argument "self" first >>= expression env
         unless ((method == "take") == (S.ModRef `elem` mods)) (semError at "incorrect ref modifier")
         when (method == "take" && Projection.isTemporary value) (semError at "expected a mutable variable")
@@ -50,6 +56,11 @@ dispatch expression env sp receiver q path raw
         Just <$> build expression env sp path value t item Nothing rest
       t@(App2 "Result" item err) | method `elem` (common <> fallible), owner /= "OptionTrait" ->
         Just <$> build expression env sp path value t item (Just err) rest
+      t | container@(App "Nullable" item) <- peel t, method `elem` nullable -> do
+        (_,_,adjusted) <- Signature.arguments env sp (isJust receiver) q path raw [value]
+        case adjusted of
+          [self] -> Just <$> build expression env sp path self container item Nothing rest
+          _ -> semError sp "expected a nullable receiver"
       _ -> pure Nothing
 
 argument :: Text -> S.Arg Span -> TC (S.Expr Span)
@@ -83,6 +94,15 @@ build expression env sp path input container item err actuals = do
     none t = variant (option t) 1 unitValue sp
     wrap t = maybe (option t) (result t) err
     branch t i x = variant t i x sp
+    binders (App "Nullable" _) value = do
+      present <- lift newVar
+      let subject = intrinsic sp "match_nullable" (App "FromNullableResult" item) [value]
+          wrapped = Expr (box item) sp (EVar present)
+          unwrapped = intrinsic sp "unbox" item [wrapped]
+          key = QualName ["FromNullableResult"]
+          match yes no = Expr item sp (EMatch subject
+            [MatchArmC (PVariant key 0 PWild) no, MatchArmC (PVariant key 1 (PBind present)) yes])
+      pure (unwrapped,unitValue,match)
     binders valueTy value = do
       ok <- lift newVar
       failure <- lift newVar
@@ -115,6 +135,15 @@ build expression env sp path input container item err actuals = do
           opName = maybe "f" (const "op") err
           other = maybe "optb" (const "other") err
       case (method,actuals,err) of
+        ("deref_or",[d],Nothing) -> do
+          fallback <- eager "default" d
+          expect item fallback
+          dropType item
+          pure (match x fallback)
+        ("deref_or_else",[f],Nothing) -> do
+          dropType item
+          fallback <- callback "f" f [] item
+          pure (match x fallback)
         ("map",[f],_) -> do
           t <- freshOutput
           out <- callback "f" f [x] t

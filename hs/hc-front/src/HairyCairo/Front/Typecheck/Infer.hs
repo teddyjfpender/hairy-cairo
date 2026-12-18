@@ -386,6 +386,13 @@ typeApplication env path = do
         S.ItemStruct {} -> pure (TyCon q (map snd gs))
         S.ItemEnum {} -> pure (TyCon q (map snd gs))
         _ -> semError sp (nameText q <> " is not a type")
+    _ | n `elem` ["Felt252Dict","Felt252DictEntry","SquashedFelt252Dict","FromNullableResult"]
+      , let owner = ["core",if n == "FromNullableResult" then "nullable" else "dict"]
+            implicit = n `elem` ["Felt252Dict","SquashedFelt252Dict"] &&
+                       moduleEdition (index env) (scope env) `elem` ["2023_01","2023_10","2023_11"]
+            glob = owner `elem` Map.findWithDefault [] (scope env) (wildcards (index env))
+      , itemScope q /= owner && not (null (itemScope q) && (implicit || glob)) ->
+        semError sp ("E0006: type not found " <> nameText q)
     _ | n == "CircuitInput", [x] <- raw -> do
       k <- constInteger env x
       when (k < 0 || k >= 32767) (semError sp "invalid circuit input number")

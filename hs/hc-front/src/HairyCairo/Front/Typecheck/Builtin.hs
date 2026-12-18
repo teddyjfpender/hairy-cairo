@@ -78,6 +78,7 @@ builtinCall method env sp q raw args = do
         _ -> notSupported
       nextWidth signed w = (if signed then sint else uint) (2 * w)
       ctor1 tag a = sized (pure a) >>= \b -> unary tag b (App tag b)
+      dictionary a = require sp "Felt252DictValue" [a]
       defaultCtor = case owner of
         "ArrayTrait" -> array <$> sized freshType
         "BoxTrait" -> box <$> sized freshType
@@ -177,6 +178,10 @@ builtinCall method env sp q raw args = do
     ("new", [a]) | owner == "PedersenTrait" -> exact "pedersen_new" [felt] (App "PedersenState" a)
     ("new", []) | owner == "PoseidonTrait" -> typed "poseidon_new" (Named "PoseidonState")
     ("default", []) -> sized freshType >>= typed "default"
+    ("zero_default", []) -> do
+      item <- sized freshType
+      dictionary item
+      typed "default" item
     ("serialize", [x,out]) -> do
       a <- sized (pure (peel x))
       unify sp a (peel x)
@@ -260,7 +265,17 @@ builtinCall method env sp q raw args = do
     ("as_snapshot", [t]) | App tag a <- peel t, tag `elem` ["Box", "Nullable"] ->
       bySnap "forward_snapshot" (App tag (TySnapshot a))
     ("deref", [App "Nullable" a]) -> typed "nullable_deref" a
-    ("match_nullable", [App "Nullable" a]) -> typed "match_nullable" (App "FromNullableResult" a)
+    ("null", []) -> sized freshType >>= typed "default" . App "Nullable"
+    ("match_nullable", [App "Nullable" a]) -> do
+      sized (pure a) >>= unify sp a
+      typed "match_nullable" (App "FromNullableResult" a)
+    ("is_null", [t]) | App "Nullable" a <- peel t -> do
+      -- Only inspect the pointer. The original payload may be non-Copy.
+      self <- bySnap "forward_snapshot" (App "Nullable" (TySnapshot a))
+      let value = intrinsic sp "match_nullable" (App "FromNullableResult" (TySnapshot a)) [self]
+          arm i b = MatchArmC (PVariant (QualName ["FromNullableResult"]) i PWild)
+                     (Expr bool sp (EEnumVariant (QualName ["bool"]) b (Expr unit sp (ETuple []))))
+      pure (Expr bool sp (EMatch value [arm 0 1,arm 1 0]))
     ("unwrap", [App "Option" a]) -> typed "unwrap" a
     ("unwrap", [App2 "Result" a _]) -> typed "unwrap" a
     ("unwrap_syscall", [App2 "Result" a _]) -> typed "unwrap_syscall" a
@@ -359,11 +374,27 @@ builtinCall method env sp q raw args = do
     ("redeposit_gas", []) -> typed n unit
     ("gas_reserve_create", _) -> exact n [uint 128] (option (Named "GasReserve"))
     ("gas_reserve_utilize", _) -> exact n [Named "GasReserve"] unit
-    ("get", [App "Felt252Dict" a, key]) -> unify sp key felt >> byRef "dict_get" a
-    ("insert", [App "Felt252Dict" a, key, v]) -> unify sp key felt >> unify sp v a >> byRef "dict_insert" unit
-    ("entry", [App "Felt252Dict" a, key]) -> unify sp key felt >> typed "dict_entry" (TyTuple [App "Felt252DictEntry" a, a])
-    ("finalize", [App "Felt252DictEntry" a, v]) -> unify sp v a >> typed "dict_finalize" (App "Felt252Dict" a)
-    ("squash", [App "Felt252Dict" a]) -> typed "dict_squash" (App "SquashedFelt252Dict" a)
+    ("get", [App "Felt252Dict" a, key]) -> do
+      dictionary a
+      require sp "Copy" [a]
+      unify sp key felt
+      byRef "dict_get" a
+    ("insert", [App "Felt252Dict" a, key, v]) -> do
+      dictionary a
+      require sp "Destruct" [a]
+      unify sp key felt
+      unify sp v a
+      byRef "dict_insert" unit
+    ("entry", [App "Felt252Dict" a, key]) -> do
+      dictionary a
+      unify sp key felt
+      typed "dict_entry" (TyTuple [App "Felt252DictEntry" a, a])
+    ("finalize", [App "Felt252DictEntry" a, v]) -> do
+      dictionary a
+      unify sp v a
+      typed "dict_finalize" (App "Felt252Dict" a)
+    ("squash", [App "Felt252Dict" a]) ->
+      dictionary a >> typed "dict_squash" (App "SquashedFelt252Dict" a)
     ("into_entries", [App "SquashedFelt252Dict" a]) -> typed "dict_entries" (array (TyTuple [felt,a,a]))
     ("storage_base_address_from_felt252", _) -> exact n [felt] (Named "StorageBaseAddress")
     ("storage_address_from_base", _) -> exact n [Named "StorageBaseAddress"] (Named "StorageAddress")

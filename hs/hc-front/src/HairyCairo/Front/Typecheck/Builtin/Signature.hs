@@ -12,7 +12,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
-import HairyCairo.Front.Resolve (Index(..), itemScope, resolve, traitInScope)
+import HairyCairo.Front.Resolve (Index(..), itemScope, moduleEdition, resolve, traitInScope)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
@@ -35,6 +35,7 @@ data Trait = Trait
 traits :: [Trait]
 traits =
   [ Trait "traits" "Default" Nothing True ["T"] [static "default" []]
+  , Trait "traits" "Felt252DictValue" Nothing True ["T"] [static "zero_default" []]
   , Trait "array" "ArrayTrait" (Just "ArrayImpl") True ["T"]
       [ static "new" [], mut "append" ["value"], mut "append_span" ["span"], mut "pop_front" []
       , own "pop_front_consume" [], view "get" ["index"], view "at" ["index"]
@@ -47,7 +48,8 @@ traits =
   , Trait "box" "BoxTrait" (Just "BoxImpl") True ["T"]
       [static "new" ["value"], own "unbox" [], view "as_snapshot" []]
   , Trait "nullable" "NullableTrait" (Just "NullableImpl") True ["T"]
-      [static "new" ["value"], static "deref" ["nullable"], view "as_snapshot" [], view "is_null" []]
+      [static "new" ["value"], static "deref" ["nullable"], view "as_snapshot" [], view "is_null" []
+      , own "deref_or" ["default"], own "deref_or_else" ["f"]]
   , Trait "byte_array" "ByteArrayTrait" (Just "ByteArrayImpl") True []
       [ mut "append_word" ["word","len"], mut "append_byte" ["byte"], mut "append" ["other"]
       , static "concat" ["left","right"], view "len" [], view "at" ["index"], view "rev" [] ]
@@ -126,6 +128,13 @@ inScope env sp ns name =
 arguments :: Env -> Span -> Bool -> QualName -> S.Path Span -> [S.Arg Span] -> [Expr]
           -> TC (QualName,[S.Expr Span],[Expr])
 arguments env sp method q path raw actuals
+  | n `elem` ["match_nullable","null"] = do
+      let ns = ["core","nullable"]
+          implicit = moduleEdition (index env) (scope env) == "2023_01" || glob ns
+      unless (not method && (itemScope q == ns || null (itemScope q) && implicit)) missing
+      checkArgs sp [("value",False) | n == "match_nullable"] raw
+      ts <- bindParameters sp ["T"] methodArgs
+      pure (q,ts,actuals)
   | n == "qm31_const" = do
       unless (not method && (itemScope q == ["core","qm31"] || null (itemScope q) && glob ["core","qm31"]))
         missing

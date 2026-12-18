@@ -9,7 +9,7 @@ module HairyCairo.Front.Types
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
   , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
-  , copyable, droppable, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
+  , copyable, droppable, destructible, dictValue, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
   , execution, curveName
   , decimal, shortString, shortStringBytes, unknownSpan
   ) where
@@ -285,6 +285,20 @@ derivedTrait p = meets (progTypes p) (Just p) False
 copyable, droppable :: Program -> Ty -> Bool
 copyable p = hasTrait p "Copy"
 droppable p = hasTrait p "Drop"
+
+-- Dictionary cells are restricted to corelib's zero-initializable payloads.
+-- Nullable makes the empty state available even for a non-Copy inner value.
+dictValue :: Ty -> Bool
+dictValue (App "Nullable" _) = True
+dictValue (Named n) = n `elem` ["felt252","bool","u8","u16","u32","u64","u128"]
+dictValue _ = False
+
+-- Dictionaries and outstanding entries require effectful cleanup. They
+-- never acquire a Drop witness just because cleanup is available.
+destructible :: Program -> Ty -> Bool
+destructible p (App family item)
+  | family `elem` ["Felt252Dict","Felt252DictEntry"] = dictValue item && droppable p item
+destructible p t = droppable p t
 
 sierraCopy, sierraDrop :: Map QualName TypeDecl -> Ty -> Bool
 sierraCopy ds = meets ds Nothing False "Copy"

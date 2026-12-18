@@ -78,7 +78,7 @@ validateAbstract env program params body = do
 validateCaptures :: Env -> Program -> Set QualName -> Closure -> TC ()
 validateCaptures env program called cl = do
   let abstract = declaration env program
-      okToDrop t = droppable abstract t || Set.member "Destruct" (facts env t)
+      okToDrop t = destructible abstract t || Set.member "Destruct" (facts env t)
       obviouslyLinear (App "Array" _) = True
       obviouslyLinear (TyCon q _) = maybe False (Set.notMember "Copy") (Map.lookup q (progDerives program))
       obviouslyLinear _ = False
@@ -97,6 +97,7 @@ validateConcrete env program params body = do
         TySnapshot _ -> False
         TyCon q _ | Map.member q (progTypes program) -> not (copyable program t && droppable program t)
         App "Array" _ -> True
+        App family _ | family `elem` ["Felt252Dict","Felt252DictEntry"] -> True
         App family _ | family `elem` ["Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] -> True
         TyCon (QualName [family]) _
           | family `elem` ["ArrayIter","OptionIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] -> True
@@ -124,7 +125,7 @@ validate tracked env abstract params body = do
     resource t =
       let known name = Set.member name (facts env t)
           copy = known "Copy" || copyable abstract t
-          discard = known "Drop" || known "Destruct" || droppable abstract t
+          discard = known "Drop" || known "Destruct" || destructible abstract t
       in Resource t copy discard (discard || known "PanicDestruct")
     binding v t = if tracked t then Map.singleton v (resource t) else Map.empty
     origin ctx v = Map.findWithDefault v v (origins ctx)

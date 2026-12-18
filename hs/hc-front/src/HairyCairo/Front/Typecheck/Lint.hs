@@ -48,6 +48,7 @@ checkIgnored env raw expr = when (scope env /= ["core","native"]) $ do
           Just (Definition _ (S.ItemFunction _ attrs _ _ _) _) -> marker attrs
           _ -> False
         C.EIntrinsic name _ _ -> name `elem` ["array_len","is_empty","span","fixed_span","is_some","is_none"]
+        C.EMatch (C.Expr _ _ (C.EIntrinsic "match_nullable" _ _)) _ -> True
         _ -> False
   when markedType (semError (S.exprAnn raw) ("E2064: unhandled #[must_use] type " <> tyName t))
   when (directCall && markedCall) (semError (S.exprAnn raw) "E2069: unhandled #[must_use] function")

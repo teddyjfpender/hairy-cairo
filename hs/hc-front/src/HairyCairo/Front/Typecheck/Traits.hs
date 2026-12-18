@@ -56,6 +56,7 @@ probe test = do
 -- share a single identity. A user-defined trait with that spelling does not.
 canonical :: QualName -> QualName
 canonical q@(QualName names)
+  | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
   | (length names == 1 || take 1 names == ["core"])
   , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
   | otherwise = Iterator.canonical (Operator.canonical q)
@@ -175,6 +176,7 @@ witness program stack env = \case
 
 builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
+builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
 builtinTrait q = Operator.standard q
 
 -- Primitive implementations are selected by the same obligation solver as
@@ -183,7 +185,9 @@ builtinWitness :: Program -> QualName -> [GenericArgC] -> Bool
 builtinWitness program q args = case (lastName q, args) of
   (_, [GType (TyCon (QualName ["$parameter", _]) _)]) -> False
   (tr, [GType ty]) | tr `elem` ["Copy", "Drop"] -> derivedTrait program tr ty
-  (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> droppable program ty
+  (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
+  ("Felt252DictValue", [GType TyVar{}]) -> True
+  ("Felt252DictValue", [GType ty]) -> dictValue ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
     primitive base lhs && primitive base rhs && compatible lhs rhs
@@ -250,7 +254,8 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         case ts of
           [x,y] -> unify sp x y
           _ -> pure ()
-        when (Operator.standard trait && any isHole ts) (require sp (lastName trait) ts)
+        when ((Operator.standard trait || lastName trait == "Felt252DictValue") && any isHole ts)
+          (require sp (lastName trait) ts)
         pure (GImpl trait [])
       isHole TyVar {} = True
       isHole _ = False
