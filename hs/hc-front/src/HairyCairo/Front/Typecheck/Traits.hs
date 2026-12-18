@@ -29,7 +29,7 @@ type Bindings = [(Text, GenericArgC)]
 
 -- | The caller has a type environment, without any function bodies.
 programFor :: Env -> Program
-programFor env = Program (declarations env) (Map.mapMaybe derives (items (index env))) []
+programFor env = Program (declarations env) (Map.mapMaybe derives (items (index env))) [] []
   where
     derives (Definition _ item _) = case item of
       S.ItemEnum _ as _ _ _ _ -> Just (attributeNames as)

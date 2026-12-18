@@ -28,7 +28,7 @@ monomorphise user = do
   table <- install user
   prog <- runTC (resolveTypes table)
   let build seen done queue = case Seq.viewl queue of
-        Seq.EmptyL -> pure prog {progFns = reverse done}
+        Seq.EmptyL -> pure prog {progFns = reverse done, progRoots = rootFns table}
         key@(q, args) Seq.:< rest
           | Set.member key seen -> build seen done rest
           | Set.size seen >= 4096 || length (show args) > 16384 ->

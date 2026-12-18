@@ -150,5 +150,6 @@ data Program = Program
   { progTypes :: Map QualName TypeDecl
   , progDerives :: Map QualName (Set Text)
   , progFns :: [FnDecl]
+  , progRoots :: [QualName] -- ^ Non-generic free functions in source order.
   }
   deriving stock (Eq, Show)
