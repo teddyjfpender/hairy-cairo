@@ -142,6 +142,13 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
       , memory ge <> " = root * 2 - remainder >= 2**128"
       ]
   ("SystemCall", [system], []) -> Just ("syscall_handler.syscall(syscall_ptr=" <> address system <> ")")
+  ("FieldSqrt", [v], [dst]) -> Just . block $
+    [ "from starkware.crypto.signature.signature import FIELD_PRIME"
+    , "from starkware.python.math_utils import is_quad_residue, sqrt"
+    , "", "val = " <> int v, "if is_quad_residue(val, FIELD_PRIME):"
+    , "    " <> memory dst <> " = sqrt(val, FIELD_PRIME)"
+    , "else:", "    " <> memory dst <> " = sqrt(val * 3, FIELD_PRIME)"
+    ]
   ("RandomEcPoint", [], [x, y]) ->
     Just . block $
       [ "from starkware.crypto.signature.signature import ALPHA, BETA, FIELD_PRIME"

@@ -154,6 +154,11 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KEnumBoxed variants -> boxedEnum ctx variants
   KRangeNew -> checkedRange ctx
   KRangePop -> nextInRange ctx
+  KEcZero -> build ctx [] [] [[[EImm 0, EImm 0]]]
+  KEcIsZero -> ecUnary ctx True
+  KEcNeg -> ecUnary ctx False
+  KEcFromX -> ecFromX ctx
+  KEcAdd -> ecAdd ctx
   KWideTryFromFelt bits -> unsignedTryFromFelt ctx bits
   KDictNew -> dictNew ctx
   KDictSquash -> dictSquash ctx
@@ -747,8 +752,12 @@ ecBeta = 0x6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89
 
 -- | Upstream @compute_ec_equation@: @lhs = y^2@, @rhs = x^3 + x + beta@.
 ecEquation :: Var -> Var -> (Var, Var, Var) -> Var -> Var -> Casm ()
-ecEquation x y (x2, x3, alphaXPlusBeta) lhs rhs = do
+ecEquation x y aux lhs rhs = do
   assertBinOp lhs CMul y y
+  ecRhs x aux rhs
+
+ecRhs :: Var -> (Var, Var, Var) -> Var -> Casm ()
+ecRhs x (x2, x3, alphaXPlusBeta) rhs = do
   beta <- constVar ecBeta
   assertBinOp x2 CMul x x
   assertBinOp x3 CMul x2 x
@@ -770,6 +779,65 @@ ecAddInner (x0, y0) x1 numerator denominator = do
   assertBinOp slopeTimesXChange CMul slope xDiff
   assertBinOp resultY CSub slopeTimesXChange y0
   pure (resultX, resultY)
+
+ecUnary :: Ctx -> Bool -> Result
+ecUnary ctx testZero = case refCells ctx of
+  [[x0, y0]] -> do
+    target <- if testZero then Just <$> nonFallthroughTarget ctx else pure Nothing
+    buildFromCasm ctx $ do
+      x <- inputDeref x0
+      y <- inputDeref y0
+      if testZero
+        then do
+          jumpNz y "Finite"
+          pure [("Fallthrough", [], Nothing), ("Finite", [[x,y]], target)]
+        else do
+          minusOne <- constVar (-1)
+          negY <- binOp CMul y minusOne
+          pure [("Fallthrough", [[x,negY]], Nothing)]
+  _ -> Left (InvalidArgument "expected point coordinates")
+
+ecFromX :: Ctx -> Result
+ecFromX ctx = do
+  (rc0, x0) <- two2 ctx
+  target <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 2 rc0
+    x <- inputDeref x0
+    rhs <- tempvar
+    powers <- (,,) <$> tempvar <*> tempvar <*> tempvar
+    ecRhs x powers rhs
+    y <- tempvar
+    hint "FieldSqrt" [("val",rhs)] [("sqrt",y)]
+    square <- tempBinOp CMul y y
+    diff <- tempBinOp CSub square rhs
+    jumpNz diff "NonResidue"
+    jump "CanonicalRoot"
+    label "NonResidue"
+    three <- constVar 3
+    assertBinOp square CMul rhs three
+    jump "NoPoint"
+    label "CanonicalRoot"
+    aux <- (,,,) <$> tempvar <*> tempvar <*> tempvar <*> tempvar
+    validateUnderLimit1 (quot (primeP + 1) 2) y rc aux
+    pure [("Fallthrough", [[rc],[x,y]], Nothing), ("NoPoint", [[rc]], Just target)]
+
+ecAdd :: Ctx -> Result
+ecAdd ctx = case refCells ctx of
+  [[sx0, sy0, ptr0], [px0, py0]] -> buildFromCasm ctx $ do
+    px <- inputDeref px0
+    py <- inputDeref py0
+    sx <- inputDeref sx0
+    sy <- inputDeref sy0
+    ptr <- inputDeref ptr0
+    dx <- tempBinOp CSub px sx
+    jumpNz dx "Different"
+    fail'
+    label "Different"
+    dy <- tempBinOp CSub py sy
+    (rx, ry) <- ecAddInner (px, py) sx dy dx
+    pure [("Fallthrough", [[rx,ry,ptr]], Nothing)]
+  _ -> Left (InvalidArgument "ec_state_add expects a state and a point")
 
 ecTryNew :: Ctx -> Result
 ecTryNew ctx = do

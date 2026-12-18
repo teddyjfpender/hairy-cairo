@@ -274,6 +274,11 @@ libfuncCosts reg lf = case lfKind lf of
     n -> regular (steps 2) : replicate (n - 1) (regular (steps 3))
   KRangeNew -> pure [regular (rcs 3 1),regular (rcs 5 1)]
   KRangePop -> pure (replicate 2 (regular (steps 2)))
+  KEcZero -> zero
+  KEcNeg -> zero
+  KEcIsZero -> pure (replicate 2 (regular (steps 1)))
+  KEcFromX -> pure [regular (rcs 14 3), regular (steps 9)]
+  KEcAdd -> pure [regular (steps 10)]
   KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
   where
     zero = pure [regular mempty]

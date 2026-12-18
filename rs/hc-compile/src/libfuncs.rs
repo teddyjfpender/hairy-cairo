@@ -136,6 +136,12 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::EnumBoxed(variants) => boxed_enum(ctx, variants),
         Kind::RangeNew => checked_range(ctx),
         Kind::RangePop => next_in_range(ctx),
+        Kind::EcZero => {
+            build(ctx, vec![], vec![], vec![vec![vec![CellExpr::Imm(BigInt::zero()); 2]]])
+        }
+        Kind::EcIsZero | Kind::EcNeg => ec_unary(ctx),
+        Kind::EcFromX => ec_from_x(ctx),
+        Kind::EcAdd => ec_add(ctx),
         Kind::WideTryFromFelt(bits) => unsigned_try_from_felt(ctx, *bits),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),
@@ -2381,8 +2387,12 @@ fn ec_equation(
     lhs: Var,
     rhs: Var,
 ) -> Built<()> {
-    let (x2, x3, alpha_x_plus_beta) = aux;
     b.assert_bin_op(lhs, Mul, y, y)?;
+    ec_rhs(b, x, aux, rhs)
+}
+
+fn ec_rhs(b: &mut CasmBuilder, x: Var, aux: (Var, Var, Var), rhs: Var) -> Built<()> {
+    let (x2, x3, alpha_x_plus_beta) = aux;
     let beta = b.constant(ec_beta());
     b.assert_bin_op(x2, Mul, x, x)?;
     b.assert_bin_op(x3, Mul, x2, x)?;
@@ -2411,6 +2421,82 @@ fn ec_add_inner(
     b.assert_bin_op(slope_times_x_change, Mul, slope, x_diff)?;
     b.assert_bin_op(result_y, Sub, slope_times_x_change, y0)?;
     Ok((result_x, result_y))
+}
+
+fn ec_unary(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let refs = ref_cells(ctx);
+    let [p] = refs.as_slice() else { return internal("expected point") };
+    let [a, c] = p.as_slice() else { return internal("expected point coordinates") };
+    let mut b = CasmBuilder::default();
+    let x = input_deref(&mut b, a)?;
+    let y = input_deref(&mut b, c)?;
+    if matches!(ctx.lf.kind, Kind::EcIsZero) {
+        b.jump_nz(y, "Finite")?;
+        build_from_casm(
+            ctx,
+            b,
+            vec![
+                ("Fallthrough", vec![], None),
+                ("Finite", vec![vec![x, y]], Some(non_fallthrough_target(ctx)?)),
+            ],
+        )
+    } else {
+        let minus_one = b.constant(-1);
+        let neg = b.bin_op(Mul, y, minus_one)?;
+        build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![x, neg]], None)])
+    }
+}
+
+fn ec_from_x(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let inputs = singles(ctx, 2)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 2, &inputs[0])?;
+    let x = input_deref(&mut b, &inputs[1])?;
+    let rhs = b.tempvar();
+    let aux = (b.tempvar(), b.tempvar(), b.tempvar());
+    ec_rhs(&mut b, x, aux, rhs)?;
+    let y = b.tempvar();
+    b.hint("FieldSqrt", &[("val", rhs)], &[("sqrt", y)])?;
+    let square = temp_op(&mut b, Mul, y, y)?;
+    let diff = temp_op(&mut b, Sub, square, rhs)?;
+    b.jump_nz(diff, "NonResidue")?;
+    b.jump("CanonicalRoot")?;
+    b.label("NonResidue")?;
+    let three = b.constant(3);
+    b.assert_bin_op(square, Mul, rhs, three)?;
+    b.jump("NoPoint")?;
+    b.label("CanonicalRoot")?;
+    let check = (b.tempvar(), b.tempvar(), b.tempvar(), b.tempvar());
+    validate_under_limit1(&mut b, &((prime() + 1) / 2), y, rc, check)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![x, y]], None),
+            ("NoPoint", vec![vec![rc]], Some(non_fallthrough_target(ctx)?)),
+        ],
+    )
+}
+
+fn ec_add(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let refs = ref_cells(ctx);
+    let [state, point] = refs.as_slice() else { return internal("ec_state_add arguments") };
+    let ([u, v, w], [x, y]) = (state.as_slice(), point.as_slice()) else {
+        return internal("ec_state_add sizes");
+    };
+    let mut b = CasmBuilder::default();
+    let px = input_deref(&mut b, x)?;
+    let py = input_deref(&mut b, y)?;
+    let sx = input_deref(&mut b, u)?;
+    let sy = input_deref(&mut b, v)?;
+    let random = input_deref(&mut b, w)?;
+    let dx = temp_op(&mut b, Sub, px, sx)?;
+    b.jump_nz(dx, "Different")?;
+    b.fail()?;
+    b.label("Different")?;
+    let dy = temp_op(&mut b, Sub, py, sy)?;
+    let (rx, ry) = ec_add_inner(&mut b, (px, py), sx, dy, dx)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![rx, ry, random]], None)])
 }
 
 fn ec_try_new(ctx: &Ctx<'_>) -> Invoked<Compiled> {

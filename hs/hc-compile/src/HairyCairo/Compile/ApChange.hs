@@ -177,6 +177,11 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KEnumBoxed fields -> known (replicate (length fields) (if length fields > 1 then 1 else 0))
   KRangeNew -> known [2,3]
   KRangePop -> known [1,1]
+  KEcZero -> one 0
+  KEcNeg -> one 0
+  KEcIsZero -> known [0,0]
+  KEcFromX -> known [11,7]
+  KEcAdd -> one 9
   KWideTryFromFelt _ -> known [5, 6]
   where
     sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)

@@ -250,6 +250,11 @@ data Kind
   | KEnumBoxed ![TypeId]
   | KRangeNew
   | KRangePop
+  | KEcZero
+  | KEcIsZero
+  | KEcNeg
+  | KEcFromX
+  | KEcAdd
   | KWideTryFromFelt !Int
   | KEcTryNew
   | KEcUnwrap
@@ -368,6 +373,8 @@ supportedGenericLibfuncs =
     , "gas_reserve_utilize", "print", "trace"
     , "unsafe_panic"
     , "enum_boxed_match", "int_range_try_new", "int_range_pop_front"
+    , "ec_point_zero", "ec_point_is_zero", "ec_neg"
+    , "ec_neg_nz", "ec_point_from_x_nz", "ec_state_add"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -963,6 +970,12 @@ specialise layouts r name (LongId g args) =
         width <- rangeSize <$> rangeOfType t
         if op == "int_range_pop_front" then pure KRangePop else
           if width <= u128Bound then pure KRangeNew else bad "integer range exceeds 128 bits"
+      "ec_point_zero" -> noArgs >> pure KEcZero
+      "ec_point_is_zero" -> noArgs >> pure KEcIsZero
+      "ec_point_from_x_nz" -> noArgs >> pure KEcFromX
+      "ec_state_add" -> noArgs >> pure KEcAdd
+      "ec_neg" -> noArgs >> pure KEcNeg
+      "ec_neg_nz" -> noArgs >> pure KEcNeg
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -1671,6 +1684,26 @@ specialise layouts r name (LongId g args) =
           [ BranchSig [] (SApKnown False)
           , BranchSig [OutVar interval (Deferred DAddConst), OutVar t (PartialParam 0)] (SApKnown False)
           ] (Just 0))
+      "ec_point_zero" -> do
+        point <- concrete "EcPoint" []
+        pure (nonBranch [] [OutVar point (Deferred DConst)] (SApKnown True))
+      "ec_point_is_zero" -> concrete "EcPoint" [] >>= isZeroSig
+      neg | neg == "ec_neg" || neg == "ec_neg_nz" -> do
+        point <- concrete "EcPoint" []
+        t <- if neg == "ec_neg" then pure point else nonZero point
+        pure (nonBranch [t] [OutVar t (Deferred DGeneric)] (SApKnown True))
+      "ec_point_from_x_nz" -> do
+        rc <- rangeCheck
+        f <- felt
+        point <- concrete "EcPoint" [] >>= nonZero
+        pure (Signature [rc,f]
+          [ BranchSig [builtinOut rc,OutVar point (Deferred DGeneric)] (SApKnown False)
+          , BranchSig [builtinOut rc] (SApKnown False)
+          ] (Just 0))
+      "ec_state_add" -> do
+        st <- concrete "EcState" []
+        point <- concrete "EcPoint" [] >>= nonZero
+        pure (nonBranch [st,point] [OutVar st (Deferred DGeneric)] (SApKnown False))
       "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
       "bytes31_try_from_felt252" -> concrete "bytes31" [] >>= tryFeltSig
       _ | Just b <- sintWidth -> do

@@ -218,6 +218,15 @@ impl Hint {
             ("SystemCall", [system], []) => {
                 format!("syscall_handler.syscall(syscall_ptr={})", as_address(system))
             }
+            ("FieldSqrt",[value],[dst]) => block(&[
+                "from starkware.crypto.signature.signature import FIELD_PRIME".into(),
+                "from starkware.python.math_utils import is_quad_residue, sqrt".into(),
+                String::new(),format!("val = {}",as_integer(value)),
+                "if is_quad_residue(val, FIELD_PRIME):".into(),
+                format!("    {} = sqrt(val, FIELD_PRIME)",memory(*dst)),
+                "else:".into(),
+                format!("    {} = sqrt(val * 3, FIELD_PRIME)",memory(*dst)),
+            ]),
             ("RandomEcPoint", [], [x, y]) => block(&[
                 "from starkware.crypto.signature.signature import ALPHA, BETA, FIELD_PRIME".into(),
                 "from starkware.python.math_utils import random_ec_point".into(),

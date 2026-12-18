@@ -366,6 +366,12 @@ pub enum Kind {
     /// Construct and step a checked integer range.
     RangeNew,
     RangePop,
+    /// Curve points use two felt cells, including the pair (0,0) at infinity.
+    EcZero,
+    EcIsZero,
+    EcNeg,
+    EcFromX,
+    EcAdd,
     /// Wide unsigned targets: bytes31, Starknet addresses and class hashes.
     WideTryFromFelt(u32),
     /// `u{8,16,32,64,128}_sqrt`.
@@ -567,6 +573,12 @@ const FIXED: &[&str] = &[
     "enum_boxed_match",
     "int_range_try_new",
     "int_range_pop_front",
+    "ec_point_zero",
+    "ec_point_is_zero",
+    "ec_neg",
+    "ec_neg_nz",
+    "ec_point_from_x_nz",
+    "ec_state_add",
     "felt252_add",
     "felt252_sub",
     "felt252_mul",
@@ -1519,6 +1531,17 @@ impl Specializer<'_> {
                     Kind::RangeNew
                 } else {
                     return self.bad("integer range exceeds 128 bits");
+                }
+            }
+            "ec_point_zero" | "ec_point_is_zero" | "ec_neg" | "ec_neg_nz"
+            | "ec_point_from_x_nz" | "ec_state_add" => {
+                self.no_args()?;
+                match g {
+                    "ec_point_zero" => Kind::EcZero,
+                    "ec_point_is_zero" => Kind::EcIsZero,
+                    "ec_point_from_x_nz" => Kind::EcFromX,
+                    "ec_state_add" => Kind::EcAdd,
+                    _ => Kind::EcNeg,
                 }
             }
             "felt252_const" => Kind::FeltConst(self.value()?),
@@ -2651,6 +2674,37 @@ impl Specializer<'_> {
                     ],
                     fallthrough: Some(0),
                 }
+            }
+            "ec_point_zero" => non_branch(
+                vec![],
+                vec![out(self.concrete("EcPoint", vec![])?, Deferred)],
+                Known(true),
+            ),
+            "ec_point_is_zero" => self.is_zero_sig(self.concrete("EcPoint", vec![])?)?,
+            "ec_neg" | "ec_neg_nz" => {
+                let point = self.concrete("EcPoint", vec![])?;
+                let t = if g == "ec_neg" { point } else { self.non_zero(point)? };
+                non_branch(vec![t], vec![out(t, Deferred)], Known(true))
+            }
+            "ec_point_from_x_nz" => {
+                let rc = self.range_check()?;
+                let point = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                Signature {
+                    params: vec![rc, self.felt()?],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(point, Deferred)],
+                            ap_change: Known(false),
+                        },
+                        BranchSig { vars: vec![out(rc, Deferred)], ap_change: Known(false) },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "ec_state_add" => {
+                let state = self.concrete("EcState", vec![])?;
+                let point = self.non_zero(self.concrete("EcPoint", vec![])?)?;
+                non_branch(vec![state, point], vec![out(state, Deferred)], Known(false))
             }
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
             "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
