@@ -229,6 +229,7 @@ pub const FAMILIES: &[(&str, &str, &str)] = &[
     ("storage_read_syscall", "noArgs", "syscall_frame"),
     ("storage_write_syscall", "noArgs", "syscall_frame"),
     ("u128_mul_guarantee_verify", "noArgs", "u128_mul_guarantee_verify"),
+    ("u128_guarantee_mul", "noArgs", "u128_guarantee_mul"),
     ("array_len", "unitElem", "array_len"),
 ];
 
@@ -284,6 +285,7 @@ pub const LEMMAS: &[(&str, &str)] = &[
     ("struct_deconstruct", "HairyCairoSpec.Refine.structDeconstructImpl_sound"),
     ("syscall_frame", "HairyCairoSpec.Refine.syscallFrameImpl_sound"),
     ("tuple_from_span", "HairyCairoSpec.Refine.tupleFromSpanImpl_sound"),
+    ("u128_guarantee_mul", "HairyCairoSpec.Refine.mulWitnessImpl_sound"),
     ("u128_mul_guarantee_verify", "HairyCairoSpec.Refine.verifyMulImpl_sound"),
     ("u128_overflowing_add", "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound"),
     ("u128_safe_divmod", "HairyCairoSpec.Refine.uint128DivmodImpl_sound"),

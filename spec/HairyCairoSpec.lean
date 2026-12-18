@@ -47,6 +47,7 @@ import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 import HairyCairoSpec.Refine.Libfuncs.Guarantee
+import HairyCairoSpec.Refine.Deferred
 import HairyCairoSpec.Refine.Libfuncs.System
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.FromFelt

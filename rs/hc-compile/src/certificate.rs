@@ -60,6 +60,25 @@ pub fn lemma(implementation: &str) -> Option<&'static str> {
     hc_core::claims::lemma(implementation)
 }
 
+/// A `WideMul128` hint is constrained by the verifier consuming the same
+/// token in the very next Sierra statement. Leave other producers unclaimed.
+fn paired_mul(program: &SierraProgram, idx: usize) -> bool {
+    let (Some(Statement::Invoke(producer)), Some(Statement::Invoke(consumer))) =
+        (program.statements.get(idx), program.statements.get(idx + 1))
+    else {
+        return false;
+    };
+    let [branch] = producer.branches.as_slice() else { return false };
+    let ([_, _, token], [_, arg]) = (branch.results.as_slice(), consumer.args.as_slice()) else {
+        return false;
+    };
+    matches!(branch.target, hc_sierra::BranchTarget::Fallthrough)
+        && token == arg
+        && program
+            .libfunc(consumer.libfunc)
+            .is_some_and(|long| long.generic == "u128_mul_guarantee_verify" && long.args.is_empty())
+}
+
 /// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
 /// `fixed` family outright, the other kinds when the amount they re-derive is derivable here
 /// (the baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin
@@ -394,7 +413,8 @@ pub fn v1_with(
                 implementation(&reg, prog, long)
                     .or_else(|| match claims {
                         Claims::Baseline => None,
-                        Claims::Registry => registry_only(&reg, prog, long, cost_table()),
+                        Claims::Registry => registry_only(&reg, prog, long, cost_table())
+                            .filter(|name| *name != "u128_guarantee_mul" || paired_mul(prog, idx)),
                     })
                     .unwrap_or("uncertified")
             }

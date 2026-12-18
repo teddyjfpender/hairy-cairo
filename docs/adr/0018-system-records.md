@@ -54,6 +54,7 @@ proof_scope field records these additional limits in libfunc.toml.
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
 | gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
 | equation | Multiplication equation for division | Interpretation as field inversion |
+| deferred | Exact output after a checked consumer | Discharged by the whole-program kernel under ADR 0013 |
 
 The checker computes the counts for the actual implementations it checked,
 independently of the producer and these metadata files. It also counts uses

@@ -14,10 +14,11 @@ together with OBL-LF-AP and the step count of OBL-LF-COST (`docs/spec/04-certifi
 > outputs whose values `sem.rel b` allows.
 
 The memory is universally quantified, so every value a prover could supply through a hint is
-covered. A hint whose value is not pinned down by assertions makes `Implements` unprovable;
-that is how an unconstrained hint is caught (OBL-LF-HINT). `hintsConstrained` states the
-consequence explicitly: two runs from the same input values, with any hint values, agree on the
-branch and on every output value.
+covered. When the Sierra relation is deterministic and ignores the heap, `hintsConstrained`
+proves that runs on the same input values agree on the branch and on every output value.
+Memory-backed relations constrain the record in the actual heap. A witness-producing
+operation can also defer its value check to the following verifier. `Deferred.lean` proves
+that the checked continuation strengthens the local relation to the exact result.
 
 Hypotheses the glue discharges (`Refine/Glue.lean`, certificate checks):
 * `s.pc` and `s.ap` are below `2^64` (addresses are real addresses);

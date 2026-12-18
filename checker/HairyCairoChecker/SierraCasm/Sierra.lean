@@ -438,6 +438,7 @@ def families : List (String × Family) :=
    ("storage_read_syscall", .noArgs (.syscallFrame ⟨"StorageRead", [1, 1], [1]⟩)),
    ("storage_write_syscall", .noArgs (.syscallFrame ⟨"StorageWrite", [1, 1, 1], []⟩)),
    ("u128_mul_guarantee_verify", .noArgs .verifyMul),
+   ("u128_guarantee_mul", .noArgs .mulWitness),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

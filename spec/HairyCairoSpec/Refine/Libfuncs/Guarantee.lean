@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.Reserved
 import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Sierra.Libfuncs.Guarantee
 
@@ -140,5 +141,31 @@ theorem verifyMulImpl_sound {ins : List RefExpr} {c : Compiled}
     split (check_bound e hp ru hu) hbottom part hcarry (check_bound e hp rl hl) low high
   exact ⟨[[p + Felt.ofInt k + Felt.ofNat' 9]], by simp [evalRefs, eval_advance _ _ hp],
     rfl, p + Felt.ofInt k, a, b, hi, lo, rfl, rfl, result⟩
+
+/-- Reserve the two hint cells and return them both directly and in a
+token with the two original arguments. The verifier pins both limbs. -/
+def mulWitnessImpl (ins : List RefExpr) : Option Compiled :=
+  match ins with
+  | [[.deref x], [.deref y]] =>
+    reserved 2 [] [[.deref (tmp 0)], [.deref (tmp 1)],
+      [.deref x, .deref y, .deref (tmp 0), .deref (tmp 1)]]
+  | _ => none
+
+theorem mulWitnessImpl_sound {ins : List RefExpr} {c : Compiled}
+    (h : mulWitnessImpl ins = some c) : c.Implements mulWitness ins := by
+  unfold mulWitnessImpl at h
+  split at h
+  case h_2 => cases h
+  rename_i x y
+  apply reserved_sound (sem := fun _ => mulWitness) h
+  intro mem s vs e _
+  obtain ⟨a, rest, ha, tail, rfl⟩ := inputCell (c := x) rfl e.inputs
+  obtain ⟨b, _, hb, done, rfl⟩ := inputCell (c := y) rfl tail
+  cases done
+  obtain ⟨hi, hh⟩ := read_tmp s 0 e.total
+  obtain ⟨lo, hl⟩ := read_tmp s 1 e.total
+  exact ⟨[[hi], [lo], [a, b, hi, lo]],
+    by simp [evalRefs, RefExpr.eval, CellExpr.eval, List.mapM_cons, ha, hb, hh, hl],
+    rfl, a, b, hi, lo, rfl, rfl⟩
 
 end HairyCairoSpec.Refine

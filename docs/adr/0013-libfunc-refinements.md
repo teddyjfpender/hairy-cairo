@@ -88,3 +88,32 @@ executing unsafe_panic. The same guarded exit forces a nonzero high limb for
 the two-limb result of u128s_from_felt252. Its internal test admits PRIME - 1
 only with a zero low limb. Neither a division hint nor a comparison hint is
 assumed to be correct.
+
+## Deferred checks
+
+The CASM for u128_guarantee_mul reserves two cells filled by a WideMul128
+hint. Its local refinement binds those same cells, in the same order,
+to the high and low results and to the guarantee token with both original
+operands. By itself it cannot prove their values.
+
+The verifier u128_mul_guarantee_verify splits one operand at bit 64,
+multiplies each limb, and constrains a second split and carry. Nine range
+checks suffice to lift all equations to the naturals. The proof assumes
+bounds on the original operands and derives both output bounds and their
+exact product. No output bound is assumed.
+
+The three producers claim the multiplication only if the next statement
+verifies the very token the multiplication just produced. The checker
+independently enforces this pairing and requires the consumer to be claimed
+as well. The kernel repeats the pairing check from Sierra on complete
+certificates. In Deferred.lean, strengthen_mul uses the actual continuation
+to prove the exact arithmetic result. The verifier precondition holds for
+all candidate limbs, so an invalid guess cannot escape verification by
+making the consumer ill-typed. The strengthening theorem preserves both
+returning and ill-typed executions through arbitrary calls. The local
+check_sound_local theorem still applies. The final check_sound theorem
+uses strictMeaning, including the exact 256-bit product.
+
+A regression swaps the verification and the next conversion in u128_math.
+All three producers leave the multiplication unclaimed in this valid
+program. Claiming it despite the delayed verification is rejected.

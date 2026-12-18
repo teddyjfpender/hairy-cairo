@@ -48,15 +48,27 @@ well-formed instruction (REQ-SND-5). `spec/README.md` lists the modules as they 
 
 ## 5.3 Module map: `checker/HairyCairoChecker/`
 
-Target map. As built at M1 the checker has `Certificate` and `Check` (the precursor envelope
-of [04 §4.7](04-certificates.md)), `Registry` (the proved implementations and
-`Impl.build_sound`, and `Impl.hints`, upstream's hints for each instance), `SierraCasm/`
-(`Json` readers, `Sierra` (program, type sizes from `HairyCairoSpec.Sierra.TypeSize`, the
-libfunc-to-registry table), `Casm` (words and hint text), `Cert` (the v1 certificate) and `Glue`
-(every OBL-GLUE check of [04 §4.2](04-certificates.md), and the derivation of functions' ap
-changes)) and `Main` (the interfaces, plus `hc-check type-sizes`). The JSON reader does not yet
-reject non-canonical input, and `check_sound` is not proved yet (REQ-SND-1): the glue is
-executable code the trust base currently includes. See `checker/README.md`.
+The v1 checker reads Sierra, CASM and certificates in `SierraCasm/`.
+`Registry` derives the proved implementations and their allowed hints.
+`Glue` checks the layout, entries, references, stack changes, branch
+targets and hint citations described in [04 §4.2](04-certificates.md).
+`Shape` checks necessary conditions on unclaimed statements. A partial
+certificate still relies on those statements.
+
+For every complete certificate, `SierraCasm/Kernel.lean` independently
+checks the proposed annotation against the program. The Lean theorem
+`check_sound` establishes `CheckSound` (REQ-SND-1), including calls,
+recursion and the [deferred checks](../adr/0013-libfunc-refinements.md).
+It proves partial correctness for runs that return, under the memory,
+code placement, range-check and typing conditions described in the
+[checker guide](../../checker/README.md#soundness). An ill-typed Sierra
+execution is an explicit alternative conclusion. The theorem is about
+the parsed data. Parsing and canonical serialization are separate concerns.
+External operations have [explicit proof scopes](../adr/0018-system-records.md).
+
+The table below describes the target module layout. The current executable
+also supports the earlier [certificate envelope](04-certificates.md)
+and the type-size interface.
 
 | Module | Content |
 |--------|---------|

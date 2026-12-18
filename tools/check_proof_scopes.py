@@ -1,6 +1,6 @@
 """Compare reported proof scopes with libfunc metadata and mutate real registry claims.
 
-Run with python3 -I tools/check_proof_scopes.py ORACLE CHECKER. The checks use fresh
+Run with python3 -I tools/check_proof_scopes.py ORACLE CHECKER [RUST HASKELL]. The checks use fresh
 registry certificates and private copies of the canonical CASM. Every negative
 case starts from an accepted triple. Keep the historical forgery recipes fixed.
 """
@@ -109,6 +109,20 @@ class Mutations:
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
 
+    def product(self):
+        self.words("u128_mul_guarantee_verify", [
+            ("allow an extra low bit", 1, -1),
+            ("incorrect upper scaling", 16, 1),
+            ("incorrect carry bound", 22, 1),
+            ("incorrect product radix", 27, 1),
+            ("ignore the carry", 29, -(1 << 32)),
+        ])
+        i = self.ids.index("u128_guarantee_mul")
+        cert = deepcopy(self.cert)
+        cert["scope"] = "partial"
+        cert["statements"][i + 1].update(impl="uncertified", hints=[])
+        self.reject("remove the required consumer", "OBL-GLUE-HINT", cert=cert)
+
     def arithmetic(self):
         self.words("u128s_from_felt252", [
             ("incorrect high limb multiplier", 5, 1),
@@ -145,12 +159,54 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     trials = Mutations(checker, source, work, cert, ids)
     if source.name == "sn_storage":
         trials.system()
+    elif source.name == "u128_math":
+        trials.product()
     elif source.name == "byte_array":
         trials.arithmetic()
     return set(checked), trials.count
 
 
-def main(oracle: Path, checker: Path):
+def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path):
+    """A valid Sierra program with a use of the product before verification.
+
+    The original zero-cost conversion commutes with verification in this
+    example. Neither the bytes of the verifier nor its presence later in the
+    program justify the stronger relation at the producing instruction.
+    """
+    program = json.loads((CORPUS / "u128_math/program.sierra.json").read_bytes())
+    ids = invoked_ids(program)
+    i = ids.index("u128_guarantee_mul")
+    if ids[i + 1:i + 3] != ["u128_mul_guarantee_verify", "u128_to_felt252"]:
+        raise ValueError("unexpected u128_math structure")
+    stmts = program["statements"]
+    stmts[i + 1], stmts[i + 2] = stmts[i + 2], stmts[i + 1]
+    sierra, casm = work / "program.sierra.json", work / "program.casm.json"
+    cert, meta = work / "cert.json", work / "metadata.json"
+    sierra.write_text(json.dumps(program))
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    for compiler in compilers:
+        generated = work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", work / "compiled.casm",
+            "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes():
+            raise ValueError(f"{compiler}: different handling of the unpaired product")
+    report = run(checker, "sierra-casm", sierra, casm, cert, "--meta", meta)
+    data = json.loads(cert.read_bytes())
+    if (data["statements"][i]["impl"] != "uncertified" or data["scope"] != "partial"
+            or b"deferred=" in report or b"left unclaimed" in report):
+        raise ValueError(f"unpaired product treated as certifiable: {report!r}")
+    trial = Mutations(checker, work, work, data, ids)
+    witness = data["statements"][i]
+    witness.update(impl="u128_guarantee_mul", hints=[{
+        "pc": witness["pc"], "constrained_by": {"lemma": "HairyCairoSpec.Refine.mulWitnessImpl_sound"},
+    }])
+    trial.reject("claim a product with a delayed consumer", "OBL-GLUE-HINT", cert=data)
+    return trial.count
+
+
+def main(oracle: Path, checker: Path, *compilers: Path):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
     cases = sorted(f.parent for f in CORPUS.glob("*/program.sierra.json"))
@@ -158,13 +214,14 @@ def main(oracle: Path, checker: Path):
         futures = [pool.submit(check_case, oracle, checker, case, Path(tmp) / case.name, scopes)
                    for case in cases]
         claimed, mutations = zip(*(f.result() for f in futures))
+        delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
     missing = set(scopes).difference(*claimed)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
     if not sum(mutations):
         raise ValueError("no negative cases ran")
     print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs, "
-          f"{sum(mutations)} altered registry claims rejected")
+          f"{sum(mutations) + delayed} altered registry claims rejected")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Glue
+import HairyCairoSpec.Refine.Deferred
 import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
@@ -9,7 +10,7 @@ glue computed (the references at each statement, `Report.envs`), with small pure
 acceptance is *proved* to make the annotation valid in the sense of
 `HairyCairoSpec.Refine.Annot.Valid`. With `Annot.sound` that gives `check_sound_callFree`: for
 a call-free program, acceptance of a `complete` certificate implies that every run of each
-function's code refines the Sierra function (`docs/spec/05-lean-spec.md` §5.3).
+function's code refines the local Sierra relation (`docs/spec/05-lean-spec.md` §5.3).
 
 `kernelC` does the same for every program, calls included: it re-checks
 `HairyCairoSpec.Refine.Annot.ValidC` (per-statement frame facts, `call rel k` to the callee's
@@ -80,6 +81,54 @@ def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
         | _, _ => none
     | none => none
   | none => none
+
+/-- The final Sierra relation has an exact product at every producer, even
+though its local machine-code proof initially allows arbitrary limbs. -/
+def strictMeaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
+  match mulAt p md i with
+  | some (args, brs) =>
+    some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs))
+  | none => meaning p md i
+
+theorem meaning_of_sourceAt {p : Sierra} {md : Meta} {i : Nat}
+    {impl : Impl} {args : List Nat} {brs : List SBranch}
+    (h : sourceAt p md i = some (impl, args, brs)) :
+    meaning p md i = some (.invoke impl.sem args (branchTargets i brs)) := by
+  unfold sourceAt at h
+  obtain ⟨stmt, hs, h⟩ := Option.bind_eq_some_iff.mp h
+  cases stmt with
+  | ret => cases h
+  | invoke lf xs bs =>
+    obtain ⟨decl, hd, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨imp, hi, he⟩ := Option.bind_eq_some_iff.mp h
+    cases he
+    simp only [meaning, hs, hd, hi]
+
+theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
+    (h : pairedAt p md i = true) :
+    StrengthensAt (meaning p md) (strictMeaning p md) i := by
+  unfold pairedAt at h
+  cases pair : mulAt p md i with
+  | none => exact Or.inl (by simp only [strictMeaning, pair])
+  | some witness =>
+    obtain ⟨args, brs⟩ := witness
+    have actual : sourceAt p md i = some (.mulWitness, args, brs) := by
+      unfold mulAt at pair
+      split at pair
+      · rename_i a b ha
+        cases pair
+        exact ha
+      · cases pair
+    simp only [pair] at h
+    split at h
+    case h_2 => cases h
+    rename_i h' l token rc arg bs next
+    have eq := eq_of_beq h
+    subst arg
+    exact strengthen_mul (args := args) (h := h') (l := l) (token := token)
+      (rc := rc) (brs := branchTargets (i+1) bs)
+      (meaning_of_sourceAt actual) (meaning_of_sourceAt next)
+      (by simp only [strictMeaning, pair]; rfl)
 
 /-- The implementation the checker builds from the artifact's layout means what `meaning` says. -/
 theorem meaning_of_instAt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {i : Nat}
@@ -410,6 +459,7 @@ def entryOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (O
 /-- **The kernel, calls included.** -/
 def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
   let frms := frmsOf p c cert md envs
+  (List.range p.stmts.size).all (pairedAt p md) &&
   (List.range p.stmts.size).all (stmtOkCB p c cert md envs frms) &&
     pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
     p.funcs.length == cert.params.length &&
@@ -422,8 +472,8 @@ def Sierra.callFree (p : Sierra) : Bool :=
     | .ret _ => true
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
-the soundness kernel with calls (`kernelC`, `check_sound`), and for a call-free program also the
-call-free kernel (`kernel`, `check_sound_callFree`). -/
+the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
+call-free kernel (`kernel`, `check_sound_callFree`) for call-free programs. -/
 def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
   let r ← checkGlue p c cert md
   -- M1-5: every entry the certificate gives is its function's entry statement's pc; a complete
@@ -694,7 +744,7 @@ range-check hypothesis at every state the run visits.
 
 Proved: `check_sound`. (`check_sound_callFree` is the earlier call-free form, over runs that
 stop at the first `ret`.) -/
-def CheckSound : Prop :=
+def CheckSoundFor (semantics : Sierra → Meta → Nat → Option PStmt) : Prop :=
   ∀ (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report), check p c cert md = .ok r →
     cert.complete = true →
     ∀ (f : SFunc) (e : Nat), (f, some e) ∈ p.funcs.zip cert.entries → ∀ (args : List Refine.Value),
@@ -709,11 +759,14 @@ def CheckSound : Prop :=
       (∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u →
         u.pc = base + pcOfCert cert i → i < p.stmts.size →
         compAt p c cert md r.envs i = some comp → RcHyp mem u comp) →
-      (∃ vs, Returns (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      (∃ vs, Returns (semantics p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
         (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-      IllTyped (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
+      IllTyped (semantics p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
-/-- **`CheckSound` for call-free programs.** -/
+/-- Whole-program correctness with all checked witness relations strengthened. -/
+def CheckSound : Prop := CheckSoundFor strictMeaning
+
+/-- The local statement semantics for call-free programs. -/
 theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
     (hfree : p.callFree = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
@@ -845,14 +898,14 @@ theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : 
     (annotOfF p c cert md envs (frmsOf p c cert md envs)).ValidC := by
   simp only [kernelC, Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
     beq_iff_eq] at h
-  obtain ⟨⟨⟨hstmts, hwords⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨-, hstmts⟩, hwords⟩, -⟩, -⟩ := h
   exact {
     layout := fun i hi => (stmtOkCB_ok (hstmts i hi)).2
     inWords := by simpa [annotOfF, annotOf] using hwords
     stmts := fun i hi => (stmtOkCB_ok (hstmts i hi)).1 }
 
-/-- **`CheckSound`, for every program: calls, recursion and loops included.** -/
-theorem check_sound : CheckSound := by
+/-- Local statement semantics for every program, including calls and recursion. -/
+theorem check_sound_local : CheckSoundFor meaning := by
   intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
     hpc₀ hap₀ hparams hrun hfinal htfp hap hrc
   obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
@@ -884,5 +937,29 @@ theorem check_sound : CheckSound := by
   exact Annot.soundC (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)) hv hload
     (by simp only [annotOfF, annotOf]; omega) htotal hentry hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff hrun
     hfinal htfp hap hrc
+
+/-- The kernel checks the consumer at every in-bounds site. No invocation
+exists outside the statement array. -/
+theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
+    {envs : Array (Option Env)} (h : kernelC p c cert md envs = true) :
+    Strengthens (meaning p md) (strictMeaning p md) := by
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+  intro i
+  by_cases hi : i < p.stmts.size
+  · exact pairedAt_sound (h.1.1.1.1 i hi)
+  · have empty : p.stmts[i]? = none := Array.getElem?_eq_none (by omega)
+    exact Or.inl (by simp [strictMeaning, mulAt, sourceAt, empty])
+
+/-- The original whole-program theorem followed by discharge of all deferred
+checks. The strengthened semantics applies to both execution outcomes. -/
+theorem check_sound : CheckSound := by
+  intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
+    hpc₀ hap₀ hparams hrun hfinal htfp hap hrc
+  have ok := kernelC_strengthens (check_kernelC hcheck hcomplete).1
+  rcases check_sound_local p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N
+      hload hbase htotal hpc₀ hap₀ hparams hrun hfinal htfp hap hrc with
+    ⟨vs, h, rest⟩ | bad
+  · exact Or.inl ⟨vs, ok.returns h, rest⟩
+  · exact Or.inr (ok.illTyped bad)
 
 end HairyCairoChecker.V1

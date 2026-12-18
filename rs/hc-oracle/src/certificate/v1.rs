@@ -170,6 +170,26 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
     })
 }
 
+/// Only cite a product whose following invocation verifies that token.
+fn paired_mul(program: &Program, idx: usize) -> bool {
+    let (Some(Statement::Invocation(producer)), Some(Statement::Invocation(consumer))) =
+        (program.statements.get(idx), program.statements.get(idx + 1))
+    else {
+        return false;
+    };
+    let [branch] = producer.branches.as_slice() else { return false };
+    let ([_, _, token], [_, arg]) = (branch.results.as_slice(), consumer.args.as_slice()) else {
+        return false;
+    };
+    matches!(branch.target, cairo_lang_sierra::program::BranchTarget::Fallthrough)
+        && token == arg
+        && program.libfunc_declarations.iter().any(|decl| {
+            decl.id == consumer.libfunc_id
+                && decl.long_id.generic_id.0 == "u128_mul_guarantee_verify"
+                && decl.long_id.generic_args.is_empty()
+        })
+}
+
 /// The registry entries beyond the §4.2.1 baseline: the checker's `families`, from
 /// the table every producer shares ([`hc_core::claims`]). A `fixed` family is claimed outright, so a new
 /// registry entry of that kind is claimed as soon as its row is added; the other kinds
@@ -453,7 +473,9 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
                     .or_else(|| match claims {
                         Claims::Baseline => None,
                         Claims::Registry => {
-                            registry_only(&types, &declaration.long_id, cost_table(idx))
+                            registry_only(&types, &declaration.long_id, cost_table(idx)).filter(
+                                |name| *name != "u128_guarantee_mul" || paired_mul(program, idx),
+                            )
                         }
                     })
                     .unwrap_or("uncertified");

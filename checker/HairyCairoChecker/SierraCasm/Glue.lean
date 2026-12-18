@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .mulWitness => "u128_guarantee_mul"
   | .verifyMul => "u128_mul_guarantee_verify"
   | .syscallFrame _ => "syscall_frame"
   | .narrowInterval _ _ => "narrow_interval"
@@ -245,6 +246,7 @@ structure Report where
 /-- An additional assumption or a restriction on what the refinement establishes.
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
+  | .mulWitness => some "deferred"
   | .syscallFrame _ => some "external_system"
   | .builtin _ => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
@@ -283,6 +285,29 @@ structure Meta where
 
 /-- The context the *meaning* of statement `i` depends on: the metadata's gas amount only. -/
 def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i⟩
+
+/-- The Sierra invocation derived without any layout input from a certificate. -/
+def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × List SBranch) := do
+  let .invoke lf args brs ← p.stmts[i]? | none
+  let decl ← p.libfuncs.lookup lf
+  let impl ← p.implFor decl (metaCtx md i)
+  pure (impl, args, brs)
+
+/-- A multiplication witness exposed by the program. -/
+def mulAt (p : Sierra) (md : Meta) (i : Nat) : Option (List Nat × List SBranch) :=
+  match sourceAt p md i with
+  | some (.mulWitness, args, brs) => some (args, brs)
+  | _ => none
+
+/-- The very next invocation must check the exact last result. Neither
+a claim name nor the presence of some verifier elsewhere is sufficient. -/
+def pairedAt (p : Sierra) (md : Meta) (i : Nat) : Bool :=
+  match mulAt p md i with
+  | none => true
+  | some (_, brs) =>
+    match brs, sourceAt p md (i+1) with
+    | [⟨none, [_, _, token]⟩], some (.verifyMul, [_, arg], _) => token == arg
+    | _, _ => false
 
 /-- The context `Sierra.implFor` reads for statement `i`: layout from the artifact, gas from the
 metadata. -/
@@ -468,10 +493,12 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         -- A partial certificate may leave a statement the registry could certify uncertified:
         -- that claims less, never more (it is counted in the report). Producers adopt a new
         -- registry entry when they choose to; until then their certificates stay valid.
-        let impl? := match p.implFor decl (implCtx md c cert i) with
+        let available := p.implFor decl (implCtx md c cert i)
+        let impl? := match available with
           | some impl => if cs.impl == "uncertified" && !cert.complete then none else some impl
           | none => none
-        if impl?.isNone && (p.implFor decl (implCtx md c cert i)).isSome then
+        if impl?.isNone && available.isSome &&
+            (available != some .mulWitness || pairedAt p md i) then
           report := { report with unclaimed := report.unclaimed + 1 }
         match impl? with
         | none =>
@@ -492,6 +519,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           size := next - cs.pc
           report := { report with uncertified := report.uncertified ++ [(i, decl.generic)] }
         | some impl =>
+          if impl == .mulWitness then
+            unless pairedAt p md i &&
+                cert.stmts[i+1]?.any (·.impl == Impl.verifyMul.certName) do
+              throw s!"OBL-GLUE-HINT: statement {i} requires the next statement to verify its product"
           unless cs.impl == impl.certName do
             throw s!"statement {i}: impl `{cs.impl}`, expected `{impl.certName}`"
           let jumpTo := sbranches.findSome? (·.target)

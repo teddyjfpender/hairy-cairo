@@ -176,6 +176,8 @@ inductive Impl where
   | syscallFrame (op : SystemCall)
   /-- Verify a complete 128-by-128 product. -/
   | verifyMul
+  /-- Two limbs tied to a token checked by the following statement. -/
+  | mulWitness
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -216,6 +218,7 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .mulWitness => fun _ => Sierra.mulWitness
   | .verifyMul => fun _ => Sierra.verifyMul
   | .syscallFrame op => Sierra.syscallFrame op
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
@@ -287,6 +290,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .mulWitness => mulWitnessImpl ins
   | .verifyMul => verifyMulImpl ins
   | .syscallFrame op => syscallFrameImpl op T ins
   | .narrowInterval shift len => narrowIntervalImpl shift len T ins
@@ -385,6 +389,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | mulWitness => exact (mulWitnessImpl_sound h).heap
   | verifyMul => exact (verifyMulImpl_sound h).heap
   | syscallFrame op => exact syscallFrameImpl_sound h
   | narrowInterval shift len => exact (narrowIntervalImpl_sound h).heap
@@ -472,6 +477,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .mulWitness => ``HairyCairoSpec.Refine.mulWitnessImpl_sound
   | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
   | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
   | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
@@ -551,6 +557,9 @@ flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suff
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .mulWitness, [[.deref a], [.deref b]] =>
+    [(0, s!"Core(Core(WideMul128 \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+      high: {renderCell (tmp 0)}, low: {renderCell (tmp 1)} }))")]
   | .verifyMul, [_, [.deref a, _, _, .deref lo]] =>
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
