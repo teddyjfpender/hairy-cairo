@@ -102,6 +102,9 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
         match (id, args, inv.args.as_slice(), outputs) {
             ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
+            ("store_temp", [GenericArg::Type(_)], [x], [y]) | ("redeposit_gas", [], [x], [y]) => {
+                Some(Consumer::Unary(x, y))
+            }
             ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
             (
                 "bounded_int_guarantee_verify",
@@ -196,6 +199,16 @@ fn registry_call(
     }
 }
 
+/// Constraining a nonzero integer tests the same field value.
+fn constraint_range(prog: &SierraProgram, t: TypeId) -> Option<(BigInt, BigInt)> {
+    let decl = long_of(prog, t)?;
+    let inner = match (decl.generic.as_str(), decl.args.as_slice()) {
+        ("NonZero", [GenericArg::Type(inner)]) => *inner,
+        _ => t,
+    };
+    checker_range(prog, inner)
+}
+
 /// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
 /// `fixed` family outright, the other kinds when the amount they re-derive is derivable here
 /// (the baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin
@@ -285,7 +298,7 @@ fn registry_only(
             let [GenericArg::Type(t), GenericArg::Value(boundary)] = libfunc.args.as_slice() else {
                 return None;
             };
-            let (lo, hi) = checker_range(prog, *t)?;
+            let (lo, hi) = constraint_range(prog, *t)?;
             let bound = BigInt::from(1) << 128_u32;
             lo >= -&bound && lo < *boundary && *boundary < hi && hi <= bound
         }
@@ -293,15 +306,7 @@ fn registry_only(
             matches!(libfunc.args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
                 if *lo == BigInt::from(0) && *hi == BigInt::from(u32::MAX))
         }
-        "boundedDiv" => {
-            let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = libfunc.args.as_slice() else {
-                return None;
-            };
-            let (lo, hi) = checker_range(prog, *lhs)?;
-            let (l, u) = checker_range(prog, *rhs)?;
-            let zero = BigInt::from(0);
-            lo >= zero && hi <= BigInt::from(1) << 128 && l >= zero && u <= BigInt::from(1) << 120
-        }
+        "boundedDiv" => return division_claim(prog, &libfunc.args, name),
         "trim" => {
             let [GenericArg::Type(t)] = libfunc.args.as_slice() else { return None };
             checker_range(prog, *t).is_some()
@@ -310,6 +315,36 @@ fn registry_only(
         _ => false,
     };
     claimable.then_some(name)
+}
+
+/// Select the number of checks by the exact Sierra intervals. The checked
+/// builder derives the actual quotient or square-root limit independently.
+fn division_claim(
+    prog: &SierraProgram,
+    args: &[GenericArg],
+    name: &'static str,
+) -> Option<&'static str> {
+    let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = args else { return None };
+    let (lo, hi) = checker_range(prog, *lhs)?;
+    let (min, end) = checker_range(prog, *rhs)?;
+    let factor = BigInt::from(hc_core::claims::DIV_FACTOR_LIMIT);
+    let range = BigInt::from(1) << 128_u32;
+    let first = min.clone().max(BigInt::from(1));
+    if lo < BigInt::from(0)
+        || lo >= hi
+        || hi > &factor * &range + 1
+        || min < BigInt::from(0)
+        || min >= end
+        || end > &range + 1
+        || hi > &first * &range
+    {
+        return None;
+    }
+    if end <= factor {
+        Some(name)
+    } else {
+        (hi <= &first * &factor || hi <= &factor * &factor).then_some("bounded_div_rem_four")
+    }
 }
 
 /// Derive the number and direction of checked bounds from Sierra's two ranges.
@@ -339,7 +374,7 @@ fn downcast_claim(
     if fl > zero && fl == tl && tl < tu && tu < fu && fu <= bound {
         return Some("downcast_positive");
     }
-    (fl == zero && tl == zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
+    (fl == zero && tl <= zero && tu > zero && fu <= bound && tu < bound && (tu < fu || src == dst))
         .then_some(name)
 }
 

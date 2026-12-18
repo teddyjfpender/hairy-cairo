@@ -147,6 +147,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .uint128sFromFelt => "u128s_from_felt252"
   | .uint128Divmod => "u128_safe_divmod"
   | .boundedDiv _ _ => "bounded_div_rem"
+  | .wideDiv _ _ _ _ => "bounded_div_rem_four"
   | .verifyU32 => "verify_u32"
   | .uintSqrt => "uint_sqrt"
   | .builtin _ => "builtin_record"
@@ -395,7 +396,7 @@ def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
     !ts.contains x && ordinary.contains x && mark i .drop && chainAt p md mark k (i+1) ts
   | _ => false
 
-/-- Follow a prefix of ordinary drops. Source size bounds the traversal
+/-- Follow ordinary drops, stores and gas refunds. Source size bounds the traversal
 even on malformed programs. -/
 def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : List Nat) :
     Nat → Nat → Bool
@@ -404,6 +405,13 @@ def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : Lis
     match sourceAt p md i with
     | some (.drop, [x], [⟨none, []⟩]) =>
       !xs.contains x && mark i .drop && afterDrops p md mark xs n (i+1)
+    | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
+      !xs.contains x && !xs.contains y && mark i .storeTemp && afterDrops p md mark xs n (i+1)
+    | some (.redepositGas k, [x], [⟨none, [y]⟩]) =>
+      !xs.contains x && !xs.contains y && mark i (.redepositGas k) && afterDrops p md mark xs n (i+1)
+    | some (.pricedRefund false d k counts, [x], [⟨none, [y]⟩]) =>
+      !xs.contains x && !xs.contains y && mark i (.pricedRefund false d k counts) &&
+        afterDrops p md mark xs n (i+1)
     | _ => chainAt p md mark .product i xs
 
 /-- Inversion has a different producer arity on each branch. The

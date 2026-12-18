@@ -17,6 +17,15 @@ use cairo_lang_starknet_classes::{
 };
 use num_bigint::BigInt;
 
+/// Compile one serialized Starknet Sierra class with this oracle's pinned wrapper.
+/// This does not consult the independent backend or any pre-existing CASM output.
+pub fn recompile_class(source: &[u8]) -> Result<String> {
+    let class: ContractClass = serde_json::from_slice(source)?;
+    let extracted = class.extract_sierra_program(false)?;
+    let casm = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
+    Ok(serde_json::to_string(&casm)? + "\n")
+}
+
 /// A decoded program and its requested entry charges. An optional class
 /// carries the independent Starknet wrapper's result for a parity check.
 pub struct Trial {

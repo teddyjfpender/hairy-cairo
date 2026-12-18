@@ -31,10 +31,11 @@ def withdrawGas (k : Nat) : LibfuncSem where
   rel br ins outs := ∃ rc g r, ins = [[rc], [g]] ∧ outs = [[rc + 1], [r]] ∧
     ((br = 0 ∧ k ≤ g.val ∧ r.val = g.val - k) ∨ (br = 1 ∧ g.val < k ∧ r = g))
 
-/-- `redeposit_gas` refunding `k`. -/
+/-- `redeposit_gas` refunding `k`. The implementation proves the scalar shape
+from the dereference. Only the number of input variables is assumed. -/
 def redepositGas (k : Nat) : LibfuncSem where
   branches := 1
-  pre ins := ∃ g, ins = [[g]]
+  pre ins := ∃ gas, ins = [gas]
   rel b ins outs := b = 0 ∧ ∃ g, ins = [[g]] ∧ outs = [[g + Felt.ofNat' k]]
 
 theorem withdrawGas_det (k : Nat) : (withdrawGas k).Deterministic := by

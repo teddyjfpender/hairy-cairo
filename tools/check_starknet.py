@@ -544,6 +544,55 @@ def execute_packing(hs: Path, oracle: Path, tmp: Path) -> None:
                 f"expected packing rejection {message}: {p.stderr.strip()}")
 
 
+CUSTOM_HASH = """#[starknet::contract]
+pub mod App {
+    use starknet::storage::{Map, StoragePath, StoragePathEntry, StoragePointerReadAccess,
+                           StoragePointerWriteAccess};
+    use core::hash::{Hash, HashStateTrait};
+    #[derive(Copy, Drop)]
+    struct Key { x: u32, y: u32 }
+    impl KeyHash<S, +HashStateTrait<S>, +Drop<S>> of Hash<Key, S> {
+        fn update_state(state: S, value: Key) -> S {
+            state.update(value.y.into()).update(value.x.into()).update(17)
+        }
+    }
+    #[storage] struct Storage { accounts: Map<Key, u64> }
+    #[external(v0)]
+    pub fn test(ref self: ContractState) -> (u64, u64) {
+        let key = Key { x: 9, y: 27 };
+        let mut cached: Option<(StoragePath, StoragePath)> = None;
+        if key.x != key.y {
+            cached = Some((self.accounts.entry(key), self.accounts.entry(Key { x:27, y:9 })));
+        }
+        let (here, other) = cached.unwrap();
+        here.write(43);
+        (here.read(), other.read())
+    }
+}
+use starknet::SyscallResultTrait;
+use core::pedersen::pedersen;
+fn main() -> (u64, u64, felt252) {
+    let mut state = App::unsafe_new_contract_state();
+    let (a,b) = App::test(ref state);
+    let hashed = pedersen(pedersen(pedersen(selector!("accounts"), 27), 9), 17);
+    let base = starknet::storage_access::storage_base_address_from_felt252(hashed);
+    let slot = starknet::storage_access::storage_address_from_base(base);
+    let cell = starknet::syscalls::storage_read_syscall(0, slot).unwrap_syscall();
+    (a, b, cell)
+}
+"""
+
+
+def execute_hash(hs: Path, oracle: Path, tmp: Path) -> None:
+    """A custom Hash implementation controls key order and can add more updates."""
+    src = tmp / "custom.cairo"
+    src.write_text(CUSTOM_HASH, encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    result = json.loads(checked(oracle, "run", sierra))
+    require(result["status"] == "success" and list(map(int, result["values"])) == [43, 0, 43],
+            f"incorrect custom storage key digest: {result}")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -600,6 +649,7 @@ def main() -> None:
             execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
             execute_events(args.syntax, args.hs, args.oracle, Path(d))
+            execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
             print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "

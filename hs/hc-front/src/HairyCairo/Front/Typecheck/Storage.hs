@@ -145,6 +145,17 @@ hashKey env sp seen seed t key
   | t == uint 256 = parts [uint 128,uint 128]
   | TyTuple ts <- t = parts ts
   | Just ts <- derivedFields env "Hash" t = parts ts
+  | TyCon q _ <- t, Map.member q (declarations env) = do
+      let state = App "PedersenState" felt
+          trait = QualName ["core","hash","Hash"]
+      Traits.selectConcrete env sp trait [t,state] >>= \case
+        Just (owner@(QualName path),args) -> do
+          validateMethod env sp owner args "update_state" [state,t] state
+          let start = intrinsic sp "pedersen_new" state [seed]
+              method = CallFn (QualName (path <> ["update_state"])) args
+              updated = Expr state sp (ECall method [start,key])
+          pure (intrinsic sp "pedersen_finalize" felt [updated])
+        Nothing -> outside sp ("storage hash for " <> tyName t)
   | otherwise = do
       encoded <- pack sp t key
       pure (intrinsic sp "pedersen" felt [seed,encoded])
@@ -203,22 +214,31 @@ layoutType (Packed t _ _ _) = t
 packing :: Env -> Span -> Ty -> TC (Maybe (QualName,[GenericArgC],Ty))
 packing env sp value = do
   let trait = QualName ["core","starknet","storage_access","StorePacking"]
-      table = index env
   selected <- Traits.selectOutput env sp trait value
-  forM_ selected $ \(owner@(QualName path),args,encoded) -> do
-    def <- maybe (semError sp "unknown StorePacking implementation") pure (Map.lookup owner (items table))
-    let names = argumentNames (paramsOf (defItem def))
-        bindings = Map.insert "Self" (GImpl owner args) (Map.fromList (zip names args))
-        local = (initial table) {scope = defScope def, generics = bindings, declarations = declarations env}
-    forM_ [("pack",value,encoded),("unpack",encoded,value)] $ \(method,input,output) ->
-      case Map.lookup (QualName (path <> [method])) (items table) of
-        Just (Definition _ (S.ItemFunction _ _ _ fn _) _)
-          | Nothing <- S.fnGenerics fn, [S.Param site mods _ (Just ty)] <- S.fnParams fn
-          , S.ModRef `notElem` mods, Just resultTy <- S.fnReturn fn -> do
-              parseType local ty >>= \actual -> unify site actual input
-              parseType local resultTy >>= \actual -> unify site actual output
-        _ -> semError sp ("invalid StorePacking method " <> method)
+  forM_ selected $ \(owner,args,encoded) -> do
+    validateMethod env sp owner args "pack" [value] encoded
+    validateMethod env sp owner args "unpack" [encoded] value
   pure selected
+
+validateMethod :: Env -> Span -> QualName -> [GenericArgC] -> Text -> [Ty] -> Ty -> TC ()
+validateMethod env sp owner@(QualName path) args method inputs output = do
+  let table = index env
+      trait = if method == "update_state" then "Hash" else "StorePacking"
+      malformed = semError sp ("invalid " <> trait <> " method " <> method)
+  def <- maybe (semError sp ("unknown " <> trait <> " implementation")) pure (Map.lookup owner (items table))
+  let names = argumentNames (paramsOf (defItem def))
+      bindings = Map.insert "Self" (GImpl owner args) (Map.fromList (zip names args))
+      local = (initial table) {scope = defScope def, generics = bindings, declarations = declarations env}
+  case Map.lookup (QualName (path <> [method])) (items table) of
+    Just (Definition _ (S.ItemFunction _ _ _ fn _) _)
+      | Nothing <- S.fnGenerics fn, Just resultTy <- S.fnReturn fn
+      , length (S.fnParams fn) == length inputs -> do
+          forM_ (zip (S.fnParams fn) inputs) $ \(S.Param site mods _ ty, expected) ->
+            case ty of
+              Just t | S.ModRef `notElem` mods -> parseType local t >>= \actual -> unify site actual expected
+              _ -> malformed
+          parseType local resultTy >>= \actual -> unify (S.fnAnn fn) actual output
+    _ -> malformed
 
 layout :: Env -> Span -> Ty -> TC Layout
 layout env sp = fmap snd . tree Set.empty 0

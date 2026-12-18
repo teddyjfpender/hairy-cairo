@@ -47,6 +47,12 @@ enum Command {
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
+    /// Compile a Sierra contract class using the pinned Starknet class wrapper.
+    ClassCasm {
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
@@ -177,6 +183,10 @@ fn main() -> Result<()> {
         Command::Lowered { source, output, corelib } => {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
+        }
+        Command::ClassCasm { source, output } => {
+            let class = std::fs::read(source)?;
+            write(&output, &hc_oracle::backend::recompile_class(&class)?)?;
         }
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;

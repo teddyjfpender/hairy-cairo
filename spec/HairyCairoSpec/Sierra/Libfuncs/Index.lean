@@ -47,4 +47,17 @@ theorem downcastNonnegative_det (limit : Int) : (downcastNonnegative limit).Dete
   rcases h with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 
+/-- A split of NonZero at zero returns a strictly signed value on either path. -/
+theorem constrainInt_nonzero {p x : Felt} {b : Nat} {ys : List Value}
+    (nz : x ≠ 0) (h : (constrainInt 0).rel b [[p], [x]] ys) :
+    ys = [[p + 1], [x]] ∧ ((b = 0 ∧ asInt x < 0) ∨ (b = 1 ∧ 0 < asInt x)) := by
+  obtain ⟨_, _, eq, rfl, branch⟩ := h
+  cases eq
+  have ne : asInt x ≠ 0 := by
+    intro zero
+    apply nz
+    rw [← ofInt_asInt x, zero]
+    decide
+  exact ⟨rfl, branch.imp id (fun h => ⟨h.1, by omega⟩)⟩
+
 end HairyCairoSpec.Sierra

@@ -33,14 +33,14 @@ theorem uintSafeDivmod_det (limit : Nat) : (uintSafeDivmod limit).Deterministic 
 
 /-- 128-bit division needs a fourth range check to bound one of the
 quotient and divisor before constraining their product. -/
-def uint128Divmod : LibfuncSem where
+def fourCheckDivmod (N D : Nat) : LibfuncSem where
   branches := 1
-  pre ins := (uintSafeDivmod (2 ^ 128)).pre ins
+  pre ins := (rangedDivmod N D).pre ins
   rel br vs ws := br = 0 ∧ ∃ p x y q r,
     vs = [[p], [x], [y]] ∧ ws = [[p + Felt.ofNat' 4], [q], [r]] ∧
     q.val = x.val / y.val ∧ r.val = x.val % y.val
 
-theorem uint128Divmod_det : uint128Divmod.Deterministic := by
+theorem fourCheckDivmod_det (N D : Nat) : (fourCheckDivmod N D).Deterministic := by
   rintro vs b b' ws ws' - ⟨rfl, p, x, y, q, r, rfl, rfl, hq, hr⟩
     ⟨rfl, p', x', y', q', r', he, rfl, hq', hr'⟩
   simp only [List.cons.injEq, and_true] at he
@@ -50,5 +50,10 @@ theorem uint128Divmod_det : uint128Divmod.Deterministic := by
   subst e1
   subst e2
   exact ⟨rfl, rfl⟩
+
+/-- Ordinary 128-bit division is the equal-width specialization. -/
+def uint128Divmod : LibfuncSem := fourCheckDivmod (2 ^ 128) (2 ^ 128)
+
+theorem uint128Divmod_det : uint128Divmod.Deterministic := fourCheckDivmod_det _ _
 
 end HairyCairoSpec.Sierra

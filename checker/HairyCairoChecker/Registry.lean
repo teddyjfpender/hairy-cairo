@@ -203,6 +203,8 @@ inductive Impl where
   | verifyU32
   /-- Bounded nonnegative division with a small divisor. -/
   | boundedDiv (N : Nat) (D : Nat)
+  /-- The fourth check bounds either the quotient or a hint-selected factor. -/
+  | wideDiv (N D : Nat) (split : Bool) (limit : Nat)
   /-- 128-bit division with four range checks. -/
   | uint128Divmod
   /-- An exact one- or two-limb decomposition of a field element. -/
@@ -420,6 +422,7 @@ def Impl.sem : Impl → ExecSem
   | .uint128sFromFelt => fun _ => Sierra.uint128sFromFelt
   | .uint128Divmod => fun _ => Sierra.uint128Divmod
   | .boundedDiv N D => fun _ => rangedDivmod N D
+  | .wideDiv N D _ _ => fun _ => fourCheckDivmod N D
   | .verifyU32 => fun _ => Sierra.verifyU32
   | .uintSqrt => fun _ => Sierra.uintSqrt
   | .builtin op => (Sierra.builtin op).atRun
@@ -544,7 +547,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
   | .uint128sFromFelt => uint128sFromFeltImpl T ins
   | .uint128Divmod => uint128DivmodImpl ins
-  | .boundedDiv _ D => if D ≤ 2 ^ 120 then uintSafeDivmodImpl ins else none
+  | .boundedDiv _ D => if D ≤ factorLimit then uintSafeDivmodImpl ins else none
+  | .wideDiv _ D branch limit =>
+    if D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit then wideDivImpl branch limit ins else none
   | .verifyU32 => verifyU32Impl ins
   | .uintSqrt => uintSqrtImpl ins
   | .builtin op => builtinImpl op ins
@@ -729,6 +734,13 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     · cases h
   | uint128sFromFelt => intro _; exact (uint128sFromFeltImpl_sound h).heap
   | uint128Divmod => intro _; exact (uint128DivmodImpl_sound h).heap
+  | wideDiv N D branch limit =>
+    intro _
+    simp only [Impl.build] at h
+    split at h
+    · rename_i sizes
+      exact (wideDivImpl_sound (N := N) sizes.1 sizes.2 h).heap
+    · cases h
   | boundedDiv N D =>
     intro _
     simp only [Impl.build] at h
@@ -876,6 +888,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .uint128sFromFelt => ``HairyCairoSpec.Refine.uint128sFromFeltImpl_sound
   | .uint128Divmod => ``HairyCairoSpec.Refine.uint128DivmodImpl_sound
   | .boundedDiv _ _ => ``HairyCairoSpec.Refine.rangedDivmodImpl_sound
+  | .wideDiv _ _ _ _ => ``HairyCairoSpec.Refine.wideDivImpl_sound
   | .verifyU32 => ``HairyCairoSpec.Refine.verifyU32Impl_sound
   | .uintSqrt => ``HairyCairoSpec.Refine.uintSqrtImpl_sound
   | .builtin _ => ``HairyCairoSpec.Refine.builtinImpl_sound
@@ -1012,6 +1025,18 @@ def enumTreeHints (n pc : Nat) (tag : CellRef) : EnumTree.Tree → List (Nat × 
     (pc, renderWithdrawGas (Sierra.longSelector n lastLower).toNat tag) ::
       (enumTreeHints n (pc + 2) (tag.shift 1) up ++
        enumTreeHints n (pc + 2 + up.size) (tag.shift 1) low)
+
+/-- Each division layout reserves the last two temporaries for quotient and remainder.
+Only the split form includes a comparison. -/
+def divmodHints (q : Nat) (threshold : Option Nat) (ra rb : RefExpr) : List (Nat × String) :=
+  match ra.asDeref, rb.asDeref with
+  | some a, some b =>
+    (0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+        quotient: {renderCell (tmp q)}, remainder: {renderCell (tmp (q + 1))} }))") ::
+    (match threshold with
+      | some limit => [(6, renderTestLessThan s!"Deref({renderCell (tmp 0)})" limit ⟨.ap, -3⟩)]
+      | none => [])
+  | _, _ => []
 
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
@@ -1262,20 +1287,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
         rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell v}, b: Immediate(BigIntAsHex \{ value: \
         {-(Tb : Int)} }) }), dst: {renderCell ⟨.ap, 0⟩} }))")]
     | none => []
-  | .uint128Divmod, [_, ra, rb] =>
-    match ra.asDeref, rb.asDeref with
-    | some a, some b =>
-      [(0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
-        quotient: {renderCell ⟨.ap, 5⟩}, remainder: {renderCell ⟨.ap, 6⟩} }))"),
-       (6, s!"Core(Core(TestLessThan \{ lhs: Deref({renderCell ⟨.ap, 0⟩}), \
-        rhs: Immediate(BigIntAsHex \{ value: {2 ^ 64} }), dst: {renderCell ⟨.ap, -3⟩} }))")]
-    | _, _ => []
-  | .divmod _, [_, ra, rb] | .boundedDiv _ _, [_, ra, rb] =>
-    match ra.asDeref, rb.asDeref with
-    | some a, some b =>
-      [(0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
-        quotient: {renderCell ⟨.ap, 3⟩}, remainder: {renderCell ⟨.ap, 4⟩} }))")]
-    | _, _ => []
+  | .uint128Divmod, [_, ra, rb] => divmodHints 5 (some (2 ^ 64)) ra rb
+  | .wideDiv _ _ true limit, [_, ra, rb] => divmodHints 5 (some limit) ra rb
+  | .wideDiv _ _ false _, [_, ra, rb] => divmodHints 4 none ra rb
+  | .divmod _, [_, ra, rb] | .boundedDiv _ _, [_, ra, rb] => divmodHints 3 none ra rb
   | _, _ => []
 
 end HairyCairoChecker

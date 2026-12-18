@@ -319,14 +319,21 @@ namespace Chain
 
 variable {P Q : Nat → Option PStmt} {i : Nat} {xs : List Nat}
 
-/-- Other live values can be dropped on a branch that no longer
-needs them, as long as no product token is removed. -/
+/-- Ordinary values may be dropped, stored or refunded while products
+are pending. A unary step must be total at every singleton input list,
+so it cannot excuse a missing verifier via an ill-typed continuation. -/
 inductive AfterDrops (P : Nat → Option PStmt) (xs : List Nat) : Nat → Prop
   /-- Start checking tokens immediately. -/
   | now {i : Nat} : Checks P .product i xs → AfterDrops P xs i
   /-- Drop a variable distinct from every pending product. -/
   | drop {i x : Nat} : x ∉ xs →
     P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) →
+    AfterDrops P xs (i+1) → AfterDrops P xs i
+
+  /-- A single fallthrough that neither consumes nor shadows a product. -/
+  | unary {i x y : Nat} {sem : ExecSem} : x ∉ xs → y ∉ xs →
+    (∀ H v, (sem H).pre [v]) →
+    P i = some (.invoke sem [x] [(i+1, [y])]) →
     AfterDrops P xs (i+1) → AfterDrops P xs i
 
 theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
@@ -344,6 +351,18 @@ theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
       exact ⟨v, rfl⟩)
     have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     exact ih next (saved.trans get)
+  | @unary i x y sem read write typed stmt _ ih =>
+    obtain ⟨_, _, ws, _, _, next⟩ := tail.next stmt (by
+      intro vs vals
+      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
+        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at vals
+      obtain ⟨v, _, _, rfl, rfl⟩ := vals
+      exact typed _ v)
+    have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
+    apply ih next
+    cases ws with
+    | nil => exact saved.trans get
+    | cons v ws => exact (getAfter v write).trans (saved.trans get)
 
 /-- Both inversion exits start with branch alignment. From that
 point every product must be checked in result order or its reverse. -/
