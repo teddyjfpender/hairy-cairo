@@ -1593,7 +1593,8 @@ def check_tuple_inverse(oracle: Path, checker: Path, compilers: tuple[Path, ...]
         edited["statements"][site].update(impl="uncertified", hints=[])
         trial.reject(f"omit tuple-helper step {site}", "OBL-GLUE-HINT", cert=edited)
 
-    for attack in ("duplicate", "wrong pointer", "renamed pair", "alias input", "wrong pair type",
+    for attack in ("duplicate", "wrong pointer", "renamed pair", "alias input", "wrong pair width",
+                   "wrong pair type",
                    "wrong result type", "bad split", "duplicate field", "recursive split", "lost return",
                    "lost product", "wrong unit", "wrong verifier", "repeated parameter", "unit width"):
         source = json.loads(trial.command[2].read_bytes())
@@ -1610,8 +1611,13 @@ def check_tuple_inverse(oracle: Path, checker: Path, compilers: tuple[Path, ...]
             step(16)["branches"][0]["results"] = step(15)["args"]
         elif attack == "alias input":
             step(25)["args"][1] = step(25)["args"][0]
-        elif attack == "wrong pair type":
-            ty = funcs[3]["params"][1]["ty"]
+        elif attack in ("wrong pair width", "wrong pair type"):
+            # One holds a single guarantee. Head and Pair both hold two
+            # guarantees, but Head nests the second in One. An unchanged
+            # parameter layout is needed to reach the helper type check.
+            one = funcs[3]["params"][1]["ty"]
+            head = funcs[2]["signature"]["ret_types"][0]
+            ty = one if attack == "wrong pair width" else head
             funcs[1]["params"][1]["ty"] = funcs[1]["signature"]["param_types"][1] = ty
         elif attack == "wrong result type":
             funcs[1]["signature"]["ret_types"][0] = source["type_declarations"][2]["id"]
@@ -1635,7 +1641,13 @@ def check_tuple_inverse(oracle: Path, checker: Path, compilers: tuple[Path, ...]
             # Replace the unit member in Tail by another product.
             fields = source["type_declarations"][-1]["long_id"]["generic_args"]
             fields[2] = fields[1]
-        reject_source(trial, source, "tuple helper " + attack, "OBL-GLUE-HINT")
+        reason = "OBL-GLUE-HINT"
+        if attack == "wrong pair width":
+            reason = "OBL-GLUE-ENTRY"
+        elif attack == "repeated parameter":
+            # Building the entry environment fails before helper traversal.
+            reason = f"variable {funcs[3]['params'][0]['id']['id']} defined twice"
+        reject_source(trial, source, "tuple helper " + attack, reason)
 
     # This helper executes 35 steps, counting both calls to the leaf verifier.
     # All producers agree on the limit. Over it, a forged complete claim fails.
