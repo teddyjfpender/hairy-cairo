@@ -1,0 +1,120 @@
+-- | File modules for a Cairo crate (cairo-lang-defs/src/db.rs, module_dir
+-- and submodule_path_override). Each file keeps its own byte coordinate system.
+module HairyCairo.Front.Syntax.Crate
+  ( Crate (..)
+  , singleFileCrate
+  , loadCrate
+  , loadCrateWith
+  , parseFile
+  ) where
+
+import Control.Monad (foldM, when)
+import Control.Monad.Except (ExceptT (..), liftEither, runExceptT, throwError)
+import Data.ByteString qualified as BS
+import Data.List (find, foldl')
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Encoding (decodeUtf8')
+import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
+import HairyCairo.Front.Syntax
+import HairyCairo.Front.Syntax.Literal (decodeString)
+import System.Directory (canonicalizePath, doesDirectoryExist)
+import System.FilePath (isAbsolute, splitDirectories, splitDrive, takeDirectory, (</>), (<.>))
+import System.IO.Error (tryIOError)
+
+-- | The module map excludes the root and inline modules. Its keys are logical
+-- paths from the root, e.g. ["outer","child"] even if outer is inline.
+data Crate a = Crate
+  { crateRoot :: FilePath
+  , crateFile :: SyntaxFile a
+  , crateModules :: Map [Text] (FilePath, SyntaxFile a)
+  }
+  deriving stock (Eq, Show, Functor, Foldable, Traversable)
+
+singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
+singleFileCrate path root = Crate path root Map.empty
+
+-- | Read bytes directly to preserve CRLFs and byte-exact source offsets.
+parseFile :: FilePath -> IO (Either SyntaxError (SyntaxFile Span))
+parseFile path = runExceptT (readSource (Span 0 0) path)
+
+type Load = ExceptT SyntaxError IO
+
+fileIO :: Span -> IO a -> Load a
+fileIO location action = ExceptT $ do
+  result <- tryIOError action
+  pure $ case result of
+    Left ex -> Left (SyntaxError "FE-SYN-6" location (T.pack (show ex)))
+    Right value -> Right value
+
+readSource :: Span -> FilePath -> Load (SyntaxFile Span)
+readSource location path = do
+  bytes <- fileIO location (BS.readFile path)
+  source <- case decodeUtf8' bytes of
+    Left _ -> throwError (SyntaxError "FE-SYN-6" location (T.pack path <> ": invalid UTF-8"))
+    Right text -> pure text
+  case parseCairo source of
+    Left err -> throwError err {errMessage = T.pack path <> ": " <> errMessage err}
+    Right file -> pure file
+
+-- | Load every declared file, including test modules. A caller doing conditional
+-- compilation can filter module declarations via 'loadCrateWith'.
+loadCrate :: FilePath -> IO (Either SyntaxError (Crate Span))
+loadCrate = loadCrateWith (const True)
+
+loadCrateWith :: ([Attribute Span] -> Bool) -> FilePath -> IO (Either SyntaxError (Crate Span))
+loadCrateWith enabled source = runExceptT $ do
+  let origin = Span 0 0
+  directory <- fileIO origin (doesDirectoryExist source)
+  let path = if directory then source </> "lib.cairo" else source
+  canonical <- fileIO origin (canonicalizePath path)
+  root <- readSource origin path
+  let base = takeDirectory canonical
+  modules <- gather base base [] (Set.singleton canonical) Map.empty (fileItems root)
+  pure (Crate path root modules)
+  where
+    -- Default module names use the logical module directory. A #[path(...)]
+    -- override is relative to the directory defining the parent module, even
+    -- when the parent is inline or its source was itself redirected.
+    gather base dir prefix ancestors = foldM $ \files -> \case
+      ItemModule a attrs _ name inline | enabled attrs -> do
+        let child = T.unpack (identText name)
+            key = prefix ++ [identText name]
+            nested = gather dir (dir </> child) key
+        case inline of
+          Just body -> nested ancestors files body
+          Nothing -> do
+            override <- liftEither (pathOverride attrs)
+            let path = case override of
+                  Nothing -> dir </> child <.> "cairo"
+                  Just p -> resolveOverride base p
+            canonical <- fileIO a (canonicalizePath path)
+            when (Set.member canonical ancestors) $
+              throwError (SyntaxError "FE-SYN-6" a ("cyclic file module " <> T.pack path))
+            when (Map.member key files) $
+              throwError (SyntaxError "FE-SYN-6" a ("duplicate file module " <> T.intercalate "::" key))
+            file <- readSource a canonical
+            nested (Set.insert canonical ancestors) (Map.insert key (canonical, file) files) (fileItems file)
+      _ -> pure files
+
+-- Paths are relative to logical module directories which need not exist.
+-- Resolve ".." before asking the OS to traverse a redirected directory.
+resolveOverride :: FilePath -> FilePath -> FilePath
+resolveOverride base p = foldl' segment root (splitDirectories relative)
+  where
+    (root, relative) = if isAbsolute p then splitDrive p else (base, p)
+    segment dir "." = dir
+    segment dir ".." = takeDirectory dir
+    segment dir child = dir </> child
+
+pathOverride :: [Attribute Span] -> Either SyntaxError (Maybe FilePath)
+pathOverride attrs = case find ((== ["path"]) . pathIdents . attrPath) attrs of
+  Nothing -> Right Nothing
+  Just (Attribute a _ args) -> case args of
+    Just [Arg _ [] (ArgUnnamed (EString _ literal))] -> case decodeString literal of
+      Right path | not (T.null path || T.any (== '\0') path) -> Right (Just (T.unpack path))
+      _ -> Left (SyntaxError "FE-SYN-6" a "invalid module path")
+    _ -> Left (SyntaxError "FE-SYN-6" a "expected #[path(\"file.cairo\")]")

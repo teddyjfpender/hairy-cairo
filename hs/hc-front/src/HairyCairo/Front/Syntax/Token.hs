@@ -4,6 +4,7 @@
 module HairyCairo.Front.Syntax.Token
   ( Span (..)
   , joinSpan
+  , SyntaxError (..)
   , TokenKind (..)
   , Token (..)
   , keywordKind
@@ -20,6 +21,10 @@ data Span = Span {spanStart :: !Int, spanEnd :: !Int}
 -- | The smallest span covering both.
 joinSpan :: Span -> Span -> Span
 joinSpan (Span a b) (Span c d) = Span (min a c) (max b d)
+
+-- | A diagnostic at a source range. The lexer and parser stop at the first error.
+data SyntaxError = SyntaxError {errId :: Text, errSpan :: Span, errMessage :: Text}
+  deriving stock (Eq, Show)
 
 -- | Terminal kinds, one per upstream @TokenKind@.
 data TokenKind
