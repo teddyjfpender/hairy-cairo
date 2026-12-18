@@ -8,6 +8,7 @@
 //! Haskell producer's (`hc-hs compile --cert-v1`); `hc-conform differential` enforces both.
 
 use hc_casm::{CellRef, DerefOrImm, Register};
+use hc_core::CairoTarget;
 use hc_sierra::{GenericArg, LongId, SierraProgram, Statement, TypeId};
 use num_bigint::BigInt;
 use serde_json::{Value, json};
@@ -19,12 +20,27 @@ use crate::registry::Registry;
 /// Format tag.
 pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 
-/// Upstream the certificate is stated against.
-pub const UPSTREAM: &str = "cairo-lang-2.19.6";
+/// Historical default when no compiler profile is specified.
+pub const UPSTREAM: &str = CairoTarget::V2_19_6.upstream();
+
+fn uses_extensions(prog: &SierraProgram) -> bool {
+    prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")
+}
 
 /// Produce the compiler's own constants for comparison with the upstream or checked solver.
 /// The digest binds them to the exact input bytes. The verifier chooses which input to trust.
 pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8]) -> Value {
+    gas_meta_for(CairoTarget::infer(uses_extensions(prog)), prog, compiled, source)
+}
+
+/// Produce gas metadata for the given profile. A source using an extension always
+/// carries its actual minimum version, even if a caller bypasses CLI validation.
+pub fn gas_meta_for(
+    target: CairoTarget,
+    prog: &SierraProgram,
+    compiled: &CompiledProgram,
+    source: &[u8],
+) -> Value {
     let mut rows = Vec::new();
     let mut token_usages = Vec::new();
     for (idx, stmt) in prog.statements.iter().enumerate() {
@@ -42,11 +58,7 @@ pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8])
             }
         }
     }
-    let upstream = if prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2") {
-        "cairo-lang-2.22.0"
-    } else {
-        UPSTREAM
-    };
+    let upstream = if uses_extensions(prog) { CairoTarget::V2_22_0 } else { target }.upstream();
     let mut meta = json!({
         "format": "hc-meta/gas/v1", "upstream": upstream,
         "sierra_sha256": hc_core::digest::sha256_hex(source), "gas": rows
@@ -559,7 +571,18 @@ pub fn v1_with(
     compiled: &CompiledProgram,
     claims: Claims,
 ) -> Result<Value, String> {
-    if prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2") {
+    v1_for(CairoTarget::infer(uses_extensions(prog)), prog, compiled, claims)
+}
+
+/// The v1 certificate bound to an explicit compiler profile, even on inputs
+/// whose declarations are valid under multiple profiles.
+pub fn v1_for(
+    target: CairoTarget,
+    prog: &SierraProgram,
+    compiled: &CompiledProgram,
+    claims: Claims,
+) -> Result<Value, String> {
+    if uses_extensions(prog) {
         return Err("enum_match_v2 has no v1 checker rule".into());
     }
     let reg = Registry::new(prog).map_err(|e| e.to_string())?;
@@ -645,7 +668,7 @@ pub fn v1_with(
     let code_size = compiled.statements.last().map_or(0, |s| s.end);
     Ok(json!({
         "format": FORMAT,
-        "upstream": UPSTREAM,
+        "upstream": target.upstream(),
         "scope": if complete { "complete" } else { "partial" },
         "code_size": code_size,
         "inputs": { "sierra": "program.sierra.json", "casm": "program.casm.json" },

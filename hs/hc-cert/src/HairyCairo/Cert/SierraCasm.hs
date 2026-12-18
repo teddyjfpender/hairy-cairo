@@ -29,8 +29,10 @@ module HairyCairo.Cert.SierraCasm
   , Claims (..)
   , v1Certificate
   , v1CertificateWith
+  , v1CertificateFor
   , v1Format
   , gasMeta
+  , gasMetaFor
   , gasMetaFormat
   , canonicalJson
   ) where
@@ -56,6 +58,7 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
+import HairyCairo.Sierra.Target (CairoTarget (..), targetMarker)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize, usesSierraExtensions)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
@@ -376,7 +379,12 @@ v1Certificate = v1CertificateWith Baseline
 -- | The v1 certificate of a compilation. Parameter sizes are this compiler's own type sizes
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
 v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
-v1CertificateWith claims prog compiled = do
+v1CertificateWith claims prog compiled =
+  v1CertificateFor (effectiveTarget Cairo219 prog compiled) claims prog compiled
+
+-- | Bind v1 to the selected compiler even when the declarations alone are ambiguous.
+v1CertificateFor :: CairoTarget -> Claims -> Program -> CompiledProgram -> Either String Value
+v1CertificateFor target claims prog compiled = do
   rejectExtensions (usesSierraExtensions prog || cpUsesSierraExtensions compiled)
   registry <- either (Left . show) Right (buildRegistry prog)
   let sizeOf t = maybe (Left ("no size for parameter type " <> typeName prog t)) Right (typeSize registry t)
@@ -403,7 +411,7 @@ v1CertificateWith claims prog compiled = do
   pure $
     object
       [ "format" .= v1Format
-      , "upstream" .= ("cairo-lang-2.19.6" :: Text)
+      , "upstream" .= targetMarker target
       , "scope" .= (if complete then "complete" else "partial" :: Text)
       , "code_size" .= case reverse (cpStatements compiled) of
           s : _ -> siEnd s
@@ -534,10 +542,21 @@ gasMetaFormat = "hc-meta/gas/v1"
 -- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
 -- checker recomputes and compares (OBL-META-BIND).
 gasMeta :: Text -> Program -> CompiledProgram -> Value
-gasMeta sierraSha prog compiled =
+gasMeta = gasMetaFor Cairo219
+
+-- | Retain the minimum supported profile on extensions even if a caller
+-- bypasses the CLI's target validation.
+effectiveTarget :: CairoTarget -> Program -> CompiledProgram -> CairoTarget
+effectiveTarget target prog compiled
+  | cpUsesSierraExtensions compiled || usesSierraExtensions prog = Cairo222
+  | otherwise = target
+
+-- | Gas metadata for a selected compiler profile.
+gasMetaFor :: CairoTarget -> Text -> Program -> CompiledProgram -> Value
+gasMetaFor target sierraSha prog compiled =
   object $
     [ "format" .= gasMetaFormat
-    , "upstream" .= (if cpUsesSierraExtensions compiled then "cairo-lang-2.22.0" else "cairo-lang-2.19.6" :: Text)
+    , "upstream" .= targetMarker (effectiveTarget target prog compiled)
     , "sierra_sha256" .= sierraSha
     , "gas" .= [object ["statement" .= idx, "amount" .= usage idx TConst] | idx <- actions]
     ] ++ ["token_usages" .= priced | not (null priced)]
