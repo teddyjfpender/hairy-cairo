@@ -509,7 +509,7 @@ gasMeta :: Text -> Program -> CompiledProgram -> Value
 gasMeta sierraSha prog compiled =
   object $
     [ "format" .= gasMetaFormat
-    , "upstream" .= ("cairo-lang-2.19.6" :: Text)
+    , "upstream" .= (if cpUsesSierraExtensions compiled then "cairo-lang-2.22.0" else "cairo-lang-2.19.6" :: Text)
     , "sierra_sha256" .= sierraSha
     , "gas" .= [object ["statement" .= idx, "amount" .= usage idx TConst] | idx <- actions]
     ] ++ ["token_usages" .= priced | not (null priced)]
