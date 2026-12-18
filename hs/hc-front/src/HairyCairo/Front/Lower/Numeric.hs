@@ -5,7 +5,7 @@ module HairyCairo.Front.Lower.Numeric
   ( numeric, unitStep, literalDivisor, literalTry, narrowDivision, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
   ) where
 
-import Control.Monad (foldM, forM_, unless, zipWithM)
+import Control.Monad (foldM, unless, zipWithM)
 import Data.List (findIndex)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -275,6 +275,12 @@ verify token = do
   [] <- effect [rc] (plain "u128_mul_guarantee_verify") [token] []
   pure ()
 
+-- Cairo discharges the outstanding product guarantees in reverse output
+-- order, independently on each arm. Each step threads the RangeCheck
+-- pointer returned by its predecessor through the ordinary effect builder.
+verifyProducts :: [LVar] -> Build ()
+verifyProducts = mapM_ verify . reverse
+
 divmodValue :: LVar -> LVar -> Build (LVar, LVar)
 divmodValue a nz = do
   t <- varType a
@@ -283,7 +289,7 @@ divmodValue a nz = do
         Named "u512" -> ("u512_safe_divmod_by_u256", u256, 5)
         _ -> (nameOf t <> "_safe_divmod", t, 0)
   q : r : tokens <- effect [rc] (plain op) [a,nz] ([t,remTy] <> replicate count guarantee)
-  forM_ tokens verify
+  verifyProducts tokens
   pure (q,r)
 
 -- | Low limb first, as in the public u256 struct. The raw Sierra
@@ -615,7 +621,7 @@ inverse :: LVar -> LVar -> (LVar -> Build LVar) -> Build LVar -> Build LVar
 inverse a n ok no = split [rc] (plain "u256_guarantee_inv_mod_n") [a,n]
   [ (nonzero u256 : replicate 8 guarantee, \vs -> do
        value : tokens <- pure vs
-       mapM_ verify tokens
+       verifyProducts tokens
        ok value)
-  , (replicate 2 guarantee, \tokens -> mapM_ verify tokens >> no)
+  , (replicate 2 guarantee, \tokens -> verifyProducts tokens >> no)
   ]

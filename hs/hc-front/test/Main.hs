@@ -1,9 +1,11 @@
 module Main (main) where
 
 import Data.Either (isLeft, isRight)
+import Data.Foldable (toList)
 import Data.Text (Text)
 import HairyCairo.Front (compileSource)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
+import HairyCairo.Sierra.Program qualified as S
 import TestKit (Test, runTests, unit)
 
 emits :: String -> Text -> [String] -> Test
@@ -19,6 +21,35 @@ rejects label source = unit label (isLeft (compileSource source True))
 
 countdown :: Text
 countdown = "fn main(mut n: u32) -> u32 { while n != 0 { n -= 1; }; n }"
+
+-- Check branch-local token order and the exact RangeCheck dependency,
+-- independently of how the compiler allocates variable numbers.
+wideProducts :: Bool -> Bool
+wideProducts gas = case compileSource source gas of
+  Left _ -> False
+  Right p ->
+    let name call = lookup (S.invLibfunc call) [(S.ldId d,longGeneric (ldLong d)) | d <- progLibfuncs p]
+        branches op = [(i,bs) | (i,S.Invoke call) <- zip [0..] (toList (progStatements p)),
+                               name call == Just op, let bs = S.invBranches call]
+        checks _ _ [] = True
+        checks i rc (token:tokens) = case S.statementAt p i of
+          Just (S.Invoke call) | name call == Just "u128_mul_guarantee_verify"
+              , S.invArgs call == [rc,token], [S.BranchInfo S.Fallthrough [next]] <- S.invBranches call ->
+                checks (i+1) next tokens
+          _ -> False
+        arm i skip count (S.BranchInfo target (rc:ordinary)) =
+          let start = S.nextStatement i target
+              tokens = drop skip ordinary
+          in length tokens == count && case S.statementAt p start of
+            Just (S.Invoke call) | name call == Just "branch_align" -> checks (start+1) rc (reverse tokens)
+            _ -> checks start rc (reverse tokens)
+        arm _ _ _ _ = False
+    in case (branches "u256_guarantee_inv_mod_n", branches "u512_safe_divmod_by_u256") of
+      ([(i,[yes,no])], [(j,[quotient])]) -> arm i 1 8 yes && arm i 0 2 no && arm j 2 5 quotient
+      _ -> False
+  where
+    source = "fn inverse(a:u256,n:NonZero<u256>)->Option<NonZero<u256>> { core::math::u256_inv_mod(a,n) } "
+          <> "fn divide(a:u512,n:NonZero<u256>)->(u512,u256) { core::integer::u512_safe_div_rem_by_u256(a,n) }"
 
 -- A successful user withdrawal cuts the recursive cost graph. A path
 -- through a failed withdrawal still needs an automatic guard.
@@ -85,6 +116,8 @@ main = runTests
   , emits "u128 multiplication verifies the guarantee"
       "fn main(a: u128, b: u128) -> u128 { a * b }"
       ["u128_guarantee_mul", "u128_mul_guarantee_verify"]
+  , unit "wide division and both modular inverse arms verify guarantees in reverse order"
+      (all wideProducts [True,False])
   , emits "array literals and snapshot iteration"
       "fn main(n: felt252) -> felt252 { let a = array![n, 42]; let mut s = 0; for x in a.span() { s += *x; }; s }"
       ["array_new", "array_append", "array_snapshot_pop_front"]
