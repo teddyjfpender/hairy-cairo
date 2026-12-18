@@ -593,6 +593,71 @@ def execute_hash(hs: Path, oracle: Path, tmp: Path) -> None:
             f"incorrect custom storage key digest: {result}")
 
 
+COMPONENT_DEPENDENCY = """#[starknet::component]
+pub mod Counter {
+    #[storage] pub struct Storage { pub count: u32 }
+}
+
+#[starknet::component]
+pub mod Reader {
+    use super::Counter;
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+    #[storage] pub struct Storage {}
+    pub fn set<C, +Drop<C>, +HasComponent<C>, impl Partner: Counter::HasComponent<C>>(
+        ref self: ComponentState<C>, n: u32,
+    ) {
+        let mut target = get_dep_component_mut!(ref self, Partner);
+        target.count.write(n);
+    }
+    pub fn view<C, +HasComponent<C>, impl Partner: Counter::HasComponent<C>>(
+        self: @ComponentState<C>,
+    ) -> u32 {
+        let target = get_dep_component!(self, Partner);
+        target.count.read()
+    }
+}
+
+#[starknet::contract]
+pub mod App {
+    use super::{Reader, Counter};
+    component!(path: Reader, storage: reader, event: ReaderEvent);
+    component!(path: Counter, storage: counter, event: CounterEvent);
+    #[storage] pub struct Storage {
+        #[substorage(v0)] pub reader: Reader::Storage,
+        #[substorage(v0)] pub counter: Counter::Storage,
+    }
+    #[event] #[derive(Drop, starknet::Event)] pub enum Event {
+        #[flat] ReaderEvent: Reader::Event,
+        #[flat] CounterEvent: Counter::Event,
+    }
+    #[external(v0)]
+    pub fn test(ref self: ContractState) -> u32 {
+        Reader::set(ref self.reader, 37);
+        Reader::view(@self.reader)
+    }
+}
+fn main() -> u32 {
+    let mut state = App::unsafe_new_contract_state();
+    App::test(ref state)
+}
+"""
+
+
+def execute_component_dependency(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
+    src = tmp / "dependent.cairo"
+    src.write_text(COMPONENT_DEPENDENCY, encoding="utf-8")
+    check_expansion(syntax, src, ["HasComponent::get_contract", "HasComponent::get_contract_mut",
+                                  "Partner::get_component", "Partner::get_component_mut"])
+    sierra = compile_program(hs, oracle, src, tmp)
+    result = json.loads(checked(oracle, "run", sierra))
+    require(result["status"] == "success" and list(map(int, result["values"])) == [37],
+            f"dependent component read after update returned {result}")
+    for bad in ("get_dep_component_mut!(self, Partner)", "get_dep_component!(self)",
+                "get_dep_component!(self, 1)"):
+        src.write_text("fn invoke() { " + bad + "; }", encoding="utf-8")
+        run(syntax, "--expand", src, "E2200")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -649,6 +714,7 @@ def main() -> None:
             execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
             execute_events(args.syntax, args.hs, args.oracle, Path(d))
+            execute_component_dependency(args.syntax, args.hs, args.oracle, Path(d))
             execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
