@@ -32,7 +32,7 @@ data Key = Local VarId | Builtin Ty
 
 -- Each arm inherits the constants defined along its dominating path.
 -- A join retains the pre-branch cache, excluding sibling-only definitions.
-data Cursor = Cursor BlockId [LStatement] (Map Key LVar) (Map (Op,[LVar]) LVar)
+data Cursor = Cursor BlockId [LStatement] (Map Key LVar) (Map (Op,[LVar]) [LVar])
 
 data Context = Context
   { program :: Program
@@ -208,10 +208,10 @@ one op@(Op name _) args t = do
     Cursor _ _ _ cache <- gets cursor
     let key = (op,args)
     case Map.lookup key cache of
-      Just v -> pure v
-      Nothing -> do
+      Just [v] -> pure v
+      _ -> do
         v <- emit
-        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key v cache))
+        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key [v] cache))
         pure v
 
 type Alternative = ([Ty], [LVar] -> Build LVar)
@@ -283,9 +283,22 @@ deconstruct :: LVar -> Build [LVar]
 deconstruct v = do
   t <- varType v
   ds <- typesOf
+  prog <- source
   ts <- maybe (failAt ("expected a product " <> tyName t)) pure (members ds t)
   let op = if peel t /= t && not (sierraCopy ds (peel t)) then "struct_snapshot_deconstruct" else "struct_deconstruct"
-  invoke (typed op (peel t)) [v] ts
+      key = (typed op (peel t),[v])
+      splitFields = invoke (fst key) [v] ts
+      reusable u = copyable prog u && droppable prog u
+  -- Share repeated projections of an immutable SSA value. Keep every
+  -- operation on linear variables visible to the ownership pass.
+  if not (all reusable (t:ts)) then splitFields else do
+    Cursor _ _ _ cache <- gets cursor
+    case Map.lookup key cache of
+      Just values -> pure values
+      Nothing -> do
+        values <- splitFields
+        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key values cache))
+        pure values
 
 enum :: Ty -> Int -> LVar -> Build LVar
 enum t i payload = one (Op "enum_init" [Type t, Value (toInteger i)]) [payload] t

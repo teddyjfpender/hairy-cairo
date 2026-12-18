@@ -131,7 +131,7 @@ intLib name suffixes = name `elem` [nameOf (ctor w) <> suffix | ctor <- [uint,si
 
 reinterpret :: Text -> Bool
 reinterpret name =
-     name `elem` ["upcast", "bool_to_felt252", "storage_address_to_felt252",
+     name `elem` ["upcast", "bool_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
                   "contract_address_to_felt252", "class_hash_to_felt252"]
   || intLib name ["_to_felt252"]
 
@@ -411,6 +411,7 @@ referenceForms signatures fn = foldl' visit initial (blockOrder fn)
           branches = Map.findWithDefault [] op signatures
       in Map.fromList [(v,outputRef ref) | (vars,refs) <- zip alternatives branches,
                                            (v,ref) <- zip vars refs] <> known
+    stmt known (Invoke (Op "store_temp" _) _ [v]) = Map.insert v Direct known
     stmt known (Invoke op args outs) = step known op args [outs]
     visit known bid = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> known
@@ -421,6 +422,38 @@ referenceForms signatures fn = foldl' visit initial (blockOrder fn)
           EndGoto _ pairs -> Map.fromList [(dst,Direct) | (dst,_) <- pairs] <> next
           EndMatch op args targets -> step next op args [vs | MatchArmL _ vs <- targets]
 
+-- Sierra's dup accepts immediates, but a deferred computation needs a
+-- reference first. Materialize a shared result once at its dominating
+-- definition so successors reuse the same address. Packed call arguments
+-- have their own schedule in pushCopies.
+shareDeferred :: RefTable -> LFunction -> LFunction
+shareDeferred signatures fn
+  | Set.null shared = fn
+  | otherwise = fn {lfnBlocks = Map.mapWithKey insert (lfnBlocks fn)}
+  where
+    demand = demandOf fn
+    duplicated after args = snd (foldr visit (after,Set.empty) args)
+      where visit v (seen,dups) = (Set.insert v seen, if Set.member v seen then Set.insert v dups else dups)
+    scan (LBlock ss end) =
+      let final = case end of
+            EndMatch _ args arms -> duplicated (survivors demand arms) args
+            _ -> Set.empty
+          stmt s@(Invoke (Op name _) args outs) (after,dups) =
+            (before s after, if name == "function_call" then dups
+             else dups <> duplicated (after Set.\\ Set.fromList outs) args)
+      in snd (foldr stmt (endLive demand end,final) ss)
+    computed Direct = False
+    computed (Pending kind) = kind /= R.DConst
+    shared = foldMap scan (lfnBlocks fn) `Set.intersection`
+             Map.keysSet (Map.filter computed (referenceForms signatures fn))
+    incoming = Map.fromList [(to,outs) | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn),
+                                           MatchArmL to outs <- arms]
+    stores vs = [Invoke (typed "store_temp" (lvarTy info)) [v] [v] | v <- vs,
+                 Set.member v shared, Just info <- [Map.lookup v (lfnVars fn)]]
+    insert bid (LBlock ss end) =
+      let add s@(Invoke _ args outs) = s : stores (filter (`notElem` args) outs)
+      in LBlock (stores (Map.findWithDefault [] bid incoming) <> concatMap add ss) end
+
 prepare :: Map LVar Ref -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
 prepare forms shared (Op name _) original args = do
   stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
@@ -429,6 +462,19 @@ prepare forms shared (Op name _) original args = do
             | otherwise = Map.findWithDefault (Pending R.DGeneric) src forms
     pure [(v,v) | needsStore name index t ref]
   pack (concat stores)
+
+-- An adjacent immediate or a duplicate of another value does not advance
+-- AP. Keep the shared store next to its own dup across these operations.
+atDuplicate :: [LStatement] -> [LStatement]
+atDuplicate [] = []
+atDuplicate (s@(Invoke (Op "store_temp" _) [v] [dst]):ss)
+  | v == dst
+  , let independent (Invoke (Op op _) args outs) =
+          op `elem` ["dup","const_as_immediate"] && v `notElem` args && v `notElem` outs
+        (skip,rest) = span independent ss
+  , Invoke (Op "dup" _) [src] _ : _ <- rest, v == src =
+      skip <> (s : atDuplicate rest)
+atDuplicate (s:ss) = s : atDuplicate ss
 
 -- A call pushes operands in argument order. Duplicate immediate values
 -- just before their own push. For other deferred references a single
@@ -493,7 +539,7 @@ linearise prog fns = do
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
   signatures <- referenceInfo (LProgram (progTypes prog) ready)
-  traverse (lineariseFn prog signatures) ready
+  traverse (lineariseFn prog signatures . shareDeferred signatures) ready
 
 lineariseFn :: Program -> RefTable -> LFunction -> Either FrontError LFunction
 lineariseFn prog signatures fn = do
@@ -528,7 +574,7 @@ lineariseFn prog signatures fn = do
             sortOn rank <$> destruct prog ((outputs <> carried) Set.\\ required)
         let previous = Nothing : map Just ss
             sharedBoxes = Set.fromList
-              [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1]
+              [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1, Set.notMember v direct]
             firstUse ready (prev,stmt@(Invoke _ args _),after) =
               let new = (Set.fromList args `Set.intersection` sharedBoxes) Set.\\ ready
               in (ready <> new,(prev,stmt,after,Set.toAscList new))
@@ -575,6 +621,7 @@ lineariseFn prog signatures fn = do
             (dups, values) <- consume prog unchanged (map snd changed)
             stores <- pack (zip (map fst changed) values)
             pure (dups <> stores, EndGoto to [])
-        pure (LBlock (postponeLocals (dead <> pushCopies direct immediate body <> suffix)) end')
+        let generated = dead <> pushCopies direct immediate body <> suffix
+        pure (LBlock (atDuplicate (postponeLocals generated)) end')
   (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
   pure fn {lfnBlocks = bs, lfnVars = vs}

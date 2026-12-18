@@ -543,6 +543,23 @@ def generate(seed: int):
             }
             (total, i)
         }""", unary(0, 1, 2, 7, 10, 31))
+    yield Case("duplicated_computation", """
+        fn main(x: felt252, y: felt252) -> (felt252, felt252) {
+            let v = x * 23 + y;
+            let first = if x == 0 { v + y } else { v * x };
+            (first, v)
+        }""", ((0, 8), (1, 4), (PRIME - 1, 7), (PRIME - 9, PRIME - 11)))
+    yield Case("shared_projections", """
+        #[derive(Copy, Drop)]
+        struct Fields { a: u32, b: u32, c: u32 }
+        #[inline(never)]
+        fn read(x: Box<Fields>) -> (u32,u32,u32,u32) {
+            let f = x.unbox();
+            (f.c, f.a, f.b, f.c)
+        }
+        fn main(x: u32) -> (u32,u32,u32,u32) {
+            read(BoxTrait::new(Fields { a: x, b: 37, c: 91 }))
+        }""", unary(0, 1, 2, 2**32 - 1))
     yield Case("dominating_immediate", """
         fn main(x: felt252, b: felt252) -> felt252 {
             let a = x + 19;
