@@ -209,10 +209,10 @@ fn compile_with(
         md,
         backwards,
         annotations: BTreeMap::new(),
-        instructions: Vec::new(),
+        instructions: Vec::with_capacity(prog.statements.len()),
         offset: 0,
         relocs: Vec::new(),
-        infos: Vec::new(),
+        infos: Vec::with_capacity(prog.statements.len()),
         perturbation,
     };
     for f in &prog.functions {
@@ -409,7 +409,11 @@ impl Loop<'_> {
         // directly. Only earlier arms of a true branch need distinct copies.
         let ann = Annotation { refs: remaining, env: compiled.environment, ..ann };
         if let Some((last, rest)) = inv.branches.split_last() {
-            for (bi, bc) in rest.iter().zip(&compiled.branches) {
+            let final_changes = compiled
+                .branches
+                .pop()
+                .ok_or_else(|| CompileError::Statement(idx, "missing branch changes".into()))?;
+            for (bi, bc) in rest.iter().zip(compiled.branches) {
                 self.propagate(
                     idx,
                     next_statement(idx, bi.target),
@@ -424,7 +428,7 @@ impl Loop<'_> {
                 next_statement(idx, last.target),
                 ann,
                 &last.results,
-                &compiled.branches[rest.len()],
+                final_changes,
                 branching,
             )?;
         }
@@ -434,7 +438,7 @@ impl Loop<'_> {
     fn is_branch_align(&self, dst: usize) -> bool {
         match self.prog.statements.get(dst) {
             Some(Statement::Invoke(inv)) => {
-                self.prog.libfunc(inv.libfunc).is_some_and(|l| l.generic == "branch_align")
+                self.reg.libfunc(inv.libfunc).is_some_and(|lf| matches!(lf.kind, Kind::BranchAlign))
             }
             _ => false,
         }
@@ -448,7 +452,7 @@ impl Loop<'_> {
         dst: usize,
         ann: Annotation,
         results: &[VarId],
-        bc: &BranchChanges,
+        bc: BranchChanges,
         must_set: bool,
     ) -> Compiling<()> {
         if must_set && self.annotations.contains_key(&dst) {
@@ -462,7 +466,7 @@ impl Loop<'_> {
                 }
                 if bc.ap_change != ApChange::Known(0) {
                     for cell in &mut rv.cells {
-                        *cell = cell.apply_ap_change(bc.ap_change).ok_or_else(|| {
+                        cell.rebase(bc.ap_change).ok_or_else(|| {
                             CompileError::Statement(
                                 src,
                                 format!(
@@ -477,18 +481,15 @@ impl Loop<'_> {
         if results.len() != bc.refs.len() {
             return stmt_err(src, "result count mismatch");
         }
-        for (v, o) in results.iter().zip(&bc.refs) {
-            if refs.contains_key(v) {
-                return stmt_err(src, "a branch result overrides a live variable");
-            }
+        for (v, o) in results.iter().zip(bc.refs) {
             let intro = match o.intro {
                 Intro::Existing(ip) => ip,
                 Intro::New(output) => IntroPoint { source: Some(src), destination: dst, output },
             };
-            refs.insert(
-                *v,
-                RefValue { cells: o.cells.clone(), ty: o.ty, stack_idx: o.stack_idx, intro },
-            );
+            let value = RefValue { cells: o.cells, ty: o.ty, stack_idx: o.stack_idx, intro };
+            if refs.insert(*v, value).is_some() {
+                return stmt_err(src, "a branch result overrides a live variable");
+            }
         }
         let (stack_size, refs) = compact_stack(bc.new_stack_size, refs);
         let tracking = match bc.tracking {
@@ -514,7 +515,6 @@ impl Loop<'_> {
     }
 
     fn finish(self) -> Compiling<CompiledProgram> {
-        let starts: Vec<usize> = self.infos.iter().map(|s| s.start).collect();
         let code_end = self.infos.last().map_or(0, |s| s.end);
         let consts = const_segments(self.reg, self.prog).map_err(CompileError::Assembly)?;
         let mut instructions = self.instructions;
@@ -541,9 +541,11 @@ impl Loop<'_> {
                     .copied()
                     .map(|offset| code_end + offset)
                     .ok_or_else(|| CompileError::Assembly("missing circuit segment".into())),
-                RelocTarget::Statement(st) => starts.get(st).copied().ok_or_else(|| {
-                    CompileError::Assembly(format!("relocation to unknown statement #{st}"))
-                }),
+                RelocTarget::Statement(st) => {
+                    self.infos.get(st).map(|s| s.start).ok_or_else(|| {
+                        CompileError::Assembly(format!("relocation to unknown statement #{st}"))
+                    })
+                }
                 RelocTarget::EndOfProgram => Ok(code_end + consts.total_size),
                 RelocTarget::Segment(seg) => Ok(code_end + segment(seg)?.offset),
                 RelocTarget::Const(seg, ty) => {
@@ -561,7 +563,7 @@ impl Loop<'_> {
             }
         };
         for (index, t) in self.relocs {
-            let delta = BigInt::from(target(t)?) - BigInt::from(pcs[index]);
+            let delta = BigInt::from(target(t)?) - pcs[index];
             let instr = &mut instructions[index];
             let inc_ap = instr.inc_ap;
             let v = match &mut instr.body {
@@ -573,14 +575,13 @@ impl Loop<'_> {
             };
             *v += delta;
         }
-        let mut bytecode = Vec::new();
+        let mut bytecode = Vec::with_capacity(code_end + consts.total_size);
         for i in &instructions {
-            bytecode.extend(i.words().map_err(CompileError::Assembly)?);
+            i.append_words(&mut bytecode).map_err(CompileError::Assembly)?;
         }
-        let ret_word = CasmInstr::ret().words().map_err(CompileError::Assembly)?;
-        for (_, seg) in &consts.segments {
-            bytecode.extend(ret_word.iter().cloned());
-            bytecode.extend(seg.values.iter().cloned());
+        for (_, seg) in consts.segments {
+            CasmInstr::ret().append_words(&mut bytecode).map_err(CompileError::Assembly)?;
+            bytecode.extend(seg.values);
         }
         Ok(CompiledProgram { instructions, statements: self.infos, bytecode, metadata: self.md })
     }

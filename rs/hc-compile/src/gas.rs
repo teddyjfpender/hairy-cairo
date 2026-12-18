@@ -23,6 +23,7 @@ use num_bigint::BigInt;
 use num_traits::Zero;
 
 use crate::ap_change::reverse_topological;
+use crate::edges::Edges;
 use crate::registry::{
     DivRemAlgorithm, FeltOp, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
 };
@@ -627,7 +628,7 @@ pub fn compute_postcost(
 /// same specialized libfunc, so only allocate a branch cost table once.
 pub(crate) struct GasGraph {
     costs: Vec<Rc<[BranchCost]>>,
-    targets: Vec<Vec<usize>>,
+    targets: Edges<usize>,
     wallet_order: Vec<usize>,
     flow_order: Vec<usize>,
 }
@@ -638,12 +639,12 @@ impl GasGraph {
         let mut costs = Vec::with_capacity(n);
         let mut declarations = BTreeMap::new();
         let empty: Rc<[BranchCost]> = Rc::from([]);
-        let mut targets: Vec<Vec<usize>> = Vec::with_capacity(n);
+        let mut targets = Edges::new(n);
         for (i, st) in prog.statements.iter().enumerate() {
             match st {
                 Statement::Return(_) => {
                     costs.push(Rc::clone(&empty));
-                    targets.push(Vec::new());
+                    targets.push([]);
                 }
                 Statement::Invoke(inv) => {
                     let cs = match declarations.entry(inv.libfunc) {
@@ -660,13 +661,12 @@ impl GasGraph {
                         return Err(format!("gas branch count mismatch at statement {i}"));
                     }
                     costs.push(cs);
-                    targets
-                        .push(inv.branches.iter().map(|b| next_statement(i, b.target)).collect());
+                    targets.push(inv.branches.iter().map(|b| next_statement(i, b.target)));
                 }
             }
         }
         if prog.functions.iter().any(|f| f.entry >= n)
-            || targets.iter().flatten().any(|t| *t >= n)
+            || targets.all().iter().any(|t| *t >= n)
             || declarations.values().flat_map(|cs| cs.iter()).any(|bc| {
                 matches!(bc,
             BranchCost::Function(_, t) | BranchCost::Refund(t) if *t >= n)
@@ -678,8 +678,7 @@ impl GasGraph {
         // source to preserve first occurrence order without a set per instruction,
         // including on large enum dispatches and shared call/return targets.
         let mut seen = vec![n; n];
-        let (wallet_order, cycle) = crate::ap_change::traversal(n, |i| {
-            let mut deps = Vec::with_capacity(targets[i].len());
+        let (wallet_order, cycle) = crate::ap_change::traversal(n, |i, deps| {
             let mut visit = |target: usize| {
                 if seen[target] != i {
                     seen[target] = i;
@@ -694,12 +693,11 @@ impl GasGraph {
                 }
                 visit(target);
             }
-            deps
         });
         if let Some(i) = cycle {
             return Err(format!("unexpected cycle in gas dependencies at statement {i}"));
         }
-        let flow_order = reverse_topological(n, |i| targets[i].clone());
+        let flow_order = reverse_topological(n, |i, deps| deps.extend_from_slice(&targets[i]));
         Ok(Self { costs, targets, wallet_order, flow_order })
     }
 
@@ -869,7 +867,7 @@ fn check_wallets<X: Context>(
     variables: &BTreeMap<(usize, Token), i64>,
     incoming: &mut [Option<X::C>],
 ) -> Result<(), String> {
-    for (i, targets) in graph.targets.iter().enumerate() {
+    for (i, targets) in graph.targets.rows().enumerate() {
         let available =
             incoming[i].clone().ok_or_else(|| format!("no gas wallet at statement {i}"))?;
         for (&target, branch) in targets.iter().zip(graph.costs[i].iter()) {
@@ -916,7 +914,14 @@ mod tests {
                 Rc::from([BranchCost::BranchAlign]),
                 Rc::from([]),
             ],
-            targets: vec![vec![1, 2], vec![3], vec![3], vec![]],
+            targets: {
+                let mut edges = super::Edges::new(4);
+                edges.push([1, 2]);
+                edges.push([3]);
+                edges.push([3]);
+                edges.push([]);
+                edges
+            },
             wallet_order: vec![],
             flow_order: vec![],
         };

@@ -75,7 +75,7 @@ encodingCertificate inputSha outputSha compiled = do
       [] -> Left "an instruction assembled to no words"
 
 rejectExtensions :: Bool -> Either String ()
-rejectExtensions True = Left "certificates unavailable for Sierra extensions such as enum_match_v2"
+rejectExtensions True = Left "M0 encoding certificates unavailable for Sierra extensions such as enum_match_v2"
 rejectExtensions False = Right ()
 
 -- | The format string.
@@ -167,6 +167,10 @@ registryOnly registry types costTable (LongId generic args) = do
       | ArgType t : ArgValue i : _ <- args
       , Just sizes <- variants t ->
           claimIf (length sizes > 2 && length sizes <= 127 && 0 <= i && i < fromIntegral (length sizes))
+    "enumMatchV2"
+      | [ArgType t] <- args
+      , Just sizes <- v2Variants t ->
+          claimIf (length sizes < 2 ^ (30 :: Int))
     "boxedEnum"
       | ArgType t : _ <- args
       , Just sizes <- variants t ->
@@ -258,6 +262,13 @@ registryOnly registry types costTable (LongId generic args) = do
       _ -> Nothing
     memberSize = \case
       ArgType m -> typeSize registry m
+      _ -> Nothing
+    -- Exactly one optional box around one optional snapshot.
+    unwrap wrapper t = case Map.lookup t types of
+      Just (LongId g [ArgType inner]) | g == wrapper -> inner
+      _ -> t
+    v2Variants t = case Map.lookup (unwrap "Snapshot" (unwrap "Box" t)) types of
+      Just (LongId "Enum" (ArgUserType _ : fields)) -> traverse memberSize fields
       _ -> Nothing
     variants t = case Map.lookup t types of
       Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
@@ -385,7 +396,10 @@ v1CertificateWith claims prog compiled =
 -- | Bind v1 to the selected compiler even when the declarations alone are ambiguous.
 v1CertificateFor :: CairoTarget -> Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateFor target claims prog compiled = do
-  rejectExtensions (usesSierraExtensions prog || cpUsesSierraExtensions compiled)
+  if (usesSierraExtensions prog || cpUsesSierraExtensions compiled)
+      && (target /= Cairo222 || claims /= RegistryClaims)
+    then Left "enum_match_v2 requires Cairo 2.22.0 registry claims"
+    else pure ()
   registry <- either (Left . show) Right (buildRegistry prog)
   let sizeOf t = maybe (Left ("no size for parameter type " <> typeName prog t)) Right (typeSize registry t)
       function f = do

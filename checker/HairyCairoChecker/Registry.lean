@@ -33,6 +33,7 @@ import HairyCairoSpec.Refine.Libfuncs.Static
 import HairyCairoSpec.Refine.Libfuncs.Double
 import HairyCairoSpec.Refine.Libfuncs.Storage
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
+import HairyCairoSpec.Refine.Libfuncs.EnumV2
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.Words
@@ -248,6 +249,8 @@ inductive Impl where
   | storageBase
   /-- Dispatch on the selector word in the box. -/
   | boxedEnum (sizes : List Nat) (table : List Int)
+  /-- Sierra 1.10 selector checks with outgoing relocation words. -/
+  | enumV2 (boxed : Bool) (sizes : List Nat) (words : Array Int)
   /-- Four consecutive Bitwise records and a final field multiplication. -/
   | byteReverse
   /-- Floor square root of a pair of 128-bit limbs. -/
@@ -393,6 +396,7 @@ def Impl.sem : Impl → ExecSem
   | .doubleRoot => fun _ => Sierra.doubleRoot
   | .byteReverse => Sierra.byteReverse.atRun
   | .boxedEnum sizes _ => (Sierra.boxedEnum sizes).atRun
+  | .enumV2 boxed sizes _ => (Sierra.enumMatchV2 boxed sizes).atRun
   | .storageBase => fun _ => Sierra.storageBase
   | .doubleIsZero => fun _ => Sierra.doubleIsZero
   | .staticBox _ _ cells => (Sierra.constBox cells).atRun
@@ -517,6 +521,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .doubleRoot => doubleRootImpl ins
   | .byteReverse => byteReverseImpl ins
   | .boxedEnum sizes table => boxedEnumImpl sizes table T ins
+  | .enumV2 boxed sizes words => enumV2Impl boxed sizes words T ins
   | .storageBase => storageBaseImpl ins
   | .doubleIsZero => doubleIsZeroImpl T ins
   | .staticBox delta skip _ => staticBoxImpl delta skip ins
@@ -695,6 +700,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | doubleRoot => intro _; exact (doubleRootImpl_sound h).heap
   | byteReverse => intro _; exact byteReverseImpl_sound h
   | boxedEnum sizes table => intro _; exact boxedEnumImpl_sound h
+  | enumV2 boxed sizes words => intro _; exact enumV2Impl_sound h
   | storageBase => intro _; exact (storageBaseImpl_sound h).heap
   | doubleIsZero => intro _; exact (doubleIsZeroImpl_sound h).heap
   | staticBox delta skip cells => intro _; exact staticBoxImpl_sound h cells
@@ -846,6 +852,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .doubleRoot => ``HairyCairoSpec.Refine.doubleRootImpl_sound
   | .byteReverse => ``HairyCairoSpec.Refine.byteReverseImpl_sound
   | .boxedEnum _ _ => ``HairyCairoSpec.Refine.boxedEnumImpl_sound
+  | .enumV2 _ _ _ => ``HairyCairoSpec.Refine.enumV2Impl_sound
   | .storageBase => ``HairyCairoSpec.Refine.storageBaseImpl_sound
   | .doubleIsZero => ``HairyCairoSpec.Refine.doubleIsZeroImpl_sound
   | .staticBox _ _ _ => ``HairyCairoSpec.Refine.staticBoxImpl_sound
@@ -997,12 +1004,26 @@ def squashHints (k : Nat) : List (Nat × String) :=
    (k+155, "Core(Core(AssertLeIsSecondArcExcluded { skip_exclude_b_minus_a: CellRef { register: \
       AP, offset: 0 } }))")]
 
+/-- Reconstruct the thresholds, AP displacements and word addresses in physical
+order. The higher-numbered branches are emitted first. -/
+def enumTreeHints (n pc : Nat) (tag : CellRef) : EnumTree.Tree → List (Nat × String)
+  | .leaf _ => []
+  | .fork lastLower up low =>
+    (pc, renderWithdrawGas (Sierra.longSelector n lastLower).toNat tag) ::
+      (enumTreeHints n (pc + 2) (tag.shift 1) up ++
+       enumTreeHints n (pc + 2 + up.size) (tag.shift 1) low)
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .enumV2 boxed sizes _, [.deref tag :: _] =>
+    let n := sizes.length
+    if n ≤ 2 then []
+    else enumTreeHints n (if boxed then 1 else 0) (if boxed then BoxDispatch.tag else tag)
+      (EnumTree.generate 0 n)
   | .multiPop _ n, [_, arr] =>
     match arr.asArray with
     | some (a, b) =>

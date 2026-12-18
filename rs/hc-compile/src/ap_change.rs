@@ -13,6 +13,7 @@ use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
 use num_bigint::BigInt;
 use num_traits::{One, Zero};
 
+use crate::edges::Edges;
 use crate::gas::{GasGraph, GasInfo, Token, cost_computation_steps};
 use crate::registry::{
     DivRemAlgorithm, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
@@ -247,7 +248,7 @@ enum Visit {
 /// children are completed before their parents.
 pub(crate) fn reverse_topological(
     n: usize,
-    children: impl FnMut(usize) -> Vec<usize>,
+    children: impl FnMut(usize, &mut Vec<usize>),
 ) -> Vec<usize> {
     traversal(n, children).0
 }
@@ -256,12 +257,13 @@ pub(crate) fn reverse_topological(
 /// passes use the same order but allow cycles, including paid loop edges.
 pub(crate) fn traversal(
     n: usize,
-    mut children: impl FnMut(usize) -> Vec<usize>,
+    mut children: impl FnMut(usize, &mut Vec<usize>),
 ) -> (Vec<usize>, Option<usize>) {
     let mut cycle = None;
     let mut status = vec![Visit::NotStarted; n];
     let mut order = Vec::with_capacity(n);
     let mut stack = Vec::new();
+    let mut successors = Vec::new();
     for root in 0..n {
         if status[root] != Visit::NotStarted {
             continue;
@@ -276,7 +278,9 @@ pub(crate) fn traversal(
                     status[i] = Visit::InProgress;
                     stack.push(i);
                     // The last child ends on top of the stack and is visited first.
-                    for child in children(i) {
+                    successors.clear();
+                    children(i, &mut successors);
+                    for &child in &successors {
                         match status.get(child) {
                             Some(Visit::NotStarted) => stack.push(child),
                             Some(Visit::InProgress) if cycle.is_none() => cycle = Some(child),
@@ -353,28 +357,29 @@ fn compute_ap_changes(
     pre: &GasInfo,
 ) -> Result<ApSolution, String> {
     let n = prog.statements.len();
-    let mut branches: Vec<Vec<(LibApChange, usize)>> = Vec::with_capacity(n);
+    let mut branches = Edges::new(n);
     for (i, st) in prog.statements.iter().enumerate() {
-        branches.push(match st {
-            Statement::Return(_) => Vec::new(),
+        match st {
+            Statement::Return(_) => branches.push([]),
             Statement::Invoke(inv) => {
                 let lf = reg.libfunc(inv.libfunc).ok_or("unknown libfunc")?;
                 let changes = libfunc_ap_changes(reg, |t| pre.value(i, t), lf)?;
                 if changes.len() != inv.branches.len() {
                     return Err(format!("branch count mismatch at statement {i}"));
                 }
-                changes
-                    .into_iter()
-                    .zip(&inv.branches)
-                    .map(|(c, b)| (c, next_statement(i, b.target)))
-                    .collect()
+                branches.push(
+                    changes
+                        .into_iter()
+                        .zip(&inv.branches)
+                        .map(|(c, b)| (c, next_statement(i, b.target))),
+                );
             }
-        });
+        }
     }
     // Statement IDs are dense but variable, function and type IDs need not
     // be. Validate every jump before using its index in the working tables.
     if prog.functions.iter().any(|f| f.entry >= n)
-        || branches.iter().flatten().any(|(_, target)| *target >= n)
+        || branches.all().iter().any(|(_, target)| *target >= n)
     {
         return Err("AP analysis: entry or branch target outside program".into());
     }
@@ -383,15 +388,13 @@ fn compute_ap_changes(
     let is_return = |i: usize| matches!(prog.statements.get(i), Some(Statement::Return(_)));
 
     // Known ap change to return, per statement.
-    let known_order = reverse_topological(n, |i| {
-        let mut out = Vec::new();
+    let known_order = reverse_topological(n, |i, out| {
         for (c, t) in &branches[i] {
             out.push(*t);
             if let LibApChange::FunctionCall(f) = c {
                 out.extend(entry_of.get(f));
             }
         }
-        out
     });
     // Locals allocated before each statement, forwards.
     let mut locals = vec![0_i64; n];
@@ -431,16 +434,17 @@ fn compute_ap_changes(
         prog.functions.iter().filter_map(|f| known_to_return[f.entry].map(|v| (f.id, v))).collect();
     let func_change = |f: FunctionId| function_ap_change.get(&f).copied();
 
-    let tracked_order = reverse_topological(n, |i| {
-        branches[i]
-            .iter()
-            .filter(|(c, _)| match c {
-                LibApChange::Unknown => false,
-                LibApChange::FunctionCall(f) => func_change(*f).is_some(),
-                _ => true,
-            })
-            .map(|(_, t)| *t)
-            .collect()
+    let tracked_order = reverse_topological(n, |i, out| {
+        out.extend(
+            branches[i]
+                .iter()
+                .filter(|(c, _)| match c {
+                    LibApChange::Unknown => false,
+                    LibApChange::FunctionCall(f) => func_change(*f).is_some(),
+                    _ => true,
+                })
+                .map(|(_, t)| *t),
+        );
     });
 
     // Tracking info (base function, ap change from base), forwards.
@@ -511,17 +515,20 @@ mod tests {
     #[test]
     fn children_complete_before_parents() {
         // 0 -> {1, 2}, 1 -> 3; and a self-loop 4 -> 4. The last child (2) is visited first.
-        let edges = |i: usize| match i {
-            0 => vec![1, 2],
-            1 => vec![3],
-            4 => vec![4],
-            _ => vec![],
+        let edges = |i: usize, out: &mut Vec<usize>| match i {
+            0 => out.extend([1, 2]),
+            1 => out.push(3),
+            4 => out.push(4),
+            _ => {}
         };
         assert_eq!(reverse_topological(5, edges), vec![2, 3, 1, 0, 4]);
         assert_eq!(super::traversal(5, edges).1, Some(4));
         assert_eq!(super::traversal(4, edges).1, None);
-        assert_eq!(super::traversal(3, |i| vec![(i + 1) % 3]).1, Some(0));
+        assert_eq!(super::traversal(3, |i, out| out.push((i + 1) % 3)).1, Some(0));
         // A pending sibling is not an ancestor.
-        assert_eq!(super::traversal(3, |i| [vec![1, 2], vec![], vec![1]][i].clone()).1, None);
+        assert_eq!(
+            super::traversal(3, |i, out| out.extend_from_slice([&[1, 2][..], &[], &[1]][i])).1,
+            None
+        );
     }
 }

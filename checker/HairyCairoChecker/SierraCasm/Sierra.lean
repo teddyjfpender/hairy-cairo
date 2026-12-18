@@ -169,6 +169,27 @@ def Sierra.enumVariants (p : Sierra) (ty : Nat) : Option (List Nat) := do
   guard (d.generic == "Enum")
   (d.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
 
+/-- Sierra 1.10 permits exactly one optional Box around one optional Snapshot.
+Both snapshots and the original fields have the same sizes. -/
+def Sierra.matchV2Sizes (p : Sierra) (d : Decl) : Option (Bool × List Nat) := do
+  let [ty] ← d.args.mapM typeArg | none
+  let arg ← p.types.lookup ty
+  let boxed := arg.generic == "Box"
+  let body ← if boxed then do
+      let [inner] ← arg.args.mapM typeArg | none
+      p.types.lookup inner
+    else pure arg
+  let decl ← if body.generic == "Snapshot" then do
+      let [inner] ← body.args.mapM typeArg | none
+      p.types.lookup inner
+    else pure body
+  guard (decl.generic == "Enum")
+  let user :: fields := decl.args | none
+  guard (user.getObjVal? "UserType").isOk
+  let sizes ← fields.mapM fun a => typeArg a >>= p.typeSize
+  guard (sizes.length < 2 ^ 30)
+  return (boxed, sizes)
+
 /-- The value range `[lo, hi)` of an integer type: signed and unsigned integers and `BoundedInt<lo, hi - 1>`
 (upstream `Range::from_type_info`, `cairo-lang-sierra-2.19.6/src/extensions/modules/utils.rs`);
 `none` for any other type. -/
@@ -357,6 +378,8 @@ inductive Family where
   | enumInit
   /-- `enum_match<E>`. -/
   | enumMatch
+  /-- Sierra 1.10, optional box and snapshot around the enum. -/
+  | enumMatchV2
   /-- `struct_deconstruct<S>`, `struct_snapshot_deconstruct<S>`: member sizes from `S`. -/
   | structDeconstruct (boxed : Bool)
   /-- `alloc_local<T>`: size from `T`, slot from the certificate's output reference. -/
@@ -430,6 +453,7 @@ def families : List (String × Family) :=
    ("u128_overflowing_sub", .sub (2 ^ 128)),
    ("u8_eq", .fixed .eq), ("u16_eq", .fixed .eq), ("u32_eq", .fixed .eq), ("u64_eq", .fixed .eq),
    ("u128_eq", .fixed .eq), ("enum_init", .enumInit), ("enum_match", .enumMatch),
+   ("enum_match_v2", .enumMatchV2),
    -- `build_identity` and `build_update_ap_tracking`: no code, outputs = inputs.
    ("upcast", .fixed .passthrough), ("unwrap_non_zero", .fixed .passthrough),
    ("bounded_int_wrap_non_zero", .fixed .passthrough),
@@ -732,6 +756,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     -- `get_variant_selector`: the index for up to two variants, else the jump into the table.
     let sel := if sizes.length ≤ 2 then idx else HairyCairoSpec.Sierra.longSelector sizes.length idx.toNat
     pure (.enumInit sel (sizes.foldl max 0 - size))
+  | .enumMatchV2 =>
+    let (boxed, sizes) ← p.matchV2Sizes d
+    pure (.enumV2 boxed sizes ctx.code.toArray)
   | .enumMatch =>
     let ty ← d.args.head? >>= typeArg
     match ← p.enumVariants ty with
