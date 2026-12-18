@@ -41,6 +41,7 @@ cairo-lang-sierra-gas = "=2.19.6"
 cairo-lang-sierra-generator = "=2.19.6"
 cairo-lang-sierra-to-casm = "=2.19.6"
 cairo-lang-sierra-type-size = "=2.19.6"
+cairo-lang-starknet-classes = "=2.19.6"
 cairo-lang-syntax = "=2.19.6"
 cairo-lang-utils = "=2.19.6"
 # Upstream's VM, at the version cairo-lang-runner 2.19.6 uses: step limits for running forged CASM.

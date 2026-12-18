@@ -99,9 +99,11 @@ carry the [boxed guarantee contract](../adr/0034-returned-word-guarantees.md).
 Every internal caller must consume them. A direct external caller must
 satisfy the additional bounds. The checker reports this distinction.
 
-Native Sierra can contain different calls. In the same verification run,
-native lowerings were complete for 97 of 100 metered programs and 96 of
-99 unmetered programs. All 14 loop workload lowerings were complete.
+Native Sierra can contain different calls. At `ee3c785` the native
+lowerings were complete for 100 metered and 99 unmetered programs plus
+14 loop workload cases. Of these 213 cases, 98 matched upstream Sierra
+after declaration renumbering. Both front ends refused the one remaining
+unmetered case, which requires the metered reserve API.
 These figures describe the lowering of each emitted Sierra program. Partial
 certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
 states the hypotheses and the ill-typed invocation alternative for a complete

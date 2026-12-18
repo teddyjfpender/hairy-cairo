@@ -1,5 +1,6 @@
 [package]
 name = "hc-bench"
+default-run = "hc-bench"
 description = "Benchmark harness: compiles and runs every benchmark through a compiler, writes the scoreboard."
 version.workspace = true
 edition.workspace = true
@@ -9,6 +10,8 @@ publish.workspace = true
 [dependencies]
 hc-compile.workspace = true
 hc-core.workspace = true
+hc-casm.workspace = true
+hc-sierra.workspace = true
 hc-oracle.workspace = true
 anyhow.workspace = true
 clap.workspace = true

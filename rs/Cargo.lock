@@ -1517,9 +1517,11 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hc-casm",
  "hc-compile",
  "hc-core",
  "hc-oracle",
+ "hc-sierra",
  "serde",
  "serde_json",
 ]
@@ -1599,6 +1601,7 @@ dependencies = [
  "cairo-lang-sierra-generator",
  "cairo-lang-sierra-to-casm",
  "cairo-lang-sierra-type-size",
+ "cairo-lang-starknet-classes",
  "cairo-lang-syntax",
  "cairo-lang-utils",
  "cairo-vm",
