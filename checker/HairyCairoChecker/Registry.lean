@@ -45,6 +45,10 @@ import HairyCairoSpec.Refine.Libfuncs.Secant
 import HairyCairoSpec.Refine.Libfuncs.CurveRoot
 import HairyCairoSpec.Refine.Libfuncs.Limbs
 import HairyCairoSpec.Refine.Libfuncs.CompareAll
+import HairyCairoSpec.Refine.Libfuncs.Circuit
+import HairyCairoSpec.Refine.Libfuncs.Modulus
+import HairyCairoSpec.Refine.Libfuncs.Evaluate
+import HairyCairoSpec.Refine.Libfuncs.Failure
 
 /-! # Registry of certified libfunc implementations
 
@@ -273,6 +277,20 @@ inductive Impl where
   | u96Peel (n : Nat)
   /-- Record the first nonzero difference, refusing equality. -/
   | u96All (n : Nat)
+  /-- Check whether the modulus exceeds one. -/
+  | circuitModulus
+  /-- Reserve the exact number of cells for the declared graph. -/
+  | circuitInit (l : Circuit.Layout)
+  /-- Write four cells and test the exact input end. -/
+  | circuitInput
+  /-- Recover the serialized circuit descriptor from the loaded bytecode. -/
+  | circuitDesc (delta : Nat) (l : Circuit.Layout)
+  /-- Load the selected output limbs and the corresponding comparison token. -/
+  | circuitOutput (offset : Nat)
+  /-- Constrain the evaluation records, actual count and both branches. -/
+  | circuitEval (l : Circuit.Layout)
+  /-- Check the failed gate, zero product and nonzero nullifier token. -/
+  | circuitFailure
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -313,6 +331,13 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .circuitFailure => Sierra.Circuit.failure.atRun
+  | .circuitEval l => (Sierra.Circuit.evaluate l).atRun
+  | .circuitOutput offset => (Sierra.Circuit.output offset).atRun
+  | .circuitDesc _ l => (Sierra.Circuit.descriptor l).atRun
+  | .circuitInput => (Sierra.Circuit.input).atRun
+  | .circuitInit l => fun _ => Sierra.Circuit.init l
+  | .circuitModulus => fun _ => Sierra.Circuit.modulus
   | .u96All n => (Sierra.Circuit.compareAll n).atRun
   | .u96Peel n => fun _ => Sierra.Circuit.peel n
   | .u96Single => fun _ => Sierra.Circuit.single
@@ -421,6 +446,13 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .circuitFailure => circuitFailureImpl ins
+  | .circuitEval l => circuitEvalImpl l T ins
+  | .circuitOutput offset => circuitOutputImpl offset ins
+  | .circuitDesc delta l => circuitDescImpl delta l ins
+  | .circuitInput => circuitInputImpl T ins
+  | .circuitInit l => circuitInitImpl l ins
+  | .circuitModulus => circuitModulusImpl T ins
   | .u96All n => u96AllImpl n ins
   | .u96Peel n => u96PeelImpl n T ins
   | .u96Single => u96SingleImpl ins
@@ -492,6 +524,7 @@ or at the end of the program. Its offset never enters the Sierra meaning. -/
 def Impl.helper : Impl → Option RetSite
   | .localBox d _ => some ⟨d, .runtime⟩
   | .staticBox d skip cells => some ⟨d, .constant skip cells⟩
+  | .circuitDesc d l => some ⟨d, .constant 0 l.words⟩
   | .getBuiltinCosts d | .pricedWithdrawal d _ _ | .pricedRefund _ d _ _ => some ⟨d, .runtime⟩
   | _ => none
 
@@ -570,6 +603,13 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | circuitFailure => intro _; exact circuitFailureImpl_sound h
+  | circuitEval l => intro _; exact circuitEvalImpl_sound h
+  | circuitOutput offset => intro _; exact circuitOutputImpl_sound h
+  | circuitDesc delta l => intro _; exact circuitDescImpl_sound h
+  | circuitInput => intro _; exact circuitInputImpl_sound h
+  | circuitInit l => intro _; exact (circuitInitImpl_sound h).heap
+  | circuitModulus => intro _; exact (circuitModulusImpl_sound h).heap
   | u96All n => intro _; exact u96AllImpl_sound h
   | u96Peel n => intro _; exact (u96PeelImpl_sound h).heap
   | u96Single => intro _; exact (u96SingleImpl_sound h).heap
@@ -705,6 +745,13 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .circuitFailure => ``HairyCairoSpec.Refine.circuitFailureImpl_sound
+  | .circuitEval _ => ``HairyCairoSpec.Refine.circuitEvalImpl_sound
+  | .circuitOutput _ => ``HairyCairoSpec.Refine.circuitOutputImpl_sound
+  | .circuitDesc _ _ => ``HairyCairoSpec.Refine.circuitDescImpl_sound
+  | .circuitInput => ``HairyCairoSpec.Refine.circuitInputImpl_sound
+  | .circuitInit _ => ``HairyCairoSpec.Refine.circuitInitImpl_sound
+  | .circuitModulus => ``HairyCairoSpec.Refine.circuitModulusImpl_sound
   | .u96All _ => ``HairyCairoSpec.Refine.u96AllImpl_sound
   | .u96Peel _ => ``HairyCairoSpec.Refine.u96PeelImpl_sound
   | .u96Single => ``HairyCairoSpec.Refine.u96SingleImpl_sound
@@ -931,6 +978,16 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       [(0, renderTestLessThan s!"Deref({renderCell a})" len (tmp 4)),
        (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
        (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
+    | none => []
+  | .circuitFailure, _ => [(11, s!"Core(Core(AllocSegment \{ dst: {renderCell (tmp 0)} }))")]
+  | .circuitEval l, [ra, [.deref mul], [_,.deref na,_,.deref nm], _, _, _, _] =>
+    match ra.asBuffer with
+    | some (add,k) =>
+      [(if l.adds.isEmpty then 12 else 19,
+        s!"Core(Core(EvalCircuit \{ n_add_mods: Deref({renderCell (na.shift 1)}), \
+          add_mod_builtin: {renderBuffer (add.shift 1) k}, \
+          n_mul_mods: Deref({renderCell (nm.shift 1)}), \
+          mul_mod_builtin: Deref({renderCell (mul.shift 1)}) }))")]
     | none => []
   | .ecInit, [] =>
     [(0, s!"Core(Core(RandomEcPoint \{ x: {renderCell (tmp 4)}, y: {renderCell (tmp 5)} }))"),

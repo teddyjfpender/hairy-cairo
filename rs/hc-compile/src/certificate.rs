@@ -115,6 +115,11 @@ fn registry_only(
             libfunc.args.is_empty()
         }
         "feltConst" | "feltOpConst" => matches!(libfunc.args.first(), Some(GenericArg::Value(_))),
+        "circuit" => match libfunc.args.as_slice() {
+            [GenericArg::Type(_), GenericArg::Type(_)] => name == "get_circuit_output",
+            [GenericArg::Type(_)] => name != "get_circuit_output",
+            _ => false,
+        },
         "limbCount" => {
             let [GenericArg::Value(n)] = libfunc.args.as_slice() else { return None };
             let min = if name.ends_with("_v2") { 1 } else { 2 };

@@ -234,6 +234,55 @@ def Sierra.constSegments (p : Sierra) : Option (Array ConstSegment) := do
 /-- Every segment starts with a return instruction. -/
 def ConstSegment.words (s : ConstSegment) : List Int := retInstr.words ++ s.cells
 
+/-- Recognize gate declarations by concrete argument kinds and arity. -/
+def Sierra.gate (p : Sierra) (id : Nat) : Option HairyCairoSpec.Sierra.Circuit.Gate := do
+  let d ← p.types.lookup id
+  match d.generic, d.args with
+  | "CircuitInput", [a] =>
+    let i ← valueArg a
+    guard (0 ≤ i)
+    return .input i.toNat
+  | "AddModGate", [a, b] => return .add (← typeArg a) (← typeArg b)
+  | "SubModGate", [a, b] => return .sub (← typeArg a) (← typeArg b)
+  | "MulModGate", [a, b] => return .mul (← typeArg a) (← typeArg b)
+  | "InverseGate", [a] => return .inv (← typeArg a)
+  | _, _ => none
+
+/-- Reconstruct the graph starting from the actual Tuple user type.
+Debug names have no role in specialization. -/
+def Sierra.circuitLayout (p : Sierra) (ty : Nat) : Option HairyCairoSpec.Sierra.Circuit.Layout := do
+  let d ← p.types.lookup ty
+  guard (d.generic == "Circuit")
+  let [a] := d.args | none
+  let outputs ← p.types.lookup (← typeArg a)
+  guard (outputs.generic == "Struct")
+  let tag :: gates := outputs.args | none
+  let user ← (tag.getObjVal? "UserType").toOption
+  let id ← (user.getObjValAs? (List Nat) "id").toOption
+  guard (id == [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723])
+  HairyCairoSpec.Sierra.Circuit.layout p.gate p.types.length (← gates.mapM typeArg)
+
+/-- Circuit offset tables follow all ordinary constant segments,
+in descriptor libfunc declaration order. -/
+def Sierra.circuitSegments (p : Sierra) : Option (List (Nat × ConstSegment)) := do
+  let mut segments := []
+  for (_, d) in p.libfuncs do
+    if d.generic == "get_circuit_descriptor" then
+      let [arg] := d.args | none
+      let id ← typeArg arg
+      let l ← p.circuitLayout id
+      segments := (id, ⟨l.words, []⟩) :: segments
+  return segments.reverse
+
+/-- For repeated types upstream selects the last segment. -/
+def Sierra.descriptorOffset (p : Sierra) (ty : Nat) : Option Nat := do
+  let mut off := ((← p.constSegments).toList.flatMap ConstSegment.words).length
+  let mut start := none
+  for (id, seg) in ← p.circuitSegments do
+    if id == ty then start := some off
+    off := off + seg.words.length
+  start
+
 /-! ## Which registry implementation a libfunc has -/
 
 /-- How a generic libfunc maps to the registry, before its generic arguments are read. -/
@@ -303,6 +352,8 @@ inductive Family where
   | traceFlag
   /-- A v1 step has two to four pairs. The strict v2 verifier takes one to four. -/
   | limbCount (strict : Bool)
+  /-- Reconstruct sizes and offsets from the declared circuit type. -/
+  | circuit
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -541,6 +592,14 @@ def families : List (String × Family) :=
    ("u96_single_limb_less_than_guarantee_verify", .noArgs .u96Single),
    ("u96_limbs_less_than_guarantee_verify", .limbCount false),
    ("u96_limbs_less_than_guarantee_verify_v2", .limbCount true),
+   -- Arithmetic circuit data and descriptor access.
+   ("try_into_circuit_modulus", .noArgs .circuitModulus),
+   ("init_circuit_data", .circuit),
+   ("add_circuit_input", .circuit),
+   ("get_circuit_descriptor", .circuit),
+   ("get_circuit_output", .circuit),
+   ("eval_circuit", .circuit),
+   ("circuit_failure_guarantee_verify", .noArgs .circuitFailure),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -733,6 +792,19 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let [n] ← d.args.mapM valueArg | none
     guard ((if strict then 1 else 2) ≤ n && n ≤ 4)
     pure (if strict then .u96All n.toNat else .u96Peel n.toNat)
+  | .circuit => do
+    let ts ← d.args.mapM typeArg
+    let ty ← ts.head?
+    let l ← p.circuitLayout ty
+    match d.generic, ts with
+    | "init_circuit_data", [_] => pure (.circuitInit l)
+    | "add_circuit_input", [_] => pure .circuitInput
+    | "eval_circuit", [_] => pure (.circuitEval l)
+    | "get_circuit_descriptor", [_] =>
+      let off ← p.descriptorOffset ty
+      pure (.circuitDesc (ctx.bodyEnd + off) l)
+    | "get_circuit_output", [_, gate] => pure (.circuitOutput (← l.offset gate))
+    | _, _ => none
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)
@@ -750,6 +822,9 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
   · rfl
   · cases fam <;> first | rfl | simp [Impl.sem, Function.comp_def, Option.map_bind]
     all_goals try simp [apply_ite (Option.map Impl.sem), Impl.sem]
+    case circuit =>
+      congr 1; funext ts; congr 1; funext ty; congr 1; funext l
+      split <;> simp [Impl.sem, Function.comp_def, Option.map_bind]
     -- `enum_match`: the table offsets come from the code, the relation does not use them.
     congr 1; funext x; congr 1; funext sizes
     split

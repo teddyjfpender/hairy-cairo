@@ -86,6 +86,13 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .circuitFailure => "circuit_failure_guarantee_verify"
+  | .circuitEval _ => "eval_circuit"
+  | .circuitOutput _ => "get_circuit_output"
+  | .circuitDesc _ _ => "get_circuit_descriptor"
+  | .circuitInput => "add_circuit_input"
+  | .circuitInit _ => "init_circuit_data"
+  | .circuitModulus => "try_into_circuit_modulus"
   | .u96All _ => "u96_limbs_less_than_guarantee_verify_v2"
   | .u96Peel _ => "u96_limbs_less_than_guarantee_verify"
   | .u96Single => "u96_single_limb_less_than_guarantee_verify"
@@ -292,6 +299,7 @@ def proofScope : Impl → Option String
   | .ecInit => some "external_random"
   | .u96Verify | .u96All _ => some "external_rc96"
   | .u96Single | .u96Peel _ => some "comparison_token"
+  | .circuitEval _ | .circuitFailure => some "external_circuit"
   | .arrayNew | .intoBox _ => some "allocation"
   | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
   | .getBuiltinCosts _ => some "runtime_table"
@@ -468,10 +476,15 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"
   unless cert.codeSize ≤ c.bytecode.size do
     throw "OBL-GLUE-INSTANCE: code_size exceeds the bytecode"
-  if cert.complete || cert.stmts.any (·.impl == "const_as_box") then
+  let descriptors := cert.complete || cert.stmts.any (·.impl == "get_circuit_descriptor")
+  if descriptors || cert.stmts.any (·.impl == "const_as_box") then
     let some segments := p.constSegments
       | throw "OBL-GLUE-INSTANCE: malformed constant segments"
-    let words := segments.toList.flatMap ConstSegment.words
+    let mut words := segments.toList.flatMap ConstSegment.words
+    if descriptors then
+      let some tables := p.circuitSegments
+        | throw "OBL-GLUE-INSTANCE: malformed circuit descriptors"
+      words := words ++ tables.flatMap (fun t => t.2.words)
     unless c.slice cert.codeSize words.length == words do
       throw "OBL-GLUE-INSTANCE: constant segments differ from the Sierra declarations"
     if cert.complete && cert.codeSize + words.length != c.bytecode.size then

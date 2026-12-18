@@ -34,6 +34,7 @@ typing and lowering are outside this theorem.
 | `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |
 | `Refine/{Paths,Equations,Test,Choice,Join,Flow,Decision,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
 | `Refine/Libfuncs/*.lean` | Instantiation and proof for each supported family. The registry maps the concrete declaration to a specialization. |
+| `Sierra/CircuitLayout.lean` and `Sierra/Libfuncs/{Circuit,Evaluate,Failure}.lean` | Derive the gate graph and descriptor words. Prove modular equations under the segment contracts and failed inversion under a strict comparison. |
 | `Sierra/Libfuncs/Limbs.lean` | [Circuit comparisons](../adr/0026-circuit-and-vm.md) distinguish the non-strict v1 consequence from strict v2. Both interpret actual RangeCheck96 records under a separate segment contract. |
 | `Refine/{Glue,Golden,Env}.lean` | Reference environments, assembly of statements and comparisons with upstream examples. |
 | `Refine/{Soundness,Calls}.lean` | `PStmt`, `Returns`, `IllTyped`, program annotations and their composition, including calls and recursion. |

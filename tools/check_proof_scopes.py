@@ -7,6 +7,7 @@ case starts from an accepted triple. Keep the historical forgery recipes fixed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -109,6 +110,120 @@ class Mutations:
         cert = deepcopy(self.cert)
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
+
+    def circuit(self):
+        """Target both the loaded program and the declaration-derived graph."""
+        if self.cert["scope"] != "complete":
+            raise ValueError("circuit checker must cover both evaluation paths")
+        self.words("try_into_circuit_modulus", [
+            ("skip the top limb", 1, -2),
+            ("accept modulus zero", 9, 1),
+            ("accept modulus one", 11, -1),
+            ("move the second rejection target", 15, 1),
+        ])
+        self.words("add_circuit_input", [
+            ("store a duplicate input limb", 1, -(1 << 32)),
+            ("write five input cells", 5, 1),
+            ("compare to a different end", 6, 1),
+            ("change accumulator branch", 8, -1),
+        ])
+        self.words("get_circuit_descriptor", [
+            ("call a different descriptor", 1, 1),
+            ("point at RET instead of first offset", 3, -1),
+            ("wrong addition count", 5, 1),
+            ("alias multiplication and addition tables", 7, -6),
+            ("wrong multiplication count", 9, -1),
+        ])
+        for j in range(self.cert["code_size"], len(self.casm["bytecode"])):
+            asm = deepcopy(self.casm)
+            words = asm["bytecode"]
+            words[j] = str(int(words[j]) + 1)
+            self.reject(f"alter descriptor word {j}", "OBL-GLUE-INSTANCE", casm=asm)
+        self.words("eval_circuit", [
+            ("compute a different input start", 1, 4),
+            ("write zero as the multiplicative identity", 2, -1),
+            ("bind the wrong addition modulus", 6, 1),
+            ("change the addition offset table", 11, -1),
+            ("change the multiplication values pointer", 17, -1),
+            ("load a false executed count", 19, -(1 << 32)),
+            ("wrong multiplication stride", 21, -1),
+            ("compare another count", 22, -1),
+            ("skip the failed evaluation branch", 24, 1),
+        ])
+        self.words("get_circuit_output", [
+            ("read the wrong gate", 1, -4),
+            ("duplicate a limb in the output", 5, -(1 << 32)),
+        ])
+        failure = "circuit_failure_guarantee_verify"
+        self.words(failure, [
+            ("wrong offset stride", 1, 1),
+            ("replace zero output in failed triple", 3, -(1 << 32)),
+            ("swap the nullifier and operand", 4, -(1 << 32)),
+            ("change output in the new row", 13, 1),
+            ("omit the index check", 14, -(1 << 32)),
+            ("subtract a different index", 15, 1 << 32),
+            ("omit the count difference check", 16, -(1 << 32)),
+            ("supply a different values buffer", 21, 1),
+            ("point at another row", 22, -1),
+            ("use two extra multiplication records", 23, -1),
+            ("read another nullifier", 24, 1 << 32),
+            ("make the zero nullifier reachable", 37, -1),
+        ])
+        for generic, branch, slot, cell in [
+            ("eval_circuit", 0, 2, 0), ("eval_circuit", 1, 2, 5), ("eval_circuit", 1, 3, 2),
+            ("get_circuit_output", 0, 1, 6), (failure, 0, 2, 0), (failure, 0, 2, 7),
+        ]:
+            edited = deepcopy(self.cert)
+            out = edited["statements"][self.ids.index(generic)]["branches"][branch]["refs_out"]
+            out[slot][cell]["deref"]["off"] += 1
+            self.reject("alter circuit result or token", "certificate branch disagrees", cert=edited)
+        for generic, slot, cell in [
+            ("init_circuit_data", 0, 0), ("init_circuit_data", 1, 0),
+            ("init_circuit_data", 1, 1), (failure, 0, 0), (failure, 1, 0),
+        ]:
+            edited = deepcopy(self.cert)
+            out = edited["statements"][self.ids.index(generic)]["branches"][0]["refs_out"]
+            operand = out[slot][cell]["binop"]["b"]
+            operand["imm"] = str(int(operand["imm"]) - 1)
+            self.reject("alter circuit pointer", "certificate branch disagrees", cert=edited)
+        for generic, indices in [("eval_circuit", range(4)), (failure, range(1))]:
+            pc = self.cert["statements"][self.ids.index(generic)]["hints"][0]["pc"]
+            for index in indices:
+                asm = deepcopy(self.casm)
+                hints = next(row["hints"] for row in asm["instructions"] if row["pc"] == pc)
+                offset = list(re.finditer(r"offset: -?\d+", hints[0]))[index]
+                hints[0] = hints[0][:offset.start()] + "offset: 47" + hints[0][offset.end():]
+                self.reject("alter circuit hint operand", "OBL-GLUE-HINT", casm=asm)
+        source, metadata = self.command[2], self.command[-1]
+        try:
+            self.command[2] = self.certpath.with_name("graph.json")
+            self.command[-1] = self.certpath.with_name("graph.meta.json")
+            meta = json.loads(metadata.read_bytes())
+            if meta["gas"]:
+                raise ValueError("gate tests require an empty gas table")
+            for change in ("cycle", "out-of-order inputs", "swapped operation", "tuple tag"):
+                data = json.loads(source.read_bytes())
+                decls = data["type_declarations"]
+                gate = next(d for d in decls if d["long_id"]["generic_id"] == "SubModGate")
+                if change == "cycle":
+                    gate["long_id"]["generic_args"][0]["Type"] = gate["id"]
+                elif change == "out-of-order inputs":
+                    d = next(d for d in decls if d["long_id"]["generic_id"] == "CircuitInput")
+                    d["long_id"]["generic_args"][0]["Value"] = [1, [5]]
+                elif change == "swapped operation":
+                    gate["long_id"]["generic_id"] = "AddModGate"
+                else:
+                    circ = next(d for d in decls if d["long_id"]["generic_id"] == "Circuit")
+                    target = circ["long_id"]["generic_args"][0]["Type"]["id"]
+                    outputs = next(d for d in decls if d["id"]["id"] == target)
+                    outputs["long_id"]["generic_args"][0]["UserType"]["id"][0] += 1
+                self.command[2].write_text(json.dumps(data))
+                # Bind the empty table to this graph to test layout checking itself.
+                meta["sierra_sha256"] = hashlib.sha256(self.command[2].read_bytes()).hexdigest()
+                self.command[-1].write_text(json.dumps(meta))
+                self.reject(f"alter gate graph, {change}", "OBL-GLUE-INSTANCE")
+        finally:
+            self.command[2], self.command[-1] = source, metadata
 
     def comparison(self):
         """V1 has two pending-token forms. V2 rejects equality at every width."""
@@ -557,6 +672,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name == "circuit_shared":
+        trials.circuit()
     elif source.name in ("limbs", "circuit_failure"):
         trials.comparison()
     elif source.name in ("ec_points", "ec_ops"):

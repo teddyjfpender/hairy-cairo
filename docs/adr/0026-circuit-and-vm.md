@@ -52,3 +52,63 @@ controls change the equality assertion, jump destination, selected
 difference and RC96 offset. Separate tests change the v1 high limbs,
 lower token, subtraction order and range-check pointer. All three producers
 are compared with the pinned 2.19.6 output.
+
+## Reconstruct the gate graph and descriptor
+
+The checker reads the graph from the circuit type and its tuple of output
+types. The tuple is recognized by the numeric user type ID. Debug names
+cannot change the graph. Postorder traversal visits the rightmost root
+and operand first. The stack has a bound of one visit per root plus at
+most three additional frames per declared type. An active gate cannot
+be reentered. Completed subgraphs are shared and inputs must be numbered
+from zero without gaps or duplicates.
+
+The first value occupies four cells and contains one. Raw inputs precede
+their reduced copies. Every addition, subtraction, multiplication and
+inverse has an independently computed triple of offsets. Subtraction
+orders the operands so the builtin can check the result by addition.
+Inversion uses a product whose output is the first slot.
+
+Each descriptor is loaded after the ordinary constant segments in
+declaration order. The checker reconstructs both the segment RET and all
+payload words. The local proof follows the actual CALL and RET, then
+recovers the two pointers and counts. The kernel checks the helper
+placement and loaded words. The glue checks the full data suffix,
+including unused descriptor declarations, for complete certificates.
+
+## Separate arithmetic from the host evaluator
+
+The code writes one, the supplied modulus, the values pointer and the
+descriptor fields at the actual addresses. It reads the seventh MulMod
+cell as the count of executed gates. This count, the two output pointers,
+both branch payloads and the exact EvalCircuit hint arguments are checked.
+The scope external_circuit identifies an explicit reliance on the
+RangeCheck96, AddMod and MulMod segments for the arithmetic interpretation.
+
+Circuit.evaluated composes a successful run with a verified descriptor.
+Given the modular builtin contracts, valid limb bounds, a modulus above
+one and a bounded descriptor segment, every gate in the reconstructed
+tables satisfies its modular equation on the actual contents of the
+values buffer. The theorem establishes the equations. Additional bounds
+are needed to distinguish canonical residues from congruent values.
+
+A count mismatch emits a token. The failure verifier checks the three
+offsets at that index, writes four zero limbs, constrains an extra MulMod
+instance and two more range cells, and reads back the actual nullifier.
+Even if the allocation hint chooses a different segment, the three cells
+in that segment must describe the same product.
+
+Circuit.failed_gate combines these relations with a strict comparison of
+the nullifier token. The failed index lies inside the declared table. The
+input multiplied by a positive value below the modulus is congruent to
+zero. Associativity then excludes any modular inverse of the input.
+Without a strict check, the nullifier might equal the modulus. Complete
+v1 certificates therefore report the comparison_token scope and retain
+the weaker, local interpretation. The theorem about non-invertibility
+requires the strict premise.
+
+The negative controls mutate gate declarations, each descriptor word,
+the data buffer, the arithmetic and failure records, branch destinations,
+hint operands and returned tokens. They check malformed graphs with an
+empty verifier table bound to the changed graph, so layout checking must
+reject the mutation independently of the metadata hash.

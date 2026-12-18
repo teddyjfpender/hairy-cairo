@@ -151,7 +151,7 @@ DICTIONARY_SCOPES = {
 PROOF_SCOPES = {
     *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",
     "gas_metadata", "runtime_table", "runtime_return", "external_debug", "external_random",
-    "external_rc96", "comparison_token",
+    "external_rc96", "comparison_token", "external_circuit",
 }
 MIN_CORPUS = 40
 MIN_RECIPES = 200

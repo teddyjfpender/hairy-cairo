@@ -217,6 +217,11 @@ fn registry_only(
     let claimable = match kind {
         "noArgs" | "signedOverflow" | "withdrawGasAll" | "getBuiltinCosts" => args.is_empty(),
         "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
+        "circuit" => match args.as_slice() {
+            [GenericArg::Type(_), GenericArg::Type(_)] => name == "get_circuit_output",
+            [GenericArg::Type(_)] => name != "get_circuit_output",
+            _ => false,
+        },
         "limbCount" => {
             let [GenericArg::Value(n)] = args.as_slice() else { return None };
             let min = if name.ends_with("_v2") { 1 } else { 2 };
