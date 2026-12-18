@@ -271,6 +271,19 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         }
         Kind::MatchNullable => two(steps(1), steps(1)),
         Kind::Bytes31TryFromFelt => two(rcs(7, 3), rcs(9, 3)),
+        Kind::UintSqrt => r(rcs(9, 4)),
+        Kind::U256Sqrt => r(rcs(30, 7)),
+        Kind::EcTryNew => two(steps(7), steps(7)),
+        Kind::EcUnwrap => zero(),
+        // Upstream `syscall_cost`: `SYSTEM_CALL_STEPS + 5 + arg_size` on both branches.
+        Kind::Syscall(_, _, _, arg_size) => {
+            two(steps(100 + 5 + arg_size), steps(100 + 5 + arg_size))
+        }
+        Kind::ArrayMultiPopFront(_) => two(rcs(4, 1), rcs(5, 1)),
+        Kind::U128ByteReverse => vec![builtin(Token::Bitwise, 4, steps(24))],
+        Kind::EcStateInit => r(steps(7)),
+        Kind::EcStateAddMul => vec![builtin(Token::EcOp, 1, steps(5))],
+        Kind::EcStateFinalize => two(steps(12), steps(6)),
     })
 }
 

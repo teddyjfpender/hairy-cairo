@@ -200,6 +200,12 @@ impl CasmBuilder {
         v
     }
 
+    /// `let y = x;`: a new variable with `x`'s value (upstream `duplicate_var`).
+    pub fn duplicate_var(&mut self, v: Var) -> Built<Var> {
+        let e = self.unadjusted(v)?;
+        Ok(self.add_var(e))
+    }
+
     /// `const x = v;`
     pub fn constant(&mut self, v: impl Into<BigInt>) -> Var {
         self.add_var(CellExpr::Imm(v.into()))

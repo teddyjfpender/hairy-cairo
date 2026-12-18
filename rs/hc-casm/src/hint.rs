@@ -48,6 +48,37 @@ fn res_debug(r: &ResOperand) -> String {
     }
 }
 
+/// Hints of upstream's `StarknetHint` (the rest are `CoreHint`s).
+const STARKNET_HINTS: [&str; 1] = ["SystemCall"];
+
+/// Upstream's `ResOperandAsAddressFormatter`.
+fn as_address(r: &ResOperand) -> String {
+    match r {
+        ResOperand::Deref(c) => memory(*c),
+        ResOperand::DoubleDeref(c, k) => format!("memory[{} + {k}]", memory(*c)),
+        ResOperand::Imm(v) => v.to_string(),
+        ResOperand::BinOp(op, a, b) => {
+            let b = match b {
+                DerefOrImm::Deref(c) => memory(*c),
+                DerefOrImm::Imm(v) => v.to_string(),
+            };
+            let op = if *op == Operation::Add { " + " } else { " * " };
+            format!("{}{op}{b}", memory(*a))
+        }
+    }
+}
+
+/// Upstream's `formatdoc!` blocks: each line after a newline, and a final newline.
+fn block(lines: &[String]) -> String {
+    let mut out = String::new();
+    for l in lines {
+        out.push('\n');
+        out.push_str(l);
+    }
+    out.push('\n');
+    out
+}
+
 fn memory(c: CellRef) -> String {
     format!("memory{c}")
 }
@@ -84,7 +115,11 @@ impl Hint {
             .map(|(n, r)| format!("{n}: {}", res_debug(r)))
             .chain(self.outputs.iter().map(|(n, c)| format!("{n}: {}", cell_debug(*c))))
             .collect();
-        format!("Core(Core({} {{ {} }}))", self.name, fields.join(", "))
+        if STARKNET_HINTS.contains(&self.name) {
+            format!("Starknet({} {{ {} }})", self.name, fields.join(", "))
+        } else {
+            format!("Core(Core({} {{ {} }}))", self.name, fields.join(", "))
+        }
     }
 
     /// Upstream's Python rendering, or `None` for a hint this module does not know.
@@ -109,6 +144,38 @@ impl Hint {
             ("DivMod", [lhs, rhs], [q, r]) => {
                 format!("{} = divmod({}, {})", pair(*q, *r), as_integer(lhs), as_integer(rhs))
             }
+            ("TestLessThanOrEqualAddress", [lhs, rhs], [dst]) => {
+                format!("{} = {} <= {}", memory(*dst), as_address(lhs), as_address(rhs))
+            }
+            ("SquareRoot", [v], [dst]) => block(&[
+                "import math".into(),
+                format!("{} = math.isqrt({})", memory(*dst), as_integer(v)),
+            ]),
+            ("Uint256SquareRoot", [lo, hi], [s0, s1, rl, rh, ge]) => block(&[
+                "import math;".into(),
+                format!("value = {} + {} * 2**128", as_integer(lo), as_integer(hi)),
+                "root = math.isqrt(value)".into(),
+                "remainder = value - root ** 2".into(),
+                format!("{} = root & 0xFFFFFFFFFFFFFFFF", memory(*s0)),
+                format!("{} = root >> 64", memory(*s1)),
+                format!("{} = remainder & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", memory(*rl)),
+                format!("{} = remainder >> 128", memory(*rh)),
+                format!("{} = root * 2 - remainder >= 2**128", memory(*ge)),
+            ]),
+            ("SystemCall", [system], []) => {
+                format!("syscall_handler.syscall(syscall_ptr={})", as_address(system))
+            }
+            ("RandomEcPoint", [], [x, y]) => block(&[
+                "from starkware.crypto.signature.signature import ALPHA, BETA, FIELD_PRIME".into(),
+                "from starkware.python.math_utils import random_ec_point".into(),
+                format!("{} = random_ec_point(FIELD_PRIME, ALPHA, BETA)", pair(*x, *y)),
+            ]),
+            ("AllocConstantSize", [size], [dst]) => block(&[
+                "if '__boxed_segment' not in globals():".into(),
+                "    __boxed_segment = segments.add()".into(),
+                format!("{} = __boxed_segment", memory(*dst)),
+                format!("__boxed_segment += {}", as_integer(size)),
+            ]),
             _ => return None,
         })
     }

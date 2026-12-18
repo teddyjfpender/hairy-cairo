@@ -1,8 +1,8 @@
 //! Golden tests against the pinned upstream corpus (`conformance/corpus/`, produced by cairo-lang
 //! 2.19.6): every program in the subset compiles to the pinned CASM artifact (every field but
 //! `producer`), and every other program is declined naming its first unsupported libfunc, the
-//! same one the Haskell compiler names (`hs/hc-compile/test/Main.hs`). `IDENTICAL` is the Rust row
-//! of `conformance/expected-support.json`.
+//! same one the Haskell compiler names (`hs/hc-compile/test/Main.hs`). The programs that must be
+//! identical are the Rust row of `conformance/expected-support.json`.
 
 use std::path::PathBuf;
 
@@ -12,60 +12,27 @@ fn corpus() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
 }
 
-const IDENTICAL: [&str; 42] = [
-    "array_ops",
-    "bitwise_ops",
-    "bitwise_u256",
-    "byte_array",
-    "bytes31_ops",
-    "closures",
-    "conversions",
-    "div_rem",
-    "enum_payloads",
-    "felt_arith",
-    "felt_compare",
-    "felt_div",
-    "generics_traits",
-    "hash_mix",
-    "i128_math",
-    "i8_math",
-    "insertion_sort",
-    "loop_break",
-    "loop_sum",
-    "match_enum",
-    "mutual_recursion",
-    "nested_arrays",
-    "nullable_box",
-    "option_result",
-    "panic_message",
-    "panic_path",
-    "pedersen_hash",
-    "poseidon_hash",
-    "recursion_fib",
-    "shifts_pow2",
-    "span_slice",
-    "struct_option",
-    "tuple_struct",
-    "u128_math",
-    "u16_math",
-    "u256_divmod",
-    "u256_math",
-    "u32_math",
-    "u512_divmod",
-    "u64_math",
-    "u8_math",
-    "wide_mul",
-];
+/// The Rust row of `conformance/expected-support.json`, sorted.
+fn expected_identical() -> Vec<String> {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/expected-support.json");
+    let v: Value = serde_json::from_slice(&std::fs::read(path).expect("expected-support.json"))
+        .expect("expected-support.json is JSON");
+    let mut names: Vec<String> = v["rust"]
+        .as_array()
+        .expect("a rust row")
+        .iter()
+        .map(|n| n.as_str().expect("a program name").to_owned())
+        .collect();
+    names.sort();
+    names
+}
 
 /// Programs outside the subset and the first unsupported libfunc each names.
-const DECLINED: [(&str, &str); 7] = [
+const DECLINED: [(&str, &str); 3] = [
     ("circuit_modmul", "try_into_circuit_modulus"),
     ("dict_entry", "felt252_dict_new"),
     ("dict_felt", "felt252_dict_new"),
-    ("ec_ops", "ec_point_try_new_nz"),
-    ("integer_sqrt", "u64_sqrt"),
-    ("keccak_u256", "keccak_syscall"),
-    ("sha256_words", "sha256_state_handle_init"),
 ];
 
 fn without_producer(mut v: Value) -> Value {
@@ -101,7 +68,7 @@ fn subset_programs_match_the_oracle_and_the_rest_are_declined() {
             }
         }
     }
-    assert_eq!(identical, IDENTICAL);
+    assert_eq!(identical, expected_identical());
     let first: Vec<(&str, &str)> = declined
         .iter()
         .map(|(n, e)| (n.as_str(), e.split(' ').nth(2).unwrap_or_default()))
