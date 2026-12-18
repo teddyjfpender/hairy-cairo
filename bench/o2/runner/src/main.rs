@@ -11,6 +11,7 @@
 //!   It prints status, values and resources as one JSON line.
 
 mod profile;
+mod contract;
 mod standalone;
 
 use std::path::PathBuf;
@@ -45,6 +46,21 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Execute Starknet ABI calldata on a pinned class under local VM state.
+    Contract {
+        path: PathBuf,
+        #[arg(long)]
+        class: PathBuf,
+        #[arg(long)]
+        stock: PathBuf,
+        #[arg(long)]
+        entry_costs: PathBuf,
+        #[arg(long)]
+        scenario: PathBuf,
+        /// Replayed, gas-preserving CASM IR to compare with fresh upstream output.
+        #[arg(long)]
+        casm: Option<PathBuf>,
+    },
     /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
     Standalone {
         path: PathBuf,
@@ -100,6 +116,8 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Contract {path,class,stock,entry_costs,scenario,casm} =>
+            contract::run(path,class,stock,entry_costs,scenario,casm),
         Command::Standalone { path, casm, arg, expected, out } =>
             standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),
