@@ -131,7 +131,7 @@ pub enum CoreType {
     /// `Uninitialized<T>`.
     Uninitialized(TypeId),
     /// `Box<T>`.
-    Box,
+    Box(TypeId),
     /// `Array<T>`.
     Array,
     /// A checked pair of integers.
@@ -231,6 +231,16 @@ pub enum Kind {
     EnumInit(usize, usize),
     /// `enum_match<E>` and its snapshot form.
     EnumMatch(TypeId),
+    /// Sierra 1.10 dispatch, including the optional boxed selector load.
+    /// Branch-specific AP deltas are shared by lowering and both solvers.
+    EnumMatchV2 {
+        /// Whether the argument is a pointer.
+        boxed: bool,
+        /// Unboxed branch types (with snapshots applied).
+        fields: Vec<TypeId>,
+        /// One AP delta per branch in variant order.
+        deltas: Vec<usize>,
+    },
     /// `uN_const<c>`.
     UintConst(BigInt),
     /// `uN_overflowing_add`.
@@ -708,7 +718,9 @@ const FIXED: &[&str] = &[
 ];
 /// The generic libfunc ids this compiler implements.
 pub fn supported_generic(g: &str) -> bool {
-    FIXED.contains(&g)
+    // Keep the Sierra 1.10 extension separate from the 2.19.6 catalogue.
+    g == "enum_match_v2"
+        || FIXED.contains(&g)
         || circuit::IDS.contains(&g)
         || starknet::supports(g)
         || uint_op(g).is_some_and(|(w, op)| {
@@ -925,6 +937,25 @@ fn felt_op(op: &str) -> Option<FeltOp> {
     })
 }
 
+/// Additional AP cells on each arm of a Sierra 1.10 enum match.
+fn match_ap_deltas(boxed: bool, count: usize) -> Vec<usize> {
+    let initial = usize::from(boxed && count >= 2);
+    if count < 3 {
+        return vec![initial; count];
+    }
+    let mut deltas = Vec::with_capacity(count);
+    let mut pending = vec![(count, initial)];
+    while let Some((size, depth)) = pending.pop() {
+        if size == 1 {
+            deltas.push(depth);
+        } else {
+            pending.push((size - size / 2, depth + 1));
+            pending.push((size / 2, depth + 1));
+        }
+    }
+    deltas
+}
+
 /// Upstream `get_variant_selector`.
 pub fn variant_selector(n: usize, i: usize) -> usize {
     if n <= 2 { i } else { (n - i) * 2 - 1 }
@@ -957,7 +988,7 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("NonZero", [Type(t)]) => CoreType::NonZero(*t),
         ("Snapshot", [Type(t)]) => CoreType::Snapshot(*t),
         ("Uninitialized", [Type(t)]) => CoreType::Uninitialized(*t),
-        ("Box", [Type(_)]) => CoreType::Box,
+        ("Box", [Type(t)]) => CoreType::Box(*t),
         ("Array", [Type(_)]) => CoreType::Array,
         ("IntRange", [Type(_)]) => CoreType::IntRange,
         ("Struct", [UserType(_), ms @ ..]) => {
@@ -995,7 +1026,7 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::Uint(_)
         | CoreType::Sint(_)
         | CoreType::Builtin
-        | CoreType::Box
+        | CoreType::Box(_)
         | CoreType::BoundedInt(..)
         | CoreType::U32Guarantee
         | CoreType::Bytes31
@@ -1370,6 +1401,14 @@ impl Specializer<'_> {
         }
     }
 
+    fn match_v2(&self) -> Spec<(bool, Vec<TypeId>)> {
+        let t = self.single()?;
+        match self.entry(t)?.core {
+            CoreType::Box(inner) => Ok((true, self.boxed_variants(inner)?)),
+            _ => Ok((false, self.boxed_variants(t)?)),
+        }
+    }
+
     fn boxed_variants(&self, t: TypeId) -> Spec<Vec<TypeId>> {
         match self.entry(t)?.core {
             CoreType::Snapshot(inner) => {
@@ -1737,6 +1776,11 @@ impl Specializer<'_> {
                 }
                 _ => return self.bad("expected an enum type and an index"),
             },
+            "enum_match_v2" => {
+                let (boxed, fields) = self.match_v2()?;
+                let deltas = match_ap_deltas(boxed, fields.len());
+                Kind::EnumMatchV2 { boxed, fields, deltas }
+            }
             "enum_match" | "enum_snapshot_match" => Kind::EnumMatch(self.single()?),
             "upcast" => {
                 let (from, to) = self.two()?;
@@ -2205,6 +2249,27 @@ impl Specializer<'_> {
                 }
                 _ => return self.bad("expected an enum type and an index"),
             },
+            "enum_match_v2" => {
+                let (boxed, fields) = self.match_v2()?;
+                let count = fields.len();
+                let new_vars_only = count < if boxed { 2 } else { 3 };
+                let branches = fields
+                    .into_iter()
+                    .map(|ty| {
+                        let var = if boxed {
+                            out(self.box_of(ty)?, Deferred)
+                        } else {
+                            out(ty, partial(self.zero(ty)?))
+                        };
+                        Ok(BranchSig { vars: vec![var], ap_change: Known(new_vars_only) })
+                    })
+                    .collect::<Spec<_>>()?;
+                Signature {
+                    params: vec![self.single()?],
+                    branches,
+                    fallthrough: (count > 0).then_some(0),
+                }
+            }
             "enum_match" | "enum_snapshot_match" => {
                 let e = self.single()?;
                 let vs = self.enum_variants(e)?;

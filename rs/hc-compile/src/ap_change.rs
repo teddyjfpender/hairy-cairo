@@ -99,6 +99,7 @@ pub fn libfunc_ap_changes(
         Kind::DisableApTracking => vec![LibApChange::DisableApTracking],
         Kind::RevokeApTracking => vec![LibApChange::Unknown],
         Kind::FunctionCall(f) | Kind::CouponCall(f) => vec![LibApChange::FunctionCall(*f)],
+        Kind::EnumMatchV2 { deltas, .. } => known(deltas),
         Kind::EnumMatch(_) => vec![Known(0); lf.sig.branches.len()],
         Kind::UintOverflowingAdd(UintWidth::U128) | Kind::UintOverflowingSub(_) => known(&[2, 3]),
         Kind::UintOverflowingAdd(_) => known(&[3, 3]),

@@ -211,6 +211,19 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::FunctionCall(f) => {
             vec![BranchCost::Function(steps(2), reg.function_entry(*f).ok_or("unknown function")?)]
         }
+        Kind::EnumMatchV2 { boxed, deltas, .. } => match deltas.len() {
+            0 => vec![],
+            1 => zero(),
+            2 => vec![regular(steps(1 + i64::from(*boxed))); 2],
+            _ => deltas
+                .iter()
+                .enumerate()
+                .map(|(i, &depth)| {
+                    let split_steps = i64::try_from(depth).map_err(|_| "enum match depth")?;
+                    Ok(regular(steps(split_steps + 1 + i64::from(i != 0))))
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        },
         Kind::EnumMatch(_) => match lf.sig.branches.len() {
             0 => vec![],
             1 => zero(),

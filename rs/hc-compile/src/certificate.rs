@@ -547,6 +547,9 @@ pub fn v1_with(
     compiled: &CompiledProgram,
     claims: Claims,
 ) -> Result<Value, String> {
+    if prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2") {
+        return Err("enum_match_v2 has no v1 checker rule".into());
+    }
     let reg = Registry::new(prog).map_err(|e| e.to_string())?;
     let functions = functions_table(&reg, prog, compiled, claims)?;
 

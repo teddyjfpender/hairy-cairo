@@ -59,6 +59,7 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::StructConstruct => build(ctx, vec![], vec![], vec![vec![ref_cells(ctx).concat()]]),
         Kind::StructDeconstruct(t) => struct_deconstruct(ctx, *t),
         Kind::EnumInit(idx, n) => enum_init(ctx, *idx, *n),
+        Kind::EnumMatchV2 { boxed, fields, deltas } => enum_match_v2(ctx, *boxed, fields, deltas),
         Kind::EnumMatch(t) => enum_match(ctx, *t),
         Kind::UintWideMul => small_wide_mul(ctx),
         Kind::UintOverflowingAdd(UintWidth::U128) => u128_overflowing_add(ctx),
@@ -302,6 +303,101 @@ fn enum_match(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
         outputs.push(vec![inner[start..].to_vec()]);
     }
     enum_dispatch(ctx, selector, vec![], outputs)
+}
+
+// Sierra 1.10 replaces the computed jump with a checked selector tree.
+// The leaf assertions constrain every hint-selected path. Arm zero falls
+// through, so the higher-numbered half of each interval is emitted first.
+fn enum_match_v2(
+    ctx: &Ctx<'_>,
+    boxed: bool,
+    fields: &[TypeId],
+    deltas: &[usize],
+) -> Invoked<Compiled> {
+    use crate::expression::{add_with_const, cell_apply_known};
+    let invalid = || InvocationError::InvalidArgument("enum_match_v2 argument or AP offset".into());
+    let count = fields.len();
+    let sizes = fields.iter().map(|&t| sized(ctx, t)).collect::<Invoked<Vec<_>>>()?;
+    let width = sizes.iter().copied().max().unwrap_or(0);
+    let mut instructions = Vec::new();
+    let mut outputs = Vec::with_capacity(count);
+    let selector = if boxed {
+        let (ptr, offset) = singles(ctx, 1)?[0].to_deref_with_offset().ok_or_else(invalid)?;
+        if count >= 2 {
+            let displacement = i16::try_from(offset).map_err(|_| invalid())?;
+            instructions.push(CasmInstr::new(
+                Body::AssertEq(CellRef::ap(0), ResOperand::DoubleDeref(ptr, displacement)),
+                true,
+            ));
+        }
+        for (size, &delta) in sizes.into_iter().zip(deltas) {
+            let adjusted = cell_apply_known(delta, ptr).ok_or_else(invalid)?;
+            let displacement = BigInt::from(offset) + 1 + BigInt::from(width - size);
+            outputs.push(vec![vec![add_with_const(adjusted, &displacement)]]);
+        }
+        CellRef::ap(-1)
+    } else {
+        let [input] = ctx.refs else { return Err(invalid()) };
+        let Some((CellExpr::Deref(tag), body)) = input.cells.split_first() else {
+            return Err(invalid());
+        };
+        if body.len() != width {
+            return Err(invalid());
+        }
+        for (size, &delta) in sizes.into_iter().zip(deltas) {
+            let cells = body[width - size..]
+                .iter()
+                .map(|cell| cell.apply_known(delta))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(invalid)?;
+            outputs.push(vec![cells]);
+        }
+        *tag
+    };
+    if count == 0 {
+        let mut builder = CasmBuilder::default();
+        builder.fail()?;
+        return build_from_casm(ctx, builder, vec![]);
+    }
+    if count < 3 {
+        return enum_dispatch(ctx, selector, instructions, outputs);
+    }
+    let mut links = Vec::with_capacity(count - 1);
+    let mut pending = vec![(0, count, selector)];
+    while let Some((lo, hi, tag)) = pending.pop() {
+        if hi - lo == 1 {
+            let expected = ResOperand::Imm(BigInt::from(variant_selector(count, lo)));
+            instructions.push(CasmInstr::new(Body::AssertEq(tag, expected), false));
+            if lo != 0 {
+                let BranchTarget::Statement(dst) = ctx.inv.branches[lo].target else {
+                    return Err(invalid());
+                };
+                links.push(Reloc::statement(instructions.len(), dst));
+                instructions.push(CasmInstr::new(
+                    Body::Jump { relative: true, target: DerefOrImm::Imm(BigInt::zero()) },
+                    false,
+                ));
+            }
+        } else {
+            let mid = lo + (hi - lo) / 2;
+            let choice = CellRef::ap(0);
+            let threshold = ResOperand::Imm(BigInt::from(variant_selector(count, mid - 1)));
+            // Each skipped upper arm has two two-word leaf instructions.
+            // The splits (including this jump) add two words per arm.
+            let target = DerefOrImm::Imm(BigInt::from(hi - mid) * 6);
+            let mut split = CasmInstr::new(Body::Jnz { condition: choice, target }, true);
+            split.hints.push(hc_casm::Hint {
+                name: "TestLessThanOrEqual",
+                inputs: vec![("lhs", threshold), ("rhs", ResOperand::Deref(tag))],
+                outputs: vec![("dst", choice)],
+            });
+            instructions.push(split);
+            let rebased = cell_apply_known(1, tag).ok_or_else(invalid)?;
+            pending.push((lo, mid, rebased));
+            pending.push((mid, hi, rebased));
+        }
+    }
+    build(ctx, instructions, links, outputs)
 }
 
 fn boxed_enum(ctx: &Ctx<'_>, fields: &[TypeId]) -> Invoked<Compiled> {
