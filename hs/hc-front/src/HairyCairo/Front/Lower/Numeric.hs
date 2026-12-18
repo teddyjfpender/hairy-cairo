@@ -2,7 +2,7 @@
 -- verification of every wide-multiply and division guarantee. No arithmetic
 -- is performed on the compiler host except decomposition of source literals.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, equal, zeroCase, cast, divmodValue, verify, add128, mul128
+  ( numeric, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)

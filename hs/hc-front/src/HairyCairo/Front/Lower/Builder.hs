@@ -2,18 +2,18 @@
 -- block cursor, not mutable target memory. Each branch starts from the same
 -- input environment. A join names new SSA values only where branches differ.
 module HairyCairo.Front.Lower.Builder
-  ( Build, lowerFn, failAt, refuse, invalid, at, source, currentFn, findFn
+  ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, unitValue, boolValue, snapshot
-  , arrayOf, panic, panicArray, propagatePanic, functionCall, takeRef
+  , arrayOf, panic, panicFelt, panicArray, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
 import Control.Monad.Except (ExceptT (..), MonadError, catchError, runExceptT, throwError)
 import Control.Monad.State.Strict (MonadState, StateT, gets, modify', runStateT)
-import Data.List (transpose)
+import Data.List (nub, transpose)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes)
@@ -40,6 +40,7 @@ data Context = Context
   , variables :: !(Map LVar LVarInfo)
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
+  , requestedPanics :: [Maybe Integer]
   , cursor :: !Cursor
   }
 
@@ -92,20 +93,20 @@ outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f]
 returns :: FnDecl -> [Ty]
 returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
 
-lowerFn :: Program -> FnDecl -> Build LVar -> Either FrontError LFunction
+lowerFn :: Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
 lowerFn prog f action = do
   let entry = BlockId 0
       ps = fnImplicits f <> map paramTy (fnParams f)
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) (Cursor entry [] inputs)
+      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] (Cursor entry [] inputs)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
   unless (length (blockOrder fn) == Map.size (blocks ctx))
     (lowError (exprSpan (fnBody f)) "unreachable block in lowered function")
-  pure fn
+  pure (fn, reverse (requestedPanics ctx))
 
 freshVar :: Ty -> Build LVar
 freshVar ty = do
@@ -294,10 +295,44 @@ arrayOf t xs = do
   a <- one (typed "array_new" t) [] (array t)
   foldM (\arr item -> one (typed "array_append" t) [arr,item] (array t)) a xs
 
+-- The standard library outlines each constant failure into a small shared
+-- wrapper. Its payload is returned directly, without a second panic tag.
+-- Record only the wrappers referenced by reachable lowering paths.
+panicName :: Maybe Integer -> QualName
+panicName Nothing = QualName ["core","panic_with_felt252"]
+panicName (Just n) = QualName ["core","panic_with_const_felt252","<" <> decimal n <> ">"]
+
+panicCall :: Maybe Integer -> [LVar] -> Build a
+panicCall request args = do
+  modify' (\s -> s {requestedPanics = request : requestedPanics s})
+  one (Op "function_call" [UserFn (panicName request)]) args panicData >>= propagatePanic
+
 panic :: Text -> Build a
-panic msg = do
-  code <- literalValue felt (shortString msg)
-  arrayOf felt [code] >>= panicArray
+panic msg = panicCall (Just (shortString msg)) []
+
+panicFelt :: LVar -> Build a
+panicFelt code = panicCall Nothing [code]
+
+lowerPanicHelpers :: Program -> [Maybe Integer] -> Either FrontError [LFunction]
+lowerPanicHelpers _ [] = pure []
+lowerPanicHelpers p requests = forM (nub (requests <> [Nothing])) $ \request -> do
+  let q = panicName request
+      message = VarId 0
+      params = case request of
+        Just _ -> []
+        Nothing -> [Param message felt False]
+      f = FnDecl q [] [] params panicData [] True (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
+  when (any ((== q) . fnName) (progFns p))
+    (lowError unknownSpan ("duplicate core panic helper " <> nameText q))
+  fmap fst $ lowerFn p f $ case request of
+    Just n -> do
+      v <- literalValue felt n
+      one (Op "function_call" [UserFn (panicName Nothing)]) [v] panicData
+    Nothing -> do
+      v <- getVar message
+      arr <- arrayOf felt [v]
+      tag <- construct (Named "Panic") []
+      construct panicData [tag,arr]
 
 panicArray :: LVar -> Build a
 panicArray dataArray = do

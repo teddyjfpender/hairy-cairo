@@ -27,10 +27,11 @@ import HairyCairo.Front.Types
 lower :: Bool -> Program -> Either FrontError LProgram
 lower metered core = do
   p <- derive core >>= inferEffects metered . liftLoops
-  fns <- forM (progFns p) $ \f -> do
-    lowered <- lowerFn p f (tailExpression (fnBody f))
-    pure (if metered && gas `elem` fnImplicits f then redeposit lowered else lowered)
-  LProgram (progTypes p) <$> linearise p fns
+  (fns,requests) <- fmap unzip $ forM (progFns p) $ \f -> do
+    (lowered,panics) <- lowerFn p f (tailExpression (fnBody f))
+    pure (if metered && gas `elem` fnImplicits f then redeposit lowered else lowered, panics)
+  helpers <- lowerPanicHelpers p (concat requests)
+  LProgram (progTypes p) <$> linearise p (fns <> helpers)
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).
@@ -80,6 +81,10 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
+    | nameOf (exprTy x) /= "Span" -> do
+        v <- expression x
+        convert ty v pure (panic "Option::unwrap failed.")
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
   _ -> failAt "unresolved call or loop after monomorphisation"
 
@@ -156,11 +161,11 @@ matchValue lowerArm v arms = do
         | otherwise -> refuse "match pattern"
 
 opFor :: Text -> [GenericArgC] -> Build Op
-opFor n gs = Op n <$> traverse convert gs
+opFor n gs = Op n <$> traverse genericArgument gs
   where
-    convert (GType t) = pure (Type t)
-    convert (GConst (ConstInt k)) = pure (Value k)
-    convert _ = refuse "unsupported extern generic"
+    genericArgument (GType t) = pure (Type t)
+    genericArgument (GConst (ConstInt k)) = pure (Value k)
+    genericArgument _ = refuse "unsupported extern generic"
 
 external :: Text -> [GenericArgC] -> Ty -> [LVar] -> Build LVar
 external n gs t args = do
@@ -200,15 +205,14 @@ intrinsic op gs t raw xs = do
         TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
         TySnapshot (App "Array" item) -> pure (item,a)
         _ -> refuse ("array receiver " <> tyName firstTy)
-      panicCode v = arrayOf felt [v] >>= panicArray
       unwrap a failArm = enumCase a [pure, failArm]
   case (op,t,xs) of
     ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
       [([], const unitValue), ([], const (panic "Out of gas"))]
-    ("assert",_,[cond,msg]) -> branchBool cond unitValue (panicCode msg)
-    ("panic_with_felt252",_,[msg]) -> panicCode msg
+    ("assert",_,[cond,msg]) -> branchBool cond unitValue (panicFelt msg)
+    ("panic_with_felt252",_,[msg]) -> panicFelt msg
     ("unwrap",_,[a]) -> unwrap a (const (panic (nameOf firstTy <> "::unwrap failed.")))
-    ("expect",_,[a,msg]) -> unwrap a (const (panicCode msg))
+    ("expect",_,[a,msg]) -> unwrap a (const (panicFelt msg))
     ("unwrap_or",_,[a,fallback]) -> unwrap a (const (pure fallback))
     ("unwrap_syscall",_,[a]) -> unwrap a panicArray
     ("unwrap_err",_,[a]) -> enumCase a [const (panic "Result::unwrap_err failed."), pure]
