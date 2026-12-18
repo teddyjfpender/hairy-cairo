@@ -17,6 +17,7 @@ module HairyCairo.Front.Core
   , Pattern (..)
   , MatchArmC (..)
   , Param (..)
+  , InlinePolicy (..)
   , FnDecl (..)
   , TypeDecl (..)
   , Program (..)
@@ -119,6 +120,10 @@ data MatchArmC = MatchArmC Pattern Expr
 data Param = Param {paramVar :: VarId, paramTy :: Ty, paramRef :: Bool}
   deriving stock (Eq, Show)
 
+-- | User policy survives monomorphisation, including generic methods.
+data InlinePolicy = InlineDefault | InlineHint | InlineAlways | InlineNever
+  deriving stock (Eq, Show)
+
 -- | A function definition.
 data FnDecl = FnDecl
   { fnName :: QualName
@@ -128,6 +133,7 @@ data FnDecl = FnDecl
   , fnReturn :: Ty
   , fnImplicits :: [Ty]
   , fnNoPanic :: Bool
+  , fnInline :: InlinePolicy
   , fnBody :: Expr
   }
   deriving stock (Eq, Show)

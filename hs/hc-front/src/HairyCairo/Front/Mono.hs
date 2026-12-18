@@ -159,7 +159,7 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
                 EReturn x -> returning (wrap 1 (rewrite x))
                 _ -> runIdentity (mapChildren (Identity . rewrite) e)
               body' = Expr ret sp (ESeq (rewrite body) call)
-              helper = FnDecl fnId [] [] params ret [] False body'
+              helper = FnDecl fnId [] [] params ret [] False InlineDefault body'
               resultId = VarId (-2 * i - 1)
               errorId = VarId (-2 * i - 2)
               ok = MatchArmC (PVariant (QualName ["LoopResult"]) 0 (PBind resultId)) (Expr output sp (EVar resultId))

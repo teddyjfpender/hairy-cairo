@@ -29,7 +29,8 @@ checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontEr
 checkFunction table prog q args = runTC $ do
   Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
   case item of
-    S.ItemFunction sp _ _ fn body -> do
+    S.ItemFunction sp attrs _ fn body -> do
+      policy <- inlinePolicy attrs
       let names = argumentNames (Traits.instanceParams table q item)
           env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args)}
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
@@ -48,7 +49,7 @@ checkFunction table prog q args = runTC $ do
       closed <- finish prog e
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
-      pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) closed)
+      pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) policy closed)
     _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
   where
     addArg (env, ps) (S.Param s mods i ann) = do
@@ -56,6 +57,18 @@ checkFunction table prog q args = runTC $ do
       let ref = S.ModRef `elem` mods
       (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
       pure (env', ps <> [Param v t ref])
+
+inlinePolicy :: [S.Attribute Span] -> TC InlinePolicy
+inlinePolicy attrs = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["inline"]] of
+  [] -> pure InlineDefault
+  [a] -> case S.attrArgs a of
+    Nothing -> pure InlineHint
+    Just [] -> pure InlineHint
+    Just [S.Arg _ [] (S.ArgUnnamed (S.EPath p))]
+      | S.pathIdents p == ["always"] -> pure InlineAlways
+      | S.pathIdents p == ["never"] -> pure InlineNever
+    _ -> semError (S.attrAnn a) "E2140: unsupported inline arguments"
+  _ : duplicate : _ -> semError (S.attrAnn duplicate) "E2141: redundant inline attribute"
 
 -- | Substitute solved inference variables everywhere, including the generic
 -- arguments recorded at calls. No defaulting occurs during code generation.

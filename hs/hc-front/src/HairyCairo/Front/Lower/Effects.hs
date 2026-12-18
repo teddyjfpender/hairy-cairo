@@ -41,6 +41,8 @@ inferEffects metered p = do
       solved = closeEffects direct
       order = map Named ["RangeCheck", "RangeCheck96", "Bitwise", "EcOp", "SegmentArena", "GasBuiltin", "Pedersen", "Poseidon", "AddMod", "MulMod", "System"]
   annotated <- forM fns $ \f -> do
+    when (fnInline f == InlineAlways && Set.member (fnName f) recursive)
+      (semError (exprSpan (fnBody f)) ("E3005: cannot inline a function that might call itself: " <> nameText (fnName f)))
     case [sp | Expr _ sp (EIntrinsic "gas_reserve_create" _ _) <- descendants (fnBody f)] of
       sp : _ | not metered -> semError sp "gas_reserve_create is unavailable with gas disabled"
       _ -> pure ()

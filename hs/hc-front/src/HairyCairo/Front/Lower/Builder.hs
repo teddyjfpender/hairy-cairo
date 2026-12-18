@@ -341,7 +341,7 @@ lowerPanicHelpers p requests = forM (nub (requests <> [Nothing])) $ \request -> 
       params = case request of
         Just _ -> []
         Nothing -> [Param message felt False]
-      f = FnDecl q [] [] params panicData [] True (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
+      f = FnDecl q [] [] params panicData [] True InlineNever (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
   when (any ((== q) . fnName) (progFns p))
     (lowError unknownSpan ("duplicate core panic helper " <> nameText q))
   fmap fst $ lowerFn p f $ case request of

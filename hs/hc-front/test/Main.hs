@@ -61,6 +61,12 @@ main = runTests
       ["array_append", "array_snapshot_pop_front", "u64_try_from_felt252"]
   , unit "formatted panic uses the same native Core pipeline"
       (isRight (compileSource "fn main(x: u128) { panic!(\"{}\", x); }" True))
+  , rejects "inline arguments are validated" "#[inline(sometimes)] fn main() {}"
+  , rejects "inline policy cannot be duplicated" "#[inline(never)] #[inline] fn main() {}"
+  , rejects "always-inline recursion"
+      "#[inline(always)] fn f(x: felt252) -> felt252 { if x == 0 { 0 } else { f(x-1) } }"
+  , unit "unmetered mutually recursive always-inline rejected" (isLeft (compileSource
+      "#[inline(always)] fn f(n:u32)->u32 { g(n) } fn g(n:u32)->u32 { if n==0 {0} else {f(n-1)} }" False))
   , rejects "mismatched result" "fn main() -> bool { 42 }"
   , rejects "bound check on numeric literal" "fn main() -> u8 { 256 }"
   , rejects "unknown name" "fn main() -> felt252 { missing }"
