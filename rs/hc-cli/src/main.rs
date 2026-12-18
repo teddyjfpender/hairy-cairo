@@ -349,13 +349,14 @@ fn compile(
 ) -> Result<Vec<output::Artifact>, Failure> {
     let strict = options.policy.require_complete;
     let target = program_target(program, options.target_cairo)?;
-    if (strict || options.cert_v1.is_some() || options.claims.is_some())
-        && program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")
-    {
-        return Err(Failure::Unsupported("enum_match_v2 has no v1 checker rule".into()));
-    }
     let claims =
         options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
+    if matches!(claims, ClaimsArg::Baseline)
+        && (options.cert_v1.is_some() || options.claims.is_some())
+        && program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")
+    {
+        return Err(Failure::Unsupported("enum_match_v2 requires registry claims".into()));
+    }
     let entries = if let Some(path) = entry_costs {
         if !strict && (options.cert_v1.is_some() || options.claims.is_some()) {
             return Err(
