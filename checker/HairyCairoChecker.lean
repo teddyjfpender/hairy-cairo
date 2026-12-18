@@ -6,3 +6,9 @@ import HairyCairoChecker.Check
 import HairyCairoChecker.Registry
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.Sha256
+import HairyCairoChecker.Opt.Canon
+import HairyCairoChecker.Opt.Sim
+import HairyCairoChecker.Opt.Casm
+import HairyCairoChecker.Opt.Exec
+import HairyCairoChecker.Opt.O2
+import HairyCairoChecker.Opt.O1

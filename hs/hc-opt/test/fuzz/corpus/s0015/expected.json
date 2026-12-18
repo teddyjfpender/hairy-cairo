@@ -1,0 +1,71 @@
+{
+ "seed": 15,
+ "class": "ok",
+ "checker": "accepted",
+ "upstream": {
+  "0": {
+   "status": "success",
+   "values": [
+    "2",
+    "3"
+   ],
+   "steps": 13
+  },
+  "1": {
+   "status": "success",
+   "values": [
+    "6",
+    "3"
+   ],
+   "steps": 21
+  },
+  "2": {
+   "status": "success",
+   "values": [
+    "18",
+    "3"
+   ],
+   "steps": 29
+  },
+  "3": {
+   "status": "success",
+   "values": [
+    "54",
+    "3"
+   ],
+   "steps": 37
+  },
+  "5": {
+   "status": "success",
+   "values": [
+    "486",
+    "3"
+   ],
+   "steps": 53
+  },
+  "8": {
+   "status": "success",
+   "values": [
+    "13122",
+    "3"
+   ],
+   "steps": 77
+  },
+  "13": {
+   "status": "success",
+   "values": [
+    "3188646",
+    "3"
+   ],
+   "steps": 117
+  },
+  "40": {
+   "status": "success",
+   "values": [
+    "24315330918113857602",
+    "3"
+   ],
+   "steps": 333
+  }
+ }
+}

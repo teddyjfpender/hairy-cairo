@@ -61,5 +61,5 @@ test-suite hc-opt-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  other-modules:  CasmVm
-  build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core, hc-sierra, aeson, bytestring
+  other-modules:  CasmVm O2Check Fuzz
+  build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core, hc-sierra, aeson, bytestring, directory, process

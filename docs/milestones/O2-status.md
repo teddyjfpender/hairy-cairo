@@ -100,7 +100,7 @@ over generated loops is open (§4).
 | Cairo → Sierra (upstream) | trusted | upstream 2.19.6 |
 | Sierra → Sierra (O1, `hc-opt`) | **UNCHECKED** | `hc-cert/sierra-opt/v0` has no `hc-check` entry and no Lean lemma ([O1-status §4](O1-status.md)) |
 | O1 Sierra → CASM (upstream, unmetered) | **not checked** | `hc-oracle casm` cannot lower these loops without gas metadata ("unexpected cycle during cost computation"); `hc-hs` is the only certifying producer for unmetered Sierra and lacks `int_range_try_new` (4 workloads) |
-| CASM → CASM, rewritten loop functions (`hc-o2`) | **UNCHECKED** | each run writes `hc-cert/casm-o2/v0` with a per-loop witness, an old→new pc map and 8 obligations per rewritten function (OBL-O2-SIM, -FRAME, -DELETE, -ROTATE, -IV, -AFFINE, -FLOAT, -RELOC), all `"status": "UNCHECKED"`; no checker entry exists |
+| CASM → CASM, rewritten loop functions (`hc-o2`) | **checked under a trusted lift** (branch `r4/o2check`) | `hc-check casm-o2` accepts hc-o2's output on all 7 workloads (rules seen: FRAME, AFFINE, IV, CONST, invariant homes, ROTATE) and under each of `--no-iv`, `--no-const`, `--no-copies`, `--no-rotate` on the 7 hc-opt-test fixtures; it rejects review 3's pre-fix two_acc and acc_mul2 outputs. Proof: `checkLoop_sound` (Lean, no axioms beyond propext/Choice/Quot.sound). Trusted: the symbolic lift, LIFT-1..6 (04 addendum O2C.5). Not a v1 certificate: `check_sound` does not cover it |
 | CASM, functions O2 did not touch | **checked, `partial`** on 3 workloads | `hc-o2 --v1` carries `hc-hs`'s `sierra-casm/v1` certificate over to the O2 CASM; `hc-check sierra-casm` accepts it (table below). Changing one certified word makes `hc-check` reject (OBL-GLUE-INSTANCE), per the `o2/casm` report |
 
 `hc-check` verdicts on the carried-over v1 certificates (from `bench/o2/results.json`, re-run):
@@ -121,18 +121,30 @@ and O2). `check_sound` (now proved with calls, [M1-status §6](M1-status.md)) ap
 of these programs: no certificate is `complete`, and the rewritten functions have no v1 claims
 at all.
 
-**What would check it.** Of the eight obligations, four (SIM, DELETE, FLOAT, RELOC) look
-mechanically checkable from the witness; FRAME, IV and AFFINE need an induction over loop
-iterations, and ROTATE a small equivalence (per the `o2/casm` report; not yet attempted).
+**Checker and fuzzer (branch `r4/o2check`).** `hc-check casm-o2` checks the rewritten
+functions by translation validation (04 addendum O2C.5). Mutation test (hc-opt-test): of 829
+single-instruction mutants of the 7 fixtures' O2 output, 8 were accepted, all equivalent
+(`[ap+0] = 0` gap pushes in u128_checked and div12289) on n = 0..30. The differential fuzzer
+(`hs/hc-opt/test/fuzz`, `make fuzz-o2`) compares upstream, O1 and O2 on generated loops; seeds
+40..399 found one O2 miscompile (seed 110, below), which `hc-check casm-o2` rejects.
+
+**Open hc-o2 bug (fuzz seed 110, pinned in `hs/hc-opt/test/fuzz/corpus/s0110`).** On a `break`
+exit path inside the loop, O1's CASM pushes constants (`[ap+0] = 26`, `[ap+0] = 5`) and then
+reads them by position (`[ap+0] = [ap-1] * [ap-7]`, `[ap+0] = [ap-3] + [ap-8]`). hc-o2's O2-CONST
+folds those pushes and rewrites the reads with the wrong constants: the exit computes
+`[ap-6] + 5` where O1 computes `[ap-8] + 26`, so `f2` comes back 10 instead of 31 for n ≥ 8.
+`hc-check casm-o2` rejects it ("returned values differ: old 26 + v, new 5 + v"). The fix belongs
+in hc-o2's constant folding (resolve exit-path reads against the pushes on that path); it is
+not made here.
 
 ## 4. Open
 
-- A differential fuzzer over generated loop shapes for `hc-o2` (review 3 finding 1 suggests it;
-  only the 7 workloads and the 2 counterexamples are tested).
+- The seed-110 O2-CONST miscompile above (hc-o2 fix; the pinned case then moves to the agreeing
+  corpus).
+- The lift in `Opt/Exec.lean` is trusted: proving it against `spec/`'s CASM step relation.
 - `bench/o2` cannot pass `hc-opt --lower-with` (review 3 finding 5): `--lower-with` lowers with
   gas metadata and O2's O1 arm is unmetered. A failure stays loud (`o2-run casm` exits non-zero).
 
-- A `casm-o2` checker entry and the Lean lemmas for the inductive obligations.
 - `int_range_try_new` in `hc-hs`, so v1 certificates cover the other four workloads.
 - Gas batching: metered programs are not handled.
 - u128_checked's callee padding holes; loop-entry overhead and the small-`n` regressions (§2).

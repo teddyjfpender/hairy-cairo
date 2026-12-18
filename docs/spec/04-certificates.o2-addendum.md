@@ -39,7 +39,7 @@ new location), `induction_variable` (slot, test and step pcs, sign, `e`, and `af
 and its pcs, or `null`), `rotated`, `prologue` (the old frame's initial sources), `glue_cells`,
 `header_test`, `tail`.
 
-## O2C.2 Obligations (all UNCHECKED)
+## O2C.2 Obligations (checked by `hc-check casm-o2`, under a trusted lift; see O2C.5)
 
 Per rewritten function, together they state that the new function simulates the old one (07
 addendum O2.6):
@@ -55,11 +55,47 @@ addendum O2.6):
 | OBL-O2-FLOAT | code after a merge of different ap offsets is word for word and reads no moved cell |
 | OBL-O2-RELOC | relative jump and call offsets land on their old targets' new pcs; untouched functions are word for word |
 
-What a checker entry needs (open): replay the witness's location map over the old and new
-instruction lists (SIM, DELETE, FLOAT, RELOC are syntactic given the map, so they need no proof
-beyond an executable check); prove the frame invariant by induction over header entries (FRAME,
-ROTATE, IV, AFFINE need the field identities and the CASM step relation of `spec/`). This is
-the per-function shape of ADR 0010's OBL-PC-REFINE, and OBL-PC-MEM for the deleted cells.
+The certificate still writes `"status": "UNCHECKED"` per obligation (hc-o2 is not changed on
+this branch); `hc-check casm-o2` checks them together, not one by one (O2C.5).
+
+## O2C.5 `hc-check casm-o2 <old> <new> <cert>` (translation validation)
+
+`hc-check casm-o2` (also via `hc-check <cert>` for format `hc-cert/casm-o2/v0`, with
+`inputs.casm` / `inputs.optimised` relative to the certificate) checks each rewritten function by
+symbolic execution, not by replaying the obligations one at a time:
+
+1. **Lift** (`checker/HairyCairoChecker/Opt/Exec.lean`, *trusted, not proved*). Both functions
+   are executed symbolically into a `LoopProg` (`spec/HairyCairoSpec/Opt/Loop.lean`): an entry
+   tree from the function entry to the cut point, and a body tree from the cut point back to it
+   or to `ret`. The cut point is the old loop's body (the target of the header test's `jnz`), so
+   rotation is invisible. Values are polynomials over the felt252 field in the cells below the
+   cut `ap`, the arguments and *events* (calls, hints, memory reads, keyed by kind and position
+   on the path). Assumptions:
+   - LIFT-1: `ap` only grows inside a function; cells at and above `ap` are unwritten.
+   - LIFT-2: a call's callee is a black box: its arguments are the event, its returns fresh event
+     atoms; the same call at the same position returns the same values in both programs.
+   - LIFT-3: a hint's outputs are fresh atoms named by hint kind, literal inputs and position;
+     its effect on memory is only those outputs.
+   - LIFT-4: a deduction (`x = y + z`, `x = c * y` with `c ≠ 0`) is a unique solution.
+   - LIFT-5: a read of memory not written on the path (`[[c] + k]`) is an event.
+   - LIFT-6: the CASM model is the felt252 field with the VM's instruction semantics as decoded
+     by `o2-casm/v0`; nothing about `jnz`, `ret` or `call` encoding is proved here.
+2. **State map** (`Opt/O2.lean`). From the witness: new header cells as polynomials over the old
+   ones (frame relocation; IV `d = sign·(s − e)`; affine `w = acc + c` with `c` in an fp home),
+   and invariant cells (`fp` homes, folded constants) as values. Every new body cell read must be
+   in the map; every old cell that matters must be written on every old `next` path.
+3. **`checkLoop`** (`Opt/Sim.lean`): entry trees agree under the map, and the old body with
+   invariants substituted agrees with the new body with the map substituted: same branch
+   conditions (up to sign), same events, same returned values, next cells related. Equality is
+   by a sound normaliser (`Opt/Canon.lean`).
+4. **`checkLoop_sound`** (proved): acceptance implies `LoopProg.Equiv` of the two models for all
+   arguments, event value sequences and fuel. Field identities for IV, AFFINE (including why
+   reading the shifted cell breaks it, review 3) and ROTATE are in `spec/.../Opt/Rules.lean`.
+5. Functions O2 did not rewrite must be equal after relocation (OBL-O2-RELOC).
+
+So the guarantee is: if the lift is faithful (LIFT-1..6), the O2 function computes the same
+outputs and events as the old one. The same machinery checks O1-LOOP (`hc-check o1-loop`,
+O1-status §4).
 
 ## O2C.3 Carrying `sierra-casm/v1` over (checked)
 

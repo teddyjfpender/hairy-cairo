@@ -14,6 +14,13 @@ import HairyCairoChecker
 The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the verifier supplies
 it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
 certificate chose its own semantics). Every v1 verdict names the metadata file it used.
+* `hc-check casm-o2 <upstream.casm.json> <o2.casm.json> <certificate.json>`: an
+  `hc-cert/casm-o2/v0` certificate (`hc-o2`) for the O2 rewrite of upstream's CASM
+  (`HairyCairoChecker/Opt/O2.lean`). In the certificate form above, its `inputs.casm` and
+  `inputs.optimised` are read relative to the certificate.
+* `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:
+  every loop function of the CASM upstream emits for O1's Sierra against the tail-recursive
+  function upstream emits for the original Sierra (`HairyCairoChecker/Opt/O1.lean`).
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -75,12 +82,22 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       | none => "no gas metadata"
     pure s!"{r.summary t.complete}; {used}"
 
+/-- Checks a `casm-o2` certificate against upstream's CASM and the O2 CASM. -/
+def checkCasmO2 (old new cert : System.FilePath) : IO (Except String String) := do
+  pure (Opt.checkO2 (← readJson old) (← readJson new) (← readJson cert))
+
 /-- Checks one file; `true` iff accepted. -/
 def checkFile (path : System.FilePath) (meta? : Option System.FilePath) : IO Bool := do
   let text ← IO.FS.readFile path
   let result ← match Json.parse text with
     | .ok j =>
-      if (j.getObjVal? "format").isOk then do
+      if (j.getObjValAs? String "format").toOption == some "hc-cert/casm-o2/v0" then do
+        let dir := path.parent.getD "."
+        match (j.getObjVal? "inputs").bind fun i => do
+            pure (← i.getObjValAs? String "casm", ← i.getObjValAs? String "optimised") with
+        | .ok (c, o) => checkCasmO2 (dir / c) (dir / o) path
+        | .error e => pure (.error s!"inputs: {e}")
+      else if (j.getObjVal? "format").isOk then do
         let dir := path.parent.getD "."
         match (j.getObjVal? "inputs").bind fun i => do
             pure (← i.getObjValAs? String "sierra", ← i.getObjValAs? String "casm",
@@ -103,6 +120,8 @@ def main (args : List String) : IO UInt32 := do
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] \
+        | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
+        | hc-check o1-loop <upstream casm> <o1 casm> \
         | hc-check type-sizes <sierra>"
       return 2
     | ["type-sizes", s] =>
@@ -112,6 +131,14 @@ def main (args : List String) : IO UInt32 := do
         IO.println (Json.mkObj (sized.map fun (k, n) => (k, Json.num n))).compress
         return 0
       | .error e => IO.eprintln s!"{s}: {e}"; return 1
+    | ["o1-loop", base, o1] =>
+      match Opt.checkO1 (← readJson base) (← readJson o1) with
+      | .ok summary => IO.println s!"{o1}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{o1}: rejected: {reason}"; return 1
+    | ["casm-o2", old, new, cert] =>
+      match ← checkCasmO2 old new cert with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest =>
       let meta? ← match rest with
         | [] => pure none
