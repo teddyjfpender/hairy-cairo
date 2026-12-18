@@ -516,7 +516,26 @@ def check_proposals(args, work):
         invoke(args.opt, base, "-o", base, "--cert", cert, success=False)
         if [p.read_bytes() for p in files] != saved:
             raise ValueError("O1 rejection modified an input, output or neighboring file")
-    print("O1 recovery: both AP and merge regressions lower and run, six output controls passed")
+    # A dictionary needs an implicit GasBuiltin in *both* modes.
+    # Only the automatically metered build has withdrawal barriers
+    # around recursion and a well-founded wallet calculation.
+    source = ROOT / "bench/programs/dict_heavy/program.cairo"
+    base, out, cert = [work / n for n in ("dict.base", "dict.candidate", "dict.cert")]
+    invoke(args.oracle, "compile", source, "--no-gas", "-o", base)
+    action = [args.opt, base, "-o", out, "--cert", cert, "--no-gas"]
+    report = json.loads(invoke(*action, "--lower-with", args.oracle))
+    if report["gas_relation"] != "unmetered" or not any(x["applied"] for x in report["loops"]):
+        raise ValueError("O1 did not use AP-only validation on implicit gas")
+    a, b = [json.loads(invoke(args.runner, "run", p)) for p in (base, out)]
+    if any(a[k] != b[k] for k in ("status", "values", "gas_counter", "builtins")):
+        raise ValueError("unmetered dictionary rewrite changed the VM output")
+    saved = out.read_bytes(), cert.read_bytes()
+    invoke(*action, "--allow-metered", success=False)
+    invoke(args.oracle, "compile", source, "-o", base)
+    invoke(*action, success=False)
+    if saved != (out.read_bytes(), cert.read_bytes()):
+        raise ValueError("conflicting gas modes modified optimizer outputs")
+    print("O1 recovery: AP, merge and implicit GasBuiltin regressions pass, eight output controls pass")
 
 
 def main():

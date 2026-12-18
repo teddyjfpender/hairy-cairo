@@ -3,7 +3,7 @@
 -- | The CASM intermediate form of the O2 pilot (bench/o2/README.md, docs/spec/07-optimiser.o2-addendum.md).
 --
 -- The input is the JSON @o2-run casm@ writes (@"format": "o2-casm/v0"@): one object per
--- instruction, with operands and hints in @cairo-lang-casm@ 2.19.6's own serde shape. Hints stay
+-- instruction, with operands and hints in the @cairo-lang-casm@ serde format. Hints stay
 -- opaque JSON; only their cell references are rewritten ('mapHintCells').
 module HairyCairo.Opt.O2.Casm
   ( Reg (..)
