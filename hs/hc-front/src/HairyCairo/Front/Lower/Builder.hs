@@ -326,8 +326,8 @@ finish v = do
     pure [boxed]
   halt (EndReturn (bs <> ret))
 
-functionCall :: QualName -> [Expr] -> [LVar] -> Build LVar
-functionCall q raw args = do
+functionCall :: Bool -> QualName -> [Expr] -> [LVar] -> Build LVar
+functionCall tailPosition q raw args = do
   f <- findFn q
   refs <- traverse (takeRef . fst) [(x,p) | (x,p) <- zip raw (fnParams f), paramRef p]
   let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
@@ -335,6 +335,15 @@ functionCall q raw args = do
         value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
         [] -> failAt "function with no result"
   outs <- effect (fnImplicits f) (Op "function_call" [UserFn q]) args rets
+  caller <- currentFn
+  live <- gets resources
+  -- Forward panic results intact only when both success and failure have
+  -- the same layout and no local cleanup or ref reordering is required.
+  when (tailPosition && not (fnNoPanic f) && not (fnNoPanic caller)
+        && refs == map paramVar (filter paramRef (fnParams caller))
+        && outputs f == outputs caller && Set.null live) $ do
+    builtins <- traverse getImplicit (fnImplicits caller)
+    halt (EndReturn (builtins <> outs))
   case outs of
     [wrapped] | not (fnNoPanic f) -> enumCase wrapped [\v -> deconstruct v >>= consume, propagatePanic]
     _ -> consume outs

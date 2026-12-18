@@ -27,8 +27,10 @@ import HairyCairo.Front.Types
 lower :: Bool -> Program -> Either FrontError LProgram
 lower metered core = do
   p <- derive core >>= inferEffects metered . liftLoops
-  fns <- forM (progFns p) $ \f -> lowerFn p f (expression (fnBody f))
-  LProgram (progTypes p) <$> linearise p (if metered then map redeposit fns else fns)
+  fns <- forM (progFns p) $ \f -> do
+    lowered <- lowerFn p f (tailExpression (fnBody f))
+    pure (if metered && gas `elem` fnImplicits f then redeposit lowered else lowered)
+  LProgram (progTypes p) <$> linearise p fns
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).
@@ -38,6 +40,21 @@ arguments args = do
     ERef v -> pure (Left v)
     _ -> Right <$> expression x
   traverse (either getVar pure) vals
+
+-- A function's last branch has no downstream join. Terminate each arm
+-- directly, even inside nested lets or early returns. This also exposes
+-- tail calls whose entire return ABI can be forwarded by the caller.
+tailExpression :: Expr -> Build LVar
+tailExpression e = at (exprSpan e) $ case exprKind e of
+  ELet p rhs body -> expression rhs >>= bind p >> tailExpression body
+  ESeq a b -> expression a >> tailExpression b
+  EIf cond yes no -> condition cond (emitResult yes) (emitResult no)
+  EMatch value arms -> expression value >>= \v -> matchValue emitResult v arms
+  ECall (CallFn q []) args -> arguments args >>= functionCall True q args
+  _ -> expression e
+
+emitResult :: Expr -> Build LVar
+emitResult e = tailExpression e >>= finish
 
 expression :: Expr -> Build LVar
 expression (Expr ty sp kind) = at sp $ case kind of
@@ -58,10 +75,10 @@ expression (Expr ty sp kind) = at sp $ case kind of
   ESnapshot x -> expression x >>= snapshot
   EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
   EIf cond yes no -> condition cond (expression yes) (expression no)
-  EMatch value arms -> expression value >>= \v -> matchValue v arms
-  EReturn x -> expression x >>= finish
+  EMatch value arms -> expression value >>= \v -> matchValue expression v arms
+  EReturn x -> emitResult x
   EPanic x -> expression x >>= panicArray
-  ECall (CallFn q []) args -> arguments args >>= functionCall q args
+  ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
   _ -> failAt "unresolved call or loop after monomorphisation"
@@ -109,22 +126,22 @@ bind p v = case p of
       unless (length fields == length values) (failAt "product binding arity")
       zipWithM_ bind fields values
 
-matchValue :: LVar -> [MatchArmC] -> Build LVar
-matchValue v arms = do
+matchValue :: (Expr -> Build LVar) -> LVar -> [MatchArmC] -> Build LVar
+matchValue lowerArm v arms = do
   t <- varType v
   ds <- typesOf
   case arms of
-    MatchArmC p action : _ | irrefutable p -> bind p v >> expression action
+    MatchArmC p action : _ | irrefutable p -> bind p v >> lowerArm action
     _ | Just ts <- variants ds t -> do
           let hit i (MatchArmC (PVariant _ j _) _) = i == j
               hit _ (MatchArmC p _) = irrefutable p
               arm i payload = case find (hit i) arms of
-                Just (MatchArmC (PVariant _ _ pat) body) -> bind pat payload >> expression body
-                Just (MatchArmC PWild body) -> expression body
+                Just (MatchArmC (PVariant _ _ pat) body) -> bind pat payload >> lowerArm body
+                Just (MatchArmC PWild body) -> lowerArm body
                 Just (MatchArmC p body) -> do
                   when (t /= peel t) (refuse "binding a snapshot wildcard")
                   enum t i payload >>= bind p
-                  expression body
+                  lowerArm body
                 Nothing -> invalid "non-exhaustive enum match"
           enumCase v [arm i | i <- [0 .. length ts - 1]]
       | otherwise -> numericMatch t arms
@@ -134,8 +151,8 @@ matchValue v arms = do
       PLit n -> do
         x <- literalValue t n
         cond <- equal v x
-        branchBool cond (expression body) (numericMatch t rest)
-      _ | irrefutable p -> bind p v >> expression body
+        branchBool cond (lowerArm body) (numericMatch t rest)
+      _ | irrefutable p -> bind p v >> lowerArm body
         | otherwise -> refuse "match pattern"
 
 opFor :: Text -> [GenericArgC] -> Build Op

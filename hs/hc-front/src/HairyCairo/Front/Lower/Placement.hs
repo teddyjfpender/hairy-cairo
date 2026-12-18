@@ -66,10 +66,11 @@ placement unknown fn
       (Map.keysSet blocks, fn {lfnBlocks = fmap move blocks})
   | otherwise =
       let (covered, enable, disable) = foldl' choose (Set.empty,Set.empty,Set.singleton (lfnEntry fn)) order
-          insert bid b =
-            let pre = [Invoke (plain "disable_ap_tracking") [] [] | Set.member bid disable, not (revokes b)]
+          insert bid original =
+            let b = move original
+                pre = [Invoke (plain "disable_ap_tracking") [] [] | Set.member bid disable, not (revokes b)]
                 post = [Invoke (plain "enable_ap_tracking") [] [] | Set.member bid enable]
-            in b {lblockStmts = pre <> defer (lblockStmts b) <> post}
+            in b {lblockStmts = pre <> lblockStmts b <> post}
       in (covered, fn {lfnBlocks = Map.mapWithKey insert blocks})
   where
     revokes (LBlock (Invoke (Op "revoke_ap_tracking" _) _ _ : _) _) = True

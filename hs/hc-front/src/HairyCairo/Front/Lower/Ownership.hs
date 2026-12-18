@@ -198,13 +198,17 @@ boxedProjection fn =
 -- concrete dereferences. Structural operations accept deferred operands.
 prepare :: Live -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
 prepare direct immediate (Op name _) original args
-  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
+  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop", "bool_to_felt252", "upcast"] = pure []
   | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = pack (zip args args)
   | otherwise = do
       stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
         t <- ty v
         let builtin = nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "SegmentArena", "EcOp", "System", "AddMod", "MulMod"]
-            rhs = name `elem` ["felt252_add","felt252_sub","felt252_mul"] && index == 1 && Set.member src immediate
+            constRhs = name `elem` ["felt252_add","felt252_sub","felt252_mul",
+                                    "bounded_int_add","bounded_int_sub","bounded_int_mul"]
+                    || name `elem` [nameOf (ctor w) <> suffix | ctor <- [uint,sint],
+                                    w <- [8,16,32,64,128], suffix <- ["_eq","_wide_mul"]]
+            rhs = constRhs && index == 1 && Set.member src immediate
         pure [(v,v) | not (builtin || rhs || Set.member src direct)]
       pack (concat stores)
 
@@ -218,7 +222,8 @@ lineariseFn prog unknown raw = do
       d = demandOf fn
       direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                         , Invoke (Op op _) _ outs <- statements
-                        , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box"]
+                        , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
+                                     "bounded_int_wrap_non_zero", "unwrap_non_zero"]
                         , v <- outs]
                         <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                               , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
@@ -232,7 +237,9 @@ lineariseFn prog unknown raw = do
         let required = live d bid
             available = Map.findWithDefault required bid incoming
             afters = drop 1 (scanr before (endLive d end) ss)
-        dead <- destruct prog (available Set.\\ required)
+        dead <- case end of
+          EndMatch (Op "unsafe_panic" _) _ [] -> pure []
+          _ -> destruct prog (available Set.\\ required)
         let previous = Nothing : map Just ss
         body <- fmap concat $ forM (zip3 previous ss afters) $ \(prev,Invoke op args outs,after) -> do
           (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
@@ -240,8 +247,11 @@ lineariseFn prog unknown raw = do
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
               | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
             _ -> prepare direct immediate op args values
-          drops <- destruct prog (Set.fromList outs Set.\\ after)
-          pure (dups <> prefix <> [Invoke op values outs] <> drops)
+          case (op, args, outs) of
+            (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
+            _ -> do
+              drops <- destruct prog (Set.fromList outs Set.\\ after)
+              pure (dups <> prefix <> [Invoke op values outs] <> drops)
         (suffix, end') <- case end of
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args
