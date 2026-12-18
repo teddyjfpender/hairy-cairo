@@ -40,11 +40,36 @@ impl Checker {
     /// Judges the triple stored in `dir`.
     pub fn judge(&self, dir: &Path) -> Result<Verdict> {
         let [sierra, casm, cert] = TRIPLE_FILES.map(|f| dir.join(f));
-        self.judge_files(&sierra, &casm, &cert)
+        self.invoke(SUBCOMMAND, &sierra, &casm, &cert, &[])
     }
 
-    /// Judges a Sierra program, a CASM artifact and a certificate.
-    pub fn judge_files(&self, sierra: &Path, casm: &Path, cert: &Path) -> Result<Verdict> {
+    /// Require the complete kernel, including recomputation of the gas
+    /// amounts from independent costs. Missing solver inputs are fatal.
+    pub fn judge_metered(
+        &self,
+        sierra: &Path,
+        casm: &Path,
+        cert: &Path,
+        meta: &Path,
+        costs: &Path,
+    ) -> Result<Verdict> {
+        self.invoke(
+            "sierra-casm-complete",
+            sierra,
+            casm,
+            cert,
+            &[Path::new("--meta"), meta, Path::new("--costs"), costs],
+        )
+    }
+
+    fn invoke(
+        &self,
+        mode: &str,
+        sierra: &Path,
+        casm: &Path,
+        cert: &Path,
+        flags: &[&Path],
+    ) -> Result<Verdict> {
         let Some(path) = &self.path else {
             return Ok(Verdict::Pending("no checker given".into()));
         };
@@ -52,8 +77,9 @@ impl Checker {
             return Ok(Verdict::Pending(format!("{} is not built", path.display())));
         }
         let out = Command::new(path)
-            .arg(SUBCOMMAND)
+            .arg(mode)
             .args([sierra, casm, cert])
+            .args(flags)
             .output()
             .with_context(|| format!("running {}", path.display()))?;
         let report = |bytes: &[u8]| {
@@ -62,7 +88,7 @@ impl Checker {
         match out.status.code() {
             Some(0) => Ok(Verdict::Accepted),
             Some(1) => Ok(Verdict::Rejected(report(&out.stderr))),
-            Some(2) => Ok(Verdict::Pending(format!(
+            Some(2) if mode == SUBCOMMAND => Ok(Verdict::Pending(format!(
                 "`{} {SUBCOMMAND}` is not supported yet ({})",
                 path.display(),
                 report(&out.stderr)

@@ -13,7 +13,7 @@
 //! | `casm` | `<bin> compile <program.sierra.json> -o <out> --cert-v1 <cert> --claims registry --target-cairo VERSION` | pinned `program.casm.json`, every field but `producer` |
 //! | Sierra text input | compile-sierra <program.sierra> with certificate | same CASM and certificate as JSON input |
 //! | `certificate` | the `<cert>` that `compile` wrote | the oracle's v1 certificate, byte for byte |
-//! | `checked` | `hc-check sierra-casm <pinned sierra> <out> <cert>` | exit 0 |
+//! | `checked` | `hc-check sierra-casm-complete <pinned sierra> <out> <cert> --meta <oracle> --costs <oracle>` | exit 0 |
 //! | `run` | follows `casm` | pinned `run.json` |
 //! | `casm (rust = haskell)` | the two `compile` outputs | each other (D-HS-RS), every field but `producer` |
 //! | `certificate (rust = haskell)` | the two `<cert>`s | each other, byte for byte |
@@ -151,10 +151,17 @@ impl Tally {
     }
 }
 
-/// The oracle's v1 certificate of a corpus program, as a producer must write it.
-fn oracle_certificate(dir: &Path) -> Result<Vec<u8>> {
-    let program = sierra::read_json(&dir.join(SIERRA_JSON))?;
+/// Derive the reference claims and solver inputs once per program. Gas
+/// metadata and costs must come from the linked, versioned oracle, never
+/// from either producer under test.
+fn reference(sierra: &Path, meta: &Path, costs: &Path) -> Result<Vec<u8>> {
+    let text = std::fs::read_to_string(sierra)?;
+    let program = sierra::from_json_str(&text)?;
     let cert = certificate::v1::sierra_casm_with(&program, certificate::v1::Claims::Registry)?;
+    let amounts = certificate::gas_meta(&program, text.as_bytes())?;
+    let prices = hc_oracle::gas_costs::gas_costs(&program, text.as_bytes())?;
+    std::fs::write(meta, hc_core::to_canonical(&amounts)? + "\n")?;
+    std::fs::write(costs, hc_core::to_canonical(&prices)? + "\n")?;
     Ok((hc_core::to_canonical(&cert)? + "\n").into_bytes())
 }
 
@@ -320,6 +327,10 @@ pub fn run(
         let pinned_text = std::fs::read(&sierra_text)?;
         let pinned_casm = without_producer(&std::fs::read(dir.join(CASM_JSON))?)
             .with_context(|| format!("{program}: pinned CASM is not a JSON object"))?;
+        let meta = scratch.join(format!("{program}.meta.json"));
+        let costs = scratch.join(format!("{program}.costs.json"));
+        let expected_cert = reference(&sierra_json, &meta, &costs)
+            .with_context(|| format!("{program}: producing reference claims and gas inputs"))?;
         for implementation in implementations {
             let name = implementation.name;
             let stage = format!("sierra-text ({name} = oracle)");
@@ -364,10 +375,6 @@ pub fn run(
 
             let stage = format!("certificate ({name} = oracle)");
             let written = compiled.then(|| Ok(Outcome::Output(std::fs::read(&cert)?)))?;
-            let expected_cert = match written {
-                Outcome::Output(_) => oracle_certificate(dir)?,
-                _ => Vec::new(),
-            };
             let cert_equal = tallies.entry(stage.clone()).or_default().check(
                 &stage,
                 &program,
@@ -375,9 +382,9 @@ pub fn run(
                 &expected_cert,
             );
 
-            let stage = format!("checked ({name}, hc-check sierra-casm)");
+            let stage = format!("checked ({name}, hc-check sierra-casm-complete)");
             let verdict = compiled.then(|| {
-                Ok(match checker.judge_files(&sierra_json, &out, &cert)? {
+                Ok(match checker.judge_metered(&sierra_json, &out, &cert, &meta, &costs)? {
                     Verdict::Accepted => Outcome::Output(Vec::new()),
                     Verdict::Rejected(why) => Outcome::Failed(format!("rejected: {why}")),
                     Verdict::Pending(why) => Outcome::Pending(why),
