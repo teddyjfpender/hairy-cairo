@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "recursion_fib",
   "claimed": true,
-  "description": "the certificate of recursion_fib presented with the Sierra and CASM of sha256_words",
+  "description": "the certificate of recursion_fib presented with the Sierra and CASM of serde_roundtrip",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "sha256_words"
+      "with": "serde_roundtrip"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
   },
   "forged_sha256": {
-    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
-    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
     "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
   },
   "execution": {

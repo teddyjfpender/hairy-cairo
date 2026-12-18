@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "perturb-gas-constant",
+  "case": "erc20_transfer",
+  "claimed": false,
+  "description": "statement 311 (withdraw_gas): gas constant at pc 543 (`[fp + -7] = [ap + 0] + 29390, ap++`) changed from 29390 to 29389",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 544,
+      "from": "29390",
+      "to": "29389"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "288b560bac800fcb8147c502658333f9975d1744f84e957eaa2c32e295403cd1",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "forged_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "bfde1078fbea08793631bc48402873eb8d7d398c24aae1c419b770218577f218",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "gas"
+  }
+}

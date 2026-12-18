@@ -324,6 +324,13 @@ B_DOCUMENTED = {
     "i128_math.drop-hint-assert", "i128_math.swap-hint-kind", "i8_math.swap-hint-kind",
     "poseidon_hash.swap-hint-kind", "sha256_words.swap-hint-kind", "shifts_pow2.drop-hint-assert",
     "shifts_pow2.swap-hint-kind",
+    # The Starknet-pattern corpus programs (r4/prod) add 8 of the same kinds, all in forms the
+    # registry does not certify: `withdraw_gas` reading the builtin cost table (5 constants and one
+    # hint), `u128s_from_felt252` and `felt252_dict_squash`.
+    "account_multisig.perturb-gas-constant", "erc20_allowance.perturb-gas-constant",
+    "merkle_claim.perturb-gas-constant", "u256_checked_math.perturb-gas-constant",
+    "tx_nonce_hash.perturb-gas-constant", "tx_nonce_hash.swap-hint-kind",
+    "tx_nonce_hash.drop-hint-assert", "serde_roundtrip.swap-hint-kind",
 }
 FALSE_CLAIM = "becomes claimed, and must then be rejected, once the producers"
 

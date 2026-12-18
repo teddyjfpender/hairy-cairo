@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "erc20_transfer",
+  "claimed": true,
+  "description": "the certificate of erc20_transfer presented with the Sierra and CASM of felt_arith",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "felt_arith"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "288b560bac800fcb8147c502658333f9975d1744f84e957eaa2c32e295403cd1",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "forged_sha256": {
+    "sierra": "8049732d8cac155d3e44f004144f332704e7238ce77e2afbc7f8fa44ffb191e6",
+    "casm": "f05e0909d28f3997d5d772f7696e42511ec17449c9939e7f2bdd2c37639b2bef",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

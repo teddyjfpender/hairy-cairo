@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "multicall_calldata",
+  "claimed": true,
+  "description": "the certificate of multicall_calldata presented with the Sierra and CASM of mutual_recursion",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "mutual_recursion"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b0ac104ce5d6404d5a72931d6ac5fce6f643109720038fb76b25e39357eed096",
+    "casm": "ff8306b6a6e04849bf0bdda32ee4f735864b42a504be53ce0e9d2eff5892fd1c",
+    "cert": "66c6d854f778cf5aa1cca1d66d9f085d178677d756e4ee4a388ca8ef9475927b"
+  },
+  "forged_sha256": {
+    "sierra": "d0b3bbb3098ad2cc70195363d2c9b165483ad8a89b13beab24bdc5f152b5d3a9",
+    "casm": "4a6795c3269b8f30b5a63252b90a33ac7b4bb88332440b1477c902094432d4aa",
+    "cert": "66c6d854f778cf5aa1cca1d66d9f085d178677d756e4ee4a388ca8ef9475927b"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

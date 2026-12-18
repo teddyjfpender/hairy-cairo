@@ -5,11 +5,11 @@
   "operator": "bind-other-programs",
   "case": "u256_math",
   "claimed": true,
-  "description": "the certificate of u256_math presented with the Sierra and CASM of u32_math",
+  "description": "the certificate of u256_math presented with the Sierra and CASM of u256_muldiv",
   "edits": [
     {
       "op": "swap-programs",
-      "with": "u32_math"
+      "with": "u256_muldiv"
     }
   ],
   "base_sha256": {
@@ -18,8 +18,8 @@
     "cert": "086dd9efc7990e0872e98655afef852254ab6c7adbff459195a4fe2b5b79cca9"
   },
   "forged_sha256": {
-    "sierra": "9413c0d4f7c5e9bbf5c6b77463e89f8ffecd96270b051e80bbce22297cd7f3fc",
-    "casm": "bf72e479359df1d914065ac5dbeb2440b5fe1dced5f255611be3af96e02c5440",
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
     "cert": "086dd9efc7990e0872e98655afef852254ab6c7adbff459195a4fe2b5b79cca9"
   },
   "execution": {
