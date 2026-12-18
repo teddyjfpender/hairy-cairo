@@ -28,6 +28,7 @@ Writes bench/board/results.json and bench/board/BOARD.md (unless --only or --mod
 
 import argparse
 import concurrent.futures
+from hashlib import sha256
 import json
 import math
 import os
@@ -39,6 +40,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+from fetch_corelib import CURRENT, verify_tree  # noqa: E402
+from release_corpus import CORPUS, verify as verify_corpus  # noqa: E402
+
 RUNNERS = REPO / "build/runners/release"
 O1_RUN = os.environ.get("O1_RUN", str(RUNNERS / "o1-run"))
 O1_RUN_FORK = os.environ.get("O1_RUN_FORK", str(RUNNERS / "o1-run-fork"))
@@ -89,7 +94,7 @@ def discover():
         j = json.loads(f.read_text())
         return j["reference"], [j["alternate"]]
 
-    for d in sorted((REPO / "conformance/corpus").iterdir()):
+    for d in sorted(CORPUS.iterdir()):
         if (d / "program.cairo").exists():
             progs[f"corpus/{d.name}"] = {"src": d / "program.cairo", "ref": [], "alts": [], "cairo0": []}
     for d in sorted((REPO / "bench/programs").iterdir()):
@@ -133,7 +138,7 @@ def show(cmd):
     # Record portable commands even when the binaries were copied aside
     # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
-    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "HC_SUPEROPT", "O1_RUN_FORK", "FORK_CORELIB"):
+    for key in ("O1_RUN_FORK", "O1_RUN", "O2_RUN", "UPSTREAM_CORELIB", "HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "HC_SUPEROPT", "FORK_CORELIB"):
         if path := os.environ.get(key):
             text = text.replace(path, "$" + key)
     if C0_PYTHON:
@@ -199,7 +204,8 @@ def one(name, prog, mode, tools):
     w = WORK / mode / name.replace("/", "__")
     w.mkdir(parents=True, exist_ok=True)
     gas = ["--gas"] if mode == "metered" else []
-    row = {"program": name, "mode": mode, "input": prog["ref"], "commands": {}, "notes": []}
+    row = {"program": name, "mode": mode, "input": prog["ref"], "commands": {}, "notes": [],
+           "source_sha256": sha256(prog["src"].read_bytes()).hexdigest()}
     base = w / "base.sierra.json"
     try:
         sh([O1_RUN, "sierra", prog["src"], "--corelib", UPSTREAM_CORELIB, *gas, "-o", base])
@@ -217,6 +223,7 @@ def one(name, prog, mode, tools):
     except Failed as e:
         row["skipped"] = f"upstream cannot run: {e}"
         return row
+    row["sierra_sha256"] = sha256(base.read_bytes()).hexdigest()
     arms = {"upstream": ref[tuple(prog["ref"])]}
     row["commands"]["upstream"] = show([O1_RUN, "run", base, *argv(prog["ref"]), *gas_args(mode)])
     def profile(sierra, casm):
@@ -271,9 +278,10 @@ def one(name, prog, mode, tools):
     o1 = base
     o1_report = None
     o1_cmd = None
+    validation = "--no-gas" if mode == "unmetered" else "--allow-metered"
     for cfg in O1_LADDER[mode]:
         cand = w / f"o1.{cfg[3]}.{cfg[1]}.sierra.json"
-        cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1.{cfg[3]}.{cfg[1]}.cert.json", *cfg, "--allow-metered"]
+        cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1.{cfg[3]}.{cfg[1]}.cert.json", *cfg, validation]
         try:
             rep = jline(sh(cmd))
             if not any(lp.get("applied") for lp in rep.get("loops", [])) and not any(r.get("rewrites") for r in rep.get("ranges", [])):
@@ -455,7 +463,7 @@ def one(name, prog, mode, tools):
             cand = w / f"o1-strict-{idx}.sierra.json"
             c = w / f"o1-strict-{idx}.casm.json"
             cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1-strict-{idx}.cert.json",
-                   *cfg, "--allow-metered"]
+                   *cfg, validation]
             try:
                 report = jline(sh(cmd))
                 if not any(lp["applied"] for lp in report.get("loops", [])):
@@ -770,6 +778,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
+    verify_tree(Path(UPSTREAM_CORELIB).parent, CURRENT)
+    verify_corpus(CORPUS)
     for program, expected in ((O1_RUN, "o1-run"), (O2_RUN, "o2-run")):
         if sh([program, "--version"]).stdout.strip() != f"{expected} 2.22.0":
             raise Failed(f"expected the Cairo 2.22.0 {expected} binary from make runners")
@@ -802,6 +812,9 @@ def main():
     rows.sort(key=lambda r: (MODES.index(r["mode"]), order[r["program"]]))
     doc = {
         "format": "hc-board/v0",
+        "cairo_version": CURRENT.version,
+        "corelib_sha256": CURRENT.tree_sha256,
+        "corpus_sha256": sha256((CORPUS / "MANIFEST.sha256").read_bytes()).hexdigest(),
         "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes "
         "them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering, unrolling and final compaction under "
         "certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. "

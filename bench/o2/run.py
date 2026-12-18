@@ -18,6 +18,7 @@ variant returns exactly the upstream build's status and values, and unless `o2-r
 `--casm` reproduces `o1-run run` on O1's Sierra (same lowering, same VM, same steps).
 """
 
+import hashlib
 import json
 import math
 import os
@@ -57,7 +58,7 @@ WORKLOADS = {
     "poseidon_chain": (64, [0, 1, 2, 7], ["poseidon_chain_expert"]),
 }
 
-O1_ARGS = ["--range", "on", "--loop", "stores"]
+O1_ARGS = ["--range", "on", "--loop", "stores", "--no-gas"]
 # hc-o2 variants: label -> arguments (ablations first, the full pass last). R4 = the rewrites
 # added on r4/o2perf (O2-EXITDUP, O2-BOUND, O2-RANGE, O2-INLINE, O2-COPY, O2-PTR, O2-DEADRET); o2_r3 is the
 # O2 of review 3 (every R4 rewrite off), o2_local adds the ones that need no inlining (EXITDUP,
@@ -122,34 +123,54 @@ def same(a, b):
     return (a["status"], a["values"]) == (b["status"], b["values"])
 
 
-def carry_v1(name, o1, o2, o2_casm):
-    """The v1 route (docs/spec/04-certificates.o2-addendum.md O2C.3): hc-hs certifies upstream's
-    CASM for O1's Sierra, hc-o2 --v1 carries the certificate over to the O2 CASM, and hc-check
-    checks it. Returns hc-check's verdict, or why the route does not apply."""
+def checked_stages(name, o1, o2, o2_casm):
+    """Check the base lowering and CASM rewrite as separate steps.
+
+    Rotation can move a statement across a basic block and change its AP
+    delta. A remapped list of instruction addresses can't certify that.
+    Bind the complete base receipt to the actual O1 words, PCs and hints,
+    then replay the optimizing checker against those same instructions.
+    """
     hs = HC_HS or cabal_bin("hc-cli:exe:hc-hs")
-    if not Path(HC_CHECK).exists():
-        return {"status": "not run", "reason": f"{HC_CHECK} not built (make lean)"}
-    v1_casm = WORK / f"{name}.o1.hs.casm.json"
+    base = WORK / f"{name}.o1.casm.json"
+    compiled = WORK / f"{name}.o1.hs.casm.json"
+    assembled = WORK / f"{name}.o1.assembled.json"
     v1 = WORK / f"{name}.o1.hs.cert.json"
-    proc = subprocess.run([str(c) for c in [hs, "compile", o1, "--target-cairo", "2.22.0", "--no-gas", "-o", v1_casm, "--cert-v1", v1]], capture_output=True, text=True)
-    if proc.returncode != 0:
-        return {"status": "not applicable", "reason": "hc-hs: " + proc.stderr.strip().splitlines()[-1]}
-    v1_o2 = WORK / f"{name}.o2.v1.json"
-    artifact = WORK / f"{name}.o2.artifact.json"
-    carry = [o2, WORK / f"{name}.o1.casm.json", "-o", WORK / f"{name}.o2.v1check.casm.json", "--cert", WORK / f"{name}.o2.v1check.cert.json", "--checker", HC_CHECK, "--v1", v1, v1_o2]
-    run(carry, json_out=False)
-    if (WORK / f"{name}.o2.v1check.casm.json").read_bytes() != o2_casm.read_bytes():
+    lower = [hs, "compile", o1, "-o", compiled, "--target-cairo", "2.22.0", "--no-gas",
+             "--cert-v1", v1, "--claims", "registry"]
+    assemble = [O2_RUN, "artifact", base, "-o", assembled]
+    for cmd in (lower, assemble):
+        run(cmd, json_out=False)
+    artifacts = [json.loads(p.read_bytes()) for p in (compiled, assembled)]
+    for doc in artifacts:
+        doc.pop("producer", None)
+    if artifacts[0] != artifacts[1] or json.loads(v1.read_bytes())["upstream"] != "cairo-lang-2.22.0":
+        raise RuntimeError(f"{name}: O1 IR and pinned certificate use different lowerings")
+    check = [HC_CHECK, "sierra-casm-complete", o1, compiled, v1, "--no-gas", "--json"]
+    receipt = json.loads(run(check, json_out=False))
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    if not isinstance(receipt.get("proof_scopes"), dict) or receipt.get("kernel") is not True or receipt != {
+            "format": "hc-check/sierra-casm/v1", "scope": "complete", "mode": "unmetered",
+            "kernel": True, "proof_scopes": receipt["proof_scopes"],
+            "sierra_sha256": digest(o1), "casm_sha256": digest(compiled),
+            "certificate_sha256": digest(v1)}:
+        raise RuntimeError(f"{name}: O1 proof receipt did not validate")
+    proof = WORK / f"{name}.o2.cert.json"
+    replay = [HC_CHECK, "casm-o2", base, o2_casm, proof]
+    verdict = run(replay, json_out=False)
+    prefix = f"{proof}: accepted: casm-o2, "
+    if not verdict.startswith(prefix):
+        raise RuntimeError(f"{name}: rewrite checker did not accept the final O2 CASM")
+    repeated = WORK / f"{name}.o2.repeat.casm.json"
+    repeat = [o2, base, "--sierra", o1, "-o", repeated, "--cert",
+              WORK / f"{name}.o2.repeat.cert.json", "--checker", HC_CHECK]
+    run(repeat, json_out=False)
+    if repeated.read_bytes() != o2_casm.read_bytes():
         raise RuntimeError(f"{name}: hc-o2 is not deterministic")
-    run([O2_RUN, "artifact", o2_casm, "-o", artifact], json_out=False)
-    cert = json.loads(v1_o2.read_text())
-    cert["inputs"] = {"sierra": o1.name, "casm": artifact.name}
-    v1_o2.write_text(json.dumps(cert) + "\n")
-    check = [HC_CHECK, "sierra-casm", o1, artifact, v1_o2, "--no-gas"]
-    proc = subprocess.run([str(c) for c in check], capture_output=True, text=True)
-    verdict = (proc.stdout + proc.stderr).strip().splitlines()[-1].split(": ", 1)[-1]
-    if proc.returncode != 0 or not verdict.startswith("accepted"):
-        raise RuntimeError(f"{name}: hc-check rejected the carried v1 certificate: {verdict}")
-    return {"status": "checked", "commands": [show(carry), show(check)], "verdict": verdict}
+    return {"status": "checked", "stage": "o1", "scope": "complete",
+            "receipt": receipt, "rewrite": verdict[len(prefix):].strip(),
+            "commands": [show(c) for c in (lower, assemble, check, replay, repeat)]}
 
 
 def main():
@@ -201,7 +222,7 @@ def main():
                 ],
             }
 
-        reports["o2"]["sierra_casm_v1"] = carry_v1(name, o1, o2, WORK / f"{name}.o2.casm.json")
+        reports["o2"]["sierra_casm_v1"] = checked_stages(name, o1, o2, WORK / f"{name}.o2.casm.json")
 
         def o2_run(label, k):
             return run([O2_RUN, "run", o1, "--casm", WORK / f"{name}.{label}.casm.json", "--arg", k, "--label", f"hc-opt o1 + hc-o2 {label}"])

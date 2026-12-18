@@ -77,8 +77,8 @@ o2CertificateJson input output sierra loops inlines pcMap =
     , "inputs" .= object (["casm_in" .= input, "casm_out" .= output] <> maybe [] (\s -> ["sierra" .= s]) sierra)
     , "target" .= ("off-chain (ADR 0010 path C): unmetered executable; never a Starknet contract class" :: String)
     , "assumptions" .=
-        ( [ "casm_in is the CASM upstream cairo-lang 2.19.6 produced for the Sierra program (not re-derived here)"
-          , "the CASM semantics of cairo-lang-casm 2.19.6 / cairo-vm: field arithmetic, write-once memory, ap/fp, relative jumps"
+        ( [ "casm_in is a valid lowering of the Sierra program under the selected Cairo version"
+          , "the Cairo VM uses field arithmetic, write-once memory, ap/fp and relative jumps"
           , "callee ap changes are as computed from casm_in (every ret of a callee agrees)"
           , "O2-RANGE only: the caller of the entry function passes a value of the declared Sierra type for its last parameter (an unsigned integer below 2^128), the invariant upstream's own code assumes of every typed value"
           , "O2-RANGE only: after a call whose callee has no fixed ap change, upstream's code reads no cell pushed before the call ap-relatively (checked: no reference below the callee's return cells)"

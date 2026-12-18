@@ -39,7 +39,7 @@ pub(super) fn o1(store: &Store) -> Result<Option<Vec<u8>>> {
             .arg(&path)
             .arg("--cert")
             .arg(store.path("o1.trace"))
-            .args(["--loop", "stores", "--range", "off"]);
+            .args(["--loop", "stores", "--range", "off", "--no-gas"]);
         let Some(status) = run(cmd)? else { return Ok(None) };
         if !status["loops"]
             .as_array()

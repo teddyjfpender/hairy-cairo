@@ -21,10 +21,10 @@ only that step. The seven-workload results below predate the gate. See the
 
 ```
 bench/o1/workloads/W.cairo
-  -> o1-run sierra                    (upstream 2.19.6)            W.sierra.json
-  -> hc-opt --range on --loop stores  (O1, UNCHECKED)              W.o1.sierra.json
+  -> o1-run sierra                    (upstream 2.22.0)            W.sierra.json
+  -> hc-opt --no-gas --range on --loop stores  (O1, UNCHECKED)              W.o1.sierra.json
   -> o2-run casm                      (upstream Sierra->CASM)      W.o1.casm.json   (o2-casm/v0)
-  -> hc-o2 --checker hc-check --sierra W.o1.sierra.json [--no-…] --cert C [--v1 IN OUT]  (O2)   W.o2.casm.json + C (casm-o2/v0)
+  -> hc-o2 --checker hc-check --sierra W.o1.sierra.json [--no-…] --cert C  (O2)   W.o2.casm.json + C (casm-o2/v0)
   -> o2-run run W.o1.sierra.json --casm W.o2.casm.json --arg n
 ```
 
@@ -43,6 +43,15 @@ with exit code 3. The conformance gate compares their instructions, hints,
 signature sizes, statement maps and reassembled words against the pinned
 lowering in `o2-run`.
 
+The current runner checks two separate proof obligations for each headline O2 result.
+`hc-hs` lowers the O1 Sierra with registry claims. Its complete artifact must match the
+reassembled O1 IR, including all instructions, hints and words, except the producer
+label. `hc-check sierra-casm-complete` must issue a receipt for those exact bytes. The
+runner also requires `hc-check casm-o2` to accept the final rewrite of that IR. Rotating
+a loop changes AP and branch boundaries, so remapping PCs in the original certificate
+is insufficient. These checks begin at O1 Sierra. The initial `hc-opt` transformation
+remains a separate, unverified step in this historical benchmark.
+
 The `o2-casm/v0` JSON document contains these fields.
 
 - `functions`: `name`, `entry` pc, `entry_statement`, and `params`/`returns` cell counts;
@@ -57,11 +66,13 @@ The `o2-casm/v0` JSON document contains these fields.
 cd bench/o1/runner && CARGO_TARGET_DIR=<t> cargo build --release --offline      # o1-run
 cd bench/o2/runner && CARGO_TARGET_DIR=<t> cargo build --release --offline      # o2-run
 cd hs && cabal build --offline hc-opt:exe:hc-opt hc-opt:exe:hc-o2 hc-cli:exe:hc-hs
-make lean                                                                       # hc-check (optional)
+make lean                                                                       # hc-check
 python3 -I bench/o2/run.py        # writes bench/o2/results.json and prints the tables
 ```
 
-Environmen## Results (2026-12-18, r4, `python3 -I bench/o2/run.py`, exit 0)
+See the command header of [run.py](run.py) for tool, corelib and scratch path settings.
+
+## Historical results under Cairo 2.19.6 (2026-12-18, r4, `python3 -I bench/o2/run.py`, exit 0)
 
 Each cell is steps / range checks / holes / bytecode words. Runtime input `n`, no gas. "o2 r3" is
 the `o2_r3` ablation (every r4 rewrite off), which reproduces review 3's O2.
@@ -102,7 +113,7 @@ The differential inputs pass on every arm: n in {0, 1, 2, 7, 64}, and for div122
   shrinks on fib (30 vs 52) and recurrence (97 vs 112).
 - **Holes:** one per O2 row; u128_checked keeps kernel's 2701 padding holes.
 
-### Certificates
+### Historical certificates
 
 - The historical raw runs used `hc-cert/casm-o2/v0` with every obligation UNCHECKED, including
   OBL-O2-EXITDUP, -BOUND, -COPY, -PTR (per loop, when used) and OBL-O2-INLINE, -RANGE, -DEADRET
@@ -110,8 +121,8 @@ The differential inputs pass on every arm: n in {0, 1, 2, 7, 64}, and for div122
 - On felt_loop, pedersen_chain and poseidon_chain, `hc-check sierra-casm` accepts the
   `sierra-casm/v1` certificate carried to the O2 CASM: 8, 10 and 10 certified statements, as in
   review 3 (`results.json`, `sierra_casm_v1`).
-- The other four workloads have no v1 certificate, because `hc-hs` does not support
-  `int_range_try_new`.
+- The four workloads using `int_range_try_new` lacked full compiler support at the
+  time. The current runner requires complete receipts for all seven O1 lowerings.
 - Negative check (review 3, run by hand): changing one word of a certified statement in
   felt_loop's artifact makes hc-check reject it with `OBL-GLUE-INSTANCE: statement 5 at pc 0`.
 
@@ -124,11 +135,8 @@ The differential inputs pass on every arm: n in {0, 1, 2, 7, 64}, and for div122
 
 ## Open
 
-- **A checker entry for `casm-o2`.** SIM, DELETE, FLOAT, RELOC, COPY, PTR, EXITDUP and DEADRET
-  look like executable checks given the witness; FRAME, IV and AFFINE need an inductive proof;
-  RANGE needs the typing invariant as a hypothesis.
-- **`int_range_try_new` in `hc-hs`**, so that v1 covers fib, recurrence, u128_checked and
-  div12289.
+- **O1-RANGE.** The `o1-loop` proof covers loop transformations. Eliminating range
+  checks requires separate type and range proofs.
 - **Gas.** Only unmetered programs are handled, so gas batching (07 addendum A.7) is not done.
 - **Holes** from callee branch padding (u128_checked), now inside the loop after inlining.
 - **div12289's checked arithmetic** (shifted-domain carries) and **variant threading** after
