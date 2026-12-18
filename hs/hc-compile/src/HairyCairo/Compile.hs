@@ -8,8 +8,6 @@
 --
 -- Differences from upstream, none of which changes the bytes of an accepted program:
 --
--- * The gas solver reproduces the static charges but the additional wallet validation
---   performed by upstream on the annotations is not modelled here.
 -- * Upstream panics (internal invariant failures) are reported as errors.
 module HairyCairo.Compile
   ( CompileError (..)
@@ -36,6 +34,7 @@ import HairyCairo.Casm.Assembly (Body (..), CasmInstr (..), instrWords, opSize, 
 import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Operand (DerefOrImm (..), ResOperand (..), fp)
 import HairyCairo.Compile.ApChange
+import HairyCairo.Compile.Gas (GasWallet, branchWallets, entryWallet)
 import HairyCairo.Compile.Invocation
 import HairyCairo.Compile.Libfuncs (compileInvocation)
 import HairyCairo.Sierra.Json (decodeProgram)
@@ -67,8 +66,8 @@ data StatementInfo = StatementInfo
   }
   deriving stock (Eq, Show)
 
--- | The annotation before a statement (upstream @StatementAnnotations@, without the gas wallet
--- and frame state, which the subset does not use).
+-- | Public annotation before a statement. Wallet and frame checks stay
+-- inside the compiler and do not change the certificate format.
 data Pre = Pre
   { preRefs :: ![(VarId, RefValue)]
   , preApTracking :: !ApTracking
@@ -121,6 +120,7 @@ data Annotation = Annotation
   , anFunction :: !FunctionId
   , anConvergence :: !Bool
   , anEnv :: !Environment
+  , anWallet :: !(Maybe GasWallet)
   }
 
 -- | The state of the statement loop.
@@ -142,16 +142,16 @@ compileProgram = compileProgramWithGas True
 
 -- | Pass False for Sierra built with automatic withdrawals disabled.
 compileProgramWithGas :: Bool -> Program -> Either CompileError CompiledProgram
-compileProgramWithGas gas = compileUsing (if gas then computeMetadata else apMetadata)
+compileProgramWithGas gas = compileUsing gas (if gas then computeMetadata else apMetadata)
 
 -- | Compile metered Sierra with fixed Const costs at function entry
 -- statements. This does not validate a Starknet class. Ordinary Sierra
 -- certificates do not establish these additional constraints.
 compileProgramWithEntryCosts :: Map Int Int -> Program -> Either CompileError CompiledProgram
-compileProgramWithEntryCosts entries = compileUsing (computeMetadataWithEntryCosts entries)
+compileProgramWithEntryCosts entries = compileUsing True (computeMetadataWithEntryCosts entries)
 
-compileUsing :: (Program -> Registry -> Either String Metadata) -> Program -> Either CompileError CompiledProgram
-compileUsing solve prog = do
+compileUsing :: Bool -> (Program -> Registry -> Either String Metadata) -> Program -> Either CompileError CompiledProgram
+compileUsing metered solve prog = do
   reg <- either (Left . RegistryFailure) Right (buildRegistry prog)
   md <- either (Left . MetadataError) Right (solve prog reg)
   let stmts = zip [0 ..] (toList (progStatements prog))
@@ -162,7 +162,7 @@ compileUsing solve prog = do
           , BranchInfo (ToStatement t) _ <- invBranches inv
           , t < i
           ]
-  entries <- foldM (entryAnnotation reg) Map.empty (progFunctions prog)
+  entries <- foldM (entryAnnotation reg md) Map.empty (progFunctions prog)
   final <- foldM (statement reg md backwards) (Loop entries [] 0 0 [] []) stmts
   let instrs = reverse (lpInstructions final)
       infos = reverse (lpInfos final)
@@ -206,9 +206,13 @@ compileUsing solve prog = do
       AssertEq a (ResBinOp op x (Imm v)) -> Right i {instrBody = AssertEq a (ResBinOp op x (Imm (v + toInteger delta)))}
       _ -> Left (AssemblyError "bad relocation")
 
-    entryAnnotation reg acc f = do
+    entryAnnotation reg md acc f = do
       refs <- paramRefs reg f
-      setOrAssert acc (fnEntry f) (Annotation refs (fnId f) False (Environment (ApEnabled 0 BaseFunctionStart) 0 BeforeAllocation))
+      wallet <- if metered
+        then Just <$> either (Left . MetadataError) Right (entryWallet (mdGas md) (fnId f))
+        else pure Nothing
+      let initial = Environment (ApEnabled 0 BaseFunctionStart) 0 BeforeAllocation
+      setOrAssert acc (fnEntry f) (Annotation refs (fnId f) False initial wallet)
 
     paramRefs reg f = go (-3) (zip [0 ..] (reverse (fnParams f))) Map.empty
       where
@@ -274,10 +278,18 @@ compileUsing solve prog = do
             forM_ (invBranches inv) $ \bi -> do
               let dst = nextStatement idx (biTarget bi)
               unless (isBranchAlign dst) (Left (StatementError idx ("expected branch_align at #" <> show dst)))
+          wallets <- case anWallet ann of
+            Nothing -> pure (replicate (length (ciBranches compiled)) Nothing)
+            Just available -> do
+              let ap = Map.findWithDefault 0 idx (mdVariableValues md)
+              balances <- either (Left . StatementError idx) Right (branchWallets reg (mdGas md) idx ap lf available)
+              unless (length balances == length (ciBranches compiled)) (Left (StatementError idx "gas branch count mismatch"))
+              pure (map Just balances)
           foldM
-            (\l (bi, bc) -> propagate l idx (nextStatement idx (biTarget bi)) ann {anRefs = remaining, anEnv = ciEnvironment compiled} bi bc branching)
+            (\l (bi, bc, wallet) -> propagate l idx (nextStatement idx (biTarget bi))
+              ann {anRefs = remaining, anEnv = ciEnvironment compiled, anWallet = wallet} bi bc branching)
             lp1
-            (zip (invBranches inv) (ciBranches compiled))
+            (zip3 (invBranches inv) (ciBranches compiled) wallets)
 
     findFunction f = find ((== f) . fnId) (progFunctions prog)
 
@@ -331,7 +343,7 @@ compileUsing solve prog = do
         setOrAssert
           (lpAnnotations lp)
           dst
-          (Annotation refs' (anFunction ann) (not mustSet) (Environment tracking stackSize (envFrame (anEnv ann))))
+          (Annotation refs' (anFunction ann) (not mustSet) (Environment tracking stackSize (envFrame (anEnv ann))) (anWallet ann))
       pure lp {lpAnnotations = anns}
 
     takeAnnotation backwards lp idx = case Map.lookup idx (lpAnnotations lp) of
@@ -395,6 +407,7 @@ setOrAssert anns idx new = case Map.lookup idx anns of
     unless (anFunction old == anFunction new) (err "inconsistent function id")
     unless (envApTracking (anEnv old) == envApTracking (anEnv new)) (err "inconsistent ap tracking at a merge")
     unless (envFrame (anEnv old) == envFrame (anEnv new)) (err "inconsistent frame state at a merge")
+    unless (anWallet old == anWallet new) (err "inconsistent gas wallet at a merge")
     unless (Map.size (anRefs old) == Map.size (anRefs new)) (err "variable count mismatch at a merge")
     forM_ (Map.toList (anRefs new)) $ \(v@(VarId n), actual) -> case Map.lookup v (anRefs old) of
       Nothing -> err ("missing variable [" <> show n <> "] at a merge")

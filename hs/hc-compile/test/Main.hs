@@ -8,12 +8,15 @@ import Control.Monad (filterM)
 import Data.Aeson (FromJSON (..), eitherDecodeFileStrict, withObject, (.:))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
-import Data.List (sort)
+import Data.List (isInfixOf, sort)
+import qualified Data.Map.Strict as Map
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile
+import HairyCairo.Compile.Gas (GasInfo (..), Token (..), entryWallet, branchWallets)
+import HairyCairo.Sierra.Program (Function (..), FunctionId (..))
 import HairyCairo.Sierra.Assembly (readSierra)
-import HairyCairo.Sierra.Registry (RegistryError (..))
+import HairyCairo.Sierra.Registry (Kind (..), Libfunc (..), Registry (..), RegistryError (..), Signature (..))
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath ((</>))
 import Test.QuickCheck (Property, counterexample, ioProperty, (.&&.))
@@ -118,7 +121,64 @@ enumMatchV2 = unit "enum_match_v2 checks each leaf and adjusts the AP-backed pay
       , 4613515612218425341, 5, 290341444919459839, 1
       ] <> concat (replicate 3 [5193354047062507520, 2345108766317314046])
 
+-- A forged statement variable must not underfund either side of a
+-- branch, even if the other side is affordable. The comparisons below
+-- also exercise sparse balance equality at joins.
+walletTests :: [Test]
+walletTests =
+  [ check "a single missing gas unit rejects a charged instruction" $
+      rejected (charge [(TConst,99)] KJump [] 0)
+  , check "a missing builtin token rejects its use" $
+      rejected (charge [(TConst,200)] KPedersen [] 0)
+  , check "a spent token is absent at a merge" $
+      charge [(TConst,200),(TPedersen,1)] KPedersen [] 0 == expected [[]]
+  , check "withdrawal credits only the successful branch" $
+      charge [(TConst,770)] KWithdrawGasAll [(TPedersen,1)] 0 == expected [[(TConst,200),(TPedersen,1)],[]]
+  , check "withdrawal cannot fund its own failure branch" $
+      rejected (charge [(TConst,469)] KWithdrawGas [(TConst,500)] 0)
+  , check "unspent-gas queries observe a balance without consuming it" $
+      charge [(TConst,600)] KUnspentGas [(TConst,600)] 0 == expected [[(TConst,600)]]
+  , check "alignment debits padding and the solved surplus" $
+      charge [(TConst,320)] KBranchAlign [(TConst,100)] 2 == charge [(TConst,200)] KJump [] 0
+      && charge [(TConst,320)] KBranchAlign [(TConst,99)] 2 /= charge [(TConst,200)] KJump [] 0
+  , check "an excessive redeposit is rejected" $
+      rejected (charge [(TConst,100)] KRedepositGas [(TConst,101)] 0)
+  , check "function calls pay the callee and the call overhead" $
+      charge [(TConst,900),(TPedersen,2)] (KFunctionCall callee) [] 0 == expected [[]]
+  , check "coupon refunds deduct unusable tokens" $
+      charge [] (KCouponRefund callee) [(TConst,150),(TPedersen,1)] 0 == expected [[(TConst,550),(TPedersen,1)]]
+  , check "a gas cycle without a withdrawal is rejected only in metered mode" $
+      case readSierra backEdge of
+        Left _ -> False
+        Right p -> case (compileProgram p, compileProgramWithGas False p) of
+          (Left (MetadataError msg), Right _) -> "cycle" `isInfixOf` msg
+          _ -> False
+  ]
+  where
+    check = unit
+    callee = Function (FunctionId 1) [] [] [] 13
+    reg = Registry Map.empty Map.empty Map.empty (Map.singleton (fnId callee) callee)
+    fuel = Map.fromList [(TConst,700),(TPedersen,2)]
+    initial costs = entryWallet (GasInfo Map.empty (Map.singleton (FunctionId 0) (Map.fromList costs))) (FunctionId 0)
+    expected = traverse initial
+    charge before kind vars ap = do
+      wallet <- initial before
+      let gas = GasInfo (Map.fromList [((0,t),n) | (t,n) <- vars]) (Map.singleton (fnId callee) fuel)
+          lf = Libfunc "test" kind (Signature [] [] Nothing)
+      branchWallets reg gas 0 ap lf wallet
+    rejected (Left msg) = "insufficient gas" `isInfixOf` msg
+    rejected (Right _) = False
+    backEdge = BS8.unlines
+      [ "libfunc skip = branch_align;"
+      , "libfunc bounce = jump;"
+      , "start:"
+      , "skip() -> ();"
+      , "again:"
+      , "bounce() { again() };"
+      , "forever@start() -> ();"
+      ]
+
 main :: IO ()
 main = do
   dirs <- programDirs
-  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : enumMatchV2 : map golden dirs)
+  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : enumMatchV2 : walletTests <> map golden dirs)

@@ -10,9 +10,8 @@
 -- @cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs@ (cited, not copied). Orderings
 -- follow upstream exactly: they decide which merge sees which wallet first.
 --
--- Only what the bytes depend on is consumed by the compiler ('gasValue'); the gas wallet that
--- upstream threads through annotations to double-check these values is not modelled (see the
--- package README).
+-- The compiler also replays each signed branch charge on the function's gas
+-- wallet. Underfunding and inconsistent balances at joins are rejected.
 module HairyCairo.Compile.Gas
   ( Token (..)
   , precostTokens
@@ -21,6 +20,9 @@ module HairyCairo.Compile.Gas
   , constCostValue
   , GasInfo (..)
   , gasValue
+  , GasWallet
+  , entryWallet
+  , branchWallets
   , costComputationSteps
   , computePrecost
   , computePostcost
@@ -37,7 +39,7 @@ import qualified Data.IntMap.Strict as IntMap
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
-import HairyCairo.Compile.Topological (reverseTopological)
+import HairyCairo.Compile.Topological (reverseTopological, reverseTopologicalChecked)
 import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
@@ -90,9 +92,9 @@ rcs s r = ConstCost s 0 r 0
 -- | Upstream @BranchCost@, with a separate constructor for negative function costs.
 data BranchCost
   = BCRegular !ConstCost !(Map Token Int)
-  | BCFunction !ConstCost !Int
-  | BCRefund !Int
-  -- ^ Constant part, and the callee's entry statement.
+  | BCFunction !ConstCost !Function
+  | BCRefund !Function
+  -- ^ The solver uses the entry statement, the wallet uses the function ID.
   | BCBranchAlign
   | BCWithdraw !Bool !Bool
   -- ^ Success, with a builtin cost table.
@@ -138,7 +140,7 @@ libfuncCosts reg lf = case lfKind lf of
   KEnableApTracking -> zero
   KDisableApTracking -> zero
   KRevokeApTracking -> zero
-  KFunctionCall f -> pure [BCFunction (steps 2) (fnEntry f)]
+  KFunctionCall f -> pure [BCFunction (steps 2) f]
   KConstAsImmediate _ -> zero
   KStructConstruct -> zero
   KStructDeconstruct _ -> zero
@@ -297,8 +299,8 @@ libfuncCosts reg lf = case lfKind lf of
   KQmBinary _ -> pure [regular (steps 1)]
   KQmPack -> pure [regular (steps 6)]
   KQmUnpack -> pure [regular (rcs 15 5)]
-  KCouponBuy f -> pure [BCFunction (steps 0) (fnEntry f)]
-  KCouponRefund f -> pure [BCRefund (fnEntry f)]
+  KCouponBuy f -> pure [BCFunction (steps 0) f]
+  KCouponRefund f -> pure [BCRefund f]
   KCouponCall _ -> pure [regular (steps 2)]
   KDummyCall _ _ -> pure [regular (steps 2)]
   KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
@@ -371,8 +373,8 @@ preContext = Context full withdrawal requirement
       bc ->
         let cost = case bc of
               BCRegular _ pre -> Pre pre
-              BCFunction _ entry -> walletAt entry
-              BCRefund entry -> subC zeroC (walletAt entry)
+              BCFunction _ f -> walletAt (fnEntry f)
+              BCRefund f -> subC zeroC (walletAt (fnEntry f))
               _ -> zeroC
          in addC cost (walletAt target)
 
@@ -391,8 +393,8 @@ postContext apVar pre = Context full withdrawal requirement
               BCBranchAlign ->
                 let ap = apVar idx
                  in Post (if ap == 0 then 0 else constCostValue (ConstCost 1 ap 0 0))
-              BCFunction c entry -> addC (walletAt entry) (Post (constCostValue c))
-              BCRefund entry -> subC zeroC (walletAt entry)
+              BCFunction c f -> addC (walletAt (fnEntry f)) (Post (constCostValue c))
+              BCRefund f -> subC zeroC (walletAt (fnEntry f))
               BCWithdraw False table -> withdrawCost idx False table
               BCUnspent -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
               BCRedeposit -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
@@ -408,6 +410,53 @@ data GasInfo = GasInfo
 -- | A statement's variable, as the compiler reads it (absent means zero).
 gasValue :: GasInfo -> Int -> Token -> Int
 gasValue gi idx t = Map.findWithDefault 0 (idx, t) (giVariables gi)
+
+-- | Available gas immediately before an invocation. Keep sparse balances
+-- canonical so that an explicitly zero token equals an absent token.
+newtype GasWallet = GasWallet (Map Token Integer)
+  deriving stock (Eq, Show)
+
+-- | Start a fresh function with its solved token budget.
+entryWallet :: GasInfo -> FunctionId -> Either String GasWallet
+entryWallet gas fid = case Map.lookup fid (giFunctionCosts gas) of
+  Just costs -> Right (GasWallet (Map.map toInteger (Map.filter (/= 0) costs)))
+  Nothing -> Left ("missing gas wallet for function " <> show fid)
+
+-- | Replay signed branch charges from the solved metadata. This mirrors
+-- @BranchCost::precost@ and @postcost@, independently of the solver's
+-- requirement propagation. A withdrawal credits only its success arm.
+branchWallets :: Registry -> GasInfo -> Int -> Int -> Libfunc -> GasWallet -> Either String [GasWallet]
+branchWallets reg gas idx ap lf (GasWallet before) = do
+  costs <- libfuncCosts reg lf
+  traverse update (zip [0 :: Int ..] costs)
+  where
+    usage = gasValue gas idx
+    vars = Map.fromList [(t,toInteger n) | t <- TConst : precostTokens, let n = usage t, n /= 0]
+    plus = Map.unionWith (+)
+    minus a b = plus a (Map.map negate b)
+    constant c = Map.singleton TConst (toInteger (constCostValue c))
+    callee f = do
+      GasWallet cost <- entryWallet gas (fnId f)
+      pure cost
+    computation = constant (steps (costComputationSteps False usage))
+    charge = \case
+      BCRegular cost pre -> pure (plus (constant cost) (Map.map toInteger pre))
+      BCFunction overhead f -> plus (constant overhead) <$> callee f
+      BCRefund f -> minus vars <$> callee f
+      BCBranchAlign -> pure (if ap == 0 then vars else plus vars (constant (ConstCost 1 ap 0 0)))
+      BCWithdraw success table ->
+        let cost = constant (withdrawConstCost success table usage)
+        in pure (if success then minus cost vars else cost)
+      BCRedeposit -> pure (plus vars computation)
+      BCUnspent -> pure computation
+    update (branch,cost) = do
+      requested <- charge cost
+      let after = Map.filter (/= 0) (minus before requested)
+      case Map.lookupMin (Map.filter (< 0) after) of
+        Nothing -> pure (GasWallet after)
+        Just (token,balance) ->
+          Left ("insufficient gas on branch " <> show branch <> " (" <> show token
+             <> " deficit " <> show (negate balance) <> ")")
 
 -- | Upstream @GasInfo::combine@.
 combineGas :: GasInfo -> GasInfo -> GasInfo
@@ -452,13 +501,15 @@ computeCosts prog reg ctx toMap enforced = do
           [ d
           | (t, bc) <- zip (branchesAt i) (costsAt i)
           , d <- case bc of
-              BCFunction _ entry -> [entry, t]
-              BCRefund entry -> [entry, t]
+              BCFunction _ f -> [fnEntry f, t]
+              BCRefund f -> [fnEntry f, t]
               BCWithdraw True _ -> []
               _ -> [t]
           ]
-      walletOrder = reverseTopological n deps
-      requirements wallets i rect =
+  walletOrder <- case reverseTopologicalChecked n deps of
+    Left idx -> Left ("unexpected cycle in gas dependencies at statement " <> show idx)
+    Right order -> Right order
+  let requirements wallets i rect =
         [ (if rect then rectify else id) (cxRequirement ctx (walletAt wallets) i t bc)
         | (t, bc) <- zip (branchesAt i) (costsAt i)
         ]

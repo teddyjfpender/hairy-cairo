@@ -35,5 +35,5 @@ test-suite hc-compile-test
   hs-source-dirs: test
   main-is:        Main.hs
   build-depends:
-    base, QuickCheck, aeson, bytestring, directory, filepath, hc-core:test-kit, hc-compile,
+    base, QuickCheck, aeson, bytestring, containers, directory, filepath, hc-core:test-kit, hc-compile,
     hc-sierra, hc-casm
