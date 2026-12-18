@@ -2,7 +2,7 @@
 -- verification of every wide-multiply and division guarantee. No arithmetic
 -- is performed on the compiler host except decomposition of source literals.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
+  ( numeric, unitStep, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)
@@ -20,6 +20,27 @@ u128 = uint 128
 u256 = uint 256
 u512 = uint 512
 guarantee = Named "U128MulGuarantee"
+
+-- The endpoint is the only possible overflow when adding or subtracting
+-- one. A trim branch leaves a checked bounded value on the success edge.
+-- Its narrower range justifies the final upcast without any RangeCheck.
+unitStep :: Text -> [Expr] -> Maybe (Expr, LVar -> Build LVar)
+unitStep op [x,Expr t _ (ELit 1)]
+  | op `elem` ["add","sub"], exprTy x == t
+  , Just (signed,w) <- integerWidth t, w <= 128
+  , Just (lo,hi) <- integerRange t =
+      let up = op == "add"
+          before = if up then bounded lo (hi - 1) else bounded (lo + 1) hi
+          after = if up then bounded (lo + 1) hi else bounded lo (hi - 1)
+          trim = if up then "bounded_int_trim_max" else "bounded_int_trim_min"
+          msg = nameOf t <> "_" <> op <> if signed && not up then " Underflow" else " Overflow"
+          step values = do
+            [v] <- pure values
+            k <- literalValue (bounded 1 1) 1
+            y <- one (Op ("bounded_int_" <> op) [Type before,Type (bounded 1 1)]) [v,k] after
+            one (Op "upcast" [Type after,Type t]) [y] t
+      in Just (x, \v -> split [] (typed trim t) [v] [([],const (panic msg)), ([before],step)])
+unitStep _ _ = Nothing
 
 zeroCase :: LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
 zeroCase x zero non = do

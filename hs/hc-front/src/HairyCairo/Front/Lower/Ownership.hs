@@ -11,6 +11,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
+import Data.Text (Text)
 import HairyCairo.Front.Core (Program (progTypes), QualName, Ty (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
@@ -48,14 +49,39 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
       Just (LBlock ss end) -> Map.insert b (foldr before (endLive d end) ss) d
       Nothing -> d
 
+-- These outputs have the same underlying reference as the input, or
+-- project an individual member from it. In particular both outputs of
+-- get_available_gas alias its input. Only the first output does for
+-- get_unspent_gas, whose second output requires computing the balance.
+reinterpret :: Text -> Bool
+reinterpret name =
+     name `elem` ["upcast", "bool_to_felt252", "storage_address_to_felt252",
+                  "contract_address_to_felt252", "class_hash_to_felt252"]
+  || name `elem` [nameOf (ctor w) <> "_to_felt252" | ctor <- [uint,sint], w <- [8,16,32,64,128]]
+
+aliases :: LFunction -> Live -> Live
+aliases fn initial = foldl' add initial statements
+  where
+    statements = [s | bid <- blockOrder fn, Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks fn)], s <- ss]
+    add seen (Invoke (Op op _) [src] outs)
+      | Set.member src seen =
+          let stable
+                | op == "get_unspent_gas" = take 1 outs
+                | op `elem` ["get_available_gas","snapshot_take","struct_deconstruct",
+                             "struct_snapshot_deconstruct","rename"] || reinterpret op = outs
+                | otherwise = []
+          in seen <> Set.fromList stable
+    add seen _ = seen
+
 -- Unknown ap changes destroy ap-relative references. An argument already
 -- resides at a fixed fp offset. A temporary surviving a join must likewise
 -- have a stable address, or be a freshly packed block parameter.
 locals :: Set QualName -> Set BlockId -> LFunction -> Demand -> Live
 locals unknown tracked fn d = foldMap scan (lfnBlocks fn) Set.\\ fixed
   where
-    fixed = Set.fromList (lfnParams fn <> [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
-                             , Invoke (Op "const_as_immediate" _) [] [v] <- ss])
+    fixed = aliases fn (Set.fromList (lfnParams fn)) <>
+            Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
+                            , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
     scan (LBlock ss end) =
       let cross = case end of
             EndGoto b pairs | Set.notMember b tracked -> Set.fromList [v | (v, w) <- bindings d b pairs, v == w]
@@ -196,9 +222,10 @@ boxedProjection fn =
 
 -- Materialise potentially deferred references before operations requiring
 -- concrete dereferences. Structural operations accept deferred operands.
-prepare :: Live -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
-prepare direct immediate (Op name _) original args
-  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop", "bool_to_felt252", "upcast"] = pure []
+prepare :: Live -> Live -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
+prepare direct immediate plus (Op name _) original args
+  | reinterpret name = pure []
+  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
   | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = pack (zip args args)
   | otherwise = do
       stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
@@ -209,7 +236,8 @@ prepare direct immediate (Op name _) original args
                     || name `elem` [nameOf (ctor w) <> suffix | ctor <- [uint,sint],
                                     w <- [8,16,32,64,128], suffix <- ["_eq","_wide_mul"]]
             rhs = constRhs && index == 1 && Set.member src immediate
-        pure [(v,v) | not (builtin || rhs || Set.member src direct)]
+            append = name == "array_append" && index == 0 && Set.member src plus
+        pure [(v,v) | not (builtin || rhs || append || Set.member src direct)]
       pack (concat stores)
 
 linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
@@ -220,13 +248,20 @@ lineariseFn prog unknown raw = do
   let (tracked,scheduled) = placement unknown (boxedProjection raw)
       fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
-      direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
+      plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
+                             , Invoke (Op "array_append" _) _ [v] <- statements]
+      direct = aliases fn $ Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                         , Invoke (Op op _) _ outs <- statements
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
-                                     "bounded_int_wrap_non_zero", "unwrap_non_zero"]
+                                     "bounded_int_wrap_non_zero", "unwrap_non_zero",
+                                     "blake2s_compress", "blake2s_finalize"]
                         , v <- outs]
                         <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                               , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
+                        <> [v | LBlock _ (EndMatch (Op op _) _ arms) <- Map.elems (lfnBlocks fn)
+                              , op `elem` ["bounded_int_trim_min", "bounded_int_trim_max",
+                                           "enum_match", "enum_snapshot_match", "withdraw_gas"]
+                              , MatchArmL _ outs <- arms, v <- outs]
                         <> [v | LBlock _ (EndGoto _ pairs) <- Map.elems (lfnBlocks fn), (v,_) <- pairs])
       immediate = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                           , Invoke (Op "const_as_immediate" _) _ [v] <- statements]
@@ -246,7 +281,7 @@ lineariseFn prog unknown raw = do
           prefix <- case (prev,op) of
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
               | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
-            _ -> prepare direct immediate op args values
+            _ -> prepare direct immediate plus op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
             _ -> do
@@ -262,7 +297,7 @@ lineariseFn prog unknown raw = do
             pure (dups <> stores, EndReturn values)
           EndMatch op args arms -> do
             (dups, values) <- consume prog (survivors d arms) args
-            stores <- prepare direct immediate op args values
+            stores <- prepare direct immediate plus op args values
             pure (dups <> stores, EndMatch op values arms)
           EndGoto to pairs -> do
             let (unchanged, changed) = foldl' split (Set.empty, []) (bindings d to pairs)

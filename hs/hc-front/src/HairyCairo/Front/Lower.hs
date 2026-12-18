@@ -85,6 +85,7 @@ expression (Expr ty sp kind) = at sp $ case kind of
     | nameOf (exprTy x) /= "Span" -> do
         v <- expression x
         convert ty v pure (panic "Option::unwrap failed.")
+  EIntrinsic n _ args | Just (x,step) <- unitStep n args -> expression x >>= step
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
   _ -> failAt "unresolved call or loop after monomorphisation"
 

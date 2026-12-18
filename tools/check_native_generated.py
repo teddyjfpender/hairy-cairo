@@ -62,6 +62,15 @@ def generate(seed: int):
                 (n / 3, n % 3, n * -2)
             }}""", unary(0, 1, PRIME - 1, PRIME - limit, limit - 1, limit,
                            (rng.randrange(-limit, limit)) % PRIME))
+        yield Case(f"{t}_step", f"""
+            fn main(x: {t}) -> ({t}, {t}) {{ (x + 1, x - 1) }}
+            """, unary(0, 1, hi - 1, hi))
+        yield Case(f"{signed}_step", f"""
+            fn main(raw: felt252) -> ({signed}, {signed}) {{
+                let n: {signed} = raw.try_into().unwrap();
+                (n + 1, n - 1)
+            }}
+            """, unary(PRIME - limit, PRIME - limit + 1, 0, limit - 2, limit - 1))
     for i in range(3):
         step, limit, radix = rng.randrange(2, 6), rng.randrange(10, 21), rng.randrange(2, 31)
         inputs = unary(0, 1, step - 1, step, limit, limit + 1, limit * 3)

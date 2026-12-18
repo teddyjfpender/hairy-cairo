@@ -13,6 +13,7 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Numeric (unitStep)
 import HairyCairo.Front.Mono (calls, descendants)
 import HairyCairo.Front.Types
 
@@ -60,7 +61,8 @@ effects e = case exprKind e of
               || any (`T.isPrefixOf` op) ["checked_", "wrapping_", "overflowing_"]
         syscall = ("_syscall" `T.isSuffixOf` op && op /= "unwrap_syscall") || op `elem` ["execution_info","secp_generator"]
         dict = "dict_" `T.isPrefixOf` op || nameOf (exprTy e) == "Felt252Dict"
-        check = (math && integer && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
+        checkedStep = case unitStep op args of Just _ -> True; Nothing -> False
+        check = (math && integer && not checkedStep && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
              || op `elem` ["withdraw_gas","array_get","array_at","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","multi_pop_back"
                           ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case exprTy e of App "Option" (App "NonZero" _) -> False; _ -> True)
