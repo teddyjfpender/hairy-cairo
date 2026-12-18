@@ -4,11 +4,11 @@
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
-  , deferType, deferredReason, resolveDeferred, stringLiteral, stringHole
+  , collectionType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
-  , argumentNames, parentImpl, projectedBindings
+  , argumentNames, parentImpl, projectedBindings, bindFunctionArgs, bindImplPath
   , setClosureOwner, registerClosure, localFunctions
   ) where
 
@@ -54,6 +54,7 @@ data Env = Env
   , closures :: Map Text Closure
   , returnType :: Ty
   , declaredNopanic :: Bool
+  , abstractBody :: Bool
   , loopType :: Maybe Ty
   , opened :: Map Text [Text]
   , expanding :: [QualName]
@@ -64,16 +65,22 @@ data Env = Env
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] mempty [] Set.empty
+initial table = Env table mempty (root table) mempty mempty mempty unit False False Nothing mempty [] [] mempty [] Set.empty
 
 data Obligation = Obligation Span Text [Ty]
+
+data Deferred = StringValue | FromIterator Ty
+
+deferredLabel :: Deferred -> Text
+deferredLabel StringValue = "string literal"
+deferredLabel (FromIterator _) = "Iterator::collect"
 
 data Infer = Infer
   { counter :: !Int
   , links :: !(Map TyVarId Ty)
   , numeric :: ![(Span, Ty, Integer)]
   , pending :: ![Obligation]
-  , deferred :: ![(Span,Text,Ty,Ty)]
+  , deferred :: ![(Span,Ty,Deferred)]
   , ownerName :: !QualName
   , lifted :: ![Closure]
   }
@@ -144,6 +151,8 @@ unify s actual expected = do
         when (Set.member v (freeTypes dst)) (semError s "recursive type constraint")
         modify' (\st -> st {links = Map.insert v dst (links st)})
       arg (GType a) (GType b) = unify s a b
+      arg (GImpl f as) (GImpl g bs)
+        | f == g, length as == length bs = zipWithM_ arg as bs
       arg a b = unless (a == b) mismatch
   case (x, y) of
     _ | x == y || x == never || y == never -> pure ()
@@ -176,17 +185,25 @@ numericHole _ = pure False
 -- The implemented representation of a generic result does not uniquely
 -- determine its source type. Let the surrounding expression constrain it
 -- first, including a type annotation on a later use of the same binding.
-deferType :: Span -> Text -> Ty -> TC Ty
-deferType sp label representation = do
+deferType :: Span -> Deferred -> TC Ty
+deferType sp choice = do
   target <- freshType
-  modify' (\st -> st {deferred = (sp,label,target,representation) : deferred st})
+  modify' (\st -> st {deferred = (sp,target,choice) : deferred st})
+  pure target
+
+-- The consumer supplies B in FromIterator<B, Item>. In particular,
+-- an iterator of u8 may yield either ByteArray or Array<u8>.
+collectionType :: Span -> Ty -> TC Ty
+collectionType sp item = do
+  target <- deferType sp (FromIterator item)
+  require sp "FromIterator" [target,item]
   pure target
 
 -- Cairo selects StringLiteral<T> from the surrounding type. Its builtin
 -- ByteArray representation does not make an unconstrained literal an
 -- unambiguous method receiver or a default type for an equality operand.
 stringLiteral :: Span -> TC Ty
-stringLiteral sp = deferType sp "string literal" (Named "ByteArray")
+stringLiteral sp = deferType sp StringValue
 
 stringHole :: Ty -> TC Bool
 stringHole t = (== Just "string literal") <$> deferredReason t
@@ -195,16 +212,24 @@ deferredReason :: Ty -> TC (Maybe Text)
 deferredReason ty = walk ty >>= \case
   unresolved@TyVar{} -> do
     entries <- gets deferred
-    choices <- forM entries $ \(_,label,target,_) -> (label,) <$> walk target
+    choices <- forM entries $ \(_,target,choice) -> (deferredLabel choice,) <$> walk target
     pure (lookup unresolved [(t,label) | (label,t) <- choices])
   _ -> pure Nothing
 
 resolveDeferred :: TC ()
 resolveDeferred = do
   entries <- gets deferred
-  forM_ entries $ \(sp,label,target,representation) -> walk target >>= \case
-    TyVar{} -> semError sp ("E2314: type annotations needed for " <> label)
-    supplied -> unify sp supplied representation
+  forM_ entries $ \(sp,target,choice) -> walk target >>= \case
+    TyVar{} -> semError sp ("E2314: type annotations needed for " <> deferredLabel choice)
+    supplied -> case choice of
+      StringValue -> unify sp supplied (Named "ByteArray")
+      FromIterator item -> case supplied of
+        Named "ByteArray" -> unify sp item (uint 8)
+        App "Array" ty -> unify sp item ty
+        -- Abstract bodies prove the trait obligation from a declared
+        -- bound. Their concrete instantiations still select a layout.
+        TyCon (QualName ["$parameter",_]) [] -> pure ()
+        _ -> semError sp ("E2311: no FromIterator implementation for " <> tyName supplied)
 
 defaultNumbers :: TC ()
 defaultNumbers = do
@@ -361,6 +386,64 @@ bindGenerics env sp = go
           ((S.identText i, GConst (ConstInt n)) :) <$> go rest xs
       _ -> go rest args
 
+-- A placeholder or an omitted named witness triggers selection after the
+-- argument constraints are known. Explicit impls disambiguate overlapping
+-- candidates and are retained in the monomorphic call key.
+bindFunctionArgs :: (Env -> S.Path Span -> TC GenericArgC) -> Env -> Span -> [S.GenericParam Span]
+                 -> [S.GenericArg Span] -> TC [(Text, GenericArgC)]
+bindFunctionArgs resolveImpl env sp params raw = do
+  let names = argumentNames params
+  actual <- assign names False Map.empty raw
+  fmap concat $ forM params $ \param -> case argumentNames [param] of
+    [] -> pure []
+    key : _ -> case (param, Map.lookup key actual) of
+      (S.GPImplNamed {}, Nothing) -> pure []
+      (S.GPImplNamed {}, Just S.EUnderscore {}) -> pure []
+      (S.GPImplNamed {}, Just (S.EPath path)) -> do
+        selected <- resolveImpl env path
+        pure [(key, selected)]
+      (S.GPImplNamed {}, _) -> semError sp "expected an impl argument"
+      (_, argument) -> bindGenerics env sp [param] (maybe [] pure argument)
+  where
+    assign _ _ table [] = pure table
+    assign names named table (arg : rest) = case arg of
+      S.GenericArgUnnamed s value -> case names of
+        _ | named -> semError s "positional argument after named generic argument"
+        [] -> semError s "too many generic arguments"
+        n : ns -> assign ns False (Map.insert n value table) rest
+      S.GenericArgNamed s i value -> do
+        let key = S.identText i
+        unless (key `elem` names && Map.notMember key table) (semError s ("unexpected generic argument " <> key))
+        assign names True (Map.insert key value table) rest
+
+-- Resolve impl paths and aliases identically for calls and coupon types.
+-- During type collection we cannot run trait search yet. The selected
+-- function instance rechecks every explicit witness at monomorphisation.
+bindImplPath :: (Env -> QualName -> Span -> [S.GenericParam Span] -> TC GenericArgC)
+             -> Env -> S.Path Span -> TC GenericArgC
+bindImplPath select env path = do
+  q <- lookupName env path
+  let sp = S.pathAnn path
+      table = index env
+  case (S.pathIdents path, Map.lookup q (items table)) of
+    ([name], _) | Just value@GImpl {} <- Map.lookup name (generics env) -> pure value
+    (_, Just (Definition ns item _)) -> do
+      when (q `elem` expanding env) (semError sp "recursive impl alias")
+      let params = paramsOf item
+      bindings <- bindGenerics env sp params (genericArgs path)
+      let local = (initial table) {scope = ns, generics = Map.fromList bindings, expanding = q : expanding env}
+      case item of
+        S.ItemImpl {} -> select local q sp params
+        S.ItemImplAlias _ _ _ _ _ target -> bindImplPath select local target
+        _ -> semError sp ("expected an impl, found " <> nameText q)
+    _ -> outside sp ("unknown impl " <> nameText q)
+
+couponImpl :: Env -> S.Path Span -> TC GenericArgC
+couponImpl = bindImplPath $ \local q sp params -> do
+  values <- forM (argumentNames params) $ \n ->
+    maybe (outside sp "implicit nested witness in coupon") pure (Map.lookup n (generics local))
+  pure (GImpl q values)
+
 parseType :: Env -> S.Expr Span -> TC Ty
 parseType env = \case
   S.EPath path -> typeApplication env path
@@ -380,7 +463,33 @@ typeApplication env path = do
   let n = lastName q
       sp = S.pathAnn path
       raw = genericArgs path
+      couponOwner = QualName (itemScope q)
+      table = index env
   case (S.pathIdents path, Map.lookup n (generics env), Map.lookup q (items (index env))) of
+    (_, _, Nothing) | n == "Coupon", Just (Definition _ item _) <- lookupSignature table couponOwner -> do
+      -- Resolve the prefix first, including imports and impl qualifiers.
+      -- A module's ordinary type named Coupon remains an ordinary item.
+      let (qualifier, site) = case reverse (S.pathSegments path) of
+            part : rest -> (path {S.pathSegments = reverse rest}, S.segAnn part)
+            [] -> (path, sp)
+      unless (couponsEnabled table (scope env))
+        (semError site "E2167: Coupons are disabled in the current crate. Enable coupons in experimental_features.")
+      case item of
+        S.ItemExternFunction {} -> semError site "E2165: Coupon cannot be used with extern functions."
+        S.ItemFunction {} -> do
+          when (Map.notMember couponOwner (items table))
+            (outside sp ("coupon for external corelib body " <> nameText couponOwner))
+          (inherited, _) <- projectedBindings env couponOwner qualifier
+          let written = case reverse (S.pathSegments qualifier) of
+                part : _ -> maybe [] S.gaArgs (S.segGenerics part)
+                [] -> []
+          gs <- bindFunctionArgs couponImpl env sp (paramsOf item) written
+          let allArgs = inherited <> gs
+              expected = maybe [] (paramsOf . defItem . snd) (parentImpl table couponOwner) <> paramsOf item
+          unless (map fst allArgs == argumentNames expected)
+            (outside sp "implicit named witness in a function coupon")
+          pure (coupon couponOwner (map snd allArgs))
+        _ -> semError site "E2086: invalid path to a coupon"
     ([key,"Output"],_,_) | Just (Function.Bound _ _ _ out) <- Map.lookup key (generics env) >>= Function.project -> do
       unless (null raw) (semError sp "Output takes no generic arguments")
       pure out
@@ -446,6 +555,12 @@ typeApplication env path = do
       unless (length args == arity) (semError sp ("incorrect type arguments for " <> n))
       pure (TyCon canonical (map GType args))
     _ | n == "BuiltinCosts", null raw -> pure (builtinCosts (withdrawGas (index env)))
+    _ | n `elem` ["ByteArrayIter","ByteSpanIter","ShortString"] -> do
+      let internal = scope env == ["core","native"] && null (itemScope q)
+          exported = n /= "ShortString" && itemScope q == ["core","byte_array"]
+      unless (internal || exported) (semError sp ("E0006: type not found " <> nameText q))
+      unless (null raw) (semError sp (n <> " takes no type arguments"))
+      pure (Named n)
     _ | n `elem` ["ArrayIter","SpanIter","OptionIter"] -> do
       let owner = if n == "OptionIter" then "option" else "array"
       unless (itemScope q == ["core",owner]) (semError sp ("E0006: type not found " <> nameText q))
@@ -538,6 +653,21 @@ resolveTypes table = do
       S.ItemEnum _ attrs _ _ _ fields -> do
         fs <- forM fields $ \(S.Variant _ _ i t) -> (S.identText i,) <$> maybe (pure unit) (parseType env) t
         save EnumDecl attrs fs
+      S.ItemTypeAlias sp _ _ _ _ rhs | mentionsCoupon rhs -> do
+        t <- parseType env rhs
+        unless (freeTypes t `Set.isSubsetOf` Set.fromList ids)
+          (semError sp "E2314: type annotations needed for coupon function")
+        pure []
       _ -> pure []
   let defs = concat entries
   pure (Program (Map.fromList [(q, decl) | (q, decl, _) <- defs]) (Map.fromList [(q, ds) | (q, _, ds) <- defs]) [] [] [])
+  where
+    -- Type aliases are normally expanded at use. A coupon alias additionally
+    -- has to pass the feature and function checks even when never used.
+    mentionsCoupon = \case
+      S.EPath p -> "Coupon" `elem` S.pathIdents p || any mentionsCoupon (genericArgs p)
+      S.EUnary _ S.UAt t -> mentionsCoupon t
+      S.EParenthesized _ t -> mentionsCoupon t
+      S.ETuple _ ts -> any mentionsCoupon ts
+      S.EFixedSizeArray _ ts _ -> any mentionsCoupon ts
+      _ -> False

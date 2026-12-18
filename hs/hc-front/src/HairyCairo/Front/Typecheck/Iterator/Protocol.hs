@@ -43,6 +43,7 @@ prepare env sp auto input = do
             _ -> semError sp ("E2137: no IntoIterator implementation for " <> tyName t)
   case t of
     App "Array" a -> wrapper "ArrayIter" a input
+    Named "ByteArray" -> pure (intrinsic sp "byte_array_iter" (Named "ByteArrayIter") [input])
     App "Span" a -> wrapper "SpanIter" a input
     TySnapshot (App "Array" a) ->
       wrapper "SpanIter" a (intrinsic sp "span" (App "Span" a) [input])
@@ -84,6 +85,8 @@ driverFor env sp ty = do
       simple u (Range.pop env sp t u)
     App "ArrayIter" u -> single u "array_pop_front"
     App "SpanIter" u -> single (TySnapshot u) "span_pop_front"
+    Named "ByteArrayIter" -> single (uint 8) "byte_array_next"
+    Named "ByteSpanIter" -> single (uint 8) "byte_span_next"
     App "OptionIter" u -> simple u $ \owner -> do
       v <- newVar
       let p = PStruct (QualName ["OptionIter"]) [PBind v]

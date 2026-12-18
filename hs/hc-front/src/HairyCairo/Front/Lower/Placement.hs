@@ -214,7 +214,7 @@ unknownCalls :: [LFunction] -> Unknown
 unknownCalls fs =
   let code fn = concatMap lblockStmts (lfnBlocks fn)
       direct = Set.fromList [lfnName f | f <- fs, any (unstable Set.empty) (code f)]
-      nodes = [(lfnName f, lfnName f, [q | Invoke (Op "function_call" [UserFn q]) _ _ <- code f]) | f <- fs]
+      nodes = [(lfnName f, lfnName f, [q | Invoke (Op _ [UserFn q]) _ _ <- code f]) | f <- fs]
       loops = Set.fromList [q | CyclicSCC qs <- stronglyConnComp nodes, q <- qs]
       close old =
         let new = old <> Set.fromList [q | (_,q,edges) <- nodes, any (`Set.member` old) edges]
@@ -223,7 +223,7 @@ unknownCalls fs =
 
 unstable :: Unknown -> LStatement -> Bool
 unstable unknown (Invoke op _ _) = case op of
-  Op "function_call" [UserFn q] -> Set.member q unknown
+  Op _ [UserFn q] -> Set.member q unknown
   Op n _ -> n `elem` ["felt252_dict_squash", "revoke_ap_tracking"]
 
 -- Sink pure, deferred references to their first use within a block. Moving an

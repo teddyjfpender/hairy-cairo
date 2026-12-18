@@ -61,6 +61,7 @@ message what = "nopanic function calls a potentially panicking " <> what
 invocation :: Index -> Span -> QualName -> Expr -> TC ()
 invocation table sp requested value = case exprKind value of
   ECall (CallFn selected _) _ -> check selected (contract table selected == Just True)
+  ECall (CallCoupon selected _) _ -> check selected (contract table selected == Just True)
   ECall (CallExtern _ _) _ -> pure ()  -- All extern declarations were checked.
   EEnumVariant {} -> pure ()
   EIntrinsic op _ _ -> check requested (fromMaybe (builtin requested op) (contract table requested))
@@ -98,6 +99,7 @@ contract table q = associatedMethod <|> direct
 mayPanic :: Index -> ExprKind -> Bool
 mayPanic table = \case
   ECall (CallFn q _) _ -> contract table q /= Just True
+  ECall (CallCoupon q _) _ -> contract table q /= Just True
   ECall CallExtern {} _ -> False
   ECall CallImplVar {} _ -> True
   EIntrinsic op _ _ -> not (builtin (QualName []) op)

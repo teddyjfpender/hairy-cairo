@@ -43,6 +43,7 @@ checkLayout program sp = check
       TyCon _ args -> mapM_ check (typedArgs args)
       _ -> pure ()
     empty seen t = case t of
+      Types.Coupon _ _ -> True
       TySnapshot item -> empty seen item
       TyFixedArray item n -> n == 0 || empty seen item
       TyTuple items -> all (empty seen) items
@@ -71,10 +72,12 @@ checkIgnored env raw expr = when (scope env /= ["core","native"]) $ do
         S.EFunctionCall {} -> True
         S.EBinary _ _ S.BDot S.EFunctionCall {} -> True
         _ -> False
-      markedCall = case C.exprKind expr of
-        C.ECall (C.CallFn q _) _ -> case Map.lookup q (items table) of
+      marked q = case Map.lookup q (items table) of
           Just (Definition _ (S.ItemFunction _ attrs _ _ _) _) -> marker attrs
           _ -> False
+      markedCall = case C.exprKind expr of
+        C.ECall (C.CallFn q _) _ -> marked q
+        C.ECall (C.CallCoupon q _) _ -> marked q
         C.EIntrinsic name _ _ -> name `elem` ["array_len","is_empty","span","fixed_span","is_some","is_none","clone"]
         C.EMatch (C.Expr _ _ (C.EIntrinsic "match_nullable" _ _)) _ -> True
         _ -> False
@@ -93,6 +96,8 @@ checkField env sp ty field = walk ty >>= inspect
       | name `elem` ["StoragePath","PendingStoragePath"] =
         unless (visibleFrom table (scope env) ["core","starknet","storage"] S.VisDefault)
           (semError sp ("E2059: private struct member " <> field))
+    inspect (TyCon (QualName [n]) []) | n `elem` ["ByteArrayIter","ByteSpanIter","ShortString"] =
+      unless (scope env == ["core","native"]) (semError sp ("E2059: private struct member " <> field))
     inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator","ArrayIter","SpanIter","OptionIter",
                                   "Take","Enumerate","Map","Zip","Peekable"]
               , TyCon (QualName [_]) _ <- t =

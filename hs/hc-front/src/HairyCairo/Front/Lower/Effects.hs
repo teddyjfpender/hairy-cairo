@@ -1,5 +1,5 @@
 -- | Infer builtins and the panic ABI over the call graph. Every cycle in
--- metered code crosses a gas withdrawal, including lifted loop back edges.
+-- the metered cost graph crosses a withdrawal, including lifted loops.
 module HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms, arrayFront) where
 
 import Control.Monad (forM, when)
@@ -76,6 +76,14 @@ costCalls e = case exprKind e of
   EMatch value arms | Just (_,(_,failure)) <- withdrawalArms value arms ->
     costCalls value <> costCalls failure
   ECall (CallFn q _) args -> q : concatMap costCalls args
+  -- Paid calls have normal panic and implicit dependencies. Only the
+  -- cost graph excludes the callee, as the ticket already paid for it.
+  ECall (CallCoupon _ _) args -> concatMap costCalls args
+  -- A purchase or refund needs the target's cost but never executes its
+  -- body. A loop buying a fresh ticket for itself must still withdraw gas.
+  ECall (CallExtern n [GType (Coupon path gs)]) args
+    | lastName n `elem` ["coupon_buy","coupon_refund"] ->
+        instantiate (QualName path) gs : concatMap costCalls args
   _ -> concatMap costCalls (Traversal.children e)
 
 inferEffects :: Bool -> Program -> Either FrontError Program

@@ -29,6 +29,7 @@ candidates program t = case t of
     structural = [Aggregate isEnum (map snd fields) | Just (isEnum,fields) <- [shape (progTypes program) t]]
     explicit = case t of
       Named "ByteArray" -> [ByteArray]
+      Named family | family `elem` ["ByteArrayIter","ByteSpanIter"] -> structural
       App "Array" item -> [Sequence item]
       App family _ | family `elem` ["ArrayIter","Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] ->
         structural

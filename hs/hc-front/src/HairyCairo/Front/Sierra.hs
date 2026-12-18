@@ -13,7 +13,7 @@ import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), QualName, Ty (..), TypeDecl)
+import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), QualName (..), Ty (..), TypeDecl)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Types
@@ -113,6 +113,8 @@ internType = build Set.empty
             arg (GType t) = S.ArgType <$> child t
             arg (GConst (ConstInt n)) = pure (S.ArgValue n)
             arg _ = lowError unknownSpan "unresolved generic argument in Sierra"
+            zero (Coupon _ _) = True
+            zero (TySnapshot t) = zero t
             zero t = case members ds t of
               Just ts -> all zero ts
               Nothing -> False
@@ -120,6 +122,9 @@ internType = build Set.empty
               | circuitType ty = S.TypeInfo False False False True
               | otherwise = S.TypeInfo True (sierraDrop ds ty) (sierraCopy ds ty) (zero ty)
         ref <- case ty of
+          Coupon path gs -> do
+            fn <- functionId (instantiate (QualName path) gs)
+            intern (S.LongId "Coupon" [S.ArgUserFunc fn]) Nothing typeInfo
           TySnapshot t | sierraCopy ds t -> child t
           TySnapshot t -> do
             inner <- child t

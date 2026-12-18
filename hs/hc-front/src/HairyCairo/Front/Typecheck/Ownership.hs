@@ -49,6 +49,7 @@ empty = Need Set.empty False
 
 rigid :: Ty -> Bool
 rigid = \case
+  Coupon _ _ -> True
   TyCon (QualName ["$parameter", _]) _ -> True
   TyCon _ gs -> any rigid (typedArgs gs)
   TyTuple ts -> any rigid ts
@@ -80,6 +81,7 @@ validateCaptures env program called cl = do
   let abstract = declaration env program
       okToDrop t = destructible abstract t || Set.member "Destruct" (facts env t)
       obviouslyLinear (App "Array" _) = True
+      obviouslyLinear (Coupon _ _) = True
       obviouslyLinear (TyCon q _) = maybe False (Set.notMember "Copy") (Map.lookup q (progDerives program))
       obviouslyLinear _ = False
       sp = closureSite cl
@@ -94,13 +96,14 @@ validateCaptures env program called cl = do
 validateConcrete :: Env -> Program -> [Param] -> Expr -> TC ()
 validateConcrete env program params body = do
   let tracked t = case t of
+        Coupon _ _ -> True
         TySnapshot _ -> False
         TyCon q _ | Map.member q (progTypes program) -> not (copyable program t && droppable program t)
         App "Array" _ -> True
         App family _ | family `elem` ["Felt252Dict","Felt252DictEntry"] -> True
         App family _ | family `elem` ["Range","RangeInclusive","RangeIterator","RangeInclusiveIterator"] -> True
         TyCon (QualName [family]) _
-          | family `elem` ["ArrayIter","OptionIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] -> True
+          | family `elem` ["ArrayIter","OptionIter","ByteArrayIter","ByteSpanIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] -> True
         Callable _ _ _ captures -> any tracked captures
         Named "ByteArray" -> True
         TyCon _ args -> any tracked (typedArgs args)
@@ -130,8 +133,8 @@ validate tracked env abstract params body = do
     binding v t = if tracked t then Map.singleton v (resource t) else Map.empty
     origin ctx v = Map.findWithDefault v v (origins ctx)
     sameValue ctx v demand = any ((== origin ctx v) . origin ctx) (live demand)
-    failCopy sp r = semError sp ("use after move of " <> tyName (resourceType r) <> " (missing Copy)")
-    failDrop sp r = semError sp ("unused value of " <> tyName (resourceType r) <> " (missing Drop)")
+    failCopy sp r = semError sp ("E3001: use after move of " <> tyName (resourceType r) <> " (missing Copy)")
+    failDrop sp r = semError sp ("E3002: unused value of " <> tyName (resourceType r) <> " (missing Drop)")
     discardable ctx sp unwind r = when (verifying ctx) $
       unless (if unwind then mayUnwind r else mayDrop r) (failDrop sp r)
     dropAt ctx sp unwind v = forM_ (Map.lookup v (resources ctx)) (discardable ctx sp unwind)

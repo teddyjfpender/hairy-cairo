@@ -338,10 +338,14 @@ consume prog = go
       (ss, values) <- go after rest
       pure (dup <> ss, value : values)
 
+-- Coupons carry the callee identity but occupy no stack cells. They
+-- still need a new SSA name when control flow joins two alternatives.
 pack :: [(LVar, LVar)] -> Check [LStatement]
-pack = traverse $ \(dst, src) -> do
+pack pairs = fmap concat $ forM pairs $ \(dst, src) -> do
   t <- ty src
-  pure (Invoke (typed "store_temp" t) [src] [dst])
+  pure $ case t of
+    Coupon _ _ -> [Invoke (typed "rename" t) [src] [dst] | dst /= src]
+    _ -> [Invoke (typed "store_temp" t) [src] [dst]]
 
 -- A multi-result instruction may form a Cairo tuple solely for the
 -- following destructuring let. Retarget its outputs directly, retaining
@@ -524,9 +528,12 @@ data Ref = Direct | Members | Pending R.DeferredKind
 
 type RefTable = Map Op [[R.RefInfo]]
 
+isCall :: Text -> Bool
+isCall name = name `elem` ["function_call","coupon_call"]
+
 needsStore :: Text -> Int -> Ty -> Ref -> Bool
 needsStore name index t ref
-  | name `elem` ["function_call", "circuit_failure_guarantee_verify"] = True
+  | isCall name || name == "circuit_failure_guarantee_verify" = True
   | ref == Members = name `elem` ["u256_safe_divmod","into_box"]
   | ref == Direct || reinterpret name = False
   | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct",
@@ -602,7 +609,7 @@ shareDeferred signatures fn
             EndMatch _ args arms -> duplicated (survivors demand arms) args
             _ -> Set.empty
           stmt s@(Invoke (Op name _) args outs) (after,dups) =
-            (before s after, if name == "function_call" then dups
+            (before s after, if isCall name then dups
              else dups <> duplicated (after Set.\\ Set.fromList outs) args)
       in snd (foldr stmt (endLive demand end,final) ss)
     computed Direct = False
@@ -657,7 +664,7 @@ pushCopies direct immediate = go direct
     -- a later call/return still needs its own contiguous argument stack.
     go known (Invoke (Op "store_temp" _) [v] [w] : rest@(Invoke (Op op _) args _ : _))
       | v == w, Set.member v known, Set.notMember v direct, v `elem` args
-      , op `notElem` ["function_call","store_temp","circuit_failure_guarantee_verify"] = go known rest
+      , not (isCall op), op `notElem` ["store_temp","circuit_failure_guarantee_verify"] = go known rest
     go known (stmt@(Invoke (Op op _) _ _):rest) | op /= "dup" = stmt : go known rest
     go known code@(stmt:rest) =
       let isDup (Invoke (Op name _) _ _) = name == "dup"
@@ -672,8 +679,8 @@ pushCopies direct immediate = go direct
                 else (Set.insert src seen,[Invoke op [src] [out],Invoke dupOp [out] [out,src]])
           push seen store = (seen,[store])
       in case tail' of
-        call@(Invoke (Op "function_call" _) _ _) : done
-          | not (null dups), let pushed = Set.fromList [v | Invoke _ [v] [w] <- stores, v == w],
+        call@(Invoke (Op name _) _ _) : done
+          | isCall name, not (null dups), let pushed = Set.fromList [v | Invoke _ [v] [w] <- stores, v == w],
             Map.keysSet copies `Set.isSubsetOf` pushed ->
               let (next,pieces) = mapAccumL push known stores
               in concat pieces <> (call : go next done)
@@ -698,7 +705,7 @@ joinStacks rank fn demand = foldr visit Map.empty (blockOrder fn)
         , Just (LBlock ss end) <- Map.lookup bid (lfnBlocks fn)
         , let (prologue,body) = span transparent ss
         , let args = case (body,end) of
-                (Invoke (Op "function_call" _) inputs _ : _,_) -> inputs
+                (Invoke (Op name _) inputs _ : _,_) | isCall name -> inputs
                 ([], EndGoto to pairs) ->
                   let pending = [(dst,src) | (dst,src) <- bindings demand to pairs, dst /= src]
                   in case Map.lookup to plans of
@@ -789,12 +796,12 @@ lineariseFn prog signatures fn = do
                 _ -> after Set.\\ Set.fromList outs
           (dups, values) <- consume prog remaining args
           prefix <- case (prev,op) of
-            (_,Op "function_call" _)
-              | Just (_,stack,firstCall) <- Map.lookup bid joins, pos == firstCall,
+            (_,Op name _)
+              | isCall name, Just (_,stack,firstCall) <- Map.lookup bid joins, pos == firstCall,
                 take (length stack) values == stack ->
                   let rest = drop (length stack) values in pack (zip rest rest)
-            (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
-              | previousOp `elem` ["function_call","into_box","const_as_box"]
+            (Just (Invoke (Op previousOp _) _ returned),Op name _)
+              | isCall name, isCall previousOp || previousOp `elem` ["into_box","const_as_box"]
               , take (length returned) values == returned ->
                   let rest = drop (length returned) values in pack (zip rest rest)
             _ -> prepare forms sharedBoxes op args values
@@ -821,7 +828,8 @@ lineariseFn prog signatures fn = do
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args
             let onStack = case foldl' prior Nothing ss of
-                  Just (Invoke (Op previousOp _) _ returned) -> previousOp `elem` ["function_call","into_box","const_as_box"] && returned == values
+                  Just (Invoke (Op previousOp _) _ returned) ->
+                    (isCall previousOp || previousOp `elem` ["into_box","const_as_box"]) && returned == values
                   _ -> False
             stores <- if onStack then pure [] else pack (zip values values)
             pure (dups <> stores, EndReturn values)

@@ -291,6 +291,7 @@ builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
 builtinTrait (QualName ["core","traits","Into"]) = True
 builtinTrait (QualName ["core","hash","HashStateTrait"]) = True
 builtinTrait (QualName ["core","serde","Serde"]) = True
+builtinTrait (QualName ["core","iter","FromIterator"]) = True
 builtinTrait q | Just _ <- Identity.canonical q = True
 builtinTrait q | Just _ <- Function.mode q = True
 builtinTrait q | q == Clone.owner = True
@@ -419,6 +420,12 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
             functionResult env constraints >>= mapM_ (unify sp output)
             pure (Function.witness bound)]
         | not (builtinTrait trait && given trait && null constraints) = []
+        | trait == QualName ["core","iter","FromIterator"], [GType targetTy,GType itemTy] <- args =
+            case targetTy of
+              Named "ByteArray" -> [unify sp itemTy (uint 8) >> pure (GImpl trait [])]
+              App "Array" elemTy ->
+                [unify sp itemTy elemTy >> component (QualName ["core","Drop"]) elemTy >> pure (GImpl trait [])]
+              _ -> []
         | lastName trait == "Serde", [GType t] <- args =
             [mapM_ (component trait) (nub fields) >> primitive | Just fields <- [serializable t]]
         | lastName trait == "PartialEq", [GType t] <- args =
@@ -522,59 +529,17 @@ bindCall env q item path = do
                 _ -> fst <$> projectedBindings env q path
           | otherwise -> fst <$> projectedBindings env q path
     Just _ -> semError sp "invalid method owner"
-  own <- callGenerics env sp params written
+  own <- bindFunctionArgs explicitImpl env sp params written
   let names = argumentNames (instanceParams (index env) q item)
   when (length names /= length (nub names)) (semError sp "duplicate generic parameter")
   pure (inherited <> own)
 
--- A placeholder or an omitted named witness triggers selection after the
--- argument constraints are known. Explicit impls disambiguate overlapping
--- candidates and are retained in the monomorphic call key.
-callGenerics :: Env -> Span -> [Param] -> [S.GenericArg Span] -> TC Bindings
-callGenerics env sp params raw = do
-  let names = argumentNames params
-  actual <- assign names False Map.empty raw
-  fmap concat $ forM params $ \param -> case argumentNames [param] of
-    [] -> pure []
-    key : _ -> case (param, Map.lookup key actual) of
-      (S.GPImplNamed {}, Nothing) -> pure []
-      (S.GPImplNamed {}, Just S.EUnderscore {}) -> pure []
-      (S.GPImplNamed {}, Just (S.EPath path)) -> do
-        selected <- explicitImpl env path
-        pure [(key, selected)]
-      (S.GPImplNamed {}, _) -> semError sp "expected an impl argument"
-      (_, argument) -> bindGenerics env sp [param] (maybe [] pure argument)
-  where
-    assign _ _ table [] = pure table
-    assign names named table (arg : rest) = case arg of
-      S.GenericArgUnnamed s value -> case names of
-        _ | named -> semError s "positional argument after named generic argument"
-        [] -> semError s "too many generic arguments"
-        n : ns -> assign ns False (Map.insert n value table) rest
-      S.GenericArgNamed s i value -> do
-        let key = S.identText i
-        unless (key `elem` names && Map.notMember key table) (semError s ("unexpected generic argument " <> key))
-        assign names True (Map.insert key value table) rest
-
 explicitImpl :: Env -> S.Path Span -> TC GenericArgC
-explicitImpl env path = do
-  q <- lookupName env path
-  let sp = S.pathAnn path
-      table = index env
-  case (S.pathIdents path, Map.lookup q (items table)) of
-    ([name], _) | Just value@GImpl {} <- Map.lookup name (generics env) -> pure value
-    (_, Just (Definition ns item _)) -> do
-      when (q `elem` expanding env) (semError sp "recursive impl alias")
-      let params = paramsOf item
-      bindings <- bindGenerics env sp params (genericArgs path)
-      let local = (initial table) {scope = ns, generics = Map.fromList bindings, expanding = q : expanding env}
-      case item of
-        S.ItemImpl {} -> do
-          checked <- foldM (witness (programFor env) []) local params
-          GImpl q <$> valuesFor sp checked params
-        S.ItemImplAlias _ _ _ _ _ target -> explicitImpl local target
-        _ -> semError sp ("expected an impl, found " <> nameText q)
-    _ -> outside sp ("unknown impl " <> nameText q)
+explicitImpl env = bindImplPath select env
+  where
+    select local q sp params = do
+      checked <- foldM (witness (programFor env) []) local params
+      GImpl q <$> valuesFor sp checked params
 
 -- | Resolve a local method's trait declaration in the impl's definition
 -- scope. The inferred trait bindings also parameterise any default body.

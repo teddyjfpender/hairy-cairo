@@ -5,6 +5,7 @@
 -- govern the source program, even when two layouts coincide.
 module HairyCairo.Front.Types
   ( pattern Named, pattern App, pattern App2, pattern IndexEnum, pattern Callable
+  , pattern Coupon, coupon, couponTargets
   , nameText, lastName, tyName, genericName, instantiate, nameOf
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
@@ -37,6 +38,40 @@ pattern App n x = TyCon (QualName [n]) [GType x]
 pattern App2 :: Text -> Ty -> Ty -> Ty
 pattern App2 n x y = TyCon (QualName [n]) [GType x, GType y]
 
+-- Function identity is part of the type. Retain generic arguments as
+-- ordinary type arguments so unification can infer them from a ticket.
+-- The private prefix is not a legal Cairo identifier.
+pattern Coupon :: [Text] -> [GenericArgC] -> Ty
+pattern Coupon path args = TyCon (QualName ("$coupon" : path)) args
+
+coupon :: QualName -> [GenericArgC] -> Ty
+coupon (QualName path) = Coupon path
+
+-- A concrete field can carry a ticket without exposing its identity in
+-- the enclosing type arguments. Visit each instantiated user declaration
+-- once. Nested Wrap<Wrap<T>> can contain tickets for two distinct bodies.
+-- Stop at the layout depth limit enforced by Sierra.internType.
+couponTargets :: Map QualName TypeDecl -> Ty -> [(QualName,[GenericArgC])]
+couponTargets ds initial = go Set.empty [(0 :: Int, initial)]
+  where
+    go _ [] = []
+    go seen ((depth,t):rest)
+      | depth > 256 = go seen rest
+      | otherwise =
+          let visit known children = go known (map (depth + 1,) children <> rest)
+          in case t of
+            Coupon path args -> (QualName path,args) : go seen rest
+            TyCon q args
+              | Set.member t seen -> go seen rest
+              | Map.member q ds, Just (_,fs) <- shape ds t ->
+                  visit (Set.insert t seen) (map snd fs)
+              | otherwise -> visit seen (typedArgs args)
+            TyTuple fields -> visit seen fields
+            TySnapshot inner -> visit seen [inner]
+            TyFixedArray inner _ -> visit seen [inner]
+            TyClosure _ ts -> visit seen ts
+            TyVar _ -> go seen rest
+
 -- The lifted function's signature travels with the environment. Only the
 -- captured values occupy Sierra cells, including for an empty environment.
 pattern Callable :: QualName -> [Ty] -> Ty -> [Ty] -> Ty
@@ -61,6 +96,7 @@ lastName (QualName ns) = case reverse ns of
   _ -> ""
 
 nameOf :: Ty -> Text
+nameOf (Coupon _ _) = "Coupon"
 nameOf (TyCon n _) = lastName n
 nameOf _ = ""
 
@@ -68,6 +104,7 @@ nameOf _ = ""
 -- recognition of panic results. Corelib integer names differ from Sierra ids.
 tyName :: Ty -> Text
 tyName = \case
+  Coupon path args -> nameText (instantiate (QualName path) args) <> "::Coupon"
   IndexEnum k -> "index_enum_type<" <> decimal k <> ">"
   TyCon (QualName ["$parameter", n]) [] -> n
   TyTuple ts -> "(" <> T.intercalate ", " (map tyName ts) <> (if length ts == 1 then "," else "") <> ")"
@@ -87,6 +124,7 @@ tyName = \case
       , ("NonZero", "zeroable"), ("Result", "result"), ("Option", "option")
       , ("Panic", "panics"), ("PanicResult", "panics"), ("LoopResult", "internal")
       , ("bytes31", "bytes_31"), ("ByteArray", "byte_array")
+      , ("ByteArrayIter","byte_array"), ("ByteSpanIter","byte_array"), ("ShortString","byte_array")
       , ("Range", "ops::range"), ("RangeInclusive", "ops::range")
       , ("RangeIterator", "ops::range"), ("RangeInclusiveIterator", "ops::range")
       , ("ArrayIter","array"), ("SpanIter","array"), ("OptionIter","option")
@@ -207,11 +245,17 @@ substitute env = go
 freeTypes :: Ty -> Set TyVarId
 freeTypes = \case
   TyVar v -> Set.singleton v
-  TyCon _ as -> foldMap freeTypes (typedArgs as)
+  TyCon _ as -> foldMap freeArg as
   TyTuple ts -> foldMap freeTypes ts
   TySnapshot t -> freeTypes t
   TyFixedArray t _ -> freeTypes t
   TyClosure _ ts -> foldMap freeTypes ts
+  where
+    -- A coupon can carry a concrete impl witness parameterised by an
+    -- inference variable. Include it in both the occurs and closure checks.
+    freeArg (GType t) = freeTypes t
+    freeArg (GImpl _ args) = foldMap freeArg args
+    freeArg _ = Set.empty
 
 -- | Concrete fields of structs and enums, including the selected corelib
 -- definitions. Generic user declarations use capture-free numeric type ids.
@@ -257,6 +301,10 @@ shape types = \case
   App "RangeInclusiveIterator" t -> Just (False, [("cur",t),("end",t),("exhausted",bool)])
   App "ArrayIter" t -> Just (False, [("array",array t)])
   App "SpanIter" t -> Just (False, [("span",App "Span" t)])
+  Named "ByteArrayIter" -> Just (False, [("inner",Named "ByteSpanIter")])
+  Named "ByteSpanIter" -> Just (False, [("data_iter",App "SpanIter" (Named "bytes31"))
+                                    , ("current_word",Named "ShortString"), ("remainder",Named "ShortString")])
+  Named "ShortString" -> Just (False, [("data",felt),("len",bounded 0 31)])
   App "OptionIter" t -> Just (False, [("inner",option t)])
   App "Take" t -> Just (False, [("iter",t),("n",usize)])
   App "Enumerate" t -> Just (False, [("iter",t),("count",usize)])
@@ -331,6 +379,11 @@ meets ds program = go Set.empty
                   Nothing -> False
                   Just args -> all (\(name,ty) -> nested name (substitute args ty)) constraints
            in case t of
+              -- A ticket is zero-sized and droppable in Sierra. Cairo's
+              -- source type still needs a declared Drop implementation.
+              Coupon _ _ -> tr == "Drop" && case program of
+                Nothing -> True
+                Just p -> explicit && length (filter matches (progMarkers p)) == 1
               TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
               TyCon (QualName ("core":"starknet":"storage":ns)) _ | Just _ <- program ->
                 ns `elem` [["storage_base","StorageBase"],["StoragePath"],["PendingStoragePath"],["StoragePointer"],["StoragePointer0Offset"],
@@ -345,7 +398,7 @@ meets ds program = go Set.empty
               App "IntRange" _ | Just _ <- program -> tr `elem` ["Copy","Drop"]
               App "SpanIter" _ | Just _ <- program -> tr `elem` ["Copy","Drop"]
               TyCon (QualName [family]) _ | Just _ <- program
-                , family `elem` ["ArrayIter","OptionIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] ->
+                , family `elem` ["ArrayIter","OptionIter","ByteArrayIter","ByteSpanIter","Take","Enumerate","Map","Filter","Zip","Chain","Peekable"] ->
                     tr == "Drop" && fieldsOK
               Callable _ _ _ captured -> tr `elem` ["Copy","Drop"] && all rec captured
               App "Uninitialized" _ -> tr == "Drop"

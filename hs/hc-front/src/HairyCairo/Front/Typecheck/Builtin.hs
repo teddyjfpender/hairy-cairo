@@ -304,11 +304,13 @@ builtinCall method env sp q raw args = do
         _ -> notSupported
     ("byte_index_inc",_) | scope env == ["core","native"] ->
       exact n [bounded 0 30] (option (bounded 0 30))
+    ("byte_length_dec",_) | scope env == ["core","native"] ->
+      exact n [bounded 0 31] (option (bounded 0 31))
     ("byte_count",_) | scope env == ["core","native"] ->
       exact n [usize,bounded 0 30] usize
-    ("append_word", [a,b,c]) -> do
+    (op, [a,b,c]) | op `elem` ["append_word","append_word_rev"] -> do
       unifyList sp [a,b,c] [Named "ByteArray",felt,usize]
-      byRef "append_word" unit
+      byRef op unit
     ("append_byte", [t, v]) -> unify sp t (Named "ByteArray") >> unify sp v (uint 8) >> byRef "append_byte" unit
     ("unbox", [App "Box" a]) -> typed "unbox" a
     ("deref", [App "Box" a]) -> typed "unbox" a

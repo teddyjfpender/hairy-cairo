@@ -39,6 +39,8 @@ install table program = do
           S.GPImplAnonymous _ p Nothing -> Just <$> bound env p
           _ -> outside sp "non-type or associated constraint on Copy or Drop")
         case target of
+          Coupon _ _ | freeTypes target == Set.fromList ids ->
+            pure (Just (ns,sp,Marker (lastName name) target bounds))
           TyCon q _ | Map.member q (progTypes program), freeTypes target == Set.fromList ids ->
             pure (Just (ns,sp,Marker (lastName name) target bounds))
           _ -> pure Nothing
@@ -60,6 +62,10 @@ marker name = lastName name `elem` ["Copy","Drop"] &&
 -- implementations. Rigid placeholders prevent an unconstrained parameter
 -- from inheriting capabilities from a later concrete instantiation.
 validate :: Program -> (Span,Marker) -> TC ()
+validate _ (sp,Marker trait (Coupon _ _) _) =
+  -- A marker has no inner fields to check here. However, even a user
+  -- Copy marker cannot make Sierra's linear coupon duplicatable.
+  unless (trait == "Drop") (outside sp "Copy for a non-duplicatable Sierra coupon")
 validate program (sp,Marker trait target constraints) = do
   let ids = Set.toList (freeTypes target)
       key (TyVarId n) = QualName ["$marker",decimal n]

@@ -119,7 +119,8 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
         answer b _ = boolValue b >>= finish
     v <- expression value
     enumCase v [answer positive,answer (not positive)]
-  ECall (CallFn q []) args -> arguments args >>= functionCall True q args
+  ECall target@(CallFn _ []) args -> arguments args >>= functionCall True target args
+  ECall target@(CallCoupon _ []) args -> arguments args >>= functionCall True target args
   EIntrinsic op _ [x,_] | exprTy x == felt, op `elem` ["eq","ne"] -> do
     f <- currentFn
     if fnNoPanic f then expression e
@@ -182,7 +183,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EMatch value arms -> matchExpression expression value arms
   EReturn x -> emitResult x
   EPanic x -> expression x >>= panicArray
-  ECall (CallFn q []) args -> arguments args >>= functionCall False q args
+  ECall target@(CallFn _ []) args -> arguments args >>= functionCall False target args
+  ECall target@(CallCoupon _ []) args -> arguments args >>= functionCall False target args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
   EIntrinsic "fixed_span" _ [Expr _ _ (ESnapshot arr)]
     | ty'@(TyFixedArray item k) <- exprTy arr, k > 0, Just c <- constantExpr arr -> do
@@ -471,6 +473,8 @@ external n gs t args = do
       ts <- maybe (invalid "expected boxed enum variants") pure (variants ds t)
       split [] op args [([ty], \vs -> do [v] <- pure vs; enum t i v) | (i,ty) <- zip [0 ..] ts]
     "local_into_box" -> one op args t
+    "coupon_buy" -> one op args t
+    "coupon_refund" -> invoke op args [] >> unitValue
     "bounded_int_guarantee_verify" -> effect [rc] op args [] >> unitValue
     "ec_neg_nz" -> one op args t
     "blake2s_compress_guarantees" -> one op args t

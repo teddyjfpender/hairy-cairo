@@ -50,10 +50,9 @@ terminal env sp driver method self args = do
     ("last",[]) -> foldFrom (none sp item) (\_ x -> pure (some sp x))
     ("fold",[start,fn]) -> foldFrom start (\acc x -> call fn [acc,x])
     ("collect",[]) -> do
-      require sp "Drop" [item]
-      let t = array item
-      accumulate (intrinsic sp "array_new" t []) $ \v x ->
-        pure (intrinsic sp "array_append" unit [ref sp t v,x])
+      t <- collectionType sp item
+      accumulate (intrinsic sp "collect_new" t []) $ \v x ->
+        pure (intrinsic sp "collect_append" unit [ref sp t v,x])
     ("find",[fn]) -> seek sp driver self (\x -> call fn [borrow x])
     (test,[fn]) | test `elem` ["any","all"] -> do
       let defaultAnswer = test == "all"

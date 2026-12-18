@@ -548,6 +548,8 @@ numeric op t xs = case (op,xs) of
   ("ne",[a,b]) -> equal a b >>= invert
   ("byte_index_inc",[index]) ->
     checkedStep "add" (bounded 0 30) (0,30) index (unitValue >>= enum t 1) (enum t 0)
+  ("byte_length_dec",[len]) ->
+    checkedStep "sub" (bounded 0 31) (0,31) len (unitValue >>= enum t 1) (enum t 0)
   ("byte_count",[full,partial]) -> do
     -- The two bounded operations do not overflow even when the final
     -- length would fail its usize conversion.

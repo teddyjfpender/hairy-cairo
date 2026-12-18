@@ -16,7 +16,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
-import HairyCairo.Front.Types (nameText, unknownSpan)
+import HairyCairo.Front.Types (couponTargets, instantiate, nameText, unknownSpan)
 
 -- Keep declarations in breadth-first discovery order. Only non-generic
 -- source roots are mandatory. Specialized callees, loop bodies, generated
@@ -35,13 +35,19 @@ reachable roots program
       let ops = [op | Invoke op _ _ <- ss] <> case end of
             EndMatch op _ _ -> [op]
             _ -> []
-      in [q | Op _ args <- ops, UserFn q <- args]
+      in [q | Op _ args <- ops, arg <- args, q <- case arg of
+            UserFn target -> [target]
+            Type t -> tickets t
+            Value _ -> []]
+    tickets t = [instantiate target gs | (target,gs) <- couponTargets (lprogTypes program) t]
     walk done pending = case Seq.viewl pending of
       Seq.EmptyL -> pure []
       q Seq.:< rest | Set.member q done -> walk done rest
                     | Just f <- Map.lookup q allFns ->
-                         let uses = concat [references b | bid <- blockOrder f,
-                                            Just b <- [Map.lookup bid (lfnBlocks f)]]
+                         let signature = lfnReturns f <> [lvarTy info | v <- lfnParams f,
+                                            Just info <- [Map.lookup v (lfnVars f)]]
+                             uses = concat [references b | bid <- blockOrder f,
+                                            Just b <- [Map.lookup bid (lfnBlocks f)]] <> concatMap tickets signature
                          in (f :) <$> walk (Set.insert q done) (rest <> Seq.fromList uses)
                     | otherwise -> lowError unknownSpan ("missing reachable function " <> nameText q)
 

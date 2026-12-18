@@ -501,8 +501,15 @@ finish v = do
     pure [boxed]
   halt (EndReturn (bs <> ret))
 
-functionCall :: Bool -> QualName -> [Expr] -> [LVar] -> Build LVar
-functionCall tailPosition q raw args = do
+functionCall :: Bool -> Callee -> [Expr] -> [LVar] -> Build LVar
+functionCall tailPosition callee raw args = do
+  (op,q) <- case callee of
+    CallFn target [] -> pure ("function_call",target)
+    CallCoupon target [] -> case reverse raw of
+      Expr (Coupon ns gs) _ _ : _ | instantiate (QualName ns) gs == target ->
+        pure ("coupon_call",target)
+      _ -> failAt "coupon does not correspond to the monomorphic callee"
+    _ -> failAt "expected a monomorphic callee"
   f <- findFn q
   refs <- traverse takeRef (refParameters f raw)
   let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
@@ -511,7 +518,7 @@ functionCall tailPosition q raw args = do
         | otherwise = case reverse outs of
             value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
             [] -> failAt "function with no result"
-  outs <- effect (fnImplicits f) (Op "function_call" [UserFn q]) args rets
+  outs <- effect (fnImplicits f) (Op op [UserFn q]) args rets
   caller <- currentFn
   live <- gets resources
   -- Forward the callee result intact only when both success and failure have
