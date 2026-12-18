@@ -77,6 +77,12 @@ Use ordinary compilation for metered code.
 
 ## What verification covers
 
+Use `hc-check sierra-casm-complete` with the same arguments as
+`hc-check sierra-casm` to refuse partial certificates. This policy also
+runs inside `hc verify --require-complete` for every included lowering.
+The [typed refinement decision](docs/adr/0022-typed-refinement.md) explains
+which conclusions require additional witnesses.
+
 **Read the scope in the checker verdict.** The whole-program Lean theorem
 [`check_sound`](checker/HairyCairoChecker/SierraCasm/Kernel.lean) applies to
 `complete` certificates. For a CASM run that returns in its own frame,
