@@ -215,6 +215,22 @@ def one(name, prog, mode, tools):
         return row
     arms = {"upstream": ref[tuple(prog["ref"])]}
     row["commands"]["upstream"] = show([O1_RUN, "run", base, *argv(prog["ref"]), *gas_args(mode)])
+    def profile(sierra, casm):
+        """Re-run the exact strict output with the cost table and in standalone mode."""
+        if mode != "unmetered":
+            return
+        cmd = [O2_RUN, "run", sierra, *(["--casm", casm] if casm else []), *argv(prog["ref"]), "--memory-profile"]
+        raw = jline(sh(cmd))
+        paired = raw["memory_profile"]
+        if shape(raw) != arms["hairy_strict"] or paired["stock_holes"] != raw["memory_holes"]:
+            raise SystemExit(f"{name}: memory profile did not reproduce the strict run")
+        row["commands"]["memory_profile"] = show(cmd)
+        row["memory_profile"] = paired
+        # The VM checks the return, gas counter, builtin counts and step
+        # count on both runs. Read the actual standalone hole count.
+        if paired["standalone_holes"] is not None:
+            arms["standalone"] = shape(raw) | {"memory_holes": paired["standalone_holes"]}
+
     # fork
     fork = w / "fork.sierra.json"
     try:
@@ -282,6 +298,7 @@ def one(name, prog, mode, tools):
         row["o2"] = {"status": "unsupported", "reason": f"o2-run casm: {e}"}
         arms["hairy"] = arms["o1"]
         arms["hairy_strict"] = arms["upstream"]
+        profile(base, None)
         row["o1"]["o1_loop"] = "no executable reference"
         row["arms"] = arms
         return finish(row, prog, mode, ref)
@@ -327,7 +344,7 @@ def one(name, prog, mode, tools):
         return output, samples[0]["after"]
 
     def o2_arm(sierra, casm_in, tag):
-        """hc-o2 with certified-or-refuse; returns (result, o2 record)."""
+        """hc-o2 with certified-or-refuse; returns the result, record and executed code."""
         rec = {"attempts": []}
         for label, flags in O2_LADDER.items():
             skip = []
@@ -361,7 +378,7 @@ def one(name, prog, mode, tools):
                     rec.update(status="certified", config=label, skipped=list(skip), rewritten=sorted(set(applied) | set(callers)), command=show(cmd), check=show([HC_CHECK, "casm-o2", casm_in, out_casm, cert]))
                     for stage in ("power", "unroll"):
                         out_casm, res = checked_pass(stage, sierra, out_casm, rec, tag, res)
-                    return res, rec
+                    return res, rec, out_casm
                 m = re.search(r"rejected: (.+?)(?: \((?:old|new|base)\))?: ", v)
                 if not m or m.group(1) in skip:
                     rec["attempts"][-1]["result"] = "rejected, no function to drop"
@@ -369,21 +386,22 @@ def one(name, prog, mode, tools):
                 skip.append(m.group(1))
         nothing = all(a.get("result") == "nothing rewritten" or str(a.get("result", "")).startswith("hc-o2 refused") for a in rec["attempts"])
         rec["status"] = "no-rewrite" if nothing else "refused"
-        return None, rec
+        return None, rec, casm_in
 
     # A whole-entry fold always starts from the original program. Do
     # not let O1 or O2 change the overflow path retained by the checker.
     if mode == "unmetered" and "int_range_pop_front" in base.read_text():
         record = {"status": "guarded"}
-        _, result = checked_pass("fold", base, w / "base.casm.json", record, "base", arms["upstream"])
+        target, result = checked_pass("fold", base, w / "base.casm.json", record, "base", arms["upstream"])
         if record["fold"]["status"] == "checked":
             row["o2"] = record
             arms["hairy"] = arms["hairy_strict"] = result
+            profile(base, target)
             row["arms"] = arms
             return finish(row, prog, mode, ref)
         row["fold_declined"] = record["fold"]["reason"].split("declined: ")[-1]
 
-    res, rec = o2_arm(o1, o1_casm, "o2")
+    res, rec, target = o2_arm(o1, o1_casm, "o2")
     row["o2"] = rec
     arms["hairy"] = res or arms["o1"]
     if mode == "metered" and res is not None and res.get("gas_consumed") != arms["o1"].get("gas_consumed"):
@@ -417,7 +435,7 @@ def one(name, prog, mode, tools):
             row["o1_strict"] = {"config": show(cmd), "check": show(check),
                                 "gas_relation": report.get("gas_relation")}
             break
-        res_s, rec_s = o2_arm(strict_source, strict_casm, "o2s")
+        res_s, rec_s, target = o2_arm(strict_source, strict_casm, "o2s")
         row["o2_strict"] = rec_s
         if mode == "metered" and res_s is not None and res_s.get("gas_consumed") != arms["upstream"].get("gas_consumed"):
             raise SystemExit(f"{name}/metered: strict O2 changed the gas consumed")
@@ -425,6 +443,8 @@ def one(name, prog, mode, tools):
             O2_RUN, "run", strict_source, *argv(prog["ref"]), *gas_args(mode)])))
     else:
         arms["hairy_strict"] = arms["hairy"]
+        strict_source = o1
+    profile(strict_source, target)
     row["arms"] = arms
     return finish(row, prog, mode, ref)
 
@@ -477,9 +497,9 @@ def geomean(xs):
     return round(math.exp(sum(map(math.log, xs)) / len(xs)), 4) if xs else None
 
 
-def resources(group):
+def resources(group, arm="hairy_strict"):
     """ADR 0009. Zero baselines are counted explicitly even when a ratio is undefined."""
-    pairs = [(r["program"], r["arms"]["hairy_strict"], r["arms"]["cairo0"]) for r in group]
+    pairs = [(r["program"], r["arms"][arm], r["arms"]["cairo0"]) for r in group]
     keys = {k for _, a, b in pairs for side in (a, b) for k in side["builtins"]}
     metrics = ["steps", "memory_holes", *sorted(keys), "bytecode_len"]
     def cost(r, metric):
@@ -541,6 +561,9 @@ def summarise(rows):
             "runtime_geomean_steps_vs_cairo0": comparison(runtime),
             "strict_resources_vs_cairo0": resources(c0rows),
             "distinct_resources_vs_cairo0": resources(distinct),
+            "standalone_runs": sum("standalone" in r["arms"] for r in rs),
+            "distinct_standalone_vs_cairo0": resources(
+                [r for r in distinct if "standalone" in r["arms"]], "standalone"),
             "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
             **{"strict_" + stage: [r["program"] for r in rs if
                                     r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
@@ -601,6 +624,26 @@ def md(doc):
             for metric, stats in cost["metrics"].items():
                 lines.append(f"| {metric} | {stats['at_or_below']}/{cost['rows']} | {stats['positive_ratios']} | "
                              f"{stats['geomean_positive'] or '—'} | {stats['zero_baseline_exceeded']} |")
+            bare = s["distinct_standalone_vs_cairo0"]
+            if bare["rows"]:
+                lines += ["", "### Standalone unmetered VM", "",
+                          f"The paired runner re-executed the same checked code on {s['standalone_runs']} programs "
+                          "without installing the runtime cost table. Each pair must match the stock return or panic, "
+                          "gas counter, steps and builtin counts. Both hole counts come directly from the VM.",
+                          "", f"With this runtime, {bare['at_parity']} of {bare['rows']} distinct kernels met "
+                          "the same joint resource criterion. The stock scores above retain the original runtime.",
+                          "", "| Kernel | Stock holes | Standalone holes | Cairo 0 holes | Standalone costs above Cairo 0 |",
+                          "|---|---:|---:|---:|---|"]
+                runtime_ids = {r["program"].split("/")[-1] for r in rows
+                               if r["program"].startswith("o1/") and "cairo0" in r.get("arms", {})}
+                for r in rows:
+                    name, arm = r["program"], r.get("arms", {})
+                    if "standalone" not in arm or "cairo0" not in arm or (
+                            not name.startswith("o1/") and name.split("/")[-1] in runtime_ids):
+                        continue
+                    over = ", ".join(bare["above_baseline"].get(name, [])) or "—"
+                    lines.append(f"| {name} | {arm['hairy_strict']['memory_holes']} | "
+                                 f"{arm['standalone']['memory_holes']} | {arm['cairo0']['memory_holes']} | {over} |")
             folded = [r for r in rows if r.get("o2", {}).get("fold", {}).get("status") == "checked"]
             if folded:
                 lines += ["", "### Guarded integer folds", "",

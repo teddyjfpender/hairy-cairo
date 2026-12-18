@@ -34,6 +34,26 @@ The strict path met the [resource parity criterion](../../docs/adr/0009-cairo0-p
 | range_check_builtin | 8/11 | 6 | 0.1052 | 1 |
 | bytecode_len | 1/11 | 11 | 3.2659 | 0 |
 
+### Standalone unmetered VM
+
+The paired runner re-executed the same checked code on 131 programs without installing the runtime cost table. Each pair must match the stock return or panic, gas counter, steps and builtin counts. Both hole counts come directly from the VM.
+
+With this runtime, 7 of 11 distinct kernels met the same joint resource criterion. The stock scores above retain the original runtime.
+
+| Kernel | Stock holes | Standalone holes | Cairo 0 holes | Standalone costs above Cairo 0 |
+|---|---:|---:|---:|---|
+| parity/array_sort | 2947 | 2946 | 62 | memory_holes, range_check_builtin |
+| parity/dict_transfers | 761 | 760 | 0 | steps, memory_holes, range_check_builtin |
+| parity/fib_rec | 10947 | 10946 | 10946 | — |
+| parity/u256_arith | 394 | 393 | 0 | memory_holes |
+| o1/felt_loop | 1 | 0 | 0 | — |
+| o1/fib | 1 | 0 | 0 | range_check_builtin |
+| o1/recurrence | 1 | 0 | 0 | — |
+| o1/u128_checked | 1 | 0 | 0 | — |
+| o1/div12289 | 1 | 0 | 0 | — |
+| o1/pedersen_chain | 1 | 0 | 0 | — |
+| o1/poseidon_chain | 1 | 0 | 0 | — |
+
 ### Guarded integer folds
 
 The reference run and the most expensive sampled change in steps use the same generated code. The latter includes short inputs and fallbacks where available. An unsampled input may cost more.
