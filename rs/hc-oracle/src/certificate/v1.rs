@@ -297,8 +297,81 @@ fn product_call(program: &Program, args: &[GenericArg]) -> Option<bool> {
     )
 }
 
+fn tuple_step(
+    program: &Program,
+    types: &Types<'_>,
+    i: usize,
+) -> Option<hc_core::claims::TupleStep> {
+    use hc_core::claims::{TupleOp, TupleStep};
+    let invocation = match program.statements.get(i)? {
+        Statement::Return(xs) => {
+            return Some(TupleStep(TupleOp::Return, xs.iter().map(|v| v.id).collect(), vec![]));
+        }
+        Statement::Invocation(inv) => inv,
+    };
+    let [branch] = invocation.branches.as_slice() else { return None };
+    if !matches!(branch.target, cairo_lang_sierra::program::BranchTarget::Fallthrough) {
+        return None;
+    }
+    let long =
+        &program.libfunc_declarations.iter().find(|d| d.id == invocation.libfunc_id)?.long_id;
+    let op = match (long.generic_id.0.as_str(), long.generic_args.as_slice()) {
+        ("store_temp", [GenericArg::Type(ty)]) => TupleOp::Save(ty.id),
+        ("struct_construct", [GenericArg::Type(ty)]) => TupleOp::Pack(ty.id),
+        ("struct_deconstruct", [GenericArg::Type(ty)]) => {
+            let members = types.get(ty)?;
+            if members.generic_id.0 != "Struct" {
+                return None;
+            }
+            TupleOp::Unpack(
+                members
+                    .generic_args
+                    .iter()
+                    .skip(1)
+                    .map(|a| types.size(type_arg(a)?))
+                    .collect::<Option<_>>()?,
+            )
+        }
+        ("drop", [GenericArg::Type(_)]) => TupleOp::Drop,
+        ("u128_mul_guarantee_verify", []) => TupleOp::Verify,
+        ("function_call", [GenericArg::UserFunc(id)]) => {
+            let function = program.funcs.iter().find(|f| f.id == *id)?;
+            let signature = || {
+                let [rc, pair] = function.params.as_slice() else { return None };
+                let ty = types.get(&pair.ty)?;
+                let [_, GenericArg::Type(first), GenericArg::Type(second)] =
+                    ty.generic_args.as_slice()
+                else {
+                    return None;
+                };
+                let pointer = types.get(&rc.ty)?;
+                let token = types.get(first)?;
+                (function.signature.ret_types.as_slice() == std::slice::from_ref(&rc.ty)
+                    && ty.generic_id.0 == "Struct"
+                    && first == second
+                    && pointer.generic_id.0 == "RangeCheck"
+                    && pointer.generic_args.is_empty()
+                    && token.generic_id.0 == "U128MulGuarantee"
+                    && token.generic_args.is_empty())
+                .then_some((rc.ty.id, pair.ty.id))
+            };
+            TupleOp::Call(
+                function.entry_point.0,
+                function.params.iter().map(|p| p.id.id).collect(),
+                signature(),
+            )
+        }
+        _ => return None,
+    };
+    Some(TupleStep(
+        op,
+        invocation.args.iter().map(|v| v.id).collect(),
+        branch.results.iter().map(|v| v.id).collect(),
+    ))
+}
+
 /// Supply consecutive fallthrough statements to the shared guarantee checker.
-fn paired(program: &Program, idx: usize, name: &str) -> bool {
+fn paired(program: &Program, types: &Types<'_>, idx: usize, name: &str) -> bool {
     use hc_core::claims::Consumer;
     if name == "enum_match_empty" {
         return empty_arm(program, idx).unwrap_or(false);
@@ -349,7 +422,17 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
         else {
             return false;
         };
-        return hc_core::claims::paired_inverse((idx + 1, &yes.results), (*j, &no.results), step);
+        return hc_core::claims::paired_inverse(
+            (idx + 1, &yes.results),
+            (*j, &no.results),
+            step,
+            |site, tokens| {
+                let [first, second] = tokens else { return false };
+                hc_core::claims::tuple_products(site, [first.id, second.id], |i| {
+                    tuple_step(program, types, i)
+                }) == Some(true)
+            },
+        );
     }
     hc_core::claims::paired(name, at(idx).map(|(_, xs)| xs), |delta| step(idx + delta))
 }
@@ -837,7 +920,7 @@ pub fn sierra_casm_config(
                                 registry_only(&types, &declaration.long_id, cost_table(idx))
                             })
                             .filter(|name| {
-                                paired(program, idx, name)
+                                paired(program, &types, idx, name)
                                     || hc_core::claims::defer_word(name, idx, &mut exports)
                             }),
                     })
