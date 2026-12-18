@@ -23,7 +23,7 @@ def summarize(data):
             raise ValueError(f"{name}: invalid gas counters")
         deltas["higher" if native > reference else "lower" if native < reference else "equal"] += 1
         probes = sample["budgets"]
-        expected = sorted({max(0, gas + d) for gas in (native, reference) for d in (-1, 0, 1)})
+        expected = sorted({0} | {max(0, gas + d) for gas in (native, reference) for d in (-1, 0, 1)})
         if [b["budget"] for b in probes] != expected:
             raise ValueError(f"{name}: missing or repeated budget")
         changed = [b["budget"] for b in probes if b["native"][:2] != b["reference"][:2]]

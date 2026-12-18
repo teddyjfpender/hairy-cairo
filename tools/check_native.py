@@ -27,6 +27,7 @@ from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_sierra import CORPUS, ROOT, casm  # noqa: E402
 from release_corpus import HISTORICAL  # noqa: E402
 from sierra_diff import first_differences  # noqa: E402
+import native_evidence  # noqa: E402
 
 PROFILES = {UPSTREAM_VERSION: CORPUS, LEGACY_VERSION: HISTORICAL}
 GAS = 1 << 40
@@ -150,7 +151,7 @@ def gas_boundaries(vm, base, native, inputs, gas_pair):
             raise
         return [doc["status"], doc["values"], doc["gas_consumed"]]
 
-    budgets = {max(0, int(g) + d) for g in gas_pair if g is not None for d in (-1, 0, 1)}
+    budgets = {0} | {max(0, int(g) + d) for g in gas_pair if g is not None for d in (-1, 0, 1)}
     return [{"budget": b, "reference": run(base, b), "native": run(native, b)}
             for b in sorted(budgets)]
 
@@ -227,6 +228,33 @@ def check_floor(rows: dict, floor: dict, cases, modes=MODES, *, selected=None) -
         raise ValueError("\n".join(failures))
 
 
+def disabled_api(args, source, mode, target):
+    """Both tools must diagnose the frozen call without leaving an artifact."""
+    claim = native_evidence.refusal(source, mode)
+    with tempfile.TemporaryDirectory(prefix="hc-disabled-gas-") as temp:
+        directory = Path(temp)
+        native = [args.hs, "compile-cairo", source, "-o", directory / "native",
+                  "--frontend", "native", *target, "--lir", directory / "lowered",
+                  "--lir-cert", directory / "witness"]
+        stock = [args.oracle, "compile", source, "-o", directory / "upstream"]
+        for label, cmd in (("native", native), ("upstream", stock)):
+            env = dict(os.environ, HC_ORACLE="/nonexistent/hc-oracle") if label == "native" else None
+            p = subprocess.run([*cmd, "--no-gas"],
+                               env=env, capture_output=True, timeout=45)
+            if p.returncode != 1 or p.stdout or list(directory.iterdir()):
+                raise Failed(f"{label} invalid refusal or published output (exit {p.returncode})")
+            message = p.stderr.decode("utf-8")
+            if label == "native":
+                start, stop = claim["source_bytes"]
+                expected = (f"FE-SEM-1 (bytes {start}-{stop}): "
+                            "gas_reserve_create is unavailable with gas disabled")
+                if expected not in message:
+                    raise Failed(f"wrong native diagnostic: {message[:290]}")
+            elif "error[E0006]" not in message or "gas_reserve_create" not in message:
+                raise Failed(f"wrong reference diagnostic: {message[:290]}")
+    return claim
+
+
 def evaluate(args, source: Path, case: str, mode: str, work: Path):
     here = work / mode / case
     here.mkdir(parents=True, exist_ok=True)
@@ -238,7 +266,14 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
     results = {"source_sha256": sha256_file(source), "upstream": args.target_cairo}
     stage = "frontend"
     try:
-        invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, *target, native=True)
+        if (case, mode) == ("corpus/boxed_enum_gas", "unmetered"):
+            claim = disabled_api(args, source, mode, target)
+            if results["source_sha256"] != sha256_file(source):
+                raise Failed("source changed during refusal")
+            results.update(status="both_reject", refusal=claim)
+            return results
+        invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, *target,
+               "--lir", here / "lir.json", "--lir-cert", here / "lir-cert.json", native=True)
         local = json.loads(our.read_bytes())
         stage = "validate"
         invoke(args.oracle, "casm", our, "-o", ref_casm, *flags)
@@ -262,9 +297,25 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
                 raise Failed("local registry certificates differ")
             receipt = cert.read_bytes()
         stage = "checker"
-        metadata = ["--meta", meta] if mode == "metered" else ["--no-gas"]
-        invoke(args.checker, "sierra-casm", our, ref_casm, cert, *metadata)
+        metadata = ["--no-gas"]
+        if mode == "metered":
+            costs = here / "costs.json"
+            invoke(args.oracle, "gas-costs", our, "-o", costs)
+            metadata = ["--meta", meta, "--costs", costs]
         results["scope"] = json.loads(receipt)["scope"]
+        if results["scope"] == "complete":
+            checked = invoke(args.checker, "sierra-casm-complete", our, here / "local0.casm",
+                             here / "local0.cert", *metadata, "--json")
+            (here / "receipt.json").write_bytes(checked)
+            stage = "lir-checker"
+            joined = invoke(args.checker, "lir-sierra", here / "lir.json", our,
+                            here / "lir-cert.json", "--json")
+            (here / "lir-receipt.json").write_bytes(joined)
+            results["evidence"] = native_evidence.lowering(here, args.target_cairo, mode)
+        else:
+            invoke(args.checker, "sierra-casm", our, ref_casm, cert, *metadata)
+            if args.strict:
+                raise Failed("incomplete native registry certificate")
 
         stage = "reference"
         if mode == "metered" and case.startswith("corpus/"):
@@ -283,7 +334,8 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
         reference_ids = canonical(reference, True, keep_names=True)
         results["renumbered"] = native_ids == reference_ids
         if not results["renumbered"]:
-            results["first_differences"] = first_differences(native_ids, reference_ids, source)
+            results["first_differences"] = first_differences(
+                native_ids, reference_ids, source, native_evidence.bind_lir(here, args.target_cairo, mode))
         results["renumbered_without_names"] = canonical(reference, True) == canonical(local, True)
         stage = "execution"
         rows = []
@@ -312,21 +364,8 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             results["measured_gas"] = all(r["gas"][1] is not None for r in rows)
             results["same_gas"] = (results["measured_gas"] and
                                    all(r["gas"][0] == r["gas"][1] for r in rows))
-    except (Failed, KeyError, ValueError) as error:
+    except (Failed, KeyError, ValueError, OSError, subprocess.TimeoutExpired) as error:
         reason = str(error).replace(str(ROOT) + "/", "").replace(str(work), "$WORK")
-        # A paired refusal is scored separately from an execution match. Verify
-        # the precise unavailable API against a fresh, independent compilation.
-        if stage == "frontend" and mode == "unmetered" and "unavailable with gas disabled" in reason:
-            try:
-                ref = subprocess.run([args.oracle, "compile", source, "-o", base, *flags],
-                                     capture_output=True, timeout=45)
-            except subprocess.TimeoutExpired:
-                results.update(status="reference", error="timeout verifying disabled gas API")
-                return results
-            if (ref.returncode == 1 and b"error[E0006]" in ref.stderr and
-                    any(k in reason and k.encode() in ref.stderr for k in
-                        ("gas_reserve_create", "gas_reserve_utilize"))):
-                stage = "both_reject"
         results.update(status=stage, error=reason)
     return results
 

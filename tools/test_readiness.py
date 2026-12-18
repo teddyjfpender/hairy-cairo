@@ -11,6 +11,54 @@ import check_readiness as report  # noqa: E402
 
 
 class Readiness(TestCase):
+    def test_lir_receipt_binds_intermediate_profile_and_statement_count(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def artifact(name, data):
+                encoded = json.dumps(data).encode()
+                (root / name).write_bytes(encoded)
+                return sha256(encoded).hexdigest()
+
+            version = "2.22.0"
+            target = {"upstream": "cairo-lang-" + version, "metered": True}
+            sierra = {"funcs": [{}], "statements": [{"Return": []}]}
+            digest = artifact("native.json", sierra)
+            lir_hash = artifact("lir.json", {**target, "format": "hc-lir/placed/v1",
+                                             "functions": [{"blocks": [{}]}]})
+            binding = {"sierra_sha256": digest, "lir_sha256": lir_hash}
+            witness = artifact("lir-cert.json", {
+                **target, **binding, "format": "hc-cert/lir-sierra/v1", "functions": [{}],
+            })
+            receipt = {"format": "hc-check/lir-sierra/v1", **binding, **target,
+                       "certificate_sha256": witness, "functions": 1, "blocks": 1, "statements": 1,
+                       "fragment": "linear-blocks-v1",
+                       "theorem": "HairyCairoChecker.LirSierra.backward",
+                       "composition": "HairyCairoChecker.LirSierra.check_sound_typed"}
+
+            def check(common=digest):
+                return report.native_evidence.checked_lir(root, version, "metered", sierra, common)
+
+            path = "lir-receipt.json"
+            encoded = artifact(path, receipt)
+            self.assertEqual(check(), {"receipt": receipt, "receipt_sha256": encoded})
+            with self.assertRaisesRegex(ValueError, "Lowered receipt"):
+                check("substituted")
+            for k, v in [("sierra_sha256", "stale"), ("lir_sha256", "stale"), ("certificate_sha256", "stale"),
+                         ("theorem", ""), ("composition", ""), ("upstream", "cairo-lang-2.19.6"),
+                         ("functions", 2), ("blocks", True), ("statements", 1.0), ("metered", 1), ("extra", 0)]:
+                artifact(path, {**receipt, k: v})
+                with self.subTest(key=k), self.assertRaisesRegex(ValueError, "Lowered receipt"):
+                    check()
+            (root / path).write_text('{"metered": true,' + json.dumps(receipt)[1:])
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                check()
+            artifact(path, receipt)
+            with (root / "native.json").open("ab") as output:
+                output.write(b" ")
+            with self.assertRaisesRegex(ValueError, "witness"):
+                check()
+
     def test_transition_requires_same_inputs_and_all_probes(self):
         native = {"native_sha256": "a", "reference_sha256": "b"}
         row = {"native_sierra_sha256": "a", "sierra_sha256": "b", "native": 1,

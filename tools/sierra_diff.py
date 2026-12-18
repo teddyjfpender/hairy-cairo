@@ -3,6 +3,8 @@
 The caller applies the comparison policy. This only explains a mismatch. Source
 anchors identify unambiguous function declarations, never speculative expression
 spans. A generated function can be traced to the first source caller.
+The optional placement map reports where native Lowered binding ranges came
+from, including synthetic operations that have no source range.
 """
 from __future__ import annotations
 
@@ -113,7 +115,45 @@ def anchor(program, section, index, names):
     return result
 
 
-def first_differences(native, reference, source: Path) -> dict:
+def placed_statement(placement, location):
+    """Resolve a Sierra PC through the exact producer block and instruction map.
+
+    A match target has one inserted branch_align before the block's body.
+    A goto may fall through without emitting any statement. Generated AP
+    controls and jumps can have no binding location at all.
+    """
+    doc, witness = placement
+    pc = location.get("statement", location["entry"])
+    for body, proof in zip(doc["functions"], witness["functions"], strict=True):
+        if body["id"] != proof["id"]:
+            raise ValueError("Lowered function maps disagree")
+        for block, image in zip(body["blocks"], proof["blocks"], strict=True):
+            start, stop = image["start"], image["stop"]
+            if not start <= pc < stop:
+                continue
+            if image["id"] != block["id"]:
+                raise ValueError("Lowered block maps disagree")
+            reasons = {r["at"]: r for r in image["decisions"]}
+            offset = pc - start - int(reasons.get(start, {}).get("op") == "branch_align")
+            statements = block["statements"]
+            if offset < 0:
+                stmt = {}
+                name = "branch_align"
+            elif offset < len(statements):
+                stmt = statements[offset]
+                name = stmt["op"]["name"]
+            else:
+                stmt = block["end"]
+                name = stmt["op"]["name"] if "op" in stmt else {"return": "return", "goto": "jump"}[stmt["kind"]]
+            if "operation" in location and name != location["operation"]:
+                raise ValueError(f"Lowered mapping for statement {pc} gives {name}, expected {location['operation']}")
+            return {"function_id": body["id"], "block": block["id"], "range": [start, stop],
+                    "operation": name, "binding_bytes": stmt.get("span"),
+                    "decision": reasons.get(pc, {}).get("reason")}
+    raise ValueError(f"missing Lowered map for Sierra statement {pc}")
+
+
+def first_differences(native, reference, source: Path, placement=None) -> dict:
     """First differing row in each section, with canonical declaration IDs."""
     if native == reference:
         return {}
@@ -129,6 +169,9 @@ def first_differences(native, reference, source: Path) -> dict:
                     "locations": {key: anchor(doc, section, index, names)
                                   for key, doc in (("native", native), ("reference", reference))},
                 }
+                location = report[section]["locations"]["native"]
+                if placement is not None and location is not None:
+                    location["placed"] = placed_statement(placement, location)
                 break
     metadata = [{k: v for k, v in p.items() if k not in SECTIONS} for p in (native, reference)]
     if metadata[0] != metadata[1]:

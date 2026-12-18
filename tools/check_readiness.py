@@ -25,6 +25,8 @@ from check_native import CORPUS, ROOT, LOOPS, MODES, canonical, check_floor  # n
 from check_optimized import QUICK  # noqa: E402
 import gas  # noqa: E402
 import proof_gaps  # noqa: E402
+import native_evidence  # noqa: E402
+from sierra_diff import first_differences  # noqa: E402
 
 EVIDENCE = ("native", "proof-gaps", "gas", "transitions", "optimized")
 POLICIES = {
@@ -87,10 +89,13 @@ def check_transition(name, result, native):
                 f"{name}: invalid {key} probes")
 
 
-def native_case(row, source, reference, work):
+def native_case(row, source, reference, work, mode, target=UPSTREAM_VERSION):
+    require(row["upstream"] == target, f"{source}: wrong reference compiler")
     require(row["source_sha256"] == sha256_file(source), f"{source}: stale source")
     if row["status"] == "both_reject":
-        return {"status": "both_reject", "source_sha256": row["source_sha256"]}
+        expected = native_evidence.refusal(source, mode)
+        require(row.get("refusal") == expected, f"{source}: missing or wrong negative evidence")
+        return {"status": "both_reject", "source_sha256": row["source_sha256"], "refusal": expected}
     require(row["status"] == "pass", f"{source}: missing successful run")
     for key, path in [("native", work / "native.json"), ("reference", reference),
                       ("certificate", work / "local0.cert"), ("certificate", work / "local1.cert")]:
@@ -98,13 +103,22 @@ def native_case(row, source, reference, work):
     native = json.loads((work / "native.json").read_bytes())
     upstream = json.loads(reference.read_bytes())
     cert = json.loads((work / "local0.cert").read_bytes())
-    same = canonical(native, True, keep_names=True) == canonical(upstream, True, keep_names=True)
+    left = canonical(native, True, keep_names=True)
+    right = canonical(upstream, True, keep_names=True)
+    same = left == right
+    diff = first_differences(left, right, source, native_evidence.bind_lir(work, target, mode))
+    require(row.get("first_differences", {}) == diff, f"{source}: stale Sierra differences")
+    exact = row["native_sha256"] == row["reference_sha256"]
+    require(row["exact"] is exact, f"{source}: wrong byte comparison")
     require(row["renumbered"] is same, f"{source}: wrong front-end comparison")
     missing = [i for i, s in enumerate(cert["statements"]) if s["impl"] == "uncertified"]
     scope = "partial" if missing else "complete"
     require(len(native["statements"]) == len(cert["statements"]) and row["scope"] == cert["scope"] == scope,
             f"{source}: wrong native proof scope")
+    evidence = native_evidence.lowering(work, target, mode) if not missing else None
+    require(row.get("evidence") == evidence, f"{source}: invalid native lowering evidence")
     return {"status": "pass", "scope": scope, "missing": missing, "sierra_match": same,
+            "byte_match": exact, "first_differences": diff, "evidence": evidence,
             "source_sha256": row["source_sha256"], "native_sha256": row["native_sha256"],
             "reference_sha256": row["reference_sha256"], "certificate_sha256": row["certificate_sha256"],
             "samples": len(row["samples"]), "same_resources": all(s["same_resources"] for s in row["samples"])}
@@ -156,7 +170,7 @@ def reconcile(folder):
         for mode in MODES:
             work = folder / "native-programs" / mode / name
             base = source.with_suffix(".sierra.json") if "pinned" in case and mode == "metered" else work / "base.json"
-            result = case[mode] = native_case(native[name][mode], source, base, work)
+            result = case[mode] = native_case(native[name][mode], source, base, work, mode)
             if result["status"] == "both_reject":
                 require((name, mode) == ("corpus/boxed_enum_gas", "unmetered"), f"new refusal for {name}")
                 continue
@@ -190,6 +204,7 @@ def reconcile(folder):
                        "native_cases": len(executed), "paired_refusals": 2*len(programs)-len(executed),
                        "native_complete": sum(x["scope"] == "complete" for x in executed),
                        "sierra_matches": sum(x["sierra_match"] for x in executed),
+                       "sierra_byte_matches": sum(x["byte_match"] for x in executed),
                        "optimized_cases": len(optimized), "metered_counters": len(spend),
                        "gas_matches": sum(not any(n in issues[k] for k in POLICIES["gas"]) for n in spend)}}
 
@@ -200,7 +215,8 @@ def display(report):
           f"{t['unproved']}/{t['statements']} statements unproved")
     print(f"Of the complete pinned lowerings, {len(report['pinned_external'])} use external contracts.")
     print(f"Native Sierra   {t['native_complete']}/{t['native_cases']} complete lowerings, "
-          f"{t['sierra_matches']} match after declaration renumbering, paired refusals {t['paired_refusals']}")
+          f"{t['sierra_matches']} match after declaration renumbering, "
+          f"{t['sierra_byte_matches']} byte-identical, paired refusals {t['paired_refusals']}")
     print(f"Metered corpus  {t['gas_matches']}/{t['metered_counters']} match spend and transition probes")
     print("Corpus criteria   " + "   ".join(f"{k} {'pass' if v else 'open'}" for k, v in report["criteria"].items()))
     print("Only measured inputs are covered. External contracts and checker assumptions still apply.")
