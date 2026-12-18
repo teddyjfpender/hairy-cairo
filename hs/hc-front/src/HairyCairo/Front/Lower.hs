@@ -152,6 +152,19 @@ expression (Expr ty sp kind) = at sp $ case kind of
     test unitValue (panicLiteral n)
   EIntrinsic "unwrap" _ [value] | Just test <- withdrawal value ->
     test unitValue (panic "Option::unwrap failed.")
+  EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
+    | Just answer <- literalTry ty x -> maybe (panic "Option::unwrap failed.") (literalValue ty) answer
+  EIntrinsic "try_into" _ [x] | App "Option" dst <- ty, Just answer <- literalTry dst x ->
+    case answer of
+      Just n -> literalValue dst n >>= enum ty 0
+      Nothing -> unitValue >>= enum ty 1
+  EIntrinsic op _ [arg] | isSetter op, Just n <- setterValue arg ->
+    let tupleTy = TyTuple [felt]
+        literal = Expr tupleTy sp (ETuple [Expr felt sp (ELit n)])
+    in case constantExpr literal of
+      Just c -> one (Op "const_as_box" [Type c,Value 0]) [] (box tupleTy)
+                >>= tupleSpan felt tupleTy >>= setTestingValue op
+      Nothing -> failAt "invalid single-element constant"
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [Expr t _ (ELit n)])]
     | nonzero t == ty, Just (False,_) <- integerWidth t, n > 0 -> literalValue ty n
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
@@ -343,6 +356,20 @@ tupleSpan item tupleTy ptr = do
 boxedSpan :: Ty -> Ty -> LVar -> Build LVar
 boxedSpan item tupleTy value =
   one (typed "into_box" (TySnapshot tupleTy)) [value] (box (TySnapshot tupleTy)) >>= tupleSpan item tupleTy
+
+isSetter :: Text -> Bool
+isSetter op = op `elem` ["set_block_number","set_block_timestamp","set_contract_address","set_caller_address"]
+
+setterValue :: Expr -> Maybe Integer
+setterValue (Expr _ _ (ELit n)) = Just n
+setterValue (Expr t _ (EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])])) =
+  literalTry t x >>= id
+setterValue _ = Nothing
+
+setTestingValue :: Text -> LVar -> Build LVar
+setTestingValue op input = do
+  _ <- one (Op "cheatcode" [Value (shortString op)]) [input] (App "Span" felt)
+  unitValue
 
 intrinsic :: Text -> [GenericArgC] -> Ty -> [Expr] -> [LVar] -> Build LVar
 intrinsic op gs t raw xs = do
@@ -565,13 +592,10 @@ intrinsic op gs t raw xs = do
     ("execution_info",_,[]) -> split [gas,Named "System"] (plain "get_execution_info_v3_syscall") []
       [([t], \vs -> do [v] <- pure vs; pure v), ([array felt], \vs -> do [reason] <- pure vs; panicArray reason)]
     ("secp_generator",_,[]) -> generatorPoint t
-    (_,_,[v]) | op `elem` ["set_block_number","set_block_timestamp","set_contract_address","set_caller_address"] -> do
+    (_,_,[v]) | isSetter op -> do
       arg <- cast "into" felt v
       let tupleTy = TyTuple [felt]
-          spanTy = App "Span" felt
-      input <- construct tupleTy [arg] >>= snapshot >>= boxedSpan felt tupleTy
-      _ <- one (Op "cheatcode" [Value (shortString op)]) [input] spanTy
-      unitValue
+      construct tupleTy [arg] >>= snapshot >>= boxedSpan felt tupleTy >>= setTestingValue op
     (_,App2 "Result" ok err,_) | "_syscall" `T.isSuffixOf` op -> do
       lib <- case (T.stripPrefix "secp256_ec_" op,ok) of
         (Just suffix, App "Option" pt) -> do

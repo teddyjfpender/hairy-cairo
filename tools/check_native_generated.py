@@ -66,6 +66,7 @@ def gas_cases():
         ("u32_cmp", "", small, felt, "if x < 4 { 3 } else { 5 }"),
         ("cast", "", felt, small, "x.try_into().unwrap()"),
         ("cast_ok", "", small, felt, "x.into()"),
+        ("cast_constant", "", small, small, "x + 0x123_felt252.try_into().unwrap()"),
         ("abs", "", felt, felt, "if x != 0 { x } else { 1 }"),
         ("range", "", small, felt, "{ let mut s=0; for i in 0..x { s += i.into(); }; s }"),
         ("while", "", small, felt, "{ let mut i=0; let mut y=0; while i<x { y+=i.into(); i+=1; }; y }"),
@@ -272,6 +273,35 @@ def generate(seed: int):
         }}
         """, unary(0, 1, divisor - 1, divisor, 65535))
     mask = 2**128 - 1
+    for op, symbol in (("add", "+"), ("sub", "-")):
+        yield Case(f"u256_unit_{op}", f"""
+            fn main(lo: u128, hi: u128) -> u256 {{
+                u256 {{ low: lo, high: hi }} {symbol} 1
+            }}
+            """, ((0, 0), (1, 0), (mask, 0), (0, 1), (mask, 1), (0, mask), (mask, mask)))
+    yield Case("u256_projection", """
+        fn main(lo: u128, hi: u128) -> u256 {
+            let x = u256 { low: lo, high: hi };
+            x + (x & 7) + (x & 255)
+        }
+        """, ((0, 0), (7, 1), (mask, 0), (mask, mask), (mask - 2, mask)))
+    yield Case("literal_try", f"""
+        fn main() -> (Option<u8>, i8, Option<i8>, Option<i8>, Option<u128>, i128) {{
+            (256_felt252.try_into(), (-128_felt252).try_into().unwrap(),
+             {PRIME - 1}_felt252.try_into(), (-129_felt252).try_into(), (-1_felt252).try_into(),
+             (-{2**127}_felt252).try_into().unwrap())
+        }}
+        """, ((),))
+    yield Case("literal_address", f"""
+        use starknet::{{ContractAddress, ClassHash}};
+        fn main() -> (ContractAddress, Option<ContractAddress>, ClassHash, Option<ClassHash>) {{
+            ({2**251 - 1}_felt252.try_into().unwrap(), {2**251}_felt252.try_into(),
+             7_felt252.try_into().unwrap(), (-1_felt252).try_into())
+        }}
+        """, ((),))
+    yield Case("literal_address_failure", f"""
+        fn main() -> starknet::ContractAddress {{ {2**251}_felt252.try_into().unwrap() }}
+        """, ((),))
     limbs = (
         (0, 0, 0, 0), (0, 0, mask, mask), (1, 0, mask, mask), (mask, 0, 1, 0),
         (mask, mask, 1, 0), (1, mask, 1, 1), (0, 1, 0, 1), (0, 1, mask, 0),

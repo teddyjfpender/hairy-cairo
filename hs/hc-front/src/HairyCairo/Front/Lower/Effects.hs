@@ -4,7 +4,7 @@ module HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms, 
 
 import Control.Monad (forM, when)
 import Data.List (find, foldl', mapAccumL)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Graph (SCC (..), stronglyConnComp)
 import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
@@ -15,7 +15,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Numeric (jumpTable, literalDivisor, unitStep)
+import HairyCairo.Front.Lower.Numeric (jumpTable, literalDivisor, literalTry, unitStep)
 import HairyCairo.Front.Mono (calls, descendants)
 import HairyCairo.Front.Types
 
@@ -140,10 +140,13 @@ effects e = case exprKind e of
         dict = "dict_" `T.isPrefixOf` op || nameOf (exprTy e) == "Felt252Dict"
         checkedStep = case unitStep op args of Just _ -> True; Nothing -> False
         check = (math && integer && not checkedStep && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
-             || (op `elem` ["array_get","array_at"] && case arrayFront op args of Just _ -> False; Nothing -> True)
+             || (op `elem` ["array_get","array_at"] && isNothing (arrayFront op args))
              || op `elem` ["withdraw_gas","int_range_try_new","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","mul_mod_n","bounded_int_div_rem","multi_pop_back","multi_pop_front"
                           ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
-             || (op == "try_into" && case exprTy e of App "Option" (App "NonZero" _) -> False; _ -> True)
+             || (op == "try_into" && case (exprTy e,args) of
+                   (App "Option" (App "NonZero" _),_) -> False
+                   (App "Option" dst,[x]) -> isNothing (literalTry dst x)
+                   _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)
              || op `elem` ["ec_point_from_x_nz", "qm31_unpack"]
              || dict || withdrawals'

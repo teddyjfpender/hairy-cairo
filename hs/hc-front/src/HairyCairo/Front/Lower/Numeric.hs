@@ -1,8 +1,8 @@
 -- | Integer lowering uses checked Sierra operations, including explicit
--- verification of every wide-multiply and division guarantee. No arithmetic
--- is performed on the compiler host except decomposition of source literals.
+-- verification of every wide-multiply and division guarantee. Literal
+-- conversions use exact integers and the signed interval of their target.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, literalDivisor, narrowDivision, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
+  ( numeric, unitStep, literalDivisor, literalTry, narrowDivision, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)
@@ -21,6 +21,30 @@ u128 = uint 128
 u256 = uint 256
 u512 = uint 512
 guarantee = Named "U128MulGuarantee"
+
+-- The outer Maybe says whether this operation folds, and the inner Maybe
+-- is the result of TryInto. Only single-cell checked conversions whose
+-- libfunc can disappear participate. In particular u128s_from_felt252 and
+-- bytes31_try_from_felt252 still execute even for literal inputs.
+literalTry :: Ty -> Expr -> Maybe (Maybe Integer)
+literalTry target (Expr src _ (ELit n))
+  | src == felt, target `elem` [Named "ClassHash",Named "ContractAddress"] =
+      fit (0, 2 ^ (251 :: Int) - 1)
+  | numericSource, numericTarget, Just bounds <- integerRange target = fit bounds
+  where
+    numericSource = src == felt || case integerWidth src of
+      Just (_,w) -> w <= 128
+      Nothing -> False
+    numericTarget = case integerWidth target of
+      Just (_,w) -> w <= 128 && (src /= felt || target /= u128)
+      Nothing -> target == Named "bytes31" && src /= felt
+    fit (lo,hi) =
+      let residue = n `mod` primeP
+          value | src /= felt = n
+                | residue >= primeP + lo = residue - primeP
+                | otherwise = residue
+      in Just (if lo <= value && value <= hi then Just value else Nothing)
+literalTry _ _ = Nothing
 
 -- Match a dense prefix of literals by index. The threshold includes the
 -- out-of-range arm and differs for a full-width felt252 range check. Keep
@@ -47,22 +71,37 @@ jumpTable t arms
 -- The endpoint is the only possible overflow when adding or subtracting
 -- one. A trim branch leaves a checked bounded value on the success edge.
 -- Its narrower range justifies the final upcast without any RangeCheck.
+checkedStep :: Text -> Ty -> (Integer,Integer) -> LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
+checkedStep op t (lo,hi) x failed ok =
+  let up = op == "add"
+      before = if up then bounded lo (hi - 1) else bounded (lo + 1) hi
+      after = if up then bounded (lo + 1) hi else bounded lo (hi - 1)
+      trim = if up then "bounded_int_trim_max" else "bounded_int_trim_min"
+      step values = do
+        [v] <- pure values
+        k <- literalValue (bounded 1 1) 1
+        y <- one (Op ("bounded_int_" <> op) [Type before,Type (bounded 1 1)]) [v,k] after
+        one (Op "upcast" [Type after,Type t]) [y] t >>= ok
+  in split [] (typed trim t) [x] [([],const failed), ([before],step)]
+
+step128 :: Text -> LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
+step128 op = checkedStep op u128 (0, 2 ^ (128 :: Int) - 1)
+
 unitStep :: Text -> [Expr] -> Maybe (Expr, LVar -> Build LVar)
 unitStep op [x,Expr t _ (ELit 1)]
   | op `elem` ["add","sub"], exprTy x == t
   , Just (signed,w) <- integerWidth t, w <= 128
-  , Just (lo,hi) <- integerRange t =
-      let up = op == "add"
-          before = if up then bounded lo (hi - 1) else bounded (lo + 1) hi
-          after = if up then bounded (lo + 1) hi else bounded lo (hi - 1)
-          trim = if up then "bounded_int_trim_max" else "bounded_int_trim_min"
-          msg = nameOf t <> "_" <> op <> if signed && not up then " Underflow" else " Overflow"
-          step values = do
-            [v] <- pure values
-            k <- literalValue (bounded 1 1) 1
-            y <- one (Op ("bounded_int_" <> op) [Type before,Type (bounded 1 1)]) [v,k] after
-            one (Op "upcast" [Type after,Type t]) [y] t
-      in Just (x, \v -> split [] (typed trim t) [v] [([],const (panic msg)), ([before],step)])
+  , Just bounds <- integerRange t =
+      let msg = nameOf t <> "_" <> op <> if signed && op == "sub" then " Underflow" else " Overflow"
+      in Just (x, \v -> checkedStep op t bounds v (panic msg) pure)
+  | op `elem` ["add","sub"], exprTy x == t, t == u256 =
+      Just (x, \v -> do
+        [lo,hi] <- deconstruct v
+        let failed = panic ("u256_" <> op <> " Overflow")
+            carry h = do
+              l <- literalValue u128 (if op == "add" then 0 else 2 ^ (128 :: Int) - 1)
+              construct u256 [l,h]
+        step128 op lo (step128 op hi failed carry) (\l -> construct u256 [l,hi]))
 unitStep _ _ = Nothing
 
 -- A positive, in-range source literal can be emitted as NonZero directly.
@@ -325,6 +364,25 @@ checked how op ty overflow value = case how of
                 let under = case integerWidth ty of Just (True,_) -> overflow == 1; _ -> False
                 panic (nameOf ty <> "_" <> op <> if under then " Underflow" else " Overflow")
 
+-- Metered checked arithmetic keeps the two limbs in Cairo's order. The
+-- high overflow bit crosses the low-limb operation, and a carry of one
+-- uses the endpoint test instead of another charged range check.
+meteredLimbAdd :: Text -> LVar -> LVar -> Build LVar
+meteredLimbAdd op a b = do
+  [a0,a1] <- deconstruct a
+  [b0,b1] <- deconstruct b
+  initial <- withOverflow op a1 b1 $ \i high -> do
+    flag <- boolValue (i /= 0)
+    construct (TyTuple [u128,bool]) [high,flag]
+  [high,flag] <- deconstruct initial
+  let failed = checked Panicking op u256 1 a
+      carry = step128 op high failed pure
+  limbs <- withOverflow op a0 b0 $ \i lo -> do
+    hi <- if i == 0 then pure high else carry
+    construct (TyTuple [u128,u128]) [lo,hi]
+  values <- deconstruct limbs
+  branchBool flag failed (construct u256 values)
+
 -- Unsigned addition and subtraction propagate a carry or borrow only
 -- when the low limb crosses its endpoint. For checked operations the
 -- result is already known on high-limb overflow. Wrapping and overflowing
@@ -384,7 +442,9 @@ arith how op a b = do
       assertHighZero x hi = zeroCase hi (done 0 x) (const (done 1 x))
   case t of
     Named "felt252" | how == Panicking && op `elem` ["add","sub","mul"] -> binaryOp ("felt252_" <> op) felt a b
-    Named "u256" | op `elem` ["add","sub"] -> limbAdd how op a b
+    Named "u256" | op `elem` ["add","sub"] -> do
+      metered <- isMetered
+      if metered && how == Panicking then meteredLimbAdd op a b else limbAdd how op a b
     Named "u256" | op == "mul" -> limbMul how a b
     Named "i128" | op == "mul", how == Panicking -> do
       (ma,na) <- magnitude a

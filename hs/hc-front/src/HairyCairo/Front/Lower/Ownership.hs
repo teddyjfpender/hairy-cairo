@@ -406,6 +406,10 @@ referenceForms signatures fn = foldl' visit initial (blockOrder fn)
             [] -> Pending R.DGeneric
           outputRef (R.SameAsParam i) = param i
           outputRef (R.PartialParam i) = param i
+          -- Construct concatenates references. If each input is already
+          -- materialized, projecting the limbs must preserve that fact.
+          outputRef (R.Deferred _) | name == "struct_construct"
+            , not (null inputs), all (== Direct) inputs = Direct
           outputRef (R.Deferred kind) = Pending kind
           outputRef _ = Direct
           branches = Map.findWithDefault [] op signatures
