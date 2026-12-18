@@ -294,6 +294,20 @@ class Mutations:
             branch["refs_out"][0][0]["binop"]["b"]["imm"] = "4"
             self.reject("shift the variant payload", "certificate branch disagrees", cert=cert)
 
+    def reversal(self):
+        self.words("u128_byte_reverse", [
+            ("reverse with a damaged mask", 2, -1),
+            ("use XOR instead of AND", 4, 1 << 32),
+            ("shift a halfword by the wrong distance", 14, 1),
+            ("write a mask in a different record", 19, -(1 << 32)),
+            ("read the previous AND", 28, -(5 << 32)),
+            ("truncate a 128-bit shift", 30, -1),
+        ])
+        cert = deepcopy(self.cert)
+        stmt = next(s for s in cert["statements"] if s["impl"] == "u128_byte_reverse")
+        stmt["branches"][0]["refs_out"][1][0]["binop"]["b"]["imm"] = "1"
+        self.reject("omit the final inverse", "certificate branch disagrees", cert=cert)
+
     def signed(self):
         generic = "i8_overflowing_add_impl"
         i = self.ids.index(generic)
@@ -368,6 +382,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name == "keccak_u256":
+        trials.reversal()
     elif source.name == "boxed_enum_gas":
         trials.boxed()
     elif source.name == "amm_swap":

@@ -164,3 +164,18 @@ to choose the correct path. The step counts are nine and ten respectively.
 The u256 zero test has two conditional jumps to the nonzero exit. The
 proof checks equality of the destinations after relative displacement,
 the exact returned pair and the shorter path when the low limb is nonzero.
+
+## Byte reversal with a Bitwise segment
+
+The proof for u128_byte_reverse checks four consecutive Bitwise records
+at their actual addresses. It reads only the AND lane. It proves the
+running word and the four shifted masks, the two unused output
+lanes per record and the final deferred multiplication.
+The external_air scope means those records need the Bitwise AIR relation
+to interpret their answers as the corresponding bitwise operations.
+
+Under that condition, byteReverse_result proves an output below 2^128
+and the destination of each bit. Input byte j becomes output byte 15-j,
+with its bit order preserved. An arithmetic proof relates each unaligned
+stage to a fixed-width swap. The kernel evaluates the 128 index mappings
+independently of the data. The final inverse cancels all 120 shift bits.

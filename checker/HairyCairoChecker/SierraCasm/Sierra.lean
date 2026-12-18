@@ -515,6 +515,7 @@ def families : List (String × Family) :=
    ("u256_is_zero", .noArgs .doubleIsZero),
    ("storage_base_address_from_felt252", .noArgs .storageBase),
    ("enum_boxed_match", .boxedEnum),
+   ("u128_byte_reverse", .noArgs .byteReverse),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

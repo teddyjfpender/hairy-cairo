@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .byteReverse => "u128_byte_reverse"
   | .boxedEnum _ _ => "enum_boxed_match"
   | .storageBase => "storage_base_address_from_felt252"
   | .doubleIsZero => "u256_is_zero"
@@ -264,7 +265,7 @@ Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
   | .mulWitness => some "deferred"
   | .syscallFrame _ => some "external_system"
-  | .builtin _ => some "external_air"
+  | .builtin _ | .byteReverse => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
   | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
   | .getBuiltinCosts _ => some "runtime_table"

@@ -252,6 +252,7 @@ pub const FAMILIES: &[(&str, &str, &str)] = &[
     ("u256_is_zero", "noArgs", "u256_is_zero"),
     ("storage_base_address_from_felt252", "noArgs", "storage_base_address_from_felt252"),
     ("enum_boxed_match", "boxedEnum", "enum_boxed_match"),
+    ("u128_byte_reverse", "noArgs", "u128_byte_reverse"),
     ("array_len", "unitElem", "array_len"),
 ];
 
@@ -320,6 +321,7 @@ pub const LEMMAS: &[(&str, &str)] = &[
     ("struct_deconstruct", "HairyCairoSpec.Refine.structDeconstructImpl_sound"),
     ("syscall_frame", "HairyCairoSpec.Refine.syscallFrameImpl_sound"),
     ("tuple_from_span", "HairyCairoSpec.Refine.tupleFromSpanImpl_sound"),
+    ("u128_byte_reverse", "HairyCairoSpec.Refine.byteReverseImpl_sound"),
     ("u128_guarantee_mul", "HairyCairoSpec.Refine.mulWitnessImpl_sound"),
     ("u128_mul_guarantee_verify", "HairyCairoSpec.Refine.verifyMulImpl_sound"),
     ("u128_overflowing_add", "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound"),

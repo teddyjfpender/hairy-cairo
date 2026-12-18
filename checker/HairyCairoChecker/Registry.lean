@@ -32,6 +32,7 @@ import HairyCairoSpec.Refine.Libfuncs.Static
 import HairyCairoSpec.Refine.Libfuncs.Double
 import HairyCairoSpec.Refine.Libfuncs.Storage
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
+import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 
 /-! # Registry of certified libfunc implementations
 
@@ -220,6 +221,8 @@ inductive Impl where
   | storageBase
   /-- Dispatch on the selector word in the box. -/
   | boxedEnum (sizes : List Nat) (table : List Int)
+  /-- Four consecutive Bitwise records and a final field multiplication. -/
+  | byteReverse
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -260,6 +263,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .byteReverse => Sierra.byteReverse.atRun
   | .boxedEnum sizes _ => (Sierra.boxedEnum sizes).atRun
   | .storageBase => fun _ => Sierra.storageBase
   | .doubleIsZero => fun _ => Sierra.doubleIsZero
@@ -348,6 +352,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .byteReverse => byteReverseImpl ins
   | .boxedEnum sizes table => boxedEnumImpl sizes table T ins
   | .storageBase => storageBaseImpl ins
   | .doubleIsZero => doubleIsZeroImpl T ins
@@ -477,6 +482,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | byteReverse => intro _; exact byteReverseImpl_sound h
   | boxedEnum sizes table => intro _; exact boxedEnumImpl_sound h
   | storageBase => intro _; exact (storageBaseImpl_sound h).heap
   | doubleIsZero => intro _; exact (doubleIsZeroImpl_sound h).heap
@@ -592,6 +598,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .byteReverse => ``HairyCairoSpec.Refine.byteReverseImpl_sound
   | .boxedEnum _ _ => ``HairyCairoSpec.Refine.boxedEnumImpl_sound
   | .storageBase => ``HairyCairoSpec.Refine.storageBaseImpl_sound
   | .doubleIsZero => ``HairyCairoSpec.Refine.doubleIsZeroImpl_sound
