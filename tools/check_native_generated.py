@@ -71,6 +71,21 @@ def gas_cases():
          small, felt, "rec(x)"),
         ("fib", "fn rec(x:u32,a:felt252,b:felt252) -> felt252 { if x == 0 { a } else { rec(x-1,b,a+b) } }",
          small, felt, "rec(x,0,1)"),
+        ("mutual", """
+            #[inline(never)] fn left(x: u32) -> felt252 { if x == 0 { 3 } else { right(x-1) } }
+            #[inline(never)] fn right(x: u32) -> felt252 { if x == 0 { 4 } else { left(x-1) } }
+        """, small, felt, "right(x)"),
+        ("cycles", """
+            #[inline(never)] fn a(x: u32) -> felt252 {
+                if x == 0 { 0 } else if x < 2 { c(x-1) } else { b(x-1) }
+            }
+            #[inline(never)] fn b(x: u32) -> felt252 {
+                if x == 0 { 1 } else if x < 3 { a(x-1) } else { c(x-1) }
+            }
+            #[inline(never)] fn c(x: u32) -> felt252 {
+                if x == 0 { 2 } else if x < 4 { b(x-1) } else { a(x-1) }
+            }
+        """, small, felt, "a(x)"),
     )
     for name, prefix, arg, result, expr in cases:
         yield Case(f"gas_{name}", f"""

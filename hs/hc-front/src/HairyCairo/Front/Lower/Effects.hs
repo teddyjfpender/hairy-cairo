@@ -1,5 +1,5 @@
--- | Infer builtins and the panic ABI over the call graph. A metered recursive
--- SCC pays at every member entry, including lifted loop back edges.
+-- | Infer builtins and the panic ABI over the call graph. Every cycle in
+-- metered code crosses a gas withdrawal, including lifted loop back edges.
 module HairyCairo.Front.Lower.Effects (inferEffects, redeposit) where
 
 import Control.Monad (forM, when)
@@ -7,6 +7,7 @@ import Data.List (find, foldl', mapAccumL)
 import Data.Maybe (fromMaybe)
 import Data.Graph (SCC (..), stronglyConnComp)
 import Data.Map.Strict qualified as Map
+import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -22,12 +23,46 @@ type Effects = (Set Ty, Bool)
 union :: Effects -> Effects -> Effects
 union (a,p) (b,q) = (a <> b, p || q)
 
+-- One withdrawal per mutually recursive function overcharges many cycles.
+-- Work within each strongly connected component, starting at its first
+-- discovered function. Select the target of each unresolved back edge,
+-- always selecting direct recursion before descending into its callees.
+-- Once a function is selected, the rest of its outgoing edges start fresh
+-- walks: a cycle passing through this function is already covered.
+withdrawals :: [(QualName, QualName, [QualName])] -> [[QualName]] -> Set QualName
+withdrawals graph = foldMap component
+  where
+    edges = Map.fromList [(q,targets) | (q,_,targets) <- graph]
+    component group =
+      let componentSet = Set.fromList group
+          children q = filter (`Set.member` componentSet) (Map.findWithDefault [] q edges)
+          visit active q state@(seen,paid,pending)
+            | Set.member q paid = state
+            | Set.member q active = (seen,Set.insert q paid,pending)
+            | Set.member q seen = state
+            | otherwise =
+                let targets = children q
+                    charge = if q `elem` targets then Set.insert q paid else paid
+                    follow acc [] = acc
+                    follow acc@(seen',paid',queue) rest@(r:rs)
+                      | Set.member q paid' = (seen',paid',queue <> Seq.fromList rest)
+                      | otherwise = follow (visit (Set.insert q active) r acc) rs
+                in follow (Set.insert q seen,charge,pending) targets
+          walk (seen,paid,pending) = case Seq.viewl pending of
+            Seq.EmptyL -> paid
+            q Seq.:< rest -> walk (visit Set.empty q (seen,paid,rest))
+      in case find (\(q,_,_) -> Set.member q componentSet) graph of
+           Just (root,_,_) -> walk (Set.empty,Set.empty,Seq.singleton root)
+           Nothing -> Set.empty
+
 inferEffects :: Bool -> Program -> Either FrontError Program
 inferEffects metered p = do
   let fns = progFns p
       graph = [(fnName f, fnName f, calls (fnBody f)) | f <- fns]
-      recursive = Set.fromList [q | CyclicSCC group <- stronglyConnComp graph, q <- group]
-      pay f = metered && Set.member (fnName f) recursive
+      cycles = [group | CyclicSCC group <- stronglyConnComp graph]
+      recursive = Set.fromList (concat cycles)
+      paid = withdrawals graph cycles
+      pay f = metered && Set.member (fnName f) paid
       withGas f =
         let e = fnBody f
             withdraw = Expr unit (exprSpan e) (EIntrinsic "withdraw_gas" [] [])
@@ -40,6 +75,11 @@ inferEffects metered p = do
         in if table == next then table else closeEffects next
       solved = closeEffects direct
       order = map Named ["RangeCheck", "RangeCheck96", "Bitwise", "EcOp", "SegmentArena", "GasBuiltin", "Pedersen", "Poseidon", "AddMod", "MulMod", "System"]
+  -- Deleting the paying functions must leave a DAG. Keep this check
+  -- independent of the choice of representatives and traversal order.
+  let residual = [edge | edge@(q,_,_) <- graph, Set.notMember q paid]
+  when (metered && any cyclic (stronglyConnComp residual))
+    (lowError unknownSpan "recursive call cycle without gas withdrawal")
   annotated <- forM fns $ \f -> do
     when (fnInline f == InlineAlways && Set.member (fnName f) recursive)
       (semError (exprSpan (fnBody f)) ("E3005: cannot inline a function that might call itself: " <> nameText (fnName f)))
@@ -50,6 +90,9 @@ inferEffects metered p = do
     when (fnNoPanic f && canPanic) (semError (exprSpan (fnBody f)) ("nopanic function may panic: " <> nameText (fnName f)))
     pure f {fnBody = withGas f, fnImplicits = filter (`Set.member` bs) order, fnNoPanic = not canPanic}
   pure p {progFns = annotated}
+  where
+    cyclic (CyclicSCC _) = True
+    cyclic _ = False
 
 effects :: Expr -> Effects
 effects e = case exprKind e of
