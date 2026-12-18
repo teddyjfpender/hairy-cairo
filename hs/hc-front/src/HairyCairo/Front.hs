@@ -2,7 +2,7 @@
 -- points never execute an upstream compiler, read pinned Sierra, or consult
 -- corpus fixtures. The gas flag selects the metered recursive ABI.
 module HairyCairo.Front
-  ( FrontError (..), parseCairo, compileCairo, compileCairoWithSources, compileSource, compileCrate
+  ( FrontError (..), parseCairo, compileCairo, compileCairoWithSources, compileCairoWithEstimator, compileSource, compileCrate
   , checkCrate, compileWithCorelib, renderFrontError, unsupported
   ) where
 
@@ -11,7 +11,7 @@ import Data.Text (Text)
 import HairyCairo.Front.Core qualified as Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Expand (expandWith)
-import HairyCairo.Front.Lower (lower)
+import HairyCairo.Front.Lower (lower, lowerWithEstimator)
 import HairyCairo.Front.Mono (monomorphise)
 import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
 import HairyCairo.Front.Resolve (Index, collect, collectWithCorelib)
@@ -46,7 +46,13 @@ compileCairo path gas = fmap snd <$> compileCairoWithSources path gas
 -- | Return the actual source and manifest inputs as well as the program.
 -- The CLI protects every loaded module and dependency from output collisions.
 compileCairoWithSources :: FilePath -> Bool -> IO (Either FrontError ([FilePath],Program))
-compileCairoWithSources path gas = do
+compileCairoWithSources = compileCairoWithEstimator Nothing
+
+-- | When supplied, the callback returns CASM word counts in Sierra function
+-- order. The pure entry points keep the general loop if no estimator is set.
+compileCairoWithEstimator :: Maybe (Program -> Maybe [Int]) -> FilePath -> Bool
+                          -> IO (Either FrontError ([FilePath],Program))
+compileCairoWithEstimator estimator path gas = do
   tree <- loadProjectWith gas path
   library <- lookupEnv "HC_CORELIB" >>= \case
     Nothing -> pure (Right Nothing)
@@ -54,7 +60,10 @@ compileCairoWithSources path gas = do
   pure $ do
     crate <- first fromSyntax tree
     core <- library
-    prog <- maybe (compileCrate crate gas) (\(_,idx) -> compileWithCorelib idx crate gas) core
+    expanded <- first fromSyntax (expandWith gas crate)
+    table <- maybe collect (collectWithCorelib . snd) core expanded
+    let cost estimate = either (const Nothing) estimate . generate
+    prog <- monomorphise table >>= lowerWithEstimator (cost <$> estimator) gas >>= generate
     pure (projectSources crate <> maybe [] fst core,prog)
 
 -- | Reuse a pre-indexed corelib across a batch of crates.

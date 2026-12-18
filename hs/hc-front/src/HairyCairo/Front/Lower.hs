@@ -3,12 +3,13 @@
 -- builtin threading have exactly one implementation.
 module HairyCairo.Front.Lower
   ( module HairyCairo.Front.Lower.IR
-  , lower
+  , lower, lowerWithEstimator
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
 import Data.List (find)
 import Data.Maybe (isJust)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -19,19 +20,34 @@ import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
+import HairyCairo.Front.Lower.Specialize (specializeLoops)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
 
 lower :: Bool -> Program -> Either FrontError LProgram
-lower metered core = do
-  p <- derive core >>= inferEffects metered . liftLoops
-  (fns,requests) <- fmap unzip $ forM (progFns p) $ \f -> do
-    (lowered,panics) <- lowerFn p f (tailExpression (fnBody f))
-    pure (if metered && gas `elem` fnImplicits f then redeposit lowered else lowered, panics)
-  helpers <- lowerPanicHelpers p (concat requests)
-  LProgram (progTypes p) <$> linearise p (fns <> helpers)
+lower = lowerWithEstimator Nothing
+
+-- The frontend depends only on hc-sierra. An outer driver may supply a
+-- backend size measurement to enable profitable loop specialization.
+lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
+lowerWithEstimator estimate metered core = do
+  typedProgram <- derive core
+  p <- inferEffects metered (liftLoops typedProgram)
+  let names = Set.fromList . map fnName . progFns
+      loops = names p Set.\\ names typedProgram
+      compile fn = do
+        (lowered,panics) <- lowerFn p fn (tailExpression (fnBody fn))
+        pure (if metered && gas `elem` fnImplicits fn then redeposit lowered else lowered, panics)
+      assemble pairs = do
+        let (fns,requests) = unzip pairs
+        helpers <- lowerPanicHelpers p (concat requests)
+        LProgram (progTypes p) <$> linearise p (fns <> helpers)
+  lowered <- case estimate of
+    Nothing -> traverse compile (progFns p)
+    Just measure -> specializeLoops (either (const Nothing) measure . assemble) compile loops (progFns p)
+  assemble lowered
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).

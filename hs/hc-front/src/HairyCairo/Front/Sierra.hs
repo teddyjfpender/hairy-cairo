@@ -154,8 +154,7 @@ emitFunction start f = do
   let param v = maybe (lowError unknownSpan "missing function parameter") (internType . lvarTy) (Map.lookup v (lfnVars f))
   params <- traverse param (lfnParams f)
   returns <- traverse internType (lfnReturns f)
-  let fn = S.Function fid params returns (zip (map var (lfnParams f)) params) start
-      ordered = blockOrder f
+  let ordered = blockOrder f
       blocks = lfnBlocks f
       targets = Set.fromList [to | LBlock _ (EndMatch _ _ arms) <- Map.elems blocks, MatchArmL to _ <- arms]
       annotate b ss
@@ -181,7 +180,8 @@ emitFunction start f = do
           pure (S.BranchInfo dst (map var vs))
         invoke op ins bs
   code <- fmap concat $ forM chunks $ \(_, ss, e) -> (<>) <$> traverse stmt ss <*> traverse emitEnd (maybe [] pure e)
-  pure (fn, renumber (map var (lfnParams f)) code)
+  let (parameters,statements) = renumber (map var (lfnParams f)) code
+  pure (S.Function fid params returns (zip parameters params) start, statements)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
 -- This checks signature arity, types, branch joins, and that every variable
@@ -290,8 +290,8 @@ orderTypes p = do
 
 -- Allocate function-local Sierra identifiers in first-appearance order.
 -- The ownership pass may introduce a dup before its original consumer.
-renumber :: [S.VarId] -> [S.Statement] -> [S.Statement]
-renumber params code = map statement code
+renumber :: [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement])
+renumber params code = (map use params,map statement code)
   where
     variables (S.Return vs) = vs
     variables (S.Invoke (S.Invocation _ vs branches)) = vs <> concatMap S.biResults branches

@@ -3,6 +3,7 @@
 module Main (main) where
 
 import Control.Exception (bracket)
+import Data.List (isInfixOf)
 import System.Directory (createDirectory, getTemporaryDirectory, listDirectory, removeFile, removePathForcibly)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile)
@@ -63,6 +64,19 @@ main =
     , unit "rejects unmetered gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--gas-meta", "g", "--no-gas"] == Nothing
     , unit "rejects unknown commands" (parseCommand ["frobnicate"] == Nothing)
+    , unit "native loop specialization retains the general recursive body" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            dst = dir </> "main.json"
+            listing = dir </> "main.sierra"
+        writeFile src ("fn main(n: u32) -> u32 { let mut x: u32 = 3; "
+          <> "for _ in 0..n { x = (x * 29 + 5) % 701; }; x }")
+        outcome <- run ["compile-cairo",src,"-o",dst,"--text",listing]
+        case outcome of
+          Left _ -> pure False
+          Right () -> do
+            text <- readFile listing
+            let count op = length (filter (isInfixOf op) (lines text))
+            pure (count "int_range_pop_front<u32>(" == 2 && count "u32_safe_divmod(" == 1)
     , unit "invalid placed instruction is diagnosed before publishing a certificate" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "input.json"
             asm = dir </> "program.casm"

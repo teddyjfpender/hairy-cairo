@@ -15,7 +15,7 @@ module HairyCairo.Cli
 
 import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
-import Data.List (nub)
+import Data.List (mapAccumL, nub)
 import Data.Maybe (catMaybes)
 import qualified Data.ByteString.Lazy as LBS
 import Data.Bifunctor (first)
@@ -30,10 +30,10 @@ import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertifica
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile.IR (o2Document)
-import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgramWithGas, renderCompileError)
+import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInfo (siStart, siEnd), compileProgramWithGas, renderCompileError)
 import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
-import HairyCairo.Front (compileCairoWithSources, renderFrontError, unsupported)
+import HairyCairo.Front (compileCairoWithEstimator, renderFrontError, unsupported)
 import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
@@ -42,7 +42,7 @@ import qualified HairyCairo.Sierra.Registry as Registry
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
 import HairyCairo.Sierra.Text (parseSections)
-import HairyCairo.Sierra.Program (Program)
+import HairyCairo.Sierra.Program (Program, fnEntry, progFunctions)
 import System.IO (stderr)
 import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
@@ -220,13 +220,26 @@ compiledArtifacts bytes prog out (CompileOutputs cert v1 claims metaOut useGas i
 writeResult :: [FilePath] -> Either Failure [ArtifactFile] -> IO (Either Failure ())
 writeResult sources = either (pure . Left) (fmap Right . writeArtifacts sources)
 
+-- Compile all proposed loop specializations in one pass. Per-function
+-- statement boundaries exclude the data segment and the driver wrapper.
+functionSizes :: Bool -> Program -> Maybe [Int]
+functionSizes useGas program = do
+  compiled <- either (const Nothing) Just (compileProgramWithGas useGas program)
+  let infos = cpStatements compiled
+      starts = map fnEntry (progFunctions program)
+      counts = zipWith (-) (drop 1 starts <> [length infos]) starts
+      measure remaining count =
+        let (body,rest) = splitAt count remaining
+        in (rest,sum [siEnd s - siStart s | s <- body])
+  pure (snd (mapAccumL measure infos counts))
+
 execute :: Command -> IO (Either Failure ())
 execute = \case
   Version -> Right () <$ putStrLn "hc-hs 0.0.0 (Cairo subset, Sierra v1, upstream cairo-lang 2.19.6)"
   CompileCairo src out opts -> do
     input <- case frontend opts of
       Native -> do
-        parsed <- compileCairoWithSources src (metered opts)
+        parsed <- compileCairoWithEstimator (Just (functionSizes (metered opts))) src (metered opts)
         pure $ case parsed of
           Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
           Right (paths,p) -> Right (paths,encodeProgram p,p)
