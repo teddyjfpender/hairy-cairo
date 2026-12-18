@@ -17,6 +17,7 @@ import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump
 import HairyCairo.Front.Syntax.Literal
 import HairyCairo.Front.Syntax.Token
+import Resolution (project, resolution)
 import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile)
@@ -35,6 +36,8 @@ main = runTests
   , unit "malformed Cairo is rejected" (conjoin (map refuses negative))
   , unit "malformed parent/child spans are detected" brokenSpans
   , unit "crate loader follows inline, external and redirected modules and catches cycles" (ioProperty loader)
+  , unit "local packages, external modules, cfg and separated corelib declarations" (ioProperty (bracket temporary removeDirectoryRecursive project))
+  , unit "name resolution follows re-exports and checks editions, visibility and cycles" resolution
   , unit "macro expansion checks arguments and preserves evaluation order" expansion
   , test "generated Cairo reparses to the same tree" (forAll expressions (roundtrip . function))
   , test "numeric decoding is exact for arbitrarily large decimal literals" decimalLiteral
@@ -174,14 +177,15 @@ loader = bracket temporary removeDirectoryRecursive $ \dir -> do
   cycleResult <- loadCrate root
   pure (fmap (Map.keys . crateModules) good == Right [["inner", "child"], ["renamed"]]
         && isLeft missing && isRight ignored && isLeft cycleResult)
-  where
-    temporary = do
-      parent <- getTemporaryDirectory
-      (path, handle) <- openTempFile parent "hc-syntax-test"
-      hClose handle
-      removeFile path
-      createDirectory path
-      pure path
+
+temporary :: IO FilePath
+temporary = do
+  parent <- getTemporaryDirectory
+  (path, handle) <- openTempFile parent "hc-syntax-test"
+  hClose handle
+  removeFile path
+  createDirectory path
+  pure path
 
 expanded :: Text -> Either SyntaxError Text
 expanded source = do

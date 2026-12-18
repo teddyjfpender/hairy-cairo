@@ -1,11 +1,12 @@
 -- | Expand a Cairo crate before resolution (§15.1). The parser keeps macro
 -- input as token trees. Expansion re-enters that same parser for arguments.
-module HairyCairo.Front.Expand (expand) where
+module HairyCairo.Front.Expand (expand, expandWith) where
 
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Builtin (builtin)
+import HairyCairo.Front.Expand.Attributes (configure)
 import HairyCairo.Front.Expand.Construct (Expansion, decimal, unsupported)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
@@ -17,10 +18,17 @@ data Context = Context
   }
 
 expand :: Crate Span -> Expansion (Crate Span)
-expand crate = do
+expand = expandWith True
+
+expandWith :: Bool -> Crate Span -> Expansion (Crate Span)
+expandWith metered crate = configure metered crate >>= expandConfigured
+
+expandConfigured :: Crate Span -> Expansion (Crate Span)
+expandConfigured crate = do
   root <- expandFile [] (crateFile crate)
   modules <- Map.traverseWithKey expandModule (crateModules crate)
-  pure crate {crateFile = root, crateModules = modules}
+  dependencies <- traverse expandConfigured (crateDependencies crate)
+  pure crate {crateFile = root, crateModules = modules, crateDependencies = dependencies}
   where
     expandModule key (file, syntax) = (file,) <$> expandFile key syntax
     expandFile key (SyntaxFile a items) = do

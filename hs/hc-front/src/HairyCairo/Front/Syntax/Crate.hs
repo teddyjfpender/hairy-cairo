@@ -2,6 +2,7 @@
 -- and submodule_path_override). Each file keeps its own byte coordinate system.
 module HairyCairo.Front.Syntax.Crate
   ( Crate (..)
+  , Package (..)
   , singleFileCrate
   , sourceCrate
   , loadCrate
@@ -34,14 +35,25 @@ data Crate a = Crate
   , crateModules :: Map [Text] (FilePath, SyntaxFile a)
     -- | Exact text for source-sensitive macros such as assert!. Root key [].
   , crateSources :: Map [Text] Text
+  , cratePackage :: Maybe Package
+  , crateDependencies :: Map Text (Crate a)
   }
   deriving stock (Eq, Show, Functor, Foldable, Traversable)
 
+-- | A package root is named by its manifest. A standalone .cairo file instead
+-- receives the synthetic enclosing module used by the compiler driver.
+data Package = Package
+  { packageName :: Text
+  , packageEdition :: Text
+  , packageDependency :: Bool
+  }
+  deriving stock (Eq, Show)
+
 singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
-singleFileCrate path root = Crate path root Map.empty Map.empty
+singleFileCrate path root = Crate path root Map.empty Map.empty Nothing Map.empty
 
 sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
-sourceCrate path text root = Crate path root Map.empty (Map.singleton [] text)
+sourceCrate path text root = (singleFileCrate path root) {crateSources = Map.singleton [] text}
 
 -- | Read bytes directly to preserve CRLFs and byte-exact source offsets.
 parseFile :: FilePath -> IO (Either SyntaxError (SyntaxFile Span))
@@ -80,7 +92,7 @@ loadCrateWith enabled source = runExceptT $ do
   (text, root) <- readSource origin path
   let base = takeDirectory canonical
   (modules, sources) <- gather base base [] (Set.singleton canonical) (Map.empty, Map.singleton [] text) (fileItems root)
-  pure (Crate path root modules sources)
+  pure (Crate path root modules sources Nothing Map.empty)
   where
     -- Default module names use the logical module directory. A #[path(...)]
     -- override is relative to the directory defining the parent module, even
