@@ -25,7 +25,7 @@ pub struct PlacedInstruction {
 /// The documented CASM artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CasmArtifact {
-    /// Producer and version, e.g. `cairo-lang 2.19.6`.
+    /// Producer and version, e.g. `cairo-lang 2.22.0`.
     pub producer: String,
     /// Program words as signed decimal integers (upstream immediates may be negative).
     pub bytecode: Vec<String>,

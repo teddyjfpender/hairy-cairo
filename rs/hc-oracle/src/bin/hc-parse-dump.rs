@@ -12,7 +12,7 @@ use cairo_lang_syntax::node::kind::SyntaxKind as K;
 use clap::Parser;
 
 #[derive(Debug, Parser)]
-#[command(about = "Print cairo-lang 2.19.6 syntax trees for comparison with hc-front")]
+#[command(version = hc_oracle::UPSTREAM_VERSION, about = "Print cairo-lang syntax trees for comparison with hc-front")]
 struct Cli {
     /// Cairo sources, or - for stdin.
     #[arg(required = true)]

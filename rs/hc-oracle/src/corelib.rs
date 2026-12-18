@@ -1,19 +1,30 @@
 //! Locating the Cairo core library that matches the pinned compiler.
 //!
-//! The crates.io packages do not ship `corelib/`, so `make setup` extracts it from the upstream
-//! v2.19.6 source archive into a cache outside the repository (see `tools/fetch_corelib.py`).
+//! `make setup` extracts `corelib/` from the matching upstream source archive into
+//! a cache outside the repository (see `tools/fetch_corelib.py`).
 
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 
-/// Upstream source archive the corelib is extracted from.
-pub const CORELIB_ARCHIVE_URL: &str =
-    "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.19.6.tar.gz";
+// The release and the default cache must follow the actual compiled
+// Cairo dependency, even when the same sources build the legacy oracle.
+const ARCHIVE: (&str, &str) = match crate::UPSTREAM_VERSION.as_bytes() {
+    b"2.22.0" => (
+        "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.22.0.tar.gz",
+        "0654131f07c77329e1664d853852f95b4e7c0d5795149e34135a78c8bd77699d",
+    ),
+    b"2.19.6" => (
+        "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.19.6.tar.gz",
+        "01ac598df1c936012649a2c59db69a242cd03ca9f282620adcbf9d031eba692e",
+    ),
+    _ => panic!("pin the matching Cairo source archive"),
+};
 
-/// SHA-256 of [`CORELIB_ARCHIVE_URL`] as downloaded on 2026-12-17 (`shasum -a 256`).
-pub const CORELIB_ARCHIVE_SHA256: &str =
-    "01ac598df1c936012649a2c59db69a242cd03ca9f282620adcbf9d031eba692e";
+/// The source archive from which the matching corelib is extracted.
+pub const CORELIB_ARCHIVE_URL: &str = ARCHIVE.0;
+/// SHA-256 of the archive verified by `tools/fetch_corelib.py`.
+pub const CORELIB_ARCHIVE_SHA256: &str = ARCHIVE.1;
 
 /// Environment variable that overrides the corelib location (must point at `corelib/src`).
 pub const CORELIB_ENV: &str = "HC_CORELIB";
@@ -21,7 +32,10 @@ pub const CORELIB_ENV: &str = "HC_CORELIB";
 /// Default cache location of the extracted corelib.
 pub fn default_corelib() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
+    Some(
+        PathBuf::from(home)
+            .join(format!(".cache/hairy-cairo/cairo-{}/corelib/src", crate::UPSTREAM_VERSION)),
+    )
 }
 
 /// Resolves the corelib `src/` directory: explicit argument, then `HC_CORELIB`, then the cache.

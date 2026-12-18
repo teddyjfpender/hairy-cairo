@@ -1,0 +1,25 @@
+[package]
+name = "hc-conform"
+description = "Conformance runner: pins and verifies the upstream corpus, differential tests, forgery rejection."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hc-conform-219"
+path = "../../hc-conform/src/main.rs"
+
+[dependencies]
+hc-casm.workspace = true
+hc-compile.workspace = true
+hc-core.workspace = true
+hc-oracle.workspace = true
+hc-sierra.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

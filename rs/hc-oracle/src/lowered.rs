@@ -1,5 +1,5 @@
 //! Upstream's final lowered IR (`LoweringStage::Final`), dumped as `hc-lir/v1` JSON: the input
-//! the upstream Sierra generator consumes (`cairo-lang-sierra-generator-2.19.6/src/
+//! the upstream Sierra generator consumes (`cairo-lang-sierra-generator-2.22.0/src/
 //! function_generator.rs`, `db.lowered_body(function_id, LoweringStage::Final)`).
 //!
 //! This format is intended for testing a Haskell Sierra generator against upstream before
@@ -10,7 +10,7 @@
 //! alignment, labels, declaration order) is not in the dump.
 //!
 //! The extern-call resolution mirrors upstream's private `get_concrete_libfunc_id`
-//! (`cairo-lang-sierra-generator-2.19.6/src/utils.rs`), cited, not copied.
+//! (`cairo-lang-sierra-generator-2.22.0/src/utils.rs`), cited, not copied.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;

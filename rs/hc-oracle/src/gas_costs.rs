@@ -2,7 +2,7 @@
 //! solver with inputs for recomputing gas metadata (`hc-meta/gas/v1`). The checker CLI
 //! accepts this table through `--costs` and compares with `--meta` when supplied.
 //!
-//! Upstream's postcost solver (`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`) runs over a
+//! Upstream's postcost solver (`cairo-lang-sierra-gas-2.22.0/src/compute_costs.rs`) runs over a
 //! `BranchCost` per branch of every statement. The checker derives each branch's *kind* from the
 //! Sierra itself (`function_call`, `branch_align`, `withdraw_gas`, `withdraw_gas_all`,
 //! `redeposit_gas`, `get_unspent_gas`, else regular) and applies upstream's formulas for the

@@ -2,7 +2,7 @@
 //!
 //! Upstream records, while lowering Sierra to CASM, where every statement lands, where every
 //! branch goes, the ap change and gas cost of every branch, and the hints it emitted
-//! (`cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `SierraStatementDebugInfo` and
+//! (`cairo-lang-sierra-to-casm-2.22.0/src/compiler.rs`, `SierraStatementDebugInfo` and
 //! `InvokeStatementDebugInfo`; `src/metadata.rs`, `Metadata`).
 //!
 //! [`sierra_casm`] (this module) is that record of the lowering, in the vocabulary of the v1 certificate, under the
@@ -34,7 +34,7 @@ pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
 /// redeposit or unspent gas query, the builtin counts in precost order (omitted when
 /// all zero) and the constant amount upstream's gas solver assigns it
 /// (`gas_info.variable_values[(idx, CostTokenType::Const)]`, 0 when absent, exactly as
-/// `token_usages` reads it in `cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs`).
+/// `token_usages` reads it in `cairo-lang-sierra-to-casm-2.22.0/src/invocations/mod.rs`).
 ///
 /// This is the one input the checker takes from upstream rather than re-deriving: the gas
 /// amounts change what those statements mean, so they must not come from the certificate or the
@@ -233,7 +233,7 @@ fn tokens(costs: &CostTokenMap<i64>) -> Value {
 /// hint whose value is a bare cell reference. Inputs are always wrapped (`Deref`, `DoubleDeref`,
 /// `Immediate`, `BinOp`), so a bare `{register, offset}` object at the top level of the hint's
 /// fields is an output by construction of upstream's hint types
-/// (`cairo-lang-casm-2.19.6/src/hints/mod.rs`).
+/// (`cairo-lang-casm-2.22.0/src/hints/mod.rs`).
 fn hint_entry(pc: usize, hint: &Hint) -> Result<Value> {
     let serialised = serde_json::to_value(hint).context("serialising a hint")?;
     let (kind, fields) = match &serialised {
@@ -294,7 +294,10 @@ mod tests {
     #[test]
     fn layout_is_consistent_on_loop_sum() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../conformance/corpus/loop_sum/program.sierra.json");
+            .ancestors()
+            .find(|dir| dir.ends_with("rs"))
+            .expect("workspace under rs")
+            .join("../conformance/corpus/loop_sum/program.sierra.json");
         let program = crate::sierra::read_json(&path).unwrap();
         let cert = sierra_casm(&program).unwrap();
         assert_eq!(cert["format"], FORMAT);
