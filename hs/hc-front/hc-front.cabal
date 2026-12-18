@@ -49,6 +49,7 @@ library
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower
   other-modules:
+    HairyCairo.Front.Typecheck.Builtin.Signature
     HairyCairo.Front.Lower.Inline
     HairyCairo.Front.Parser.Stream
     HairyCairo.Front.Resolve.Manifest

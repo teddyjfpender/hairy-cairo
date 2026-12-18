@@ -19,6 +19,7 @@ import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
+import HairyCairo.Front.Typecheck.Builtin.Signature (traitMethods)
 import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Types (lastName, nameOf, tyName)
@@ -231,6 +232,7 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
           Just (Definition _ (S.ItemTrait _ _ _ _ _ (Just body)) _) ->
             any (\member -> Set.member (traitItemName member) wordsInScope) body
           Just (Definition _ S.ItemImpl {} _) -> True
+          Nothing | Just methods <- traitMethods target -> any (`Set.member` wordsInScope) methods
           Nothing -> Set.member "." wordsInScope
           _ -> False
     unless implicit (semError sp ("unused import " <> name))
@@ -250,7 +252,19 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
       Render.Terminal token
         | inPath || token == "." -> Set.singleton token
         | otherwise -> Set.empty
+      -- Only the first component is resolved via this scope's imports.
+      -- A qualified path such as core::qm31::QM31Trait::unpack therefore
+      -- does not consume an unrelated local import of QM31Trait. Generic
+      -- type expressions nested in the path still count independently.
+      Render.Mark _ "ExprPath" doc -> firstName doc <> terminals False doc
       Render.Mark _ label doc ->
-        terminals (inPath || label `elem` ["ExprPath", "UsePathSingle", "UsePathLeaf"]) doc
+        terminals (inPath || label `elem` ["UsePathSingle", "UsePathLeaf"]) doc
       Render.Indent doc -> terminals inPath doc
       Render.Cat lhs rhs -> terminals inPath lhs <> terminals inPath rhs
+    firstName = \case
+      Render.Terminal token -> Set.singleton token
+      Render.Mark _ _ doc -> firstName doc
+      Render.Indent doc -> firstName doc
+      Render.Cat lhs rhs ->
+        let names = firstName lhs in if Set.null names then firstName rhs else names
+      _ -> Set.empty

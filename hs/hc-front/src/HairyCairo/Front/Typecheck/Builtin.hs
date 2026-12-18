@@ -162,6 +162,8 @@ builtinCall method env sp q raw args = do
     ("unpack", [Named "qm31"]) -> typed "qm31_unpack" (TyFixedArray m31 4)
     ("qm31_const", []) | length raw == 4 -> do
       coeffs <- traverse (constInteger env) raw
+      unless (all (\x -> x >= 0 && x < 2147483647) coeffs)
+        (semError sp "E2008: coefficient is out of range for m31")
       pure (Expr (Named "qm31") sp (EIntrinsic n (map (GConst . ConstInt) coeffs) []))
     (op, _) | op `elem` ["m31_add","m31_sub","m31_mul","m31_div"] ->
       exact op [m31, if op == "m31_div" then nonzero m31 else m31] m31
@@ -250,6 +252,7 @@ builtinCall method env sp q raw args = do
       byRef "append_word" unit
     ("append_byte", [t, v]) -> unify sp t (Named "ByteArray") >> unify sp v (uint 8) >> byRef "append_byte" unit
     ("unbox", [App "Box" a]) -> typed "unbox" a
+    ("deref", [App "Box" a]) -> typed "unbox" a
     ("unbox", [TySnapshot (App "Box" a)]) -> require sp "Copy" [a] >> typed "unbox" a
     ("as_snapshot", [t]) | App tag a <- peel t, tag `elem` ["Box", "Nullable"] ->
       bySnap "forward_snapshot" (App tag (TySnapshot a))

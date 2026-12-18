@@ -22,6 +22,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
+import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
@@ -469,7 +470,6 @@ call env sp receiver path raw = do
       es <- traverse (arg env) raw
       let n = lastName q
           args = maybe es (: es) receiver
-          explicit = genericArgs path
           user q' = case Map.lookup q' (items table) of
             Just def@(Definition _ S.ItemFunction{} _) -> Just def
             Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
@@ -489,7 +489,9 @@ call env sp receiver path raw = do
                         | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
                             semError sp ("comparison function " <> n <> " has no self parameter")
                         | otherwise = Range.dispatch env sp q (isJust receiver) path raw args >>= maybe known pure
-                      known = builtinCall (isJust receiver) env sp q explicit args `catchError` \err -> case err of
+                      known = do
+                        (target,explicit,adjusted) <- Signature.arguments env sp (isJust receiver) q path raw args
+                        builtinCall (isJust receiver) env sp target explicit adjusted `catchError` \err -> case err of
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
