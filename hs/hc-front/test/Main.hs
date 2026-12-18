@@ -127,6 +127,9 @@ main = runTests
       (all (matchTarget Cairo222) [True,False])
   , unit "Cairo 2.19 preserves the legacy value and snapshot match signatures"
       (all (matchTarget Cairo219) [True,False])
+  , unit "Cairo 2.22 SpanToSpan reuses the span while 2.19 rejects this receiver"
+      (let source = "fn main()->u32 {let s=array![1_u32].span(); *s.span().at(0)}"
+       in isRight (compileSourceFor Cairo222 source True) && isLeft (compileSourceFor Cairo219 source True))
   , unit "target grammar validates all declarative macro parameters and negative constants"
       (all (\source -> isRight (parseCairoFor Cairo219 source) && isLeft (parseCairoFor Cairo222 source))
         ["type T = Foo<-0x>;", "type T = Foo<-1_>;", "macro m { ($a:expr $b) => { $a }; }"])

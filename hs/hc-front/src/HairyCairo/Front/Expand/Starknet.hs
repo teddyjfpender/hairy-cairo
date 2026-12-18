@@ -19,6 +19,7 @@ import HairyCairo.Front.Core (QualName (..))
 import HairyCairo.Front.Diagnostic (FrontError (..))
 import HairyCairo.Front.Expand.Attributes (itemAttributes)
 import HairyCairo.Front.Expand.Construct (Expansion, invalid, unsupported)
+import HairyCairo.Front.Expand.Starknet.Event qualified as Event
 import HairyCairo.Front.Expand.Starknet.Generate qualified as Generate
 import HairyCairo.Front.Parser (SyntaxError (..), parseArgTokensFor, treeTokens)
 import HairyCairo.Front.Resolve
@@ -168,7 +169,7 @@ layout isContract sp body = do
     [] -> pure []
     [(a,attrs,vs)] -> do
       unless (has ["event"] attrs) (plugin a "Event must be annotated with #[event]")
-      unless (Set.member "Event" (attributeNames attrs) || any eventImpl body)
+      unless (Event.derivesEvent attrs || any eventImpl body)
         (invalid a "E2311: missing starknet::Event implementation for Event")
       pure vs
     _ -> invalid sp "E2118: duplicate Event declaration"
@@ -327,9 +328,12 @@ inspect table crate = do
         when (length (nub labels) /= length labels) (plugin sp "duplicate Starknet entry point selector")
         (inner,decls) <- declarations name (filter (not . componentMacro) body)
         generated <- Generate.state sp (contract attrs) (defaultEvent storage) (substates storage)
+        events <- concat <$> traverse Event.derive generated
+        emitter <- if contract attrs then Event.emitter sp else pure []
         attached <- concat <$> traverse (\link -> Generate.binding (bindingSite link)
           (bindingPath link) (bindingImpl link) (bindingEvent link)) links
-        pure (Report [record] [] <> inner,[ItemModule sp attrs vis key (Just (decls <> generated <> attached <> wrappers))])
+        pure (Report [record] [] <> inner,
+              [ItemModule sp attrs vis key (Just (decls <> generated <> events <> emitter <> attached <> wrappers))])
       ItemModule sp attrs vis key (Just body) -> do
         (inner,decls) <- declarations (ns <> [identText key]) body
         pure (inner,[ItemModule sp attrs vis key (Just decls)])
@@ -339,4 +343,4 @@ inspect table crate = do
             iface = Interface name (map (entry name "external") actions)
         generated <- Generate.interface sp vis key params actions
         pure (Report [] [iface],item:generated)
-      _ -> pure (mempty,[item])
+      _ -> (mempty,) . (item:) <$> Event.derive item

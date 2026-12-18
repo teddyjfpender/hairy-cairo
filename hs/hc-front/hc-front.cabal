@@ -50,6 +50,7 @@ library
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower
   other-modules:
+    HairyCairo.Front.Expand.Starknet.Event
     HairyCairo.Front.Expand.Starknet.Generate
     HairyCairo.Front.Typecheck.Builtin.Signature
     HairyCairo.Front.Typecheck.Callable

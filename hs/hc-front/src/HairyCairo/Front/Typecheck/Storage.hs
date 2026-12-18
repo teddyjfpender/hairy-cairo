@@ -17,6 +17,7 @@ import HairyCairo.Front.Typecheck.Builtin (borrow, intrinsic)
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Lint (checkField)
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
+import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program (UserTypeId (..))
@@ -153,9 +154,8 @@ hashKey env sp seen seed t key
             hashKey env sp (Set.insert t seen) prev member (Expr member sp (EMember input i))
       in foldl next (pure start) (zip [0..] types)
 
--- Only scalar representations supplied by corelib's StorePacking
--- implementations are accepted. Other representations require their
--- actual Store implementation and may occupy more than one cell.
+-- Corelib's direct one-cell encodings are also used for scalar map keys.
+-- User-defined StorePacking affects storage layout, never the key hash.
 pack :: Span -> Ty -> Expr -> TC Expr
 pack sp t value
   | t == felt = pure value
@@ -189,11 +189,36 @@ derivedFields env trait ty
 -- its original type to reconstruct it after a read. The offset in a
 -- storage syscall is a u8. Unknown or recursive layouts are never guessed.
 data Layout = Cell Ty | Product Ty [(Int, Integer, Layout)] | Optional Ty Layout
+            | Packed Ty QualName [GenericArgC] Layout
 
 layoutType :: Layout -> Ty
 layoutType (Cell t) = t
 layoutType (Product t _) = t
 layoutType (Optional t _) = option t
+layoutType (Packed t _ _ _) = t
+
+-- A custom packing may map to another packed type or a multi-cell layout.
+-- Resolve both method signatures even when only a read or write occurs.
+-- Without the optional corelib index the trait signature is supplied here.
+packing :: Env -> Span -> Ty -> TC (Maybe (QualName,[GenericArgC],Ty))
+packing env sp value = do
+  let trait = QualName ["core","starknet","storage_access","StorePacking"]
+      table = index env
+  selected <- Traits.selectOutput env sp trait value
+  forM_ selected $ \(owner@(QualName path),args,encoded) -> do
+    def <- maybe (semError sp "unknown StorePacking implementation") pure (Map.lookup owner (items table))
+    let names = argumentNames (paramsOf (defItem def))
+        bindings = Map.insert "Self" (GImpl owner args) (Map.fromList (zip names args))
+        local = (initial table) {scope = defScope def, generics = bindings, declarations = declarations env}
+    forM_ [("pack",value,encoded),("unpack",encoded,value)] $ \(method,input,output) ->
+      case Map.lookup (QualName (path <> [method])) (items table) of
+        Just (Definition _ (S.ItemFunction _ _ _ fn _) _)
+          | Nothing <- S.fnGenerics fn, [S.Param site mods _ (Just ty)] <- S.fnParams fn
+          , S.ModRef `notElem` mods, Just resultTy <- S.fnReturn fn -> do
+              parseType local ty >>= \actual -> unify site actual input
+              parseType local resultTy >>= \actual -> unify site actual output
+        _ -> semError sp ("invalid StorePacking method " <> method)
+  pure selected
 
 layout :: Env -> Span -> Ty -> TC Layout
 layout env sp = fmap snd . tree Set.empty 0
@@ -208,7 +233,16 @@ layout env sp = fmap snd . tree Set.empty 0
           pure (end,Optional item child)
       | TyTuple ts <- ty = productOf ts
       | TyFixedArray t k <- ty, k >= 0, k <= 255 = productOf (replicate (fromInteger k) t)
-      | Just ts <- derivedFields env "Store" ty = productOf ts
+      | TyCon q _ <- ty, Map.member q (declarations env) = do
+          let fields = derivedFields env "Store" ty
+          packing env sp ty >>= \case
+            Just (owner,args,encoded) -> do
+              when (fields /= Nothing) (semError sp ("ambiguous Store implementation for " <> tyName ty))
+              (end,node) <- tree (Set.insert ty seen) offset encoded
+              pure (end,Packed ty owner args node)
+            Nothing -> case fields of
+              Just ts -> productOf ts
+              Nothing -> outside sp ("storage layout for " <> tyName ty)
       | otherwise = pure (offset+1,Cell ty)
       where
         productOf fields = do
@@ -237,6 +271,9 @@ access env sp digest valueTy args = do
       opt = QualName ["Option"]
       bit n = Expr felt sp (ELit n)
       load pointer i (Cell t) = unpack sp t (invoke "storage_read_syscall" felt [zero,address pointer i])
+      load pointer i (Packed t (QualName path) params sub) = do
+        encoded <- load pointer i sub
+        pure (Expr t sp (ECall (CallFn (QualName (path <> ["unpack"])) params) [encoded]))
       load pointer i (Optional t sub) = do
         tag <- load pointer i (Cell felt)
         once sp tag $ \idx -> do
@@ -253,6 +290,10 @@ access env sp digest valueTy args = do
       store pointer i (Cell t) x = do
         word <- pack sp t x
         pure (invoke "storage_write_syscall" unit [zero,address pointer i,word])
+      store pointer i (Packed _ (QualName path) params sub) x = do
+        let conv = CallFn (QualName (path <> ["pack"])) params
+            encoded = Expr (layoutType sub) sp (ECall conv [x])
+        once sp encoded (store pointer i sub)
       store pointer i (Optional t sub) x = do
         key <- newVar
         present <- store pointer i (Cell felt) (bit 1)
