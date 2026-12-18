@@ -647,6 +647,12 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
         if i < j && s < s' + n' && s' < s + n then
           throw s!"OBL-GLUE-FRAME: statements {i} and {j}: locals overlap"
 
+/-- A zero-variant match alone consumes no cells, in both versions of the
+enum ABI. This is an AP accounting endpoint, never a Sierra return. -/
+def emptyMatch : Impl → Bool
+  | .enumMatchZero | .enumV2 _ [] _ => true
+  | _ => false
+
 /-- Runs every glue check; the first failure is reported with its obligation id. -/
 def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
   if let some target := c.upstream then
@@ -875,10 +881,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           for (o, b) in outs.zip cs.branches do
             unless o.1 == b.apChange && o.2 == b.refsOut do
               throw s!"statement {i}: certificate branch disagrees with the implementation"
-          -- A standalone empty match has no instructions and no exits.
+          -- A standalone empty match has no exits. V2 emits an impossible equality.
           -- Upstream assigns its function an AP change of zero. This
           -- concerns accounting only. Its Sierra meaning still has no return.
-          let terminal := impl == .enumMatchZero && p.funcs.any (·.entry == i)
+          let terminal := emptyMatch impl && p.funcs.any (·.entry == i)
           let edges := (comp.branches.zip sbranches).map fun (br, sb) =>
             (sb.target.getD (i + 1), if revokes then ApStep.unknown else .known br.apChange)
           flows := flows.set! i (if terminal then .ret else .edges edges)

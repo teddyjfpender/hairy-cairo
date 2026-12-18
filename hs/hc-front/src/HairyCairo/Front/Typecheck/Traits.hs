@@ -305,6 +305,8 @@ builtinWitness program q args = case (lastName q, args) of
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
+  ("Into", [GType (TyCon family [GType _]), GType (TyCon other [GType _])])
+    | family == other && family == QualName ["core","starknet","storage","StoragePath"] -> True
   ("Into", [GType input, GType output]) -> input == output && Set.null (freeTypes input)
   ("HashStateTrait", [GType state]) -> state `elem` [App "PedersenState" felt, Named "PoseidonState"]
   (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
@@ -373,7 +375,7 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
       primitive = do
         let ts = typedArgs args
         case ts of
-          [x,y] -> unify sp x y
+          [x,y] | trait /= overloadTrait "into" -> unify sp x y
           _ -> pure ()
         when ((Operator.standard trait || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
           (require sp (lastName trait) ts)
@@ -494,7 +496,8 @@ bindCall env q item path = do
           viaTrait = case lookupTrait (index env) parent of
             Just (Definition _ S.ItemTrait {} _) -> True
             _ -> parent `elem` [QualName ["core","ops","deref","Deref"],
-                                QualName ["core","starknet","event","Event"]]
+                                QualName ["core","starknet","event","Event"],
+                                overloadTrait "into", overloadTrait "try_into", overloadTrait "default"]
       case (viaTrait, segments) of
         (True, _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []

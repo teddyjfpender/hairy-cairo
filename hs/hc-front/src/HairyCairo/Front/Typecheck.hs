@@ -192,6 +192,10 @@ finish env prog (Expr ty s kind) = do
     EIntrinsic op [] xs | Just method <- Text.stripPrefix "overload_" op -> do
       inputs <- traverse rec xs
       Traits.selectOverload prog env s method inputs t
+    EIntrinsic op [GType value] xs | Just method <- Text.stripPrefix "starknet_store_" op -> do
+      target <- close s value
+      inputs <- traverse rec xs
+      Storage.materialize env s method target inputs
     EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
     EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
     EConstruct n xs -> EConstruct n <$> traverse rec xs

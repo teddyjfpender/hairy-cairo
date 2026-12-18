@@ -158,12 +158,11 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_starknet.py $(HC_SYNTAX) --hs $(HC_HS) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_entry_costs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
 	$(PYTHON) tools/check_profiles.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) --rust $(HC) --hs $(HC_HS) --checker $(HC_CHECK)
-	$(PYTHON) tools/check_entry_proofs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(PYTHON) tools/check_point_constants.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(PYTHON) tools/check_enum_v2.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(RS_BIN)/hc-backend-bench --rounds 1 $(CORPUS)/*/program.sierra.json > $(SCRATCH)/backend.jsonl
-	$(PYTHON) bench/backend/run.py --upstream-fixtures --binary $(RS_BIN)/hc-backend-bench --rounds 1
-	$(PYTHON) bench/backend/run.py --upstream-fixtures --target-cairo 2.19.6 --rounds 1
+	$(PYTHON) tools/check_release_classes.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) \
+	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(SCRATCH)
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_ir.py $(HC) $(HC_HS) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_native_floor.py
@@ -171,10 +170,10 @@ conform: rs hs lean runners check-corelib corpus
 	  --strict --floor conformance/native-floor.json --gas-boundaries \
 	  --work $(SCRATCH)/native-programs --report $(SCRATCH)/native.json
 	$(PYTHON) tools/check_compare.py $(HC_ORACLE) $(HC) $(HC_HS) $(SCRATCH)/native.json $(SCRATCH)/native-programs
-	$(PYTHON) bench/portfolio/gas.py $(SCRATCH)/native.json --floor bench/portfolio/results/gas.json \
+	$(PYTHON) bench/portfolio/gas.py $(SCRATCH)/native.json --floor $(PROFILE)/gas.json \
 	  --out $(SCRATCH)/gas.json
 	$(PYTHON) tools/check_budgets.py $(RUNNERS)/release/o2-run $(SCRATCH)/native.json \
-	  $(SCRATCH)/native-programs --floor bench/portfolio/results/transitions.json --out $(SCRATCH)/transitions.json
+	  $(SCRATCH)/native-programs --floor $(PROFILE)/transitions.json --out $(SCRATCH)/transitions.json
 	$(PYTHON) tools/test_budgets.py
 	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs 4
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs 3

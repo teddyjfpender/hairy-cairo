@@ -774,11 +774,12 @@ pub mod Tables {
         row.child.count.write(11);
         row.child.entries.write(2, 73);
         state.first.count.write(51);
+        let view: starknet::storage::StoragePath<Container> = row.into();
         let k = core::pedersen::pedersen(selector!("cells"), 7);
         let key = core::pedersen::pedersen(k, selector!("size"));
         let slot = storage_address_from_base(storage_base_address_from_felt252(key));
         let value = storage_read_syscall(0, slot).unwrap_syscall();
-        (row.row.count.read(), row.child.count.read(), row.child.entries.read(2),
+        (view.row.count.read(), view.child.count.read(), view.child.entries.read(2),
          state.rows.entry(8).row.count.read(), state.first.count.read(), value)
     }
 }
@@ -803,6 +804,59 @@ def execute_storage_nodes(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> No
     ):
         src.write_text(NESTED_STORAGE.replace(old, new), encoding="utf-8")
         run(syntax, "--starknet", src, "E2200")
+
+
+DIRECT_STORAGE = """use starknet::{Store, SyscallResultTrait};
+use starknet::storage_access::storage_base_address_from_felt252;
+
+#[derive(Copy, Drop, starknet::Store)]
+struct Point { flag: bool, value: u256 }
+
+fn check() -> felt252 {
+    let base = storage_base_address_from_felt252(67);
+    match Store::<felt252>::read(0, base) {
+        Result::Ok(value) => value,
+        Result::Err(data) => *data.at(0),
+    }
+}
+fn main() -> (felt252, u8, bool, u256, felt252, u8, u64, felt252) {
+    let base = storage_base_address_from_felt252(67);
+    Store::write(0, base, 41_felt252).unwrap_syscall();
+    let first: felt252 = Store::read(0, base).expect('read');
+    let p = Point { flag: true, value: u256 { low: 7, high: 3 } };
+    Store::write_at_offset(0, base, 1, p).unwrap_syscall();
+    let q = Store::<Point>::read_at_offset(0, base, 1).unwrap_syscall();
+    let cell: felt252 = Store::read_at_offset(0, base, 3).unwrap_syscall();
+    Store::write_at_offset(0, base, 5, Some(73_u64)).unwrap_syscall();
+    let w: Option<u64> = Store::read_at_offset(0, base, 5).unwrap_syscall();
+    (first, Store::<Point>::size(), q.flag, q.value, cell,
+     Store::<Option<u64>>::size(), w.unwrap(), check())
+}
+"""
+
+
+def execute_direct_store(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Direct Store returns errors to its caller. The accessor API unwraps them."""
+    src = tmp / "direct.cairo"
+    src.write_text(DIRECT_STORAGE, encoding="utf-8")
+    for flags in ((), ("--no-gas",)):
+        sierra = compile_program(hs, oracle, src, tmp, flags)
+        entry = ("--entry", "::check") if flags else ()
+        result = json.loads(checked(oracle, "run", sierra, *entry, *flags))
+        expected = ([int.from_bytes(b"Syscall out of gas", "big")] if flags
+                    else [41, 3, 1, 7, 3, 3, 2, 73, 41])
+        require(result["status"] == "success" and list(map(int, result["values"])) == expected,
+                f"incorrect direct Store result {result}")
+    for old, new, diagnostic in (
+        ("Store::read(0, base)", "Store::read(0)", "E2030"),
+        ("Store::read(0, base)", "Store::read(domain: 0, base: base)", "E2124"),
+        ("Store::<Point>::size()", "Store::<Point, u8>::size()", "E2163"),
+    ):
+        src.write_text(DIRECT_STORAGE.replace(old, new), encoding="utf-8")
+        sierra.unlink(missing_ok=True)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        require(p.returncode > 0 and diagnostic in p.stderr and not sierra.exists(),
+                f"expected Store rejection {diagnostic}: {p.stderr.strip()}")
 
 
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
@@ -866,9 +920,10 @@ def main() -> None:
             execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
             execute_storage_nodes(args.syntax, args.hs, args.oracle, Path(d))
+            execute_direct_store(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
-                  "and 6 invalid accesses and packing signatures passed")
+            print("Native wrappers, component calls, events and storage passed CASM and VM checks, "
+                  "including zero-budget syscall errors and invalid accesses")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:

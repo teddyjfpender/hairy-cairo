@@ -20,6 +20,7 @@ PORTFOLIO = TOOLS.parent / "bench/portfolio"
 sys.path[:0] = [str(TOOLS), str(PORTFOLIO)]
 from _common import sha256_file, UPSTREAM_VERSION  # noqa: E402
 import check_budgets  # noqa: E402
+from release_corpus import PROFILE  # noqa: E402
 from check_native import CORPUS, ROOT, LOOPS, MODES, canonical, check_floor  # noqa: E402
 from check_optimized import QUICK  # noqa: E402
 import gas  # noqa: E402
@@ -140,8 +141,8 @@ def reconcile(folder):
     with redirect_stderr(io.StringIO()):
         require(gas.summarize(native) == spend, "gas spend disagrees with native runs")
     require(edges.keys() == spend.keys(), "different gas and transition cases")
-    gas.check_floor(spend, json.loads((PORTFOLIO / "results/gas.json").read_bytes()))
-    check_budgets.check_floor(edges, json.loads((PORTFOLIO / "results/transitions.json").read_bytes()))
+    gas.check_floor(spend, json.loads((PROFILE / "gas.json").read_bytes()))
+    check_budgets.check_floor(edges, json.loads((PROFILE / "transitions.json").read_bytes()))
     issues = {k: [] for group in POLICIES.values() for k in group}
     programs = {}
     for name, source in sorted(sources.items()):

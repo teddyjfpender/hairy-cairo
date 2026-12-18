@@ -23,6 +23,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_corpus import CORPUS  # noqa: E402
 from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 BINARIES = {"hc", "hc-hs", "hc-check", "hc-opt", "hc-o2", "hc-power",
@@ -192,7 +193,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
     (work / "bundle/output.casm.json").write_text("{}")
     call(*verify_command, expected=1)
     # The verifier, outside the package, supplies an independent cost table.
-    sierra = REPO / "conformance/corpus/loop_sum/program.sierra.json"
+    sierra = CORPUS / "loop_sum/program.sierra.json"
     call(oracle, "gas-costs", sierra, "-o", "costs")
     call(hc, "compile", sierra, "-o", "casm", "--costs", "costs", "--require-complete",
          "--receipt", "metered", "--gas-meta", "gas", "--cert-v1", "proof")
