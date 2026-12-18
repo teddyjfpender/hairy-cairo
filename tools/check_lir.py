@@ -226,6 +226,53 @@ def join_mutation(lir, sierra, cert):
 
 def joint_mutations(case, lir, sierra, cert):
     """Change both endpoints consistently. Require rejection by the named semantic check."""
+    if case in {"panic_path", "match_enum"}:
+        # Preserve each nominal enum and its permissions while exchanging
+        # payload layouts. The panic variant now carries a success value.
+        width = 3 if case == "panic_path" else 4
+        ty = next(d for d in lir["types"] if d["name"] == "Enum" and len(d["args"]) == width)
+        i = ty["id"]
+        src = ty["args"]
+        dst = sierra["type_declarations"][i]["long_id"]["generic_args"]
+        source = mutate(lir, ["types", i, "args"], [src[0], src[2], src[1], *src[3:]])
+        target = mutate(sierra, ["type_declarations", i, "long_id", "generic_args"],
+                        [dst[0], dst[2], dst[1], *dst[3:]])
+        first = next(d["long_id"]["generic_id"] for d in sierra["libfunc_declarations"]
+                     if d["long_id"]["generic_id"].startswith("enum_")
+                     and d["long_id"]["generic_args"][0]["Type"]["id"] == i)
+        yield f"wrong-layout-{case}", source, target, f"{first} signature mismatch".encode()
+    if case == "match_enum":
+        fi, bi, arms = next((fi, bi, b["end"]["arms"]) for fi, f in enumerate(lir["functions"])
+                            for bi, b in enumerate(f["blocks"]) if len(b["end"].get("arms", ())) == 3)
+        fallthrough = cert["functions"][fi]["blocks"][bi]["stop"]
+        source = mutate(lir, ["functions", fi, "blocks", bi, "end", "arms", 1, "to"], arms[0]["to"])
+        target = mutate(sierra, ["statements", fallthrough - 1, "Invocation", "branches", 1, "target"],
+                        {"Statement": fallthrough})
+        yield "shared-alignment", source, target, b"shared branch-alignment target"
+    if case == "felt_arith":
+        # A later callee claims an extra result. Its first use must fail
+        # before even visiting the inconsistent return in the callee.
+        i = next(row["op"]["args"][0][1] for fn in lir["functions"] for block in fn["blocks"]
+                 for row in block["statements"] if row["op"]["name"] == "function_call"
+                 and row["op"]["args"][0][1] > fn["id"])
+        src = lir["functions"][i]["returns"]
+        dst = sierra["funcs"][i]["signature"]["ret_types"]
+        source = mutate(lir, ["functions", i, "returns"], [*src, src[0]])
+        target = mutate(sierra, ["funcs", i, "signature", "ret_types"], [*dst, dst[0]])
+        yield "wrong-call-arity", source, target, b"function_call signature mismatch"
+    if case == "recursion_fib":
+        fi, bi, si, row = next((fi, bi, si, row)
+                               for fi, fn in enumerate(lir["functions"])
+                               for bi, block in enumerate(fn["blocks"])
+                               for si, row in enumerate(block["statements"])
+                               if row["op"]["name"] == "store_local")
+        block = cert["functions"][fi]["blocks"][bi]
+        pc = next(d["at"] for d in block["decisions"] if d["op"] == "store_local")
+        operands = sierra["statements"][pc]["Invocation"]["args"]
+        source = mutate(lir, ["functions", fi, "blocks", bi, "statements", si, "inputs"],
+                        row["inputs"][::-1])
+        target = mutate(sierra, ["statements", pc, "Invocation", "args"], operands[::-1])
+        yield "misbound-local-slot", source, target, b"missing local store"
     if case in INVALID_LAYOUTS:
         wrapper, replacement = INVALID_LAYOUTS[case]
         i = next(d["id"] for d in lir["types"] if d["name"] == wrapper)
@@ -398,7 +445,7 @@ def exercise(args, case, source, mode, allowed, folder, counts):
     counts["reference_casm"] += 1
     used = {d["long_id"]["generic_id"] for d in docs[1]["libfunc_declarations"]}
     forbidden = used - allowed
-    require(forbidden <= OFFCHAIN.get(case, set()), f"unexpected off-chain primitives {sorted(forbidden)}")
+    require(forbidden == OFFCHAIN.get(case, set()), f"unexpected off-chain primitives {sorted(forbidden)}")
     if forbidden:
         counts["outside_restricted"] += 1
         print(f"  outside all.json: {case} {sorted(forbidden)}")
