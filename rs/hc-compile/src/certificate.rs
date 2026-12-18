@@ -101,7 +101,7 @@ fn registry_only(
     let (kind, name) = hc_core::claims::family(libfunc.generic.as_str())?;
     let first = type_arg(libfunc.args.first());
     let claimable = match kind {
-        "noArgs" | "signedOverflow" => libfunc.args.is_empty(),
+        "noArgs" | "signedOverflow" | "withdrawGasAll" => libfunc.args.is_empty(),
         "fixed" | "finalizeLocals" | "qmConst" => true,
         "feltConst" | "feltOpConst" => matches!(libfunc.args.first(), Some(GenericArg::Value(_))),
         "structDeconstruct" => {

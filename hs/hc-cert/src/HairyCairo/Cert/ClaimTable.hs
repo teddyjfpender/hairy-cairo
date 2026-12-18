@@ -238,6 +238,7 @@ families =
   , ("i64_overflowing_sub_impl", "signedOverflow", "signed_overflow")
   , ("i128_overflowing_add_impl", "signedOverflow", "signed_overflow")
   , ("i128_overflowing_sub_impl", "signedOverflow", "signed_overflow")
+  , ("withdraw_gas_all", "withdrawGasAll", "withdraw_gas_all")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -315,4 +316,5 @@ lemmas =
   , ("verify_u32", "HairyCairoSpec.Refine.verifyU32Impl_sound")
   , ("wide_interval", "HairyCairoSpec.Refine.wideIntervalImpl_sound")
   , ("withdraw_gas", "HairyCairoSpec.Refine.withdrawGasImpl_sound")
+  , ("withdraw_gas_all", "HairyCairoSpec.Refine.withdrawGasAllImpl_sound")
   ]

@@ -46,6 +46,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Prices
 import HairyCairoSpec.Refine.Libfuncs.Overflow
 import HairyCairoSpec.Refine.Libfuncs.Tuples
 import HairyCairoSpec.Refine.Libfuncs.Index

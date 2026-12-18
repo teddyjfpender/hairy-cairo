@@ -25,6 +25,7 @@ import HairyCairoSpec.Refine.Libfuncs.Guarantee
 import HairyCairoSpec.Refine.Libfuncs.Index
 import HairyCairoSpec.Refine.Libfuncs.Tuples
 import HairyCairoSpec.Refine.Libfuncs.Overflow
+import HairyCairoSpec.Refine.Libfuncs.Prices
 
 /-! # Registry of certified libfunc implementations
 
@@ -195,6 +196,8 @@ inductive Impl where
   | signedOverflow (minus : Bool) (half : Int) (high : Int)
   /-- Narrow a signed integer, checking both endpoints. -/
   | downcastBoth (lo : Int) (hi : Int)
+  /-- Withdrawal using the input price table and verifier counts. -/
+  | withdrawGasAll (k : Nat) (counts : List Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -235,6 +238,7 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .withdrawGasAll k counts => Sierra.withdrawGasAll k counts
   | .downcastBoth lo hi => fun _ => Sierra.downcastBoth lo hi
   | .signedOverflow minus half _ => fun _ => Sierra.signedOverflow minus half
   | .multiPop back n => fun _ => Sierra.multiPop back n
@@ -314,6 +318,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .withdrawGasAll k counts => withdrawGasAllImpl k counts T ins
   | .downcastBoth lo hi => downcastBothImpl lo hi T ins
   | .signedOverflow minus half high => signedOverflowImpl minus half T high ins
   | .multiPop back n => multiPopImpl back n T ins
@@ -420,6 +425,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | withdrawGasAll k counts => exact withdrawGasAllImpl_sound h
   | downcastBoth lo hi => exact (downcastBothImpl_sound h).heap
   | signedOverflow minus half high => exact (signedOverflowImpl_sound h).heap
   | multiPop back n => exact (multiPopImpl_sound h).heap
@@ -515,6 +521,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .withdrawGasAll _ _ => ``HairyCairoSpec.Refine.withdrawGasAllImpl_sound
   | .downcastBoth _ _ => ``HairyCairoSpec.Refine.downcastBothImpl_sound
   | .signedOverflow _ _ _ => ``HairyCairoSpec.Refine.signedOverflowImpl_sound
   | .multiPop _ _ => ``HairyCairoSpec.Refine.multiPopImpl_sound
@@ -595,6 +602,16 @@ def renderDivMod (a : CellRef) (divisor : Nat) (q r : CellRef) : String :=
   s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), \
     rhs: Immediate(BigIntAsHex \{ value: {divisor} }), quotient: {renderCell q}, \
     remainder: {renderCell r} }))"
+
+/-- The usage vector determines the final accumulator and the word
+offset of the test, independently of the artifact. -/
+def priceTest (k : Nat) (counts : List Nat) (table gas : CellRef) : Nat × String :=
+  let acc := Charge.accumulate table (.start 0 k) (Sierra.Price.terms counts)
+  let g := gas.shift acc.2.next
+  let hint := match acc.2.value with
+    | .imm n => renderWithdrawGas n.toNat g
+    | .deref c => renderCellTest "TestLessThanOrEqual" (c.shift acc.2.next) g
+  (codeSize (acc.1.emit 0), hint)
 
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
@@ -703,6 +720,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | some a, some b =>
       let lhs := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Deref({renderCell b}) })"
       [(0, renderTestLessThan lhs L ⟨.ap, 0⟩)]
+    | _, _ => []
+  | .withdrawGasAll k counts, [_, rg, rt] =>
+    match rg.asDeref, rt.asDeref with
+    | some gas, some table => [priceTest k counts table gas]
     | _, _ => []
   | .withdrawGas k, [_, rg] =>
     match rg.asDeref with

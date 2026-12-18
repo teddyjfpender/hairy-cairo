@@ -251,6 +251,8 @@ inductive Family where
   | constrainInt
   /-- Signed addition and subtraction. The destination affects layout only. -/
   | signedOverflow (minus : Bool) (half : Int)
+  /-- An explicit runtime table and verifier prices. -/
+  | withdrawGasAll
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -460,6 +462,7 @@ def families : List (String × Family) :=
    ("i64_overflowing_sub_impl", .signedOverflow true (2 ^ 63)),
    ("i128_overflowing_add_impl", .signedOverflow false (2 ^ 127)),
    ("i128_overflowing_sub_impl", .signedOverflow true (2 ^ 127)),
+   ("withdraw_gas_all", .withdrawGasAll),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -605,6 +608,10 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     -- The first jump uses T. Glue checks the second destination against
     -- the corresponding Sierra branch, including in partial certificates.
     pure (.signedOverflow minus half (13 + ctx.code.getD 14 0))
+  | .withdrawGasAll => do
+    guard d.args.isEmpty
+    let k ← ctx.gas
+    pure (.withdrawGasAll k ctx.tokens)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

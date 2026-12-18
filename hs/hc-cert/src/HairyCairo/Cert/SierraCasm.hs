@@ -114,6 +114,7 @@ registryOnly registry prog costTable (LongId generic args) = do
   case kind of
     "noArgs" -> claimIf (null args)
     "signedOverflow" -> claimIf (null args)
+    "withdrawGasAll" -> claimIf (null args)
     "fixed" -> claimIf True
     "feltConst" | ArgValue _ : _ <- args -> claimIf True
     "feltOpConst" | ArgValue _ : _ <- args -> claimIf True

@@ -135,6 +135,15 @@ class Mutations:
         run(oracle, "gas-costs", sierra, "-o", costs)
         i = self.ids.index("withdraw_gas_all")
         target = self.cert["statements"][i]
+        if target["impl"] != "withdraw_gas_all":
+            raise ValueError("withdraw_gas_all missing from registry")
+        self.words("withdraw_gas_all", [
+            ("swap the runtime slot", 0, -(1 << 32)),
+            ("change the base price", 2, -1),
+            ("invert the affordability branch", 4, -1),
+            ("change the failure shift", 7, -1),
+            ("ignore a successful charge", 11, 1 << 32),
+        ])
         pc = target["pc"] + 2
         asm = deepcopy(self.casm)
         asm["bytecode"][pc] = str(int(asm["bytecode"][pc]) - 1)
@@ -179,6 +188,8 @@ class Mutations:
                 del data["token_usages"]
             edited.write_text(json.dumps(data))
             reject_price("--meta", edited, "--costs", costs, reason=reason)
+            if reason == "OBL-META-SOLVE":
+                reject_price("--meta", edited, reason="OBL-GLUE-INSTANCE")
 
     def signed(self):
         generic = "i8_overflowing_add_impl"

@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .withdrawGasAll _ _ => "withdraw_gas_all"
   | .downcastBoth _ _ => "downcast_both"
   | .signedOverflow _ _ _ => "signed_overflow"
   | .multiPop _ _ => "array_multi_pop"
@@ -257,7 +258,7 @@ def proofScope : Impl → Option String
   | .syscallFrame _ => some "external_system"
   | .builtin _ => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
-  | .withdrawGas _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
+  | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
   | .feltDiv | .feltOpConst .div _ => some "equation"
   | _ => none
 

@@ -9,14 +9,6 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
-theorem Checks.holds_append {mem : Memory} {s : Registers} {xs ys : Checks}
-    (h : (xs ++ ys).Holds mem s) : xs.Holds mem s ∧ ys.Holds mem s := by
-  induction xs with
-  | nil => exact ⟨trivial, h⟩
-  | cons x xs ih =>
-    obtain ⟨hx, hy⟩ := ih h.2
-    exact ⟨⟨h.1, hx⟩, hy⟩
-
 /-- One multi-cell result referenced directly in the System record. -/
 def recordTuple (p : CellRef) (k : Nat) : Nat → RefExpr
   | 0 => []

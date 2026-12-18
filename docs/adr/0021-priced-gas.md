@@ -56,3 +56,17 @@ and exercise absent, duplicate, malformed and substituted token vectors.
 One mutation exchanges Poseidon for Pedersen without changing the number
 of charged steps. The tests exercise the verifier's amount and local cost
 interfaces separately and together.
+
+## Withdrawal with an explicit table
+
+The withdraw_gas_all proof iterates over the whole usage vector. For each
+nonzero count it identifies the memory slot, proves the product with the
+count and adds it to the accumulator. A count of one needs no multiply.
+The accumulator agrees with the integer sum modulo the field prime at
+every step. Under the input condition that the counter and total price are
+below 2^128, the final range check selects success exactly when the counter
+covers the charge. Failure returns the original counter. Both branches
+advance the range-check pointer by one cell.
+
+The table's contents are read at runtime. The refinement does not assign
+market prices or assert that an external operator supplied a fair table.

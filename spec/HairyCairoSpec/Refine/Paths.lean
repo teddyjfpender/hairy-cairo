@@ -66,6 +66,16 @@ def Checks.Holds (mem : Memory) (s : Registers) : Checks → Prop
   | [] => True
   | q :: qs => q.Holds mem s ∧ Checks.Holds mem s qs
 
+theorem Checks.holds_append_iff (mem : Memory) (s : Registers) (qs rs : Checks) :
+    (qs ++ rs).Holds mem s ↔ qs.Holds mem s ∧ rs.Holds mem s := by
+  induction qs with
+  | nil => simp [Checks.Holds]
+  | cons q qs ih => simp only [List.cons_append, Checks.Holds, ih, and_assoc]
+
+theorem Checks.holds_append {mem : Memory} {s : Registers} {xs ys : Checks}
+    (h : (xs ++ ys).Holds mem s) : xs.Holds mem s ∧ ys.Holds mem s := by
+  exact (Checks.holds_append_iff mem s xs ys).mp h
+
 theorem Checks.isAssert (qs : Checks) (d : Nat) :
     (qs.emit d).all Instr.isAssert = true := by
   induction qs generalizing d with
