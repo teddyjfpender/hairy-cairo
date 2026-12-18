@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
 from check_entry_costs import CORPUS, PRIME, SIERRA, read, run  # noqa: E402
 
 
@@ -45,6 +46,7 @@ def compare(args, src, entries, stock=None, negative=False):
         if trusted["format"] != "hc-meta/gas-costs/v2" or trusted["entry_costs"] != rows:
             raise ValueError("wrong entry budget table")
         command = [args.rust, "compile", src, "-o", casm, "--require-complete", "--costs", table,
+                   "--target-cairo", getattr(args, "target_cairo", UPSTREAM_VERSION),
                    "--gas-meta", amounts, "--cert-v1", cert, "--receipt", receipt]
         invoke(args, *command, *extra)
         if amounts.read_bytes() != (dst / "meta").read_bytes() or cert.read_bytes() != (dst / "reference").read_bytes():
@@ -104,6 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hs", "rust", "checker"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--contracts", type=Path)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--report", type=Path)
