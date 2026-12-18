@@ -49,6 +49,24 @@ The larger share is due to the change in account interface. The 28.0%
 difference in runner gas between accounts is entirely present upstream.
 The measurements exclude data availability, proving time and live fees.
 
+## Additional public messages
+
+[The expanded comparison](falcon-vectors.json) covers six published messages
+and three distinct public keys from the preset, migration and key rotation
+fixtures. All 126 calls agreed on results, gas and ordered effects and used
+fewer VM steps. This includes the first comparison above. The 12 valid
+`__validate__` calls alone give the following totals.
+
+| Implementation | Stock steps | Checked steps | Reduction | Individual checked range |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 1,934,071 | 1,861,071 | 3.77% | 310,119–310,256 |
+| Hinted | 1,246,687 | 1,169,553 | 6.19% | 194,905–194,955 |
+
+Each message has the same result in the independent SHAKE implementation.
+Calls with changed messages, wrong lengths, out-of-range salt and an
+altered product in the hinted case returned zero from `is_valid_signature`.
+Bad invoke messages panicked. All six valid messages are public test data.
+
 ## Reproduce
 
 Use the [runner setup](README.md#reproduce) and the ecosystem source
