@@ -331,3 +331,21 @@ execution. Scalar multiplication goes through a seven-cell EC-op record.
 The caller proof checks both points, the scalar, both result lanes and the
 carried box pointer. Its mathematical result requires the explicit builtin
 contract described in ADR 0018.
+
+## Coupon and estimation calls
+
+All three call forms use `PStmt.call` and the recursive frame proof in
+`Refine.Calls`. For a well-typed coupon call the checker requires a
+`Coupon<f>` declaration and one extra, empty final argument. The caller
+consumes it. `Env.ofList_coupon` proves it adds no binding at entry. As
+for ordinary calls, Sierra typing supplies the identity of each actual
+argument. This theorem makes no claim about pricing the coupon.
+
+An estimation declaration can describe a different signature from the
+actual target. The registry requires an exact match of both lists of
+type IDs. The parser also compares parameter annotations with the
+function signature. A flag of zero requires two cells of AP growth,
+verified against the target's own derived change. Nonzero means the
+estimate must use unknown AP. Incompatible but well-formed estimates
+still compile and receive partial certificates. The baseline wire
+remains unchanged.

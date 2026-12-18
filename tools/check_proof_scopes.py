@@ -861,6 +861,95 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     return trial.count
 
 
+def specialized_call(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path, name: str):
+    """Check real coupon and estimation calls. Reject even size-compatible type mismatches."""
+    work.mkdir()
+    text, sierra = work / "program.sierra", work / "program.sierra.json"
+    casm, cert = work / "program.casm.json", work / "cert.json"
+    meta, costs = work / "metadata.json", work / "costs.json"
+    case = "estimate_signature" if name.startswith("wrong_") else name
+    source = (CASES / f"{case}.sierra").read_text()
+    if name == "wrong_types":
+        source = source.replace("libfunc estimate", (
+            "type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];\n"
+            "libfunc save = store_temp<u128>;\nlibfunc estimate"
+        )).replace("copy@stub(x: felt252) -> (felt252)", "copy@stub(x: u128) -> (u128)")
+        source = source.replace("stub:\nstore(x)", "stub:\nsave(x)")
+    elif name == "wrong_ap":
+        source = source.replace("copy, 1,", "copy, 0,")
+    text.write_text(source)
+    run(oracle, "assemble", text, "-o", sierra)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "gas-costs", sierra, "-o", costs)
+    data = json.loads(cert.read_bytes())
+    for compiler in compilers:
+        generated = work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", work / "compiled.casm",
+            "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes():
+            raise ValueError(f"{compiler}: different call claims on {name}")
+    program = json.loads(sierra.read_bytes())
+    ids = invoked_ids(program)
+    trial = Mutations(checker, work, work, data, ids)
+    generic = "coupon_call" if name.startswith("coupon") else "dummy_function_call"
+    index = ids.index(generic)
+    claim = data["statements"][index]
+    if name.startswith("wrong_"):
+        run(checker, "sierra-casm", sierra, casm, cert, "--meta", meta)
+        if claim["impl"] != "uncertified" or data["scope"] != "partial":
+            raise ValueError(f"claimed incompatible target on {name}")
+        edited = deepcopy(data)
+        edited["scope"] = "complete"
+        edited["statements"][index]["impl"] = generic
+        reason = "OBL-GLUE-AP" if name == "wrong_ap" else "invalid call target or signature"
+        trial.reject(name, reason, cert=edited)
+        return trial.count
+    report = run(checker, "sierra-casm-complete", sierra, casm, cert, "--meta", meta, "--costs", costs)
+    if claim["impl"] != generic or b"check_sound applies" not in report:
+        raise ValueError(f"unverified call on {name}")
+    trial.words(generic, [("wrong call opcode", 0, 1), ("wrong callee", 1, 1)])
+    edited = deepcopy(data)
+    edited["statements"][index]["branches"][0]["ap_change"] = 1
+    trial.reject("wrong call AP", "OBL-GLUE-AP", cert=edited)
+    if claim["branches"][0]["refs_out"]:
+        edited = deepcopy(data)
+        edited["statements"][index]["branches"][0]["refs_out"][0][0]["deref"]["off"] -= 1
+        trial.reject("wrong call result", "OBL-GLUE-STACK", cert=edited)
+
+    def reject_program(label: str, reason: str, bad: dict):
+        sierra.write_text(json.dumps(bad))
+        metadata = json.loads(meta.read_bytes())
+        metadata["sierra_sha256"] = hashlib.sha256(sierra.read_bytes()).hexdigest()
+        meta.write_text(json.dumps(metadata))
+        trial.reject(label, reason)
+
+    edited = deepcopy(program)
+    edited["statements"][index]["Invocation"]["branches"][0]["target"] = {"Statement": index + 1}
+    reject_program("explicit call branch", "call must fall through", edited)
+    if generic == "coupon_call":
+        edited = deepcopy(program)
+        edited["statements"][index]["Invocation"]["args"].reverse()
+        reject_program("ticket in argument slot", "OBL-GLUE-STACK", edited)
+        edited = deepcopy(program)
+        ticket = next(d["long_id"] for d in edited["type_declarations"]
+                      if d["long_id"]["generic_id"] == "Coupon")
+        ticket["generic_args"][0]["UserFunc"]["id"] += 1
+        reject_program("ticket for another function", "invalid call target or signature", edited)
+    else:
+        edited = deepcopy(program)
+        call = next(d["long_id"] for d in edited["libfunc_declarations"]
+                    if d["long_id"]["generic_id"] == generic)
+        call["generic_args"][2] = {"Value": [1, [7]]}
+        reject_program("wrong declared arity", "invalid call target or signature", edited)
+        if name == "estimate_signature":
+            edited = deepcopy(program)
+            edited["funcs"][1]["signature"]["param_types"][0]["id"] += 1
+            reject_program("wrong callee parameter", "signature and parameter types differ", edited)
+    return trial.count
+
+
 def field_cast(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
                lower: int, upper: int) -> int:
     """Check offsets, complement split and both branch references for the field case."""
@@ -940,13 +1029,17 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         casts = [pool.submit(field_cast, oracle, checker, compilers, Path(tmp) / f"cast_{i}", lo, hi)
                  for i, (lo, hi) in enumerate(intervals)]
         delayed += sum(f.result() for f in casts)
+        calls = [pool.submit(specialized_call, oracle, checker, compilers, Path(tmp) / name, name)
+                 for name in ("coupons", "coupon_gas", "estimation", "estimate_signature",
+                              "wrong_types", "wrong_ap")]
+        delayed += sum(f.result() for f in calls)
     missing = set(scopes).difference(*claimed, direct_ids)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
     if not sum(mutations):
         raise ValueError("no negative cases ran")
     print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs and 4 limb widths, "
-          f"{len(intervals)} complete field downcasts, {sum(mutations) + direct_count + delayed} altered registry claims rejected")
+          f"4 specialized calls, {len(intervals)} complete field downcasts, {sum(mutations) + direct_count + delayed} altered registry claims rejected")
 
 
 if __name__ == "__main__":

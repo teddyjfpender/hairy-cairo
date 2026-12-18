@@ -201,6 +201,36 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
     })
 }
 
+/// A dummy declaration is for size estimation. Claim only the subcase
+/// that also describes the real target signature and ap change.
+fn registry_call(
+    prog: &Program,
+    builder: &RunnableBuilder,
+    long: &ConcreteLibfuncLongId,
+) -> Option<&'static str> {
+    match (long.generic_id.0.as_str(), long.generic_args.as_slice()) {
+        ("coupon_call", [GenericArg::UserFunc(_)]) => Some("coupon_call"),
+        (
+            "dummy_function_call",
+            [GenericArg::UserFunc(id), GenericArg::Value(flag), types @ ..],
+        ) => {
+            let f = prog.funcs.iter().find(|f| f.id == *id)?;
+            if flag == &num_bigint::BigInt::default()
+                && builder.metadata().ap_change_info.function_ap_change.get(id) != Some(&0)
+            {
+                return None;
+            }
+            let expected =
+                [&f.signature.param_types, &f.signature.ret_types].into_iter().flat_map(|ts| {
+                    std::iter::once(GenericArg::Value(ts.len().into()))
+                        .chain(ts.iter().cloned().map(GenericArg::Type))
+                });
+            expected.eq(types.iter().cloned()).then_some("dummy_function_call")
+        }
+        _ => None,
+    }
+}
+
 /// The registry entries beyond the §4.2.1 baseline: the checker's `families`, from
 /// the table every producer shares ([`hc_core::claims`]). A `fixed` family is claimed outright, so a new
 /// registry entry of that kind is claimed as soon as its row is added; the other kinds
@@ -540,10 +570,11 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
                 let name = implementation(&types, &declaration.long_id)
                     .or_else(|| match claims {
                         Claims::Baseline => None,
-                        Claims::Registry => {
-                            registry_only(&types, &declaration.long_id, cost_table(idx))
-                                .filter(|name| paired(program, idx, name))
-                        }
+                        Claims::Registry => registry_call(program, &builder, &declaration.long_id)
+                            .or_else(|| {
+                                registry_only(&types, &declaration.long_id, cost_table(idx))
+                            })
+                            .filter(|name| paired(program, idx, name)),
                     })
                     .unwrap_or("uncertified");
                 let branches = invoke

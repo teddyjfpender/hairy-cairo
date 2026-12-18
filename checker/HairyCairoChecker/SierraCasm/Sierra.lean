@@ -74,6 +74,41 @@ def valueArg (j : Json) : Option Int := do
   let v ← (j.getObjVal? "Value").toOption
   (bigIntOfJson v).toOption
 
+/-- Calls have whole-program semantics, outside the local libfunc registry. -/
+def Decl.calls (d : Decl) : Bool :=
+  ["function_call", "coupon_call", "dummy_function_call"].contains d.generic
+
+private def userFunctionArg (j : Json) : Option Nat :=
+  ((j.getObjVal? "UserFunc").bind idOf).toOption
+
+/-- Check the encoded type IDs and arities, including zero-sized parameters.
+Estimation calls in general need not describe a runnable target. -/
+private def matchesSignature (args : List Json) (types : List Nat) : Option (List Json) := do
+  let n :: rest := args | none
+  guard (valueArg n == some (Int.ofNat types.length))
+  guard ((rest.take types.length).mapM typeArg == some types)
+  return rest.drop types.length
+
+/-- Resolve the actual function. A coupon belongs to this function and a
+dummy call can only be claimed when both signatures coincide exactly. -/
+def calleeOf (p : Sierra) (decl : Decl) : Option SFunc := do
+  guard decl.calls
+  let user :: args := decl.args | none
+  let fid ← userFunctionArg user
+  let f ← p.funcs.find? (·.id == fid)
+  match decl.generic, args with
+  | "function_call", [] => return f
+  | "coupon_call", [] =>
+    guard (p.types.any fun (_, ty) =>
+      ty.generic == "Coupon" && ty.args.mapM userFunctionArg == some [fid])
+    return f
+  | "dummy_function_call", flag :: types =>
+    let _ ← valueArg flag
+    let returns ← matchesSignature types (f.params.map (·.2))
+    let [] ← matchesSignature returns f.rets | none
+    return f
+  | _, _ => none
+
 /-- A generic argument, as far as type sizes need it. -/
 def typeArgOf (j : Json) : TypeArg :=
   match typeArg j, valueArg j with
@@ -108,7 +143,10 @@ def funcOfJson (j : Json) : Except String SFunc := do
   let entry ← j.getObjValAs? Nat "entry_point"
   let params ← (← getList j "params").mapM fun p => do
     pure (← idOf (← p.getObjVal? "id"), ← idOf (← p.getObjVal? "ty"))
-  let rets ← (← getList (← j.getObjVal? "signature") "ret_types").mapM idOf
+  let signature ← j.getObjVal? "signature"
+  let types ← (← getList signature "param_types").mapM idOf
+  unless types == params.map (·.2) do throw s!"function {id}: signature and parameter types differ"
+  let rets ← (← getList signature "ret_types").mapM idOf
   pure ⟨id, entry, params, rets⟩
 
 /-- Parses a `VersionedProgram` (version 1). -/

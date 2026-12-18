@@ -2,8 +2,8 @@
 # and preserved on regeneration. Status: unimplemented | reproduced | certified | improved.
 id = "function_call"
 status = "certified"
-lean_module = "HairyCairoSpec.Refine.Glue"
-notes = "Glue: call/ret frame lemmas in HairyCairoSpec.Refine.Glue; checker verifies call target, argument and result contiguity. Whole-program composition is open."
+lean_module = "HairyCairoSpec.Refine.Calls"
+notes = "Call and return frame composition in the whole-program theorem, including recursive calls."
 
 [upstream]
 version = "2.19.6"

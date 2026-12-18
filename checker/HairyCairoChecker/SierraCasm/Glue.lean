@@ -560,15 +560,18 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
       -- What each branch produces: ap change, output references.
       let mut outs : List (Option Nat × List RefExpr) := []
       let mut size := 0
-      if decl.generic == "function_call" then
-        let some fid := (decl.args.head?.bind fun a => ((a.getObjVal? "UserFunc").bind idOf).toOption)
-          | throw s!"statement {i}: function_call without a user function"
-        let some f := p.funcs.find? (·.id == fid) | throw s!"statement {i}: unknown function {fid}"
-        unless cs.impl == "function_call" do throw s!"statement {i}: impl must be `function_call`"
+      if decl.generic == "function_call" ||
+          (decl.calls && (cert.complete || cs.impl != "uncertified")) then
+        let some f := calleeOf p decl
+          | throw s!"statement {i}: invalid call target or signature"
+        let fid := f.id
+        unless cs.impl == decl.generic do throw s!"statement {i}: impl must be {decl.generic}"
+        let [⟨none, _⟩] := sbranches | throw s!"statement {i}: a call must fall through"
         let argSizes ← match p.sizesOf (f.params.map (·.2)) with
           | .ok s => pure s
           | .error t => throw s!"OBL-GLUE-STACK: statement {i}: parameter type {t} of function \
               {fid} has no size"
+        let argSizes := if decl.generic == "coupon_call" then argSizes ++ [0] else argSizes
         unless ins.map List.length == argSizes do
           throw s!"OBL-GLUE-STACK: statement {i}: arguments are not split by the parameter sizes"
         unless onStackTop ins do
@@ -577,6 +580,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         unless c.slice cs.pc 2 == wordsOf [callInstr k] do
           throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: not `call rel {k}`"
         let [b] := cs.branches | throw s!"statement {i}: a call has one branch"
+        if decl.generic == "dummy_function_call" then
+          let expected := if (decl.args[1]? >>= valueArg) == some 0 then some 2 else none
+          unless b.apChange == expected do
+            throw s!"OBL-GLUE-AP: statement {i}: wrong ap change for estimation call"
         let retSizes ← match p.sizesOf f.rets with
           | .ok s => pure s
           | .error t => throw s!"OBL-GLUE-STACK: statement {i}: return type {t} of function \

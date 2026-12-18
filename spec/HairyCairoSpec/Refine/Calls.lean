@@ -90,6 +90,21 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
+/-- The final zero-cell coupon is consumed in the caller. It adds no
+callee binding when exactly the formal parameter list has been filled.
+This works for both reference environments and value environments. -/
+theorem Env.ofList_coupon {α : Type} {xs : List Nat} {vs : List (List α)}
+    (h : vs.length = xs.length) : Env.ofList xs (vs ++ [[]]) = Env.ofList xs vs := by
+  suffices ∀ e : Env (List α), e.setAll xs (vs ++ [[]]) = e.setAll xs vs from this []
+  induction xs generalizing vs with
+  | nil => cases vs <;> simp_all [Env.setAll]
+  | cons x xs ih =>
+    cases vs with
+    | nil => simp at h
+    | cons v vs =>
+      intro e
+      exact ih (Nat.succ.inj h) (e.set x v)
+
 /-! ## References across a call -/
 
 /-- Does the cell expression avoid `ap`? -/

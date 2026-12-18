@@ -98,6 +98,35 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
     })
 }
 
+/// A dummy declaration is for size estimation. Claim only the subcase
+/// that also describes the real target signature and ap change.
+fn registry_call(
+    prog: &SierraProgram,
+    compiled: &CompiledProgram,
+    long: &LongId,
+) -> Option<&'static str> {
+    match (long.generic.as_str(), long.args.as_slice()) {
+        ("coupon_call", [GenericArg::UserFunc(_)]) => Some("coupon_call"),
+        (
+            "dummy_function_call",
+            [GenericArg::UserFunc(id), GenericArg::Value(flag), types @ ..],
+        ) => {
+            let f = prog.functions.iter().find(|f| f.id == *id)?;
+            if flag == &BigInt::default()
+                && compiled.metadata.function_ap_change.get(id) != Some(&0)
+            {
+                return None;
+            }
+            let expected = [&f.param_types, &f.ret_types].into_iter().flat_map(|ts| {
+                std::iter::once(GenericArg::Value(ts.len().into()))
+                    .chain(ts.iter().copied().map(GenericArg::Type))
+            });
+            expected.eq(types.iter().cloned()).then_some("dummy_function_call")
+        }
+        _ => None,
+    }
+}
+
 /// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
 /// `fixed` family outright, the other kinds when the amount they re-derive is derivable here
 /// (the baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin
@@ -489,7 +518,8 @@ pub fn v1_with(
                 implementation(&reg, prog, long)
                     .or_else(|| match claims {
                         Claims::Baseline => None,
-                        Claims::Registry => registry_only(&reg, prog, long, cost_table())
+                        Claims::Registry => registry_call(prog, compiled, long)
+                            .or_else(|| registry_only(&reg, prog, long, cost_table()))
                             .filter(|name| paired(prog, idx, name)),
                     })
                     .unwrap_or("uncertified")

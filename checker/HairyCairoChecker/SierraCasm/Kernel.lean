@@ -52,17 +52,9 @@ def instAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) :
 def branchTargets (i : Nat) (brs : List SBranch) : List (Nat × List Nat) :=
   brs.map fun b => (b.target.getD (i + 1), b.results)
 
-/-- The user function a `function_call<f>` declaration names. -/
-def calleeOf (p : Sierra) (decl : Decl) : Option SFunc :=
-  if decl.generic == "function_call" then
-    match decl.args.head?.bind fun a => ((a.getObjVal? "UserFunc").bind idOf).toOption with
-    | some fid => p.funcs.find? (·.id == fid)
-    | none => none
-  else none
-
 /-- **The Sierra meaning of statement `i`.** A return; the relation of the registry
 implementation the declaration derives (`Sierra.implFor`, `Impl.sem`); or, for
-`function_call<f>` with its single fall-through branch, a call of `f` (its entry statement and
+a call declaration with its single fall-through branch, a call of `f` (its entry statement and
 parameter variables, from the program). It depends on the program and on upstream's metadata
 `md` only (the gas amounts, `metaCtx`): nothing the compiler under check writes, code or
 certificate, can change what a statement means. `none` for anything else. -/
@@ -405,9 +397,15 @@ def frmStepB (A : Annot) (i t : Nat) (d : Option Nat) : Bool :=
   | some f, some f' => f'.ret == f.ret && f'.apRet == f.apRet && offStepB f.apOff d f'.apOff
   | _, _ => false
 
-/-- The parameter references the certificate gives the function entered at `entry`. -/
-def calleeParams (p : Sierra) (cert : Cert) (entry : Nat) : List RefExpr :=
-  (((p.funcs.zip cert.params).find? (·.1.entry == entry)).map (·.2)).getD []
+/-- At a coupon call the final actual argument is an empty reference. It must
+be consumed like any other argument, but the callee has no formal parameter
+for it (see `Env.ofList_coupon`). The stack cells are unchanged. -/
+def calleeParams (p : Sierra) (cert : Cert) (i entry : Nat) : List RefExpr :=
+  let ps := (((p.funcs.zip cert.params).find? (·.1.entry == entry)).map (·.2)).getD []
+  match p.stmts[i]? with
+  | some (.invoke lf ..) =>
+    if (p.libfuncs.lookup lf).any (·.generic == "coupon_call") then ps ++ [[]] else ps
+  | _ => ps
 
 /-- The result references the certificate gives statement `i`'s single branch. -/
 def callOuts (cert : Cert) (i : Nat) : List RefExpr :=
@@ -434,7 +432,7 @@ def callOkB (A : Annot) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs :
     | none => false
     | some rs =>
       let k : Int := (A.pcOf entry : Int) - A.pcOf i
-      let ps' := calleeParams p cert entry
+      let ps' := calleeParams p cert i entry
       let outs := callOuts cert i
       rs.flatten == stackRef rs.flatten.length && (callInstr k).valid &&
         sliceB A.words (A.pcOf i) (callInstr k).words && decide (entry < A.n) &&
@@ -498,7 +496,7 @@ def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
 either a user function or a runner helper. -/
 def Sierra.callFree (p : Sierra) (md : Meta) : Bool :=
   (p.stmts.toList.all fun
-    | .invoke lf _ _ => (p.libfuncs.lookup lf).all (·.generic != "function_call")
+    | .invoke lf _ _ => (p.libfuncs.lookup lf).all (!·.calls)
     | .ret _ => true) &&
   (List.range p.stmts.size).all fun i =>
     (sourceAt p md i).all (fun (impl, _, _) => impl.helper.isNone)
@@ -761,7 +759,7 @@ certificate's own pcs only; binding it to a deployed class's entry-point table i
 that return. It says nothing about a run that never returns, or that stops on a VM error, and so
 nothing about whether the CASM panics or diverges where the Sierra program would return.
 
-*Calls.* `meaning p md` gives `function_call<f>` the semantics of a call of `f` (`PStmt.call`,
+*Calls.* `meaning p md` gives all three call forms the semantics of a call of `f` (`PStmt.call`,
 `Returns.call`): the callee's whole execution, recursion included.
 
 If the checker accepts a `complete` certificate, then every run of the code from a function's
@@ -888,7 +886,7 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
           hostk⟩, hosz⟩, holen⟩, hsub'⟩, hpc⟩ := h
         refine ⟨?_, ?_⟩
         · unfold Annot.StmtOkC; rw [hst, hm]
-          exact ⟨E, rs, _, calleeParams p cert entry, fe, callOuts cert i, E', hE, hrs, hstk, hcv,
+          exact ⟨E, rs, _, calleeParams p cert i entry, fe, callOuts cert i, E', hE, hrs, hstk, hcv,
             sliceB_slice hsl, by omega, hent, hi1, hps, hpsl, ⟨Ee, hEe, subB_sub hsub⟩, hfe, hfe0,
             frmStepB_ok hfs, hostk, hosz, holen, hE', subB_sub hsub'⟩
         · rw [hpc]; simp [Annot.size, hst, hm]

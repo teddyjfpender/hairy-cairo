@@ -361,10 +361,16 @@ v1CertificateWith claims prog compiled = do
             , Map.lookup (invLibfunc inv) decls == Just verifier ->
                 verify verifier (i + 1) rest
           _ -> False
+    encodedTypes ts = ArgValue (fromIntegral (length ts)) : map ArgType ts
     claim registry idx long = case claims of
       Baseline -> implementationOf registry prog long
       RegistryClaims
         | not (paired idx (longGeneric long)) -> Nothing
+        | LongId "coupon_call" [ArgUserFunc _] <- long -> Just "coupon_call"
+        | LongId "dummy_function_call" (ArgUserFunc fid : ArgValue flag : sig) <- long
+        , [f] <- filter ((== fid) . fnId) (progFunctions prog)
+        , flag /= 0 || Map.lookup fid (mdFunctionApChange (cpMetadata compiled)) == Just 0
+        , sig == concatMap encodedTypes [fnParamTypes f, fnRetTypes f] -> Just "dummy_function_call"
         | otherwise -> maybe (registryOnly registry prog (costTable idx) long)
             Just (implementationOf registry prog long)
     -- The statement reads upstream's builtin cost table (a pre-cost token is charged).

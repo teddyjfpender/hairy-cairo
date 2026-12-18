@@ -53,9 +53,9 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 | Field | Meaning | Checked |
 |-------|---------|---------|
 | `pc` | First word of the statement. | Statement `i + 1` starts where statement `i`'s code ends (fallthrough adjacency, OBL-GLUE-BRANCH). |
-| `impl` | Registry implementation name (`store_temp`, `u128_overflowing_add`, `small_overflowing_add`, `overflowing_sub`, `uint_eq`, `enum_init`, `enum_match`, `felt252_binop`, `const`, `felt252_is_zero`, `jump`, `branch_align`, `rename`, `dup`, `drop`), or `function_call`, `return`, `uncertified`. | Must equal what the checker derives from the libfunc declaration (generic id, generic arguments, type sizes). |
+| `impl` | Registry implementation name (`store_temp`, `u128_overflowing_add`, `small_overflowing_add`, `overflowing_sub`, `uint_eq`, `enum_init`, `enum_match`, `felt252_binop`, `const`, `felt252_is_zero`, `jump`, `branch_align`, `rename`, `dup`, `drop`), or `function_call`, `coupon_call`, `dummy_function_call`, `return`, `uncertified`. | Must equal what the checker derives from the libfunc declaration (generic id, generic arguments, type sizes). |
 | `align` | `branch_align` amount. | Any amount is proved sound; byte equality pins it. |
-| `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. For `function_call` and `uncertified` statements this is the only source and is **not** verified beyond shape (see open items). |
+| `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. Calls use the derived stack layout and AP checks below. A partial `uncertified` statement carries no semantic claim. |
 | `hints[k]` | `pc` and `constrained_by: {"lemma": "<Lean name>"}` (§4.4). | See OBL-GLUE-HINT below. |
 
 A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,
@@ -91,6 +91,11 @@ What the M1 checker does per program:
    `[ap - m] .. [ap - 1]` split by its return sizes. `return` must be `ret` with the values at
    `[ap - n] .. [ap - 1]` and no other live variable (`HairyCairoSpec.Refine.Glue`). A type
    without a size is a rejection, never a skipped check (review findings M1-1, M1-2).
+   Registry claims also check `coupon_call` and `dummy_function_call` using the same call
+   and return theorem. A coupon call consumes one extra zero-cell argument for its target.
+   An estimation call must have exactly the parameter and return type IDs of the target.
+   Its flag requires a two-cell AP change (zero) or unknown AP change (nonzero).
+   Other estimation signatures remain unclaimed.
 4. **ap changes (OBL-GLUE-AP).** A certified statement's ap change is its proof's. Each
    function's ap change is derived from its statements (known, or unknown when paths disagree
    or the function can reach itself through calls), and a call's claimed ap change must be
