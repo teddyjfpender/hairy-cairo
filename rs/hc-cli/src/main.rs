@@ -23,10 +23,11 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile versioned Sierra JSON to the CASM artifact (`casm.json`), optionally writing the
+    /// Compile Sierra text or versioned JSON to the CASM artifact (`casm.json`), optionally writing the
     /// `hc-cert/sierra-casm/v1` certificate (canonical JSON).
+    #[command(visible_alias = "compile-sierra")]
     Compile {
-        /// `program.sierra.json`.
+        /// Sierra source (.sierra or .sierra.json).
         sierra: PathBuf,
         /// Output CASM artifact.
         #[arg(short = 'o')]
@@ -40,6 +41,8 @@ enum Command {
         #[arg(long, value_enum, default_value_t = ClaimsArg::Baseline)]
         claims: ClaimsArg,
     },
+    /// Read versioned Sierra JSON or text and print canonical Sierra assembly.
+    SierraText { path: PathBuf },
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -73,7 +76,8 @@ fn compile(
     claims: ClaimsArg,
 ) -> Result<(), Failure> {
     let bytes = std::fs::read(sierra).with_context(|| format!("reading {}", sierra.display()))?;
-    let (program, compiled) = match hc_compile::compile_sierra_json(&bytes) {
+    let program = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
+    let compiled = match hc_compile::compile(&program) {
         Ok(ok) => ok,
         Err(e) if e.is_unsupported() => return Err(Failure::Unsupported(e.to_string())),
         Err(e) => return Err(Failure::Other(anyhow!("{e}"))),
@@ -105,6 +109,12 @@ fn compile(
 fn run(command: Command) -> Result<()> {
     match command {
         Command::Compile { .. } => unreachable!("handled in main"),
+        Command::SierraText { path } => {
+            let bytes =
+                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let p = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
+            print!("{}", hc_sierra::render(&p));
+        }
         Command::SierraSections { path } => {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
@@ -124,7 +134,7 @@ fn run(command: Command) -> Result<()> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (production Sierra->CASM compiler, M1 subset, upstream cairo-lang 2.19.6)"
+                "hc 0.0.0 (production Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
             );
         }
     }

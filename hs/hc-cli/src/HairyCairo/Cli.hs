@@ -23,8 +23,9 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1CertificateWith)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
-import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileSierraJson, renderCompileError)
-import HairyCairo.Sierra.Json (decodeProgram)
+import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgram, renderCompileError)
+import HairyCairo.Sierra.Assembly (readSierra)
+import HairyCairo.Sierra.Render (renderProgram)
 import qualified HairyCairo.Sierra.Registry as Registry
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
@@ -36,6 +37,7 @@ data Command
   -- ^ Sierra JSON input, CASM output, the optional outputs.
   | CertCasm FilePath FilePath FilePath
   -- ^ Sierra JSON input, CASM artifact, certificate output.
+  | SierraText FilePath
   | SierraSections FilePath
   | Version
   deriving stock (Eq, Show)
@@ -57,9 +59,10 @@ data CompileOutputs = CompileOutputs
 usage :: String
 usage =
   unlines
-    [ "usage: hc-hs compile <sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
+    [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json>]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json>"
+    , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
     , "       hc-hs version"
     ]
@@ -67,6 +70,8 @@ usage =
 -- | Parses arguments.
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
+  ("compile-sierra" : args) -> parseCommand ("compile" : args)
+  ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) ->
     Compile sierra out <$> compileOptions (CompileOutputs Nothing Nothing Baseline Nothing) rest
   ["cert-casm", sierra, casm, "-o", out] -> Just (CertCasm sierra casm out)
@@ -105,15 +110,17 @@ data Failure = Unsupported String | Failure String
 -- | Runs a command.
 runCommand :: Command -> IO (Either Failure ())
 runCommand = \case
-  Version -> Right () <$ putStrLn "hc-hs 0.0.0 (reference Sierra->CASM compiler, M1 subset, upstream cairo-lang 2.19.6)"
+  Version -> Right () <$ putStrLn "hc-hs 0.0.0 (reference Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
   Compile sierra out (CompileOutputs cert v1 claims metaOut) -> do
     bytes <- BS.readFile sierra
-    case (decodeProgram bytes, compileSierraJson bytes) of
-      (_, Left err@(RegistryFailure (Registry.Unsupported _ _))) -> pure (Left (Unsupported (renderCompileError err)))
-      (_, Left err@(RegistryFailure (Registry.UnsupportedType _))) -> pure (Left (Unsupported (renderCompileError err)))
-      (_, Left err) -> pure (Left (Failure (renderCompileError err)))
-      (Left err, _) -> pure (Left (Failure err))
-      (Right prog, Right compiled) -> either (pure . Left . Failure) id $ do
+    let compile p = case compileProgram p of
+          Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
+          Left err@(RegistryFailure (Registry.UnsupportedType _)) -> Left (Unsupported (renderCompileError err))
+          Left err -> Left (Failure (renderCompileError err))
+          Right c -> Right (p, c)
+    case either (Left . Failure) compile (readSierra bytes) of
+      Left err -> pure (Left err)
+      Right (prog, compiled) -> either (pure . Left . Failure) id $ do
         artifact <- casmArtifact compiled
         certificate <- traverse (const (v1CertificateWith claims prog compiled)) v1
         pure $ do
@@ -129,6 +136,11 @@ runCommand = \case
           case (v1, certificate) of
             (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
             _ -> pure written
+  SierraText path -> do
+    parsed <- readSierra <$> BS.readFile path
+    case parsed of
+      Left err -> pure (Left (Failure err))
+      Right p -> Right () <$ putStr (renderProgram p)
   SierraSections path -> do
     parsed <- parseSections <$> readFile path
     case parsed of

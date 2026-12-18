@@ -153,6 +153,10 @@ pub struct SierraProgram {
     pub libfunc_names: BTreeMap<LibfuncId, String>,
     /// Debug names of functions.
     pub function_names: BTreeMap<FunctionId, String>,
+    /// Names of structs and enums (their numeric ID alone cannot be inverted).
+    pub user_type_names: BTreeMap<BigUint, String>,
+    /// Variable names, when present in textual or hand-written Sierra.
+    pub var_names: BTreeMap<VarId, String>,
 }
 
 impl SierraProgram {
@@ -409,7 +413,54 @@ pub fn parse_json(bytes: &[u8]) -> Result<SierraProgram, JsonError> {
             entry,
         });
     }
+    collect_names(&root, &mut program)?;
     Ok(program)
+}
+
+// Numeric identity drives the compiler. Retain the remaining display names for
+// round trips without making them part of equality on any of the ID types.
+fn collect_names(v: &Value, p: &mut SierraProgram) -> Parsed<()> {
+    match v {
+        Value::Array(a) => {
+            for v in a {
+                collect_names(v, p)?;
+            }
+        }
+        Value::Object(o) => {
+            if let Some(u) = o.get("UserType")
+                && let Some(s) = u.get("debug_name").and_then(Value::as_str)
+            {
+                p.user_type_names
+                    .insert(from_digits(array(&u["id"], "UserTypeId")?)?, s.to_owned());
+            }
+            let mut remember = |v: &Value| -> Parsed<()> {
+                let (n, name) = raw_id(v)?;
+                if let Some(s) = name {
+                    p.var_names.insert(VarId(n), s);
+                }
+                Ok(())
+            };
+            for key in ["args", "results", "Return"] {
+                if let Some(a) = o.get(key).and_then(Value::as_array) {
+                    for elem in a {
+                        remember(elem)?;
+                    }
+                }
+            }
+            if let Some(a) = o.get("params").and_then(Value::as_array) {
+                for param in a {
+                    remember(&param["id"])?;
+                }
+            }
+            for (key, child) in o {
+                if key != "debug_info" {
+                    collect_names(child, p)?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 #[cfg(test)]

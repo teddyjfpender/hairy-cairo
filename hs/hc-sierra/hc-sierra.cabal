@@ -17,13 +17,15 @@ library
   import:          warnings
   hs-source-dirs:  src
   exposed-modules:
+    HairyCairo.Sierra.Assembly
     HairyCairo.Sierra.Circuit
     HairyCairo.Sierra.Json
     HairyCairo.Sierra.Program
+    HairyCairo.Sierra.Render
     HairyCairo.Sierra.Registry
     HairyCairo.Sierra.Sections
     HairyCairo.Sierra.Text
-  build-depends:   base >=4.18 && <5, aeson, bytestring, containers
+  build-depends:   base >=4.18 && <5, aeson, bytestring, containers, crypton, parsec, text
 
 test-suite hc-sierra-test
   import:         warnings

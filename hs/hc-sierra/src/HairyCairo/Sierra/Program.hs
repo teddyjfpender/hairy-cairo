@@ -131,6 +131,8 @@ data Names = Names
   { namesTypes :: !(Map TypeId String)
   , namesLibfuncs :: !(Map LibfuncId String)
   , namesFunctions :: !(Map FunctionId String)
+  , namesUserTypes :: !(Map UserTypeId String)
+  , namesVars :: !(Map VarId String)
   }
   deriving stock (Eq, Show)
 

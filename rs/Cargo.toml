@@ -57,6 +57,7 @@ serde = { version = "1", features = ["derive"] }
 # serde_json 1.0.157 moved behind a trait. Keep below 1.0.150 until upstream catches up.
 serde_json = ">=1.0.140, <1.0.150"
 sha2 = "0.10"
+sha3 = "0.10"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

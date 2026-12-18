@@ -4,14 +4,18 @@
 //! decodes upstream's versioned Sierra JSON into the full program model the production compiler
 //! (`hc-compile`) consumes.
 
+pub mod assembly;
 pub mod json;
 pub mod program;
+pub mod render;
 pub mod text;
 
+pub use assembly::{parse_text, read_program};
 pub use json::{
     BranchInfo, BranchTarget, Function, FunctionId, GenericArg, Invocation, JsonError,
     LibfuncDeclaration, LibfuncId, LongId, SierraProgram, Statement, TypeDeclaration, TypeId,
     TypeInfo, VarId, next_statement, parse_json,
 };
 pub use program::{FunctionDecl, LibfuncDecl, Program, TypeDecl};
+pub use render::render;
 pub use text::{ParseError, parse};

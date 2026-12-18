@@ -11,6 +11,7 @@
 //! | `sierra-sections` | `<bin> sierra-sections <program.sierra>` | the other implementation |
 //! | `sierra-text` | `<bin> sierra-text <program.sierra.json>` (stdout) | pinned `program.sierra` |
 //! | `casm` | `<bin> compile <program.sierra.json> -o <out> --cert-v1 <cert>` | pinned `program.casm.json`, every field but `producer` |
+//! | Sierra text input | compile-sierra <program.sierra> with certificate | same CASM and certificate as JSON input |
 //! | `certificate` | the `<cert>` that `compile` wrote | the oracle's v1 certificate, byte for byte |
 //! | `checked` | `hc-check sierra-casm <pinned sierra> <out> <cert>` | exit 0 |
 //! | `run` | follows `casm` | pinned `run.json` |
@@ -30,7 +31,7 @@
 //! **Coverage floor.** Pending and unsupported are not failures, so on their own nothing stops an
 //! implementation from regressing to declining everything (review2 finding 6). With `--expect`
 //! (`conformance/expected-support.json`: per implementation, the programs it must compile), a
-//! listed program that does not pass `casm`, `certificate` and `checked` is a failure. A program
+//! listed program that fails the Sierra text checks or does not pass `casm`, `certificate` and `checked` is a failure. A program
 //! that passes and is not listed is reported (`NEW`) so the list can be raised; it never fails.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,7 +191,7 @@ fn floor(expected: &Expected, supported: &BTreeMap<&'static str, BTreeSet<String
         for program in want.difference(got) {
             eprintln!(
                 "FAIL coverage ({name}) {program}: listed in the expected-support floor, but no \
-                 longer compiled byte-identically with an equal, accepted certificate"
+                 longer round-trips Sierra or compiles both inputs with an equal, accepted certificate"
             );
             failures += 1;
         }
@@ -208,6 +209,65 @@ fn floor(expected: &Expected, supported: &BTreeMap<&'static str, BTreeSet<String
         );
     }
     failures
+}
+
+fn compare_text_input(
+    tallies: &mut BTreeMap<String, Tally>,
+    implementation: &Implementation,
+    scratch: &Path,
+    program: &str,
+    sierra_text: &Path,
+    (compiled, out, cert): (&Outcome, &Path, &Path),
+) -> Result<bool> {
+    let name = implementation.name;
+    // A text parse must reproduce every instruction, hint and claim. Comparing
+    // the artifacts to the JSON route also catches nondeterminism in the writer.
+    let text_out = scratch.join(format!("{program}.{name}.text.casm.json"));
+    let text_cert = scratch.join(format!("{program}.{name}.text.cert.json"));
+    for stale in [&text_out, &text_cert] {
+        let _ = std::fs::remove_file(stale);
+    }
+    let text_compile = invoke(
+        &implementation.binary,
+        "compile-sierra",
+        &[sierra_text, Path::new("-o"), &text_out, Path::new("--cert-v1"), &text_cert],
+    )?;
+    let stage = format!("compile-sierra ({name} text = JSON)");
+    let compared = text_compile.then(|| {
+        if !matches!(compiled, Outcome::Output(_))
+            || std::fs::read(&text_out)? != std::fs::read(out)?
+        {
+            return Ok(Outcome::Failed("CASM differs".into()));
+        }
+        if std::fs::read(&text_cert)? != std::fs::read(cert)? {
+            return Ok(Outcome::Failed("certificate differs".into()));
+        }
+        Ok(Outcome::Output(Vec::new()))
+    })?;
+    Ok(tallies.entry(stage.clone()).or_default().check(&stage, program, compared, &[]))
+}
+
+fn compare_sections(
+    tallies: &mut BTreeMap<String, Tally>,
+    implementations: &[Implementation],
+    program: &str,
+    sierra_text: &Path,
+) -> Result<()> {
+    if let [first, second] = implementations {
+        let stage = format!("sierra-sections ({} = {})", first.name, second.name);
+        let tally = tallies.entry(stage.clone()).or_default();
+        match invoke(&first.binary, "sierra-sections", &[sierra_text])? {
+            Outcome::Output(left) => {
+                let right = invoke(&second.binary, "sierra-sections", &[sierra_text])?;
+                tally.check(&stage, program, right, &left);
+            }
+            other => {
+                tally.check(&stage, program, other, &[]);
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Runs every stage for every implementation on every corpus program. Returns the failure count.
@@ -228,20 +288,7 @@ pub fn run(
         let sierra_text = dir.join(SIERRA_TEXT);
         let sierra_json = dir.join(SIERRA_JSON);
 
-        if let [first, second] = implementations {
-            let stage = format!("sierra-sections ({} = {})", first.name, second.name);
-            let tally = tallies.entry(stage.clone()).or_default();
-            match invoke(&first.binary, "sierra-sections", &[&sierra_text])? {
-                Outcome::Output(left) => {
-                    let right = invoke(&second.binary, "sierra-sections", &[&sierra_text])?;
-                    tally.check(&stage, &program, right, &left);
-                }
-                other => {
-                    tally.check(&stage, &program, other, &[]);
-                }
-            }
-        }
-
+        compare_sections(&mut tallies, implementations, &program, &sierra_text)?;
         let mut compiled_by: Vec<(&'static str, Outcome, PathBuf, PathBuf)> = Vec::new();
         let pinned_text = std::fs::read(&sierra_text)?;
         let pinned_casm = without_producer(&std::fs::read(dir.join(CASM_JSON))?)
@@ -250,7 +297,7 @@ pub fn run(
             let name = implementation.name;
             let stage = format!("sierra-text ({name} = oracle)");
             let outcome = invoke(&implementation.binary, "sierra-text", &[&sierra_json])?;
-            tallies.entry(stage.clone()).or_default().check(
+            let printed = tallies.entry(stage.clone()).or_default().check(
                 &stage,
                 &program,
                 outcome,
@@ -314,7 +361,15 @@ pub fn run(
             })?;
             let accepted =
                 tallies.entry(stage.clone()).or_default().check(&stage, &program, verdict, &[]);
-            if identical && cert_equal && accepted {
+            let parsed = compare_text_input(
+                &mut tallies,
+                implementation,
+                scratch,
+                &program,
+                &sierra_text,
+                (&compiled, &out, &cert),
+            )?;
+            if printed && parsed && identical && cert_equal && accepted {
                 supported.entry(name).or_default().insert(program.clone());
             }
             compiled_by.push((name, compiled, out, cert));
