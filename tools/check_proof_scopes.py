@@ -382,6 +382,26 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name == "bounded_guarantees":
+        trials.words("u128_to_u32_guarantees", [
+            ("truncate the low word", 3, -1),
+            ("swap the middle words", 7, -(1 << 32)),
+            ("shift the high word by a different radix", 9, 1),
+        ])
+        i = ids.index("u128_to_u32_guarantees")
+        for j in range(1, 5):
+            cert = deepcopy(trials.cert)
+            cert["scope"] = "partial"
+            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            trials.reject(f"omit consumer {j} of four", "OBL-GLUE-HINT", cert=cert)
+    elif source.name == "blake_guarantees":
+        i = ids.index("u128_to_u32_guarantees")
+        cert = deepcopy(trials.cert)
+        for generic, statement in zip(ids, cert["statements"], strict=True):
+            if generic == "u128_to_u32_guarantees" and statement["impl"] != "uncertified":
+                raise ValueError("cross-function guarantee must stay unclaimed")
+        cert["statements"][i]["impl"] = "u128_to_u32_guarantees"
+        trials.reject("claim an unverified split", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "integer_sqrt":
         trials.words("u256_sqrt", [
             ("weaken the root digit bound", 4, -1),

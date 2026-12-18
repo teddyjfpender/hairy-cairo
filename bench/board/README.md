@@ -50,6 +50,14 @@ to each distinct workload. It compares every builtin individually and
 retains zero baselines for pass counts. Ratios use only pairs where
 both counts are positive. Bytecode size is reported separately.
 
+The unmetered board also records `o2-run run --memory-profile` for the
+actual code selected on the strict path. This executes the same program
+with and without installing the runtime cost table. The runner compares
+the application return or panic, gas counter, steps and all builtin counts.
+The `standalone` arm uses the resulting VM memory-hole count directly.
+It is reported separately because removing the runtime table changes
+the harness. Stock costs stay in all primary comparisons.
+
 The 18 Cairo 0 rows comprise 11 parameterized parity workloads and seven
 runtime-input workloads. Those seven have related parity versions. The
 separate per-kernel ratio selects the runtime version whenever available

@@ -1,6 +1,6 @@
 -- | Resolve names and trait witnesses, infer types across each body, and
 -- produce monomorphic Core for a requested function instance.
-module HairyCairo.Front.Typecheck (checkFunction) where
+module HairyCairo.Front.Typecheck (checkFunction, validateGenericBodies) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
 import Data.ByteString qualified as BS
@@ -21,6 +21,7 @@ import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Lint (checkField)
 import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
+import HairyCairo.Front.Typecheck.Operator qualified as Operator
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
@@ -31,27 +32,52 @@ checkFunction table prog q args = runTC $ do
   Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
   case item of
     S.ItemFunction sp attrs _ fn body -> do
-      policy <- inlinePolicy attrs
+      policy <- inlinePolicy attrs fn
       let names = argumentNames (Traits.instanceParams table q item)
           env = (initial table) {declarations = progTypes prog, scope = ns, generics = Map.fromList (zip names args)}
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
-      ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
-      let ids = [S.identText i | S.Param _ _ i _ <- S.fnParams fn]
-      unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
-      (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
-      e <- block env' body
-      unify sp (exprTy e) ret
-      defaultNumbers
-      obs <- obligations
-      forM_ obs $ \(Obligation s trait ts) -> do
-        _ <- Traits.selectImpl prog env' s trait ts
-        pure ()
+      (ps, ret, e) <- checkBody prog base fn body
       closed <- finish prog e
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) policy closed)
     _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
+
+-- Check what the declaration itself guarantees, independently of any
+-- concrete invocation. Terms outside the abstract pass are deferred to
+-- checkFunction, which must still check every reachable instance.
+validateGenericBodies :: Index -> Program -> Either FrontError ()
+validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
+  (q, Definition ns item@(S.ItemFunction _ attrs _ fn body) _) | take 1 ns /= ["core"] -> do
+      _ <- runTC (inlinePolicy attrs fn)
+      let params = Traits.instanceParams table q item
+          check = runTC $ do
+            let env = (initial table) {declarations = progTypes prog, scope = ns}
+            abstract <- Traits.abstractContext env params
+            local <- Traits.functionScope abstract q
+            _ <- checkBody prog local fn body
+            pure ()
+      unless (null (typeParamNames params)) $ case check of
+        Left err | unsupported err -> pure ()
+        _ -> check
+  _ -> pure ()
+
+checkBody :: Program -> Env -> S.FunctionDecl Span -> S.Block Span -> TC ([Param], Ty, Expr)
+checkBody prog base fn body = do
+  let sp = S.fnAnn fn
+      ids = [S.identText i | S.Param _ _ i _ <- S.fnParams fn]
+  ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
+  unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
+  (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
+  e <- block env' body
+  unify sp (exprTy e) ret
+  defaultNumbers
+  obs <- obligations
+  forM_ obs $ \(Obligation s trait ts) -> do
+    _ <- Traits.selectImpl prog env' s trait ts
+    pure ()
+  pure (ps, ret, e)
   where
     addArg (env, ps) (S.Param s mods i ann) = do
       t <- maybe (semError s "missing parameter type") (parseType env) ann
@@ -59,14 +85,20 @@ checkFunction table prog q args = runTC $ do
       (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
       pure (env', ps <> [Param v t ref])
 
-inlinePolicy :: [S.Attribute Span] -> TC InlinePolicy
-inlinePolicy attrs = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["inline"]] of
+inlinePolicy :: [S.Attribute Span] -> S.FunctionDecl Span -> TC InlinePolicy
+inlinePolicy attrs fn = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["inline"]] of
   [] -> pure InlineDefault
   [a] -> case S.attrArgs a of
     Nothing -> pure InlineHint
     Just [] -> pure InlineHint
     Just [S.Arg _ [] (S.ArgUnnamed (S.EPath p))]
-      | S.pathIdents p == ["always"] -> pure InlineAlways
+      | S.pathIdents p == ["always"] -> do
+          let witness S.GPImplNamed {} = True
+              witness S.GPImplAnonymous {} = True
+              witness _ = False
+          when (any (any witness) (S.fnGenerics fn))
+            (semError (S.attrAnn a) "E2143: inline(always) cannot be used with impl generic parameters")
+          pure InlineAlways
       | S.pathIdents p == ["never"] -> pure InlineNever
     _ -> semError (S.attrAnn a) "E2140: unsupported inline arguments"
   _ : duplicate : _ -> semError (S.attrAnn duplicate) "E2141: redundant inline attribute"
@@ -216,7 +248,9 @@ expression env raw = case raw of
                   | otherwise = let (xs, end) = words31 (BS.drop 31 b) in (BS.take 31 b : xs, end)
         (ws, remBytes) = words31 bytes
         wordTy = Named "bytes31"
-    full <- traverse (number s wordTy . shortStringBytes) ws
+        -- These complete words are packed by the ByteArray syntax itself.
+        -- They are not source literals of the otherwise opaque bytes31 type.
+        full = [Expr wordTy s (ELit (shortStringBytes w)) | w <- ws]
     pending <- number s felt (shortStringBytes remBytes)
     size <- number s usize (toInteger (BS.length remBytes))
     pure (Expr (Named "ByteArray") s (EConstruct (QualName ["ByteArray"]) [intrinsic s "array_init" (array wordTy) full, pending, size]))
@@ -233,10 +267,8 @@ expression env raw = case raw of
         unify s (exprTy a) (TySnapshot t)
         require s "Copy" [t]
         pure (Expr t s (EDesnap a))
-      S.UNot -> unify s (exprTy a) bool >> pure (intrinsic s "not" bool [a])
-      S.UBitNot -> pure (intrinsic s "bit_not" (exprTy a) [a])
-      S.UMinus -> pure (intrinsic s "neg" (exprTy a) [a])
       S.URef -> outside s "reference expression"
+      _ -> Operator.unary env s op a
   S.EBinary _ lhs S.BDot (S.EFunctionCall _ path args) -> do
     receiver <- rec lhs
     call env s (Just receiver) path args
@@ -253,9 +285,11 @@ expression env raw = case raw of
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
-    case lookup op assignments of
-      Just operator -> Projection.assign env s a b (binary s <$> operator)
-      Nothing -> binary s op a b
+    case op of
+      S.BEq -> Projection.assign env s a b Nothing
+      S.BAndAnd -> choose s a b (truth False)
+      S.BOrOr -> choose s a (truth True) b
+      _ -> Operator.binary env s op a b
   S.ETuple _ xs -> do
     es <- traverse rec xs
     pure (Expr (TyTuple (map exprTy es)) s (ETuple es))
@@ -288,7 +322,7 @@ expression env raw = case raw of
   S.EIndexed _ a k -> do
     xs <- rec a
     i <- rec k
-    builtin env s (QualName ["at"]) [] [xs,i]
+    Operator.indexValue env s xs i
   S.EInlineMacro _ path (S.TTNode _ _ ts) | S.pathIdents path == ["array"] -> do
     args <- syntax (Parser.parseArgTokens (concatMap Parser.treeTokens ts))
     es <- traverse (arg env) args
@@ -317,24 +351,6 @@ expression env raw = case raw of
       t <- maybe freshType (\name -> ctor s name []) suffix
       number s t (sign * n)
     truth b = variant bool (if b then 1 else 0) (empty s) s
-    assignments = [(S.BEq, Nothing), (S.BPlusEq, Just S.BPlus), (S.BMinusEq, Just S.BMinus)
-                  , (S.BMulEq, Just S.BMul), (S.BDivEq, Just S.BDiv), (S.BModEq, Just S.BMod)]
-
-binary :: Span -> S.BinaryOp -> Expr -> Expr -> TC Expr
-binary s op a b = do
-  let t = exprTy a
-      cmp = [(S.BEqEq,"eq"), (S.BNeq,"ne"), (S.BLE,"le"), (S.BLT,"lt"), (S.BGE,"ge"), (S.BGT,"gt")]
-      arith = [(S.BPlus,"add"), (S.BMinus,"sub"), (S.BMul,"mul"), (S.BDiv,"div"), (S.BMod,"mod")
-              , (S.BAnd,"and"), (S.BOr,"or"), (S.BXor,"xor")]
-  unify s (exprTy b) t
-  case op of
-    S.BAndAnd -> choose s a b (variant bool 0 (empty s) s)
-    S.BOrOr -> choose s a (variant bool 1 (empty s) s) b
-    _ | Just tag <- lookup op cmp -> do
-          when (tag `elem` ["eq","ne"]) (require s "PartialEq" [t])
-          pure (intrinsic s tag bool [a,b])
-      | Just tag <- lookup op arith -> pure (intrinsic s tag t [a,b])
-      | otherwise -> outside s ("binary operator " <> decimal op)
 
 ident :: Env -> S.Path Span -> TC Expr
 ident env path = do
@@ -400,15 +416,20 @@ call env sp receiver path raw = do
       forM_ ret $ \ann -> parseType env' ann >>= unify sp (exprTy val)
       pure (foldr (\(v, x) -> letExpr sp (PBind v) x) val bindings)
     _ | Nothing <- receiver, Just def <- user q -> apply env sp q def path raw False args
+      | Nothing <- receiver, Just operator <- Operator.explicit env sp q path raw args -> operator
       | otherwise -> do
           variantCtor <- if isJust receiver then pure Nothing else constructor env path
           case variantCtor of
             Just (ty, i, payload) -> case es of
               [x] -> unify sp (exprTy x) payload >> pure (variant ty i x sp)
               _ -> semError sp "expected one enum payload"
-            Nothing -> Traits.dispatch env sp q (isJust receiver)
-              (\name def -> apply env sp name def path raw (isJust receiver) args)
-              (builtin env sp q explicit args)
+            Nothing -> do
+              let fallback
+                    | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
+                        semError sp ("comparison function " <> n <> " has no self parameter")
+                    | otherwise = builtin env sp q explicit args
+              Traits.dispatch env sp q (isJust receiver)
+                (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   when (declaredNopanic env) (Nopanic.invocation table sp q invocation)
   Projection.projectCall env invocation
 
@@ -430,7 +451,8 @@ apply env sp q (Definition ns item _) path raw method args = do
         _ -> semError sp "expected a bounded integer guarantee"
     (True, _, _, _) -> bindGenerics env sp (paramsOf item) explicit
     _ -> Traits.bindCall env q item path
-  let local = (initial (index env)) {scope = ns, declarations = declarations env, generics = Map.fromList gs}
+  let local = (initial (index env))
+        {scope = ns, declarations = declarations env, generics = Map.fromList gs, assumptions = assumptions env}
   localEnv <- Traits.functionScope local q
   let input (S.Param s mods name ann) x = do
         t <- maybe (semError s "missing type") (Traits.parameterType localEnv local q item) ann
@@ -593,9 +615,9 @@ forExpr env sp pat iterable body = do
         _ -> do
           bound <- newVar
           let now = variable t iter
-          test <- binary sp S.BLT now (variable t bound)
+          test <- Operator.binary env sp S.BLT now (variable t bound)
           one <- number sp t 1
-          inc <- binary sp S.BPlus now one
+          inc <- Operator.binary env sp S.BPlus now one
           let advance = Expr unit sp (EAssign iter inc)
               arm = letExpr sp p now (seqExpr sp advance b)
           branch <- choose sp test arm stop

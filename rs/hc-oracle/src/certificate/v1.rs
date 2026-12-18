@@ -170,24 +170,34 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
     })
 }
 
-/// Only cite a product whose following invocation verifies that token.
-fn paired_mul(program: &Program, idx: usize) -> bool {
-    let (Some(Statement::Invocation(producer)), Some(Statement::Invocation(consumer))) =
-        (program.statements.get(idx), program.statements.get(idx + 1))
-    else {
-        return false;
+/// Supply consecutive fallthrough statements to the shared guarantee checker.
+fn paired(program: &Program, idx: usize, name: &str) -> bool {
+    use hc_core::claims::Consumer;
+    let at = |delta: usize| {
+        let Statement::Invocation(inv) = program.statements.get(idx + delta)? else { return None };
+        let [br] = inv.branches.as_slice() else { return None };
+        matches!(br.target, cairo_lang_sierra::program::BranchTarget::Fallthrough)
+            .then_some((inv, br.results.as_slice()))
     };
-    let [branch] = producer.branches.as_slice() else { return false };
-    let ([_, _, token], [_, arg]) = (branch.results.as_slice(), consumer.args.as_slice()) else {
-        return false;
-    };
-    matches!(branch.target, cairo_lang_sierra::program::BranchTarget::Fallthrough)
-        && token == arg
-        && program.libfunc_declarations.iter().any(|decl| {
-            decl.id == consumer.libfunc_id
-                && decl.long_id.generic_id.0 == "u128_mul_guarantee_verify"
-                && decl.long_id.generic_args.is_empty()
-        })
+    hc_core::claims::paired(name, at(0).map(|(_, xs)| xs), |delta| {
+        let (inv, outputs) = at(delta)?;
+        let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
+        let (id, args) = (long.generic_id.0.as_str(), long.generic_args.as_slice());
+        match (id, args, inv.args.as_slice(), outputs) {
+            ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
+            (
+                "bounded_int_guarantee_verify",
+                [GenericArg::Value(lo), GenericArg::Value(hi)],
+                [r, t],
+                [w],
+            ) if *lo == num_bigint::BigInt::from(0)
+                && *hi == num_bigint::BigInt::from(u32::MAX) =>
+            {
+                Some(Consumer::Word(r, t, w))
+            }
+            _ => None,
+        }
+    })
 }
 
 /// The registry entries beyond the §4.2.1 baseline: the checker's `families`, from
@@ -514,9 +524,8 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
                     .or_else(|| match claims {
                         Claims::Baseline => None,
                         Claims::Registry => {
-                            registry_only(&types, &declaration.long_id, cost_table(idx)).filter(
-                                |name| *name != "u128_guarantee_mul" || paired_mul(program, idx),
-                            )
+                            registry_only(&types, &declaration.long_id, cost_table(idx))
+                                .filter(|name| paired(program, idx, name))
                         }
                     })
                     .unwrap_or("uncertified");

@@ -4,7 +4,7 @@
 -- same state. Only a unique solution commits those changes.
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
-  , programFor, parameterType, projectTypes
+  , programFor, parameterType, projectTypes, validateSignatures, operatorImpl, projection, abstractContext
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -18,6 +18,7 @@ import Data.Text (Text)
 import HairyCairo.Front.Core hiding (Param)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
@@ -53,15 +54,15 @@ probe test = do
 canonical :: QualName -> QualName
 canonical q@(QualName names)
   | (length names == 1 || take 1 names == ["core"])
-  , lastName q `elem` ["Copy", "Drop", "PartialEq"] = QualName ["core", lastName q]
-  | otherwise = q
+  , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
+  | otherwise = Operator.canonical q
 
 goal :: Env -> S.Path Span -> TC Goal
 goal env path = do
   target <- canonical <$> lookupName env path
   let args = genericArgs path
       sp = S.pathAnn path
-  types <- case Map.lookup target (items (index env)) of
+  types <- case lookupTrait (index env) target of
     Just (Definition _ trait@S.ItemTrait {} _) ->
       map snd <$> bindGenerics env sp (paramsOf trait) args
     Just _ -> semError sp ("expected trait " <> nameText target)
@@ -88,7 +89,34 @@ valuesFor sp env params = forM (argumentNames params) $ \name ->
 
 selectImpl :: Program -> Env -> Span -> Text -> [Ty] -> TC GenericArgC
 selectImpl program env sp name types =
-  positive program env [] sp (canonical (QualName [name]), map GType types) Nothing []
+  let trait = fromMaybe (canonical (QualName [name])) (Operator.byName name)
+   in positive program env [] sp (trait, map GType types) Nothing []
+
+-- Indexing has two possible protocols. Probe both from the same inference
+-- state so that resolving a view cannot bias selection of a mutable index.
+operatorImpl :: Env -> Span -> [Operator.Op] -> [Ty] -> TC (Maybe (Operator.Op, GenericArgC))
+operatorImpl env sp candidates types = do
+  let program = programFor env
+      test op = do
+        let target = (Operator.owner op, map GType types)
+        original <- get
+        -- A named impl parameter is evidence in the lexical generic scope.
+        -- Try it before searching visible module impls, including when the
+        -- caller explicitly disambiguated two implementations of one trait.
+        let given = nub [w | (n, w@GImpl {}) <- Map.toList (generics env), n /= "Self"]
+        probes <- traverse (\w -> probe (positive program env [] sp target (Just w) [])) given
+        found <- case [commit | Right commit <- probes] of
+          [] -> search program env [] sp target Nothing []
+          [commit] -> Just <$> commit
+          _ -> semError sp "multiple generic witnesses satisfy this operator"
+        selected <- get
+        put original
+        pure (fmap (\impl -> put selected >> pure (op, impl)) found)
+  attempts <- catMaybes <$> traverse test candidates
+  case attempts of
+    [commit] -> Just <$> commit
+    [] -> pure Nothing
+    _ -> semError sp "type implements both Index and IndexView"
 
 -- Resolve an intrinsic's helper trait through normal witness selection.
 -- The standard library expresses some constrained libfunc result types as
@@ -96,10 +124,23 @@ selectImpl program env sp name types =
 projectTypes :: Env -> Span -> QualName -> [Ty] -> [Text] -> TC [Ty]
 projectTypes env sp trait inputs fields = do
   selected <- positive (programFor env) env [] sp (canonical trait,map GType inputs) Nothing []
+  traverse (projection env sp selected) fields
+
+projection :: Env -> Span -> GenericArgC -> Text -> TC Ty
+projection env sp selected field = do
   let checked = env {generics = Map.insert "Self" selected (generics env)}
       segment name = S.Segment sp (S.Ident sp name) Nothing
       projected name = S.EPath (S.Path sp False [segment "Self", segment name])
-  traverse (parseType checked . projected) fields
+  case selected of
+    GImpl q values | field == "Target"
+      , Just (Definition ns item@(S.ItemImpl _ _ _ _ _ path _) _) <- Map.lookup q (items (index env)) -> do
+        let bindings = Map.fromList (zip (argumentNames (paramsOf item)) values)
+            local = (initial (index env)) {scope = ns, declarations = declarations env, generics = bindings}
+        (owner, args) <- goal local path
+        case (Operator.legacy owner, args) of
+          (Just _, [_,_,GType output]) -> pure output
+          _ -> parseType checked (projected field)
+    _ -> parseType checked (projected field)
 
 type Constraint = S.AssocConstraint Span
 
@@ -124,8 +165,49 @@ witness program stack env = \case
   _ -> pure env
 
 builtinTrait :: QualName -> Bool
-builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "PartialEq"]
-builtinTrait _ = False
+builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
+builtinTrait q = Operator.standard q
+
+-- Primitive implementations are selected by the same obligation solver as
+-- user impls. An overlapping local impl must therefore be diagnosed.
+builtinWitness :: Program -> QualName -> [GenericArgC] -> Bool
+builtinWitness program q args = case (lastName q, args) of
+  (_, [GType (TyCon (QualName ["$parameter", _]) _)]) -> False
+  (tr, [GType ty]) | tr `elem` ["Copy", "Drop", "PartialEq"] -> hasTrait program tr ty
+  (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> droppable program ty
+  (tr, [GType ty]) -> primitive tr ty
+  (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
+    primitive base lhs && primitive base rhs && compatible lhs rhs
+  _ -> False
+  where
+    assignments = [(n <> "Assign", n) | n <- ["Add", "Sub", "Mul", "Div", "Rem"]]
+    compatible TyVar {} _ = True
+    compatible _ TyVar {} = True
+    compatible x y = x == y
+    primitive _ TyVar {} = True -- Numeric declarations are checked again after inference.
+    primitive tr ty = case integerWidth ty of
+      Just (signed, width) | width <= 256 -> tr `elem` ["Add", "Sub", "Mul", "Div", "Rem", "PartialOrd"] ||
+        if signed then tr == "Neg" else tr `elem` ["BitAnd", "BitOr", "BitXor", "BitNot"]
+      _ -> case ty of
+        Named "felt252" -> tr `elem` ["Add", "Sub", "Mul", "Neg"]
+        Named "bool" -> tr `elem` ["Not", "BitAnd", "BitOr", "BitXor"]
+        Named "EcPoint" -> tr `elem` ["Add", "Sub", "Neg"]
+        Named "ByteArray" -> tr == "Add"
+        Named "qm31" -> tr `elem` ["Add", "Sub", "Mul", "Div", "Neg"]
+        TySnapshot t -> tr == "PartialOrd" && copyable program t && primitive tr t
+        _ -> False
+
+-- Impl lookup starts at the use site and also consults the defining
+-- modules of the trait and argument types. An unrelated sibling module
+-- cannot insert an implementation just because it belongs to the crate.
+operatorVisible :: Env -> Span -> QualName -> [GenericArgC] -> QualName -> Bool
+operatorVisible env sp trait args candidate =
+  itemScope candidate `elem` scopes || any imported names
+  where
+    table = index env
+    names = lastName candidate : [lastName q | q <- Map.keys (aliases table), itemScope q == scope env]
+    imported name = resolve table (scope env) sp [name] == Right candidate
+    scopes = scope env : itemScope trait : [itemScope q | TyCon q _ <- map peel (typedArgs args)]
 
 positive :: Program -> Env -> [Goal] -> Span -> Goal -> Maybe GenericArgC -> [Constraint] -> TC GenericArgC
 positive program env stack sp target@(name, args) fixed constraints = do
@@ -139,22 +221,45 @@ positive program env stack sp target@(name, args) fixed constraints = do
 search :: Program -> Env -> [Goal] -> Span -> Goal -> Maybe GenericArgC -> [Constraint] -> TC (Maybe GenericArgC)
 search program env stack sp target@(trait, args) fixed constraints = do
   when (target `elem` stack || length stack >= 64) (outside sp ("cyclic trait obligation " <> nameText trait))
+  let facts = [unifyArgs sp args ts >> pure (GImplVar (ImplVarId i))
+              | (i, (name, ts)) <- zip [0..] (assumptions env), name == trait, null constraints]
+  checked <- traverse probe facts
+  case [proof | Right proof <- checked] of
+    [proof] -> Just <$> proof
+    [] -> searchImpls program env stack sp target fixed constraints
+    _ -> semError sp ("ambiguous generic bound for " <> nameText trait)
+
+searchImpls :: Program -> Env -> [Goal] -> Span -> Goal -> Maybe GenericArgC -> [Constraint] -> TC (Maybe GenericArgC)
+searchImpls program env stack sp target@(trait, args) fixed constraints = do
   let table = index env
       given q = case fixed of
         Nothing -> True
         Just (GImpl n _) -> n == q
         _ -> False
-      builtin = [pure (GImpl trait []) | builtinTrait trait, given trait, [GType t] <- [args],
-                 null constraints, hasTrait program (lastName trait) t]
+      primitive = do
+        let ts = typedArgs args
+        case ts of
+          [x,y] -> unify sp x y
+          _ -> pure ()
+        when (Operator.standard trait && any isHole ts) (require sp (lastName trait) ts)
+        pure (GImpl trait [])
+      isHole TyVar {} = True
+      isHole _ = False
+      builtin = [primitive | builtinTrait trait, given trait, null constraints, builtinWitness program trait args]
   possible <- fmap catMaybes $ forM (impls table) $ \case
-    (q, Definition ns item@(S.ItemImpl _ _ _ _ _ path _) _) | given q -> do
-      let local = (initial table) {scope = ns, declarations = declarations env}
+    (q, Definition ns item@(S.ItemImpl _ _ _ _ _ path _) _)
+      | given q, fixed /= Nothing || not (Operator.standard trait) || operatorVisible env sp trait args q -> do
+      let local = (initial table) {scope = ns, declarations = declarations env, assumptions = assumptions env}
       actual <- canonical <$> lookupName local path
-      pure $ if actual == trait
+      let compatible = maybe False ((== trait) . Operator.owner . snd) (Operator.legacy actual)
+      pure $ if actual == trait || compatible
         then Just (candidate local q item path)
         else Nothing
     _ -> pure Nothing
-  probes <- traverse probe (builtin <> possible)
+  -- An unsuffixed literal may acquire a concrete integer type later. A
+  -- user-defined impl on an unrelated struct must not force that choice.
+  delayed <- or <$> traverse numericHole (typedArgs args)
+  probes <- traverse probe (if delayed && not (null builtin) then builtin else builtin <> possible)
   case [accept | Right accept <- probes] of
     [] | error' : _ <- [e | Left e <- probes, unsupported e] -> throwError error'
        | otherwise -> pure Nothing
@@ -170,8 +275,12 @@ search program env stack sp target@(trait, args) fixed constraints = do
           pure (zip keys values)
         _ -> bindGenerics env sp params []
       let provisional = local {generics = Map.fromList bindings}
-      (_, offered) <- goal provisional path
-      unifyArgs sp offered args
+      (declared, offered) <- goal provisional path
+      let bridged = case offered of
+            [one] -> [one, one] -- AddEq<T> satisfies AddAssign<T,T> etc.
+            [container, key, _] -> [container, key] -- Index target projects from V.
+            _ -> offered
+      unifyArgs sp (if declared == trait then offered else bridged) args
       checked <- foldM (witness program (target : stack)) provisional params
       values <- valuesFor sp checked params >>= mapArgsM walk
       let selected = GImpl q values
@@ -199,8 +308,8 @@ bindCall env q item path = do
     Nothing -> pure []
     Just (implName, Definition ns impl@(S.ItemImpl _ _ _ _ _ target _) _) -> do
       resolved <- lookupName env path
-      let parent = QualName (itemScope resolved)
-      case (Map.lookup parent (items (index env)), segments) of
+      let parent = canonical (QualName (itemScope resolved))
+      case (lookupTrait (index env) parent, segments) of
         (Just (Definition _ S.ItemTrait {} _), _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []
           let local = (initial (index env)) {scope = ns, generics = Map.fromList bindings}
@@ -285,7 +394,7 @@ methodTrait env q = case parentImpl (index env) q of
   Just (_, Definition ns (S.ItemImpl _ _ _ _ _ target body) _) -> do
     let owner = env {scope = ns, opened = mempty}
     (trait, args) <- goal owner target
-    case Map.lookup trait (items (index env)) of
+    case lookupTrait (index env) trait of
       Just (Definition traitScope item@(S.ItemTrait _ _ _ _ _ members) _) -> do
         let keys = argumentNames (paramsOf item)
             values = Map.fromList (zip keys args)
@@ -332,6 +441,44 @@ signature env q fn = methodTrait env q >>= \case
     actual <- maybe (pure unit) (parseType env) (S.fnReturn fn)
     required <- maybe (pure unit) (parseType traitEnv) (S.fnReturn expected)
     unify sp actual required
+
+-- A non-generic declaration must match its trait even if the program
+-- never calls the method. Polymorphic methods are checked at instantiation.
+validateSignatures :: Index -> Program -> Either FrontError ()
+validateSignatures table program = runTC $
+  forM_ (impls table) $ \case
+    (QualName owner, Definition ns (S.ItemImpl _ _ _ _ Nothing _ body) _) ->
+      forM_ (fromMaybe [] body) $ \case
+        S.ItemFunction _ _ _ fn _ | Nothing <- S.fnGenerics fn -> do
+          let q = QualName (owner ++ [S.identText (S.fnName fn)])
+              env = (initial table) {scope = ns, declarations = progTypes program}
+          checked <- functionScope env q
+          signature checked q fn
+        _ -> pure ()
+    _ -> pure ()
+
+-- Rigid placeholders prevent the concrete caller from retroactively
+-- supplying a missing bound, e.g. f<T>(x:T,y:T)->T { x+y }. This phase
+-- covers type parameters and simple operator bounds. A signature using
+-- projections or const parameters still needs the concrete-instance pass.
+abstractContext :: Env -> [Param] -> TC Env
+abstractContext env params = do
+  let opaque key = GType (TyCon (QualName ["$parameter", key]) [])
+      types = Map.fromList [(n, opaque n) | n <- typeParamNames params]
+      base = env {generics = types}
+      add local = \case
+        S.GPType {} -> pure local
+        S.GPImplAnonymous _ path Nothing -> assume local Nothing path
+        S.GPImplNamed _ key path Nothing -> assume local (Just (S.identText key)) path
+        _ -> outside unknownSpan "abstract associated, negative or constant bound"
+      assume local key path = do
+        target <- canonical <$> lookupName local path
+        unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView"])
+          (outside (S.pathAnn path) "abstract trait signature")
+        fact <- goal local path
+        let named = maybe (generics local) (\k -> Map.insert k (GImpl target []) (generics local)) key
+        pure local {generics = named, assumptions = fact : assumptions local}
+  foldM add base params
 
 -- | Complete constraints after inference. The stored key contains the impl's
 -- own arguments, followed by the method's, including named impl witnesses.

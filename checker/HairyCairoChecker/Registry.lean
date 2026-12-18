@@ -34,6 +34,7 @@ import HairyCairoSpec.Refine.Libfuncs.Storage
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
+import HairyCairoSpec.Refine.Libfuncs.Words
 
 /-! # Registry of certified libfunc implementations
 
@@ -226,6 +227,8 @@ inductive Impl where
   | byteReverse
   /-- Floor square root of a pair of 128-bit limbs. -/
   | doubleRoot
+  /-- Split one 128-bit cell into four bounded-int guarantees. -/
+  | wordWitness
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -266,6 +269,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .wordWitness => fun _ => Sierra.wordWitness
   | .doubleRoot => fun _ => Sierra.doubleRoot
   | .byteReverse => Sierra.byteReverse.atRun
   | .boxedEnum sizes _ => (Sierra.boxedEnum sizes).atRun
@@ -356,6 +360,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .wordWitness => wordWitnessImpl ins
   | .doubleRoot => doubleRootImpl ins
   | .byteReverse => byteReverseImpl ins
   | .boxedEnum sizes table => boxedEnumImpl sizes table T ins
@@ -487,6 +492,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | wordWitness => intro _; exact (wordWitnessImpl_sound h).heap
   | doubleRoot => intro _; exact (doubleRootImpl_sound h).heap
   | byteReverse => intro _; exact byteReverseImpl_sound h
   | boxedEnum sizes table => intro _; exact boxedEnumImpl_sound h
@@ -604,6 +610,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .wordWitness => ``HairyCairoSpec.Refine.wordWitnessImpl_sound
   | .doubleRoot => ``HairyCairoSpec.Refine.doubleRootImpl_sound
   | .byteReverse => ``HairyCairoSpec.Refine.byteReverseImpl_sound
   | .boxedEnum _ _ => ``HairyCairoSpec.Refine.boxedEnumImpl_sound
@@ -798,6 +805,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       sqrt1: {renderCell (tmp 1)}, remainder_low: {renderCell (tmp 2)}, \
       remainder_high: {renderCell (tmp 3)}, \
       sqrt_mul_2_minus_remainder_ge_u128: {renderCell (tmp 4)} }))")]
+  | .wordWitness, [[.deref a]] =>
+    [(0, renderDivMod a (2 ^ 32) (tmp 3) (tmp 5)),
+     (0, renderDivMod (tmp 3) (2 ^ 32) (tmp 4) (tmp 6)),
+     (0, renderDivMod (tmp 4) (2 ^ 32) (tmp 8) (tmp 7))]
   | .uintSqrt, [_, ra] =>
     match ra.asDeref with
     | some a => [(0, s!"Core(Core(SquareRoot \{ value: Deref({renderCell a}), \

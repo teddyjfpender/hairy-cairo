@@ -30,11 +30,11 @@ typing and lowering are outside this theorem.
 | `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
 | `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can inspect memory. `ExecSem` can also inspect the end address of the loaded bytecode. |
 | `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |
-| `Refine/{Paths,Equations,Test,Choice,Join,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
+| `Refine/{Paths,Equations,Test,Choice,Join,Flow,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
 | `Refine/Libfuncs/*.lean` | Instantiation and proof for each supported family. The registry maps the concrete declaration to a specialization. |
 | `Refine/{Glue,Golden,Env}.lean` | Reference environments, assembly of statements and comparisons with upstream examples. |
 | `Refine/{Soundness,Calls}.lean` | `PStmt`, `Returns`, `IllTyped`, program annotations and their composition, including calls and recursion. |
-| `Refine/Deferred.lean` | Strengthening a relation using the actual continuation, including through calls. |
+| `Refine/{Deferred,Chain}.lean` | Strengthening a relation using the actual continuation and verification of the exact guarantee tokens, including through calls. |
 | `Refine/{Runner,ReturnCall}.lean` | Check the return instruction and restore the caller’s frame for a runtime table fetch. |
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
@@ -115,6 +115,14 @@ The stronger `check_sound` uses `strictMeaning`. It proves the exact
 statement. It also proves that a bad guess cannot invalidate that
 verifier's precondition. Missing or delayed verification prevents a claim,
 even in a partial certificate.
+
+A sequence can also establish several constraints on a single result.
+For `u128_to_u32_guarantees` the producer's equations reconstruct the
+input modulo the Cairo prime. Four consecutive verifiers of the exact
+tokens then establish their u32 bounds. The strong theorem proves the
+unique little-endian natural decomposition. The consumers must preserve
+all pending variables. A split whose words cross a call before verification
+is left unclaimed.
 
 External operations have a different boundary. The theorem fixes a
 builtin or syscall record in the actual heap, including its pointer

@@ -2,7 +2,7 @@
 -- reconstruction. Core and Lower continue to pass individual variable ids by
 -- reference. Field markers exist only while checking the immediate call.
 module HairyCairo.Front.Typecheck.Projection
-  ( mutableRef, isReference, assign, projectCall, readField
+  ( mutableRef, isReference, asValue, assign, projectCall, readField
   ) where
 
 import Control.Monad (forM, when)
@@ -29,6 +29,12 @@ place = go []
 
 isReference :: Expr -> Bool
 isReference = isJust . place
+
+asValue :: Expr -> Expr
+asValue arg = case exprKind arg of
+  ERef v -> arg {exprKind = EVar v}
+  EMember parent i -> arg {exprKind = EMember (asValue parent) i}
+  _ -> arg
 
 mutableRef :: Env -> Expr -> TC Expr
 mutableRef env e = case exprKind e of
@@ -84,6 +90,10 @@ assign env sp target rhs operator = do
         unify sp (exprTy updated) (exprTy target)
         pure updated
   case place ref of
+    Just (Place v _ []) | Just _ <- operator, updatesRoot v rhs -> do
+      staged <- newVar
+      value <- update target (local sp (exprTy rhs) staged)
+      pure (bind (PBind staged, rhs) (Expr unit sp (EAssign v value)))
     Just (Place v _ []) -> do
       value <- update target rhs
       pure (Expr unit sp (EAssign v value))
@@ -96,6 +106,32 @@ assign env sp target rhs operator = do
       pure $ bind (PBind staged, rhs) $ bind (pattern', local sp owner root) $
         Expr unit sp (EAssign root rebuilt)
     Nothing -> semError sp "invalid assignment"
+
+-- Keep pure RHS expressions in place so that primitive selection can use
+-- literals directly. An aliased write must instead finish before reading
+-- the old value, as in n += tick(ref n).
+updatesRoot :: VarId -> Expr -> Bool
+updatesRoot v (Expr _ _ expr) = case expr of
+  ERef w -> v == w
+  EAssign w e -> v == w || rec e
+  ELet _ a b -> rec a || rec b
+  ESeq a b -> rec a || rec b
+  ECall _ args -> any rec args
+  EIntrinsic _ _ args -> any rec args
+  EConstruct _ args -> any rec args
+  EEnumVariant _ _ p -> rec p
+  ETuple args -> any rec args
+  EMember p _ -> rec p
+  EMatch p arms -> rec p || any (\(MatchArmC _ e) -> rec e) arms
+  EIf c a b -> rec c || rec a || rec b
+  ELoop body -> rec body
+  EBreak value -> any rec value
+  EReturn e -> rec e
+  ESnapshot e -> rec e
+  EDesnap e -> rec e
+  EPanic e -> rec e
+  _ -> False
+  where rec = updatesRoot v
 
 -- | By-value operands are evaluated once, in source order, before references
 -- are read. This mirrors Lower.arguments, including a nested call in an
@@ -168,11 +204,6 @@ overlapping env sp args = do
       write <- assign env sp input (local sp (exprTy arg) v) Nothing
       pure ([(PBind v, input)], arg {exprKind = ERef v}, [write])
   pure (concat [xs | (xs, _, _) <- parts], [x | (_, x, _) <- parts], concat [ys | (_, _, ys) <- parts])
-  where
-    asValue arg = case exprKind arg of
-      ERef v -> arg {exprKind = EVar v}
-      EMember parent i -> arg {exprKind = EMember (asValue parent) i}
-      _ -> arg
 
 -- | Looking at a Copy field does not move the entire parent. Take a snapshot
 -- before projecting through a non-Copy structure, then desnap just the field.

@@ -217,3 +217,21 @@ an arbitrary surrounding VM execution. The builder checks alignment of
 the allocation pointer and the exit address at every join. Two extra
 constructors of StepCount express consecutive blocks and nested tests,
 retaining exact executed lengths and a proved upper bound.
+
+## Sequences of guarantees
+
+Chain.lean generalizes the multiplication argument to ordered sequences
+of verifiers. The kernel derives a plan directly from the Sierra source
+and confirms that consuming arguments and binding results cannot shadow
+a remaining token. An intermediate consumer cannot excuse a bad hint by
+becoming ill-typed because its precondition follows from the original
+producer. In particular, the verifier precondition allows an arbitrary
+range-check argument. Its successful result still requires the exact
+pointer shape and advance, derived from the actual code.
+
+The four words of u128_to_u32_guarantees illustrate the distinction.
+The three divisions by 2^32 give field equations. Once all four tokens
+are verified in order, the u32 bounds turn the equations into the unique
+natural decomposition of the input. All three producers agree to leave
+the split unclaimed when the tokens cross a call, as in blake_guarantees.
+The partial checker rejects a claim if any required consumer is missing.

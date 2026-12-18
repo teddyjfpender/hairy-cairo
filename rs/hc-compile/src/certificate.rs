@@ -69,23 +69,32 @@ pub fn lemma(implementation: &str) -> Option<&'static str> {
     hc_core::claims::lemma(implementation)
 }
 
-/// A `WideMul128` hint is constrained by the verifier consuming the same
-/// token in the very next Sierra statement. Leave other producers unclaimed.
-fn paired_mul(program: &SierraProgram, idx: usize) -> bool {
-    let (Some(Statement::Invoke(producer)), Some(Statement::Invoke(consumer))) =
-        (program.statements.get(idx), program.statements.get(idx + 1))
-    else {
-        return false;
+/// Supply consecutive fallthrough statements to the shared guarantee checker.
+fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
+    use hc_core::claims::Consumer;
+    let at = |delta: usize| {
+        let Statement::Invoke(inv) = program.statements.get(idx + delta)? else { return None };
+        let [br] = inv.branches.as_slice() else { return None };
+        matches!(br.target, hc_sierra::BranchTarget::Fallthrough)
+            .then_some((inv, br.results.as_slice()))
     };
-    let [branch] = producer.branches.as_slice() else { return false };
-    let ([_, _, token], [_, arg]) = (branch.results.as_slice(), consumer.args.as_slice()) else {
-        return false;
-    };
-    matches!(branch.target, hc_sierra::BranchTarget::Fallthrough)
-        && token == arg
-        && program
-            .libfunc(consumer.libfunc)
-            .is_some_and(|long| long.generic == "u128_mul_guarantee_verify" && long.args.is_empty())
+    hc_core::claims::paired(name, at(0).map(|(_, xs)| xs), |delta| {
+        let (inv, outputs) = at(delta)?;
+        let long = program.libfunc(inv.libfunc)?;
+        let (id, args) = (long.generic.as_str(), long.args.as_slice());
+        match (id, args, inv.args.as_slice(), outputs) {
+            ("u128_mul_guarantee_verify", [], [r, t], [w]) => Some(Consumer::Product(r, t, w)),
+            (
+                "bounded_int_guarantee_verify",
+                [GenericArg::Value(lo), GenericArg::Value(hi)],
+                [r, t],
+                [w],
+            ) if *lo == BigInt::from(0) && *hi == BigInt::from(u32::MAX) => {
+                Some(Consumer::Word(r, t, w))
+            }
+            _ => None,
+        }
+    })
 }
 
 /// The registry entries beyond the §4.2.1 baseline, as `hc-oracle` and `hc-hs` claim them: a
@@ -464,7 +473,7 @@ pub fn v1_with(
                     .or_else(|| match claims {
                         Claims::Baseline => None,
                         Claims::Registry => registry_only(&reg, prog, long, cost_table())
-                            .filter(|name| *name != "u128_guarantee_mul" || paired_mul(prog, idx)),
+                            .filter(|name| paired(prog, idx, name)),
                     })
                     .unwrap_or("uncertified")
             }

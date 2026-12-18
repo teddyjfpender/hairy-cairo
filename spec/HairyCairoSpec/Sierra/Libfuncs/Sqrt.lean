@@ -33,7 +33,7 @@ theorem uintSqrt_det : uintSqrt.Deterministic := by
 relation requires the claimed bound, even if the input was arbitrary. -/
 def verifyU32 : LibfuncSem where
   branches := 1
-  pre vs := ∃ rc x, vs = [[rc], [x]]
+  pre vs := ∃ rc x, vs = [rc, [x]]
   rel br vs ws := br = 0 ∧ ∃ rc x,
     vs = [[rc], [x]] ∧ ws = [[rc + Felt.ofNat' 2]] ∧ x.val < 2 ^ 32
 

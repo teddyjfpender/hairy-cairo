@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -229,6 +229,34 @@ patterns = and
   ]
   where
     check body = collected "2024_07" True ("fn main(x:Option<u32>,y:Option<u32>)->u32 {" <> body <> "}")
+      >>= first show . monomorphise
+    accepts = isRight . check
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+operators :: Bool
+operators = and
+  [ accepts (plus <> direct)
+  , accepts (plus <> "fn f<T,+Add<T>>(x:T,y:T)->T{x+y} fn main()->u32{f(V{x:2},V{x:3}).x}")
+  , accepts "fn main()->u32 {Add::<u32>::add(3,4)}"
+  , accepts (indexed <> "fn main()->u32 {let v=V{x:3};v[2]}")
+  , accepts (ord <> "fn main()->bool {let a=V{x:2};let b=V{x:1}; a>=b && b<=a}")
+  , rejects "no implementation" direct
+  , rejects "ambiguous implementation" (plus <> "impl Other of Add<V>{fn add(lhs:V,rhs:V)->V{lhs}}" <> direct)
+  , rejects "no implementation" (plus <> "fn bad<T>(x:T,y:T)->T{x+y} fn main(){}")
+  , rejects "no implementation" (plus <> "fn bad<T>(x:T,y:T)->T{x+y} fn main()->u32{bad(V{x:1},V{x:2}).x}")
+  , rejects "no implementation" "fn main()->u32 {let x=7_u32; -x}"
+  , rejects "no implementation" "fn main()->felt252 { 12_felt252 / 2_felt252 }"
+  , rejects "bytes31" "fn main()->bytes31 {7_bytes31}"
+  , rejects "no indexing implementation" (indexed <> "fn main()->u32 {let v=V{x:2};v[1_u8]}")
+  , rejects "method does not match" "impl A of Add<V>{fn add(a:V,b:V)->V{a}} fn main(){}"
+  , rejects "expected" "impl A of Add<V>{fn add(lhs:V,rhs:u32)->V{lhs}} fn main(){}"
+  ]
+  where
+    plus = "impl A of Add<V>{fn add(lhs:V,rhs:V)->V{V{x:lhs.x+rhs.x}}}"
+    ord = "impl Less of PartialOrd<V>{fn lt(lhs:V,rhs:V)->bool{lhs.x<rhs.x}}"
+    indexed = "impl R of core::ops::IndexView<V,u32>{type Target=u32;fn index(self:@V,index:u32)->u32{*self.x+index}}"
+    direct = "fn main()->u32 {(V{x:1}+V{x:2}).x}"
+    check body = collected "2024_07" True ("#[derive(Copy,Drop)] struct V{x:u32}" <> body)
       >>= first show . monomorphise
     accepts = isRight . check
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check

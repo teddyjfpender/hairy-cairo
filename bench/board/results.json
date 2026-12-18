@@ -4,7 +4,7 @@
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 90.8,
+ "elapsed_s": 112.9,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -211,6 +211,66 @@
      ]
     }
    },
+   "standalone_runs": 131,
+   "distinct_standalone_vs_cairo0": {
+    "rows": 11,
+    "at_parity": 7,
+    "metrics": {
+     "steps": {
+      "at_or_below": 10,
+      "positive_ratios": 11,
+      "geomean_positive": 0.2306,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 8,
+      "positive_ratios": 2,
+      "geomean_positive": 6.8932,
+      "zero_baseline_exceeded": 2
+     },
+     "pedersen_builtin": {
+      "at_or_below": 11,
+      "positive_ratios": 1,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "poseidon_builtin": {
+      "at_or_below": 11,
+      "positive_ratios": 1,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "range_check_builtin": {
+      "at_or_below": 8,
+      "positive_ratios": 6,
+      "geomean_positive": 0.1052,
+      "zero_baseline_exceeded": 1
+     },
+     "bytecode_len": {
+      "at_or_below": 1,
+      "positive_ratios": 11,
+      "geomean_positive": 3.2659,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {
+     "o1/fib": [
+      "range_check_builtin"
+     ],
+     "parity/array_sort": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/dict_transfers": [
+      "steps",
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/u256_arith": [
+      "memory_holes"
+     ]
+    }
+   },
    "strict_at_or_below_cairo0": 17,
    "strict_fold": [
     "parity/div12289",
@@ -344,6 +404,32 @@
     },
     "above_baseline": {}
    },
+   "standalone_runs": 0,
+   "distinct_standalone_vs_cairo0": {
+    "rows": 0,
+    "at_parity": 0,
+    "metrics": {
+     "steps": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "bytecode_len": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {}
+   },
    "strict_at_or_below_cairo0": 0,
    "strict_fold": [],
    "strict_power": [],
@@ -388,7 +474,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__account_multisig/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__account_multisig/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__account_multisig/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__account_multisig/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -453,6 +540,11 @@
      "status": "declined",
      "reason": "metered Sierra"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 49,
+    "stock_holes": 50
    },
    "arms": {
     "upstream": {
@@ -534,6 +626,22 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 860
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "370462705988",
+      "0"
+     ],
+     "steps": 1263,
+     "memory_holes": 49,
+     "range_check": 22,
+     "builtins": {
+      "poseidon_builtin": 20,
+      "range_check_builtin": 22
+     },
+     "builtin_instances_other": 20,
+     "bytecode_len": 860
     }
    },
    "ratios_steps": {
@@ -541,7 +649,8 @@
     "fork": 1.0,
     "o1": 1.023,
     "hairy": 0.9671,
-    "hairy_strict": 0.9671
+    "hairy_strict": 0.9671,
+    "standalone": 0.9671
    }
   },
   {
@@ -549,7 +658,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__amm_swap/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__amm_swap/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -584,6 +694,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 225,
+    "stock_holes": 226
    },
    "arms": {
     "upstream": {
@@ -680,6 +795,25 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 942
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "5600000000000000000000",
+      "0",
+      "11164473864242",
+      "0",
+      "1335526135758",
+      "0"
+     ],
+     "steps": 3076,
+     "memory_holes": 225,
+     "range_check": 688,
+     "builtins": {
+      "range_check_builtin": 688
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 942
     }
    },
    "ratios_steps": {
@@ -687,7 +821,8 @@
     "fork": 0.5881,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -695,7 +830,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ap_revocation/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ap_revocation/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__ap_revocation/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__ap_revocation/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -731,6 +867,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -780,13 +921,26 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 10
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "98"
+     ],
+     "steps": 7,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 10
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -794,7 +948,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__array_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__array_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__array_ops/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__array_ops/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -848,6 +1003,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -919,6 +1079,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 263
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1542"
+     ],
+     "steps": 902,
+     "memory_holes": 0,
+     "range_check": 64,
+     "builtins": {
+      "range_check_builtin": 64
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 263
     }
    },
    "ratios_steps": {
@@ -926,7 +1100,8 @@
     "fork": 1.0,
     "o1": 0.9736,
     "hairy": 0.8809,
-    "hairy_strict": 0.8809
+    "hairy_strict": 0.8809,
+    "standalone": 0.8809
    }
   },
   {
@@ -934,7 +1109,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bitwise_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bitwise_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__bitwise_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__bitwise_ops/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -969,6 +1145,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -1040,6 +1221,20 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 25
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "338958311018522360492699998064329481285"
+     ],
+     "steps": 20,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "bitwise_builtin": 4
+     },
+     "builtin_instances_other": 4,
+     "bytecode_len": 25
     }
    },
    "ratios_steps": {
@@ -1047,7 +1242,8 @@
     "fork": 0.9,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1055,7 +1251,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bitwise_u256/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bitwise_u256/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__bitwise_u256/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__bitwise_u256/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -1104,6 +1301,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -1180,6 +1382,21 @@
      },
      "builtin_instances_other": 54,
      "bytecode_len": 157
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "321444502852293983355700907043632971039",
+      "81985529216498975"
+     ],
+     "steps": 255,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "bitwise_builtin": 54
+     },
+     "builtin_instances_other": 54,
+     "bytecode_len": 157
     }
    },
    "ratios_steps": {
@@ -1187,7 +1404,8 @@
     "fork": 1.0,
     "o1": 0.9085,
     "hairy": 0.8333,
-    "hairy_strict": 0.8333
+    "hairy_strict": 0.8333,
+    "standalone": 0.8333
    }
   },
   {
@@ -1195,7 +1413,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__blake_blocks/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__blake_blocks/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__blake_blocks/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -1213,6 +1432,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: unsupported instruction in the O2 pilot: blake2s[state=[ap + -2], message=[ap + -3], byte_count=[ap + -1], finalize=false] => [ap + 0]"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -1284,6 +1508,20 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 60
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "2932970542"
+     ],
+     "steps": 46,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "bitwise_builtin": 1
+     },
+     "builtin_instances_other": 1,
+     "bytecode_len": 60
     }
    },
    "ratios_steps": {
@@ -1291,7 +1529,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1299,7 +1538,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__blake_guarantees/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__blake_guarantees/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__blake_guarantees/base.sierra.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -1318,6 +1558,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -1375,13 +1620,28 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 101
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1750346706"
+     ],
+     "steps": 116,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "bitwise_builtin": 1
+     },
+     "builtin_instances_other": 1,
+     "bytecode_len": 101
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1389,7 +1649,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__boolean_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__boolean_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__boolean_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__boolean_ops/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -1425,6 +1686,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -1510,6 +1776,23 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 24
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "0",
+      "1",
+      "1",
+      "1",
+      "1",
+      "0"
+     ],
+     "steps": 27,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 24
     }
    },
    "ratios_steps": {
@@ -1517,7 +1800,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1525,7 +1809,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bounded_guarantees/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bounded_guarantees/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__bounded_guarantees/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__bounded_guarantees/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: |________________________________^",
@@ -1562,6 +1847,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -1626,13 +1916,30 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 63
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1000",
+      "3618502788666131213697322783095070105623107215331596699973092056135872020478",
+      "4"
+     ],
+     "steps": 67,
+     "memory_holes": 0,
+     "range_check": 16,
+     "builtins": {
+      "range_check_builtin": 16
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 63
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1640,7 +1947,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bounded_nonzero/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bounded_nonzero/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__bounded_nonzero/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__bounded_nonzero/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -1677,6 +1985,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -1725,13 +2038,26 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 7
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "17"
+     ],
+     "steps": 5,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 7
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1747,7 +2073,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__boxes_spans/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__boxes_spans/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__boxes_spans/base.sierra.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -1767,6 +2094,11 @@
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 9,
+    "stock_holes": 10
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -1823,13 +2155,28 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 250
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "448378203271"
+     ],
+     "steps": 138,
+     "memory_holes": 9,
+     "range_check": 4,
+     "builtins": {
+      "range_check_builtin": 4
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 250
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1837,7 +2184,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__byte_array/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__byte_array/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__byte_array/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__byte_array/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -1894,6 +2242,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 6,
+    "stock_holes": 7
    },
    "arms": {
     "upstream": {
@@ -1965,6 +2318,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 976
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "13130"
+     ],
+     "steps": 1650,
+     "memory_holes": 6,
+     "range_check": 218,
+     "builtins": {
+      "range_check_builtin": 218
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 976
     }
    },
    "ratios_steps": {
@@ -1972,7 +2339,8 @@
     "fork": 0.7848,
     "o1": 0.857,
     "hairy": 0.857,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -1980,7 +2348,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bytes31_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__bytes31_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__bytes31_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__bytes31_ops/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -2043,6 +2412,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 201,
+    "stock_holes": 202
    },
    "arms": {
     "upstream": {
@@ -2114,6 +2488,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 487
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "496"
+     ],
+     "steps": 2524,
+     "memory_holes": 201,
+     "range_check": 406,
+     "builtins": {
+      "range_check_builtin": 406
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 487
     }
    },
    "ratios_steps": {
@@ -2121,7 +2509,8 @@
     "fork": 1.0246,
     "o1": 0.9766,
     "hairy": 0.9766,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2129,7 +2518,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_failure/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_failure/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__circuit_failure/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2147,6 +2537,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -2223,6 +2618,21 @@
      },
      "builtin_instances_other": 39,
      "bytecode_len": 400
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1234"
+     ],
+     "steps": 135,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "mul_mod_builtin": 4,
+      "range_check96_builtin": 35
+     },
+     "builtin_instances_other": 39,
+     "bytecode_len": 400
     }
    },
    "ratios_steps": {
@@ -2230,7 +2640,8 @@
     "fork": 0.9481,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2238,7 +2649,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_inverse/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_inverse/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__circuit_inverse/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2256,6 +2668,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 19,
+    "stock_holes": 20
    },
    "arms": {
     "upstream": {
@@ -2332,6 +2749,21 @@
      },
      "builtin_instances_other": 33,
      "bytecode_len": 346
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "7819"
+     ],
+     "steps": 101,
+     "memory_holes": 19,
+     "range_check": 0,
+     "builtins": {
+      "mul_mod_builtin": 4,
+      "range_check96_builtin": 29
+     },
+     "builtin_instances_other": 33,
+     "bytecode_len": 346
     }
    },
    "ratios_steps": {
@@ -2339,7 +2771,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2347,7 +2780,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_modmul/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_modmul/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__circuit_modmul/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2365,6 +2799,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 19,
+    "stock_holes": 20
    },
    "arms": {
     "upstream": {
@@ -2446,6 +2885,22 @@
      },
      "builtin_instances_other": 33,
      "bytecode_len": 353
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "645"
+     ],
+     "steps": 108,
+     "memory_holes": 19,
+     "range_check": 0,
+     "builtins": {
+      "add_mod_builtin": 1,
+      "mul_mod_builtin": 3,
+      "range_check96_builtin": 29
+     },
+     "builtin_instances_other": 33,
+     "bytecode_len": 353
     }
    },
    "ratios_steps": {
@@ -2453,7 +2908,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2461,7 +2917,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_shared/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__circuit_shared/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__circuit_shared/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2479,6 +2936,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 19,
+    "stock_holes": 20
    },
    "arms": {
     "upstream": {
@@ -2560,6 +3022,22 @@
      },
      "builtin_instances_other": 38,
      "bytecode_len": 356
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "7446"
+     ],
+     "steps": 108,
+     "memory_holes": 19,
+     "range_check": 0,
+     "builtins": {
+      "add_mod_builtin": 2,
+      "mul_mod_builtin": 3,
+      "range_check96_builtin": 33
+     },
+     "builtin_instances_other": 38,
+     "bytecode_len": 356
     }
    },
    "ratios_steps": {
@@ -2567,7 +3045,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2575,7 +3054,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__closures/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__closures/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__closures/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__closures/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -2624,6 +3104,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -2695,6 +3180,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 200
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1490"
+     ],
+     "steps": 440,
+     "memory_holes": 0,
+     "range_check": 58,
+     "builtins": {
+      "range_check_builtin": 58
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 200
     }
    },
    "ratios_steps": {
@@ -2702,7 +3201,8 @@
     "fork": 0.8984,
     "o1": 0.8675,
     "hairy": 0.7985,
-    "hairy_strict": 0.7985
+    "hairy_strict": 0.7985,
+    "standalone": 0.7985
    }
   },
   {
@@ -2710,7 +3210,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__conversions/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__conversions/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__conversions/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__conversions/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2745,6 +3246,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -2816,6 +3322,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 109
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "12827635657"
+     ],
+     "steps": 46,
+     "memory_holes": 0,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 109
     }
    },
    "ratios_steps": {
@@ -2823,7 +3343,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2831,7 +3352,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__debug_branch/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__debug_branch/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__debug_branch/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__debug_branch/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -2867,6 +3389,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 3,
+    "stock_holes": 4
    },
    "arms": {
     "upstream": {
@@ -2916,13 +3443,26 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 25
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "8"
+     ],
+     "steps": 7,
+     "memory_holes": 3,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 25
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -2930,7 +3470,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_entries/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_entries/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__dict_entries/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__dict_entries/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -2965,6 +3506,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 1,
+    "stock_holes": 2
    },
    "arms": {
     "upstream": {
@@ -3036,6 +3582,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 235
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "2"
+     ],
+     "steps": 152,
+     "memory_holes": 1,
+     "range_check": 9,
+     "builtins": {
+      "range_check_builtin": 9
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 235
     }
    },
    "ratios_steps": {
@@ -3043,7 +3603,8 @@
     "fork": 0.9934,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3051,7 +3612,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_entry/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_entry/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__dict_entry/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__dict_entry/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3086,6 +3648,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 73,
+    "stock_holes": 74
    },
    "arms": {
     "upstream": {
@@ -3157,6 +3724,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 516
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "204"
+     ],
+     "steps": 852,
+     "memory_holes": 73,
+     "range_check": 98,
+     "builtins": {
+      "range_check_builtin": 98
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 516
     }
    },
    "ratios_steps": {
@@ -3164,7 +3745,8 @@
     "fork": 0.9624,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3172,7 +3754,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_felt/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__dict_felt/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__dict_felt/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__dict_felt/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3207,6 +3790,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 43,
+    "stock_holes": 44
    },
    "arms": {
     "upstream": {
@@ -3278,6 +3866,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 482
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "48"
+     ],
+     "steps": 2304,
+     "memory_holes": 43,
+     "range_check": 393,
+     "builtins": {
+      "range_check_builtin": 393
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 482
     }
    },
    "ratios_steps": {
@@ -3285,7 +3887,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3293,7 +3896,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__div_rem/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__div_rem/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__div_rem/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__div_rem/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3328,6 +3932,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 10,
+    "stock_holes": 11
    },
    "arms": {
     "upstream": {
@@ -3399,6 +4008,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 150
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "36319607808179287520"
+     ],
+     "steps": 54,
+     "memory_holes": 10,
+     "range_check": 15,
+     "builtins": {
+      "range_check_builtin": 15
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 150
     }
    },
    "ratios_steps": {
@@ -3406,7 +4029,8 @@
     "fork": 0.6111,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3414,7 +4038,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ec_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ec_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__ec_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__ec_ops/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3449,6 +4074,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 1,
+    "stock_holes": 2
    },
    "arms": {
     "upstream": {
@@ -3520,6 +4150,20 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 100
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "2837023667429105001401029332550352515357304779775635017112044671174567021730"
+     ],
+     "steps": 57,
+     "memory_holes": 1,
+     "range_check": 0,
+     "builtins": {
+      "ec_op_builtin": 2
+     },
+     "builtin_instances_other": 2,
+     "bytecode_len": 100
     }
    },
    "ratios_steps": {
@@ -3527,7 +4171,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3535,7 +4180,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ec_points/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__ec_points/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__ec_points/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__ec_points/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -3571,6 +4217,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -3628,13 +4279,28 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 211
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "75984168971785666410219869038140038216102669781812169677875295511117260233"
+     ],
+     "steps": 115,
+     "memory_holes": 0,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 211
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3642,7 +4308,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__enum_payloads/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__enum_payloads/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__enum_payloads/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__enum_payloads/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3677,6 +4344,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 10,
+    "stock_holes": 11
    },
    "arms": {
     "upstream": {
@@ -3748,6 +4420,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 345
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "985"
+     ],
+     "steps": 188,
+     "memory_holes": 10,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 345
     }
    },
    "ratios_steps": {
@@ -3755,7 +4441,8 @@
     "fork": 1.0638,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3763,7 +4450,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_allowance/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_allowance/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_allowance/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_allowance/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -3798,6 +4486,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 25,
+    "stock_holes": 26
    },
    "arms": {
     "upstream": {
@@ -3889,6 +4582,24 @@
      },
      "builtin_instances_other": 12,
      "bytecode_len": 663
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "200",
+      "300",
+      "0",
+      "1868899570801179321890127489015923883185183260545431910485693286998885"
+     ],
+     "steps": 837,
+     "memory_holes": 25,
+     "range_check": 49,
+     "builtins": {
+      "poseidon_builtin": 12,
+      "range_check_builtin": 49
+     },
+     "builtin_instances_other": 12,
+     "bytecode_len": 663
     }
    },
    "ratios_steps": {
@@ -3896,7 +4607,8 @@
     "fork": 0.9773,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -3904,7 +4616,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_event_serde/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_event_serde/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -3984,6 +4697,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -4054,6 +4772,20 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 197
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "9",
+      "6",
+      "452915830434054619885922372292065319517972"
+     ],
+     "steps": 272,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 197
     }
    },
    "ratios_steps": {
@@ -4061,7 +4793,8 @@
     "fork": 1.0,
     "o1": 0.9808,
     "hairy": 0.8718,
-    "hairy_strict": 0.8718
+    "hairy_strict": 0.8718,
+    "standalone": 0.8718
    }
   },
   {
@@ -4069,7 +4802,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_supply_u256/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4104,6 +4838,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 56,
+    "stock_holes": 57
    },
    "arms": {
     "upstream": {
@@ -4195,6 +4934,24 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 463
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "750000000000000000000",
+      "1",
+      "750000000000000000000",
+      "1",
+      "2"
+     ],
+     "steps": 388,
+     "memory_holes": 56,
+     "range_check": 16,
+     "builtins": {
+      "range_check_builtin": 16
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 463
     }
    },
    "ratios_steps": {
@@ -4202,7 +4959,8 @@
     "fork": 0.8505,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4210,7 +4968,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_transfer/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__erc20_transfer/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__erc20_transfer/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__erc20_transfer/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4245,6 +5004,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 36,
+    "stock_holes": 37
    },
    "arms": {
     "upstream": {
@@ -4331,6 +5095,23 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 588
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "150",
+      "0",
+      "850",
+      "1"
+     ],
+     "steps": 652,
+     "memory_holes": 36,
+     "range_check": 42,
+     "builtins": {
+      "range_check_builtin": 42
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 588
     }
    },
    "ratios_steps": {
@@ -4338,7 +5119,8 @@
     "fork": 0.9816,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4346,7 +5128,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_arith/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_arith/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__felt_arith/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__felt_arith/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4381,6 +5164,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -4442,6 +5230,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 21
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+     ],
+     "steps": 14,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 21
     }
    },
    "ratios_steps": {
@@ -4449,7 +5249,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4457,7 +5258,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_compare/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_compare/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__felt_compare/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__felt_compare/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4492,6 +5294,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 41,
+    "stock_holes": 42
    },
    "arms": {
     "upstream": {
@@ -4563,6 +5370,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 226
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3"
+     ],
+     "steps": 247,
+     "memory_holes": 41,
+     "range_check": 18,
+     "builtins": {
+      "range_check_builtin": 18
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 226
     }
    },
    "ratios_steps": {
@@ -4570,7 +5391,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4578,7 +5400,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_div/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__felt_div/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__felt_div/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__felt_div/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -4666,6 +5489,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -4726,6 +5554,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 80
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "31824"
+     ],
+     "steps": 124,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 80
     }
    },
    "ratios_steps": {
@@ -4733,7 +5573,8 @@
     "fork": 1.0,
     "o1": 0.8548,
     "hairy": 0.8548,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4741,7 +5582,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__forward_snapshots/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__forward_snapshots/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__forward_snapshots/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__forward_snapshots/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -4777,6 +5619,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 6,
+    "stock_holes": 7
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -4842,6 +5689,19 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 71
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "4",
+      "3"
+     ],
+     "steps": 37,
+     "memory_holes": 6,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 71
     }
    },
    "ratios_steps": {
@@ -4849,7 +5709,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4857,7 +5718,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__gas_balance/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__gas_balance/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__gas_balance/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__gas_balance/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 3: refused: the program observes gas (get_available_gas), ADR 0009 decision 8",
@@ -4892,6 +5754,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -4958,6 +5825,19 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 4
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "0",
+      "0"
+     ],
+     "steps": 4,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 4
     }
    },
    "ratios_steps": {
@@ -4965,7 +5845,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -4973,7 +5854,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__gas_with_builtins/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__gas_with_builtins/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__gas_with_builtins/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__gas_with_builtins/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 3: refused: the program observes gas (get_available_gas), ADR 0009 decision 8",
@@ -5008,6 +5890,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -5089,6 +5976,22 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 23
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "0",
+      "0",
+      "2348563634852097852767149699737636624719241258528444836351426831992764593166"
+     ],
+     "steps": 18,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 2
+     },
+     "builtin_instances_other": 2,
+     "bytecode_len": 23
     }
    },
    "ratios_steps": {
@@ -5096,7 +5999,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -5104,7 +6008,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__generics_traits/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__generics_traits/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__generics_traits/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__generics_traits/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -5164,6 +6069,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -5235,6 +6145,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 378
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "91"
+     ],
+     "steps": 117,
+     "memory_holes": 0,
+     "range_check": 5,
+     "builtins": {
+      "range_check_builtin": 5
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 378
     }
    },
    "ratios_steps": {
@@ -5242,7 +6166,8 @@
     "fork": 1.0,
     "o1": 1.0603,
     "hairy": 1.0086,
-    "hairy_strict": 1.0086
+    "hairy_strict": 1.0086,
+    "standalone": 1.0086
    }
   },
   {
@@ -5250,7 +6175,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__hash_mix/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__hash_mix/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__hash_mix/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__hash_mix/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -5299,6 +6225,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -5375,6 +6306,21 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 132
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3614176707741603066358608308782762170544842837375628461961273965315492675855"
+     ],
+     "steps": 91,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 2,
+      "poseidon_builtin": 3
+     },
+     "builtin_instances_other": 5,
+     "bytecode_len": 132
     }
    },
    "ratios_steps": {
@@ -5382,7 +6328,8 @@
     "fork": 1.0,
     "o1": 1.0421,
     "hairy": 0.9579,
-    "hairy_strict": 0.9579
+    "hairy_strict": 0.9579,
+    "standalone": 0.9579
    }
   },
   {
@@ -5390,7 +6337,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i128_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i128_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__i128_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__i128_math/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -5425,6 +6373,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 92,
+    "stock_holes": 93
    },
    "arms": {
     "upstream": {
@@ -5496,6 +6449,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 386
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "4572470699606098477207812"
+     ],
+     "steps": 375,
+     "memory_holes": 92,
+     "range_check": 77,
+     "builtins": {
+      "range_check_builtin": 77
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 386
     }
    },
    "ratios_steps": {
@@ -5503,7 +6470,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -5511,7 +6479,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__i128_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__i128_ops/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -5546,6 +6515,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 19,
+    "stock_holes": 20
    },
    "arms": {
     "upstream": {
@@ -5647,6 +6621,26 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 249
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "21011",
+      "120",
+      "998",
+      "170141183460469231731687303715884105727",
+      "77",
+      "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+      "77"
+     ],
+     "steps": 238,
+     "memory_holes": 19,
+     "range_check": 20,
+     "builtins": {
+      "range_check_builtin": 20
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 249
     }
    },
    "ratios_steps": {
@@ -5654,7 +6648,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -5662,7 +6657,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i8_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__i8_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__i8_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__i8_math/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -5697,6 +6693,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 18,
+    "stock_holes": 19
    },
    "arms": {
     "upstream": {
@@ -5768,6 +6769,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 281
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "79"
+     ],
+     "steps": 76,
+     "memory_holes": 18,
+     "range_check": 14,
+     "builtins": {
+      "range_check_builtin": 14
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 281
     }
    },
    "ratios_steps": {
@@ -5775,7 +6790,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -5783,7 +6799,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__insertion_sort/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__insertion_sort/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -5818,6 +6835,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 81,
+    "stock_holes": 82
    },
    "arms": {
     "upstream": {
@@ -5889,6 +6911,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 358
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "940"
+     ],
+     "steps": 1391,
+     "memory_holes": 81,
+     "range_check": 30,
+     "builtins": {
+      "range_check_builtin": 30
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 358
     }
    },
    "ratios_steps": {
@@ -5896,7 +6932,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -5904,7 +6941,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__int_consts/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__int_consts/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__int_consts/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__int_consts/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -5940,6 +6978,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -5997,13 +7040,28 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 49
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "340282366920938463481374607435768277245",
+      "3618502788666131213697322783095070105452966031871127468241404752417840463739",
+      "3618502788666131213697322783095070105623107215331596699973092056133401013068"
+     ],
+     "steps": 28,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 49
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -6011,7 +7069,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__integer_sqrt/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__integer_sqrt/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__integer_sqrt/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__integer_sqrt/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -6062,6 +7121,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 11,
+    "stock_holes": 12
    },
    "arms": {
     "upstream": {
@@ -6133,6 +7197,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 129
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "5158083496971214079776858"
+     ],
+     "steps": 67,
+     "memory_holes": 11,
+     "range_check": 17,
+     "builtins": {
+      "range_check_builtin": 17
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 129
     }
    },
    "ratios_steps": {
@@ -6140,7 +7218,8 @@
     "fork": 0.9701,
     "o1": 0.9701,
     "hairy": 0.9701,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -6148,7 +7227,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__keccak_u256/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__keccak_u256/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__keccak_u256/o1-strict-1.sierra.json --casm $BOARD_WORK/unmetered/corpus__keccak_u256/o2s.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -6254,6 +7334,11 @@
      "reason": "metered Sierra"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 7,
+    "stock_holes": 8
+   },
    "arms": {
     "upstream": {
      "status": "panic",
@@ -6329,6 +7414,21 @@
      },
      "builtin_instances_other": 24,
      "bytecode_len": 595
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 437,
+     "memory_holes": 7,
+     "range_check": 52,
+     "builtins": {
+      "bitwise_builtin": 24,
+      "range_check_builtin": 52
+     },
+     "builtin_instances_other": 24,
+     "bytecode_len": 595
     }
    },
    "ratios_steps": {
@@ -6336,7 +7436,8 @@
     "fork": 0.7771,
     "o1": 1.0021,
     "hairy": 0.9062,
-    "hairy_strict": 0.9104
+    "hairy_strict": 0.9104,
+    "standalone": 0.9104
    }
   },
   {
@@ -6344,7 +7445,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__legacy_constants/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__legacy_constants/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__legacy_constants/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__legacy_constants/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -6380,6 +7482,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -6433,13 +7540,27 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 5
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3618502788666131213697322783095070105623107215331596699973092056135872020470",
+      "2309737967"
+     ],
+     "steps": 3,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 5
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -6447,7 +7568,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__loop_break/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__loop_break/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.sierra.json --casm $BOARD_WORK/unmetered/corpus__loop_break/o2s.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -6558,6 +7680,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -6628,6 +7755,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 426
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1723"
+     ],
+     "steps": 9413,
+     "memory_holes": 0,
+     "range_check": 1306,
+     "builtins": {
+      "range_check_builtin": 1306
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 426
     }
    },
    "ratios_steps": {
@@ -6635,7 +7776,8 @@
     "fork": 0.8378,
     "o1": 0.8471,
     "hairy": 0.7886,
-    "hairy_strict": 0.7886
+    "hairy_strict": 0.7886,
+    "standalone": 0.7886
    }
   },
   {
@@ -6643,7 +7785,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__loop_sum/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__loop_sum/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__loop_sum/o1-strict-1.sierra.json --casm $BOARD_WORK/unmetered/corpus__loop_sum/o2s.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -6732,6 +7875,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -6802,6 +7950,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 176
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "2646700"
+     ],
+     "steps": 2808,
+     "memory_holes": 0,
+     "range_check": 397,
+     "builtins": {
+      "range_check_builtin": 397
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 176
     }
    },
    "ratios_steps": {
@@ -6809,7 +7971,8 @@
     "fork": 1.0,
     "o1": 0.9417,
     "hairy": 0.8252,
-    "hairy_strict": 0.8261
+    "hairy_strict": 0.8261,
+    "standalone": 0.8261
    }
   },
   {
@@ -6817,7 +7980,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__match_enum/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__match_enum/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__match_enum/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__match_enum/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -6852,6 +8016,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 39,
+    "stock_holes": 40
    },
    "arms": {
     "upstream": {
@@ -6923,6 +8092,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 196
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "64"
+     ],
+     "steps": 63,
+     "memory_holes": 39,
+     "range_check": 4,
+     "builtins": {
+      "range_check_builtin": 4
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 196
     }
    },
    "ratios_steps": {
@@ -6930,7 +8113,8 @@
     "fork": 1.0952,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -6938,7 +8122,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__merkle_claim/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__merkle_claim/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -7001,6 +8186,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 21,
+    "stock_holes": 22
    },
    "arms": {
     "upstream": {
@@ -7087,6 +8277,23 @@
      },
      "builtin_instances_other": 17,
      "bytecode_len": 295
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1",
+      "0",
+      "95607693613191414636069694908331753676775946352089108165290249875756059021"
+     ],
+     "steps": 473,
+     "memory_holes": 21,
+     "range_check": 49,
+     "builtins": {
+      "pedersen_builtin": 17,
+      "range_check_builtin": 49
+     },
+     "builtin_instances_other": 17,
+     "bytecode_len": 295
     }
    },
    "ratios_steps": {
@@ -7094,7 +8301,8 @@
     "fork": 0.9175,
     "o1": 1.0127,
     "hairy": 1.0127,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -7102,7 +8310,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__multicall_calldata/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -7188,6 +8397,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 8,
+    "stock_holes": 9
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -7268,6 +8482,22 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 473
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3",
+      "6",
+      "1769226033587727198205042375580348300792617334818619441781001075533900682464"
+     ],
+     "steps": 422,
+     "memory_holes": 8,
+     "range_check": 17,
+     "builtins": {
+      "range_check_builtin": 17
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 473
     }
    },
    "ratios_steps": {
@@ -7275,7 +8505,8 @@
     "fork": 0.9905,
     "o1": 1.0142,
     "hairy": 0.9739,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -7283,7 +8514,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__mutual_recursion/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__mutual_recursion/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__mutual_recursion/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__mutual_recursion/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -7318,6 +8550,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -7389,6 +8626,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 173
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "210"
+     ],
+     "steps": 2856,
+     "memory_holes": 0,
+     "range_check": 14,
+     "builtins": {
+      "range_check_builtin": 14
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 173
     }
    },
    "ratios_steps": {
@@ -7396,7 +8647,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -7404,7 +8656,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nested_arrays/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nested_arrays/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -7469,6 +8722,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -7540,6 +8798,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 634
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "189"
+     ],
+     "steps": 578,
+     "memory_holes": 0,
+     "range_check": 45,
+     "builtins": {
+      "range_check_builtin": 45
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 634
     }
    },
    "ratios_steps": {
@@ -7547,7 +8819,8 @@
     "fork": 1.0,
     "o1": 0.9296,
     "hairy": 0.9045,
-    "hairy_strict": 0.9045
+    "hairy_strict": 0.9045,
+    "standalone": 0.9045
    }
   },
   {
@@ -7555,7 +8828,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nullable_box/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nullable_box/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__nullable_box/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -7573,6 +8847,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -7644,6 +8923,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 138
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "142"
+     ],
+     "steps": 77,
+     "memory_holes": 0,
+     "range_check": 2,
+     "builtins": {
+      "range_check_builtin": 2
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 138
     }
    },
    "ratios_steps": {
@@ -7651,7 +8944,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -7659,7 +8953,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__option_result/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__option_result/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__option_result/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__option_result/o2.o2_checked.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -7723,6 +9018,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 47,
+    "stock_holes": 48
    },
    "arms": {
     "upstream": {
@@ -7794,6 +9094,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 408
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1427"
+     ],
+     "steps": 246,
+     "memory_holes": 47,
+     "range_check": 20,
+     "builtins": {
+      "range_check_builtin": 20
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 408
     }
    },
    "ratios_steps": {
@@ -7801,7 +9115,8 @@
     "fork": 0.8715,
     "o1": 1.0241,
     "hairy": 0.988,
-    "hairy_strict": 0.988
+    "hairy_strict": 0.988,
+    "standalone": 0.988
    }
   },
   {
@@ -7809,7 +9124,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__panic_message/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__panic_message/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__panic_message/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__panic_message/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -7934,6 +9250,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 77,
+    "stock_holes": 78
+   },
    "arms": {
     "upstream": {
      "status": "panic",
@@ -8019,6 +9340,23 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1720
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "1997209042069643135709344952807065910992472029923670688473712229447419591075",
+      "0",
+      "2842426249044908135880837501579571001744207124750242094822141330471216",
+      "29"
+     ],
+     "steps": 411,
+     "memory_holes": 77,
+     "range_check": 32,
+     "builtins": {
+      "range_check_builtin": 32
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 1720
     }
    },
    "ratios_steps": {
@@ -8026,7 +9364,8 @@
     "fork": 1.0049,
     "o1": 1.0195,
     "hairy": 1.0195,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -8034,7 +9373,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__panic_path/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__panic_path/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__panic_path/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__panic_path/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -8069,6 +9409,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8130,6 +9475,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 62
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "133470392427646278640911107583063192175"
+     ],
+     "steps": 13,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 62
     }
    },
    "ratios_steps": {
@@ -8137,7 +9494,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -8145,7 +9503,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__pedersen_hash/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__pedersen_hash/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__pedersen_hash/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__pedersen_hash/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8194,6 +9553,11 @@
      "status": "declined",
      "reason": "rejected: program::program::main[80-149]: expected a subtraction"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8265,6 +9629,20 @@
      },
      "builtin_instances_other": 8,
      "bytecode_len": 46
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "891716905682843925902450156737117851608350021580744529681213625812053574556"
+     ],
+     "steps": 72,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 8
+     },
+     "builtin_instances_other": 8,
+     "bytecode_len": 46
     }
    },
    "ratios_steps": {
@@ -8272,7 +9650,8 @@
     "fork": 0.988,
     "o1": 0.9518,
     "hairy": 0.8675,
-    "hairy_strict": 0.8675
+    "hairy_strict": 0.8675,
+    "standalone": 0.8675
    }
   },
   {
@@ -8280,7 +9659,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__poseidon_hash/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__poseidon_hash/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__poseidon_hash/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__poseidon_hash/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8329,6 +9709,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8400,6 +9785,20 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 125
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "634987193915071168318477000231297611214064422480474468134064099138807266127"
+     ],
+     "steps": 102,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "poseidon_builtin": 4
+     },
+     "builtin_instances_other": 4,
+     "bytecode_len": 125
     }
    },
    "ratios_steps": {
@@ -8407,7 +9806,8 @@
     "fork": 1.0,
     "o1": 1.0273,
     "hairy": 0.9273,
-    "hairy_strict": 0.9273
+    "hairy_strict": 0.9273,
+    "standalone": 0.9273
    }
   },
   {
@@ -8415,7 +9815,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__qm31_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__qm31_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__qm31_ops/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -8433,6 +9834,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: unsupported instruction in the O2 pilot: {QM31} [ap + 0] = [ap + -13] + [ap + -11]"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8519,6 +9925,23 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 103
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1614898502",
+      "917745592",
+      "1898876872",
+      "421135504"
+     ],
+     "steps": 58,
+     "memory_holes": 0,
+     "range_check": 10,
+     "builtins": {
+      "range_check_builtin": 10
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 103
     }
    },
    "ratios_steps": {
@@ -8526,7 +9949,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -8534,7 +9958,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__range_iterator/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__range_iterator/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__range_iterator/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__range_iterator/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8584,6 +10009,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8665,6 +10095,22 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 79
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "649",
+      "0",
+      "0"
+     ],
+     "steps": 142,
+     "memory_holes": 0,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 79
     }
    },
    "ratios_steps": {
@@ -8672,7 +10118,8 @@
     "fork": 1.0,
     "o1": 0.9882,
     "hairy": 0.8402,
-    "hairy_strict": 0.8402
+    "hairy_strict": 0.8402,
+    "standalone": 0.8402
    }
   },
   {
@@ -8680,7 +10127,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__range_signed/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__range_signed/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__range_signed/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__range_signed/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -8730,6 +10178,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -8806,6 +10259,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 69
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3618502788666131213697322783095070105623107215331596699973092056135872020418",
+      "0"
+     ],
+     "steps": 143,
+     "memory_holes": 0,
+     "range_check": 2,
+     "builtins": {
+      "range_check_builtin": 2
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 69
     }
    },
    "ratios_steps": {
@@ -8813,7 +10281,8 @@
     "fork": 1.0,
     "o1": 0.9257,
     "hairy": 0.7079,
-    "hairy_strict": 0.7079
+    "hairy_strict": 0.7079,
+    "standalone": 0.7079
    }
   },
   {
@@ -8821,7 +10290,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__recursion_fib/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__recursion_fib/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__recursion_fib/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__recursion_fib/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -8856,6 +10326,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 987,
+    "stock_holes": 988
    },
    "arms": {
     "upstream": {
@@ -8917,6 +10392,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 41
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "610"
+     ],
+     "steps": 16013,
+     "memory_holes": 987,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 41
     }
    },
    "ratios_steps": {
@@ -8924,7 +10411,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -8932,7 +10420,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__serde_roundtrip/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__serde_roundtrip/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -9015,6 +10504,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -9095,6 +10589,22 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 719
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "11",
+      "4841163514757658042476",
+      "1"
+     ],
+     "steps": 351,
+     "memory_holes": 0,
+     "range_check": 6,
+     "builtins": {
+      "range_check_builtin": 6
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 719
     }
    },
    "ratios_steps": {
@@ -9102,7 +10612,8 @@
     "fork": 1.0,
     "o1": 0.9903,
     "hairy": 0.8478,
-    "hairy_strict": 0.8478
+    "hairy_strict": 0.8478,
+    "standalone": 0.8478
    }
   },
   {
@@ -9110,7 +10621,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sha256_words/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sha256_words/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sha256_words/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 1: Error: constant segments are not supported by the O2 pilot",
@@ -9128,6 +10640,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 5,
+    "stock_holes": 6
    },
    "arms": {
     "upstream": {
@@ -9199,6 +10716,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 524
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 452,
+     "memory_holes": 5,
+     "range_check": 24,
+     "builtins": {
+      "range_check_builtin": 24
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 524
     }
    },
    "ratios_steps": {
@@ -9206,7 +10737,8 @@
     "fork": 0.9801,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -9214,7 +10746,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sha512_block/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sha512_block/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sha512_block/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 1: Error: constant segments are not supported by the O2 pilot",
@@ -9232,6 +10765,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 889,
+    "stock_holes": 890
    },
    "arms": {
     "upstream": {
@@ -9303,6 +10841,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 2016
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 1200,
+     "memory_holes": 889,
+     "range_check": 128,
+     "builtins": {
+      "range_check_builtin": 128
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 2016
     }
    },
    "ratios_steps": {
@@ -9310,7 +10862,8 @@
     "fork": 0.5317,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -9318,7 +10871,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__shifts_pow2/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__shifts_pow2/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__shifts_pow2/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__shifts_pow2/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -9367,6 +10921,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 3,
+    "stock_holes": 4
    },
    "arms": {
     "upstream": {
@@ -9443,6 +11002,21 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 260
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "7542668687916785700"
+     ],
+     "steps": 209,
+     "memory_holes": 3,
+     "range_check": 31,
+     "builtins": {
+      "bitwise_builtin": 1,
+      "range_check_builtin": 31
+     },
+     "builtin_instances_other": 1,
+     "bytecode_len": 260
     }
    },
    "ratios_steps": {
@@ -9450,7 +11024,8 @@
     "fork": 0.8189,
     "o1": 0.9173,
     "hairy": 0.8228,
-    "hairy_strict": 0.8228
+    "hairy_strict": 0.8228,
+    "standalone": 0.8228
    }
   },
   {
@@ -9458,7 +11033,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sint_ops/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sint_ops/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -9493,6 +11069,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 49,
+    "stock_holes": 50
    },
    "arms": {
     "upstream": {
@@ -9629,6 +11210,33 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 834
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+      "59",
+      "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+      "16",
+      "2147483646",
+      "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+      "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+      "64",
+      "508",
+      "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+      "65547",
+      "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+      "1111",
+      "1111"
+     ],
+     "steps": 767,
+     "memory_holes": 49,
+     "range_check": 95,
+     "builtins": {
+      "range_check_builtin": 95
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 834
     }
    },
    "ratios_steps": {
@@ -9636,7 +11244,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -9644,7 +11253,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__small_checks/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__small_checks/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__small_checks/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__small_checks/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -9696,6 +11306,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 18,
+    "stock_holes": 19
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -9767,6 +11382,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 145
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "60209",
+      "654"
+     ],
+     "steps": 46,
+     "memory_holes": 18,
+     "range_check": 2,
+     "builtins": {
+      "range_check_builtin": 2
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 145
     }
    },
    "ratios_steps": {
@@ -9774,7 +11404,8 @@
     "fork": 1.0,
     "o1": 0.913,
     "hairy": 0.913,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -9782,7 +11413,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_addresses/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_addresses/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -9818,6 +11450,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 2,
+    "stock_holes": 3
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -9888,6 +11525,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 105
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "7720"
+     ],
+     "steps": 84,
+     "memory_holes": 2,
+     "range_check": 15,
+     "builtins": {
+      "range_check_builtin": 15
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 105
     }
    },
    "ratios_steps": {
@@ -9895,7 +11546,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -9903,7 +11555,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_calls/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_calls/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_calls/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_calls/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -9952,6 +11605,11 @@
      "status": "declined",
      "reason": "metered Sierra"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 2,
+    "stock_holes": 3
    },
    "arms": {
     "upstream": {
@@ -10023,6 +11681,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 541
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "36358236379832110613604799887624062214924095"
+     ],
+     "steps": 262,
+     "memory_holes": 2,
+     "range_check": 6,
+     "builtins": {
+      "range_check_builtin": 6
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 541
     }
    },
    "ratios_steps": {
@@ -10030,7 +11702,8 @@
     "fork": 1.0,
     "o1": 1.0368,
     "hairy": 0.9632,
-    "hairy_strict": 0.9632
+    "hairy_strict": 0.9632,
+    "standalone": 0.9632
    }
   },
   {
@@ -10038,7 +11711,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_cheatcode/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_cheatcode/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_cheatcode/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 1: Error: constant segments are not supported by the O2 pilot",
@@ -10057,6 +11731,11 @@
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 12,
+    "stock_holes": 13
+   },
    "arms": {
     "upstream": {
      "status": "panic",
@@ -10127,6 +11806,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 118
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 40,
+     "memory_holes": 12,
+     "range_check": 1,
+     "builtins": {
+      "range_check_builtin": 1
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 118
     }
    },
    "ratios_steps": {
@@ -10134,7 +11827,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10142,7 +11836,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_events/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_events/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_events/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_events/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10177,6 +11872,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 39,
+    "stock_holes": 40
    },
    "arms": {
     "upstream": {
@@ -10238,6 +11938,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 149
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 42,
+     "memory_holes": 39,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 149
     }
    },
    "ratios_steps": {
@@ -10245,7 +11957,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10253,7 +11966,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_exec_info/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_exec_info/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_exec_info/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_exec_info/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10288,6 +12002,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 69,
+    "stock_holes": 70
    },
    "arms": {
     "upstream": {
@@ -10349,6 +12068,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 241
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 23,
+     "memory_holes": 69,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 241
     }
    },
    "ratios_steps": {
@@ -10356,7 +12087,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10364,7 +12096,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_secp256k1/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_secp256k1/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_secp256k1/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_secp256k1/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10399,6 +12132,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 84,
+    "stock_holes": 85
    },
    "arms": {
     "upstream": {
@@ -10460,6 +12198,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 448
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 30,
+     "memory_holes": 84,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 448
     }
    },
    "ratios_steps": {
@@ -10467,7 +12217,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10475,7 +12226,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_secp256r1/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_secp256r1/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_secp256r1/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_secp256r1/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10510,6 +12262,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 84,
+    "stock_holes": 85
    },
    "arms": {
     "upstream": {
@@ -10571,6 +12328,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 448
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 30,
+     "memory_holes": 84,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 448
     }
    },
    "ratios_steps": {
@@ -10578,7 +12347,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10586,7 +12356,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_storage/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__sn_storage/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__sn_storage/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__sn_storage/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10621,6 +12392,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 153,
+    "stock_holes": 154
    },
    "arms": {
     "upstream": {
@@ -10692,6 +12468,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 43,
+     "memory_holes": 153,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 399
     }
    },
    "ratios_steps": {
@@ -10699,7 +12489,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10707,7 +12498,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__snapshots_bytes31/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__snapshots_bytes31/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__snapshots_bytes31/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__snapshots_bytes31/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10742,6 +12534,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -10803,6 +12600,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 82
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "448378203254"
+     ],
+     "steps": 47,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 82
     }
    },
    "ratios_steps": {
@@ -10810,7 +12619,8 @@
     "fork": 1.0426,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10818,7 +12628,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__span_slice/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__span_slice/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__span_slice/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__span_slice/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10853,6 +12664,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -10924,6 +12740,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 317
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "520"
+     ],
+     "steps": 190,
+     "memory_holes": 0,
+     "range_check": 11,
+     "builtins": {
+      "range_check_builtin": 11
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 317
     }
    },
    "ratios_steps": {
@@ -10931,7 +12761,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -10939,7 +12770,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__storage_roundtrip/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__storage_roundtrip/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__storage_roundtrip/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__storage_roundtrip/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -10974,6 +12806,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 9,
+    "stock_holes": 10
    },
    "arms": {
     "upstream": {
@@ -11045,6 +12882,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 59
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "287454020"
+     ],
+     "steps": 17,
+     "memory_holes": 9,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 59
     }
    },
    "ratios_steps": {
@@ -11052,7 +12903,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11060,7 +12912,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__struct_option/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__struct_option/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__struct_option/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__struct_option/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11095,6 +12948,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 30,
+    "stock_holes": 31
    },
    "arms": {
     "upstream": {
@@ -11166,6 +13024,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 260
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "49"
+     ],
+     "steps": 92,
+     "memory_holes": 30,
+     "range_check": 11,
+     "builtins": {
+      "range_check_builtin": 11
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 260
     }
    },
    "ratios_steps": {
@@ -11173,7 +13045,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11181,7 +13054,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__tuple_struct/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__tuple_struct/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11216,6 +13090,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 8,
+    "stock_holes": 9
    },
    "arms": {
     "upstream": {
@@ -11287,6 +13166,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 344
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "22"
+     ],
+     "steps": 55,
+     "memory_holes": 8,
+     "range_check": 8,
+     "builtins": {
+      "range_check_builtin": 8
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 344
     }
    },
    "ratios_steps": {
@@ -11294,7 +13187,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11302,7 +13196,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__tx_nonce_hash/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__tx_nonce_hash/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__tx_nonce_hash/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__tx_nonce_hash/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -11366,6 +13261,11 @@
      "status": "declined",
      "reason": "metered Sierra"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 52,
+    "stock_holes": 53
    },
    "arms": {
     "upstream": {
@@ -11452,6 +13352,23 @@
      },
      "builtin_instances_other": 21,
      "bytecode_len": 1179
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3",
+      "2",
+      "2689930813074318993557612584562574963120928567999388684693787537811628260365"
+     ],
+     "steps": 957,
+     "memory_holes": 52,
+     "range_check": 19,
+     "builtins": {
+      "poseidon_builtin": 21,
+      "range_check_builtin": 19
+     },
+     "builtin_instances_other": 21,
+     "bytecode_len": 1179
     }
    },
    "ratios_steps": {
@@ -11459,7 +13376,8 @@
     "fork": 0.998,
     "o1": 1.0358,
     "hairy": 0.9795,
-    "hairy_strict": 0.9795
+    "hairy_strict": 0.9795,
+    "standalone": 0.9795
    }
   },
   {
@@ -11467,7 +13385,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u128_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u128_math/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11502,6 +13421,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 10,
+    "stock_holes": 11
    },
    "arms": {
     "upstream": {
@@ -11573,6 +13497,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 191
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "402969124290185155160749"
+     ],
+     "steps": 65,
+     "memory_holes": 10,
+     "range_check": 16,
+     "builtins": {
+      "range_check_builtin": 16
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 191
     }
    },
    "ratios_steps": {
@@ -11580,7 +13518,8 @@
     "fork": 0.6462,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11588,7 +13527,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u16_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u16_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u16_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u16_math/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11623,6 +13563,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -11694,6 +13639,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 137
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "111"
+     ],
+     "steps": 3159,
+     "memory_holes": 0,
+     "range_check": 584,
+     "builtins": {
+      "range_check_builtin": 584
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 137
     }
    },
    "ratios_steps": {
@@ -11701,7 +13660,8 @@
     "fork": 0.7525,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11709,7 +13669,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_checked_math/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_checked_math/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -11758,6 +13719,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 91,
+    "stock_holes": 92
    },
    "arms": {
     "upstream": {
@@ -11844,6 +13810,23 @@
      },
      "builtin_instances_other": 50,
      "bytecode_len": 804
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "18446744073709551662",
+      "340282366920938463426481119284349108224",
+      "4"
+     ],
+     "steps": 1388,
+     "memory_holes": 91,
+     "range_check": 237,
+     "builtins": {
+      "bitwise_builtin": 50,
+      "range_check_builtin": 237
+     },
+     "builtin_instances_other": 50,
+     "bytecode_len": 804
     }
    },
    "ratios_steps": {
@@ -11851,7 +13834,8 @@
     "fork": 0.9528,
     "o1": 1.0021,
     "hairy": 0.9921,
-    "hairy_strict": 0.9921
+    "hairy_strict": 0.9921,
+    "standalone": 0.9921
    }
   },
   {
@@ -11859,7 +13843,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_divmod/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_divmod/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_divmod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_divmod/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -11894,6 +13879,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -11965,6 +13955,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 205
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "270"
+     ],
+     "steps": 3814,
+     "memory_holes": 0,
+     "range_check": 986,
+     "builtins": {
+      "range_check_builtin": 986
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 205
     }
    },
    "ratios_steps": {
@@ -11972,7 +13976,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -11980,7 +13985,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_inv_mod/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -12015,6 +14021,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 255,
+    "stock_holes": 256
    },
    "arms": {
     "upstream": {
@@ -12141,6 +14152,31 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1611
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "6",
+      "0",
+      "57005",
+      "0",
+      "57005",
+      "0",
+      "58249283721530234252487786659161131326",
+      "213159176564637656405853759210991267241",
+      "9",
+      "0",
+      "1",
+      "2"
+     ],
+     "steps": 1234,
+     "memory_holes": 255,
+     "range_check": 392,
+     "builtins": {
+      "range_check_builtin": 392
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 1611
     }
    },
    "ratios_steps": {
@@ -12148,7 +14184,8 @@
     "fork": 0.953,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12156,7 +14193,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_math/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -12191,6 +14229,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 21,
+    "stock_holes": 22
    },
    "arms": {
     "upstream": {
@@ -12267,6 +14310,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 564
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "340277174624079928635746076935438991362",
+      "5192296858534827628530496329220095"
+     ],
+     "steps": 262,
+     "memory_holes": 21,
+     "range_check": 64,
+     "builtins": {
+      "range_check_builtin": 64
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 564
     }
    },
    "ratios_steps": {
@@ -12274,7 +14332,8 @@
     "fork": 0.9351,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12282,7 +14341,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u256_muldiv/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u256_muldiv/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -12317,6 +14377,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 54,
+    "stock_holes": 55
    },
    "arms": {
     "upstream": {
@@ -12408,6 +14473,24 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 778
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "300741930768558600223485257950031591518",
+      "1",
+      "52910052428571428571429",
+      "0",
+      "1"
+     ],
+     "steps": 1035,
+     "memory_holes": 54,
+     "range_check": 297,
+     "builtins": {
+      "range_check_builtin": 297
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 778
     }
    },
    "ratios_steps": {
@@ -12415,7 +14498,8 @@
     "fork": 0.8319,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12423,7 +14507,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u32_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u32_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u32_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u32_math/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -12474,6 +14559,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 8,
+    "stock_holes": 9
    },
    "arms": {
     "upstream": {
@@ -12545,6 +14635,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 124
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "4001508"
+     ],
+     "steps": 38,
+     "memory_holes": 8,
+     "range_check": 9,
+     "builtins": {
+      "range_check_builtin": 9
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 124
     }
    },
    "ratios_steps": {
@@ -12552,7 +14656,8 @@
     "fork": 0.5526,
     "o1": 0.7632,
     "hairy": 0.7632,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12560,7 +14665,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u512_divmod/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u512_divmod/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -12595,6 +14701,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 8,
+    "stock_holes": 9
    },
    "arms": {
     "upstream": {
@@ -12671,6 +14782,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 528
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "211365762060409661392506941321496688378",
+      "8848607073302967349"
+     ],
+     "steps": 330,
+     "memory_holes": 8,
+     "range_check": 99,
+     "builtins": {
+      "range_check_builtin": 99
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 528
     }
    },
    "ratios_steps": {
@@ -12678,7 +14804,8 @@
     "fork": 0.8242,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12686,7 +14813,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u64_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u64_math/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -12737,6 +14865,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 11,
+    "stock_holes": 12
    },
    "arms": {
     "upstream": {
@@ -12808,6 +14941,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 132
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1"
+     ],
+     "steps": 30,
+     "memory_holes": 11,
+     "range_check": 4,
+     "builtins": {
+      "range_check_builtin": 4
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 132
     }
    },
    "ratios_steps": {
@@ -12815,7 +14962,8 @@
     "fork": 0.8667,
     "o1": 0.9,
     "hairy": 0.9,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12823,7 +14971,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__u8_math/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__u8_math/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -12874,6 +15023,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 9,
+    "stock_holes": 10
    },
    "arms": {
     "upstream": {
@@ -12950,6 +15104,21 @@
      },
      "builtin_instances_other": 3,
      "bytecode_len": 158
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "4"
+     ],
+     "steps": 71,
+     "memory_holes": 9,
+     "range_check": 12,
+     "builtins": {
+      "bitwise_builtin": 3,
+      "range_check_builtin": 12
+     },
+     "builtin_instances_other": 3,
+     "bytecode_len": 158
     }
    },
    "ratios_steps": {
@@ -12957,7 +15126,8 @@
     "fork": 0.8451,
     "o1": 0.9437,
     "hairy": 0.9437,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -12965,7 +15135,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__uint_narrow/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__uint_narrow/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__uint_narrow/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__uint_narrow/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -13000,6 +15171,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 45,
+    "stock_holes": 46
    },
    "arms": {
     "upstream": {
@@ -13106,6 +15282,27 @@
      },
      "builtin_instances_other": 3,
      "bytecode_len": 290
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "65535255015",
+      "9001000",
+      "800",
+      "180001",
+      "8000000011",
+      "1111",
+      "225180789780528"
+     ],
+     "steps": 335,
+     "memory_holes": 45,
+     "range_check": 63,
+     "builtins": {
+      "bitwise_builtin": 3,
+      "range_check_builtin": 63
+     },
+     "builtin_instances_other": 3,
+     "bytecode_len": 290
     }
    },
    "ratios_steps": {
@@ -13113,7 +15310,8 @@
     "fork": 0.9881,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -13121,7 +15319,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__unreachable_branch/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__unreachable_branch/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__unreachable_branch/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__unreachable_branch/base.casm.json --memory-profile"
    },
    "notes": [
     "fork: exit 1: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
@@ -13157,6 +15356,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -13206,13 +15410,26 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 11
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "13"
+     ],
+     "steps": 6,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 11
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -13220,7 +15437,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__wide_mul/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__wide_mul/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/corpus__wide_mul/base.sierra.json --casm $BOARD_WORK/unmetered/corpus__wide_mul/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -13255,6 +15473,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 8,
+    "stock_holes": 9
    },
    "arms": {
     "upstream": {
@@ -13331,6 +15554,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 98
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "338770000845734292496283739521080623105",
+      "1311768467294899695"
+     ],
+     "steps": 45,
+     "memory_holes": 8,
+     "range_check": 10,
+     "builtins": {
+      "range_check_builtin": 10
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 98
     }
    },
    "ratios_steps": {
@@ -13338,7 +15576,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -13346,7 +15585,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__bubble_sort/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__bubble_sort/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__bubble_sort/base.sierra.json --casm $BOARD_WORK/unmetered/programs__bubble_sort/base.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -13432,6 +15672,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -13502,6 +15747,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 507
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "10057"
+     ],
+     "steps": 276239,
+     "memory_holes": 0,
+     "range_check": 17577,
+     "builtins": {
+      "range_check_builtin": 17577
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 507
     }
    },
    "ratios_steps": {
@@ -13509,7 +15768,8 @@
     "fork": 0.8237,
     "o1": 0.9963,
     "hairy": 0.9932,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -13517,7 +15777,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__dict_heavy/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__dict_heavy/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__dict_heavy/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__dict_heavy/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -13571,6 +15832,11 @@
      "status": "declined",
      "reason": "metered Sierra"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 803,
+    "stock_holes": 804
    },
    "arms": {
     "upstream": {
@@ -13642,6 +15908,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 512
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "79800"
+     ],
+     "steps": 45949,
+     "memory_holes": 803,
+     "range_check": 8446,
+     "builtins": {
+      "range_check_builtin": 8446
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 512
     }
    },
    "ratios_steps": {
@@ -13649,7 +15929,8 @@
     "fork": 1.0,
     "o1": 0.9994,
     "hairy": 0.9987,
-    "hairy_strict": 0.9987
+    "hairy_strict": 0.9987,
+    "standalone": 0.9987
    }
   },
   {
@@ -13657,7 +15938,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__ec_scalar_chain/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__ec_scalar_chain/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__ec_scalar_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__ec_scalar_chain/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -13706,6 +15988,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -13777,6 +16064,20 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 196
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "784351209361992529924286308413619523468438278208861258663995048917217307909"
+     ],
+     "steps": 364,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "ec_op_builtin": 20
+     },
+     "builtin_instances_other": 20,
+     "bytecode_len": 196
     }
    },
    "ratios_steps": {
@@ -13784,7 +16085,8 @@
     "fork": 1.0,
     "o1": 0.8523,
     "hairy": 0.7679,
-    "hairy_strict": 0.7679
+    "hairy_strict": 0.7679,
+    "standalone": 0.7679
    }
   },
   {
@@ -13792,7 +16094,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__fib_iterative/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__fib_iterative/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__fib_iterative/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__fib_iterative/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -13841,6 +16144,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 3,
+    "stock_holes": 4
    },
    "arms": {
     "upstream": {
@@ -13902,6 +16210,18 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 128
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1599119980227962044111348030683383151812559785590157610253247579008834592812"
+     ],
+     "steps": 30025,
+     "memory_holes": 3,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 128
     }
    },
    "ratios_steps": {
@@ -13909,7 +16229,8 @@
     "fork": 1.0,
     "o1": 0.8002,
     "hairy": 0.6003,
-    "hairy_strict": 0.6003
+    "hairy_strict": 0.6003,
+    "standalone": 0.6003
    }
   },
   {
@@ -13917,7 +16238,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__fib_u128/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__fib_u128/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__fib_u128/base.sierra.json --casm $BOARD_WORK/unmetered/programs__fib_u128/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -13952,6 +16274,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -14023,6 +16350,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 299
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "318049157550751207265021356033238501173"
+     ],
+     "steps": 7659,
+     "memory_holes": 0,
+     "range_check": 946,
+     "builtins": {
+      "range_check_builtin": 946
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 299
     }
    },
    "ratios_steps": {
@@ -14030,7 +16371,8 @@
     "fork": 0.9526,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -14038,7 +16380,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__pedersen_chain/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__pedersen_chain/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__pedersen_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__pedersen_chain/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14087,6 +16430,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -14158,6 +16506,20 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 105
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "2358627702542961939736331848492602126249704213588537153901490682686837321416"
+     ],
+     "steps": 2329,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 256
+     },
+     "builtin_instances_other": 256,
+     "bytecode_len": 105
     }
    },
    "ratios_steps": {
@@ -14165,7 +16527,8 @@
     "fork": 0.9997,
     "o1": 0.836,
     "hairy": 0.7532,
-    "hairy_strict": 0.7532
+    "hairy_strict": 0.7532,
+    "standalone": 0.7532
    }
   },
   {
@@ -14173,7 +16536,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__poseidon_chain/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__poseidon_chain/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__poseidon_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__poseidon_chain/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14222,6 +16586,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -14293,6 +16662,20 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 127
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3132302137196833110001276774462042487825531660204731606970507578994915464413"
+     ],
+     "steps": 3102,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "poseidon_builtin": 256
+     },
+     "builtin_instances_other": 256,
+     "bytecode_len": 127
     }
    },
    "ratios_steps": {
@@ -14300,7 +16683,8 @@
     "fork": 1.0,
     "o1": 0.8693,
     "hairy": 0.803,
-    "hairy_strict": 0.803
+    "hairy_strict": 0.803,
+    "standalone": 0.803
    }
   },
   {
@@ -14308,7 +16692,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__sha256_block/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__sha256_block/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__sha256_block/base.sierra.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores not used: exit 1: Error: constant segments are not supported by the O2 pilot",
@@ -14326,6 +16711,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 1,
+    "stock_holes": 2
    },
    "arms": {
     "upstream": {
@@ -14397,6 +16787,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 548
+    },
+    "standalone": {
+     "status": "panic",
+     "values": [
+      "7271647275966422122720959977524812442984819"
+     ],
+     "steps": 5516,
+     "memory_holes": 1,
+     "range_check": 515,
+     "builtins": {
+      "range_check_builtin": 515
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 548
     }
    },
    "ratios_steps": {
@@ -14404,7 +16808,8 @@
     "fork": 0.996,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -14412,7 +16817,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u256_mulmod/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u256_mulmod/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u256_mulmod/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/programs__u256_mulmod/o2.o2.casm.json --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14461,6 +16867,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 1600,
+    "stock_holes": 1601
    },
    "arms": {
     "upstream": {
@@ -14537,6 +16948,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 641
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "31314731919875899294618079840534338177",
+      "4090098069840308130363142576719479518"
+     ],
+     "steps": 66038,
+     "memory_holes": 1600,
+     "range_check": 19800,
+     "builtins": {
+      "range_check_builtin": 19800
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 641
     }
    },
    "ratios_steps": {
@@ -14544,7 +16970,8 @@
     "fork": 0.8295,
     "o1": 0.9825,
     "hairy": 0.9708,
-    "hairy_strict": 0.9708
+    "hairy_strict": 0.9708,
+    "standalone": 0.9708
    }
   },
   {
@@ -14552,7 +16979,8 @@
    "mode": "unmetered",
    "input": [],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json --casm $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.casm.json --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -14587,6 +17015,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 276,
+    "stock_holes": 277
    },
    "arms": {
     "upstream": {
@@ -14663,6 +17096,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 633
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "217778754263185346070984745397852969117",
+      "125176258974990032681387000740457999383"
+     ],
+     "steps": 13391,
+     "memory_holes": 276,
+     "range_check": 4000,
+     "builtins": {
+      "range_check_builtin": 4000
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 633
     }
    },
    "ratios_steps": {
@@ -14670,7 +17118,8 @@
     "fork": 0.8267,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -14680,7 +17129,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json --casm $BOARD_WORK/unmetered/parity__array_sort/base.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14789,6 +17239,11 @@
     "loops": [],
     "status": "no-rewrite"
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 2946,
+    "stock_holes": 2947
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -14875,6 +17330,23 @@
      "builtin_instances_other": 0,
      "bytecode_len": 538
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "43680",
+      "0",
+      "1024",
+      "1769296"
+     ],
+     "steps": 94895,
+     "memory_holes": 2946,
+     "range_check": 4161,
+     "builtins": {
+      "range_check_builtin": 4161
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 538
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -14905,6 +17377,7 @@
     "o1": 0.9968,
     "hairy": 0.9914,
     "hairy_strict": 1.0,
+    "standalone": 1.0,
     "cairo0": 1.0634
    },
    "ratios_steps_vs_cairo0": {
@@ -14913,6 +17386,7 @@
     "o1": 0.9374,
     "hairy": 0.9323,
     "hairy_strict": 0.9404,
+    "standalone": 0.9404,
     "cairo0": 1.0
    }
   },
@@ -14925,7 +17399,8 @@
     "100"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --arg 8 --arg 8 --arg 100"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --arg 8 --arg 8 --arg 100",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__dict_transfers/o2.o2.casm.json --arg 8 --arg 8 --arg 100 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -14990,6 +17465,11 @@
      "status": "declined",
      "reason": "metered Sierra"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 760,
+    "stock_holes": 761
    },
    "arms": {
     "upstream": {
@@ -15072,6 +17552,22 @@
      "builtin_instances_other": 0,
      "bytecode_len": 917
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "800",
+      "2928",
+      "64"
+     ],
+     "steps": 8241,
+     "memory_holes": 760,
+     "range_check": 1204,
+     "builtins": {
+      "range_check_builtin": 1204
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 917
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -15101,6 +17597,7 @@
     "o1": 0.9984,
     "hairy": 0.9964,
     "hairy_strict": 0.9964,
+    "standalone": 0.9964,
     "cairo0": 0.9749
    },
    "ratios_steps_vs_cairo0": {
@@ -15109,6 +17606,7 @@
     "o1": 1.0242,
     "hairy": 1.0221,
     "hairy_strict": 1.0221,
+    "standalone": 1.0221,
     "cairo0": 1.0
    }
   },
@@ -15121,7 +17619,8 @@
     "12345"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__div12289/base.sierra.json --arg 256 --arg 16777213 --arg 12345"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__div12289/base.sierra.json --arg 256 --arg 16777213 --arg 12345",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__div12289/base.sierra.json --casm $BOARD_WORK/unmetered/parity__div12289/base.fold.casm.json --arg 256 --arg 16777213 --arg 12345 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -15284,6 +17783,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -15360,6 +17864,21 @@
      "builtin_instances_other": 0,
      "bytecode_len": 393
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "44560970",
+      "1632310"
+     ],
+     "steps": 248,
+     "memory_holes": 0,
+     "range_check": 56,
+     "builtins": {
+      "range_check_builtin": 56
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 393
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -15389,6 +17908,7 @@
     "o1": 0.9294,
     "hairy": 0.023,
     "hairy_strict": 0.023,
+    "standalone": 0.023,
     "cairo0": 0.7384
    },
    "ratios_steps_vs_cairo0": {
@@ -15397,6 +17917,7 @@
     "o1": 1.2586,
     "hairy": 0.0312,
     "hairy_strict": 0.0312,
+    "standalone": 0.0312,
     "cairo0": 1.0
    }
   },
@@ -15408,7 +17929,8 @@
     "0"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__felt_loop/base.sierra.json --arg 1000 --arg 0"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__felt_loop/base.sierra.json --arg 1000 --arg 0",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__felt_loop/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__felt_loop/o2.power.casm.json --arg 1000 --arg 0 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -15515,6 +18037,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -15576,6 +18103,18 @@
      "builtin_instances_other": 0,
      "bytecode_len": 101
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+     ],
+     "steps": 422,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 101
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -15602,6 +18141,7 @@
     "o1": 0.7506,
     "hairy": 0.0527,
     "hairy_strict": 0.0527,
+    "standalone": 0.0527,
     "cairo0": 0.6253
    },
    "ratios_steps_vs_cairo0": {
@@ -15610,6 +18150,7 @@
     "o1": 1.2004,
     "hairy": 0.0842,
     "hairy_strict": 0.0842,
+    "standalone": 0.0842,
     "cairo0": 1.0
    }
   },
@@ -15622,7 +18163,8 @@
     "1000"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__fib/base.sierra.json --arg 0 --arg 1 --arg 1000"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__fib/base.sierra.json --arg 0 --arg 1 --arg 1000",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__fib/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__fib/o2.power.casm.json --arg 0 --arg 1 --arg 1000 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -15738,6 +18280,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -15809,6 +18356,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 143
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "136380566276010706690742754800077408887173906373294333363333681744450488681"
+     ],
+     "steps": 576,
+     "memory_holes": 0,
+     "range_check": 1,
+     "builtins": {
+      "range_check_builtin": 1
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 143
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -15835,6 +18396,7 @@
     "o1": 0.8759,
     "hairy": 0.0718,
     "hairy_strict": 0.0718,
+    "standalone": 0.0718,
     "cairo0": 0.4996
    },
    "ratios_steps_vs_cairo0": {
@@ -15843,6 +18405,7 @@
     "o1": 1.7532,
     "hairy": 0.1437,
     "hairy_strict": 0.1437,
+    "standalone": 0.1437,
     "cairo0": 1.0
    }
   },
@@ -15853,7 +18416,8 @@
     "20"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__fib_rec/base.sierra.json --arg 20"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__fib_rec/base.sierra.json --arg 20",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__fib_rec/base.sierra.json --casm $BOARD_WORK/unmetered/parity__fib_rec/base.casm.json --arg 20 --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -15888,6 +18452,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 10946,
+    "stock_holes": 10947
    },
    "arms": {
     "upstream": {
@@ -15950,6 +18519,18 @@
      "builtin_instances_other": 0,
      "bytecode_len": 29
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "6765"
+     ],
+     "steps": 177712,
+     "memory_holes": 10946,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 29
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -15975,6 +18556,7 @@
     "o1": 1.0,
     "hairy": 1.0,
     "hairy_strict": 1.0,
+    "standalone": 1.0,
     "cairo0": 1.0
    },
    "ratios_steps_vs_cairo0": {
@@ -15983,6 +18565,7 @@
     "o1": 1.0,
     "hairy": 1.0,
     "hairy_strict": 1.0,
+    "standalone": 1.0,
     "cairo0": 1.0
    }
   },
@@ -15994,7 +18577,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__pedersen_chain/base.sierra.json --arg 0 --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__pedersen_chain/base.sierra.json --arg 0 --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__pedersen_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__pedersen_chain/o2.unroll.casm.json --arg 0 --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -16107,6 +18691,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -16178,6 +18767,20 @@
      "builtin_instances_other": 64,
      "bytecode_len": 73
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+     ],
+     "steps": 417,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 64
+     },
+     "builtin_instances_other": 64,
+     "bytecode_len": 73
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -16206,6 +18809,7 @@
     "o1": 0.8089,
     "hairy": 0.6376,
     "hairy_strict": 0.6376,
+    "standalone": 0.6376,
     "cairo0": 0.7034
    },
    "ratios_steps_vs_cairo0": {
@@ -16214,6 +18818,7 @@
     "o1": 1.15,
     "hairy": 0.9065,
     "hairy_strict": 0.9065,
+    "standalone": 0.9065,
     "cairo0": 1.0
    }
   },
@@ -16225,7 +18830,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__poseidon_chain/base.sierra.json --arg 0 --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__poseidon_chain/base.sierra.json --arg 0 --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__poseidon_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__poseidon_chain/o2.unroll.casm.json --arg 0 --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -16338,6 +18944,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -16409,6 +19020,20 @@
      "builtin_instances_other": 64,
      "bytecode_len": 79
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+     ],
+     "steps": 482,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "poseidon_builtin": 64
+     },
+     "builtin_instances_other": 64,
+     "bytecode_len": 79
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -16437,6 +19062,7 @@
     "o1": 0.8402,
     "hairy": 0.6164,
     "hairy_strict": 0.6164,
+    "standalone": 0.6164,
     "cairo0": 0.6726
    },
    "ratios_steps_vs_cairo0": {
@@ -16445,6 +19071,7 @@
     "o1": 1.249,
     "hairy": 0.9163,
     "hairy_strict": 0.9163,
+    "standalone": 0.9163,
     "cairo0": 1.0
    }
   },
@@ -16456,7 +19083,8 @@
     "256"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__recurrence/base.sierra.json --arg 17 --arg 256"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__recurrence/base.sierra.json --arg 17 --arg 256",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__recurrence/base.sierra.json --casm $BOARD_WORK/unmetered/parity__recurrence/base.fold.casm.json --arg 17 --arg 256 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -16609,6 +19237,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -16680,6 +19313,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 891
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3017"
+     ],
+     "steps": 93,
+     "memory_holes": 0,
+     "range_check": 10,
+     "builtins": {
+      "range_check_builtin": 10
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 891
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -16708,6 +19355,7 @@
     "o1": 0.9608,
     "hairy": 0.0145,
     "hairy_strict": 0.0145,
+    "standalone": 0.0145,
     "cairo0": 0.5996
    },
    "ratios_steps_vs_cairo0": {
@@ -16716,6 +19364,7 @@
     "o1": 1.6023,
     "hairy": 0.0241,
     "hairy_strict": 0.0241,
+    "standalone": 0.0241,
     "cairo0": 1.0
    }
   },
@@ -16728,7 +19377,8 @@
     "5"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json --arg 300 --arg 1000 --arg 5"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json --arg 300 --arg 1000 --arg 5",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json --casm $BOARD_WORK/unmetered/parity__u128_checked/base.fold.casm.json --arg 300 --arg 1000 --arg 5 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -16886,6 +19536,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -16957,6 +19612,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 357
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "8955525376095528800"
+     ],
+     "steps": 38,
+     "memory_holes": 0,
+     "range_check": 2,
+     "builtins": {
+      "range_check_builtin": 2
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 357
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -16984,6 +19653,7 @@
     "o1": 0.5977,
     "hairy": 0.0019,
     "hairy_strict": 0.0019,
+    "standalone": 0.0019,
     "cairo0": 0.4776
    },
    "ratios_steps_vs_cairo0": {
@@ -16992,6 +19662,7 @@
     "o1": 1.2516,
     "hairy": 0.004,
     "hairy_strict": 0.004,
+    "standalone": 0.004,
     "cairo0": 1.0
    }
   },
@@ -17005,7 +19676,8 @@
     "78876037347534273875487275672"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__u256_arith/base.sierra.json --arg 32 --arg 24197857200151252728969465429440056815 --arg 1 --arg 78876037347534273875487275672"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__u256_arith/base.sierra.json --arg 32 --arg 24197857200151252728969465429440056815 --arg 1 --arg 78876037347534273875487275672",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__u256_arith/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/parity__u256_arith/o2.o2_checked.casm.json --arg 32 --arg 24197857200151252728969465429440056815 --arg 1 --arg 78876037347534273875487275672 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17070,6 +19742,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 393,
+    "stock_holes": 394
    },
    "arms": {
     "upstream": {
@@ -17147,6 +19824,21 @@
      "builtin_instances_other": 0,
      "bytecode_len": 447
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "336148600076135087053643710892094194560",
+      "2703520000084376879262497535356"
+     ],
+     "steps": 5052,
+     "memory_holes": 393,
+     "range_check": 1089,
+     "builtins": {
+      "range_check_builtin": 1089
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 447
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -17175,6 +19867,7 @@
     "o1": 0.9711,
     "hairy": 0.9413,
     "hairy_strict": 0.9413,
+    "standalone": 0.9413,
     "cairo0": 1.5413
    },
    "ratios_steps_vs_cairo0": {
@@ -17183,6 +19876,7 @@
     "o1": 0.6301,
     "hairy": 0.6107,
     "hairy_strict": 0.6107,
+    "standalone": 0.6107,
     "cairo0": 1.0
    }
   },
@@ -17193,7 +19887,8 @@
     "1000"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__felt_loop/base.sierra.json --arg 1000"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__felt_loop/base.sierra.json --arg 1000",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__felt_loop/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/o1__felt_loop/o2.power.casm.json --arg 1000 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17378,6 +20073,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -17439,6 +20139,18 @@
      "builtin_instances_other": 0,
      "bytecode_len": 102
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1186455801316998552436353814639304052132229156694150005755800560588816111555"
+     ],
+     "steps": 422,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {},
+     "builtin_instances_other": 0,
+     "bytecode_len": 102
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -17464,6 +20176,7 @@
     "o1": 0.7506,
     "hairy": 0.0527,
     "hairy_strict": 0.0527,
+    "standalone": 0.0527,
     "cairo0": 0.5007
    },
    "ratios_steps_vs_cairo0": {
@@ -17472,6 +20185,7 @@
     "o1": 1.4991,
     "hairy": 0.1052,
     "hairy_strict": 0.1052,
+    "standalone": 0.1052,
     "cairo0": 1.0
    }
   },
@@ -17482,7 +20196,8 @@
     "1000"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__fib/base.sierra.json --arg 1000"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__fib/base.sierra.json --arg 1000",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__fib/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/o1__fib/o2.power.casm.json --arg 1000 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17682,6 +20397,11 @@
      "reason": "no eligible pointer loop"
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -17753,6 +20473,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 145
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "136380566276010706690742754800077408887173906373294333363333681744450488681"
+     ],
+     "steps": 576,
+     "memory_holes": 0,
+     "range_check": 1,
+     "builtins": {
+      "range_check_builtin": 1
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 145
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -17778,6 +20512,7 @@
     "o1": 0.8759,
     "hairy": 0.0718,
     "hairy_strict": 0.0718,
+    "standalone": 0.0718,
     "cairo0": 0.3754
    },
    "ratios_steps_vs_cairo0": {
@@ -17786,6 +20521,7 @@
     "o1": 2.333,
     "hairy": 0.1912,
     "hairy_strict": 0.1912,
+    "standalone": 0.1912,
     "cairo0": 1.0
    }
   },
@@ -17796,7 +20532,8 @@
     "256"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json --arg 256"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json --arg 256",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json --casm $BOARD_WORK/unmetered/o1__recurrence/base.fold.casm.json --arg 256 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -17966,6 +20703,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -18037,6 +20779,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 911
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3017"
+     ],
+     "steps": 93,
+     "memory_holes": 0,
+     "range_check": 10,
+     "builtins": {
+      "range_check_builtin": 10
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 911
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -18065,6 +20821,7 @@
     "o1": 0.722,
     "hairy": 0.0145,
     "hairy_strict": 0.0145,
+    "standalone": 0.0145,
     "cairo0": 0.4419
    },
    "ratios_steps_vs_cairo0": {
@@ -18073,6 +20830,7 @@
     "o1": 1.6337,
     "hairy": 0.0329,
     "hairy_strict": 0.0329,
+    "standalone": 0.0329,
     "cairo0": 1.0
    }
   },
@@ -18083,7 +20841,8 @@
     "300"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json --arg 300"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json --arg 300",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json --casm $BOARD_WORK/unmetered/o1__u128_checked/base.fold.casm.json --arg 300 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -18253,6 +21012,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -18324,6 +21088,20 @@
      "builtin_instances_other": 0,
      "bytecode_len": 355
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "8955525376095528800"
+     ],
+     "steps": 38,
+     "memory_holes": 0,
+     "range_check": 2,
+     "builtins": {
+      "range_check_builtin": 2
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 355
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -18353,6 +21131,7 @@
     "o1": 0.6275,
     "hairy": 0.0019,
     "hairy_strict": 0.0019,
+    "standalone": 0.0019,
     "cairo0": 0.3287
    },
    "ratios_steps_vs_cairo0": {
@@ -18361,6 +21140,7 @@
     "o1": 1.9093,
     "hairy": 0.0057,
     "hairy_strict": 0.0057,
+    "standalone": 0.0057,
     "cairo0": 1.0
    }
   },
@@ -18371,7 +21151,8 @@
     "256"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__div12289/base.sierra.json --arg 256"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__div12289/base.sierra.json --arg 256",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__div12289/base.sierra.json --casm $BOARD_WORK/unmetered/o1__div12289/base.fold.casm.json --arg 256 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -18547,6 +21328,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -18623,6 +21409,21 @@
      "builtin_instances_other": 0,
      "bytecode_len": 394
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "44560970",
+      "1632310"
+     ],
+     "steps": 248,
+     "memory_holes": 0,
+     "range_check": 56,
+     "builtins": {
+      "range_check_builtin": 56
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 394
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -18652,6 +21453,7 @@
     "o1": 0.9768,
     "hairy": 0.023,
     "hairy_strict": 0.023,
+    "standalone": 0.023,
     "cairo0": 0.4297
    },
    "ratios_steps_vs_cairo0": {
@@ -18660,6 +21462,7 @@
     "o1": 2.2732,
     "hairy": 0.0536,
     "hairy_strict": 0.0536,
+    "standalone": 0.0536,
     "cairo0": 1.0
    }
   },
@@ -18670,7 +21473,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__pedersen_chain/base.sierra.json --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__pedersen_chain/base.sierra.json --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__pedersen_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/o1__pedersen_chain/o2.unroll.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -18845,6 +21649,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -18916,6 +21725,20 @@
      "builtin_instances_other": 64,
      "bytecode_len": 74
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "1558994889591571684473548161357341911809642614892737752666886018078687787333"
+     ],
+     "steps": 417,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "pedersen_builtin": 64
+     },
+     "builtin_instances_other": 64,
+     "bytecode_len": 74
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -18943,6 +21766,7 @@
     "o1": 0.8089,
     "hairy": 0.6376,
     "hairy_strict": 0.6376,
+    "standalone": 0.6376,
     "cairo0": 0.708
    },
    "ratios_steps_vs_cairo0": {
@@ -18951,6 +21775,7 @@
     "o1": 1.1425,
     "hairy": 0.9006,
     "hairy_strict": 0.9006,
+    "standalone": 0.9006,
     "cairo0": 1.0
    }
   },
@@ -18961,7 +21786,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__poseidon_chain/base.sierra.json --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/o1__poseidon_chain/base.sierra.json --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/o1__poseidon_chain/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/o1__poseidon_chain/o2.unroll.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -19136,6 +21962,11 @@
      ]
     }
    },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
+   },
    "arms": {
     "upstream": {
      "status": "success",
@@ -19207,6 +22038,20 @@
      "builtin_instances_other": 64,
      "bytecode_len": 80
     },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3017482528934281939002398806196017946223099118953527289650506780909027703317"
+     ],
+     "steps": 482,
+     "memory_holes": 0,
+     "range_check": 0,
+     "builtins": {
+      "poseidon_builtin": 64
+     },
+     "builtin_instances_other": 64,
+     "bytecode_len": 80
+    },
     "cairo0": {
      "status": "success",
      "values": [
@@ -19234,6 +22079,7 @@
     "o1": 0.8402,
     "hairy": 0.6164,
     "hairy_strict": 0.6164,
+    "standalone": 0.6164,
     "cairo0": 0.6765
    },
    "ratios_steps_vs_cairo0": {
@@ -19242,6 +22088,7 @@
     "o1": 1.242,
     "hairy": 0.9112,
     "hairy_strict": 0.9112,
+    "standalone": 0.9112,
     "cairo0": 1.0
    }
   },
@@ -19252,7 +22099,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_blake2s/base.sierra.json --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_blake2s/base.sierra.json --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_blake2s/base.sierra.json --arg 64 --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -19270,6 +22118,11 @@
    "o2": {
     "status": "unsupported",
     "reason": "o2-run casm: exit 1: Error: constant segments are not supported by the O2 pilot"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 16,
+    "stock_holes": 17
    },
    "arms": {
     "upstream": {
@@ -19376,6 +22229,27 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 284
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "4005884130",
+      "891860090",
+      "35522710",
+      "3943002654",
+      "4140276414",
+      "2399345383",
+      "1159465379",
+      "3360759749"
+     ],
+     "steps": 2514,
+     "memory_holes": 16,
+     "range_check": 1,
+     "builtins": {
+      "range_check_builtin": 1
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 284
     }
    },
    "ratios_steps": {
@@ -19383,7 +22257,8 @@
     "fork": 1.0,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -19393,7 +22268,8 @@
     "4294967295"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_division/base.sierra.json --arg 4294967295"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_division/base.sierra.json --arg 4294967295",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_division/base.sierra.json --casm $BOARD_WORK/unmetered/ccc__ccc_division/base.casm.json --arg 4294967295 --memory-profile"
    },
    "notes": [
     "o1 --range on --loop stores: nothing rewritten",
@@ -19428,6 +22304,11 @@
     ],
     "loops": [],
     "status": "no-rewrite"
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -19504,6 +22385,21 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 20
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "349496",
+      "10951"
+     ],
+     "steps": 16,
+     "memory_holes": 0,
+     "range_check": 3,
+     "builtins": {
+      "range_check_builtin": 3
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 20
     }
    },
    "ratios_steps": {
@@ -19511,7 +22407,8 @@
     "fork": 0.875,
     "o1": 1.0,
     "hairy": 1.0,
-    "hairy_strict": 1.0
+    "hairy_strict": 1.0,
+    "standalone": 1.0
    }
   },
   {
@@ -19522,7 +22419,8 @@
     "256"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_residue/base.sierra.json --arg 17 --arg 256"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_residue/base.sierra.json --arg 17 --arg 256",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_residue/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/ccc__ccc_residue/o2.o2_checked.casm.json --arg 17 --arg 256 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -19587,6 +22485,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -19658,6 +22561,20 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 149
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "3017"
+     ],
+     "steps": 6427,
+     "memory_holes": 0,
+     "range_check": 1281,
+     "builtins": {
+      "range_check_builtin": 1281
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 149
     }
    },
    "ratios_steps": {
@@ -19665,7 +22582,8 @@
     "fork": 0.9377,
     "o1": 0.9693,
     "hairy": 0.7823,
-    "hairy_strict": 0.7823
+    "hairy_strict": 0.7823,
+    "standalone": 0.7823
    }
   },
   {
@@ -19675,7 +22593,8 @@
     "64"
    ],
    "commands": {
-    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/base.sierra.json --arg 64"
+    "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/base.sierra.json --arg 64",
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json --casm $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o2.o2.casm.json --arg 64 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -19741,6 +22660,11 @@
      "status": "declined",
      "reason": "no eligible pointer loop"
     }
+   },
+   "memory_profile": {
+    "cost_pointer_accessed": false,
+    "standalone_holes": 483,
+    "stock_holes": 484
    },
    "arms": {
     "upstream": {
@@ -19822,6 +22746,22 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 593
+    },
+    "standalone": {
+     "status": "success",
+     "values": [
+      "32",
+      "496",
+      "1248"
+     ],
+     "steps": 4421,
+     "memory_holes": 483,
+     "range_check": 383,
+     "builtins": {
+      "range_check_builtin": 383
+     },
+     "builtin_instances_other": 0,
+     "bytecode_len": 593
     }
    },
    "ratios_steps": {
@@ -19829,7 +22769,8 @@
     "fork": 0.7738,
     "o1": 0.9826,
     "hairy": 0.8928,
-    "hairy_strict": 0.8928
+    "hairy_strict": 0.8928,
+    "standalone": 0.8928
    }
   },
   {
