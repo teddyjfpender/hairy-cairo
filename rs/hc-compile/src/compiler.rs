@@ -134,7 +134,7 @@ struct Annotation {
 struct Loop<'a> {
     prog: &'a SierraProgram,
     reg: &'a Registry,
-    md: &'a Metadata,
+    md: Metadata,
     backwards: BTreeSet<usize>,
     annotations: BTreeMap<usize, Annotation>,
     instructions: Vec<CasmInstr>,
@@ -207,7 +207,7 @@ fn compile_with(
     let mut lp = Loop {
         prog,
         reg: &reg,
-        md: &md,
+        md,
         backwards,
         annotations: BTreeMap::new(),
         instructions: Vec::new(),
@@ -233,7 +233,7 @@ fn compile_with(
     for (idx, st) in prog.statements.iter().enumerate() {
         lp.statement(idx, st)?;
     }
-    lp.finish(md.clone())
+    lp.finish()
 }
 
 fn stmt_err<T>(idx: usize, why: impl Into<String>) -> Compiling<T> {
@@ -317,7 +317,7 @@ impl Loop<'_> {
         let ann = self.take_annotation(idx)?;
         match st {
             Statement::Return(vars) => {
-                let (taken, remaining) = Self::take_vars(idx, vars, ann.refs.clone())?;
+                let (taken, remaining) = Self::take_vars(idx, vars, ann.refs)?;
                 if let Some(v) = remaining.keys().next() {
                     return stmt_err(idx, format!("variable [{}] is dangling at a return", v.0));
                 }
@@ -358,15 +358,15 @@ impl Loop<'_> {
                 self.emit(vec![CasmInstr::ret()], &[], vec![]);
                 Ok(())
             }
-            Statement::Invoke(inv) => self.invoke(idx, inv, &ann),
+            Statement::Invoke(inv) => self.invoke(idx, inv, ann),
         }
     }
 
-    fn invoke(&mut self, idx: usize, inv: &Invocation, ann: &Annotation) -> Compiling<()> {
+    fn invoke(&mut self, idx: usize, inv: &Invocation, ann: Annotation) -> Compiling<()> {
         let Some(lf) = self.reg.libfunc(inv.libfunc) else {
             return stmt_err(idx, "undeclared libfunc");
         };
-        let (taken, remaining) = Self::take_vars(idx, &inv.args, ann.refs.clone())?;
+        let (taken, remaining) = Self::take_vars(idx, &inv.args, ann.refs)?;
         check_basic_structure(idx, inv, &lf.sig)?;
         if taken.iter().map(|r| r.ty).ne(lf.sig.params.iter().copied()) {
             return stmt_err(idx, "argument types do not match the libfunc signature");
@@ -374,7 +374,7 @@ impl Loop<'_> {
         for rv in &taken {
             self.validate_size(idx, rv)?;
         }
-        let ctx = Ctx { reg: self.reg, md: self.md, idx, inv, lf, refs: &taken, env: &ann.env };
+        let ctx = Ctx { reg: self.reg, md: &self.md, idx, inv, lf, refs: &taken, env: &ann.env };
         let mut compiled =
             compile_invocation(&ctx).map_err(|e| CompileError::Statement(idx, e.to_string()))?;
         if self.perturbation == Some(Perturbation::CallApChange { statement: idx }) {
@@ -396,7 +396,7 @@ impl Loop<'_> {
                 refs: bc.refs.iter().map(|o| o.cells.clone()).collect(),
             })
             .collect();
-        self.emit(compiled.instructions.clone(), &compiled.relocations, outs);
+        self.emit(compiled.instructions, &compiled.relocations, outs);
         let branching = compiled.branches.len() > 1;
         if branching {
             for bi in &inv.branches {
@@ -406,9 +406,28 @@ impl Loop<'_> {
                 }
             }
         }
-        let ann = Annotation { refs: remaining, env: compiled.environment, ..ann.clone() };
-        for (bi, bc) in inv.branches.iter().zip(&compiled.branches) {
-            self.propagate(idx, next_statement(idx, bi.target), &ann, &bi.results, bc, branching)?;
+        // The common single-successor path can transfer its live references
+        // directly. Only earlier arms of a true branch need distinct copies.
+        let ann = Annotation { refs: remaining, env: compiled.environment, ..ann };
+        if let Some((last, rest)) = inv.branches.split_last() {
+            for (bi, bc) in rest.iter().zip(&compiled.branches) {
+                self.propagate(
+                    idx,
+                    next_statement(idx, bi.target),
+                    ann.clone(),
+                    &bi.results,
+                    bc,
+                    branching,
+                )?;
+            }
+            self.propagate(
+                idx,
+                next_statement(idx, last.target),
+                ann,
+                &last.results,
+                &compiled.branches[rest.len()],
+                branching,
+            )?;
         }
         Ok(())
     }
@@ -428,7 +447,7 @@ impl Loop<'_> {
         &mut self,
         src: usize,
         dst: usize,
-        ann: &Annotation,
+        ann: Annotation,
         results: &[VarId],
         bc: &BranchChanges,
         must_set: bool,
@@ -436,21 +455,25 @@ impl Loop<'_> {
         if must_set && self.annotations.contains_key(&dst) {
             return stmt_err(src, format!("annotation for #{dst} already set by another branch"));
         }
-        let mut refs = BTreeMap::new();
-        for (v, rv) in &ann.refs {
-            let cells = rv
-                .cells
-                .iter()
-                .map(|c| c.apply_ap_change(bc.ap_change))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    CompileError::Statement(
-                        src,
-                        format!("cannot apply the ap change to a reference reaching #{dst}"),
-                    )
-                })?;
-            let stack_idx = if bc.clear_old_stack { None } else { rv.stack_idx };
-            refs.insert(*v, RefValue { cells, stack_idx, ..rv.clone() });
+        let mut refs = ann.refs;
+        if bc.clear_old_stack || bc.ap_change != ApChange::Known(0) {
+            for rv in refs.values_mut() {
+                if bc.clear_old_stack {
+                    rv.stack_idx = None;
+                }
+                if bc.ap_change != ApChange::Known(0) {
+                    for cell in &mut rv.cells {
+                        *cell = cell.apply_ap_change(bc.ap_change).ok_or_else(|| {
+                            CompileError::Statement(
+                                src,
+                                format!(
+                                    "cannot apply the ap change to a reference reaching #{dst}"
+                                ),
+                            )
+                        })?;
+                    }
+                }
+            }
         }
         if results.len() != bc.refs.len() {
             return stmt_err(src, "result count mismatch");
@@ -491,7 +514,7 @@ impl Loop<'_> {
         set_or_assert(&mut self.annotations, dst, new)
     }
 
-    fn finish(self, metadata: Metadata) -> Compiling<CompiledProgram> {
+    fn finish(self) -> Compiling<CompiledProgram> {
         let starts: Vec<usize> = self.infos.iter().map(|s| s.start).collect();
         let code_end = self.infos.last().map_or(0, |s| s.end);
         let consts = const_segments(self.reg, self.prog).map_err(CompileError::Assembly)?;
@@ -560,7 +583,7 @@ impl Loop<'_> {
             bytecode.extend(ret_word.iter().cloned());
             bytecode.extend(seg.values.iter().cloned());
         }
-        Ok(CompiledProgram { instructions, statements: self.infos, bytecode, metadata })
+        Ok(CompiledProgram { instructions, statements: self.infos, bytecode, metadata: self.md })
     }
 }
 
@@ -646,19 +669,31 @@ fn compact_stack(
     if new_size == 0 {
         return (0, refs);
     }
-    let used: BTreeSet<usize> = refs.values().filter_map(|r| r.stack_idx).collect();
-    let trailing = (0..new_size).rev().take_while(|k| used.contains(k)).count();
+    // A contiguous suffix cannot be longer than the number of live
+    // references. Track slots by distance from the top, not by raw index.
+    let slots = refs
+        .values()
+        .filter_map(|r| r.stack_idx)
+        .filter_map(|k| (new_size - 1).checked_sub(k))
+        .filter(|&d| d < refs.len());
+    let trailing = if refs.len() <= 64 {
+        let mask = slots.fold(0_u64, |mask, d| mask | (1_u64 << d));
+        mask.trailing_ones() as usize
+    } else {
+        let mut used = vec![false; refs.len()];
+        for d in slots {
+            used[d] = true;
+        }
+        used.into_iter().take_while(|&x| x).count()
+    };
     if trailing == new_size {
         return (new_size, refs);
     }
     let fix_by = new_size - trailing;
-    let refs = refs
-        .into_iter()
-        .map(|(v, mut r)| {
-            r.stack_idx = r.stack_idx.and_then(|k| k.checked_sub(fix_by));
-            (v, r)
-        })
-        .collect();
+    let mut refs = refs;
+    for rv in refs.values_mut() {
+        rv.stack_idx = rv.stack_idx.and_then(|k| k.checked_sub(fix_by));
+    }
     (trailing, refs)
 }
 
@@ -710,4 +745,44 @@ fn set_or_assert(
         return stmt_err(idx, "invalid convergence");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BTreeMap, BTreeSet, IntroPoint, RefValue, TypeId, VarId, compact_stack};
+
+    #[test]
+    fn stack_suffix_matches_set_for_sparse_duplicate_and_wide_slots() {
+        for count in [0_u64, 1, 9, 63, 64, 65, 137] {
+            for size in [0, 1, 6, 32, 64, 65, 127, usize::MAX] {
+                for step in [0, 1, 3] {
+                    let refs: BTreeMap<_, _> = (0..count)
+                        .map(|i| {
+                            let depth = usize::try_from(i).unwrap() * step;
+                            let idx = size.checked_sub(depth + 1);
+                            (
+                                VarId(i),
+                                RefValue {
+                                    cells: vec![],
+                                    ty: TypeId(0),
+                                    stack_idx: idx,
+                                    intro: IntroPoint { source: None, destination: 0, output: 0 },
+                                },
+                            )
+                        })
+                        .collect();
+                    let used: BTreeSet<_> = refs.values().filter_map(|r| r.stack_idx).collect();
+                    let expected = (0..size).rev().take_while(|n| used.contains(n)).count();
+                    let (actual, compacted) = compact_stack(size, refs.clone());
+                    assert_eq!(expected, actual);
+                    for (key, value) in refs {
+                        assert_eq!(
+                            compacted[&key].stack_idx,
+                            value.stack_idx.and_then(|i| i.checked_sub(size - expected))
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
