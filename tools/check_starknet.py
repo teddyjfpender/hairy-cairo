@@ -296,6 +296,14 @@ pub fn put(hash:starknet::ClassHash, key:u32) {
 pub fn put_safe(hash:starknet::ClassHash, key:u32)->starknet::SyscallResult<()> {
     IOpsSafeLibraryDispatcher { class_hash:hash }.set(key, 13)
 }
+pub fn inspect_reply(addr:starknet::ContractAddress, key:u32) -> felt252 {
+    let input = array![key.into()];
+    let payload = starknet::syscalls::call_contract_syscall(addr, 15, input.span()).unwrap_err();
+    let mut view = payload.span();
+    let tag = view.pop_front().expect('missing');
+    if *tag != 0 { panic(payload); };
+    *view.pop_front().unwrap()
+}
 """
 
 
@@ -404,6 +412,7 @@ def execute_dispatch(hs: Path, oracle: Path, tmp: Path) -> None:
     sierra = compile_program(hs, oracle, src, tmp)
     for entry, errors in (
         ("fetch", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
+        ("inspect_reply", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
         ("read_safe", None),
         ("put", [b"CLASS_HASH_NOT_DECLARED"]),
         ("put_safe", None),
