@@ -69,12 +69,12 @@ def code (a : Choice) (T : Int) : List Instr :=
 /-- Branch zero, reached by a successful test. -/
 def success (a : Choice) : BranchImpl :=
   let ap := a.d + apIncs a.good
-  ⟨.fallthrough, ap, a.pre.length + 1 + a.good.length, a.ok.outs.map (RefExpr.shift ap)⟩
+  ⟨.fallthrough, ap, .fixed (a.pre.length + 1 + a.good.length), a.ok.outs.map (RefExpr.shift ap)⟩
 
 /-- Branch one, reached after executing the external jump. -/
 def failure (a : Choice) (T : Int) : BranchImpl :=
   let ap := a.d + apIncs a.bad
-  ⟨.jump a.j (T - a.j), ap, a.pre.length + 1 + a.bad.length + 1,
+  ⟨.jump a.j (T - a.j), ap, .fixed (a.pre.length + 1 + a.bad.length + 1),
     a.fail.outs.map (RefExpr.shift ap)⟩
 
 /-- Refuse an invalid encoding or a fragment that exceeds the local jump bound. -/
@@ -154,7 +154,7 @@ theorem sound {a : Choice} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : C
         Registers.afterAsserts_ap, ap, Nat.add_assoc]
     have hfp : t.fp = s.fp := hF.trans ((u.afterAsserts_fp a.bad).trans fp)
     refine ⟨1, ws, _, rfl, hv', hap, hfp, ?_, ?_, rel⟩
-    · simp only [failure]; omega
+    · simp only [failure, StepCount.eval_fixed]; omega
     · exact (evalRefs_shift hap hfp a.fail.outs).trans hws
   · obtain ⟨off, ho, pc⟩ := hn z
     cases ho
@@ -172,7 +172,7 @@ theorem sound {a : Choice} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : C
     have hfp := (u.afterAsserts_fp a.good).trans fp
     refine ⟨0, ws, _, rfl, ?_, hap, hfp, ?_, ?_, rel⟩
     · simp only [success, Exit.pc, Compiled.size, size]; omega
-    · simp only [success]; omega
+    · simp only [success, StepCount.eval_fixed]; omega
     · exact (evalRefs_shift hap hfp a.ok.outs).trans hws
 
 end Choice

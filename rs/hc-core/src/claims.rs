@@ -29,6 +29,8 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "trim",
     "downcast",
     "elemSize",
+    "verifyU32",
+    "boundedDiv",
     "unspentGas",
     "feltOpConst",
     "qmConst",

@@ -245,7 +245,7 @@ theorem enumMatchNImpl_sound {innerLen : Nat} {sizes : List Nat} {tbl : List Int
     have hex : ¬ InRange s.pc (2 * sizes.length - 1) t.pc := by simp only [InRange]; omega
     obtain ⟨rfl, rfl⟩ := hrest.stop hex
     refine ⟨0, _, _, hbr 0 (by omega), ?_, by simp [longBranch, hap'], by simp [hfp],
-      by simp [longBranch], ?_, x, iv, rfl, by omega, hsel, rfl⟩
+      by simp [longBranch]; rfl, ?_, x, iv, rfl, by omega, hsel, rfl⟩
     · simp only [longBranch, ↓reduceIte, Exit.pc]; omega
     · simp only [longBranch, ↓reduceIte]; exact hdrop _
   · -- The selector lands on table entry `n - 1 - k`.
@@ -269,7 +269,7 @@ theorem enumMatchNImpl_sound {innerLen : Nat} {sizes : List Nat} {tbl : List Int
     simp only [hsize] at hex
     obtain ⟨rfl, rfl⟩ := hrest2.stop (htpc ▸ hex)
     refine ⟨k, _, _, hbr k hk, by rw [hsize]; exact htpc, by simp [longBranch, hk0, hap2'],
-      by simp [hfp2'], by simp [longBranch, hk0], ?_, x, iv, rfl, hk, hsel, rfl⟩
+      by simp [hfp2'], by simp [longBranch, hk0]; rfl, ?_, x, iv, rfl, hk, hsel, rfl⟩
     simp only [longBranch, hk0, ↓reduceIte]
     rw [evalRefs_congr hap2' hfp2']
     simp [evalRefs, RefExpr.eval, mapM_drop _ hiv]

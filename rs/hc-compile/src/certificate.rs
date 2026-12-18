@@ -109,6 +109,19 @@ fn registry_only(
             }
             return Some("enum_match_long");
         }
+        "verifyU32" => {
+            matches!(libfunc.args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
+                if *lo == BigInt::from(0) && *hi == BigInt::from(u32::MAX))
+        }
+        "boundedDiv" => {
+            let [GenericArg::Type(lhs), GenericArg::Type(rhs)] = libfunc.args.as_slice() else {
+                return None;
+            };
+            let (lo, hi) = checker_range(prog, *lhs)?;
+            let (l, u) = checker_range(prog, *rhs)?;
+            let zero = BigInt::from(0);
+            lo >= zero && hi <= BigInt::from(1) << 128 && l >= zero && u <= BigInt::from(1) << 120
+        }
         "trim" => {
             let [GenericArg::Type(t)] = libfunc.args.as_slice() else { return None };
             checker_range(prog, *t).is_some()

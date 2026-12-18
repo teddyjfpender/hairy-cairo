@@ -16,6 +16,8 @@ import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Libfuncs.Signed
 import HairyCairoSpec.Refine.Libfuncs.Boolean
 import HairyCairoSpec.Refine.Libfuncs.Segments
+import HairyCairoSpec.Refine.Libfuncs.Sqrt
+import HairyCairoSpec.Refine.Libfuncs.Divmod128
 
 /-! # Registry of certified libfunc implementations
 
@@ -151,6 +153,14 @@ inductive Impl where
   | intoBox (n : Nat)
   /-- One input/output record in a builtin segment. -/
   | builtin (op : Builtin)
+  /-- Single-cell integer square root. -/
+  | uintSqrt
+  /-- Range-check a 32-bit guarantee. -/
+  | verifyU32
+  /-- Bounded nonnegative division with a small divisor. -/
+  | boundedDiv (N : Nat) (D : Nat)
+  /-- 128-bit division with four range checks. -/
+  | uint128Divmod
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -191,6 +201,10 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .uint128Divmod => fun _ => Sierra.uint128Divmod
+  | .boundedDiv N D => fun _ => rangedDivmod N D
+  | .verifyU32 => fun _ => Sierra.verifyU32
+  | .uintSqrt => fun _ => Sierra.uintSqrt
   | .builtin op => Sierra.builtin op
   | .intoBox n => Sierra.intoBox n
   | .intWideMul => fun _ => Sierra.intWideMul
@@ -253,6 +267,10 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .uint128Divmod => uint128DivmodImpl ins
+  | .boundedDiv _ D => if D ≤ 2 ^ 120 then uintSafeDivmodImpl ins else none
+  | .verifyU32 => verifyU32Impl ins
+  | .uintSqrt => uintSqrtImpl ins
   | .builtin op => builtinImpl op ins
   | .intoBox n => intoBoxImpl n ins
   | .intWideMul => uintWideMulImpl ins
@@ -342,6 +360,15 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | uint128Divmod => exact (uint128DivmodImpl_sound h).heap
+  | boundedDiv N D =>
+    simp only [Impl.build] at h
+    split at h
+    · rename_i small
+      exact (rangedDivmodImpl_sound (N := N) small h).heap
+    · cases h
+  | verifyU32 => exact (verifyU32Impl_sound h).heap
+  | uintSqrt => exact (uintSqrtImpl_sound h).heap
   | builtin op => exact builtinImpl_sound h
   | intoBox n => exact intoBoxImpl_sound h
   | intWideMul => exact (intWideMulImpl_sound h).heap
@@ -410,6 +437,10 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .uint128Divmod => ``HairyCairoSpec.Refine.uint128DivmodImpl_sound
+  | .boundedDiv _ _ => ``HairyCairoSpec.Refine.rangedDivmodImpl_sound
+  | .verifyU32 => ``HairyCairoSpec.Refine.verifyU32Impl_sound
+  | .uintSqrt => ``HairyCairoSpec.Refine.uintSqrtImpl_sound
   | .builtin _ => ``HairyCairoSpec.Refine.builtinImpl_sound
   | .intoBox _ => ``HairyCairoSpec.Refine.intoBoxImpl_sound
   | .intWideMul => ``HairyCairoSpec.Refine.intWideMulImpl_sound
@@ -468,6 +499,11 @@ flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suff
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .uintSqrt, [_, ra] =>
+    match ra.asDeref with
+    | some a => [(0, s!"Core(Core(SquareRoot \{ value: Deref({renderCell a}), \
+        dst: {renderCell ⟨.ap, 5⟩} }))")]
+    | none => []
   | .arrayGet n, [_, _, ri] =>
     match ri.asDeref with
     | some i =>
@@ -511,7 +547,15 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
         rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell v}, b: Immediate(BigIntAsHex \{ value: \
         {-(Tb : Int)} }) }), dst: {renderCell ⟨.ap, 0⟩} }))")]
     | none => []
-  | .divmod _, [_, ra, rb] =>
+  | .uint128Divmod, [_, ra, rb] =>
+    match ra.asDeref, rb.asDeref with
+    | some a, some b =>
+      [(0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
+        quotient: {renderCell ⟨.ap, 5⟩}, remainder: {renderCell ⟨.ap, 6⟩} }))"),
+       (6, s!"Core(Core(TestLessThan \{ lhs: Deref({renderCell ⟨.ap, 0⟩}), \
+        rhs: Immediate(BigIntAsHex \{ value: {2 ^ 64} }), dst: {renderCell ⟨.ap, -3⟩} }))")]
+    | _, _ => []
+  | .divmod _, [_, ra, rb] | .boundedDiv _ _, [_, ra, rb] =>
     match ra.asDeref, rb.asDeref with
     | some a, some b =>
       [(0, s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \

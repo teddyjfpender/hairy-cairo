@@ -145,6 +145,12 @@ registryOnly registry prog costTable (LongId generic args) = do
       , length sizes > 2
       , length sizes <= 127 ->
           Just "enum_match_long"
+    "verifyU32" | [ArgValue 0, ArgValue hi] <- args -> claimIf (hi == 2 ^ (32 :: Int) - 1)
+    "boundedDiv"
+      | [ArgType lhs, ArgType rhs] <- args
+      , Just (lo, hi) <- rangeOf lhs
+      , Just (l, u) <- rangeOf rhs ->
+          claimIf (lo >= 0 && hi <= 2 ^ (128 :: Int) && l >= 0 && u <= 2 ^ (120 :: Int))
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
     -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
     -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.

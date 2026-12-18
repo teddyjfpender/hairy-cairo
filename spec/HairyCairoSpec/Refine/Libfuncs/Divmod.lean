@@ -30,7 +30,7 @@ namespace HairyCairoSpec.Refine
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
 /-- Quotient and remainder from the asserted equations. -/
-theorem divmod_unique {x y q r d : Felt} {L : Nat} (hL : L ≤ 2 ^ 64) (hy : y.val < L)
+theorem divmod_unique_small {x y q r d : Felt} (small : y.val < 2 ^ 120 ∨ q.val < 2 ^ 120)
     (hr : r.val < 2 ^ 128) (hd : d.val < 2 ^ 128) (hq : q.val < 2 ^ 128)
     (hyd : y = d + (r + 1)) (hxe : x = y * q + r) :
     q.val = x.val / y.val ∧ r.val = x.val % y.val := by
@@ -39,8 +39,12 @@ theorem divmod_unique {x y q r d : Felt} {L : Nat} (hL : L ≤ 2 ^ 64) (hy : y.v
   have hr1 : (r + 1).val = r.val + 1 := by rw [Felt.val_add_of_lt (by rw [h1]; omega), h1]
   have hyv : y.val = d.val + (r.val + 1) := by
     rw [hyd, Felt.val_add_of_lt (by rw [hr1]; omega), hr1]
-  have hyq : y.val * q.val ≤ 2 ^ 64 * 2 ^ 128 := Nat.mul_le_mul (by omega) (by omega)
-  have hb : (2 : Nat) ^ 64 * 2 ^ 128 + 2 ^ 128 < 2 ^ 251 := by decide
+  have hyq : y.val * q.val ≤ 2 ^ 120 * 2 ^ 129 := by
+    rcases small with hy | hq'
+    · exact Nat.mul_le_mul (by omega) (by omega)
+    · rw [Nat.mul_comm]
+      exact Nat.mul_le_mul (by omega) (by omega)
+  have hb : (2 : Nat) ^ 120 * 2 ^ 129 + 2 ^ 128 < 2 ^ 251 := by decide
   have hmul : (y * q).val = y.val * q.val := by
     rw [Felt.val_mul]; exact Nat.mod_eq_of_lt (by omega)
   have hxv : x.val = y.val * q.val + r.val := by
@@ -50,6 +54,12 @@ theorem divmod_unique {x y q r d : Felt} {L : Nat} (hL : L ≤ 2 ^ 64) (hy : y.v
   constructor
   · rw [hxv, Nat.add_comm, Nat.add_mul_div_left _ _ hy0, Nat.div_eq_of_lt hry, Nat.zero_add]
   · rw [hxv, Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hry]
+
+theorem divmod_unique {x y q r d : Felt} {L : Nat} (hL : L ≤ 2 ^ 120) (hy : y.val < L)
+    (hr : r.val < 2 ^ 128) (hd : d.val < 2 ^ 128) (hq : q.val < 2 ^ 128)
+    (hyd : y = d + (r + 1)) (hxe : x = y * q + r) :
+    q.val = x.val / y.val ∧ r.val = x.val % y.val :=
+  divmod_unique_small (Or.inl (Nat.lt_of_lt_of_le hy hL)) hr hd hq hyd hxe
 
 /-- The code, for `range_check = [[rc] + k]`, `a`, `b` at the entry. -/
 def divmodCode (rc : CellRef) (k : Nat) (a b : CellRef) : List Instr :=
@@ -103,8 +113,8 @@ theorem readAp {mem : Memory} {s t : Registers} {c : Nat} (o : Int) (n : Nat) (h
     (h : (c : Int) + o = n) : CellRef.read mem t ⟨.ap, o⟩ = mem (s.ap + n) := by
   rw [read_ap mem t o (by omega)]; congr 1; omega
 
-theorem uintSafeDivmodImpl_sound {L : Nat} (hL : L ≤ 2 ^ 64) {ins : List RefExpr} {c : Compiled}
-    (h : uintSafeDivmodImpl ins = some c) : c.Implements (uintSafeDivmod L) ins := by
+theorem rangedDivmodImpl_sound {N L : Nat} (hL : L ≤ 2 ^ 120) {ins : List RefExpr} {c : Compiled}
+    (h : uintSafeDivmodImpl ins = some c) : c.Implements (rangedDivmod N L) ins := by
   unfold uintSafeDivmodImpl at h
   split at h
   case h_2 => cases h
@@ -269,5 +279,9 @@ theorem uintSafeDivmodImpl_sound {L : Nat} (hL : L ≤ 2 ^ 64) {ins : List RefEx
     rw [readAp (s := s) (-1) 4 hA₇ (by decide), hr0]
   simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hread, hq', hr',
     Felt.ofInt_add_three, Felt.add_assoc']
+
+theorem uintSafeDivmodImpl_sound {L : Nat} (hL : L ≤ 2 ^ 64) {ins : List RefExpr} {c : Compiled}
+    (h : uintSafeDivmodImpl ins = some c) : c.Implements (uintSafeDivmod L) ins :=
+  rangedDivmodImpl_sound (N := L) (L := L) (by omega) h
 
 end HairyCairoSpec.Refine

@@ -239,6 +239,10 @@ inductive Family where
   | feltOpConst (op : CellOp)
   /-- Unspent gas reads the amount from verifier metadata. -/
   | unspentGas
+  /-- Nonnegative inputs and a divisor below 2^120. -/
+  | boundedDiv
+  /-- A guarantee for the inclusive interval [0, 2^32 - 1]. -/
+  | verifyU32
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -381,6 +385,14 @@ def families : List (String × Family) :=
    ("u64_bitwise", .fixed (.builtin .bitwise)),
    ("pedersen", .fixed (.builtin .pedersen)),
    ("hades_permutation", .fixed (.builtin .poseidon)),
+   ("u8_sqrt", .fixed .uintSqrt),
+   ("u16_sqrt", .fixed .uintSqrt),
+   ("u32_sqrt", .fixed .uintSqrt),
+   ("u64_sqrt", .fixed .uintSqrt),
+   ("u128_sqrt", .fixed .uintSqrt),
+   ("bounded_int_guarantee_verify", .verifyU32),
+   ("bounded_int_div_rem", .boundedDiv),
+   ("u128_safe_divmod", .fixed .uint128Divmod),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -485,6 +497,16 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure (.const (a + 2 ^ 36 * (b + 2 ^ 36 * (c + 2 ^ 36 * d))))
   | .feltOpConst op => .feltOpConst op <$> (d.args.head? >>= valueArg)
   | .unspentGas => .unspentGas <$> ctx.gas
+  | .boundedDiv =>
+    let [lhs, rhs] ← d.args.mapM typeArg | none
+    let (lo, hi) ← p.rangeOf lhs
+    let (l, u) ← p.rangeOf rhs
+    guard (0 ≤ lo && hi ≤ 2 ^ 128 && 0 ≤ l && u ≤ 2 ^ 120)
+    pure (.boundedDiv hi.toNat u.toNat)
+  | .verifyU32 =>
+    let [lo, hi] ← d.args.mapM valueArg | none
+    guard (lo == 0 && hi == 2 ^ 32 - 1)
+    pure .verifyU32
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

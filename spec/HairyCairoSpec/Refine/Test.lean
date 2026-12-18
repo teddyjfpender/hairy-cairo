@@ -31,7 +31,7 @@ def target (a : Test) (T : Int) : Exit := .jump (codeSize a.pre) (T - codeSize a
 
 /-- Steps, allocation and shifted results on each path. -/
 def branch (a : Test) (e : Exit) (outs : List RefExpr) : BranchImpl :=
-  ⟨e, apIncs a.pre, a.pre.length + 1, outs.map (RefExpr.shift (apIncs a.pre))⟩
+  ⟨e, apIncs a.pre, .fixed (a.pre.length + 1), outs.map (RefExpr.shift (apIncs a.pre))⟩
 
 /-- Assemble the test with an external branch target. -/
 def build (a : Test) (T : Int) : Option Compiled :=

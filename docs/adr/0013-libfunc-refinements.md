@@ -61,3 +61,19 @@ The builtin_result theorem requires an explicit Builtin.Contract to identify
 the returned cells with a mathematical function. The bitwise_result theorem
 uses concrete AND, XOR and OR operations. The AIR implementations of the
 builtin functions remain external, including Pedersen and Poseidon.
+
+## Internal branches and arithmetic hints
+
+A Sierra branch can have several CASM paths with the same destination and
+different step counts. StepCount records either a fixed count or both counts
+and the cell that selects between them. Compiled.Outcome still requires the
+exact number of steps for each actual run. StepCount.eval_le_upper additionally
+gives a memory-independent upper bound. The join requires the same ap change
+on both paths. Existing straight-line counts are fixed and the certificate
+representation is unchanged.
+
+For u128_safe_divmod the extra range check bounds the quotient or divisor
+on the selected path. Either constraint suffices to preclude modular wrap.
+Thus the hinted quotient and remainder are unique even when the prover may
+select either path. For unsigned square roots the two shifted range checks
+bound the candidate and its residual, establishing the unique integer floor.

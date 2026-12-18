@@ -43,6 +43,40 @@ def Exit.pc (base size : Nat) : Exit → Nat
   | .fallthrough => base + size
   | .jump j k => (base + j + (Felt.ofInt k).val) % PRIME
 
+/-- Exact path length can depend on an internal conditional jump even
+when both of its arms reach the same Sierra exit. The test is evaluated
+in the entry frame of the write-once memory. -/
+inductive StepCount where
+  /-- A path with a fixed instruction count. -/
+  | fixed (n : Nat)
+  /-- The two exact counts for a zero or nonzero test of the named cell. -/
+  | test (cell : CellRef) (z nz : Nat)
+  deriving DecidableEq, Repr
+
+instance : Coe Nat StepCount := ⟨.fixed⟩
+instance (n : Nat) : OfNat StepCount n := ⟨.fixed n⟩
+
+/-- Number of instructions on the path selected by this run's memory. -/
+def StepCount.eval (mem : Memory) (s : Registers) : StepCount → Nat
+  | .fixed n => n
+  | .test cell z nz => if cell.read mem s = some 0 then z else nz
+
+@[simp] theorem StepCount.eval_fixed (mem : Memory) (s : Registers) (n : Nat) :
+    StepCount.eval mem s (.fixed n) = n := rfl
+
+/-- Worst-case number of steps on this branch, independent of the prover. -/
+def StepCount.upper : StepCount → Nat
+  | .fixed n => n
+  | .test _ z nz => max z nz
+
+theorem StepCount.eval_le_upper (steps : StepCount) (mem : Memory) (s : Registers) :
+    steps.eval mem s ≤ steps.upper := by
+  cases steps with
+  | fixed => exact Nat.le_refl _
+  | test =>
+    simp only [StepCount.eval, StepCount.upper]
+    split <;> omega
+
 /-- One branch of an implementation. -/
 structure BranchImpl where
   /-- How control leaves. -/
@@ -50,7 +84,7 @@ structure BranchImpl where
   /-- `ap` increase on this branch. -/
   apChange : Nat
   /-- VM steps on this branch. -/
-  steps : Nat
+  steps : StepCount
   /-- Output references, evaluated at the exit state. -/
   outs : List RefExpr
   deriving DecidableEq, Repr
@@ -84,7 +118,7 @@ def RcHyp (mem : Memory) (s : Registers) (c : Compiled) : Prop :=
 def Compiled.Outcome (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s t : Registers) (n : Nat)
     (vals : List Value) (b : Nat) (outs : List Value) : Prop :=
   ∃ br, c.branches[b]? = some br ∧
-    t.pc = br.exit.pc s.pc c.size ∧ t.ap = s.ap + br.apChange ∧ t.fp = s.fp ∧ n = br.steps ∧
+    t.pc = br.exit.pc s.pc c.size ∧ t.ap = s.ap + br.apChange ∧ t.fp = s.fp ∧ n = br.steps.eval mem s ∧
     evalRefs mem t br.outs = some outs ∧ sem.rel b vals outs
 
 /-- The hypotheses under which a run from `s` is considered. -/
