@@ -54,3 +54,4 @@ import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Opt.Poly
 import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
+import HairyCairoSpec.Gas.Cost

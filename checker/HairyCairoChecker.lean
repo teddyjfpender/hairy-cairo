@@ -13,3 +13,4 @@ import HairyCairoChecker.Opt.Exec
 import HairyCairoChecker.Opt.O2
 import HairyCairoChecker.Opt.O1
 import HairyCairoChecker.Opt.So
+import HairyCairoChecker.Gas.Solve
