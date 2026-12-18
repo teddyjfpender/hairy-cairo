@@ -95,11 +95,11 @@ private def matchesSignature (args : List Json) (types : List Nat) : Option (Lis
 
 /-- Resolve the actual function. A coupon belongs to this function and a
 dummy call can only be claimed when both signatures coincide exactly. -/
-def calleeOf (p : Sierra) (decl : Decl) : Option SFunc := do
+def calleeFrom (p : Sierra) (get : Nat → Option SFunc) (decl : Decl) : Option SFunc := do
   guard decl.calls
   let user :: args := decl.args | none
   let fid ← userFunctionArg user
-  let f ← p.funcs.find? (·.id == fid)
+  let f ← get fid
   match decl.generic, args with
   | "function_call", [] => return f
   | "coupon_call", [] =>
@@ -112,6 +112,10 @@ def calleeOf (p : Sierra) (decl : Decl) : Option SFunc := do
     let [] ← matchesSignature returns f.rets | none
     return f
   | _, _ => none
+
+/-- The kernel resolves calls from the original declarations directly. -/
+def calleeOf (p : Sierra) (decl : Decl) : Option SFunc :=
+  calleeFrom p (fun fid => p.funcs.find? (·.id == fid)) decl
 
 /-- A generic argument, as far as type sizes need it. -/
 def typeArgOf (j : Json) : TypeArg :=
@@ -722,8 +726,9 @@ structure ImplCtx where
   align : Nat
   /-- The certificate's output references, per branch. -/
   outs : List (List RefExpr)
-  /-- The program's words from the statement's first word on. -/
-  code : List Int
+  /-- The program's words from the statement's first word on. Delay the slice until a
+  layout-sensitive implementation actually needs it. -/
+  code : Unit → List Int
   /-- Upstream's constant gas amount for the statement (`Meta.gas`), when the checker has it. -/
   gas : Option Nat := none
   /-- A nonzero seven-element token usage vector or an empty list for no charge. -/
@@ -762,7 +767,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure (.enumInit sel (sizes.foldl max 0 - size))
   | .enumMatchV2 =>
     let (boxed, sizes) ← p.matchV2Sizes d
-    pure (.enumV2 boxed sizes ctx.code.toArray)
+    pure (.enumV2 boxed sizes (ctx.code ()).toArray)
   | .enumMatch =>
     let ty ← d.args.head? >>= typeArg
     match ← p.enumVariants ty with
@@ -779,7 +784,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       -- The table's immediates, read from the code (entry `i` is words `1 + 2 i`, `2 + 2 i`).
       -- They are not trusted: the built code must equal the program's and every exit must reach
       -- its Sierra target (`OBL-GLUE-INSTANCE`, `Annot.ExitTo`).
-      let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (2 + 2 * i) 0
+      let words := ctx.code ()
+      let tbl := (List.range (sizes.length - 1)).map fun i => words.getD (2 + 2 * i) 0
       pure (.enumMatchN (sizes.foldl max 0) sizes tbl)
   | .structDeconstruct boxed =>
     let ty ← d.args.head? >>= typeArg
@@ -795,7 +801,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       | [[.deref ⟨.fp, o⟩ :: _]] => o.toNat
       | _ => 0
     pure (.allocLocal slot n)
-  | .finalizeLocals => pure (.finalizeLocals ((ctx.code[1]?).getD 0).toNat)
+  | .finalizeLocals => pure (.finalizeLocals (((ctx.code ())[1]?).getD 0).toNat)
   -- The amounts come from upstream's metadata only (`ImplCtx.gas`), never from the code or the
   -- certificate: the builder then emits the code and output references for that amount, and
   -- byte equality (or reference equality) rejects any other.
@@ -887,7 +893,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     guard d.args.isEmpty
     -- The first jump uses T. Glue checks the second destination against
     -- the corresponding Sierra branch, including in partial certificates.
-    pure (.signedOverflow minus half (13 + ctx.code.getD 14 0))
+    pure (.signedOverflow minus half (13 + (ctx.code ()).getD 14 0))
   | .withdrawGasAll => do
     guard d.args.isEmpty
     let k ← ctx.gas
@@ -915,7 +921,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let ty ← d.args.head? >>= typeArg
     let sizes ← p.enumVariants ty
     guard (0 < sizes.length && sizes.length ≤ 127)
-    let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (3 + 2 * i) 0
+    let words := ctx.code ()
+    let tbl := (List.range (sizes.length - 1)).map fun i => words.getD (3 + 2 * i) 0
     pure (.boxedEnum sizes tbl)
   | .traceFlag => do
     let [n] ← d.args.mapM valueArg | none
