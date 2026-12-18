@@ -30,8 +30,8 @@ pub const FORMAT: &str = "hc-cert/sierra-casm/v1-draft";
 /// Format tag of [`gas_meta`].
 pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
 
-/// Upstream's gas metadata for the checker (`hc-check --meta`): for every `withdraw_gas` and
-/// `redeposit_gas` statement, the constant amount upstream's gas solver assigns it
+/// Upstream's gas metadata for the checker (`hc-check --meta`): for each withdrawal,
+/// redeposit or unspent gas query, the constant amount upstream's gas solver assigns it
 /// (`gas_info.variable_values[(idx, CostTokenType::Const)]`, 0 when absent, exactly as
 /// `token_usages` reads it in `cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs`).
 ///
@@ -53,7 +53,10 @@ pub fn gas_meta(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
             .find(|d| d.id == invocation.libfunc_id)
             .map(|d| d.long_id.generic_id.to_string())
             .ok_or_else(|| anyhow!("undeclared libfunc at statement {idx}"))?;
-        if generic != "withdraw_gas" && generic != "redeposit_gas" {
+        if !matches!(
+            generic.as_str(),
+            "withdraw_gas" | "withdraw_gas_all" | "redeposit_gas" | "get_unspent_gas"
+        ) {
             continue;
         }
         let amount = values

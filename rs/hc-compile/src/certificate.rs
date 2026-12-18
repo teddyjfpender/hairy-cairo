@@ -22,6 +22,27 @@ pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 /// Upstream the certificate is stated against.
 pub const UPSTREAM: &str = "cairo-lang-2.19.6";
 
+/// Produce the compiler's own constants for comparison with the upstream or checked solver.
+/// The digest binds them to the exact input bytes. The verifier chooses which input to trust.
+pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8]) -> Value {
+    let mut rows = Vec::new();
+    for (idx, stmt) in prog.statements.iter().enumerate() {
+        let Statement::Invoke(inv) = stmt else { continue };
+        let Some(id) = prog.libfunc(inv.libfunc) else { continue };
+        if matches!(
+            id.generic.as_str(),
+            "withdraw_gas" | "withdraw_gas_all" | "redeposit_gas" | "get_unspent_gas"
+        ) {
+            let amount = compiled.metadata.gas.value(idx, crate::gas::Token::Const);
+            rows.push(json!({"statement": idx, "amount": amount}));
+        }
+    }
+    json!({
+        "format": "hc-meta/gas/v1", "upstream": UPSTREAM,
+        "sierra_sha256": hc_core::digest::sha256_hex(source), "gas": rows
+    })
+}
+
 /// Which statements a certificate claims.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Claims {

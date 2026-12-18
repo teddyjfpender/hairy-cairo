@@ -54,6 +54,10 @@ def format : String := "hc-cert/sierra-casm/v1"
 
 /-- Parses a certificate. -/
 def Cert.parse (j : Json) : Except String Cert := do
+  if let .ok inputs := j.getObjVal? "inputs" then
+    for key in ["meta", "costs"] do
+      if (inputs.getObjVal? key).isOk then
+        throw s!"inputs.{key}: gas information must come from the verifier"
   let f ← j.getObjValAs? String "format"
   unless f == format do throw s!"unsupported format `{f}` (expected `{format}`)"
   let up ← j.getObjValAs? String "upstream"

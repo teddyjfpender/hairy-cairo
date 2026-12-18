@@ -69,7 +69,7 @@ enum Command {
         claims: ClaimsArg,
     },
     /// Write upstream's gas metadata (`hc-meta/gas/v1`, canonical JSON): the constant amount of
-    /// every `withdraw_gas` / `redeposit_gas` statement, the input of `hc-check --meta`.
+    /// each withdrawal, redeposit or unspent gas query, the input of `hc-check --meta`.
     GasMeta {
         sierra: PathBuf,
         #[arg(short, long)]

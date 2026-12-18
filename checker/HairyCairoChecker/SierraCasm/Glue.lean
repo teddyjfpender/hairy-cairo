@@ -1,5 +1,5 @@
 import HairyCairoChecker.SierraCasm.Sierra
-import HairyCairoChecker.SierraCasm.Casm
+import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
 import HairyCairoSpec.Refine.Glue
 
@@ -226,13 +226,10 @@ def exitOffset (size : Nat) : Exit → Int
   | .fallthrough => size
   | .jump j k => j + k
 
-/-- **Upstream's metadata: an input of the checker, never read from the artifact under check.**
-`gas` lists `(statement, amount)`: the constant gas amount (`CostTokenType::Const`
-`variable_values` of upstream's gas solver) that statement `statement` withdraws
-(`withdraw_gas`) or refunds (`redeposit_gas`). `hc-oracle gas-meta` writes it from upstream's
-own lowering. The checker cannot re-derive it (there is no checked gas solver yet,
-OBL-LF-COST / OBL-GLUE-GAS), so it is a hypothesis of every soundness statement, not something
-a certificate can choose; with the empty `Meta` the gas libfuncs are not certifiable. -/
+/-- Verifier-supplied or solved gas amounts. Each pair names a statement and its constant
+amount. Withdrawals (including builtin-priced ones), redeposits and unspent gas queries
+are covered. Only the verifier can supply the metadata or the local costs for the solver.
+The semantics under these amounts remains the subject of the soundness theorem. -/
 structure Meta where
   /-- `(statement, amount)`. -/
   gas : List (Nat × Nat) := []
@@ -434,6 +431,9 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
               throw s!"OBL-LF-COST: statement {i}: `{decl.generic}` is claimed, but the checker \
                 has no upstream gas amount for it (pass upstream's metadata: hc-check --meta)"
             throw s!"statement {i}: `{decl.generic}` is not in the registry"
+          let targets := (cs.branches.zip sbranches).map fun (b, sb) =>
+            (pcOf (sb.target.getD (i + 1)), b.apChange)
+          c.checkShape decl.generic ins cs.pc next targets (md.gas.lookup i)
           outs := cs.branches.map fun b => (b.apChange, b.refsOut)
           flows := flows.set! i (.edges ((cs.branches.zip sbranches).map fun (b, sb) =>
             (sb.target.getD (i + 1), match b.apChange with

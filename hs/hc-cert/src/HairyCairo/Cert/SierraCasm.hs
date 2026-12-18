@@ -299,7 +299,7 @@ gasMetaFormat :: Text
 gasMetaFormat = "hc-meta/gas/v1"
 
 -- | This compiler's own gas metadata in the shape of @hc-oracle gas-meta@: the constant amount of
--- every @withdraw_gas@ / @redeposit_gas@ statement. The checker trusts only upstream's; this one
+-- each withdrawal, redeposit or unspent gas query. The checker trusts only upstream's; this one
 -- exists so that the two can be compared (the Haskell gas solver against upstream's) and so that
 -- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
 -- checker recomputes and compares (OBL-META-BIND).
@@ -313,7 +313,7 @@ gasMeta sierraSha prog compiled =
         [ object ["statement" .= idx, "amount" .= gasValue (mdGas (cpMetadata compiled)) idx TConst]
         | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
         , Just (LongId g _) <- [Map.lookup (invLibfunc inv) decls]
-        , g `elem` ["withdraw_gas", "redeposit_gas"]
+        , g `elem` ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"]
         ]
     ]
   where

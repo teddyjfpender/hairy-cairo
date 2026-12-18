@@ -103,11 +103,17 @@ What the M1 checker does per program:
    statement (review finding M1-4). In a `partial` certificate, hints inside uncertified
    statements are outside the claim and need no entry.
 
-**What `partial` means.** An uncertified statement's output references and ap changes are read
-from the certificate, not derived. Every certified statement downstream of one is therefore
-certified *conditionally* on those claims, and `hc-check` says so: "N certified (conditional on
-U uncertified statements)". Only a `complete` certificate is unconditional (and even then only
-up to the open REQ-SND-1, §4.3).
+**What `partial` means.** The checker takes output references and AP changes of
+uncertified statements from the certificate. It validates necessary structural
+conditions on their words, hints and branches. All later certified statements
+are conditional on the unproved operations. Only complete certificates run
+the whole-program soundness kernel. Its assumptions are listed in the
+[checker guide](../../checker/README.md#soundness).
+
+For gas, the verifier supplies amounts via `--meta`, local costs via `--costs`,
+or both. The latter option runs the Lean wallet solver. Both inputs must
+match the exact Sierra file. When both are supplied, the amounts must agree
+with the solved wallet. See [ADR 0012](../adr/0012-partial-checks-and-gas.md).
 
 Rejections name the obligation (`OBL-…`), the statement and, where relevant, the pc.
 

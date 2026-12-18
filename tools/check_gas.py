@@ -1,0 +1,121 @@
+"""Verify every gas amount and registry certificate across all producers.
+
+Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER
+
+Both back ends must produce the oracle's exact metadata and registry claims. Lean
+independently solves the wallet using local costs and builtin counts from the
+verifier. The two external files are bound to the exact input Sierra JSON.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra import CASES, CORPUS, casm, circuit_v2, run  # noqa: E402
+
+
+def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
+            sierra: Path, reference: Path) -> tuple[bool, int, int, int]:
+    meta, cert, costs = [work / f"{k}.json" for k in ("meta", "cert", "costs")]
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "gas-costs", sierra, "-o", costs)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    for compiler in (rust, haskell):
+        out, generated, solved = [work / f"{compiler.name}.{key}" for key in ("casm", "cert", "gas")]
+        run(compiler, "compile", sierra, "-o", out, "--cert-v1", generated,
+            "--claims", "registry", "--gas-meta", solved)
+        if casm(out) != casm(reference):
+            raise ValueError(f"{compiler.name}: registry mode changed CASM for {sierra}")
+        for actual, expected in [(generated, cert), (solved, meta)]:
+            if actual.read_bytes() != expected.read_bytes():
+                raise ValueError(f"{compiler.name}: {expected.name} mismatch for {sierra}")
+
+    args = [checker, "sierra-casm", sierra, reference, cert]
+    accepted = run(*args, "--meta", meta, "--costs", costs)
+    data = json.loads(cert.read_bytes())
+    complete = data["scope"] == "complete"
+    if complete != (b"(complete)" in accepted) or (complete and b"check_sound applies" not in accepted):
+        raise ValueError(f"unexpected scope or missing kernel evidence for {sierra}: {accepted!r}")
+    rows = json.loads(meta.read_bytes())["gas"]
+    if work.name == "loop_sum":
+        run(*args, "--costs", costs)
+        negative_tests(args, meta, costs, cert)
+    unproved = sum(stmt["impl"] == "uncertified" for stmt in data["statements"])
+    if complete != (unproved == 0):
+        raise ValueError(f"{sierra}: scope disagrees with claims")
+    return complete, len(rows), len(data["statements"]), unproved
+
+
+def negative_tests(args: list[Path | str], meta: Path, costs: Path, cert: Path) -> None:
+    """Reject disagreement, ambiguous rows and a certificate selecting its cost authority."""
+    def reject(*command, reason):
+        p = subprocess.run(command, capture_output=True)
+        if p.returncode != 1 or reason.encode() not in p.stderr:
+            raise ValueError(f"expected rejection {reason}, got {p.returncode} {p.stderr!r}")
+
+    bad = meta.with_name("forged.json")
+    amounts = json.loads(meta.read_bytes())
+    amounts["gas"][0]["amount"] += 1
+    bad.write_text(json.dumps(amounts))
+    reject(*args, "--meta", bad, "--costs", costs, reason="OBL-META-SOLVE")
+    amounts["gas"].append(amounts["gas"][0])
+    bad.write_text(json.dumps(amounts))
+    reject(*args, "--meta", bad, reason="OBL-META-BIND")
+    table = json.loads(costs.read_bytes())
+    table["ap_changes"][0]["ap_change"] += 1
+    bad.write_text(json.dumps(table))
+    reject(*args, "--costs", bad, reason="OBL-META-SOLVE")
+    table = json.loads(costs.read_bytes())
+    table["sierra_sha256"] = "0" * 64
+    bad.write_text(json.dumps(table))
+    reject(*args, "--costs", bad, reason="OBL-META-SOLVE")
+    table = json.loads(costs.read_bytes())
+    table["libfuncs"].append(table["libfuncs"][0])
+    bad.write_text(json.dumps(table))
+    reject(*args, "--costs", bad, reason="OBL-META-SOLVE")
+    for key in ("costs", "meta"):
+        c = json.loads(cert.read_bytes())
+        c["inputs"][key] = str(costs if key == "costs" else meta)
+        bad.write_text(json.dumps(c))
+        reject(*args[:-1], bad, "--costs", costs, reason=f"inputs.{key}")
+
+
+def main() -> None:
+    if len(sys.argv) != 5:
+        sys.exit(__doc__)
+    oracle, rust, haskell, checker = map(Path, sys.argv[1:])
+    with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
+        work = Path(tmp)
+        def test(source: Path):
+            target = work / source.parent.name
+            target.mkdir()
+            return compare(oracle, rust, haskell, checker, target, source, source.with_name("program.casm.json"))
+
+        cases = sorted(CORPUS.glob("*/program.sierra.json"))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(test, cases))
+        complete, rows, statements, unproved = map(sum, zip(*results))
+        print(f"wallet: {rows} amounts on {len(cases)} Cairo cases match all producers and the Lean solver")
+        print(f"registry: {complete}/{len(cases)} complete, {unproved}/{statements} statements unproved")
+        sources = {p.stem: p.read_text() for p in CASES.glob("*.sierra")}
+        sources["circuit_v2"] = circuit_v2()
+        sources["circuit_v2_failure"] = sources["circuit_v2"].replace(", 7919>", ", 16>")
+        for name, text in sources.items():
+            target = work / ("direct-" + name)
+            target.mkdir()
+            source = target / "program.sierra"
+            source.write_text(text)
+            sierra, reference = target / "program.sierra.json", target / "program.casm.json"
+            run(oracle, "assemble", source, "-o", sierra)
+            run(oracle, "casm", sierra, "-o", reference)
+            compare(oracle, rust, haskell, checker, target, sierra, reference)
+        print(f"wallet: {len(sources)} direct Sierra controls passed, 7 malformed verifier inputs rejected")
+
+
+if __name__ == "__main__":
+    main()

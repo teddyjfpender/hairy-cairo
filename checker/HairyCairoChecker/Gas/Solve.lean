@@ -4,10 +4,9 @@ import HairyCairoChecker.SierraCasm.Sierra
 
 /-! # The checked gas solver
 
-Recomputes upstream's gas metadata (`hc-meta/gas/v1`: the constant amount of every
-`withdraw_gas` / `redeposit_gas` statement) from the Sierra program and its local costs
-(`hc-meta/gas-costs/v1`, `hc-oracle gas-costs`). This module is experimental. The checker CLI
-still uses the upstream amounts from `--meta`.
+Recomputes withdrawal, redeposit and unspent gas amounts from Sierra and the local
+cost table (`hc-meta/gas-costs/v1`, `hc-oracle gas-costs`). With `--costs` the checker
+uses this solver. If also given `--meta` the two must agree exactly.
 
 The algorithm transcribes upstream's linear solver, `compute_costs` with the postcost context
 (`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`; `MetadataComputationConfig::default()`
@@ -53,6 +52,8 @@ structure Costs where
 def Costs.parse (j : Json) : Except String Costs := do
   let fmt ← j.getObjValAs? String "format"
   unless fmt == "hc-meta/gas-costs/v1" do throw s!"gas costs format {fmt}, expected hc-meta/gas-costs/v1"
+  unless (← j.getObjValAs? String "upstream") == "cairo-lang-2.19.6" do
+    throw "OBL-META-SOLVE: unexpected local cost model version"
   let libfuncs ← (← j.getObjValAs? (Array Json) "libfuncs").toList.mapM fun l => do
     pure (← l.getObjValAs? Nat "id", ← l.getObjValAs? String "generic",
       (← l.getObjValAs? (Array Int) "branches").toList)
@@ -60,6 +61,9 @@ def Costs.parse (j : Json) : Except String Costs := do
     pure (← a.getObjValAs? Nat "statement", ← a.getObjValAs? Nat "ap_change")
   let usages ← (← j.getObjValAs? (Array Json) "token_usages").toList.mapM fun a => do
     pure (← a.getObjValAs? Nat "statement", (← a.getObjValAs? (Array Nat) "usages").toList)
+  unless (libfuncs.map Prod.fst).Nodup && (apChanges.map Prod.fst).Nodup &&
+      (usages.map Prod.fst).Nodup do throw "OBL-META-SOLVE: duplicate cost key"
+  unless usages.all (·.2.length == 7) do throw "OBL-META-SOLVE: expected seven builtin token counts"
   pure { sierraSha256 := ← j.getObjValAs? String "sierra_sha256", libfuncs, apChanges, usages }
 
 /-- The callee of a `function_call` declaration (`{"UserFunc": {"id": f}}`). -/
@@ -70,12 +74,25 @@ def userFunc (d : Decl) : Option Nat := do
 
 /-- The solver's view of the program: every statement's branches with their costs. -/
 def build (p : Sierra) (c : Costs) : Except String (Array GStmt) := do
+  for fn in p.funcs do
+    unless fn.entry < p.stmts.size do throw "OBL-META-SOLVE: function entry out of bounds"
+  let isGas (g : String) := ["withdraw_gas", "withdraw_gas_all", "redeposit_gas",
+    "get_unspent_gas"].contains g
+  let regular := p.libfuncs.filter (fun (_, d) => !isGas d.generic &&
+    !["branch_align", "coupon_buy", "coupon_refund"].contains d.generic)
+  unless (c.libfuncs.map fun (id, g, _) => (id, g)) ==
+      (regular.map fun (id, d) => (id, d.generic)) do
+    throw "OBL-META-SOLVE: local cost declarations disagree with Sierra"
+  let mut nAlign := 0
+  let mut nGas := 0
   let mut out : Array GStmt := #[]
   for h : i in [0:p.stmts.size] do
     match p.stmts[i] with
     | .ret _ => out := out.push none
     | .invoke lf _ branches =>
       let some d := p.libfuncs.lookup lf | throw s!"statement {i}: undeclared libfunc {lf}"
+      if d.generic == "branch_align" then nAlign := nAlign + 1
+      if isGas d.generic then nGas := nGas + 1
       let targets := branches.map fun b => b.target.getD (i + 1)
       let usages := fun (k : String) => do
         match c.usages.lookup i with
@@ -101,12 +118,19 @@ def build (p : Sierra) (c : Costs) : Except String (Array GStmt) := do
           pure [BCost.withdraw true (withdrawCost true true u), .withdraw false (withdrawCost false true u)]
         | "redeposit_gas" => do pure [BCost.redeposit (redepositCost (← usages "redeposit_gas"))]
         | "get_unspent_gas" => do pure [BCost.unspent (redepositCost (← usages "get_unspent_gas"))]
-        | "coupon_refund" | "get_available_gas" | "gas_reserve_create" | "gas_reserve_utilize" =>
-          throw s!"statement {i}: {d.generic} is not a form the gas solver supports"
+        | "coupon_buy" | "coupon_refund" => do
+          let some ty := d.args.head? >>= typeArg | throw s!"statement {i}: missing coupon type"
+          let some ticket := p.types.lookup ty | throw s!"statement {i}: unknown coupon type"
+          unless ticket.generic == "Coupon" do throw s!"statement {i}: expected Coupon"
+          let some f := userFunc ticket | throw s!"statement {i}: missing coupon target"
+          let some fn := p.funcs.find? (·.id == f) | throw s!"statement {i}: unknown coupon target"
+          pure [BCost.call fn.entry 0 (d.generic == "coupon_refund")]
         | g =>
           match c.libfuncs.lookup lf with
           | some (g', bs) =>
             unless g' == g do throw s!"statement {i}: the cost table calls libfunc {lf} {g'}, the program {g}"
+            if ["coupon_call", "dummy_function_call"].contains g && bs != [constCost 2 0 0 0] then
+              throw s!"statement {i}: invalid call cost"
             pure (bs.map BCost.regular)
           | none => throw s!"statement {i}: libfunc {lf} ({g}) not in the cost table"
       unless costs.length == targets.length do
@@ -114,6 +138,8 @@ def build (p : Sierra) (c : Costs) : Except String (Array GStmt) := do
       for t in targets do
         unless t < p.stmts.size do throw s!"statement {i}: branch target {t} out of range"
       out := out.push (some (targets.zip costs))
+  unless nAlign == c.apChanges.length && nGas == c.usages.length do
+    throw "OBL-META-SOLVE: unexpected alignment or token rows"
   pure out
 
 /-- `reverse_topological_ordering` over the roots `0..n` (transcribed as written, including the
@@ -253,11 +279,9 @@ def solve (stmts : Array GStmt) : Except String Solution := do
     throw "the solved wallet does not cover every branch (WalletCovers)"
   pure { wallet := w, vars := ← variables stmts w }
 
-/-- **OBL-META-SOLVE.** The metadata's amounts are exactly the solver's: one row per
-`withdraw_gas` / `redeposit_gas` statement, in statement order, each amount the statement's
-`Const` variable (0 when it has none), never negative. Returns the number of rows checked. -/
-def checkMeta (p : Sierra) (c : Costs) (sierraDigest : String) (md : List (Nat × Nat)) :
-    Except String Nat := do
+/-- Compute the metadata from verifier-supplied local costs, in statement order. -/
+def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
+    Except String (List (Nat × Nat)) := do
   unless c.sierraSha256 == sierraDigest do
     throw s!"OBL-META-SOLVE: the gas cost table is for the Sierra file with SHA-256 {c.sierraSha256}, \
       the program under check has {sierraDigest}"
@@ -268,16 +292,26 @@ def checkMeta (p : Sierra) (c : Costs) (sierraDigest : String) (md : List (Nat �
     match p.stmts[i] with
     | .invoke lf _ _ =>
       match (p.libfuncs.lookup lf).map (·.generic) with
-      | some "withdraw_gas" | some "redeposit_gas" =>
+      | some "withdraw_gas" | some "withdraw_gas_all"
+      | some "redeposit_gas" | some "get_unspent_gas" =>
         let v := sol.vars.getD i 0
         if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"
-        expected := expected ++ [(i, v.toNat)]
+        expected := (i, v.toNat) :: expected
       | _ => pure ()
     | .ret _ => pure ()
+  pure expected.reverse
+
+/-- **OBL-META-SOLVE.** Require the supplied gas rows to match the solution exactly. -/
+def checkAmounts (expected md : List (Nat × Nat)) : Except String Nat := do
   unless expected == md do
     let diff := expected.filter fun e => !(md.contains e)
     throw s!"OBL-META-SOLVE: the gas metadata differs from the checked solver's amounts \
       (solver, first differences: {diff.take 4}; metadata rows {md.length}, solver rows {expected.length})"
   pure expected.length
+
+/-- Check a table of precomputed amounts against the derived solution. -/
+def checkMeta (p : Sierra) (c : Costs) (sierraDigest : String) (md : List (Nat × Nat)) :
+    Except String Nat := do
+  checkAmounts (← solveMeta p c sierraDigest) md
 
 end HairyCairoChecker.Gas

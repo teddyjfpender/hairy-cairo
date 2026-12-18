@@ -35,6 +35,9 @@ enum Command {
         /// Output v1 certificate.
         #[arg(long = "cert-v1")]
         cert_v1: Option<PathBuf>,
+        /// Write this compiler's solved gas amounts, bound to the input bytes.
+        #[arg(long)]
+        gas_meta: Option<PathBuf>,
         /// Which statements the certificate claims: `baseline` (the §4.2.1 table every producer
         /// shares) or `registry` (every statement the checker's registry certifies, with the entry
         /// table), as `hc-hs compile --claims` and `hc-oracle cert --claims`.
@@ -73,6 +76,7 @@ fn compile(
     sierra: &PathBuf,
     out: &PathBuf,
     cert: Option<&PathBuf>,
+    gas_meta: Option<&PathBuf>,
     claims: ClaimsArg,
 ) -> Result<(), Failure> {
     let bytes = std::fs::read(sierra).with_context(|| format!("reading {}", sierra.display()))?;
@@ -99,6 +103,11 @@ fn compile(
     };
     std::fs::write(out, serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n")
         .with_context(|| format!("writing {}", out.display()))?;
+    if let Some(path) = gas_meta {
+        let meta = hc_compile::certificate::gas_meta(&program, &compiled, &bytes);
+        let text = hc_core::to_canonical(&meta).map_err(|e| anyhow!("{e}"))?;
+        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+    }
     if let (Some(path), Some(c)) = (cert, certificate) {
         let text = hc_core::to_canonical(&c).map_err(|e| anyhow!("{e}"))?;
         std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
@@ -143,8 +152,8 @@ fn run(command: Command) -> Result<()> {
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Compile { sierra, out, cert_v1, claims } => {
-            match compile(&sierra, &out, cert_v1.as_ref(), claims) {
+        Command::Compile { sierra, out, cert_v1, gas_meta, claims } => {
+            match compile(&sierra, &out, cert_v1.as_ref(), gas_meta.as_ref(), claims) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(Failure::Unsupported(why)) => {
                     eprintln!("{why}");

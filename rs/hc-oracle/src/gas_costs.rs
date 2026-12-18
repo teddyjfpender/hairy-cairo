@@ -1,6 +1,6 @@
-//! The local gas costs of a Sierra program (`hc-meta/gas-costs/v1`) supply the draft Lean
+//! The local gas costs of a Sierra program (`hc-meta/gas-costs/v1`) supply the Lean
 //! solver with inputs for recomputing gas metadata (`hc-meta/gas/v1`). The checker CLI
-//! still takes upstream gas metadata through `--meta`.
+//! accepts this table through `--costs` and compares with `--meta` when supplied.
 //!
 //! Upstream's postcost solver (`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`) runs over a
 //! `BranchCost` per branch of every statement. The checker derives each branch's *kind* from the
@@ -38,8 +38,15 @@ use serde_json::{Value, json};
 pub const GAS_COSTS_FORMAT: &str = "hc-meta/gas-costs/v1";
 
 /// Generic ids whose branch costs the checker computes itself (not table entries).
-const SOLVER_KINDS: [&str; 5] =
-    ["branch_align", "withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"];
+const SOLVER_KINDS: [&str; 7] = [
+    "branch_align",
+    "withdraw_gas",
+    "withdraw_gas_all",
+    "redeposit_gas",
+    "get_unspent_gas",
+    "coupon_buy",
+    "coupon_refund",
+];
 
 /// Type sizes and circuits for `core_libfunc_cost`; no ap change, no token usage.
 struct Probe<'a> {
@@ -112,7 +119,10 @@ pub fn gas_costs(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
         if generic == "branch_align" {
             let ap = metadata.ap_change_info.variable_values.get(&sidx).copied().unwrap_or(0);
             ap_changes.push(json!({ "statement": idx, "ap_change": ap }));
-        } else if SOLVER_KINDS.contains(&generic.as_str()) {
+        } else if matches!(
+            generic.as_str(),
+            "withdraw_gas" | "withdraw_gas_all" | "redeposit_gas" | "get_unspent_gas"
+        ) {
             let usages: Vec<i64> = CostTokenType::iter_precost()
                 .map(|t| metadata.gas_info.variable_values.get(&(sidx, *t)).copied().unwrap_or(0))
                 .collect();

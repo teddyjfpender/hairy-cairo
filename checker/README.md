@@ -58,23 +58,25 @@ certificate (with or without calls), a missing one (`check_entries`, `entries_gi
 soundness statements quantify over every function (review2 finding 5). The table is bound to
 the certificate's own pcs only: binding it to a deployed class's entry-point table is open.
 
-## Upstream gas metadata (`--meta`)
+## Checking gas amounts
 
-`hc-check sierra-casm <sierra> <casm> <cert> --meta <gas-meta.json>` (or
-`hc-check --meta <gas-meta.json> <cert.json>...` in certificate-file mode) gives the checker upstream's gas amount for every `withdraw_gas` and
-`redeposit_gas` statement (`hc-meta/gas/v1`, written by `hc-oracle gas-meta` from upstream's
-gas solver). These amounts change what the statements *mean*, so they are never read from the
-code or the certificate: the builder emits the code for the metadata's amount and byte
-equality rejects any other (review2 finding 1). Without `--meta` the gas libfuncs are not
-certifiable and a claim of one is rejected (OBL-LF-COST). The metadata is trusted input, like
-the Sierra program: nothing checks it against a cost model yet (OBL-LF-COST / OBL-GLUE-GAS).
+The verifier can supply upstream amounts, local costs, or both.
 
-Only the verifier supplies the metadata. A certificate that names one (`inputs.meta`) is rejected:
-before review 3 (finding 2) the checker read it from there, so a certificate could pick the
-semantics of its own gas statements (`checker/test/reject/v1-inputs-meta.json`,
-`conformance/forgeries/review3/run.py` A). Every v1 verdict ends with the metadata file used
-and its row count. Open: the metadata is not bound to the Sierra program by a digest, and the
-verdict does not print a sha256 of it (no SHA-256 in the checker yet).
+```sh
+hc-oracle gas-meta program.sierra.json -o amounts.json
+hc-oracle gas-costs program.sierra.json -o costs.json
+hc-check sierra-casm program.sierra.json program.casm.json cert.json --costs costs.json --meta amounts.json
+```
+
+With `--costs`, the Lean solver computes the constant wallet and checks that
+every branch is covered. With both options it requires exact agreement with
+`--meta`. The trusted local inputs include regular libfunc costs, builtin
+token counts and alignment changes. The checker binds both files to the
+SHA-256 of the Sierra JSON and rejects duplicate rows. Neither file can be
+supplied by the certificate. The older certificate-file interface accepts
+`--meta` alone. Without either input the checker rejects claims requiring a
+gas amount. The metadata covers withdrawals, redeposits and unspent gas
+queries. See [ADR 0012](../docs/adr/0012-partial-checks-and-gas.md).
 
 OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its function's
 `finalize_locals` reserves, without overlapping another, and every `alloc_local` and
@@ -102,17 +104,12 @@ only their check (`stmtOkCB`) is proved, so a wrong computation can only cause a
 After a call, `ap`-based references survive shifted by `2 + d` when the callee's `ap` change `d`
 is known, and are dropped otherwise (`Env.keepAcross`).
 
-Both statements are about `meaning p md`: the Sierra semantics of the program `p` under
-upstream's metadata `md` (the gas amounts), an explicit input and so a hypothesis. Nothing the
-compiler under check writes changes it (`Sierra.implFor_sem`, `meaning_of_instAt`): the layout
-amounts it supplies (`align`, a local's slot, the locals frame size) change no statement's
-meaning (review2 finding 2).
+The theorem is about `meaning p md` under the chosen gas amounts. Layout
+parameters such as a slot or frame size leave this meaning unchanged
+(`Sierra.implFor_sem` and `meaning_of_instAt`).
 
-Partial certificates: the registry's newer entries (locals, structs, gas, identities) are not in
-the producers' claim tables yet; a `partial` certificate may leave such a statement
-`uncertified`, and the summary counts these as "certifiable, left unclaimed".
-
-Not checked yet: gas and cost claims (F-COST; the gas amounts are upstream's metadata, trusted,
-not re-derived), the sizes of values `return` hands back, canonical JSON,
-and the whole-program composition theorem for programs with calls (`check_sound`, REQ-SND-1):
-until it is proved the glue in `SierraCasm/Glue.lean` is part of the trusted base.
+A partial certificate can omit a proof even where the registry has one.
+Use `--claims registry` when producing certificates to exercise the full
+registry. `Shape.lean` checks structural properties of unproved bodies.
+Acceptance remains conditional on their effects, output references and AP
+changes. The structural checks do not upgrade a partial certificate.
