@@ -853,3 +853,97 @@ def ownership() -> Iterator[Project]:
     """
     yield Project("reject/ownership_concrete_unwind", hold, error="E3002")
     yield Project("ownership/declared_nopanic", hold.replace("x:Item){}", "x:Item) nopanic {}"), (3,))
+
+
+def closures() -> Iterator[Project]:
+    yield Project("closure/typed_returns", """
+        fn main()->u32{
+            let f=|x|->u8{if x>0{return x+2;} 4};
+            let g=|a|->u32{f(a).into()};
+            g(6)+g(0)
+        }
+    """, (12,))
+    yield Project("closure/nested_loop", """
+        fn main()->u32{
+            let f=|a:u32|->u32{loop{if a==2{return 3;}break;}a};
+            f(2)+f(4)
+        }
+    """, (7,))
+    yield Project("closure/scope", """
+        fn main()->u32{
+            let x=7_u32;
+            let f=|a|{let g=|y|x+y;g(a)};
+            let x=4;
+            let h=f;
+            h(1)+f(2)+x
+        }
+    """, (21,))
+    yield Project("closure/snapshot", """
+        fn main()->u32{
+            let a=array![1_u32,2];
+            let len=||a.len();
+            let b=a;
+            len()+len()+b.len()
+        }
+    """, (6,))
+    yield Project("closure/once", """
+        fn main()->u32{
+            let a=array![1_u32,2];let f=||a;f().len()
+        }
+    """, (2,))
+    yield Project("closure/projected", """
+        struct Ticket{n:u32}
+        fn main()->u32{let t=Ticket{n:3};let f=||t.n;f()+f()}
+    """, (6,))
+    yield Project("closure/map", """
+        #[derive(Copy,Drop)] struct P{x:u32}
+        fn lift(x:Option<P>)->u32{
+            let inc=|x|x+1;
+            let k=3;
+            x.map(|p|p.x).map(inc).and_then(|x|Some(x*k)).unwrap_or_else(||20)
+        }
+        fn main()->(u32,u32){(lift(Some(P{x:7})),lift(None))}
+    """, (24, 20))
+    yield Project("closure/map_lazy", """
+        fn main()->u32{Some(9_u32).unwrap_or_else(||panic!("unreachable"))}
+    """, (9,))
+    yield Project("closure/option", """
+        fn f(mut a:Option<u32>)->(u32,u32,bool,bool,u32){
+            let x=a.take();
+            (x.filter(|y|*y==7).map_or(2,|y|y*3),a.unwrap_or_default(),
+             x.is_some_and(|y|y>2),x.is_none_or(|y|y==4),Some(x).flatten().or_else(||Some(42)).unwrap())
+        }
+        fn main()->((u32,u32,bool,bool,u32),(u32,u32,bool,bool,u32)){(f(Some(7)),f(None))}
+    """, (21, 0, 1, 0, 7, 2, 0, 0, 1, 42))
+    yield Project("closure/result", """
+        fn convert(x:Result<u32,u32>)->(u32,u32,u32,bool){
+            (x.map_err(|e|e*2).unwrap_or_else(|e|e+4),
+             ResultTrait::map(x,|a|a+1).map_or_else(|e|e+3,|a|a*3),
+             x.and_then(|v|Ok(v+2)).or_else(|e|Result::<u32,u8>::Ok(e+1)).unwrap(),
+             x.into_is_err())
+        }
+        fn main()->((u32,u32,u32,bool),(u32,u32,u32,bool)){(convert(Ok(7)),convert(Err(3)))}
+    """, (7, 24, 9, 0, 10, 6, 4, 1))
+    for name, body, code in (
+        ("mutable", "let mut x=2; let f=||x; f()", "E2188"),
+        ("shadow", "let mut x=2; let f=|a|a+x;x=4; f(2)+x", "E2188"),
+        ("reference", "let f=|ref x:u32|x; f(3)", "E2186"),
+        ("reference_arg", "let mut x=2;let f=|y|y;f(ref x)", "E2185"),
+        ("named", "let f=|x:u32|x;f(x:3)", "E2121"),
+        ("arity", "let f=|x:u32,x:u32|x;f(2,4)", "E2054"),
+        ("inference", "let f=|x|x;let _:u8=f(3_u8);f(4_u32)", "E2311"),
+        ("unused", "let _f=|x|x;3", "E2314"),
+        ("name", "let _f=||unknown();3", "E0006"),
+        ("unused_body", "let _f=||1_u32+2_u8;3", "E2041"),
+        ("moved", "let x=array![1_u32];let f=||x;f().len()+f().len()", "E3001"),
+        ("capture_time", "let x=array![1_u32];let f=||x;let a=x.len();f().len()+a", "E3001"),
+        ("map_type", "Some(7_u32).map(|x:u64|x).unwrap_or(10)", "E2302"),
+        ("map_name", "Some(7_u32).map(y:|x|x+2).unwrap_or(10)", "E2124"),
+        ("and_then", "Some(7_u32).and_then(|x|x+1).unwrap_or(10)", "E2308"),
+        ("break", "loop{let f=||{break 3;};f();break 4;}", "E2146"),
+    ):
+        yield Project("reject/closure_" + name, "fn main()->u32{" + body + "}", error=code)
+    yield Project("reject/closure_generic", "fn f<T>(x:T)->T{let g=||x;g()} fn main()->u32{3}", error="E2138")
+    yield Project("reject/closure_environment", """
+        fn f<T,+Copy<T>>(x:T)->T{let g=||x;g()} fn main()->u32{3}
+    """, error="E3002")

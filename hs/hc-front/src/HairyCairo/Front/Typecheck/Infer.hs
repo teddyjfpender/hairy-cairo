@@ -8,6 +8,7 @@ module HairyCairo.Front.Typecheck.Infer
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
   , argumentNames, parentImpl, projectedBindings
+  , setClosureOwner, registerClosure, localFunctions
   ) where
 
 import Control.Monad (forM, forM_, unless, when, zipWithM_)
@@ -33,7 +34,14 @@ import HairyCairo.Front.Types
 
 data Binding = Binding VarId Ty Bool
 
-data Closure = Closure [S.Param Span] (Maybe (S.Expr Span)) (S.Expr Span) Env
+data Closure = Closure
+  { closureName :: QualName
+  , closureSite :: Span
+  , closureCaptures :: [Param]
+  , closureInputs :: [Param]
+  , closureOutput :: Ty
+  , closureBody :: Expr
+  }
 
 data Env = Env
   { index :: Index
@@ -60,12 +68,29 @@ data Infer = Infer
   , links :: !(Map TyVarId Ty)
   , numeric :: ![(Span, Ty, Integer)]
   , pending :: ![Obligation]
+  , ownerName :: !QualName
+  , lifted :: ![Closure]
   }
 
 type TC = StateT Infer (Either FrontError)
 
 runTC :: TC a -> Either FrontError a
-runTC m = evalStateT m (Infer 0 mempty [] [])
+runTC m = evalStateT m (Infer 0 mempty [] [] (QualName []) [])
+
+setClosureOwner :: QualName -> TC ()
+setClosureOwner q = modify' (\s -> s {ownerName = q})
+
+registerClosure :: Span -> [Param] -> [Param] -> Ty -> Expr -> TC Closure
+registerClosure sp captured params ret body = do
+  owner <- gets ownerName
+  i <- fresh
+  let name = QualName [nameText owner <> "[closure" <> decimal i <> "]"]
+      closure = Closure name sp captured params ret body
+  modify' (\s -> s {lifted = closure : lifted s})
+  pure closure
+
+localFunctions :: TC [Closure]
+localFunctions = reverse <$> gets lifted
 
 fresh :: TC Int
 fresh = do

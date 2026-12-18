@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership, closures) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -289,6 +289,27 @@ ownership = and
       >>= first show . monomorphise
     accepts metered = isRight . check metered
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check True
+
+closures :: Bool
+closures = and
+  [ accepts "let f=|a:u32|->u32{if a==2{return 5;}a};f(2)+f(5)"
+  , accepts "let a=array![1_u32,2];let n=||a.len();let b=a;n()+n()+b.len()"
+  , accepts "let f=|x|x+1;let g=f;g(3)+f(2)"
+  , accepts "Some(7_u32).map(|x|x+2).and_then(|v|Some(v*2)).unwrap_or_else(||10)"
+  , accepts "Result::<u32,u32>::Err(1).map_err(|e|e*2).map_or_else(|e|e+1,|x|x)"
+  , rejects "E2188" "let mut x=5;let f=||x;f()"
+  , rejects "E2186" "let f=|ref x:u32|x;f(4)"
+  , rejects "E2185" "let mut x=2;let g=|a|a;g(ref x)"
+  , rejects "E0006" "let _f=||unknown();3"
+  , rejects "cannot infer" "let _f=|a|a;3"
+  , rejects "missing Copy" "let a=array![1_u32,2];let f=||a;f().len()+f().len()"
+  , rejects "expected" "let f=|x|x;let _:u8=f(3_u8);f(4_u32)"
+  ]
+  where
+    check body = collected "2024_07" True ("fn main()->u32{" <> body <> "}")
+      >>= first show . monomorphise
+    accepts = isRight . check
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
 
 -- An explicit member of a virtual workspace inherits edition and paths
 -- from the root. A local dependency resolves relative to its own manifest.

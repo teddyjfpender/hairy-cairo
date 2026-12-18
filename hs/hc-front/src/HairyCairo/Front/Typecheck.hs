@@ -1,14 +1,18 @@
 -- | Resolve names and trait witnesses, infer types across each body, and
 -- produce monomorphic Core for a requested function instance.
-module HairyCairo.Front.Typecheck (checkFunction, validateGenericBodies) where
+module HairyCairo.Front.Typecheck (checkFunction, checkInstance, validateGenericBodies) where
 
+import Control.Monad.Except (catchError, throwError)
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
 import Data.ByteString qualified as BS
 import Data.List (findIndex, nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
+import Data.Set qualified as Set
+import Data.Text qualified as Text
 import Data.Text.Encoding qualified as Utf8
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Traversal (descendants)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
@@ -17,6 +21,8 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
+import HairyCairo.Front.Typecheck.Closure qualified as Closure
+import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
@@ -30,7 +36,13 @@ import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
-checkFunction table prog q args = runTC $ do
+checkFunction table prog q args = fst <$> checkInstance table prog q args
+
+-- Include private closure functions, which share inference with their owner
+-- and are closed only once the whole enclosing function has been checked.
+checkInstance :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError (FnDecl,[FnDecl])
+checkInstance table prog q args = runTC $ do
+  setClosureOwner (instantiate q args)
   Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
   case item of
     S.ItemFunction sp attrs _ fn body -> do
@@ -40,13 +52,20 @@ checkFunction table prog q args = runTC $ do
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
       (ps, ret, e) <- checkBody prog base fn body
+      top <- checked base sp (instantiate q args) (S.fnNoPanic fn) policy ps ret e
+      nested <- localFunctions >>= traverse (\cl ->
+        checked base (closureSite cl) (closureName cl) False InlineDefault
+          (Closure.arguments cl) (closureOutput cl) (closureBody cl))
+      pure (top,nested)
+    _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
+  where
+    checked env sp name noPanic policy ps ret e = do
       let linear t = not (copyable prog t && droppable prog t)
       closed <- Fields.separate prog linear ps e >>= finish prog
-      Ownership.validateConcrete base prog ps closed
+      Ownership.validateConcrete env prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
-      pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) policy closed)
-    _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
+      pure (FnDecl name [] [] ps' ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
 -- concrete invocation. Terms outside the abstract pass are deferred to
@@ -62,6 +81,8 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
             local <- Traits.functionScope abstract q
             (ps,_,e) <- checkBody prog local fn body
             Ownership.validateAbstract local prog ps e
+            nested <- localFunctions
+            forM_ nested $ \cl -> Ownership.validateAbstract local prog (Closure.arguments cl) (closureBody cl)
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
@@ -77,6 +98,10 @@ checkBody prog base fn body = do
   e <- block env' body
   unify sp (exprTy e) ret
   defaultNumbers
+  nested <- localFunctions
+  let called = Set.fromList [q | current <- e : map closureBody nested
+                               , Expr _ _ (ECall (CallFn q _) _) <- descendants current]
+  mapM_ (Ownership.validateCaptures env' prog called) nested
   obs <- obligations
   forM_ obs $ \(Obligation s trait ts) -> do
     _ <- Traits.selectImpl prog env' s trait ts
@@ -182,11 +207,21 @@ checkFollowing val (next : _) =
 block :: Env -> S.Block Span -> TC Expr
 block e (S.Block sp statements) = go e statements
   where
+    closureTarget s = \case
+      S.PPath p | [name] <- S.pathIdents p -> pure (Just name)
+      S.PIdentifier _ _ name -> pure (Just (S.identText name))
+      S.PUnderscore _ -> pure Nothing
+      _ -> semError s "invalid closure binding"
     go _ [] = pure (empty sp)
     go env (st : rest) = case st of
-      S.SLet _ _ (S.PPath p) Nothing (S.EClosure _ ps ret _ body) Nothing
-        | [name] <- S.pathIdents p ->
-          go env {closures = Map.insert name (Closure ps ret body env) (closures env), locals = Map.delete name (locals env)} rest
+      S.SLet s _ pat Nothing (S.EClosure at ps ret _ body) Nothing -> do
+        cl <- Closure.define expression env at ps ret body
+        target <- closureTarget s pat
+        Closure.bind env s target cl (\local -> go local rest)
+      S.SLet s _ pat Nothing (S.EPath p) Nothing | Just cl <- Closure.resolve env p -> do
+        copy <- Closure.alias s cl
+        target <- closureTarget s pat
+        Closure.bind env s target copy (\local -> go local rest)
       S.SLet s _ pat ann raw fallback -> do
         val <- expression env raw
         checkFollowing val rest
@@ -398,42 +433,40 @@ call env sp receiver path raw = do
   q <- case (receiver, S.pathIdents path) of
     (Just _, [method]) -> pure (QualName [method])
     _ -> lookupName env path
-  es <- traverse (arg env) raw
-  let n = lastName q
-      args = maybe es (: es) receiver
-      explicit = genericArgs path
-      table = index env
-      user q' = case Map.lookup q' (items table) of
-        Just def@(Definition _ S.ItemFunction{} _) -> Just def
-        Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
-        _ -> Nothing
-  invocation <- case (receiver, S.pathIdents path, Map.lookup n (closures env)) of
-    (Nothing, [_], Just (Closure ps ret body captured)) -> do
-      Nopanic.closureCall sp (declaredNopanic env)
-      unless (length ps == length es) (semError sp "closure argument count mismatch")
-      (env', bindings) <- foldM (\(ctx, acc) (S.Param s mods name ann, x) -> do
-        t <- maybe (pure (exprTy x)) (parseType ctx) ann
-        unify s (exprTy x) t
-        (ctx', v) <- bindFresh ctx (S.identText name) t (S.ModMut `elem` mods)
-        pure (ctx', acc <> [(v, x)])) (captured, []) (zip ps es)
-      val <- expression env' body
-      forM_ ret $ \ann -> parseType env' ann >>= unify sp (exprTy val)
-      pure (foldr (\(v, x) -> letExpr sp (PBind v) x) val bindings)
-    _ | Nothing <- receiver, Just def <- user q -> apply env sp q def path raw False args
-      | Nothing <- receiver, Just operator <- Operator.explicit env sp q path raw args -> operator
-      | otherwise -> do
-          variantCtor <- if isJust receiver then pure Nothing else constructor env path
-          case variantCtor of
-            Just (ty, i, payload) -> case es of
-              [x] -> unify sp (exprTy x) payload >> pure (variant ty i x sp)
-              _ -> semError sp "expected one enum payload"
-            Nothing -> do
-              let fallback
-                    | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
-                        semError sp ("comparison function " <> n <> " has no self parameter")
-                    | otherwise = builtin env sp q explicit args
-              Traits.dispatch env sp q (isJust receiver)
-                (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
+  let table = index env
+  combined <- Combinator.dispatch expression env sp receiver q path raw
+  invocation <- case combined of
+    Just value -> pure value
+    Nothing -> do
+      es <- traverse (arg env) raw
+      let n = lastName q
+          args = maybe es (: es) receiver
+          explicit = genericArgs path
+          user q' = case Map.lookup q' (items table) of
+            Just def@(Definition _ S.ItemFunction{} _) -> Just def
+            Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
+            _ -> Nothing
+      case (receiver, Closure.resolve env path) of
+        (Nothing, Just closure) -> Closure.apply env sp closure raw es
+        _ | Nothing <- receiver, Just def <- user q -> apply env sp q def path raw False args
+          | Nothing <- receiver, Just operator <- Operator.explicit env sp q path raw args -> operator
+          | otherwise -> do
+              variantCtor <- if isJust receiver then pure Nothing else constructor env path
+              case variantCtor of
+                Just (ty, i, payload) -> case es of
+                  [x] -> unify sp (exprTy x) payload >> pure (variant ty i x sp)
+                  _ -> semError sp "expected one enum payload"
+                Nothing -> do
+                  let fallback
+                        | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
+                            semError sp ("comparison function " <> n <> " has no self parameter")
+                        | otherwise = builtin env sp q explicit args `catchError` \err -> case err of
+                            FrontError "FE-SEM-0" _ detail
+                              | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
+                                  semError sp ("E0006: function not found " <> n)
+                            _ -> throwError err
+                  Traits.dispatch env sp q (isJust receiver)
+                    (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   when (declaredNopanic env) (Nopanic.invocation table sp q invocation)
   Projection.projectCall env invocation
 

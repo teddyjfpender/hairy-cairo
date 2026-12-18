@@ -3,7 +3,7 @@
 -- A successful concrete instantiation cannot supply a missing Copy or Drop
 -- bound on a type parameter. This pass works backwards over typed Core.
 -- Lower.Ownership still checks the actual SSA variables of every instance.
-module HairyCairo.Front.Typecheck.Ownership (validateAbstract, validateConcrete) where
+module HairyCairo.Front.Typecheck.Ownership (validateAbstract, validateConcrete, validateCaptures) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
 import Data.Map.Strict (Map)
@@ -60,13 +60,34 @@ rigid = \case
 -- Instantiate the ordinary structural capability checker with just the
 -- type parameter's declared impls. Destruct does not confer Drop on a
 -- container holding the value, so only propagate Copy and Drop themselves.
-validateAbstract :: Env -> Program -> [Param] -> Expr -> TC ()
-validateAbstract env program params body = do
+declaration :: Env -> Program -> Program
+declaration env program =
   let parameters = Map.fromList [(q, facts env t)
         | GType t@(TyCon q@(QualName ["$parameter", _]) _) <- Map.elems (generics env)]
-      abstract = program {progDerives = parameters <> progDerives program}
+   in program {progDerives = parameters <> progDerives program}
+
+validateAbstract :: Env -> Program -> [Param] -> Expr -> TC ()
+validateAbstract env program params body = do
+  let abstract = declaration env program
   split <- Fields.separate abstract rigid params body
   validate rigid env abstract params split
+
+-- A callable Copy closure is invoked through Fn and its environment must
+-- still be droppable. FnOnce consumes a non-Copy environment. If Copy is
+-- unknown for an opaque type, neither implementation is guaranteed.
+validateCaptures :: Env -> Program -> Set QualName -> Closure -> TC ()
+validateCaptures env program called cl = do
+  let abstract = declaration env program
+      okToDrop t = droppable abstract t || Set.member "Destruct" (facts env t)
+      obviouslyLinear (App "Array" _) = True
+      obviouslyLinear (TyCon q _) = maybe False (Set.notMember "Copy") (Map.lookup q (progDerives program))
+      obviouslyLinear _ = False
+      sp = closureSite cl
+  types <- traverse (\(Param _ t _) -> walk t) (closureCaptures cl)
+  if all (copyable abstract) types
+    then unless (all okToDrop types) (semError sp "E3002: unused closure value (missing Drop)")
+    else when (Set.member (closureName cl) called && any rigid types && not (any obviouslyLinear types))
+      (semError sp "E2138: closure invocation requires a Copy or known non-Copy environment")
 
 -- Check source moves before erasing no-op aliases and before lowering can
 -- observe that a potentially panicking function happens to be infallible.

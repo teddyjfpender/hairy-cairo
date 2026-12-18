@@ -15,7 +15,7 @@ import HairyCairo.Front.Core.Traversal (captures, children, descendants, mapChil
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (install)
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Typecheck (checkFunction, validateGenericBodies)
+import HairyCairo.Front.Typecheck (checkInstance, validateGenericBodies)
 import HairyCairo.Front.Typecheck.Infer (resolveTypes, runTC)
 import HairyCairo.Front.Typecheck.Lint (validateUser)
 import HairyCairo.Front.Typecheck.Traits (validateSignatures)
@@ -35,10 +35,20 @@ monomorphise user = do
           | Set.size seen >= 4096 || length (show args) > 16384 ->
               outside unknownSpan ("unbounded instantiation of " <> nameText q)
           | otherwise -> do
-              fn <- checkFunction table prog q args
-              let edges = [(n, gs) | Expr _ _ (ECall (CallFn n gs) _) <- descendants (fnBody fn)]
-                  fn' = fn {fnBody = specialise (fnBody fn)}
-              build (Set.insert key seen) (fn' : done) (rest <> Seq.fromList edges)
+              (fn,nested) <- checkInstance table prog q args
+              let locals = Map.fromList [(fnName f,f) | f <- nested]
+                  reach visited [] = visited
+                  reach visited (n:ns)
+                    | Just f <- Map.lookup n locals, Set.notMember n visited =
+                        reach (Set.insert n visited) (calls (fnBody f) <> ns)
+                    | otherwise = reach visited ns
+                  needed = reach Set.empty (calls (fnBody fn))
+                  declarations = fn : [f | f <- nested, Set.member (fnName f) needed]
+                  edges = [(n, gs) | f <- declarations
+                            , Expr _ _ (ECall (CallFn n gs) _) <- descendants (fnBody f)
+                            , Map.notMember n locals]
+                  closed f = f {fnBody = specialise (fnBody f)}
+              build (Set.insert key seen) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
   build Set.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
   where
     specialise expr =
