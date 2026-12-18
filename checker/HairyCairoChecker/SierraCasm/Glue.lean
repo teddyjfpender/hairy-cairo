@@ -85,6 +85,11 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .arrayPopBack _ => "array_snapshot_pop_back"
+  | .tupleFromSpan _ => "tuple_from_span"
+  | .spanFromTuple _ => "span_from_tuple"
+  | .arraySlice _ => "array_slice"
+  | .arrayGet _ => "array_get"
   | .unspentGas _ => "get_unspent_gas"
   | .feltOpConst _ _ => "felt252_op_const"
 

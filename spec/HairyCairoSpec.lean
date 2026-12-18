@@ -46,6 +46,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.Glue
 import HairyCairoSpec.Refine.Golden

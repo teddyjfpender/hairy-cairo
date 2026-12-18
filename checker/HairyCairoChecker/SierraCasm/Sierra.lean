@@ -345,6 +345,11 @@ def families : List (String × Family) :=
    ("felt252_mul_const", .feltOpConst .mul),
    ("felt252_div_const", .feltOpConst .div),
    ("get_unspent_gas", .unspentGas),
+   ("array_get", .elemSize .arrayGet),
+   ("array_slice", .elemSize .arraySlice),
+   ("span_from_tuple", .elemSize .spanFromTuple),
+   ("tuple_from_span", .elemSize .tupleFromSpan),
+   ("array_snapshot_pop_back", .elemSize .arrayPopBack),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

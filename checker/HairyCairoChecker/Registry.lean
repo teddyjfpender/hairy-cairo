@@ -12,6 +12,7 @@ import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 import HairyCairoSpec.Refine.Libfuncs.Scalar
+import HairyCairoSpec.Refine.Libfuncs.Slice
 
 /-! # Registry of certified libfunc implementations
 
@@ -112,6 +113,16 @@ inductive Impl where
   | feltOpConst (op : CellOp) (k : Int)
   /-- The counter and the counter plus the unspent constant amount. -/
   | unspentGas (k : Nat)
+  /-- Index an array and return a box, range-checking the comparison. -/
+  | arrayGet (n : Nat)
+  /-- Take a checked slice of an array. -/
+  | arraySlice (n : Nat)
+  /-- A boxed tuple determines its span. -/
+  | spanFromTuple (n : Nat)
+  /-- Check the span length before returning its first address. -/
+  | tupleFromSpan (n : Nat)
+  /-- Check nonemptiness and return the box at the new end. -/
+  | arrayPopBack (n : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); only `unbox` reads it. -/
@@ -152,6 +163,11 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .arrayPopBack n => fun _ => Sierra.arrayPopBack n
+  | .tupleFromSpan n => fun _ => Sierra.tupleFromSpan n
+  | .spanFromTuple n => fun _ => Sierra.spanFromTuple n
+  | .arraySlice n => fun _ => Sierra.arraySlice n
+  | .arrayGet n => fun _ => Sierra.arrayGet n
   | .unspentGas k => fun _ => Sierra.unspentGas k
   | .feltOpConst op k => fun _ => Refine.feltOpConst op k
 
@@ -197,6 +213,11 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .arrayPopBack n => arrayPopBackImpl n T ins
+  | .tupleFromSpan n => tupleFromSpanImpl n T ins
+  | .spanFromTuple n => spanFromTupleImpl n ins
+  | .arraySlice n => arraySliceImpl n T ins
+  | .arrayGet n => arrayGetImpl n T ins
   | .unspentGas k => unspentGasImpl k ins
   | .feltOpConst op k => feltOpConstImpl op k ins
 
@@ -269,6 +290,11 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | arrayPopBack n => exact (arrayPopBackImpl_sound h).heap
+  | tupleFromSpan n => exact (tupleFromSpanImpl_sound h).heap
+  | spanFromTuple n => exact (spanFromTupleImpl_sound h).heap
+  | arraySlice n => exact (arraySliceImpl_sound h).heap
+  | arrayGet n => exact (arrayGetImpl_sound h).heap
   | unspentGas k => exact (unspentGasImpl_sound h).heap
   | feltOpConst op k => exact (feltOpConstImpl_sound h).heap
 
@@ -319,6 +345,11 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .arrayPopBack _ => ``HairyCairoSpec.Refine.arrayPopBackImpl_sound
+  | .tupleFromSpan _ => ``HairyCairoSpec.Refine.tupleFromSpanImpl_sound
+  | .spanFromTuple _ => ``HairyCairoSpec.Refine.spanFromTupleImpl_sound
+  | .arraySlice _ => ``HairyCairoSpec.Refine.arraySliceImpl_sound
+  | .arrayGet _ => ``HairyCairoSpec.Refine.arrayGetImpl_sound
   | .unspentGas _ => ``HairyCairoSpec.Refine.unspentGasImpl_sound
   | .feltOpConst _ _ => ``HairyCairoSpec.Refine.feltOpConstImpl_sound
 
@@ -349,12 +380,32 @@ def renderWithdrawGas (k : Nat) (g : CellRef) : String :=
 def apLessThan (limit : Nat) : String :=
   renderTestLessThan s!"Deref({renderCell ⟨.ap, 0⟩})" limit ⟨.ap, -1⟩
 
+/-- Compare two dereferenced cells, placing the result at ap. -/
+def renderCellTest (name : String) (lhs rhs : CellRef) : String :=
+  s!"Core(Core({name} \{ lhs: Deref({renderCell lhs}), rhs: Deref({renderCell rhs}), \
+    dst: {renderCell ⟨.ap, 0⟩} }))"
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .arrayGet n, [_, _, ri] =>
+    match ri.asDeref with
+    | some i =>
+      let d := if n = 1 then 1 else 2
+      let off := scaled n i (tmp 1)
+      [(if n = 1 then 1 else 3, renderCellTest "TestLessThan" (off.shift d) ((tmp 0).shift d))]
+    | none => []
+  | .arraySlice n, [_, _, _, len] =>
+    let d := if n = 1 then 2 else 3
+    let pc := match len.asDerefOrImm with
+      | some (.imm _) => 3
+      | _ => 2
+    let stop := scaled n (tmp 1) (tmp 2)
+    [(pc + (if n = 1 then 0 else 2),
+      renderCellTest "TestLessThanOrEqual" (stop.shift d) ((tmp 0).shift d))]
   | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
   | .sub L, _ => [(1, apLessThan L)]
   | .smallAdd L, [_, ra, rb] =>
