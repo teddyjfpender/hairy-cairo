@@ -128,6 +128,28 @@ def generate(seed: int):
             (n, len + observed, *more.at(1))
         }
         """, unary(0, 5, PRIME - 1))
+    divisor = 19
+    yield Case("bounded_divrem", f"""
+        #[feature("bounded-int-utils")]
+        use core::internal::bounded_int::{{BoundedInt, DivRemHelper, UnitInt, div_rem, upcast}};
+        impl Divide of DivRemHelper<u16, UnitInt<{divisor}>> {{
+            type DivT = BoundedInt<0, {65535 // divisor}>;
+            type RemT = BoundedInt<0, {divisor - 1}>;
+        }}
+        fn main(x: u16) -> (u16, u8) {{
+            let (q,r) = div_rem::<u16, UnitInt<{divisor}>>(x, {divisor});
+            (upcast(q), upcast(r))
+        }}
+        """, unary(0, 1, divisor - 1, divisor, 65535))
+    yield Case("u256_mulmod", """
+        use core::math::u256_mul_mod_n;
+        fn main(x: u128, y: u128) -> u256 {
+            let a = u256 { low: x, high: y };
+            let b = u256 { low: y, high: x };
+            let m: u256 = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff1;
+            u256_mul_mod_n(a, b, m.try_into().unwrap())
+        }
+        """, ((0, 0), (0, 1), (1, 7), (2**128-1, 2**128-1), (2**127, 2**128-5)))
     yield Case("signed_range", """
         fn main(low: felt252, high: felt252) -> felt252 {
             let a: i16 = low.try_into().unwrap();

@@ -12,6 +12,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Projection (mutableRef)
+import HairyCairo.Front.Typecheck.Traits (projectTypes)
 import HairyCairo.Front.Types
 
 intrinsic :: Span -> Text -> Ty -> [Expr] -> Expr
@@ -245,6 +246,23 @@ builtin env sp q raw args = do
     ("bounded_int_is_zero", [a]) -> typed "is_zero_result" (App "IsZeroResult" a)
     ("is_zero", [a]) | owner `elem` ["bounded_int","zeroable"] -> typed "is_zero_result" (App "IsZeroResult" a)
     ("is_zero", [_]) -> typed "is_zero" bool
+    (op, [a,b]) | op == "bounded_int_div_rem" || (op == "div_rem" && owner == "bounded_int") -> do
+      (lhs,rhs) <- case raw of
+        [x,y] -> (,) <$> parseType env x <*> parseType env y
+        [] -> case b of
+          App "NonZero" x -> pure (a,x)
+          _ -> notSupported
+        _ -> semError sp "bounded div_rem requires two operand types"
+      unifyList sp [a,b] [lhs,nonzero rhs]
+      declared <- projectTypes env sp (QualName ["core","internal","bounded_int","DivRemHelper"])
+                    [lhs,rhs] ["DivT","RemT"]
+      case (integerRange lhs,integerRange rhs) of
+        (Just (lo,hi),Just (rlo,rhi)) | lo >= 0, rlo >= 0, rhi > 0 -> do
+          let qTy = bounded (lo `quot` rhi) (hi `quot` max rlo 1)
+              rTy = bounded 0 (rhi - 1)
+          unifyList sp declared [qTy,rTy]
+          typed "bounded_int_div_rem" (TyTuple declared)
+        _ -> semError sp "bounded div_rem requires nonnegative ranges and a nonzero divisor"
     ("div_rem", [a,b]) -> unify sp b (nonzero a) >> typed "div_rem" (TyTuple [a,a])
     ("felt252_div", _) -> exact "felt252_div" [felt, nonzero felt] felt
     ("wide_mul", [a,b]) -> do
@@ -253,6 +271,7 @@ builtin env sp q raw args = do
     ("sqrt", [a]) -> requireWidth a (\_ w -> typed "sqrt" (uint (max 8 (w `div` 2))))
     ("u512_safe_div_rem_by_u256", _) -> exact "u512_div" [uint 512, nonzero (uint 256)] (TyTuple [uint 512, uint 256])
     ("u256_inv_mod", _) -> exact "inv_mod" [uint 256, nonzero (uint 256)] (option (nonzero (uint 256)))
+    ("u256_mul_mod_n", _) -> exact "mul_mod_n" [uint 256, uint 256, nonzero (uint 256)] (uint 256)
     ("u256_div_mod_n", _) -> exact "div_mod_n" [uint 256, uint 256, nonzero (uint 256)] (option (uint 256))
     (op,[a,b]) | op `elem` [mode <> "_" <> kind | mode <- ["checked","wrapping","overflowing"], kind <- ["add","sub","mul"]] -> do
       unify sp a b

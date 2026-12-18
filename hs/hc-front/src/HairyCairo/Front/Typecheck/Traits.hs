@@ -4,7 +4,7 @@
 -- same state. Only a unique solution commits those changes.
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
-  , programFor, parameterType
+  , programFor, parameterType, projectTypes
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -89,6 +89,17 @@ valuesFor sp env params = forM (argumentNames params) $ \name ->
 selectImpl :: Program -> Env -> Span -> Text -> [Ty] -> TC GenericArgC
 selectImpl program env sp name types =
   positive program env [] sp (canonical (QualName [name]), map GType types) Nothing []
+
+-- Resolve an intrinsic's helper trait through normal witness selection.
+-- The standard library expresses some constrained libfunc result types as
+-- associated type members on an application-defined impl.
+projectTypes :: Env -> Span -> QualName -> [Ty] -> [Text] -> TC [Ty]
+projectTypes env sp trait inputs fields = do
+  selected <- positive (programFor env) env [] sp (canonical trait,map GType inputs) Nothing []
+  let checked = env {generics = Map.insert "Self" selected (generics env)}
+      segment name = S.Segment sp (S.Ident sp name) Nothing
+      projected name = S.EPath (S.Path sp False [segment "Self", segment name])
+  traverse (parseType checked . projected) fields
 
 type Constraint = S.AssocConstraint Span
 

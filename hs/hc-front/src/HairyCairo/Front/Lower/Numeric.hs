@@ -352,6 +352,14 @@ numeric op t xs = case (op,xs) of
   (_, [a]) | op `elem` ["into","try_into","upcast"] -> cast op t a
   (_, [a,b]) | op `elem` ["and","or","xor"] -> bits op a b
   ("inv_mod",[a,n]) -> inverse a n (enum t 0) (unitValue >>= enum t 1)
+  ("mul_mod_n",[a,b,n]) -> do
+    word <- wideMul a b
+    snd <$> divmodValue word n
+  ("bounded_int_div_rem",[a,b]) | TyTuple outputs' <- t -> do
+    lhs <- varType a
+    App "NonZero" rhs <- varType b
+    let operation = Op "bounded_int_div_rem" [Type lhs,Type rhs]
+    effect [rc] operation [a,b] outputs' >>= construct t
   ("div_mod_n",[a,b,n]) -> inverse b n (\inv -> do
     word <- one (typed "unwrap_non_zero" u256) [inv] u256
     product' <- wideMul a word
