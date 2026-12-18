@@ -489,6 +489,16 @@ def generate(seed: int):
             let y = 0 * tick(ref x) + (x + 1) * 0;
             (x, y)
         }""", unary(0, 1, 253, 254, 255))
+    yield Case("dominating_immediate", """
+        fn main(x: felt252, b: felt252) -> felt252 {
+            let a = x + 19;
+            if b == 0 { a * 19 } else { a + 19 }
+        }""", ((3, 0), (5, 1), (PRIME - 3, 0), (PRIME - 1, 7)))
+    yield Case("sibling_immediates", """
+        fn main(x: felt252, b: felt252) -> (felt252, felt252) {
+            let y = if b == 0 { x * 19 } else { x + 19 };
+            (y, y - 19)
+        }""", ((3, 0), (5, 1), (PRIME - 3, 0), (PRIME - 1, 7)))
     yield Case("thread_match", """
         fn main(x: felt252) -> (u32, u32) {
             let mut count = 0;

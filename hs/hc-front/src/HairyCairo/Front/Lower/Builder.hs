@@ -30,7 +30,9 @@ import HairyCairo.Front.Types
 data Key = Local VarId | Builtin Ty
   deriving stock (Eq, Ord, Show)
 
-data Cursor = Cursor BlockId [LStatement] (Map Key LVar)
+-- Each arm inherits the constants defined along its dominating path.
+-- A join retains the pre-branch cache, excluding sibling-only definitions.
+data Cursor = Cursor BlockId [LStatement] (Map Key LVar) (Map (Op,[LVar]) LVar)
 
 data Context = Context
   { program :: Program
@@ -42,7 +44,6 @@ data Context = Context
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
-  , constants :: Map (BlockId,Op,[LVar]) LVar
   , cursor :: !Cursor
   }
 
@@ -110,7 +111,7 @@ lowerFn gasEnabled prog f action = do
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] Map.empty (Cursor entry [] inputs)
+      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -133,11 +134,11 @@ changeCursor f = modify' (\s -> s {cursor = f (cursor s)})
 
 getKey :: Key -> Build LVar
 getKey k = do
-  Cursor _ _ env <- gets cursor
+  Cursor _ _ env _ <- gets cursor
   maybe (failAt ("missing input " <> decimal k)) pure (Map.lookup k env)
 
 setKey :: Key -> LVar -> Build ()
-setKey k v = changeCursor (\(Cursor b ss env) -> Cursor b ss (Map.insert k v env))
+setKey k v = changeCursor (\(Cursor b ss env cache) -> Cursor b ss (Map.insert k v env) cache)
 
 getVar :: VarId -> Build LVar
 getVar = getKey . Local
@@ -162,7 +163,7 @@ newBlock = do
   pure (BlockId i)
 
 terminate :: Cursor -> BlockEnd -> Build ()
-terminate (Cursor b ss _) end = do
+terminate (Cursor b ss _ _) end = do
   exists <- gets (Map.member b . blocks)
   when exists (failAt "block terminated twice")
   modify' (\s -> s {blocks = Map.insert b (LBlock (reverse ss) end) (blocks s)})
@@ -177,7 +178,7 @@ invoke :: Op -> [LVar] -> [Ty] -> Build [LVar]
 invoke op args tys = do
   outs <- traverse freshVar tys
   track args outs
-  changeCursor (\(Cursor b ss env) -> Cursor b (Invoke op args outs : ss) env)
+  changeCursor (\(Cursor b ss env cache) -> Cursor b (Invoke op args outs : ss) env cache)
   pure outs
 
 effect :: [Ty] -> Op -> [LVar] -> [Ty] -> Build [LVar]
@@ -190,27 +191,31 @@ effect builtins op args tys = do
 
 one :: Op -> [LVar] -> Ty -> Build LVar
 one op@(Op name _) args t = do
-  -- Share immutable literal references only within one basic block.
   -- Copying is made explicit by the normal ownership pass at each use.
+  prog <- source
   let literal = name == "const_as_immediate"
              || (name == "struct_construct" && t == unit)
              || (name == "enum_init" && t == bool)
       emit = do [v] <- invoke op args [t]; pure v
-  if not literal then emit else do
-    Cursor bid _ _ <- gets cursor
-    let key = (bid,op,args)
-    gets (Map.lookup key . constants) >>= \case
+  if not (literal && copyable prog t && droppable prog t) then emit else do
+    Cursor _ _ _ cache <- gets cursor
+    let key = (op,args)
+    case Map.lookup key cache of
       Just v -> pure v
       Nothing -> do
         v <- emit
-        modify' (\s -> s {constants = Map.insert key v (constants s)})
+        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key v cache))
         pure v
 
 type Alternative = ([Ty], [LVar] -> Build LVar)
 
 split :: [Ty] -> Op -> [LVar] -> [Alternative] -> Build LVar
 split builtins op args alternatives = do
-  start@(Cursor _ _ initial) <- gets cursor
+  start@(Cursor _ _ initial cache) <- gets cursor
+  -- An immediate never depends on AP. Constructors, including unit
+  -- values, can acquire a local slot when live across an unknown call,
+  -- so keep those in their defining block.
+  let inherited = Map.filterWithKey (\(Op n _,_) _ -> n == "const_as_immediate") cache
   site <- gets location
   active <- gets resources
   bs <- traverse getImplicit builtins
@@ -220,7 +225,7 @@ split builtins op args alternatives = do
     pure (MatchArmL bid outs, act)
   terminate start (EndMatch op (bs <> args) (map fst arms))
   exits <- fmap catMaybes $ forM arms $ \(MatchArmL b outs, act) -> do
-    modify' (\s -> s {cursor = Cursor b [] initial, location = site, resources = active})
+    modify' (\s -> s {cursor = Cursor b [] initial inherited, location = site, resources = active})
     track args outs
     let (updates, values) = splitAt (length builtins) outs
     zipWithM_ setImplicit builtins updates
@@ -233,7 +238,7 @@ split builtins op args alternatives = do
       join <- newBlock
       -- Lexically local bindings of an arm do not escape its scope.
       let keys = Map.keys initial
-          row (v, Cursor _ _ env, _) = v : [Map.findWithDefault old k env | (k, old) <- Map.toList initial]
+          row (v, Cursor _ _ env _, _) = v : [Map.findWithDefault old k env | (k, old) <- Map.toList initial]
           rows = map row exits
       merged <- forM (transpose rows) $ \case
         [] -> failAt "empty join"
@@ -253,7 +258,7 @@ split builtins op args alternatives = do
         terminate end (EndGoto join [(to, v) | (to,v) <- zip merged incoming, to /= v])
       case merged of
         out : values -> do
-          changeCursor (const (Cursor join [] (Map.fromList (zip keys values))))
+          changeCursor (const (Cursor join [] (Map.fromList (zip keys values)) inherited))
           pure out
         _ -> failAt "missing result of join"
 
@@ -261,7 +266,7 @@ snapshot :: LVar -> Build LVar
 snapshot v = do
   t <- varType v
   out <- freshVar (TySnapshot t)
-  changeCursor (\(Cursor b ss env) -> Cursor b (Invoke (typed "snapshot_take" t) [v] [v,out] : ss) env)
+  changeCursor (\(Cursor b ss env cache) -> Cursor b (Invoke (typed "snapshot_take" t) [v] [v,out] : ss) env cache)
   pure out
 
 construct :: Ty -> [LVar] -> Build LVar

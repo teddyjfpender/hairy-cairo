@@ -67,17 +67,25 @@ dropOrder fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
                 | otherwise = xs <> [v]
     merge = foldl' append
     use vs inputs = merge vs (reverse inputs)
-    stmt (Invoke _ args outs) after = use (foldl' release after outs) args
+    -- The lifetime of a slot starts at the original definition of its
+    -- value, independently of where instruction scheduling places its
+    -- store. Record that demand after introducing a statement's outputs.
+    slots = Map.fromList [(v,slot) | LBlock ss _ <- Map.elems (lfnBlocks fn),
+                        Invoke (Op "store_local" _) [slot,v] _ <- ss]
+    activate vars vs = merge vs [slot | v <- vars, Just slot <- [Map.lookup v slots]]
+    introduce vars vs = activate vars (foldl' release vs vars)
+    stmt (Invoke (Op "store_local" _) _ _) after = after
+    stmt (Invoke _ args outs) after = use (introduce outs after) args
     remap (dst,src) vs | dst `elem` vs = append (release vs dst) src
                        | otherwise = vs
     visit bid table@(entries,ordered) = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> table
       Just (LBlock ss end) ->
         let entry to = Map.findWithDefault [] to entries
-            leave (MatchArmL to outs) = foldl' release (entry to) outs
+            leave (MatchArmL to outs) = introduce outs (entry to)
             (vs,drops) = case end of
               EndReturn args -> (use [] args,ordered)
-              EndGoto to pairs -> (foldr remap (entry to) pairs,ordered)
+              EndGoto to pairs -> (activate (map fst pairs) (foldr remap (entry to) pairs),ordered)
               EndMatch _ args arms ->
                 let shared = foldl' merge [] (map leave arms)
                     order m (MatchArmL to outputs) = Map.insert to (outputs <> shared) m
@@ -85,8 +93,8 @@ dropOrder fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
         in (Map.insert bid (foldr stmt vs ss) entries, drops)
 
 -- Keep a returned product intact while a later call may panic. If only
--- one successor demands its fields, deconstruct in that arm. Otherwise
--- keep the product at the original site to avoid duplicated work.
+-- one successor demands its fields, deconstruct in that arm. The same
+-- sinking rule avoids creating an immediate on a failing withdrawal.
 delayProjections :: Program -> LFunction -> LFunction
 delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrder fn)}
   where
@@ -100,6 +108,9 @@ delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrd
               in case (op,args,successors) of
                 (Op "struct_deconstruct" [Type t@(TyTuple _)], [v], [to])
                   | count v == 1, all ((> 0) . count) outs, droppable prog t, all (`Set.notMember` used) outs ->
+                      (kept, Map.insertWith (<>) to [stmt] moved, next)
+                (Op "const_as_immediate" _, [], [to])
+                  | all (`Set.notMember` used) outs ->
                       (kept, Map.insertWith (<>) to [stmt] moved, next)
                 _ -> (stmt:kept,moved,next)
             (remaining,delayed,_) = foldr choose ([],Map.empty,Set.fromList inputs) ss
@@ -207,7 +218,9 @@ insertLocals prog unknown tracked fn =
   let vs = lfnVars fn
       large = largeBoxes prog fn
       movableBoxes = large Set.\\ Set.fromList (lfnParams fn)
-      needed = Set.toAscList (locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes)
+      -- Allocate in reverse definition order, as in backwards demand
+      -- analysis. This makes the latest surviving temporary the first slot.
+      needed = Set.toDescList (locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes)
             <> Set.toDescList movableBoxes
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
@@ -562,6 +575,6 @@ lineariseFn prog signatures fn = do
             (dups, values) <- consume prog unchanged (map snd changed)
             stores <- pack (zip (map fst changed) values)
             pure (dups <> stores, EndGoto to [])
-        pure (LBlock (dead <> pushCopies direct immediate body <> suffix) end')
+        pure (LBlock (postponeLocals (dead <> pushCopies direct immediate body <> suffix)) end')
   (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
   pure fn {lfnBlocks = bs, lfnVars = vs}

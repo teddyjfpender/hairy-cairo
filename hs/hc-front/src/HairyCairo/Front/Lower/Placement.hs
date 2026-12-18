@@ -2,7 +2,7 @@
 -- ap-relative values. A function has an unknown change if it is recursive,
 -- invokes a non-static primitive, or reaches another such function.
 module HairyCairo.Front.Lower.Placement
-  ( unknownCalls, unstable, placement, delayStores, joinFailures, threadProducts, threadEnums
+  ( unknownCalls, unstable, placement, delayStores, postponeLocals, joinFailures, threadProducts, threadEnums
   ) where
 
 import Control.Monad (guard)
@@ -175,6 +175,15 @@ delay movable barrier = foldr insert []
 delayStores :: Unknown -> [LStatement] -> [LStatement]
 delayStores unknown = delay isStore (unstable unknown)
   where isStore (Invoke (Op op _) _ _) = op == "store_local"
+
+-- A store to a reserved FP slot leaves AP unchanged. Once call arguments
+-- are packed, place independent local writes next to the call. A dependency
+-- through a duplicate or the source variable still stops the move.
+postponeLocals :: [LStatement] -> [LStatement]
+postponeLocals = delay isStore barrier
+  where
+    isStore (Invoke (Op op _) _ _) = op == "store_local"
+    barrier (Invoke (Op op _) _ _) = op `notElem` ["store_temp","dup"]
 
 defer :: [LStatement] -> [LStatement]
 defer = delay movable (const False)
