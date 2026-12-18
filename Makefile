@@ -100,10 +100,13 @@ lint-hs: hs
 ## test: every test-suite
 test: test-rs test-hs test-lean
 
-test-rs:
+# The registry tests execute the release oracle. A parallel build must finish
+# replacing it first, or the tests can compare against stale certificates.
+test-rs: rs
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --workspace
 
-test-hs: lean
+# Cabal build and test share dist-newstyle, including GHC temporary files.
+test-hs: hs rs lean
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
 
 test-lean: lean
