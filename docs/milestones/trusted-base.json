@@ -1,0 +1,2102 @@
+{
+  "adr": "0046",
+  "files": [
+    {
+      "bytes": 2159,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Certificate.lean",
+      "lines": 63,
+      "sha256": "64c8fe22cbd2344021998408c8edc173ab928a6010f74fbee441baf0372baab0"
+    },
+    {
+      "bytes": 2463,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Check.lean",
+      "lines": 57,
+      "sha256": "2075ee5ddf988b7451f0df6b9d4c8b87facca2e9db64fb7ec12021d9b0a0e4d7"
+    },
+    {
+      "bytes": 17438,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Gas/Solve.lean",
+      "lines": 352,
+      "sha256": "1d599af79aa83d2f5f6a0442d4ffee288e736b44a07fb13a29d42b1a32c9ca8c"
+    },
+    {
+      "bytes": 8824,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Blocks.lean",
+      "lines": 217,
+      "sha256": "799dd15924ab8aab5ddede9ae1d5658f275ce0e4e11b9b843ff064b7f13af500"
+    },
+    {
+      "bytes": 9013,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Builtins.lean",
+      "lines": 180,
+      "sha256": "e15d96064853e787c80f96e8e1b78696e2e8740eb7d907dffc95d5438f16d799"
+    },
+    {
+      "bytes": 7679,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Data.lean",
+      "lines": 157,
+      "sha256": "52d5c44999d60109fcda998fc938c770af3844ffaaeac215db32f76d8c19a560"
+    },
+    {
+      "bytes": 15553,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Format.lean",
+      "lines": 341,
+      "sha256": "4085bcabab946b9583a97fad7673c00d8138ceafb17c0414ccdd9a37c0796f45"
+    },
+    {
+      "bytes": 10211,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Motion.lean",
+      "lines": 204,
+      "sha256": "54b3b0a07dadd5181747aa0927d1d477794fbd5e216e4b58e3ff250f461fd98f"
+    },
+    {
+      "bytes": 12052,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Numeric.lean",
+      "lines": 271,
+      "sha256": "a6775096f21067caf80d5faa746626254b72ba6535c551693a03ca46d62fd1c0"
+    },
+    {
+      "bytes": 8294,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Placement.lean",
+      "lines": 176,
+      "sha256": "45d4e278748696e512d3d11a4c45a1b163078bfd0ebbc20a9de7d2394a6743c8"
+    },
+    {
+      "bytes": 9870,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Ranges.lean",
+      "lines": 208,
+      "sha256": "5e73726b00a84a4581024187f6196485eb6d62a925ed8ebbd91797cfa15b669a"
+    },
+    {
+      "bytes": 9599,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Replay.lean",
+      "lines": 214,
+      "sha256": "260b4650278853d19508406778bb64814b54cbadb1fc99cc8aca408025bfb080"
+    },
+    {
+      "bytes": 6365,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/Signature.lean",
+      "lines": 129,
+      "sha256": "ad644b81a30fd99d8594a4622047c54dcc5b7ff13d10e831e180ba7ec4746a3f"
+    },
+    {
+      "bytes": 7925,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra/System.lean",
+      "lines": 141,
+      "sha256": "6f0105b665c40b36c43d3008ebea50c8f8f470ef8ed498f56fae8e8aa2289435"
+    },
+    {
+      "bytes": 9399,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/LirSierra.lean",
+      "lines": 169,
+      "sha256": "51681688f1647c494773e54148c64383389b4acaadf6c7104fc976fad8fd3e2a"
+    },
+    {
+      "bytes": 4517,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Canon.lean",
+      "lines": 136,
+      "sha256": "129cd169949bbe61af607b6f391457ce5ced7fc725f8f5818b49d91b0bac21a3"
+    },
+    {
+      "bytes": 10736,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Casm.lean",
+      "lines": 290,
+      "sha256": "e978fe46995a81db96d9e4f50e0f08ca932a82ce444b9d68d94140e31dd69c7b"
+    },
+    {
+      "bytes": 3314,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Concrete.lean",
+      "lines": 80,
+      "sha256": "df9f2dcb312a28e39eb9e6f6042749426e8e431b9a53a3478e40fb738e0cced0"
+    },
+    {
+      "bytes": 3034,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Constants.lean",
+      "lines": 67,
+      "sha256": "e6b6840c985d7440465fbc954be74351f8fb95d806175a7e44358dbbc63a55f6"
+    },
+    {
+      "bytes": 21267,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Exec.lean",
+      "lines": 477,
+      "sha256": "28b674f63aaed2705681a1ec64e17e39d4f8a709015345002ac75ce57403898e"
+    },
+    {
+      "bytes": 2306,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Check.lean",
+      "lines": 54,
+      "sha256": "9a79519198302b26d46fda08c24609d4ace3a621ab37b98c12a4f66952bae6af"
+    },
+    {
+      "bytes": 14823,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Code.lean",
+      "lines": 322,
+      "sha256": "00a79624126c74d894f12b9149aaa2764a62d93287059e4180bf44d9bf2d5f55"
+    },
+    {
+      "bytes": 11799,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Eval.lean",
+      "lines": 274,
+      "sha256": "7ca83d585c2875ca3e2d03e9a95dd633948c65f7193396ebafb65985edb2f4f7"
+    },
+    {
+      "bytes": 16387,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Ledger.lean",
+      "lines": 330,
+      "sha256": "767a9bcaca4a09abf7307c80e4c679db0690cdf40a4f06841b63903795df43bb"
+    },
+    {
+      "bytes": 10785,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Lift.lean",
+      "lines": 233,
+      "sha256": "30403c92364a2f485a5521eca5f18108f79521e01c9a3609ca0ec62bed815624"
+    },
+    {
+      "bytes": 6591,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Merge.lean",
+      "lines": 147,
+      "sha256": "a0cbcd9eacd322d70333adae660dff92c3dcf02453226a98f1110b104b866086"
+    },
+    {
+      "bytes": 8375,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Plan.lean",
+      "lines": 178,
+      "sha256": "17375316d0d074d66d26a8cdc952fdaa756ea2b54ba6aed98dbe3393052ec208"
+    },
+    {
+      "bytes": 8634,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/SecondOrder.lean",
+      "lines": 194,
+      "sha256": "4ee3349acdc193e5496119033aa9560d6e1cf1e369a5857f17ad16cd4afd56cf"
+    },
+    {
+      "bytes": 9575,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Fold/Sort.lean",
+      "lines": 191,
+      "sha256": "6b798bb3ab15a6bf691357e62bd7c692051f76bd111dab9620f4e62546bc5d4d"
+    },
+    {
+      "bytes": 9599,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/MulBodies.lean",
+      "lines": 305,
+      "sha256": "757ed3a553a4ec78d87f52e95e754e2525dd2d3fe0c7134d10aed7a8c02df7e1"
+    },
+    {
+      "bytes": 5387,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/O1.lean",
+      "lines": 102,
+      "sha256": "5260c09c94e40afb7db81b47d5d4b204788fdc5423cfe97c39d6735fdc0e2840"
+    },
+    {
+      "bytes": 13771,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/O2.lean",
+      "lines": 254,
+      "sha256": "ba985fc5f91a62865ba38251df251c4a46674464b6406c7918b80584c208aadc"
+    },
+    {
+      "bytes": 15972,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Power.lean",
+      "lines": 321,
+      "sha256": "5c6442b406d773f77d65ac887168a6cc69ea16795b133609eb4564baeab724bd"
+    },
+    {
+      "bytes": 3356,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Product/Check.lean",
+      "lines": 78,
+      "sha256": "53386dea167a9fc19f36ec8a401377b5aa5998eba0c8aee6ac94960f1f5b45ba"
+    },
+    {
+      "bytes": 5067,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Product/Flow.lean",
+      "lines": 119,
+      "sha256": "f3f0d7a2501a0f6665207652a3f389fce38f9e74a5cbe3893f4e6a63cb4e36d6"
+    },
+    {
+      "bytes": 4071,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Product/Transport.lean",
+      "lines": 101,
+      "sha256": "68b53db3be9af33a59ee0ff230467e7ed9f9db6ed1ae4973e6249b35230be7ed"
+    },
+    {
+      "bytes": 6789,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Product/Window.lean",
+      "lines": 142,
+      "sha256": "253a318d65bc157281b0beb56165f005b4b0e5e0d0f68bf432df2218b178882a"
+    },
+    {
+      "bytes": 5086,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Rewrite.lean",
+      "lines": 105,
+      "sha256": "f5f8326ac645e784d9b21f6bed63193c07a71c753e2465f4a5f8df64642aab8d"
+    },
+    {
+      "bytes": 3618,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Schedule.lean",
+      "lines": 95,
+      "sha256": "a7cec42529f35c17883b9e9661dcfc764798c8508be71cdafec10201e7bb0caa"
+    },
+    {
+      "bytes": 15829,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraBranches.lean",
+      "lines": 339,
+      "sha256": "a55d6f5a2638cc88cf8f98fa9ebb87e896b7b277b55651e82100e9fd070535fe"
+    },
+    {
+      "bytes": 19641,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraHash.lean",
+      "lines": 410,
+      "sha256": "d185d0d1f9f278e8eea7c46fbc4cde0d1a97d9c996274043c65930a4d09b9b04"
+    },
+    {
+      "bytes": 21751,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraInline.lean",
+      "lines": 499,
+      "sha256": "532818d52b01d4eafcc030f7c691785e1b090dd8e34fc3cb3113795116d5fd5d"
+    },
+    {
+      "bytes": 9733,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraNarrow.lean",
+      "lines": 206,
+      "sha256": "07e2eeed93d6bbcc2445e02bd620656e4f728b3ef1be4671b1a2c0cc8f38fe28"
+    },
+    {
+      "bytes": 5479,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraShare.lean",
+      "lines": 118,
+      "sha256": "4ac41a33274e447961fc01344d2f3ac3b6d0f5f056261a68a5b729f87bdd17c5"
+    },
+    {
+      "bytes": 6790,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraTail.lean",
+      "lines": 144,
+      "sha256": "a792ec26d7993e970737cbec6a3be251c7b564863be2692dc2d74e8b12605267"
+    },
+    {
+      "bytes": 11739,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraTraces.lean",
+      "lines": 255,
+      "sha256": "0a15bc49fb10386bed673ea389f1e8c949e7574252a241e5728fe8af18e790a8"
+    },
+    {
+      "bytes": 16109,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/SierraWidths.lean",
+      "lines": 363,
+      "sha256": "ab3a7485575d0434ed865f043b7dede4e0e8675bba1d517a181197063ffe3b78"
+    },
+    {
+      "bytes": 15866,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Sim.lean",
+      "lines": 379,
+      "sha256": "8a4906cad11f6bd3ff2951acfb711b403cd671d188477576bc2d0a24c725f72a"
+    },
+    {
+      "bytes": 5928,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/So.lean",
+      "lines": 102,
+      "sha256": "b82e7e0cb30dacb1f632777092f589d5160a4001d3a3f78a7d18a4f4484924a7"
+    },
+    {
+      "bytes": 14141,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Superopt.lean",
+      "lines": 301,
+      "sha256": "661d38da3ecb751d1991ee6a48771f1914e3c7a95fdab84e61ade473efc25e77"
+    },
+    {
+      "bytes": 3119,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Traces.lean",
+      "lines": 82,
+      "sha256": "96e2e188b64ba46d9c22965caf6eac65a0da743ec6f8bad469ab3a2ced5c01e1"
+    },
+    {
+      "bytes": 8649,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/Unroll.lean",
+      "lines": 186,
+      "sha256": "b9fa39575fb327f48fe6b2e70b7f00a98d18bb68898ec894f92c9fbeeb8c4b3f"
+    },
+    {
+      "bytes": 4824,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Opt/ZeroRange.lean",
+      "lines": 96,
+      "sha256": "ca49fd9ea4e467cd9a3eab3a4ca1ff7d67c12e1dee2f4789596b83224b4e8044"
+    },
+    {
+      "bytes": 66683,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Registry.lean",
+      "lines": 1325,
+      "sha256": "7c302c40c4c1e1260acd73606c2fe4388f36b192fe921f666002c871e78ccb09"
+    },
+    {
+      "bytes": 4712,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/Sha256.lean",
+      "lines": 113,
+      "sha256": "c227fe5838068177ba7eb51f95f1bbf32c50287176968cb673081a1bb09f4060"
+    },
+    {
+      "bytes": 2428,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Casm.lean",
+      "lines": 58,
+      "sha256": "b61b292e33d238203c7f904d91789f89f05dcd37f8a67972e4b70edb87b3b72d"
+    },
+    {
+      "bytes": 4992,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Cert.lean",
+      "lines": 116,
+      "sha256": "4a365d596b1b072617bb0bc458adcddf7442d51b8707b2e9f0463ce89af285a6"
+    },
+    {
+      "bytes": 5213,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Closed.lean",
+      "lines": 80,
+      "sha256": "c51a55d636801d99d85ec21caf3691f34b08f267b83c25a52be490716f9ad6aa"
+    },
+    {
+      "bytes": 28623,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Executable.lean",
+      "lines": 612,
+      "sha256": "cf2d6e3c4217f68b8d532bfef5a2cee37a5fb98556f106a0481fd15191c493ce"
+    },
+    {
+      "bytes": 57574,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Glue.lean",
+      "lines": 1159,
+      "sha256": "b90519c32f210eb659c78fceead16b625c964a766369fc75325e6c9f3c7dbc71"
+    },
+    {
+      "bytes": 13813,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Guarantees.lean",
+      "lines": 333,
+      "sha256": "4e5e453279b2820add2464b2a24536ce6d1930393dc38f5c9aa28ff5c0625610"
+    },
+    {
+      "bytes": 5580,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Json.lean",
+      "lines": 141,
+      "sha256": "ffebd7a6a5059d35b07a8e7628c6bc5bbc133df14cc144246084799454222cfe"
+    },
+    {
+      "bytes": 47172,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Kernel.lean",
+      "lines": 954,
+      "sha256": "9f30ef9aeba7e4fa016189114a8b9e15859f53bca82cdf668b613ce0ea1ecdac"
+    },
+    {
+      "bytes": 11516,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Messages.lean",
+      "lines": 269,
+      "sha256": "59d0518492a4a489997b2ee9a6c03986cfe908bb8189da4a9ab93e71273e6cb4"
+    },
+    {
+      "bytes": 12246,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Shape.lean",
+      "lines": 210,
+      "sha256": "2890cabe6afc19fc20e34ffe1a318852fa5abe720c80c78db22c285ec64ec0af"
+    },
+    {
+      "bytes": 45933,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Sierra.lean",
+      "lines": 983,
+      "sha256": "f59edbdd14e35a794de66701f8515b3841afc9071c745057c6315f13c5e2f8f8"
+    },
+    {
+      "bytes": 15291,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm/Simulation.lean",
+      "lines": 350,
+      "sha256": "8c89a7a9d20eff41f9317867e8e9810ae0af483f642fe14f4a5cfeab51f3de32"
+    },
+    {
+      "bytes": 1043,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker/SierraCasm.lean",
+      "lines": 23,
+      "sha256": "f421c021fdef9d0fd8b7b4b35ec7f113defb1022c9ec1f773dbe2738c447cc60"
+    },
+    {
+      "bytes": 1328,
+      "category": "checker",
+      "file": "checker/HairyCairoChecker.lean",
+      "lines": 36,
+      "sha256": "7cd39416a8c197b76bc915774af14c4ec44ea9a116c938bf3e09b7fcc0b17fcb"
+    },
+    {
+      "bytes": 22652,
+      "category": "checker",
+      "file": "checker/Main.lean",
+      "lines": 383,
+      "sha256": "e09415b37febb9a03f2469be71540103f227b9a6ef3378d5be885c36d77ed0f7"
+    },
+    {
+      "bytes": 10973,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Ast.lean",
+      "lines": 280,
+      "sha256": "a70726bf2d8d21fe281cb5327392dc1d80f47e434ee4ab011cfe8f7b0dabbc26"
+    },
+    {
+      "bytes": 3016,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Blake.lean",
+      "lines": 76,
+      "sha256": "2f81ad83e5a5890c5df9c1d3679f42c348c722310e5d0cbe4b6fa29bd783b099"
+    },
+    {
+      "bytes": 14059,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Encoding.lean",
+      "lines": 358,
+      "sha256": "8b0b97f514e0cf10caf08c9f8186b4744c657fdf88c6eec06f7a952fcc87e08d"
+    },
+    {
+      "bytes": 3671,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Instruction.lean",
+      "lines": 150,
+      "sha256": "5c7fa24fe015f63fe49656d8f19fb238a65aa282974949ffc2b398a596dbbb46"
+    },
+    {
+      "bytes": 2668,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Memory.lean",
+      "lines": 69,
+      "sha256": "75f55b0ef079cc2e06f8b67caf08086c206df8af56e9e0edaa9556125192c34e"
+    },
+    {
+      "bytes": 2189,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Packed.lean",
+      "lines": 74,
+      "sha256": "dce1c83759e136ec080d990d2b8a719b1b541039668995021f58a96247bc689d"
+    },
+    {
+      "bytes": 1043,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Reciprocal.lean",
+      "lines": 36,
+      "sha256": "2f2197661ae77e9db34548170d594349421f4bd32802f5edc232f204864a983d"
+    },
+    {
+      "bytes": 3462,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Run.lean",
+      "lines": 86,
+      "sha256": "4bd0f80cc9fadf061503fe75883f1de544ec47bf295e5250c14709c1f7de5cc2"
+    },
+    {
+      "bytes": 14819,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Semantics.lean",
+      "lines": 294,
+      "sha256": "a20c0b6881e4fa0bd81ff96abf4cf16a223fbd9b51e991fbe1ba1b7d399a129b"
+    },
+    {
+      "bytes": 5282,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Casm/Step.lean",
+      "lines": 138,
+      "sha256": "8a2d074e8b712ab875aeb1028336f8b45fd232127d3d5a3eb21418eca4ceea75"
+    },
+    {
+      "bytes": 26371,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Core/Lir.lean",
+      "lines": 579,
+      "sha256": "43e589bebdd8b902fbd69774a86363084373207ee7e414e9d70550dffae9fd02"
+    },
+    {
+      "bytes": 5156,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Core/Lower.lean",
+      "lines": 124,
+      "sha256": "a244827a07de4a6dba39bc062a0594199c8f8dfa2daaea77fd2a0c0288b8800c"
+    },
+    {
+      "bytes": 1213,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Core/Syntax.lean",
+      "lines": 40,
+      "sha256": "b89416e66c37bf0c73b70b30262788de5b13d535e2eb4d662ae6830f2e1bf864"
+    },
+    {
+      "bytes": 1695,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Cost/Model.lean",
+      "lines": 50,
+      "sha256": "b62036df39d950b3fce5e5880be52c17d3794fb0f0213f581e591bbd440e919a"
+    },
+    {
+      "bytes": 6089,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Felt.lean",
+      "lines": 163,
+      "sha256": "3bba446bd8706d7b07be1fe068f78938e225abec8b5663dc52a60ce87f03814f"
+    },
+    {
+      "bytes": 5203,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Gas/Cost.lean",
+      "lines": 102,
+      "sha256": "84c7037041fa4fce75d6472269cc613f4a3532e6b48a249946eb15efc3fcac07"
+    },
+    {
+      "bytes": 4949,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Bounds.lean",
+      "lines": 99,
+      "sha256": "5abbddf4151ef55ea868974618e57c54bc3f1baa3aa3c272e07ced18a88cf910"
+    },
+    {
+      "bytes": 3403,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Compact.lean",
+      "lines": 74,
+      "sha256": "282d8dc94ee56192a7116dafa25d9410a5cac614c629e4f8165aad1cdcaa793e"
+    },
+    {
+      "bytes": 9552,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Direct.lean",
+      "lines": 211,
+      "sha256": "e7d287e5d651cb5bedf0b5d836de1a7e1ae24de383716839c8418cac0e88a9b1"
+    },
+    {
+      "bytes": 10792,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Division.lean",
+      "lines": 265,
+      "sha256": "99bf383fa118478f4c50a97da3a502c7cc88f09076a7c63a123c5534f3645a2f"
+    },
+    {
+      "bytes": 4814,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/DivisionCost.lean",
+      "lines": 101,
+      "sha256": "4ac55b7a31acb7be42dd376fc1e5661a7c00c031d1da76685861565970662251"
+    },
+    {
+      "bytes": 4030,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/DivisorSharing.lean",
+      "lines": 94,
+      "sha256": "a713f2bb1d052708fa629bf68055b19ea3a1c1b4239337fa04a11d7d832a85fc"
+    },
+    {
+      "bytes": 6933,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Fold.lean",
+      "lines": 159,
+      "sha256": "d72b3ab3e0d9d8af8ca21c11d8c1dc8b541fa268669486626703991caf415872"
+    },
+    {
+      "bytes": 10381,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Ledger.lean",
+      "lines": 271,
+      "sha256": "6a725501bfa39512d035fb6b1f9aaac1c771c5716ee6ef3408733de793730d3d"
+    },
+    {
+      "bytes": 3033,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Lift.lean",
+      "lines": 71,
+      "sha256": "767aff6dd0381f5f21f77c62cb801a147e3e41163356f4f63d840256a192e916"
+    },
+    {
+      "bytes": 6320,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Limbs.lean",
+      "lines": 151,
+      "sha256": "9d9ff9674e1152638f2ebac42e496b2e5f76f2584b4a4741b176d49574ce9899"
+    },
+    {
+      "bytes": 5272,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Loop.lean",
+      "lines": 128,
+      "sha256": "6355ee5aaf8c6882dd729e5d26177423253277f097d1ba4aca036d3171902d8f"
+    },
+    {
+      "bytes": 12679,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/MergeCost.lean",
+      "lines": 275,
+      "sha256": "bfee65c693f92b507d1e5b48619760bfa7c211074bdbb18fe785310dcbfb7a4e"
+    },
+    {
+      "bytes": 7478,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/PaidTail.lean",
+      "lines": 164,
+      "sha256": "252e593f4c3588862c8ff5eea657f5887ee4ec1e210e17b2affddea56c0223a7"
+    },
+    {
+      "bytes": 7245,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Poly.lean",
+      "lines": 197,
+      "sha256": "bde46f07c85fb662b47e7b2fe7db724ea4d2f5a4691b6af5b97cc25f0de6ee7e"
+    },
+    {
+      "bytes": 9812,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Power.lean",
+      "lines": 224,
+      "sha256": "da0f6f9e03c5dc3c66367c51c0eec3e3416e812f6678f897a52aa41daf4e29ee"
+    },
+    {
+      "bytes": 2113,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Product.lean",
+      "lines": 51,
+      "sha256": "4ca710e4b23ffaa0d9d0ce41d4960edfb0a272b99d2cc20b8ee6faeaaafc66f8"
+    },
+    {
+      "bytes": 6422,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Recurrence.lean",
+      "lines": 160,
+      "sha256": "c4441054ac047fe967f6273b37c5520b6f9e3296a10a9e7b0e3b4265048c318a"
+    },
+    {
+      "bytes": 4468,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Rules.lean",
+      "lines": 102,
+      "sha256": "255f2cdbc70185d33dc9fba88098d01d1ff81306d17ce696e245b2e738e37ba3"
+    },
+    {
+      "bytes": 5807,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Schedule.lean",
+      "lines": 139,
+      "sha256": "1628a81b0a24eeaf37135e0722423dd05c9eb6951bd6a43618b21e6299f15630"
+    },
+    {
+      "bytes": 2674,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/SecondOrder.lean",
+      "lines": 59,
+      "sha256": "e9716dc06f455575de6daf47229da5311cc2e3000b11a6d4ab97e74a5a643d46"
+    },
+    {
+      "bytes": 4636,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Sort.lean",
+      "lines": 119,
+      "sha256": "541b34e3d01e2af5f5c0c441a8c4a3c662002f77cab9a5fa72a4c32e8a68ac88"
+    },
+    {
+      "bytes": 10393,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/SquareCost.lean",
+      "lines": 213,
+      "sha256": "8816b195ae9cbbfdb5734e16790e2661e16eaf101c252b576ed8a3517cbe94a3"
+    },
+    {
+      "bytes": 2858,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Unroll.lean",
+      "lines": 72,
+      "sha256": "406e206918e9c8c7f765002ff13c72e69101af88a787d77465ce9f1e8c7dadc1"
+    },
+    {
+      "bytes": 10238,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/Wide.lean",
+      "lines": 224,
+      "sha256": "0f8c4c0c490429bf37598aed0ed59da6955a88e9ffdb34dbd34d8431e7c16e2a"
+    },
+    {
+      "bytes": 5690,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/WideFold.lean",
+      "lines": 131,
+      "sha256": "082ea38f8fd867c3b3f96dfea2e4c4d217dffe7d2fe70e2a11739e4d17a8b029"
+    },
+    {
+      "bytes": 7035,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/WideLower.lean",
+      "lines": 146,
+      "sha256": "3e39355e76ebe5c4aa61b4e5e8ceceeb68c882443532cbf52e1feb93d35dfb38"
+    },
+    {
+      "bytes": 2631,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Opt/ZeroRange.lean",
+      "lines": 59,
+      "sha256": "58f95b8e2b09093da03fab95aa5f4dcaeafd906b3992f9bb7c9efec5041ce729"
+    },
+    {
+      "bytes": 6104,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Block.lean",
+      "lines": 132,
+      "sha256": "60c9488dff74c5309e56e56a52a67c0b62834fd7e9cbcd619d2423179bfffcbc"
+    },
+    {
+      "bytes": 4668,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Boxed/Settlement.lean",
+      "lines": 94,
+      "sha256": "46c47102426918d0a90f48a742b06ad2264b7b64b9bbf9ee0d40e12f8c8f1cf4"
+    },
+    {
+      "bytes": 8754,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Boxed.lean",
+      "lines": 183,
+      "sha256": "f6bcbf24c1784e857a337c7424c872b239d11fe2edf4a32691db7b0f9a7c634f"
+    },
+    {
+      "bytes": 30980,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Calls.lean",
+      "lines": 635,
+      "sha256": "c004f354a919d413c6b65493bb979205c68e3747a65cd95a74d3d635a0a85cbd"
+    },
+    {
+      "bytes": 17634,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Chain.lean",
+      "lines": 413,
+      "sha256": "7106869cff2e5aa340d1d06113a381160eda9a9044522f689ef04c5a9380b205"
+    },
+    {
+      "bytes": 7890,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Choice.lean",
+      "lines": 180,
+      "sha256": "9e611ed727dc967145892745fbddd13e10953e3ac23a0bd4fd588a120ba0615b"
+    },
+    {
+      "bytes": 10917,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Curve.lean",
+      "lines": 283,
+      "sha256": "caaf64b6ba006012963ad672d23125ae7dc66bcbc8978b042b9e04979fc7a03e"
+    },
+    {
+      "bytes": 8020,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Decision.lean",
+      "lines": 178,
+      "sha256": "b47ae5fa034ba4c5e8a1cc8cdefde617c5b7f858ab8b80103165d6365eb01a3c"
+    },
+    {
+      "bytes": 6919,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Deferred.lean",
+      "lines": 151,
+      "sha256": "4f3c8dd5c4b53b2a1d8812e6217e3ed0ae8caa4a34b504c2561b4ca7531ba3df"
+    },
+    {
+      "bytes": 7202,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Dynamic.lean",
+      "lines": 151,
+      "sha256": "26839967f3dd4cf05988b3712572c1522f794de80e6f484cad473c8948b5634d"
+    },
+    {
+      "bytes": 9776,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Env.lean",
+      "lines": 231,
+      "sha256": "e08dd460d9dfdf8336e56de777f3ab530acb343bf07af15a30ea4da15aed6743"
+    },
+    {
+      "bytes": 4924,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Equations.lean",
+      "lines": 110,
+      "sha256": "c57c55112c12b2f1fef779dbaad3f29f9f43b78a4522c7562c8e33b652e8ef3d"
+    },
+    {
+      "bytes": 5938,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Exec.lean",
+      "lines": 126,
+      "sha256": "68d3e7d2b47629d745cd57f47ae0f58d165f64edd1f83672245831ded4502a7c"
+    },
+    {
+      "bytes": 1816,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Extended.lean",
+      "lines": 42,
+      "sha256": "90d2f6aa10b0bc9e5011c523b3c1d3a766b8ab63196ef04b0441500740222e88"
+    },
+    {
+      "bytes": 4533,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Fermat.lean",
+      "lines": 119,
+      "sha256": "9c0e7648c237a338bd35b5b1b2315a357fab6d9da56829c7260dcd7450f026c4"
+    },
+    {
+      "bytes": 9042,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Field.lean",
+      "lines": 221,
+      "sha256": "c84171e64f1e8a1c1831aeb0be8c4df6f370c937fdae060b1ebe84c20f253e6c"
+    },
+    {
+      "bytes": 11268,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Flow.lean",
+      "lines": 253,
+      "sha256": "928939233789b01f60478fea0e9ed9def9b95c381b3e07e33e38263470e14e6d"
+    },
+    {
+      "bytes": 4530,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Glue.lean",
+      "lines": 87,
+      "sha256": "4d16be5430da01fff1f7eeb5d0917e3d0eeabbdd57f6fc70c4680c0e1ea720e1"
+    },
+    {
+      "bytes": 3661,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Golden.lean",
+      "lines": 73,
+      "sha256": "6a4f77a326cb7ba592f845e3e5d74c4b0e645adc487b26397d29c835da11eafe"
+    },
+    {
+      "bytes": 10418,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Guarded.lean",
+      "lines": 249,
+      "sha256": "b570b9330157630b8a7b843f570f2590cb4f5bcd408ba1165d6d20d13593ece3"
+    },
+    {
+      "bytes": 11058,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Implements.lean",
+      "lines": 212,
+      "sha256": "5925857e54a4ab49d53feb8035b39ea299bebd02ad5c7a9456dceee4144475f7"
+    },
+    {
+      "bytes": 9155,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Join.lean",
+      "lines": 218,
+      "sha256": "a9632b539a7b73b54552c7189d730f81eb0f4790490470b7550cbf187accd240"
+    },
+    {
+      "bytes": 17229,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Arith.lean",
+      "lines": 365,
+      "sha256": "80e40dfa2599976450fac184a405c0728f821cb3f8d4ba59036876fa21707a3e"
+    },
+    {
+      "bytes": 9838,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Array.lean",
+      "lines": 223,
+      "sha256": "689bfcaf1540dcee9417c782c60b19ebefca826fef4954d5eeefd208815680ff"
+    },
+    {
+      "bytes": 8225,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/ArrayRead.lean",
+      "lines": 184,
+      "sha256": "6043a7d38c694bb473552c8c4ed6aef33ed5e4c2157c384571384f3e65d5bc66"
+    },
+    {
+      "bytes": 2417,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Blake.lean",
+      "lines": 63,
+      "sha256": "02911d677cbacdf0b3b04797ee92ab67e8bace0941ebe44d6c2abc569363b501"
+    },
+    {
+      "bytes": 7054,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Boolean.lean",
+      "lines": 172,
+      "sha256": "12bce3ddb3c729fcc65f267c0a11fc1ce4b477625c260e676748aa1c17aec3e1"
+    },
+    {
+      "bytes": 7902,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Bounded.lean",
+      "lines": 173,
+      "sha256": "e68a325c699f1e0360da9b766e9d105bec6ba42dec7c287af7cce2e4491becde"
+    },
+    {
+      "bytes": 3746,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Box.lean",
+      "lines": 85,
+      "sha256": "afbafecdd58c6c43e3e8813117ef2388040ff7c557f97a8e7659cf9f16eecbfd"
+    },
+    {
+      "bytes": 10401,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/BoxedEnum.lean",
+      "lines": 233,
+      "sha256": "38941328c7ce459acd99e7a9f3da10ae60b4c56d6c48a5fa7d8e48c6efe7f49f"
+    },
+    {
+      "bytes": 4158,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/ByteReverse.lean",
+      "lines": 90,
+      "sha256": "b5343dd82b6c2afe4a61f315a50d1edd454d9387d4f75be16b7fc9a0ffd38d4e"
+    },
+    {
+      "bytes": 4759,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Cheatcode.lean",
+      "lines": 101,
+      "sha256": "195149ee984f1a484d7e93e537565eeead729a0ea42730a837390177b670b59e"
+    },
+    {
+      "bytes": 8274,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Circuit.lean",
+      "lines": 186,
+      "sha256": "dd08959d07695ae73cdd2cfd4c97cec45133ade02c3b801718f729951c5dc7f2"
+    },
+    {
+      "bytes": 6114,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/CompareAll.lean",
+      "lines": 153,
+      "sha256": "ee49c33e40143bf156bd3263b1693ce7943e032931a4ede26ccdb0d945e4b793"
+    },
+    {
+      "bytes": 4444,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/ConstantDiv.lean",
+      "lines": 100,
+      "sha256": "3d1462f52877f7b33d32ed2857b43cf01e106e5b4a401d9b1ddc2c4116292f18"
+    },
+    {
+      "bytes": 6876,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Control.lean",
+      "lines": 144,
+      "sha256": "1af7542bd625687c5bce283d530e4910b1b2974fa3b03bc0083168ce2c88d4a2"
+    },
+    {
+      "bytes": 6270,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Curve.lean",
+      "lines": 136,
+      "sha256": "ae15f70bbe7765106e177423fd3edb7b3dea5643d7ab92b418e46a2b419e5a4c"
+    },
+    {
+      "bytes": 3111,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/CurveRoot.lean",
+      "lines": 72,
+      "sha256": "7d334fb7164bf02d88cdd71ec3c99c426f9d81fced264f1784c277caa91b0fab"
+    },
+    {
+      "bytes": 3657,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Diagnostic.lean",
+      "lines": 86,
+      "sha256": "b15c6a338a3396ff6ba9f05ff5e538596b3db29996459ac333544cece99aba6c"
+    },
+    {
+      "bytes": 6534,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Dictionary.lean",
+      "lines": 163,
+      "sha256": "b3455939356174991a564aa5e376937562c1a64d06233f6d961f26d092351104"
+    },
+    {
+      "bytes": 15816,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Divmod.lean",
+      "lines": 302,
+      "sha256": "126df1ab532c07b5aad4bead17c3a1ce42072dd0815f11754b18a3367d9f8d02"
+    },
+    {
+      "bytes": 8127,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Divmod128.lean",
+      "lines": 175,
+      "sha256": "2868ace05fb3e5701ef75183679653b1e897333741113b499efca8a4d91c89fa"
+    },
+    {
+      "bytes": 3443,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Double.lean",
+      "lines": 84,
+      "sha256": "c950f628e49794751203e76aa1e9b326121d14d6a3b3d67b000d29519bb97aaf"
+    },
+    {
+      "bytes": 14067,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/DoubleDiv.lean",
+      "lines": 303,
+      "sha256": "8f875eec6c17eca092ba1eee2ce31591a4ea944ab5c4d1f81af9ec1a38520786"
+    },
+    {
+      "bytes": 10619,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/DoubleRoot.lean",
+      "lines": 235,
+      "sha256": "60efa86c3b34e320ec5505313ebac2ea3f02b1d3650659513573a7307432f6ec"
+    },
+    {
+      "bytes": 13294,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Enum.lean",
+      "lines": 277,
+      "sha256": "541f6dfd363e8dfdc4998edf6511ad060b5ae5d84f918ab304d4ecbc32b09efa"
+    },
+    {
+      "bytes": 12112,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/EnumTree.lean",
+      "lines": 252,
+      "sha256": "fd702a4c558994675b4f5732028a3c7b04d28b067d683bc3c9ce69790dcebf25"
+    },
+    {
+      "bytes": 8475,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/EnumV2.lean",
+      "lines": 191,
+      "sha256": "3cf36e12f2d4bfa67f40b146e03a3c979bfd8183a642b36cb80adf3c975f8e61"
+    },
+    {
+      "bytes": 5198,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Evaluate.lean",
+      "lines": 108,
+      "sha256": "ceffc893d717aa9e2b39bf81c88d885331d74948af06788020de00520b925602"
+    },
+    {
+      "bytes": 8224,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Failure.lean",
+      "lines": 172,
+      "sha256": "d58cc7e794b76b70d1035870f8589dbbcdb966159e6f9c95fb3674250961beb0"
+    },
+    {
+      "bytes": 4055,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Felt252.lean",
+      "lines": 104,
+      "sha256": "e64e9e79fa7e0ac17d128320b5727631749f46d0ad3c444668b5dfffdd62bbc4"
+    },
+    {
+      "bytes": 5465,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/FieldCast.lean",
+      "lines": 130,
+      "sha256": "98e8cd75038e1a7bfabf28751dec04c853db0b72e89fe109d8fde306f973d842"
+    },
+    {
+      "bytes": 4686,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/FromFelt.lean",
+      "lines": 101,
+      "sha256": "11bbe54216f913db81679a6a447aad3cf359756da374eb768239042cf330ff68"
+    },
+    {
+      "bytes": 11504,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Gas.lean",
+      "lines": 232,
+      "sha256": "496e30043aeabbb62a6c3963a098bf45d369387f431c899f27696ad269043d6d"
+    },
+    {
+      "bytes": 8625,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Guarantee.lean",
+      "lines": 171,
+      "sha256": "ba24716191cb8204167667efd7eabfd4bfd3d6d39128547b1b63cf7766136da2"
+    },
+    {
+      "bytes": 7911,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Index.lean",
+      "lines": 184,
+      "sha256": "5ac1891cac0f5db51761545a43e46747f8f476d471bd6d7fcfc66ebaf38662de"
+    },
+    {
+      "bytes": 10886,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Interval.lean",
+      "lines": 237,
+      "sha256": "056503e31e0fa2b49fcc3848695f387e7aa8e89e3602f3569ac57b25934ba3c2"
+    },
+    {
+      "bytes": 5389,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Limbs.lean",
+      "lines": 137,
+      "sha256": "a968230e695eccda8dba951a2f982069fa8c3aac52ca7799e0b219773a41c45e"
+    },
+    {
+      "bytes": 17513,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Locals.lean",
+      "lines": 375,
+      "sha256": "618b7d1ddf2151272f3a04fdeb437e1bf1feaad7fe27f0291f04e95ac0cc9e0f"
+    },
+    {
+      "bytes": 11850,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Mem.lean",
+      "lines": 281,
+      "sha256": "1e7b8708ac6b1118f2bd35b572bdd7a92a97343cd2053f43567c6b031fe51e2c"
+    },
+    {
+      "bytes": 21708,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/ModInverse.lean",
+      "lines": 412,
+      "sha256": "03d9381c23cd8ee102223ccc263b7f772ebd5f49615212d69fabf595e1f0d978"
+    },
+    {
+      "bytes": 9398,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Modulus.lean",
+      "lines": 188,
+      "sha256": "b352d937b65dd002c91ba6a84401b7c30bceeba46ef9c55d3fafaed69ea67b71"
+    },
+    {
+      "bytes": 3497,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Narrow.lean",
+      "lines": 80,
+      "sha256": "b65f0b6c897278f16bd376a5deb7f39d5d88b143713e18b149e489a59e11689d"
+    },
+    {
+      "bytes": 10038,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Overflow.lean",
+      "lines": 217,
+      "sha256": "efa44879db3f652adf3124cd9baf2ea3e429a22778f50d8ab64ec24dc6c673f9"
+    },
+    {
+      "bytes": 7269,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Packed.lean",
+      "lines": 163,
+      "sha256": "c17c5b505febf6fcdd79710f99307f4404c16bd18de202904df7bb0fd04bb7fb"
+    },
+    {
+      "bytes": 7877,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Prices.lean",
+      "lines": 186,
+      "sha256": "75d99886dec665a551294fdf6d03ce0565fc1999453df233edad0b3c341caaf7"
+    },
+    {
+      "bytes": 12742,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/QuadDiv.lean",
+      "lines": 246,
+      "sha256": "c4ca0eac8ae3ce416d8d1bade5debc2041d6140df075f729f23ab8d03a3e71b7"
+    },
+    {
+      "bytes": 8029,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Runner.lean",
+      "lines": 177,
+      "sha256": "5dfb0d8360d04e010db454868557421e021c3f86a3a20514de0fbd363a52c2f2"
+    },
+    {
+      "bytes": 5138,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Scalar.lean",
+      "lines": 121,
+      "sha256": "2b2680a76c26a4b92283d8e87fb574d80b42e2764a920ce2d08e6c70611779ec"
+    },
+    {
+      "bytes": 6528,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Secant.lean",
+      "lines": 142,
+      "sha256": "58f1688ef63465b9565764899c8c15795c848b1aaaa5042e6015b9070f120d7a"
+    },
+    {
+      "bytes": 8012,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Segments.lean",
+      "lines": 185,
+      "sha256": "3b55e1c46723c08ce63c6f4d2cc0dfa28e085c2ec791aedd57f314156f476672"
+    },
+    {
+      "bytes": 10177,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Signed.lean",
+      "lines": 234,
+      "sha256": "52ee9164d307531604776368ae96302d03542cba3891beedf804cdbdd2ed3e92"
+    },
+    {
+      "bytes": 10919,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Slice.lean",
+      "lines": 253,
+      "sha256": "a3c2d8a0330c935dd36d39fec585155505688b54ca870464bebc6afa14582257"
+    },
+    {
+      "bytes": 5763,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Sqrt.lean",
+      "lines": 135,
+      "sha256": "4aa5c24b80d5586c0577311310436b308db337a5493adac565eeee8e1a0506a3"
+    },
+    {
+      "bytes": 5487,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Squash.lean",
+      "lines": 123,
+      "sha256": "649ed083030993b494ef7b0a83e386df8a08531115971d9d40de4ecb4638dc74"
+    },
+    {
+      "bytes": 6547,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Static.lean",
+      "lines": 154,
+      "sha256": "e8676e45d44a21cb671be9d4164c3ac7a356d69f9a35ec2d965b9a63db029fca"
+    },
+    {
+      "bytes": 8700,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Storage.lean",
+      "lines": 195,
+      "sha256": "7515c767f1f950d7829ca78aeb09cf1df76f272b779f3d9f5a700973c1a95183"
+    },
+    {
+      "bytes": 3907,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Stride.lean",
+      "lines": 100,
+      "sha256": "c928decf76ddf301eba78cca389b7f1c5adb446eae58fa45cbc4f23cf8ad16bb"
+    },
+    {
+      "bytes": 6331,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/System.lean",
+      "lines": 141,
+      "sha256": "9169ae72cb031ca5f92ea4865f920d1eaf8856bba40294ace81eb5d3f1ef0bca"
+    },
+    {
+      "bytes": 5947,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Tuples.lean",
+      "lines": 140,
+      "sha256": "418997fc39d50c27335d90cebf1dcb36b0a6d61ae0f2de9f9b6dbf3c41f72275"
+    },
+    {
+      "bytes": 42348,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Uint.lean",
+      "lines": 868,
+      "sha256": "2852744df8c8a9855a8e499ccaaca4b09e0f3fb30903f0bfd96ea2187c3766c3"
+    },
+    {
+      "bytes": 3181,
+      "category": "libfunc_proofs",
+      "file": "spec/HairyCairoSpec/Refine/Libfuncs/Words.lean",
+      "lines": 85,
+      "sha256": "afff23de0d151859874d173feaf437c18a1af7325b3515642313c540d2786ebe"
+    },
+    {
+      "bytes": 2638,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Mersenne.lean",
+      "lines": 72,
+      "sha256": "66177ae5fea1015e5ef47043238bc67eaf80586a83ac86459994c0fc2f75ba55"
+    },
+    {
+      "bytes": 7873,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/ModArithmetic.lean",
+      "lines": 172,
+      "sha256": "1437786b68a6dabdb54b387decb5c1976980eb470b7c2530954d02badb047128"
+    },
+    {
+      "bytes": 5183,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/PackedValue.lean",
+      "lines": 143,
+      "sha256": "1c381b9ed27804d374b2efccdf2919bd54d15d0c84b2fd5617cb111b5e88c346"
+    },
+    {
+      "bytes": 7274,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Paths.lean",
+      "lines": 160,
+      "sha256": "06eae47dda2ca134b9546c3457308f26c1fb69e6f7fb59c1c508291f365ab1f2"
+    },
+    {
+      "bytes": 1312,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Quotient.lean",
+      "lines": 34,
+      "sha256": "d90fc402fcbce47f02323335f2faac86d56b8cd33a5ef109670e0c58304d5f13"
+    },
+    {
+      "bytes": 7645,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Reference.lean",
+      "lines": 190,
+      "sha256": "f8f1c17779de7311cc7486a1dda5b2b5d18a314737d1fa2812bda5c48cb4f123"
+    },
+    {
+      "bytes": 2701,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Reserved.lean",
+      "lines": 58,
+      "sha256": "2a87d93a472ac1657be81688cc734c8a9d1533f2d50342e56de9dd6f4d27f3b8"
+    },
+    {
+      "bytes": 9568,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/ReturnCall.lean",
+      "lines": 207,
+      "sha256": "522aa5d9e55e320b08ea6e18b2f31da9f728d4db4220a5e2bdaff78fd162bc7d"
+    },
+    {
+      "bytes": 7166,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Runner.lean",
+      "lines": 151,
+      "sha256": "e612260636a9b2d010e6646cdc7ed87ca4358c772f3ad03375c98ec775c29e1f"
+    },
+    {
+      "bytes": 22003,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Soundness.lean",
+      "lines": 441,
+      "sha256": "aad465e48c7dc5d8c590755fef8986c7517bd2f4db1ae8e108f91f9f40c314ea"
+    },
+    {
+      "bytes": 7682,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Arena.lean",
+      "lines": 152,
+      "sha256": "9c40e4dc5ff902a50ab8e2357003454b9369af24d5daa12ae3d6e83b4f5086b4"
+    },
+    {
+      "bytes": 8233,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Block.lean",
+      "lines": 208,
+      "sha256": "6a7f952d35de6c4997f80abba8d7ccf9513fcb227df90afa52143cf0cca01a53"
+    },
+    {
+      "bytes": 14841,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Body.lean",
+      "lines": 435,
+      "sha256": "f4dd6ea9ee4d25f50ced9291695f494b0bfe0264b38d507e2ee54cfc05e38490"
+    },
+    {
+      "bytes": 6316,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Bounds.lean",
+      "lines": 141,
+      "sha256": "9055031924b968e7777e2fa581dcb9d12c72abac26ba06f8327bc1f4ddd6e847"
+    },
+    {
+      "bytes": 5487,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Chain.lean",
+      "lines": 118,
+      "sha256": "c7dc8c51d659eef5eabeae92a6767d59268d7fcbd006b60db368f56325bc2912"
+    },
+    {
+      "bytes": 4937,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Compare.lean",
+      "lines": 104,
+      "sha256": "08d986c5c92667dedb7170e6b7418699d161c9aad155b7ed02ba25867dee7111"
+    },
+    {
+      "bytes": 6480,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Control.lean",
+      "lines": 162,
+      "sha256": "6fc5aca3acd0119fbe61ebf00706df7fa4c4078a80cad68e54d4756a128c0157"
+    },
+    {
+      "bytes": 6010,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Group.lean",
+      "lines": 130,
+      "sha256": "7ed54607d23ecd013dd82162c609825243577325035667b9c3108f0d7c2ec724"
+    },
+    {
+      "bytes": 5312,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Inputs.lean",
+      "lines": 128,
+      "sha256": "5574be80ad6a50cdb5c6b2f3df59f72b7b1ecbb55f061248d4f7c52f47139422"
+    },
+    {
+      "bytes": 8621,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Steps.lean",
+      "lines": 217,
+      "sha256": "0dc9eb32769b3e0c9cd896e60df9867d82f29a9928d442bff3333fe90e5ee942"
+    },
+    {
+      "bytes": 6693,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Summary.lean",
+      "lines": 129,
+      "sha256": "0ab41b048c07c7c69778f5d9d69133fdc285958a5b6b5c1773ab9737540c92a8"
+    },
+    {
+      "bytes": 7434,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Squash/Wrapper.lean",
+      "lines": 138,
+      "sha256": "b37fc5394cda65b34955fb4cc5f6ab45640e6c85b42d76e851a7597d64fcdd2d"
+    },
+    {
+      "bytes": 3923,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Test.lean",
+      "lines": 95,
+      "sha256": "fca0529c6e6233dd59537dd3353cf5b21509327f7fe39fcb4437ed01b05090a6"
+    },
+    {
+      "bytes": 12610,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/ThreeWay.lean",
+      "lines": 292,
+      "sha256": "cb9acc65d3d55ea3ba303afa55766c1146d31e5fb7aeb8ec66562f4289307e2e"
+    },
+    {
+      "bytes": 5084,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Tower.lean",
+      "lines": 129,
+      "sha256": "c9e80652f99685f2d1f50d9af8efe6ab0ea0899bae6332637f29f5d4d04a697a"
+    },
+    {
+      "bytes": 21636,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/TupleChecks.lean",
+      "lines": 507,
+      "sha256": "ec2b8f807ef06136cf7f438b69e2683436c4893d41220bcfb142825f4850b21c"
+    },
+    {
+      "bytes": 2189,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Refine/Typing.lean",
+      "lines": 42,
+      "sha256": "9030c62f192e7b58615b3f32efae735853f42e8c09544ead5574a7f27af1e8cd"
+    },
+    {
+      "bytes": 5874,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/CircuitLayout.lean",
+      "lines": 147,
+      "sha256": "dd17b2b57786c1ee4814ceec83e669b041ca100e231298297c2408fee93cda0e"
+    },
+    {
+      "bytes": 5704,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Dictionary/Replay.lean",
+      "lines": 137,
+      "sha256": "1eeb7983fc902f16f7c0c8d5369a3b4fd871b30729597e78e4cc4d5d4ab0c506"
+    },
+    {
+      "bytes": 4491,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Dictionary/Summary.lean",
+      "lines": 101,
+      "sha256": "ec46ac85b2301601fce980e462f02ec9ec5b46ea30667158896265dbbac73f35"
+    },
+    {
+      "bytes": 3339,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfunc.lean",
+      "lines": 72,
+      "sha256": "2e3f6be565f3cd3046dff630d3566c57ec351b1f86c57ba23b5f8a70062da1d6"
+    },
+    {
+      "bytes": 3368,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Arith.lean",
+      "lines": 68,
+      "sha256": "a20e5f0f6fc42b2074cfb9d40bd290937f28dd5881c6dd8509392a43e3141f5b"
+    },
+    {
+      "bytes": 7104,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Array.lean",
+      "lines": 153,
+      "sha256": "26c3ea126c6044da58f224c27d455aa262826f322a192def1131768324029d7c"
+    },
+    {
+      "bytes": 3181,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Blake.lean",
+      "lines": 71,
+      "sha256": "3727cc91f88e3dc00215da5783633f1c2649f74bc33e4e1468f97e6c1c4a3465"
+    },
+    {
+      "bytes": 1995,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Boolean.lean",
+      "lines": 63,
+      "sha256": "208f32091b102c44ca5a6ce78e6393b39bc6c6e80dba3995d1af32d1b294bb5b"
+    },
+    {
+      "bytes": 1579,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Bounded.lean",
+      "lines": 33,
+      "sha256": "7fdd8eb9d23ceab41b2a673bb5ed6726311229fe26cf3e29a49966af089b2293"
+    },
+    {
+      "bytes": 1184,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Box.lean",
+      "lines": 29,
+      "sha256": "634548ae63faa7742b7d6dab3fd40c4e94c08c69a1892aec4e14c56a4c71e3ea"
+    },
+    {
+      "bytes": 2084,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/BoxedEnum.lean",
+      "lines": 52,
+      "sha256": "180fa299d765d472f3c22a2095542887b2c05d72417261272a35c920670446f6"
+    },
+    {
+      "bytes": 11455,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/ByteReverse.lean",
+      "lines": 261,
+      "sha256": "cec64d1ddae45a8b08baefd28e11f6aea54f005a0d2458476c4b2000bec6ee4b"
+    },
+    {
+      "bytes": 3671,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Cheatcode.lean",
+      "lines": 88,
+      "sha256": "f6c061d8c02dee8aaf9cd88032eb6b49c934f3f2bd061e102282bd3b231b5468"
+    },
+    {
+      "bytes": 3602,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Circuit.lean",
+      "lines": 78,
+      "sha256": "31a0bafd1ec902e9da407ffb4224520d304daa0957dd689b6043c2dd051ef528"
+    },
+    {
+      "bytes": 4631,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Curve.lean",
+      "lines": 104,
+      "sha256": "426ba5bee5030e27074f60abcfb03ef028e50f92d1fdf82736d2932350615dbd"
+    },
+    {
+      "bytes": 1440,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Diagnostic.lean",
+      "lines": 44,
+      "sha256": "cd56a793b9f5cac766bfaf5529b424c7d1a6fff7078800d107bbfcbebe691748"
+    },
+    {
+      "bytes": 8948,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Dictionary.lean",
+      "lines": 187,
+      "sha256": "c24bfa057aaf135c1ff48cd25d9ebf33acec0a987409c45e4ac72bd8275c282b"
+    },
+    {
+      "bytes": 2567,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Divmod.lean",
+      "lines": 59,
+      "sha256": "855bbe8d5e2dc38776e36f8cfe7bb513b2fcaa41f4408175c0d6537707424d44"
+    },
+    {
+      "bytes": 830,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Double.lean",
+      "lines": 25,
+      "sha256": "bc335a49f2cae1997c16e09faa669eaadf260093446c57b2d9ba773052598809"
+    },
+    {
+      "bytes": 2076,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/DoubleDiv.lean",
+      "lines": 49,
+      "sha256": "4a34dbabbe292fecea620107580b3b935413537b07c97d8b8552deb4a20cd8c0"
+    },
+    {
+      "bytes": 1109,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/DoubleRoot.lean",
+      "lines": 28,
+      "sha256": "f10ebee53f898b40d60199fe9c8adaf6d841a35f16db2b3617ee9aa1e1636d0a"
+    },
+    {
+      "bytes": 3902,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Enum.lean",
+      "lines": 74,
+      "sha256": "19c183d76cd2ec94ea67c8a04814bb48e079410f6ae376323962db8d4a7f5fb1"
+    },
+    {
+      "bytes": 1380,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/EnumV2.lean",
+      "lines": 39,
+      "sha256": "38608ffa545ec5ca5f1f5ab1c6f8c72b207ae750262ff4aed6530fc3f34c42f3"
+    },
+    {
+      "bytes": 7762,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Evaluate.lean",
+      "lines": 178,
+      "sha256": "f43da452b108fad1fd5d2d1f6849f0bf067eac4c149b9623d7e9ef433bbb5167"
+    },
+    {
+      "bytes": 9748,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Failure.lean",
+      "lines": 202,
+      "sha256": "354aeb315a132e83738dcb984f06b73f364ab5a4cde72024b6a7807bc2dc8c33"
+    },
+    {
+      "bytes": 2377,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Felt252.lean",
+      "lines": 62,
+      "sha256": "666b52d6d46d4232280813dcbdcdeee9dfff545a2657373be39ffc995c06f53b"
+    },
+    {
+      "bytes": 1965,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/FieldCast.lean",
+      "lines": 53,
+      "sha256": "edfe87cbbf5abd6c0087a75999223099257851668a9f7fda00359b89c02b8135"
+    },
+    {
+      "bytes": 2013,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/FromFelt.lean",
+      "lines": 50,
+      "sha256": "9b6029a163707780253cf33e766b5df9e990cb8fce92e2c9cccf9ecb996f95c6"
+    },
+    {
+      "bytes": 2968,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Gas.lean",
+      "lines": 57,
+      "sha256": "d31f48a852189de872ecf1cec32f67794289e187e98dd83a8b18fd73d75a7cfc"
+    },
+    {
+      "bytes": 2231,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Guarantee.lean",
+      "lines": 53,
+      "sha256": "cb9d6513e42c927663d89524a522ba8e557cc0fa6e16630891778f75db77f2f6"
+    },
+    {
+      "bytes": 2837,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Index.lean",
+      "lines": 63,
+      "sha256": "f7ef055267130b36a1de877a38c0e514285a51e741eb3cf43c1570b2903f473a"
+    },
+    {
+      "bytes": 10162,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Limbs.lean",
+      "lines": 225,
+      "sha256": "68cf3cb4d0daa1f499f5ba1f2db6d8cb466eefc5f29c0002fa61ce059a6a4ed9"
+    },
+    {
+      "bytes": 3343,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Locals.lean",
+      "lines": 75,
+      "sha256": "ef044bf71c3047c308bf53f9ca07d15d06053aa4dff31642d48dad1d70d496de"
+    },
+    {
+      "bytes": 1847,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Mem.lean",
+      "lines": 54,
+      "sha256": "03414f8107be1a930799da899864eb5d00544f286868b02b67a5ec714a391305"
+    },
+    {
+      "bytes": 2997,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/ModInverse.lean",
+      "lines": 76,
+      "sha256": "5aaf28b54e098cf1491dd65f1421660afc4fd5b4f4159569e1471008bb96fbab"
+    },
+    {
+      "bytes": 2123,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Narrow.lean",
+      "lines": 49,
+      "sha256": "183dcd95f8d9b86c5ac1641ef9fe210001e43d45dd2862169fc94636838419cb"
+    },
+    {
+      "bytes": 2528,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Overflow.lean",
+      "lines": 54,
+      "sha256": "649dcbd21ee6b3392f4dc26c9e53287f19354e445cfbe7ed9a5f3f152f13fac0"
+    },
+    {
+      "bytes": 2115,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Packed.lean",
+      "lines": 66,
+      "sha256": "85efb24ffb373936b37b0e731c284d0036e844cc8b4820394810161e5f34c8c3"
+    },
+    {
+      "bytes": 2165,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Prices.lean",
+      "lines": 53,
+      "sha256": "c9116681a189451ebb88097757c009616ce04ebc04dc22b4c98f74d971da324b"
+    },
+    {
+      "bytes": 3510,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/QuadDiv.lean",
+      "lines": 73,
+      "sha256": "2b9fec4112f69612e48125dba271d3ef07675c0fe2aaebf99cd06cfbe3d17a0a"
+    },
+    {
+      "bytes": 2072,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Runner.lean",
+      "lines": 51,
+      "sha256": "306a2018ee5a6811df83f96febf12c1529e7340e6b3f30e1dee873dc9426b300"
+    },
+    {
+      "bytes": 5994,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Segments.lean",
+      "lines": 143,
+      "sha256": "c9613a695ea498ad0f23a98bca6042b0b38894fdde89352a300f1901a2012df6"
+    },
+    {
+      "bytes": 4776,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Signed.lean",
+      "lines": 106,
+      "sha256": "2ebd6ad5ed49cb3343114f624da32b277cfb3390a6883a43e6021310124a4a13"
+    },
+    {
+      "bytes": 2817,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Slice.lean",
+      "lines": 65,
+      "sha256": "c7fc1ada414ebe847546f9ac7ba4af6e8485bc01f7547cca62a7729105f240ba"
+    },
+    {
+      "bytes": 1609,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Sqrt.lean",
+      "lines": 40,
+      "sha256": "e6cb6a23bb81cd423f7f65618e1a1b900ce17a446afa0f5db766b736018af04a"
+    },
+    {
+      "bytes": 7481,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Squash.lean",
+      "lines": 159,
+      "sha256": "d5eb51a36903964cd5ada8dd7bffa88b39fc1171ac6744658cab228c22a60c90"
+    },
+    {
+      "bytes": 1062,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Static.lean",
+      "lines": 30,
+      "sha256": "1f9f20294b6340a2bda7e445c48bff7b2e7d609bcf5144c10631a823830240be"
+    },
+    {
+      "bytes": 948,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Storage.lean",
+      "lines": 28,
+      "sha256": "d6f15a7b651096b95b6a2ce1543772d5e21670ee836ddce368d4f260b8daa742"
+    },
+    {
+      "bytes": 598,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Stride.lean",
+      "lines": 17,
+      "sha256": "7c8d2efc52e980994da75024204d29c8aaef9a93d1abacfba2970d224dda9bb5"
+    },
+    {
+      "bytes": 6340,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/System.lean",
+      "lines": 145,
+      "sha256": "d9c02a81a228cdc8fdd3da94a2ac2bfcce114318acf16a4b64c8d513ebf0b1ab"
+    },
+    {
+      "bytes": 1636,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Tuples.lean",
+      "lines": 37,
+      "sha256": "e9cf7e14ed2500d0118b3d68f43aebd9540441093b55e549a412d44cd04a0c7e"
+    },
+    {
+      "bytes": 3562,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Uint.lean",
+      "lines": 74,
+      "sha256": "8c057d0adaa79d8f53fce9468f8a7e7e079b34b866d78bc8428f57259a792817"
+    },
+    {
+      "bytes": 1326,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Libfuncs/Words.lean",
+      "lines": 35,
+      "sha256": "a5a658e3dc3ba2c7d9d078f7ee0951517c1dfb39faa0a8f467ab31c19cdea458"
+    },
+    {
+      "bytes": 2844,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Program.lean",
+      "lines": 105,
+      "sha256": "93436d5b93ca5adac7600043c5453693e7b58c1482f34113b1069641062dc5e1"
+    },
+    {
+      "bytes": 5005,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/TypeSize.lean",
+      "lines": 120,
+      "sha256": "dc41e2f6bb658a78c054551106cb2ab3eb6946f7e4dae34282cee332bd4c3e87"
+    },
+    {
+      "bytes": 1528,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Sierra/Types.lean",
+      "lines": 42,
+      "sha256": "90f7d0c2f2ec1af78b9a2a8f8a4779c2b49da09662cce69ae9f9195827fd870a"
+    },
+    {
+      "bytes": 29238,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/Falcon.lean",
+      "lines": 647,
+      "sha256": "b0aa5ddd0cbb1813fb4301888021530fdf59263418e45d0a6017dc9a59ecce72"
+    },
+    {
+      "bytes": 8636,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconAccount.lean",
+      "lines": 187,
+      "sha256": "fb2039a996911727524cad2678c6c6a434fca0852f465db0ceace926751a47cc"
+    },
+    {
+      "bytes": 27039,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconChallenge.lean",
+      "lines": 638,
+      "sha256": "e8085a5450a78a30a1b2fcddccddc2dc6932a1d72e2526bddd15a0b7b2b5ac27"
+    },
+    {
+      "bytes": 7548,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconFixed.lean",
+      "lines": 156,
+      "sha256": "f7566b8b83c18e4d8f21bd5818478675f68d6c0655a2e1e28b45424514f356e0"
+    },
+    {
+      "bytes": 13330,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconGraph.lean",
+      "lines": 319,
+      "sha256": "fc6101c7433319afaa36fbca2646b44b068eb058c9b6c85cd9e69ac1a256bbcb"
+    },
+    {
+      "bytes": 682,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconIntervals.lean",
+      "lines": 19,
+      "sha256": "5bc964b556672a97c50fb68608f8450fea4b5365f71e20d22c9ed7ac39a9f920"
+    },
+    {
+      "bytes": 8651,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconInverse.lean",
+      "lines": 180,
+      "sha256": "b7ee40739c5c04f20b652eabd9d4d150bb7767062a4f8ac24e61b562d0543935"
+    },
+    {
+      "bytes": 7890,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconKey.lean",
+      "lines": 189,
+      "sha256": "f255f2cb33b603c9ced69b9053b4bb43ee1471a5f201e9fa9b23de020aaf3b55"
+    },
+    {
+      "bytes": 20936,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconLane.lean",
+      "lines": 502,
+      "sha256": "fe17e52769f007e461f00575e6d89747d06be0c57ed7bb9f9abe9844b4b41b0c"
+    },
+    {
+      "bytes": 34503,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconPacking.lean",
+      "lines": 755,
+      "sha256": "e27c9fb29054e150a69e83a1affbab95af4fb8021f2f7146a227d7b382c0688d"
+    },
+    {
+      "bytes": 24497,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconPairs.lean",
+      "lines": 615,
+      "sha256": "7e2f556782f2455db64078ad9122dc7da2fc44469e285ee63be3707831decdef"
+    },
+    {
+      "bytes": 13287,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconPublic.lean",
+      "lines": 268,
+      "sha256": "9bc5d4e2da9e0ad0acc079d919a8297c8515ef0458c4cfba8e0928e423c4ff3e"
+    },
+    {
+      "bytes": 23208,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconRounds.lean",
+      "lines": 581,
+      "sha256": "f50524cdf0c8f9f6160bbeec2fc4284ba72472060c7bf32e5d9bd2a398899442"
+    },
+    {
+      "bytes": 15714,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconSponge.lean",
+      "lines": 414,
+      "sha256": "7c5327e9428d27458c69672645d3ba66cb0a23b63e0a37187380d7bf98f5167f"
+    },
+    {
+      "bytes": 3725,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconTables.lean",
+      "lines": 99,
+      "sha256": "6c8c86be6a6952b158b879cd2f8de018097494d4013936590e5e007b447cccc3"
+    },
+    {
+      "bytes": 24663,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec/Verify/FalconTransform.lean",
+      "lines": 571,
+      "sha256": "f70904879ab6b76d09effa26df93fcd5b7e8710f3c4d09c7015d85fc70eeb813"
+    },
+    {
+      "bytes": 6152,
+      "category": "spec",
+      "file": "spec/HairyCairoSpec.lean",
+      "lines": 151,
+      "sha256": "aea5b54ca21adda5a93f59f654aa08d7ec545730461470b34878803fe3966b3b"
+    }
+  ],
+  "format": "hc-trusted-source/v1",
+  "inventory_sha256": "a6bdcc867bdfede02a1ccfb77b9c6d3dde34d1239e6520355ac59b2c3d16057e",
+  "limit": 50000,
+  "requirement": "REQ-SND-6",
+  "toolchain": "leanprover/lean4:v4.37.1",
+  "totals": {
+    "all": {
+      "bytes": 2514038,
+      "files": 295,
+      "lines": 55991
+    },
+    "checker": {
+      "bytes": 848100,
+      "files": 70,
+      "lines": 18099
+    },
+    "included": {
+      "bytes": 1996227,
+      "files": 235,
+      "lines": 44666
+    },
+    "libfunc_proofs": {
+      "bytes": 517811,
+      "files": 60,
+      "lines": 11325
+    },
+    "spec": {
+      "bytes": 1148127,
+      "files": 165,
+      "lines": 26567
+    }
+  }
+}
