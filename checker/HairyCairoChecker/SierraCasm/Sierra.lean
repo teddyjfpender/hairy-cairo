@@ -301,6 +301,8 @@ inductive Family where
   | boxedEnum
   /-- Trace with exactly one immediate flag. -/
   | traceFlag
+  /-- A v1 step has two to four pairs. The strict v2 verifier takes one to four. -/
+  | limbCount (strict : Bool)
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -534,6 +536,11 @@ def families : List (String × Family) :=
    ("ec_state_add", .noArgs .ecAdd),
    ("ec_state_try_finalize_nz", .noArgs .ecFinalize),
    ("ec_point_from_x_nz", .noArgs .ecFromX),
+   -- Circuit comparison and 96-bit range-check obligations.
+   ("u96_guarantee_verify", .noArgs .u96Verify),
+   ("u96_single_limb_less_than_guarantee_verify", .noArgs .u96Single),
+   ("u96_limbs_less_than_guarantee_verify", .limbCount false),
+   ("u96_limbs_less_than_guarantee_verify_v2", .limbCount true),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -722,6 +729,10 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .traceFlag => do
     let [n] ← d.args.mapM valueArg | none
     pure (.diagnostic (.trace n))
+  | .limbCount strict => do
+    let [n] ← d.args.mapM valueArg | none
+    guard ((if strict then 1 else 2) ≤ n && n ≤ 4)
+    pure (if strict then .u96All n.toNat else .u96Peel n.toNat)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

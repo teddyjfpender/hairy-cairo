@@ -217,6 +217,11 @@ fn registry_only(
     let claimable = match kind {
         "noArgs" | "signedOverflow" | "withdrawGasAll" | "getBuiltinCosts" => args.is_empty(),
         "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
+        "limbCount" => {
+            let [GenericArg::Value(n)] = args.as_slice() else { return None };
+            let min = if name.ends_with("_v2") { 1 } else { 2 };
+            (min..=4).contains(&usize::try_from(n).ok()?)
+        }
         "traceFlag" => matches!(args.as_slice(), [GenericArg::Value(_)]),
         "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;

@@ -261,6 +261,10 @@ families =
   , ("ec_state_add", "noArgs", "ec_state_add")
   , ("ec_state_try_finalize_nz", "noArgs", "ec_state_try_finalize_nz")
   , ("ec_point_from_x_nz", "noArgs", "ec_point_from_x_nz")
+  , ("u96_guarantee_verify", "noArgs", "u96_guarantee_verify")
+  , ("u96_single_limb_less_than_guarantee_verify", "noArgs", "u96_single_limb_less_than_guarantee_verify")
+  , ("u96_limbs_less_than_guarantee_verify", "limbCount", "u96_limbs_less_than_guarantee_verify")
+  , ("u96_limbs_less_than_guarantee_verify_v2", "limbCount", "u96_limbs_less_than_guarantee_verify_v2")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -352,6 +356,10 @@ lemmas =
   , ("u256_safe_divmod", "HairyCairoSpec.Refine.doubleDivImpl_sound")
   , ("u256_sqrt", "HairyCairoSpec.Refine.doubleRootImpl_sound")
   , ("u512_safe_divmod_by_u256", "HairyCairoSpec.Refine.quadDivImpl_sound")
+  , ("u96_guarantee_verify", "HairyCairoSpec.Refine.u96VerifyImpl_sound")
+  , ("u96_limbs_less_than_guarantee_verify", "HairyCairoSpec.Refine.u96PeelImpl_sound")
+  , ("u96_limbs_less_than_guarantee_verify_v2", "HairyCairoSpec.Refine.u96AllImpl_sound")
+  , ("u96_single_limb_less_than_guarantee_verify", "HairyCairoSpec.Refine.u96SingleImpl_sound")
   , ("uint_eq", "HairyCairoSpec.Refine.uintEqImpl_sound")
   , ("uint_safe_divmod", "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound")
   , ("uint_sqrt", "HairyCairoSpec.Refine.uintSqrtImpl_sound")

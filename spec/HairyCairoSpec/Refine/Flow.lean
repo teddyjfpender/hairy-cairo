@@ -86,12 +86,12 @@ def reserve (d k : Nat) : Flow where
     · rw [StepCount.eval_fixed, Nat.add_comm]
 
 /-- A short jump over k further words. -/
-def jump (d k : Nat) : Flow where
+def jump (d k : Nat) (b : Bool := false) : Flow where
   start := d
-  finish := d
+  finish := d + incApBy b
   skip := k
   steps := .fixed 1
-  code := [⟨.jump (.imm (k+2 : Nat)) true, false⟩]
+  code := [⟨.jump (.imm (k+2 : Nat)) true, b⟩]
   ready := true
   Holds := fun _ _ => True
   run := by
@@ -105,9 +105,10 @@ def jump (d k : Nat) : Flow where
     cases imm
     simp only [jumpTarget, ite_true] at pc
     rw [relJump_small (by omega) (by omega) (by omega)] at pc
-    refine ⟨trivial, v, m, ?_, inc.trans ap, same.trans fp, ?_, tail⟩
+    refine ⟨trivial, v, m, ?_, ?_, same.trans fp, ?_, tail⟩
     · change v.pc = t.pc + 2 + k
       omega
+    · rw [inc, ap, Nat.add_assoc]
     · rw [StepCount.eval_fixed, Nat.add_comm]
 
 /-- Sequence at a common allocation boundary. -/
@@ -143,60 +144,78 @@ def seq (a b : Flow) : Flow where
 def test (flag : CellRef) (d : Nat) (inc : Bool) (z : Flow) : Instr :=
   ⟨.jnz (.imm (2 + codeSize z.code : Nat)) (flag.shift d), inc⟩
 
-/-- Compose arbitrary forward arms at a shared join. They may jump past
-more code and can themselves contain further tests. -/
-def fork (flag : CellRef) (d : Nat) (inc : Bool) (z nz : Flow) : Flow where
+/-- A forward test can jump into one of the blocks already present
+inside the fallthrough code. Verify both views of the bytes and the
+join address. An arm that ends early must skip the intervening words. -/
+def branch (flag : CellRef) (d : Nat) (inc : Bool) (z nz : Flow)
+    (entry pad finishCode : List Instr) (skip : Nat) : Flow where
   start := d
   finish := z.finish
-  skip := nz.skip
+  skip := skip
   steps := .fork flag z.steps nz.steps
-  code := test flag d inc z :: (z.code ++ nz.code)
+  code := ⟨.jnz (.imm (2 + codeSize entry : Nat)) (flag.shift d), inc⟩ :: (z.code ++ pad)
   ready := z.ready && nz.ready && z.start == d + incApBy inc && nz.start == z.start &&
-    nz.finish == z.finish && z.skip == codeSize nz.code + nz.skip
+    nz.finish == z.finish && z.skip == codeSize pad + skip &&
+    nz.skip == codeSize finishCode + skip &&
+    decide (z.code ++ pad = entry ++ (nz.code ++ finishCode))
   Holds := fun mem s => (flag.read mem s = some 0 ∧ z.Holds mem s) ∨
     (∃ x, flag.read mem s = some x ∧ x ≠ 0 ∧ nz.Holds mem s)
   run := by
     intro mem s t u inside n bound ap fp limit small ready valid loaded hin run out
-    simp only [Bool.and_eq_true, beq_iff_eq] at ready
-    obtain ⟨⟨⟨⟨⟨ok₁, ok₂⟩, start⟩, same⟩, finish⟩, skip⟩ := ready
-    simp only [List.all_cons, List.all_append, Bool.and_eq_true] at valid
-    have size : (test flag d inc z).size = 2 := rfl
-    simp only [codeSize_cons, size_append, size] at limit small hin ⊢
-    simp only [loaded_cons, loaded_appendCode, size] at loaded
-    obtain ⟨lt, l, r⟩ := loaded
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ready
+    obtain ⟨⟨⟨⟨⟨⟨⟨ok₁, ok₂⟩, start⟩, same⟩, finish⟩, skip₁⟩, skip₂⟩, bytes⟩ := ready
+    have size : Instr.size ⟨.jnz (.imm (2 + codeSize entry : Nat)) (flag.shift d), inc⟩ = 2 := rfl
+    simp only [List.all_cons, Bool.and_eq_true] at valid
+    simp only [codeSize_cons, size] at limit small hin ⊢
+    simp only [loaded_cons, size] at loaded
+    obtain ⟨lt, body⟩ := loaded
     obtain ⟨v, m, rfl, ⟨x, hx, clear, set, va, vf⟩, tail⟩ :=
       run.stepAt (hin 0 (by omega)) out valid.1 lt
     rw [CellRef.read_shift ap fp] at hx
-    have va' : v.ap = s.ap + z.start := by rw [va, ap, Nat.add_assoc, start]; rfl
+    have va' : v.ap = s.ap + z.start := by rw [va, ap, Nat.add_assoc, start]
     have vf' := vf.trans fp
     by_cases zero : x = 0
     · subst x
       have pc := clear rfl
       rw [size] at pc
+      simp only [size_append] at limit small hin ⊢
+      have l := (loaded_appendCode.mp body).1
       rw [← pc] at l
       have left : ∀ j, j < codeSize z.code → inside (v.pc + j) := by
         intro j hj
         rw [pc, Nat.add_assoc]
         exact hin _ (by omega)
+      simp only [List.all_append, Bool.and_eq_true] at valid
       obtain ⟨h, w, k, wp, wa, wf, n₁, rest⟩ :=
         z.run bound va' vf' (by omega) (by omega) ok₁ valid.2.1 l left tail out
       refine ⟨Or.inl ⟨hx, h⟩, w, k, by omega, wa, wf, ?_, rest⟩
       simp only [StepCount.eval, hx, ↓reduceIte]
       omega
-    · obtain ⟨_, imm, pc⟩ := set zero
+    · simp only [bytes, size_append, loaded_appendCode, List.all_append, Bool.and_eq_true]
+        at limit small hin body valid ⊢
+      obtain ⟨_, imm, pc⟩ := set zero
       cases imm
       rw [relJump_small (by omega) (by omega) (by omega)] at pc
-      have pc' : v.pc = t.pc + 2 + codeSize z.code := by omega
+      have pc' : v.pc = t.pc + 2 + codeSize entry := by omega
+      have r := body.2.1
       rw [← pc'] at r
       have right : ∀ j, j < codeSize nz.code → inside (v.pc + j) := by
         intro j hj
         rw [pc', Nat.add_assoc, Nat.add_assoc]
         exact hin _ (by omega)
       obtain ⟨h, w, k, wp, wa, wf, n₂, rest⟩ :=
-        nz.run bound (s := s) (by omega) vf' (by omega) (by omega) ok₂ valid.2.2 r right tail out
+        nz.run bound (s := s) (by omega) vf' (by omega) (by omega) ok₂ valid.2.2.1 r right tail out
       refine ⟨Or.inr ⟨_, hx, zero, h⟩, w, k, by omega, by omega, wf, ?_, rest⟩
       simp only [StepCount.eval, hx, Option.some.injEq, zero, ↓reduceIte]
       omega
+
+/-- Compose adjacent forward arms at a shared join. -/
+def fork (flag : CellRef) (d : Nat) (inc : Bool) (z nz : Flow) : Flow :=
+  branch flag d inc z nz z.code nz.code [] nz.skip
+
+/-- The nonzero arm starts k instructions inside the zero arm. -/
+def shared (flag : CellRef) (d : Nat) (inc : Bool) (z nz : Flow) (k : Nat) : Flow :=
+  branch flag d inc z nz (z.code.take k) [] (z.code.drop (k+nz.code.length)) z.skip
 
 /-- A checked flow starts at zero and has a single, immediate fallthrough. -/
 def build (a : Flow) (outs : List RefExpr) (rc : Option (CellRef × Nat)) (uses : Nat) :

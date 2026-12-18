@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_downcasts import LIMIT, source as field_cast_source  # noqa: E402
-from check_sierra import CORPUS, ROOT, run  # noqa: E402
+from check_sierra import CASES, CORPUS, ROOT, run  # noqa: E402
 
 
 def invoked_ids(program: dict) -> list[str]:
@@ -109,6 +109,41 @@ class Mutations:
         cert = deepcopy(self.cert)
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
+
+    def comparison(self):
+        """V1 has two pending-token forms. V2 rejects equality at every width."""
+        first = "u96_limbs_less_than_guarantee_verify"
+        if first in self.ids:
+            self.words(first, [("wrong high limb", 0, 1), ("skip the lower token", 2, 1)])
+            self.words("u96_guarantee_verify", [("different RC96 segment", 0, 1 << 16)])
+            for branch in (0, 1):
+                edited = deepcopy(self.cert)
+                i = self.ids.index(first)
+                out = edited["statements"][i]["branches"][branch]["refs_out"][0]
+                out[0]["deref"]["off"] += 1
+                self.reject("wrong comparison token", "certificate branch disagrees", cert=edited)
+            edited = deepcopy(self.cert)
+            i = self.ids.index("u96_single_limb_less_than_guarantee_verify")
+            final = edited["statements"][i]["branches"][0]["refs_out"][0][0]["binop"]
+            final["a"], final["b"]["deref"] = final["b"]["deref"], final["a"]
+            self.reject("reverse the final difference", "certificate branch disagrees", cert=edited)
+            return
+
+        rows = [i for i, name in enumerate(self.ids) if name == first + "_v2"]
+        if len(rows) != 4 or self.cert["scope"] != "complete":
+            raise ValueError("expected complete v2 checks at widths 1 to 4")
+        for n, i in enumerate(rows, 1):
+            start = self.cert["statements"][i]["pc"]
+            for name, offset, delta in [
+                ("accept equality", 3*n+1, -1),
+                ("jump past the first record", 2, 1),
+                ("write the wrong difference", 3*n+2, 1),
+                ("alter the last RC96 offset", 6*n-1, 1 << 32),
+            ]:
+                asm = deepcopy(self.casm)
+                words = asm["bytecode"]
+                words[start + offset] = str(int(words[start + offset]) + delta)
+                self.reject(f"v2 width {n} {name}", "OBL-GLUE-INSTANCE", casm=asm)
 
     def curve(self):
         self.words("ec_state_try_finalize_nz", [
@@ -522,6 +557,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name in ("limbs", "circuit_failure"):
+        trials.comparison()
     elif source.name in ("ec_points", "ec_ops"):
         trials.curve()
     elif source.name == "debug_branch":
@@ -770,6 +807,13 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         futures = [pool.submit(check_case, oracle, checker, case, Path(tmp) / case.name, scopes)
                    for case in cases]
         claimed, mutations = zip(*(f.result() for f in futures))
+        # V2 is a direct Sierra fixture with four entry points.
+        direct = Path(tmp) / "limbs"
+        direct.mkdir()
+        program = direct / "program.sierra.json"
+        run(oracle, "assemble", CASES / "limbs.sierra", "-o", program)
+        run(oracle, "casm", program, "-o", direct / "program.casm.json")
+        direct_ids, direct_count = check_case(oracle, checker, direct, Path(tmp) / "widths", scopes)
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
         delayed += reordered_checks(oracle, checker, compilers, Path(tmp))
         # Inclusive bounds. Cover each omitted adjustment, signed encodings,
@@ -779,13 +823,13 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         casts = [pool.submit(field_cast, oracle, checker, compilers, Path(tmp) / f"cast_{i}", lo, hi)
                  for i, (lo, hi) in enumerate(intervals)]
         delayed += sum(f.result() for f in casts)
-    missing = set(scopes).difference(*claimed)
+    missing = set(scopes).difference(*claimed, direct_ids)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
     if not sum(mutations):
         raise ValueError("no negative cases ran")
-    print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs, "
-          f"{len(intervals)} complete field downcasts, {sum(mutations) + delayed} altered registry claims rejected")
+    print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs and 4 limb widths, "
+          f"{len(intervals)} complete field downcasts, {sum(mutations) + direct_count + delayed} altered registry claims rejected")
 
 
 if __name__ == "__main__":

@@ -43,6 +43,8 @@ import HairyCairoSpec.Refine.Libfuncs.Diagnostic
 import HairyCairoSpec.Refine.Libfuncs.Curve
 import HairyCairoSpec.Refine.Libfuncs.Secant
 import HairyCairoSpec.Refine.Libfuncs.CurveRoot
+import HairyCairoSpec.Refine.Libfuncs.Limbs
+import HairyCairoSpec.Refine.Libfuncs.CompareAll
 
 /-! # Registry of certified libfunc implementations
 
@@ -263,6 +265,14 @@ inductive Impl where
   | ecFinalize
   /-- Prove the canonical lower-half root or the absence of a point. -/
   | ecFromX
+  /-- Constrain one limb and advance the RangeCheck96 pointer. -/
+  | u96Verify
+  /-- Return the final v1 difference as a range obligation. -/
+  | u96Single
+  /-- Return a smaller pair or a single range obligation. -/
+  | u96Peel (n : Nat)
+  /-- Record the first nonzero difference, refusing equality. -/
+  | u96All (n : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -303,6 +313,10 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .u96All n => (Sierra.Circuit.compareAll n).atRun
+  | .u96Peel n => fun _ => Sierra.Circuit.peel n
+  | .u96Single => fun _ => Sierra.Circuit.single
+  | .u96Verify => (Sierra.Circuit.verify).atRun
   | .ecFromX => fun _ => Sierra.Curve.fromX
   | .ecFinalize => Sierra.Curve.finalize.atRun
   | .ecAdd => fun _ => Sierra.Curve.add
@@ -407,6 +421,10 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .u96All n => u96AllImpl n ins
+  | .u96Peel n => u96PeelImpl n T ins
+  | .u96Single => u96SingleImpl ins
+  | .u96Verify => u96VerifyImpl ins
   | .ecFromX => ecFromXImpl T ins
   | .ecFinalize => ecFinalizeImpl T ins
   | .ecAdd => ecAddImpl ins
@@ -552,6 +570,10 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | u96All n => intro _; exact u96AllImpl_sound h
+  | u96Peel n => intro _; exact (u96PeelImpl_sound h).heap
+  | u96Single => intro _; exact (u96SingleImpl_sound h).heap
+  | u96Verify => intro _; exact u96VerifyImpl_sound h
   | ecFromX => intro _; exact (ecFromXImpl_sound h).heap
   | ecFinalize => intro _; exact ecFinalizeImpl_sound h
   | ecAdd => intro _; exact (ecAddImpl_sound h).heap
@@ -683,6 +705,10 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .u96All _ => ``HairyCairoSpec.Refine.u96AllImpl_sound
+  | .u96Peel _ => ``HairyCairoSpec.Refine.u96PeelImpl_sound
+  | .u96Single => ``HairyCairoSpec.Refine.u96SingleImpl_sound
+  | .u96Verify => ``HairyCairoSpec.Refine.u96VerifyImpl_sound
   | .ecFromX => ``HairyCairoSpec.Refine.ecFromXImpl_sound
   | .ecFinalize => ``HairyCairoSpec.Refine.ecFinalizeImpl_sound
   | .ecAdd => ``HairyCairoSpec.Refine.ecAddImpl_sound

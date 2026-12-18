@@ -115,6 +115,11 @@ fn registry_only(
             libfunc.args.is_empty()
         }
         "feltConst" | "feltOpConst" => matches!(libfunc.args.first(), Some(GenericArg::Value(_))),
+        "limbCount" => {
+            let [GenericArg::Value(n)] = libfunc.args.as_slice() else { return None };
+            let min = if name.ends_with("_v2") { 1 } else { 2 };
+            (min..=4).contains(&usize::try_from(n).ok()?)
+        }
         "traceFlag" => matches!(libfunc.args.as_slice(), [GenericArg::Value(_)]),
         "structDeconstruct" => {
             let s = long_of(prog, first?)?;

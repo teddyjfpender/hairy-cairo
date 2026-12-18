@@ -47,6 +47,8 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.CompareAll
+import HairyCairoSpec.Refine.Libfuncs.Limbs
 import HairyCairoSpec.Refine.Libfuncs.CurveRoot
 import HairyCairoSpec.Refine.Libfuncs.Secant
 import HairyCairoSpec.Refine.Libfuncs.Curve
@@ -101,4 +103,5 @@ import HairyCairoSpec.Opt.Power
 import HairyCairoSpec.Opt.Fold
 import HairyCairoSpec.Opt.Product
 import HairyCairoSpec.Opt.Unroll
+import HairyCairoSpec.Opt.ZeroRange
 import HairyCairoSpec.Gas.Cost
