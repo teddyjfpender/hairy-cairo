@@ -1,4 +1,5 @@
 import HairyCairoChecker.Opt.Schedule
+import HairyCairoChecker.Opt.Traces
 import HairyCairoChecker.Opt.So
 import HairyCairoChecker.Opt.Rewrite
 import HairyCairoSpec.Opt.Compact
@@ -124,7 +125,7 @@ private def fallthrough (i : Ins) : Bool :=
 
 -- The entire metered layout is deterministic. The proposed witness
 -- selects no targets, values, register mappings or slices of the code.
-private def checkLayout (scheduled : Bool) (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
+private def checkLayout (scheduled reorder : Bool) (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
     (names : List String) : Except String Unit := do
   let mut entries : Std.HashMap Nat (Nat × String) := {}
   let mut incoming : Std.HashSet Nat := {}
@@ -186,6 +187,14 @@ private def checkLayout (scheduled : Bool) (p : V1.Sierra) (starts : Array Nat) 
       let some (_,label) := entries[start]? | throw "missing scheduled function"
       changed := changed.insert label
     stream := next
+  if reorder then
+    let starts := Std.HashSet.ofList (a.fns.map (·.entry))
+    let (next,edits) := Traces.arrange incoming starts stream
+    for pc in edits do
+      let some start := owners[pc]? | throw "lost reordered owner"
+      let some (_,label) := entries[start]? | throw "missing reordered function"
+      changed := changed.insert label
+    stream := next
   for idx in [:stream.size] do
     let some (pc,_) := stream[idx]? | throw "lost scheduled instruction"
     let some (q,_) := b.code[idx]? | throw "short metered layout"
@@ -219,7 +228,8 @@ def check (s old new cert : Json) : Except String String := do
   unless (← s.getObjValAs? Nat "version") == 1 && !(s.getObjVal? "sierra_program").isOk do
     throw "expected Sierra v1"
   let fmt ← cert.getObjValAs? String "format"
-  let scheduled := fmt == "hc-cert/casm-metered-pack/v3"
+  let reorder := fmt == "hc-cert/casm-metered-pack/v4"
+  let scheduled := reorder || fmt == "hc-cert/casm-metered-pack/v3"
   let layout := scheduled || fmt == "hc-cert/casm-metered-pack/v2"
   let metered := layout || fmt == "hc-cert/casm-metered-pack/v1"
   unless metered || fmt == "hc-cert/casm-superopt/v1" do throw "unknown superoptimizer format"
@@ -259,7 +269,7 @@ def check (s old new cert : Json) : Except String String := do
                              ("functions",toJson fs),("compact",toJson compact)] do
     throw "unexpected superoptimizer certificate"
   if layout then
-    checkLayout scheduled p (← old.getObjValAs? (Array Nat) "statements") a b compact
+    checkLayout scheduled reorder p (← old.getObjValAs? (Array Nat) "statements") a b compact
     return s!"accepted: casm-superopt, {compact.length} metered function(s)"
   for (f,g) in a.fns.zip b.fns do
     if let some witness := loops.lookup f.name then

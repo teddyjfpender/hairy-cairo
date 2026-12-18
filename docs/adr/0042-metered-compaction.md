@@ -49,6 +49,22 @@ Other computed or absolute jumps are refused. See the [branch
 lemmas](../../spec/HairyCairoSpec/Opt/Direct.lean). Without debug names
 the metered checker accepts only the producer's canonical numeric label.
 
+The v3 layout can move an AP reservation into adjacent assertions.
+During the move the checker adjusts each AP-relative operand and each
+supported hint by the outstanding displacement. The schedule stops at
+an incoming edge or unsupported operation and must restore the exact
+old AP within 24 instructions. The reservation is limited to 16 cells.
+
+The v4 layout also reorders maximal fallthrough runs. An untargeted
+direct jump with no hint or AP change can fall through into its
+destination if that run has yet to be placed, ends in a jump or return,
+and belongs to the same function. Function entries stay first and
+unterminated runs stay last. The checker reconstructs every displacement
+and requires a strictly smaller executable. Earlier certificates retain
+their original replay rules. The [alternative product
+lowering](0043-metered-products.md) is a separate opt-in step before
+layout.
+
 ## Scope
 
 These are off-chain bundles. The original lowering receipt applies to

@@ -49,6 +49,9 @@ of that directory and the original program for independent replay.
   a complete base proof and allows checked stack and branch compaction. The
   caller supplies trusted costs independently on each invocation. The
   executable CASM lift and source front end have separate trust boundaries.
+  Add `--compact-products` on both commands for a distinct off-chain
+  bundle that can reduce range-check use while preserving charges. This
+  requires a second complete lowering receipt whenever products change.
 * The upstream oracle, corelib, VM, Scarb, proof generation and deployment
   tools are separate. No protocol approval or external audit is implied.
   Consult the source commit identified by the manifest for setup and tests.

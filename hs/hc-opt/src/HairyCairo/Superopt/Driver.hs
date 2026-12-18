@@ -169,7 +169,7 @@ main = do
       moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [Map.lookup middle relocation]]
       cert
         | metered = object
-            [ "format" .= ("hc-cert/casm-metered-pack/v3" :: String)
+            [ "format" .= ("hc-cert/casm-metered-pack/v4" :: String)
             , "compact" .= packed
             , "functions" .= ([] :: [Value])
             ]

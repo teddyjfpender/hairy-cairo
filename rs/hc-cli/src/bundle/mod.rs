@@ -333,6 +333,7 @@ fn rewrite(
                         "hc-cert/casm-metered-pack/v1"
                             | "hc-cert/casm-metered-pack/v2"
                             | "hc-cert/casm-metered-pack/v3"
+                            | "hc-cert/casm-metered-pack/v4"
                     )
                 ),
             "missing gas-preserving evidence"

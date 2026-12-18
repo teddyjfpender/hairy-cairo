@@ -86,7 +86,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
                 "decline must return the original code")
     if "superopt" in report["rewrites"]:
         witness = read(bundle / "superopt.cert.json")
-        require(witness["format"] == "hc-cert/casm-metered-pack/v3" and witness["compact"]
+        require(witness["format"] == "hc-cert/casm-metered-pack/v4" and witness["compact"]
                 and witness["functions"] == [], "unexpected metered witness")
     # Replay against a caller-selected table without any proposer or oracle.
     offline = dict(env, HC_SUPEROPT="/unavailable/superopt", HC_ORACLE="/unavailable/oracle",

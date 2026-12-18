@@ -46,3 +46,4 @@ except to mark them superseded.
 | [0040](0040-product-verifier-calls.md) | Follow product guarantees across verifier calls | Accepted |
 | [0041](0041-discarded-results.md) | Preserve deferred arithmetic proofs across both result drops | Accepted |
 | [0042](0042-metered-compaction.md) | Check stack compaction against the original metered program | Accepted |
+| [0043](0043-metered-products.md) | Check a smaller unsigned product under the original gas schedule | Accepted |

@@ -13,6 +13,7 @@ import qualified Data.Set as Set
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Superopt.Code
 import HairyCairo.Superopt.Schedule (schedule)
+import HairyCairo.Superopt.Traces (orderTraces)
 
 alloc :: Integer -> Value
 alloc offset = object ["AllocSegment" .= object
@@ -86,11 +87,11 @@ meteredCompact (CasmDoc fs instructions) = do
         | IS.notMember next incoming, Just c <- fuse a b = (pc,c) : pack xs
       pack ((pc,a) : xs) = (pc,direct pc a) : pack xs
       pack [] = []
-      packed = schedule incoming (pack old)
+      packed = orderTraces (IM.keysSet entries) incoming (schedule incoming (pack old))
       starts = scanl (+) 0 (map (instrSize . snd) packed)
       limit = last starts
-      labels = IM.fromDistinctAscList (zip (map fst packed <> [ending]) starts)
-      retained = IM.fromDistinctAscList packed
+      labels = IM.fromList (zip (map fst packed <> [ending]) starts)
+      retained = IM.fromList packed
       owners = Set.fromList
         [name | (pc,i) <- old, IM.lookup pc retained /= Just i, Just (_,name) <- [IM.lookupLE pc entries]]
       locate label = maybe (Left ("missing metered target " <> show label)) Right (IM.lookup label labels)

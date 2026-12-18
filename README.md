@@ -185,7 +185,7 @@ that lack structured IR.
 
 The [metered route](docs/adr/0042-metered-compaction.md) keeps the Sierra
 program and its charges. It requires complete lowering evidence, then
-checks CASM stack compaction and direct branches. It skips all other optimizers. Use
+checks CASM stack scheduling and direct branch layout. Use
 `make corpus` for the following example after building the tools above.
 
 ```sh
@@ -201,12 +201,19 @@ rs/target/release/hc verify build/amm --against "$src" --sierra \
 build/runners/release/o2-run run "$src" --casm build/amm/output.ir.json --available-gas 448920
 ```
 
-The example takes 3,051 VM steps compared with 3,116 upstream. Both runs
+The example takes 2,984 VM steps compared with 3,116 upstream. Both runs
 consume 384,120 gas and return the same data. Both panic given 448,919
 gas. Always supply the trusted source and matching costs separately
 when verifying. For constrained Sierra, pass the same `--entry-costs`
 file to cost generation, optimization and replay. These are off-chain
 outputs. This measurement gives no evidence of lower transaction fees.
+
+Add `--compact-products` to both commands to try the
+[alternative product verifier](docs/adr/0043-metered-products.md).
+It uses six range checks per verification in place of nine and
+requires a second complete lowering receipt for changed products.
+The [contract suite](bench/contracts/README.md) compares step counts,
+builtin use and VM effects on real class entry points.
 
 ## What verification covers
 
