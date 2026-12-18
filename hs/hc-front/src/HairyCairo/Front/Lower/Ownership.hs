@@ -6,6 +6,7 @@ module HairyCairo.Front.Lower.Ownership (linearise) where
 
 import Control.Monad (forM, unless)
 import Control.Monad.State.Strict (StateT, get, put, runStateT)
+import Data.Bifunctor (first)
 import Data.List (elemIndex, foldl', mapAccumL, nub, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -731,7 +732,10 @@ linearise prog fns = do
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
   signatures <- referenceInfo (LProgram (progTypes prog) ready)
-  traverse (lineariseFn prog signatures . shareDeferred signatures) ready
+  let check fn =
+        let annotate (FrontError code sp msg) = FrontError code sp (nameText (lfnName fn) <> ": " <> msg)
+        in first annotate (lineariseFn prog signatures (shareDeferred signatures fn))
+  traverse check ready
 
 transferRank :: LFunction -> (LVar,LVar) -> (Int,LVar)
 transferRank fn =
