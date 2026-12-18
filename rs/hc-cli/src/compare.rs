@@ -79,7 +79,7 @@ fn normalize(bytes: &[u8]) -> Result<Value> {
 
 pub(crate) fn require_match(native: &[u8], upstream: &[u8]) -> Result<()> {
     let local = normalize(native).context("invalid native Sierra")?;
-    let reference = normalize(upstream).context("invalid Cairo 2.19.6 Sierra")?;
+    let reference = normalize(upstream).context("invalid upstream Sierra")?;
     if local == reference {
         return Ok(());
     }

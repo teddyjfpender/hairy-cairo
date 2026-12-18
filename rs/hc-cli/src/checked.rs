@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
-use hc_core::sha256_hex;
+use hc_core::{CairoTarget, sha256_hex};
 use serde_json::{Value, json};
 
 use crate::scratch::Scratch;
@@ -119,6 +119,7 @@ impl Policy {
         &self,
         inputs: &Evidence<'_>,
         entries: Option<&BTreeMap<usize, i64>>,
+        target: CairoTarget,
     ) -> Result<Vec<u8>> {
         let work = Scratch::new(&std::env::temp_dir())?;
         let source = work.path("program.sierra.json");
@@ -134,6 +135,10 @@ impl Policy {
             .transpose()?;
         if let Some(table) = &costs {
             let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
+            ensure!(
+                doc["upstream"] == target.upstream(),
+                "cost table does not target Cairo {target}"
+            );
             if let Some(budgets) = entries {
                 ensure!(
                     doc["format"] == "hc-meta/gas-costs/v2"
@@ -151,7 +156,7 @@ impl Policy {
                 );
             }
         }
-        inputs.compare_backend(&work, &source, entries)?;
+        inputs.compare_backend(&work, &source, entries, target)?;
         ensure!(fs::read(&source)? == inputs.sierra, "hc-hs changed its Sierra input");
         fs::write(&casm, inputs.casm)?;
         fs::write(&cert, inputs.cert)?;
@@ -191,19 +196,19 @@ impl Evidence<'_> {
         work: &Scratch,
         source: &Path,
         entries: Option<&BTreeMap<usize, i64>>,
+        target: CairoTarget,
     ) -> Result<()> {
         let casm = work.path("hs.casm.json");
         let cert = work.path("hs.cert.json");
         let gas = work.path("hs.gas.json");
         let ir = work.path("hs.ir.json");
         let mut hs = Command::new(tool("HC_HS", "hc-hs"));
-        hs.arg("compile")
-            .arg(source)
-            .arg("-o")
-            .arg(&casm)
-            .arg("--cert-v1")
-            .arg(&cert)
-            .args(["--claims", "registry"]);
+        hs.arg("compile").arg(source).arg("-o").arg(&casm).arg("--cert-v1").arg(&cert).args([
+            "--claims",
+            "registry",
+            "--target-cairo",
+            target.version(),
+        ]);
         if self.meta.is_some() {
             hs.arg("--gas-meta").arg(&gas);
         } else {

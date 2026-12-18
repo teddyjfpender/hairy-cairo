@@ -16,6 +16,7 @@ use std::process::{Command as Process, ExitCode};
 
 use anyhow::{Context, Result, anyhow};
 use clap::{Parser, Subcommand};
+use hc_core::CairoTarget;
 
 /// Exit status for a program outside the supported subset.
 const EXIT_UNSUPPORTED: u8 = 3;
@@ -112,6 +113,9 @@ enum Frontend {
 
 #[derive(Debug, clap::Args)]
 struct Backend {
+    /// Cairo lowering and metadata profile (2.22.0 or 2.19.6).
+    #[arg(long, value_name = "VERSION")]
+    target_cairo: Option<CairoTarget>,
     /// Compile unmetered Sierra (also disables automatic withdrawals in Cairo).
     #[arg(long)]
     no_gas: bool,
@@ -169,17 +173,62 @@ fn tool(var: &str, command: &str) -> PathBuf {
     )
 }
 
+fn oracle(target: CairoTarget) -> PathBuf {
+    // Respect an explicit oracle path even when it is invalid. The version
+    // check below prevents silently mixing two toolchains.
+    if let Some(path) = std::env::var_os("HC_ORACLE") {
+        return path.into();
+    }
+    if target == CairoTarget::V2_19_6 {
+        let name = "hc-oracle-219";
+        if let Ok(exe) = std::env::current_exe() {
+            let sibling = exe.with_file_name(name);
+            if sibling.is_file() {
+                return sibling;
+            }
+            if let Some(root) = exe.ancestors().nth(3) {
+                let local = root.join("oracle-219/target/release").join(name);
+                if local.is_file() {
+                    return local;
+                }
+            }
+        }
+        if target != CairoTarget::DEFAULT {
+            return name.into();
+        }
+    }
+    tool("HC_ORACLE", "hc-oracle")
+}
+
+fn program_target(
+    program: &hc_sierra::SierraProgram,
+    requested: Option<CairoTarget>,
+) -> Result<CairoTarget, Failure> {
+    let extensions = program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2");
+    let target = requested.unwrap_or_else(|| CairoTarget::infer(extensions));
+    if extensions && target == CairoTarget::V2_19_6 {
+        return Err(Failure::Unsupported("enum_match_v2 requires --target-cairo 2.22.0".into()));
+    }
+    Ok(target)
+}
+
 /// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
-fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput, Failure> {
+fn frontend_bytes(
+    source: &Path,
+    mode: Frontend,
+    gas: bool,
+    target: CairoTarget,
+) -> Result<FrontInput, Failure> {
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
         Frontend::Compare => {
-            let mut native = frontend_bytes(source, Frontend::Native, gas)?;
-            let upstream = frontend_bytes(source, Frontend::Upstream, gas)?;
-            compare::require_match(&native.bytes, &upstream.bytes)
-                .context("OBL-FRONTEND: native and Cairo 2.19.6 Sierra comparison failed")?;
-            for path in [tool("HC_HS", "hc-hs"), tool("HC_ORACLE", "hc-oracle")] {
+            let mut native = frontend_bytes(source, Frontend::Native, gas, target)?;
+            let upstream = frontend_bytes(source, Frontend::Upstream, gas, target)?;
+            compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
+                format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
+            })?;
+            for path in [tool("HC_HS", "hc-hs"), oracle(target)] {
                 if path.is_file() {
                     native.sources.push(path);
                 }
@@ -187,14 +236,16 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput
             return Ok(native);
         }
     };
-    let exe = tool(var, command);
+    let exe = if matches!(mode, Frontend::Upstream) { oracle(target) } else { tool(var, command) };
     if matches!(mode, Frontend::Upstream) {
         let version = Process::new(&exe)
             .arg("version")
             .output()
             .with_context(|| format!("cannot run {command} (set {var})"))?;
-        if !version.status.success() || version.stdout.trim_ascii() != b"cairo-lang 2.19.6" {
-            return Err(anyhow!("expected cairo-lang 2.19.6 from hc-oracle").into());
+        if !version.status.success()
+            || version.stdout.trim_ascii() != format!("cairo-lang {target}").as_bytes()
+        {
+            return Err(anyhow!("expected cairo-lang {target} from hc-oracle").into());
         }
     }
     let mut proc = Process::new(&exe);
@@ -202,7 +253,7 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput
         .arg(std::path::absolute(source).context("resolving Cairo input")?)
         .args(["-o", "-"]);
     if matches!(mode, Frontend::Native) {
-        proc.arg("--with-sources");
+        proc.arg("--with-sources").args(["--target-cairo", target.version()]);
     }
     if !gas {
         proc.arg("--no-gas");
@@ -253,15 +304,18 @@ fn compile_cairo(
         )
         .into());
     }
-    let FrontInput { bytes, mut sources } = frontend_bytes(source, frontend, !options.no_gas)?;
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+    let FrontInput { bytes, mut sources } =
+        frontend_bytes(source, frontend, !options.no_gas, target)?;
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
-        let oracle = tool("HC_ORACLE", "hc-oracle");
+        let oracle = oracle(target);
         if oracle.is_file() {
             sources.push(oracle);
         }
     }
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
+    program_target(&program, Some(target))?;
     let mut files = match casm {
         Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry, None)?,
         None => Vec::new(),
@@ -294,6 +348,7 @@ fn compile(
     entry_costs: Option<&Path>,
 ) -> Result<Vec<output::Artifact>, Failure> {
     let strict = options.policy.require_complete;
+    let target = program_target(program, options.target_cairo)?;
     if (strict || options.cert_v1.is_some() || options.claims.is_some())
         && program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")
     {
@@ -342,7 +397,7 @@ fn compile(
             ClaimsArg::Baseline => hc_compile::certificate::Claims::Baseline,
             ClaimsArg::Registry => hc_compile::certificate::Claims::Registry,
         };
-        let cert = hc_compile::certificate::v1_with(program, &compiled, claims)
+        let cert = hc_compile::certificate::v1_for(target, program, &compiled, claims)
             .map_err(|e| anyhow!("{e}"))?;
         if strict {
             checked::require_complete(program, &cert)?;
@@ -352,7 +407,7 @@ fn compile(
         None
     };
     let metadata = if options.gas_meta.is_some() || (strict && !options.no_gas) {
-        Some(canonical(&hc_compile::certificate::gas_meta(program, &compiled, bytes))?)
+        Some(canonical(&hc_compile::certificate::gas_meta_for(target, program, &compiled, bytes))?)
     } else {
         None
     };
@@ -375,7 +430,7 @@ fn compile(
             meta: metadata.as_deref(),
             ir: ir_bytes.as_deref(),
         };
-        let receipt = options.policy.check(&evidence, entries.as_ref())?;
+        let receipt = options.policy.check(&evidence, entries.as_ref(), target)?;
         if let Some(path) = &options.policy.receipt {
             files.push((path.clone(), receipt));
         }
@@ -456,7 +511,8 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
+                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, targets 2.22.0 and 2.19.6)",
+                CairoTarget::DEFAULT
             );
         }
     }

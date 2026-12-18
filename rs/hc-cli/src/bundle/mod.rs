@@ -12,6 +12,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hc_compile::{certificate, ir};
+use hc_core::CairoTarget;
 use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
@@ -37,6 +38,9 @@ enum Through {
 #[derive(Debug, clap::Args)]
 #[allow(clippy::struct_excessive_bools)] // Each flag is an independent CLI policy.
 pub(crate) struct Options {
+    /// Cairo lowering and metadata profile (2.22.0 or 2.19.6).
+    #[arg(long, value_name = "VERSION")]
+    target_cairo: Option<CairoTarget>,
     /// Select the off-chain, unmetered execution model explicitly.
     #[arg(long, required = true)]
     no_gas: bool,
@@ -44,7 +48,7 @@ pub(crate) struct Options {
     #[arg(long, conflicts_with = "frontend")]
     sierra: bool,
     /// Select the Cairo front end. Compare requires native Sierra to agree with
-    /// Cairo 2.19.6 after renumbering declarations. Native is the default.
+    /// the selected Cairo version after renumbering declarations. Native is the default.
     #[arg(long, value_enum)]
     frontend: Option<Frontend>,
     /// Refuse a partial Sierra-to-CASM certificate at any included lowering.
@@ -75,7 +79,13 @@ pub(crate) fn run(
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
-        frontend_bytes(source, options.frontend.unwrap_or(Frontend::Native), false)?.bytes
+        frontend_bytes(
+            source,
+            options.frontend.unwrap_or(Frontend::Native),
+            false,
+            options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
+        )?
+        .bytes
     };
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;
@@ -149,9 +159,14 @@ fn check_complete(
 
 fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Result<Lowering> {
     let program = hc_sierra::parse_json(bytes).map_err(|e| anyhow!("{e}"))?;
+    let target =
+        crate::program_target(&program, options.target_cairo).map_err(|err| match err {
+            Failure::Unsupported(why) => anyhow!("{why}"),
+            Failure::Other(err) => err,
+        })?;
     let code = hc_compile::compile_with_gas(&program, false).map_err(|e| anyhow!("{e}"))?;
     let casm = certificate::casm_artifact(&code, PRODUCER).map_err(anyhow::Error::msg)?;
-    let cert = certificate::v1_with(&program, &code, certificate::Claims::Registry)
+    let cert = certificate::v1_for(target, &program, &code, certificate::Claims::Registry)
         .map_err(anyhow::Error::msg)?;
     let scope = cert["scope"].as_str().context("missing certificate scope")?.to_owned();
     ensure!(matches!(scope.as_str(), "complete" | "partial"), "unknown certificate scope");
