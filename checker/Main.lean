@@ -77,7 +77,7 @@ def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
-    (costs? : Option System.FilePath := none) (unmetered : Bool := false) : IO (Except String String) := do
+    (costs? : Option System.FilePath := none) (unmetered : Bool := false) (requireComplete : Bool := false) : IO (Except String String) := do
   let sbytes ← IO.FS.readBinFile sierra
   let sj ← match String.fromUTF8? sbytes >>= fun t => (Json.parse t).toOption with
     | some j => pure j
@@ -113,7 +113,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    let r ← V1.check p c t md
+    let r ← if requireComplete then V1.checkComplete p c t md else V1.check p c t md
     let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
       else match meta? with
       | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
@@ -161,6 +161,7 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check sierra-casm-complete <sierra> <casm> <cert> [--costs <c> | --no-gas] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
         | hc-check casm-unroll <sierra> <old> <new> <cert> \
@@ -196,7 +197,7 @@ def main (args : List String) : IO UInt32 := do
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | "sierra-casm" :: s :: c :: t :: rest =>
+    | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest =>
       let (meta?, costs?) ← match rest with
         | [] | ["--no-gas"] => pure (none, none)
         | ["--meta", m] => pure (some (System.FilePath.mk m), none)
@@ -204,7 +205,7 @@ def main (args : List String) : IO UInt32 := do
         | ["--meta", m, "--costs", k] | ["--costs", k, "--meta", m] =>
           pure (some (System.FilePath.mk m), some (System.FilePath.mk k))
         | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>] | --no-gas")
-      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) with
+      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) (args.head? == some "sierra-casm-complete") with
       | .ok summary => IO.println s!"{t}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | args =>
