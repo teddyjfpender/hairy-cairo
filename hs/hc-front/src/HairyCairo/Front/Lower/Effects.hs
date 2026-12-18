@@ -145,6 +145,7 @@ effects e = case exprKind e of
                           ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case (exprTy e,args) of
                    (App "Option" (App "NonZero" _),_) -> False
+                   (App "Option" (TySnapshot (App "Box" (TyFixedArray _ _))),[Expr (App "Span" _) _ _]) -> False
                    (App "Option" dst,[x]) -> isNothing (literalTry dst x)
                    _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)

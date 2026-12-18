@@ -37,6 +37,21 @@ threadProducts prog fn = foldr visit fn (blockOrder fn)
       | otherwise = current
       where blocks = lfnBlocks current
 
+-- A continuation whose entire work is returning its parameters can
+-- return directly from each predecessor. Apply the incoming parallel
+-- assignment to all outputs, including implicit and mutable parameters.
+directReturns :: LFunction -> LFunction
+directReturns fn = fn {lfnBlocks = Map.map route (Map.withoutKeys blocks (Map.keysSet tails))}
+  where
+    blocks = lfnBlocks fn
+    owned = Set.fromList (lfnEntry fn : [bid | LBlock _ (EndMatch _ _ arms) <- Map.elems blocks,
+                                            MatchArmL bid _ <- arms])
+    tails = Map.fromList [(bid,xs) | (bid,LBlock [] (EndReturn xs)) <- Map.toList blocks,
+                                   Set.notMember bid owned]
+    route (LBlock ss (EndGoto bid pairs)) | Just xs <- Map.lookup bid tails =
+      LBlock ss (EndReturn [maybe x id (lookup x pairs) | x <- xs])
+    route b = b
+
 -- A nested match can relay an enum through several empty joins before
 -- inspecting its tag. Compose the parallel transfers on each incoming
 -- edge so the value is packed once. A target used as a libfunc arm must
@@ -69,7 +84,7 @@ collapseRelays fn = foldr visit fn (blockOrder fn)
 -- calls, early returns and nested matches remain in their original arms.
 threadEnums :: LFunction -> LFunction
 threadEnums raw =
-  let fn = collapseRelays raw
+  let fn = collapseRelays (directReturns raw)
       fused = foldr visit fn (blockOrder fn)
       blocks = lfnBlocks fused
       parents = Map.fromListWith (<>) [(to,[src]) | (src,LBlock _ (EndGoto to _)) <- Map.toList blocks]
@@ -267,7 +282,9 @@ placement unknown needed fn
       , Just join <- find (`Set.member` shared) order
       , Set.member join needed
       , let region = allIds Set.\\ reach join
-      , all known region && closed bid join region =
+      -- A returning arm disables tracking on entry. Its calls may
+      -- revoke AP without affecting paths which reach the shared join.
+      , all (\b -> returning b || known b) region && closed bid join region =
           ( Set.insert join (covered <> region)
           , Set.insert bid enable
           , Set.insert join (disable <> Set.filter returning region))

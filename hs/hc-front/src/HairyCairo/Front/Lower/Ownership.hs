@@ -112,6 +112,10 @@ delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrd
                 (Op "const_as_immediate" _, [], [to])
                   | all (`Set.notMember` used) outs ->
                       (kept, Map.insertWith (<>) to [stmt] moved, next)
+                (Op name _, [_,_], [to])
+                  | name `elem` ["felt252_add","felt252_sub","felt252_mul"]
+                  , all (`Set.notMember` used) outs ->
+                      (kept, Map.insertWith (<>) to [stmt] moved, next)
                 _ -> (stmt:kept,moved,next)
             (remaining,delayed,_) = foldr choose ([],Map.empty,Set.fromList inputs) ss
             prepend stmts (LBlock other term) =
@@ -134,6 +138,33 @@ reinterpret name =
      name `elem` ["upcast", "bool_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
                   "contract_address_to_felt252", "class_hash_to_felt252"]
   || intLib name ["_to_felt252"]
+
+-- Literal zero/one identities survive a source-level Into conversion.
+-- Forward only the resulting felt. Everything that produces either
+-- operand still runs, including panics, calls and ref writes.
+foldIdentities :: LFunction -> LFunction
+foldIdentities fn = fn {lfnBlocks = Map.map rewrite (lfnBlocks fn)}
+  where
+    values = foldl' collect Map.empty [s | bid <- blockOrder fn,
+      Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks fn)], s <- ss]
+    collect known (Invoke (Op "const_as_immediate" [Type (TyCon _ [GType _,GConst (ConstInt n)])]) [] [v])
+      | n == 0 || n == 1 = Map.insert v n known
+    collect known (Invoke (Op name _) [x] [v])
+      | Just n <- Map.lookup x known, reinterpret name || name == "rename" = Map.insert v n known
+    collect known _ = known
+    rewrite (LBlock ss end) = LBlock (map simplify ss) end
+    simplify original@(Invoke (Op name _) [x,y] [v]) =
+      let use z = Invoke (typed "rename" felt) [z] [v]
+      in case (name, Map.lookup x values, Map.lookup y values) of
+        ("felt252_add",Just 0,_) -> use y
+        ("felt252_add",_,Just 0) -> use x
+        ("felt252_sub",_,Just 0) -> use x
+        ("felt252_mul",Just 1,_) -> use y
+        ("felt252_mul",_,Just 1) -> use x
+        ("felt252_mul",Just 0,_) -> use x
+        ("felt252_mul",_,Just 0) -> use y
+        _ -> original
+    simplify original = original
 
 projections :: LFunction -> Live -> Live
 projections fn initial = foldl' add Set.empty statements
@@ -538,7 +569,7 @@ linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let reduced = delayProjections prog (foldPrivateArrays prog (boxedProjection (foldBoxes raw)))
+        let reduced = delayProjections prog (foldIdentities (foldPrivateArrays prog (boxedProjection (foldBoxes raw))))
             (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
         in insertLocals prog unknown tracked scheduled
       ready = map schedule fns
