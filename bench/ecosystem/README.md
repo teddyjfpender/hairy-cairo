@@ -113,3 +113,70 @@ It validates the recorded inventories, checks receipt bindings and
 recalculates the tables without building, downloading or compiling
 anything. Passing `--timings FILE --rounds 20` additionally requires
 all 738 distinct workloads and 20 positive pairs per workload.
+
+## Rebuild or replay
+
+Use Python 3.11 or newer. The data report and its controls need only the
+standard library. Run all commands from the repository root.
+
+```sh
+python3 -I bench/ecosystem/test_ecosystem.py
+work="$PWD/build/ecosystem"
+python3 -I bench/ecosystem/prepare.py fetch --work "$work"
+python3 -I bench/ecosystem/prepare.py validate --work "$work"
+python3 -I bench/ecosystem/prepare.py build --work "$work" --toolchains "$SCARB_TOOLCHAINS"
+```
+
+The fetch step downloads only the pinned source commits. Two OpenZeppelin
+projects need complete trees for macros. Other projects use sparse Git
+checkouts. The validator checks all materialized files, the Cairo and
+Scarb inventory separately, and the absence of Dojo dependencies. A
+checkout with extra files fails validation.
+
+Supply the recorded Scarb distributions at
+`$SCARB_TOOLCHAINS/<version>/bin/scarb`. Scarb builds can fetch dependencies
+and execute compiler plugins and project build scripts. Use a disposable
+environment for external code. The tool runs builds sequentially in copies,
+with separate caches per Scarb version. It reproduces successful attempts.
+Earlier unsuccessful builds stay in the inventory with their reason.
+
+The five supplementary [lockfiles](locks/) keep the dependency resolution
+where a project lacked a matching lock. When an Ekubo ABI or oracle
+dependency is unavailable at the original URL, two process-local Git
+aliases supply the original locked objects from mirrors. The revisions
+are checked before use. No global Git configuration changes. The changes
+behind the build labels are as follows.
+
+* `stock` uses the selected project toolchain, based on the repository
+  version records or a compatible fallback. `current` uses Scarb 2.22.0.
+* `pinned` restores the manifest version for the vault kit, exact
+  OpenZeppelin 2.0.0 for Golden Token, and two contemporaneous Git
+  revisions for Beast Mode's floating dependencies.
+* `compatible` selects the audited libfunc list in place of the retired
+  experimental list or passes the recorded version override.
+* `ported` combines the recorded repairs. Where the old manifest used
+  `commit`, it uses the matching lockfile revision as `rev`.
+
+To limit the workload, pass the same `--project` key to each command,
+for example `--project Provable-Games__death-mountain-renderer`. The
+Scarb build also supports `--build` and `--profile` selectors. Replay
+expects all listed outputs for the selected project. Use the 2.22.0
+build of hairy-cairo with the parity-only backend option.
+
+```sh
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+python3 -I bench/ecosystem/replay.py check --work "$work"
+python3 -I bench/ecosystem/replay.py prove --work "$work" --out "$work/proofs.jsonl"
+python3 -I bench/ecosystem/replay.py time --work "$work" --out "$work/pairs.jsonl" --rounds 20
+python3 -I bench/ecosystem/report.py --timings "$work/pairs.jsonl"
+```
+
+`check` verifies the complete artifact inventory, re-lowers each input
+with Cairo, compares all packaged CASM, checks Rust parity and exports
+decoded inputs. It also requires both local compilers and Cairo to refuse
+the two overflow cases at the recorded statements. `prove` compares the
+three producers and verifies the complete receipt and artifact digests.
+It stops at the first refusal. `--missing` restricts that step to inputs
+without a published receipt. Only `time` runs the timed benchmark. Pass
+`--rest SECONDS` for a pause between inputs. Both output modes require
+a new file and retain each completed row on interruption.
