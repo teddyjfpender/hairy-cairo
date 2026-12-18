@@ -84,18 +84,18 @@ private def guardLt (p : Plan) (x : CellR) (k : Nat) : Gen Unit := do
   rangeCell p (← add x (2^128 - (k : Int)))
 
 private def linear (p : Plan) (n : CellR) (step base : Input) (limit : Nat) :
-    Gen (CellR × CellR) := do
+    Gen (CellR × CellR × CellR) := do
   let a ← put (operand p step)
   let b ← put (operand p base)
   guardLt p n limit
   let top ← plus (← mul a (← add n (-1))) b
   guardLt p top (2^32)
-  return (a,b)
+  return (a,b,top)
 
 -- This mirrors HairyCairoSpec.Opt.Fold.numerator, using division by a
 -- nonzero constant via a solved multiplication assertion.
 private def square (p : Plan) (n : CellR) (step base : Input) (bias scale : Nat) : Gen Unit := do
-  let (s,t) ← linear p n step base ((2^64-1)/scale + 1)
+  let (s,t,_) ← linear p n step base ((2^64-1)/scale + 1)
   let a6 ← times (← add (← mul t t) bias) (6 * Int.ofNat scale)
   let b3 ← times (← mul s t) (6 * Int.ofNat scale)
   let c ← times (← mul s s) scale
@@ -106,17 +106,64 @@ private def square (p : Plan) (n : CellR) (step base : Input) (bias scale : Nat)
   let answer ← fresh ⟨.assert num (.bin true (ap 0) (.imm 6)),true,[]⟩
   emit (result (advance p (← get).rc) (.imm 0) (.cell answer))
 
+-- There are four new cells per constrained division. The quotient q and
+-- remainder r are allocated by the hint. The product and shifted remainder
+-- then occupy the next two cells. All inputs below are AP-relative offsets.
+private def divide (x m gap rc k : Int) : List Ins :=
+  let hint := Json.mkObj [("DivMod", Json.mkObj [
+    ("lhs", readCell (ap x)), ("rhs",readCell (ap m)),
+    ("quotient", cell (ap 0)), ("remainder", cell (ap 1))])]
+  [⟨.assert (ap 2) (.bin true (ap 0) (.cell (ap m))),true,[hint]⟩,
+   ⟨.assert (ap (x-1)) (.bin false (ap 1) (.cell (ap 0))),true,[]⟩,
+   ⟨.assert (ap (-2)) (.dd (ap (rc-2)) k),true,[]⟩,
+   eq (ap (-2)) (.dd (ap (rc-3)) (k+1)),
+   push (.bin false (ap (-2)) (.cell (ap (gap-3)))),
+   eq (ap (-1)) (.dd (ap (rc-4)) (k+2))]
+
+-- At the head, slots 0..5 hold (m,a,b,n,acc,rc). At the back edge
+-- slots 29..34 hold (a%m,m,y%m,y/m,acc+tri(n)*(a/m)+n*(b/m),rc+9).
+private def euclid : List Ins :=
+  let rel := fun (next slot : Int) => ap (slot-next)
+  let bin := fun (atPC x y : Int) (op : Bool) =>
+    push (.bin op (rel atPC x) (.cell (rel atPC y)))
+  let copy := fun (atPC x : Int) => push (.cell (rel atPC x))
+  let body :=
+    [push (.bin true (rel 6 0) (.imm (-1))), push (.bin false (rel 7 6) (.imm (2^128)))] ++
+    divide (1-8) (0-8) (7-8) (5-8) 0 ++
+    divide (2-12) (0-12) (7-12) (5-12) 3 ++
+    [push (.bin false (rel 16 3) (.imm (-1))),
+     bin 17 16 3 true, ⟨.assert (rel 18 17) (.bin true (ap 0) (.imm 2)),true,[]⟩,
+     bin 19 18 8 true, bin 20 3 12 true, bin 21 4 19 false, bin 22 21 20 false,
+     bin 23 9 3 true, bin 24 23 13 false] ++
+    divide (24-25) (0-25) (7-25) (5-25) 6 ++
+    [copy 29 9,copy 30 0,copy 31 26,copy 32 25,copy 33 22,
+     push (.bin false (rel 34 5) (.imm 9))]
+  body ++ [⟨.jnz (.imm (-(words body : Int))) (rel 35 32),false,[]⟩]
+
+private def division (p : Plan) (n : CellR) (step base : Input) (m : Nat) : Gen Unit := do
+  let (a,b,top) ← linear p n step base (min m ((2^32-1)/m) + 1)
+  let twice ← mul (← plus top b) n
+  let total ← fresh ⟨.assert twice (.bin true (ap 0) (.imm 2)),true,[]⟩
+  emit [push (.imm m), push (.cell a), push (.cell b), push (.cell n),
+        push (.imm 0), advance p (← get).rc]
+  emit euclid
+  -- On exit, q is at AP-2. Deduce sum r = total - q*m.
+  emit [push (.bin true (ap (-2)) (.imm m)),
+        ⟨.assert total (.bin false (ap 0) (.cell (ap (-1)))),true,[]⟩]
+  emit (result (push (.cell (ap (-3)))) (.cell (ap (-6))) (.cell (ap (-4))))
+
 private def program (p : Plan) : Gen Unit := do
   let n := arg p p.count
   let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
   emit (skip n (result (advance p 0) (.imm 0) zero))
   match p.rule with
   | .square s t bias scale => square p n s t bias scale
-  | _ => pure ()
+  | .division s t m => division p n s t m
+  | .recurrence .. => pure ()
 
 /-- Expected prefix, including all branch destinations and fallback calls. -/
 def entryCode (p : Plan) (oldEntry : Nat) : Except String (List Ins) := do
-  let .square .. := p.rule | throw "template not available"
+  if let .recurrence .. := p.rule then throw "template not available"
   let body := ((program p).run {}).2.code.toList
   let target := words body + oldEntry
   let mut pc := 0

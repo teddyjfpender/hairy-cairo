@@ -42,6 +42,20 @@ def cases():
     altered = runtime.replace("1000003", str(U64-1)).replace("x * x + 7", f"x * x + {U32-1}")
     yield "large", altered, [(n, 0, x) for n in (0, 1, 2, 4) for x in (3, U32-1, U32)]
 
+    ordinary = (ROOT / "bench/o1/workloads/div12289.cairo").read_text()
+    runtime = (ROOT / "bench/parity/div12289/program.cairo").read_text()
+    yield "quotients", ordinary, [(n,) for n in (0, 1, 2, 3, 31, 255, 256, 257, 258)]
+    edge = [(0, U32-1, U32-1), (1, 0, 0), (1, U32-1, U32-1),
+            (2, 1, U32-2), (2, U32-1, 1), (3, U32-1, 0), (U32-1, U32-1, 1),
+            (256, 16777213, 12345), (89, 0, U32-1), (100, 12289, 12289)]
+    randoms = [(rng.randrange(65), rng.randrange(1 << 26), rng.randrange(U32)) for _ in range(36)]
+    yield "division", runtime, edge + randoms
+    # A small divisor limits the quotient sum and a large one limits
+    # the residue sum. Both can send a normal input to the fallback.
+    for divisor in (3, 10007, 65537, U32-1):
+        yield f"mod{divisor}", runtime.replace("12289", str(divisor)), [
+            (n, a, b) for n in (1, 2, 5, 19) for a, b in ((0, U32-2), (7, 5), (621, 804))]
+
 
 def mutations(check, loc, docs):
     s, before, after, cert = [json.loads(p.read_bytes()) for p in docs]
@@ -113,9 +127,9 @@ def exercise(bins, root, item):
             raise RuntimeError(f"incorrect fold {name} {inputs}: {base} vs {fast}")
         panics += fast["status"] == "panic"
         wins += fast["steps"] < base["steps"]
-    if name == "opaque" and not (panics and wins):
+    if name in ("opaque", "division") and not (panics and wins):
         raise RuntimeError("expected both fast and panic paths")
-    checks = mutations(check, loc, docs) if name == "opaque" else 0
+    checks = mutations(check, loc, docs) if name in ("opaque", "division") else 0
     # An altered transition or gas policy must never obtain the original plan.
     if name == "opaque":
         for flags, source in (([], text), (["--no-gas"], text.replace("x * x", "x * 2"))):

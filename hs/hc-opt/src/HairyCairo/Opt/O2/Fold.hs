@@ -15,7 +15,7 @@ import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Rewrite (sizeOf)
 
 data Input = Param Int | Constant Integer
-data Rule = Square Input Input Integer Integer
+data Rule = Square Input Input Integer Integer | Division Input Input Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
 
 parseInput :: Value -> Parser Input
@@ -30,6 +30,10 @@ parsePlan = withObject "fold" $ \o -> do
       unless (scale > 0) (fail "nonpositive scale")
       Square <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput)
              <*> o .: "bias" <*> pure scale
+    "division" -> do
+      m <- o .: "modulus"
+      unless (m > 0) (fail "zero divisor")
+      Division <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput) <*> pure m
     _ -> fail "unsupported fold"
   Plan <$> o .: "function" <*> o .: "entry" <*> o .: "params" <*> o .: "count" <*> pure r
 
@@ -115,7 +119,7 @@ guardLt p x k = do
                  <> fallback p (rc+1)))
   add x (bound128-k) >>= rangeCell p
 
-linear :: Plan -> Cell -> Input -> Input -> Integer -> Gen (Cell, Cell)
+linear :: Plan -> Cell -> Input -> Input -> Integer -> Gen (Cell, Cell, Cell)
 linear p n step base limit = do
   s <- load (operand p step)
   t <- load (operand p base)
@@ -123,12 +127,12 @@ linear p n step base limit = do
   lastIndex <- add n (-1)
   top <- mul s lastIndex >>= flip plus t
   guardLt p top (2 ^ (32 :: Int))
-  pure (s, t)
+  pure (s, t, top)
 
 -- Sum a + b*i + c*i*i by evaluating its sixfold numerator in the field.
 square :: Plan -> Cell -> Input -> Input -> Integer -> Integer -> Gen ()
 square p n step base bias scale = do
-  (s,t) <- linear p n step base (((2 ^ (64 :: Int)) - 1) `div` scale + 1)
+  (s,t,_) <- linear p n step base (((2 ^ (64 :: Int)) - 1) `div` scale + 1)
   a6 <- mul t t >>= flip add bias >>= flip times (6*scale)
   b3 <- mul s t >>= flip times (6*scale)
   c <- mul s s >>= flip times scale
@@ -141,12 +145,90 @@ square p n step base bias scale = do
   rc <- gets consumed
   emit (result (pointer p rc) (RImm 0) (RCell answer))
 
+-- A virtual register is a cell allocated at an offset from the beginning
+-- of this iteration. Its AP displacement changes on every push.
+type Slot = Int
+type Locate = Slot -> Cell
+
+allocate :: (Locate -> Instr) -> Gen Slot
+allocate make = do
+  k <- gets used
+  _ <- fresh (make (\slot -> ap (slot-k)))
+  pure k
+
+write :: (Locate -> Res) -> Gen Slot
+write expression = allocate (push . expression)
+
+divHint :: Cell -> Value -> Value
+divHint x divisor = object ["DivMod" .= object
+  ["lhs" .= object ["Deref" .= cellJSON x], "rhs" .= divisor,
+   "quotient" .= cellJSON (ap 0), "remainder" .= cellJSON (ap 1)]]
+
+-- Assert x = q*m+r, q and r in u128, r + (2^128-m) in u128.
+divide :: Slot -> Slot -> Slot -> Slot -> Int -> Gen (Slot, Slot)
+divide x m gap rc k = do
+  q <- allocate $ \at ->
+    Instr (BAssert (ap 2) (RBin OMul (ap 0) (DCell (at m)))) True
+      [divHint (at x) (object ["Deref" .= cellJSON (at m)])]
+  r <- allocate $ \at -> Instr (BAssert (at x) (RBin OAdd (ap 1) (DCell (ap 0)))) True []
+  _ <- allocate $ \at -> Instr (BAssert (at q) (RDD (at rc) k)) True []
+  let constrain value offset = do
+        here <- gets used
+        emit [plain (BAssert (ap (value-here)) (RDD (ap (rc-here)) offset))]
+  constrain r (k+1)
+  checked <- write $ \at -> RBin OAdd (at r) (DCell (at gap))
+  constrain checked (k+2)
+  pure (q,r)
+
+euclid :: [Instr]
+euclid =
+  let m = 0
+      a = 1
+      b = 2
+      n = 3
+      acc = 4
+      rc = 5
+      bin op i j = write $ \at -> RBin op (at i) (DCell (at j))
+      body = do
+        neg <- write $ \at -> RBin OMul (at m) (DImm (-1))
+        gap <- write $ \at -> RBin OAdd (at neg) (DImm bound128)
+        (ka, u) <- divide a m gap rc 0
+        (kb, v) <- divide b m gap rc 3
+        prev <- write $ \at -> RBin OAdd (at n) (DImm (-1))
+        twice <- bin OMul prev n
+        tri <- allocate $ \at -> Instr (BAssert (at twice) (RBin OMul (ap 0) (DImm 2))) True []
+        rows <- bin OMul tri ka
+        cols <- bin OMul n kb
+        total <- bin OAdd acc rows >>= flip (bin OAdd) cols
+        y <- bin OMul u n >>= flip (bin OAdd) v
+        (height, intercept) <- divide y m gap rc 6
+        mapM_ (\slot -> write $ \at -> RCell (at slot)) [u,m,intercept,height,total]
+        _ <- write $ \at -> RBin OAdd (at rc) (DImm 9)
+        pure ()
+      code = reverse (stream (execState body (Build [] 6 0)))
+   in code <> [plain (BJnz (DImm (negate (toInteger (sizeOf code)))) (ap (n-6)))]
+
+division :: Plan -> Cell -> Input -> Input -> Integer -> Gen ()
+division p n step base m = do
+  (a,b,top) <- linear p n step base (min m (div ((2 ^ (32 :: Int))-1) m) + 1)
+  twice <- plus top b >>= flip mul n
+  total <- fresh (Instr (BAssert twice (RBin OMul (ap 0) (DImm 2))) True [])
+  rc <- gets consumed
+  emit [push (RImm m), push (RCell a), push (RCell b), push (RCell n), push (RImm 0), pointer p rc]
+  emit euclid
+  -- The final frame holds the quotient sum. Recover the residue sum
+  -- by subtracting its contribution from the original linear total.
+  emit [push (RBin OMul (ap (-2)) (DImm m)),
+        Instr (BAssert total (RBin OAdd (ap 0) (DCell (ap (-1))))) True []]
+  emit (result (push (RCell (ap (-3)))) (RCell (ap (-6))) (RCell (ap (-4))))
+
 program :: Plan -> Gen ()
 program p = do
   let n = arg p (count p)
   emit (skip n (result (pointer p 0) (RImm 0) (RImm 0)))
   case rule p of
     Square a b c d -> square p n a b c d
+    Division a b m -> division p n a b m
 
 -- | Move the original program as a unit. The new main enters at word zero.
 foldProgram :: Value -> CasmDoc -> Either String CasmDoc
