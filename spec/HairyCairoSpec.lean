@@ -67,6 +67,7 @@ import HairyCairoSpec.Refine.Libfuncs.CurveRoot
 import HairyCairoSpec.Refine.Libfuncs.Secant
 import HairyCairoSpec.Refine.Libfuncs.Curve
 import HairyCairoSpec.Refine.Libfuncs.Diagnostic
+import HairyCairoSpec.Refine.Libfuncs.Cheatcode
 import HairyCairoSpec.Refine.Libfuncs.FieldCast
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
 import HairyCairoSpec.Refine.Libfuncs.QuadDiv
