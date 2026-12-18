@@ -34,6 +34,13 @@ def invoked_ids(program: dict) -> list[str]:
     ]
 
 
+def unclaim(row: dict) -> None:
+    """Remove only the implementation-specific fields before a semantic test."""
+    if row["impl"] == "branch_align":
+        del row["align"]
+    row.update(impl="uncertified", hints=[])
+
+
 class Mutations:
     """Exercise the instance, branch, reference and hint checks independently."""
 
@@ -87,7 +94,7 @@ class Mutations:
         for index in (9, 10, 11, 12, 20, 26):
             edited = deepcopy(self.cert)
             edited["scope"] = "partial"
-            edited["statements"][index].update(impl="uncertified", hints=[])
+            unclaim(edited["statements"][index])
             self.reject("claim an export without the complete kernel", "OBL-GLUE-HINT", cert=edited)
 
     def blake(self, suffix: str):
@@ -822,7 +829,7 @@ class Mutations:
         i = self.ids.index("u128_guarantee_mul")
         cert = deepcopy(self.cert)
         cert["scope"] = "partial"
-        cert["statements"][i + 1].update(impl="uncertified", hints=[])
+        unclaim(cert["statements"][i + 1])
         self.reject("remove the required consumer", "OBL-GLUE-HINT", cert=cert)
 
     def arithmetic(self):
@@ -892,7 +899,7 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         for j in range(1, 5):
             cert = deepcopy(trials.cert)
             cert["scope"] = "partial"
-            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            unclaim(cert["statements"][i+j])
             trials.reject(f"omit consumer {j} of four", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "blake_blocks":
         trials.blake("")
@@ -941,7 +948,7 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         for j in (1, 2):
             cert = deepcopy(trials.cert)
             cert["scope"] = "partial"
-            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            unclaim(cert["statements"][i+j])
             trials.reject(f"omit division obligation {j}", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "u256_inv_mod":
         name = "u256_guarantee_inv_mod_n"
@@ -993,10 +1000,21 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
                     j += 1
                 if ids[start] != "branch_align" or ids[j:j+count] != ["u128_mul_guarantee_verify"] * count:
                     raise ValueError("unexpected inversion verification path")
+                # Leaving the old alignment on an unclaimed statement is
+                # malformed. Test that separately from the valid omission
+                # below, which must reach the inversion hint obligations.
+                malformed = deepcopy(trials.cert)
+                malformed["scope"] = "partial"
+                claim = malformed["statements"][start]
+                if claim["impl"] != "branch_align" or "align" not in claim:
+                    raise ValueError("missing genuine inversion alignment")
+                claim.update(impl="uncertified", hints=[])
+                trials.reject(f"stale inversion alignment {start}",
+                              "OBL-CERT-SHAPE: unexpected or missing statement field", cert=malformed)
                 for index in range(start, j + count):
                     edited = deepcopy(trials.cert)
                     edited["scope"] = "partial"
-                    edited["statements"][index].update(impl="uncertified", hints=[])
+                    unclaim(edited["statements"][index])
                     trials.reject(f"omit inversion obligation {index}", "OBL-GLUE-HINT", cert=edited)
         pc = trials.cert["statements"][i]["pc"]
         for offset in (0, 18, 71, 75, 89):
@@ -1029,7 +1047,7 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         for j in range(1, 7):
             cert = deepcopy(trials.cert)
             cert["scope"] = "partial"
-            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            unclaim(cert["statements"][i+j])
             trials.reject(f"omit long division obligation {j}", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "u128_math":
         trials.product()
@@ -1411,7 +1429,7 @@ def check_both_drops(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         for site in (1, 2, trial.ids.index("function_call") - 1):
             edited = deepcopy(trial.cert)
             edited["scope"] = "partial"
-            edited["statements"][site].update(impl="uncertified", hints=[])
+            unclaim(edited["statements"][site])
             trial.reject("omit a drop or a verifier argument", "OBL-GLUE-HINT", cert=edited)
         original = json.loads(trial.command[2].read_bytes())
         rows = original["statements"]
@@ -1441,7 +1459,7 @@ def check_call_products(oracle: Path, checker: Path, compilers: tuple[Path, ...]
         for site in (1, *(i-1 for i in calls), verifier, verifier+1):
             edited = deepcopy(trial.cert)
             edited["scope"] = "partial"
-            edited["statements"][site].update(impl="uncertified", hints=[])
+            unclaim(edited["statements"][site])
             trial.reject("omit a caller or callee obligation", "OBL-GLUE-HINT", cert=edited)
         for attack in ("store", "order", "return", "type"):
             source = json.loads(trial.command[2].read_bytes())
@@ -1590,7 +1608,7 @@ def check_tuple_inverse(oracle: Path, checker: Path, compilers: tuple[Path, ...]
     for site in [14, 15, 16, *(i for i in range(20, 52) if trial.ids[i] not in ("", "function_call"))]:
         edited = deepcopy(trial.cert)
         edited["scope"] = "partial"
-        edited["statements"][site].update(impl="uncertified", hints=[])
+        unclaim(edited["statements"][site])
         trial.reject(f"omit tuple-helper step {site}", "OBL-GLUE-HINT", cert=edited)
 
     for attack in ("duplicate", "wrong pointer", "renamed pair", "alias input", "wrong pair width",
@@ -1706,7 +1724,7 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
     for site in (0, 4):
         edited = deepcopy(trial.cert)
         edited["scope"] = "partial"
-        edited["statements"][site].update(impl="uncertified", hints=[])
+        unclaim(edited["statements"][site])
         trial.reject("omit the carrier or its alignment", "OBL-GLUE-EMPTY", cert=edited)
     program = json.loads(trial.command[2].read_bytes())
     fields = program["type_declarations"][-1]["long_id"]["generic_args"]
@@ -1722,7 +1740,7 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         raise ValueError("unlabelled empty snapshot arm")
     edited = deepcopy(trial.cert)
     edited["scope"] = "partial"
-    edited["statements"][-2].update(impl="uncertified", hints=[])
+    unclaim(edited["statements"][-2])
     trial.reject("omit the disjoint path certificate", "OBL-GLUE-EMPTY", cert=edited)
     count += trial.count
 
@@ -1755,7 +1773,7 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
             raise ValueError("missing expected store or refund before verification")
         edited = deepcopy(trial.cert)
         edited["scope"] = "partial"
-        edited["statements"][site].update(impl="uncertified", hints=[])
+        unclaim(edited["statements"][site])
         trial.reject("omit a necessary intervening consumer", "OBL-GLUE-HINT", cert=edited)
         for overwrite in (False, True):
             program = json.loads(trial.command[2].read_bytes())
@@ -1813,7 +1831,7 @@ def narrow_shapes(oracle: Path, checker: Path, compilers: tuple[Path, ...], work
         for i in (1, 2):
             edited = deepcopy(data)
             edited["scope"] = "partial"
-            edited["statements"][i].update(impl="uncertified", hints=[])
+            unclaim(edited["statements"][i])
             trial.reject("omit a necessary drop or guarantee verifier", "OBL-GLUE-HINT", cert=edited)
         edited = deepcopy(data)
         values = edited["statements"][0]["branches"][0]["refs_out"][2]
@@ -1919,7 +1937,7 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
         for j in range(count):
             edited = deepcopy(data)
             edited["scope"] = "partial"
-            edited["statements"][start+j].update(impl="uncertified", hints=[])
+            unclaim(edited["statements"][start+j])
             trial.reject("omit a forward product check", "OBL-GLUE-HINT", cert=edited)
         return trial.count
     if (data["statements"][i]["impl"] != "uncertified" or data["scope"] != "partial"
