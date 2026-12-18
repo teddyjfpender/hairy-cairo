@@ -5,6 +5,8 @@ import HairyCairoChecker.Certificate
 import HairyCairoChecker.Check
 import HairyCairoChecker.Registry
 import HairyCairoChecker.SierraCasm
+import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
