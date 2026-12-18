@@ -1,6 +1,6 @@
 -- | Infer builtins and the panic ABI over the call graph. Every cycle in
 -- metered code crosses a gas withdrawal, including lifted loop back edges.
-module HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms) where
+module HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms, arrayFront) where
 
 import Control.Monad (forM, when)
 import Data.List (find, foldl', mapAccumL)
@@ -118,6 +118,12 @@ inferEffects metered p = do
     cyclic (CyclicSCC _) = True
     cyclic _ = False
 
+-- A read at zero is a pop of a disposable snapshot. Both successors keep
+-- the input array intact and neither consumes a range-check cell.
+arrayFront :: T.Text -> [Expr] -> Maybe Expr
+arrayFront op [a, Expr _ _ (ELit 0)] | op `elem` ["array_at","array_get"] = Just a
+arrayFront _ _ = Nothing
+
 effects :: Expr -> Effects
 effects e = case exprKind e of
   EPanic _ -> (mempty, True)
@@ -134,7 +140,8 @@ effects e = case exprKind e of
         dict = "dict_" `T.isPrefixOf` op || nameOf (exprTy e) == "Felt252Dict"
         checkedStep = case unitStep op args of Just _ -> True; Nothing -> False
         check = (math && integer && not checkedStep && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
-             || op `elem` ["withdraw_gas","int_range_try_new","array_get","array_at","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","mul_mod_n","bounded_int_div_rem","multi_pop_back","multi_pop_front"
+             || (op `elem` ["array_get","array_at"] && case arrayFront op args of Just _ -> False; Nothing -> True)
+             || op `elem` ["withdraw_gas","int_range_try_new","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","mul_mod_n","bounded_int_div_rem","multi_pop_back","multi_pop_front"
                           ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case exprTy e of App "Option" (App "NonZero" _) -> False; _ -> True)
              || (op == "into" && ty == felt && exprTy e == uint 256)

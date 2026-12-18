@@ -16,7 +16,7 @@ import HairyCairo.Front.Derive (derive)
 import HairyCairo.Front.Diagnostic (FrontError)
 import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
-import HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms)
+import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, withdrawalArms)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Numeric
@@ -158,6 +158,15 @@ expression (Expr ty sp kind) = at sp $ case kind of
           _ -> do
             v <- expression x
             convert ty v pure (panic "Option::unwrap failed.")
+  EIntrinsic n _ args | Just a <- arrayFront n args -> do
+    (item,sa) <- expression a >>= arraySnapshot (exprTy a)
+    let arr = TySnapshot (array item)
+        snap = TySnapshot item
+    split [] (typed "array_snapshot_pop_front" item) [sa]
+      [ ([arr,box snap], \vs -> do
+          [_,b] <- pure vs
+          if n == "array_get" then enum ty 0 b else one (typed "unbox" snap) [b] snap)
+      , ([arr], const (if n == "array_get" then unitValue >>= enum ty 1 else panic "Index out of bounds"))]
   EIntrinsic n _ args | Just (x,divide) <- literalDivisor n args -> expression x >>= divide
   EIntrinsic n _ args | Just (x,step) <- unitStep n args -> expression x >>= step
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
@@ -311,6 +320,13 @@ external n gs t args = do
     _ | "_const" `T.isSuffixOf` n -> one op args t
       | otherwise -> refuse ("extern function " <> n)
 
+arraySnapshot :: Ty -> LVar -> Build (Ty,LVar)
+arraySnapshot firstTy a = case firstTy of
+  App "Span" item -> do [sa] <- deconstruct a; pure (item,sa)
+  TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
+  TySnapshot (App "Array" item) -> pure (item,a)
+  _ -> refuse ("array receiver " <> tyName firstTy)
+
 intrinsic :: Text -> [GenericArgC] -> Ty -> [Expr] -> [LVar] -> Build LVar
 intrinsic op gs t raw xs = do
   let firstTy = case raw of a : _ -> exprTy a; _ -> unit
@@ -320,11 +336,7 @@ intrinsic op gs t raw xs = do
       oneEffect bs name = do
         [v] <- effect bs (plain name) xs [t]
         pure v
-      arrayInput a = case firstTy of
-        App "Span" item -> do [sa] <- deconstruct a; pure (item,sa)
-        TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
-        TySnapshot (App "Array" item) -> pure (item,a)
-        _ -> refuse ("array receiver " <> tyName firstTy)
+      arrayInput = arraySnapshot firstTy
       unwrap a failArm = enumCase a [pure, failArm]
   case (op,t,xs) of
     ("int_range_try_new",App "IntRange" item,[lo,hi]) -> do

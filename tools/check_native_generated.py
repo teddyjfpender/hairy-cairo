@@ -71,6 +71,8 @@ def gas_cases():
         ("while", "", small, felt, "{ let mut i=0; let mut y=0; while i<x { y+=i.into(); i+=1; }; y }"),
         ("arr", "", felt, small, "array![x,1,2].len()"),
         ("arr_get", "", small, felt, "*array![1,2,3,4,5,6,7,8,9,10,11].at(x)"),
+        ("front_read", "#[inline(never)] fn front(a: @Array<felt252>) -> felt252 { *a.at(0) }",
+         felt, felt, "front(@array![x, 7])"),
         ("rec", "fn rec(x:u32) -> felt252 { if x == 0 { 1 } else { rec(x-1) * 11 } }",
          small, felt, "rec(x)"),
         ("fib", "fn rec(x:u32,a:felt252,b:felt252) -> felt252 { if x == 0 { a } else { rec(x-1,b,a+b) } }",
@@ -184,6 +186,29 @@ def generate(seed: int):
             (n, len + observed, *more.at(1))
         }
         """, unary(0, 5, PRIME - 1))
+    yield Case("array_front", """
+        #[inline(never)]
+        fn read(words: Span<felt252>) -> (felt252, u32) {
+            match words.get(0) {
+                Some(boxed) => (*boxed.unbox() + *words.at(0), words.len()),
+                None => (17, words.len()),
+            }
+        }
+        fn main(x: felt252) -> (felt252, u32, felt252, u32) {
+            let mut words: Array<felt252> = array![];
+            if x != 0 { words.append(x); };
+            let (a, n) = read(words.span());
+            words.append(99);
+            (a, n, *words.at(0), words.len())
+        }
+        """, unary(0, 1, 97, PRIME - 1))
+    yield Case("empty_array_front", """
+        fn main(x: felt252) -> felt252 {
+            let mut words: Array<felt252> = array![];
+            if x != 0 { words.append(x); };
+            *words.at(0)
+        }
+        """, unary(0, 1, PRIME - 1))
     divisor = 19
     yield Case("bounded_divrem", f"""
         #[feature("bounded-int-utils")]
