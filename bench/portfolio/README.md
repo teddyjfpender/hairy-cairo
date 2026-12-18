@@ -88,9 +88,9 @@ python3 -I tools/check_native.py rs/target/release/hc-oracle rs/target/release/h
   --gas-boundaries --report build/gas-comparison.json
 ```
 
-The normal budget matched on status and values for 100/100 cases. Of the 55
-with measured gas, 48 used more, one used less and six matched. Probing one
-below, at and one above each observed consumption amount gave 312 distinct
+With main integrated through 987ce5e, the normal budget matched on status and values for 100/100 cases. Of the 55
+with measured gas, 47 used more, one used less and seven matched. Probing one
+below, at and one above each observed consumption amount gave 309 distinct
 case/budget pairs. In 33 programs at least one pair changed status or return
 data. These probes do not exhaust every out-of-gas threshold. See results/gas.json.
 Add `--require-gas-parity` to fail on differences. The gate currently rejects
