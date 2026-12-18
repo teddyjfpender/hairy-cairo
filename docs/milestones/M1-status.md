@@ -21,6 +21,52 @@ Blocking exit, largest first: no complete corpus certificate (`array_append` alo
 programs, §4); the two subset libfuncs; per-libfunc forgeries; trusted gas metadata; `RcHyp` and
 `IllTyped` hypotheses.
 
+## Update: `r4/lean` (complete certificates, metadata binding)
+
+Measured on branch `r4/lean` (macOS aarch64, 2026-12-18). Commands: for each corpus program,
+`hc-oracle cert --claims registry`, `hc-oracle gas-meta`, then
+`hc-check sierra-casm <sierra> <casm> <cert> --meta <meta>`; Haskell side
+`cabal test hc-cert` (drift test). Numbers below are from those runs.
+
+| What | Before (`main` 6c7e01a) | `r4/lean` |
+|------|-------------------------|-----------|
+| Oracle registry certificates accepted with `--meta` | 49 / 49 | **49 / 49** |
+| `complete`, verdict "check_sound applies" | 0 / 49 | **13 / 49** |
+| `hc-cert` drift test | "46 accepted, 0 complete" | "46 programs with registry claims, 46 accepted, 13 complete" |
+| Statements (49 oracle registry certificates) | 9 876 certified, 1 405 glue, 810 uncertified, 250 hints | 10 349 certified, 1 405 glue, 337 uncertified, 295 hints |
+
+Complete: `closures`, `conversions`, `felt_arith`, `felt_div`, `loop_break`, `loop_sum`,
+`match_enum`, `mutual_recursion`, `panic_path`, `recursion_fib`, `u16_math`, `u32_math`,
+`u64_math`. `check_sound` applies to each, under the hypotheses still open (`RcHyp`, `IllTyped`,
+memory totality, register bounds); the gas amounts remain upstream's (see below).
+
+New registry entries, each with a Lean refinement proof: `array_append` (no value model of the
+contents), `felt252_div`, `u8/u16/u32/u64_wide_mul`, `downcast` (one-sided: both ranges start at
+0, `F <= 2^128`, `T < 2^128`), `const_as_immediate` on `NonZero` constants,
+`bounded_int_add/sub/mul` (as the felt252 operation), `bounded_int_trim_min/max`, `enum_match`
+and `enum_init` on enums with 3 to 127 variants (jump table).
+
+Next closest: `div_rem` (`u128_safe_divmod`), `bitwise_ops` (`bitwise`), `wide_mul`
+(`u128_guarantee_mul`, `u128_mul_guarantee_verify`), `option_result`
+(`array_snapshot_pop_front`, `unbox`). Uncertified libfuncs by programs blocked: `unbox` 15,
+`array_snapshot_pop_front` 12, `u128_mul_guarantee_verify` 9, `const_as_immediate` (other
+forms) 7, `u128_guarantee_mul` 7, `u128_safe_divmod` 6. `unbox` and the array pops read memory
+the value model does not have (box and array contents), so they need a heap in the semantics
+first.
+
+**Gas metadata bound to the program.** `hc-meta/gas/v1` now carries `sierra_sha256`. `hc-check`
+computes SHA-256 of the Sierra bytes it reads (pure Lean, `checker/HairyCairoChecker/Sha256.lean`,
+FIPS 180-2 vectors checked by `#guard` at build time; it agrees with `shasum -a 256` on the
+corpus) and rejects metadata for any other file (OBL-META-BIND; reject case
+`v1-meta-other-program.json`). The amounts themselves are still upstream's solver output: no
+checked solver recomputes them from the cost tables. Cost-table `withdraw_gas`/`redeposit_gas`
+and `withdraw_gas_all` are not certified.
+
+**`RcHyp`** is not discharged. It is a per-statement hypothesis (the range-check cells a body
+reads were checked by the builtin). Discharging it needs a global builtin-segment hypothesis
+plus a whole-program invariant that the range-check pointer only advances and stays within the
+segment, which the kernel does not yet track.
+
 ## 1. The pipeline as wired
 
 ```
@@ -301,9 +347,8 @@ all three sections run.
 | 6 | NIT | Stale gas text in `spec/HairyCairoSpec/Sierra/Libfuncs/Gas.lean` | **fixed** | The text now says `k` comes from the verifier-supplied `Meta` | Lean build |
 
 Still open from review 3:
-- binding the metadata to the Sierra program (for example a sha256 of the program in the
-  metadata) and printing a metadata digest. The checker has no SHA-256, so the verdict prints the
-  path and row count instead;
+- ~~binding the metadata to the Sierra program~~: done on `r4/lean` (`sierra_sha256`, checked
+  by a Lean SHA-256; the verdict prints the digest);
 - a checked gas solver (OBL-LF-COST / OBL-GLUE-GAS);
 - a D-EXEC gas-budget sweep, so that gas miscompiles show up as `changed`;
 - a differential fuzzer over generated loop shapes for `hc-o2`.
