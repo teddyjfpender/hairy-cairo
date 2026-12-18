@@ -150,7 +150,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .wideInterval _ => "wide_interval"
   | .uint128sFromFelt => "u128s_from_felt252"
   | .uint128Divmod => "u128_safe_divmod"
-  | .boundedDiv _ _ => "bounded_div_rem"
+  | .boundedDiv _ _ | .constantDiv _ _ => "bounded_div_rem"
   | .wideDiv _ _ _ _ => "bounded_div_rem_four"
   | .verifyU32 => "verify_u32"
   | .uintSqrt => "uint_sqrt"

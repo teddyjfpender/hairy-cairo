@@ -33,7 +33,7 @@ def measure(args, name, program, row, edge, work):
     source = fixture(args, name, program, row, work)
     report, folder, _ = build(args, source, work)
     changed = bool(report["rewrites"])
-    product = "products" in report["rewrites"]
+    product = any(k in report["rewrites"] for k in ("products", "arithmetic"))
     tests = []
 
     def trial(argv, gas):
@@ -94,7 +94,10 @@ def main():
     parser.add_argument("--hc", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--check", type=Path, default=board.HC_CHECK)
     parser.add_argument("--superopt", type=Path, default=os.environ.get("HC_SUPEROPT"))
-    parser.add_argument("--compact-products", action="store_true")
+    short = parser.add_mutually_exclusive_group()
+    short.add_argument("--compact-arithmetic", action="store_true",
+                       help="check six-cell products and biased singleton division")
+    short.add_argument("--compact-products", action="store_true")
     parser.add_argument("--only", action="append", help="exact name, repeat to select several")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -115,7 +118,8 @@ def main():
     counts = stats(rows)
     print(json.dumps(counts))
     data = {"format": "hc-metered-board/v1", "cairo": baseline["cairo_version"],
-            "compact_products": args.compact_products, "summary": counts, "rows": rows}
+            "compact_products": args.compact_products, **({"compact_arithmetic": True} if args.compact_arithmetic else {}),
+            "summary": counts, "rows": rows}
     args.out.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 

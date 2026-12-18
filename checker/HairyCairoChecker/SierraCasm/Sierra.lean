@@ -62,6 +62,8 @@ structure Sierra where
   sizes : TypeSizes
   /-- Selected by the verifier only. Never taken from input JSON or a certificate. -/
   compactProducts : Bool := false
+  /-- Opt-in checking of the off-chain singleton division lowering. -/
+  compactDivisions : Bool := false
 
 /-- `{"id": n, …}`. -/
 def idOf (j : Json) : Except String Nat := j.getObjValAs? Nat "id"
@@ -849,6 +851,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let D := u.toNat
     let quotient := (N - 1) / max 1 l.toNat + 1
     guard (quotient ≤ 2 ^ 128)
+    if p.compactDivisions && 0 < l && u == l + 1 && D ≤ factorLimit then
+      return .constantDiv N l.toNat
     if D ≤ factorLimit then return .boundedDiv N D
     if quotient ≤ factorLimit then return .wideDiv N D false quotient
     -- For positive N, ceil(sqrt N) = floor(sqrt(N - 1)) + 1.

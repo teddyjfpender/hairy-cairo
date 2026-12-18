@@ -119,7 +119,7 @@ pub fn compile_perturbed(
     prog: &SierraProgram,
     perturbation: Perturbation,
 ) -> Compiling<CompiledProgram> {
-    compile_with(prog, true, Some(perturbation), &BTreeMap::new(), false)
+    compile_with(prog, true, Some(perturbation), &BTreeMap::new(), false, false)
 }
 
 /// Per-statement annotations (upstream `StatementAnnotations`).
@@ -228,7 +228,7 @@ pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
 
 /// Compile unmetered Sierra with the AP solver alone when `gas` is false.
 pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledProgram> {
-    compile_with(prog, gas, None, &BTreeMap::new(), false)
+    compile_with(prog, gas, None, &BTreeMap::new(), false, false)
 }
 
 /// Compile metered Sierra with required Const costs by function entry statement.
@@ -237,7 +237,7 @@ pub fn compile_with_entry_costs(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
-    compile_metered(prog, costs, false)
+    compile_metered(prog, costs, false, false)
 }
 
 /// Off-chain alternative. The caller must check this against the
@@ -247,19 +247,43 @@ pub fn compile_compact_products(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
-    compile_metered(prog, costs, true)
+    compile_metered(prog, costs, true, false)
+}
+
+/// Whether the compact arithmetic mode can shorten any ordinary small-factor
+/// division. Only instantiated calls count, never unused declarations.
+pub fn has_constant_division(prog: &SierraProgram) -> Compiling<bool> {
+    use crate::registry::{DivRemAlgorithm, div_rem_algorithm};
+    let reg = Registry::new(prog).map_err(CompileError::Registry)?;
+    Ok(prog.statements.iter().any(|stmt| {
+        let Statement::Invoke(inv) = stmt else {return false};
+        matches!(reg.libfunc(inv.libfunc).map(|d| &d.kind),
+                 Some(Kind::BoundedIntDivRem(left, right))
+                     if right.positive_singleton()
+                         && matches!(div_rem_algorithm(left, right), Some(DivRemAlgorithm::KnownSmallRhs)))
+    }))
+}
+
+/// Checked off-chain small-factor divisions plus six-cell product verification.
+/// Solve the original gas equations before changing any AP deltas.
+pub fn compile_compact_arithmetic(
+    prog: &SierraProgram,
+    costs: &BTreeMap<usize, i64>,
+) -> Compiling<CompiledProgram> {
+    compile_metered(prog, costs, true, true)
 }
 
 fn compile_metered(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
     compact_products: bool,
+    compact_divisions: bool,
 ) -> Compiling<CompiledProgram> {
     let starts: BTreeSet<_> = prog.functions.iter().map(|f| f.entry).collect();
     if costs.iter().any(|(k, v)| !starts.contains(k) || !(0..=i64::from(i32::MAX)).contains(v)) {
         return Err(CompileError::Metadata("invalid entry cost or statement".into()));
     }
-    compile_with(prog, true, None, costs, compact_products)
+    compile_with(prog, true, None, costs, compact_products, compact_divisions)
 }
 
 fn compile_with(
@@ -268,6 +292,7 @@ fn compile_with(
     perturbation: Option<Perturbation>,
     costs: &BTreeMap<usize, i64>,
     compact_products: bool,
+    compact_divisions: bool,
 ) -> Compiling<CompiledProgram> {
     let mut reg = Registry::new(prog).map_err(CompileError::Registry)?;
     let solve = if gas { compute_metadata } else { ap_metadata };
@@ -277,8 +302,9 @@ fn compile_with(
         crate::ap_change::metadata_with_costs(prog, &reg, costs)
     }
     .map_err(CompileError::Metadata)?;
-    if compact_products {
-        reg.compact_products = true;
+    if compact_products || compact_divisions {
+        reg.compact_products = compact_products;
+        reg.compact_divisions = compact_divisions;
         crate::ap_change::relayout(prog, &reg, &mut md).map_err(CompileError::Metadata)?;
     }
     let mut lp = Loop {

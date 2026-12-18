@@ -145,7 +145,9 @@ pub fn libfunc_ap_changes(
             known(&[k, k])
         }
         Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
-            Some(DivRemAlgorithm::KnownSmallRhs) => vec![Known(5)],
+            Some(DivRemAlgorithm::KnownSmallRhs) => {
+                vec![Known(if reg.compact_divisions && rhs.positive_singleton() { 4 } else { 5 })]
+            }
             Some(DivRemAlgorithm::KnownSmallQuotient(_)) => vec![Known(6)],
             Some(DivRemAlgorithm::KnownSmallLhs(_)) => vec![Known(7)],
             None => return Err("bounded_int_div_rem without an algorithm".into()),

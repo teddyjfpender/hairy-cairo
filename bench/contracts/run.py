@@ -107,12 +107,14 @@ def execute(args, name, index, work):
         report = json.loads(call(args.hc, "verify", bundle, "--against", src, "--sierra",
                                  "--preserve-gas", "--costs", costs, "--entry-costs", entries,
                                  *(["--compact-products"] if args.compact_products else []),
+                                 *(["--compact-arithmetic"] if args.compact_arithmetic else []),
                                  env=environment(args)))
-    products = args.compact_products and "products" in report["rewrites"]
-    if products:
+    stage = "arithmetic" if args.compact_arithmetic else "products"
+    short = (args.compact_products or args.compact_arithmetic) and stage in report["rewrites"]
+    if short:
         command.append("--compact-products")
-        meta["products_receipt"] = read(bundle / "products.receipt.json")
-    scopes = {"base": "complete", **({"products": "complete"} if products else {})}
+        meta[stage + "_receipt"] = read(bundle / f"{stage}.receipt.json")
+    scopes = {"base": "complete", **({stage: "complete"} if short else {})}
     require(report["lowering"] == scopes and report["gas"] is True,
             "missing complete metered proof")
     if report["structured"]:
@@ -163,7 +165,10 @@ def main():
     parser.add_argument("--hc", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--superopt", type=Path, default=os.environ.get("HC_SUPEROPT"))
     parser.add_argument("--stock-only", action="store_true", help="validate only fixture expectations and class bindings")
-    parser.add_argument("--compact-products", action="store_true",
+    short = parser.add_mutually_exclusive_group()
+    short.add_argument("--compact-arithmetic", action="store_true",
+                       help="check six-cell products and biased singleton division")
+    short.add_argument("--compact-products", action="store_true",
                         help="also check the six-range-check multiplication lowering")
     parser.add_argument("--profile", action="store_true", help="include reference instruction counts")
     bundles = parser.add_mutually_exclusive_group()

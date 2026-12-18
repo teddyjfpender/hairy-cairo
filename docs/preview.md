@@ -52,6 +52,8 @@ of that directory and the original program for independent replay.
   Add `--compact-products` on both commands for a distinct off-chain
   bundle that can reduce range-check use while preserving charges. This
   requires a second complete lowering receipt whenever products change.
+  Use `--compact-arithmetic` for products and short singleton divisions.
+  Both use the supplied metering and require independent replay.
 * The upstream oracle, corelib, VM, Scarb, proof generation and deployment
   tools are separate. No protocol approval or external audit is implied.
   Consult the source commit identified by the manifest for setup and tests.

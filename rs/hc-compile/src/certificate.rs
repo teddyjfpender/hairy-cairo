@@ -898,6 +898,10 @@ pub fn v1_for(
             && si.branches.first().is_some_and(|b| b.ap_change == ApChange::Known(10))
         {
             Some("HairyCairoSpec.Refine.compactVerifyMulImpl_sound")
+        } else if name == "bounded_div_rem"
+            && si.branches.first().is_some_and(|b| b.ap_change == ApChange::Known(4))
+        {
+            Some("HairyCairoSpec.Refine.constantDivImpl_sound")
         } else {
             lemma(name)
         };

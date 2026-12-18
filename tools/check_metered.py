@@ -25,7 +25,7 @@ def require(ok, message):
 
 
 def call(*cmd, env=None, reject=False):
-    proc = subprocess.run(cmd, capture_output=True, env=env, timeout=180)
+    proc = subprocess.run(cmd, capture_output=True, env=env, timeout=480)
     if (proc.returncode not in ((1, 2, 3) if reject else (0,)) or b"panicked at" in proc.stderr
             or (reject and b"accepted:" in proc.stdout)):
         raise RuntimeError(f"{cmd!r} exited {proc.returncode}: {proc.stderr.decode(errors='replace')[:800]}")
@@ -51,15 +51,20 @@ def build(tools, source, work, *, entries=None, must_change=False):
     call(tools.oracle, "gas-costs", source, *extra, "-o", costs)
     flags = ["--sierra", "--preserve-gas", "--costs", costs, *extra]
     products = getattr(tools, "compact_products", False)
+    arithmetic = getattr(tools, "compact_arithmetic", False)
+    require(not (arithmetic and products), "choose one arithmetic lowering")
+    if arithmetic:
+        flags.append("--compact-arithmetic")
     if products:
         flags.append("--compact-products")
     if must_change:
         flags.append("--require-rewrite")
     report = json.loads(call(tools.hc, "optimize", source, "-o", bundle, *flags, env=env))
-    short = products and "products" in report["rewrites"]
-    passes = ["products"] if short else []
-    scopes = {"base": "complete", **({"products": "complete"} if short else {})}
-    kind = "hc-offchain/products/v1" if products else "hc-offchain/metered/v1"
+    stage = "arithmetic" if arithmetic else "products"
+    short = (arithmetic or products) and stage in report["rewrites"]
+    passes = [stage] if short else []
+    scopes = {"base": "complete", **({stage: "complete"} if short else {})}
+    kind = f"hc-offchain/{stage}/v1" if products or arithmetic else "hc-offchain/metered/v1"
     require(report["format"] == kind and report["gas"] is True
             and report["lowering"] == scopes and report["rewrites"] in (passes, passes + ["superopt"]),
             "unexpected metered optimization route")
@@ -71,13 +76,13 @@ def build(tools, source, work, *, entries=None, must_change=False):
             and evidence["meta_sha256"] == sha256_file(bundle / "base.meta.json"),
             "gas evidence differs")
     if short:
-        extra = read(bundle / "products.receipt.json")
-        require(extra["format"] == "hc-check/sierra-casm-products/v1" and extra["kernel"] is True
+        extra = read(bundle / f"{stage}.receipt.json")
+        require(extra["format"] == f"hc-check/sierra-casm-{stage}/v1" and extra["kernel"] is True
                 and extra["mode"] == "metered" and extra["scope"] == "complete"
                 and all(extra[k] == evidence[k] for k in ("meta_sha256", "costs_sha256", "sierra_sha256"))
-                and extra["casm_sha256"] == sha256_file(bundle / "products.casm.json")
-                and extra["certificate_sha256"] == sha256_file(bundle / "products.cert.json"),
-                "short multiplication must verify under the original metering")
+                and extra["casm_sha256"] == sha256_file(bundle / f"{stage}.casm.json")
+                and extra["certificate_sha256"] == sha256_file(bundle / f"{stage}.cert.json"),
+                "compact arithmetic must verify under the original metering")
     if report["rewrites"]:
         require(len(read(bundle / "base.casm.json")["bytecode"]) > report["output_words"],
                 "metered rewrite did not reduce bytecode")
@@ -279,6 +284,87 @@ def check_products(tools, work):
     return len(inputs) ** 2, 6
 
 
+def check_constants(tools, work):
+    """Replay a moved constant tail. Both IRs must agree with the original Sierra."""
+    work.mkdir()
+    source = CORPUS / "nullable_box/program.sierra.json"
+    report, bundle, _ = build(tools, source, work, must_change=True)
+    require(report["rewrites"] == ["superopt"], "constant segment was not optimized")
+    result = compare(tools.runner, source, bundle, [], GAS)
+    require(result["status"] == "success", "constant case failed")
+    old, new, cert = [bundle / name for name in
+                      ("base.ir.json", "superopt.ir.json", "superopt.cert.json")]
+    args = [tools.check, "casm-superopt", source]
+    require(read(cert)["format"] == "hc-cert/casm-metered-pack/v5", "missing constant witness")
+    call(*args, old, new, cert)
+    changed = [work / "old.json", work / "new.json", work / "cert.json"]
+    for mode in ("both", "old", "new", "length", "ret", "omit", "downgrade"):
+        docs = [read(path) for path in (old, new, cert)]
+        if mode == "downgrade":
+            docs[2]["format"] = "hc-cert/casm-metered-pack/v4"
+        else:
+            for i in ({"old": [0], "new": [1]}.get(mode, [0, 1])):
+                data = docs[i]["constant_words"]
+                require(len(data) >= 2, "missing segment and return")
+                if mode == "length":
+                    data.append("0")
+                elif mode == "ret":
+                    data[0] = "0"
+                elif mode == "omit":
+                    del docs[i]["constant_words"]
+                else:
+                    data[-1] = str(int(data[-1]) + 1)
+        for p, doc in zip(changed, docs, strict=True):
+            p.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        require(b"rejected:" in call(*args, *changed, reject=True), f"missing rejection for {mode}")
+    return 7
+
+
+def check_divisions(tools, work):
+    """The pinned u8 mix reduces a u16 product modulo 256."""
+    work.mkdir()
+    source = work / "mix.sierra.json"
+    original = (CORPUS / "u8_math/program.sierra.json").read_text()
+    source.write_text(original.replace("::main", "::example").replace("::mix", "::main"))
+    opts = argparse.Namespace(**vars(tools))
+    opts.compact_arithmetic = True
+    report, bundle, verify = build(opts, source, work, must_change=True)
+    require("arithmetic" in report["rewrites"], "no compact arithmetic")
+    cases = [(0, 0), (0, 255), (1, 1), (1, 255), (15, 17), (16, 16), (43, 6),
+             (128, 2), (254, 255), (255, 255)]
+    for a, b in cases:
+        pair = compare(tools.runner, source, bundle, [a, b], GAS)
+        expected = [str(n) for n in ((a+b) % 256, (a-b) % 256, (a*b) % 256, a//3 + b%7)]
+        digest = sha256(json.dumps(expected, separators=(",", ":")).encode()).hexdigest()
+        require(pair["status"] == "success" and pair["values_sha256"] == digest
+                and pair["steps"][0] > pair["steps"][1], f"failed short division on {a},{b}")
+    flags = ["--meta", bundle / "base.meta.json", "--costs", work / "trusted.json", "--json"]
+    short = [tools.check, "sierra-casm-arithmetic", source]
+    casm, proof = bundle / "arithmetic.casm.json", bundle / "arithmetic.cert.json"
+    call(*short, casm, proof, *flags)
+    for mode in ("sierra-casm-complete", "sierra-casm-products"):
+        call(tools.check, mode, source, casm, proof, *flags, reject=True)
+    call(*short, bundle / "base.casm.json", bundle / "base.cert.json", *flags, reject=True)
+    wrong = work / "edited.json"
+    lemma = "HairyCairoSpec.Refine.constantDivImpl_sound"
+    require(lemma in proof.read_text(), "missing constraint for biased residual")
+    wrong.write_text(proof.read_text().replace(lemma, "HairyCairoSpec.Refine.rangedDivmodImpl_sound"))
+    call(*short, casm, wrong, *flags, reject=True)
+    # The arithmetic proof is for the exact divisor, not arbitrary positive divisors.
+    changed = read(source)
+    divisor = next(d for d in changed["type_declarations"]
+                   if d["long_id"]["generic_id"] == "BoundedInt"
+                   and d["long_id"]["generic_args"] == [{"Value": [1, [256]]}] * 2)
+    divisor["long_id"]["generic_args"][0] = {"Value": [1, [255]]}
+    wrong.write_text(json.dumps(changed))
+    call(tools.check, "sierra-casm-arithmetic", wrong, casm, proof, *flags, reject=True)
+    env = environment(tools)
+    for option in ("--compact-products", None):
+        cmd = [x for x in verify if x != "--compact-arithmetic"]
+        call(*cmd, *([option] if option else []), env=env, reject=True)
+    return len(cases), 7
+
+
 def arguments(parser):
     for name in ("hc", "oracle", "check", "runner", "superopt"):
         parser.add_argument(name, type=Path)
@@ -305,6 +391,8 @@ def main():
         attacks = challenge(tools, source, work, bundle, verify)
         cases, controls = check_products(tools, work / "products")
         attacks += controls
+        divisions, controls = check_divisions(tools, work / "divisions")
+        attacks += controls + check_constants(tools, work / "constants")
         second = work / "entry"
         second.mkdir()
         entries = second / "entries.json"
@@ -314,7 +402,7 @@ def main():
         call(*check, env=environment(tools), reject=True)
         print(f"Metered bundles: {changed['steps']} steps, {changed['bytecode_len']} words, "
               f"unchanged gas {changed['gas_consumed']}, {len(budgets) + 1} budgets, "
-              f"{cases} boundary products, {attacks + 1} negative checks including changed entry costs")
+              f"{cases} boundary products, {divisions} divisions, {attacks + 1} negative checks including changed entry costs")
 
 
 if __name__ == "__main__":

@@ -212,6 +212,9 @@ Add `--compact-products` to both commands to try the
 [alternative product verifier](docs/adr/0043-metered-products.md).
 It uses six range checks per verification in place of nine and
 requires a second complete lowering receipt for changed products.
+Use `--compact-arithmetic` on both commands to combine that verifier with
+[short singleton division](docs/adr/0044-metered-division.md). This keeps
+all three range checks, with six instructions per eligible division.
 The [contract suite](bench/contracts/README.md) compares step counts,
 builtin use and VM effects on real class entry points.
 

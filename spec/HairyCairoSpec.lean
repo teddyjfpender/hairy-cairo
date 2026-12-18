@@ -94,6 +94,7 @@ import HairyCairoSpec.Refine.Libfuncs.System
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.FromFelt
 import HairyCairoSpec.Refine.Libfuncs.Divmod128
+import HairyCairoSpec.Refine.Libfuncs.ConstantDiv
 import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Refine.Libfuncs.Segments
 import HairyCairoSpec.Refine.Libfuncs.Boolean

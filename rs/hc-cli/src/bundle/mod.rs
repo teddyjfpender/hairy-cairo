@@ -52,6 +52,10 @@ pub(crate) struct Options {
     /// verifier. Changes range-check consumption. Off-chain only.
     #[arg(long, requires = "preserve_gas")]
     compact_products: bool,
+    /// Check the short product verifier plus biased division by positive
+    /// singleton bounded integers. Off-chain, using original Sierra gas.
+    #[arg(long, requires = "preserve_gas", conflicts_with = "compact_products")]
+    compact_arithmetic: bool,
     /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
     #[arg(long, requires = "preserve_gas")]
     costs: Option<PathBuf>,
@@ -156,8 +160,12 @@ fn check_complete(
         ir: None,
     };
     let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
-    let products = stage == "products";
-    let mode = if products { "sierra-casm-products" } else { "sierra-casm-complete" };
+    let compact = matches!(stage, "products" | "arithmetic");
+    let mode = match stage {
+        "products" => "sierra-casm-products",
+        "arithmetic" => "sierra-casm-arithmetic",
+        _ => "sierra-casm-complete",
+    };
     cmd.arg(mode).args(names.map(|name| store.path(name)));
     if let Some(table) = costs {
         // Do not supply the cost table from the bundle. On replay a
@@ -175,11 +183,12 @@ fn check_complete(
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    let scopes = if products {
-        evidence.verify_product_receipt(
+    let scopes = if compact {
+        evidence.verify_compact_receipt(
             &output.stdout,
-            costs.context("product lowering needs trusted charges")?,
+            costs.context("compact lowering needs trusted charges")?,
             reject_external,
+            stage == "arithmetic",
         )?
     } else {
         evidence.verify_receipt(&output.stdout, costs, reject_external)?
@@ -199,10 +208,18 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
             Failure::Other(err) => err,
         })?;
     let metered = options.preserve_gas;
-    let products = stage == "products";
-    ensure!(!metered || stage == "base" || products, "metered Sierra rewrite forbidden");
-    if products {
-        ensure!(metered && options.compact_products, "product lowering not enabled");
+    let compact = matches!(stage, "products" | "arithmetic");
+    ensure!(!metered || stage == "base" || compact, "metered Sierra rewrite forbidden");
+    if compact {
+        ensure!(
+            metered
+                && (if stage == "arithmetic" {
+                    options.compact_arithmetic
+                } else {
+                    options.compact_products
+                }),
+            "compact lowering not enabled"
+        );
         ensure!(store.bytes("base.sierra.json")? == bytes, "metered Sierra changed");
     }
     let entries = options
@@ -215,14 +232,18 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
         })
         .transpose()?;
     let costs = crate::checked::read_costs(options.costs.as_deref(), entries.as_ref(), target)?;
-    let code = if products {
+    let code = if compact {
         let receipt: Value = serde_json::from_slice(store.bytes("base.receipt.json")?)?;
         ensure!(
             receipt["costs_sha256"]
                 == hc_core::sha256_hex(costs.as_deref().context("missing charge table")?),
-            "different product charges"
+            "different arithmetic charges"
         );
-        hc_compile::compiler::compile_compact_products(&program, &entries.unwrap_or_default())
+        if options.compact_arithmetic {
+            hc_compile::compiler::compile_compact_arithmetic(&program, &entries.unwrap_or_default())
+        } else {
+            hc_compile::compiler::compile_compact_products(&program, &entries.unwrap_or_default())
+        }
     } else if let Some(budgets) = &entries {
         hc_compile::compile_with_entry_costs(&program, budgets)
     } else {
@@ -231,7 +252,7 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
     .map_err(|e| anyhow!("{e}"))?;
     if metered {
         let meta = certificate::gas_meta_for(target, &program, &code, bytes);
-        if products {
+        if compact {
             ensure!(
                 store.bytes("base.meta.json")? == crate::canonical(&meta)?,
                 "different metering"
@@ -249,10 +270,10 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
         crate::checked::require_complete(&program, &cert)
             .with_context(|| format!("checking {stage} lowering"))?;
     }
-    let s = if products { "base.sierra.json".to_owned() } else { format!("{stage}.sierra.json") };
+    let s = if compact { "base.sierra.json".to_owned() } else { format!("{stage}.sierra.json") };
     let c = format!("{stage}.casm.json");
     let t = format!("{stage}.cert.json");
-    if !products {
+    if !compact {
         store.put(&s, bytes.to_vec())?;
     }
     store.json(&c, &casm)?;
@@ -430,29 +451,32 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
             Err(e) => return Err(e),
         }
     }
-    if options.compact_products
+    let short_stage = if options.compact_arithmetic { "arithmetic" } else { "products" };
+    if (options.compact_products || options.compact_arithmetic)
         && options.through >= Through::Product
         && base.ir.is_some()
-        && base.program.statements.iter().any(|stmt| match stmt {
+        && (base.program.statements.iter().any(|stmt| match stmt {
             hc_sierra::Statement::Invoke(inv) => base
                 .program
                 .libfunc(inv.libfunc)
                 .is_some_and(|d| d.generic == "u128_mul_guarantee_verify"),
             hc_sierra::Statement::Return(_) => false,
-        })
+        }) || (options.compact_arithmetic
+            && hc_compile::compiler::has_constant_division(&base.program)
+                .map_err(|e| anyhow!("{e}"))?))
     {
-        let short = lower(store, "products", source, options)?;
+        let short = lower(store, short_stage, source, options)?;
         ensure!(
-            short.casm["bytecode"].as_array().context("missing products bytecode")?.len()
+            short.casm["bytecode"].as_array().context("missing compact bytecode")?.len()
                 < base.casm["bytecode"].as_array().context("missing base bytecode")?.len(),
-            "product verifier did not shrink code"
+            "compact lowering did not shrink code"
         );
-        scopes["products"] = json!(short.scope);
-        passes.push("products");
-        specialized = Some(short.ir.context("missing structured product lowering")?);
+        scopes[short_stage] = json!(short.scope);
+        passes.push(short_stage);
+        specialized = Some(short.ir.context("missing structured compact lowering")?);
     }
     let (sierra, mut current) = if options.preserve_gas && specialized.is_some() {
-        ("base.sierra.json", "products.ir.json".to_owned())
+        ("base.sierra.json", format!("{short_stage}.ir.json"))
     } else if chosen.is_some() {
         ("o1.sierra.json", "o1.ir.json".to_owned())
     } else {
@@ -490,7 +514,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     ensure!(!options.require_rewrite || !passes.is_empty(), "no checked rewrite available");
     store.json("output.casm.json", &casm)?;
     let report = json!({
-        "format": if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
+        "format": if options.compact_arithmetic {"hc-offchain/arithmetic/v1"} else if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
         "gas":options.preserve_gas,"lowering":scopes,"rewrites":passes,
         "structured":structured,"sierra_sha256":hc_core::sha256_hex(source),
         "output_words":casm["bytecode"].as_array().context("missing bytecode")?.len(),

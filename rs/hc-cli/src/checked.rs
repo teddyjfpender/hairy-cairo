@@ -249,13 +249,19 @@ impl Evidence<'_> {
         self.check_format(bytes, costs, reject_external, "hc-check/sierra-casm/v1")
     }
 
-    pub(crate) fn verify_product_receipt(
+    pub(crate) fn verify_compact_receipt(
         &self,
         bytes: &[u8],
         costs: &[u8],
         reject_external: bool,
+        arithmetic: bool,
     ) -> Result<serde_json::Map<String, Value>> {
-        self.check_format(bytes, Some(costs), reject_external, "hc-check/sierra-casm-products/v1")
+        let format = if arithmetic {
+            "hc-check/sierra-casm-arithmetic/v1"
+        } else {
+            "hc-check/sierra-casm-products/v1"
+        };
+        self.check_format(bytes, Some(costs), reject_external, format)
     }
 
     fn check_format(
