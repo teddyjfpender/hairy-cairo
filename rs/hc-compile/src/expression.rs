@@ -110,6 +110,25 @@ impl CellExpr {
         }
     }
 
+    /// Advance live references without copying arbitrary-precision immediates.
+    /// A failed update invalidates the entire branch being constructed.
+    pub(crate) fn rebase(&mut self, change: ApChange) -> Option<()> {
+        let ApChange::Known(n) = change else {
+            return self.can_apply_unknown().then_some(());
+        };
+        match self {
+            Self::Deref(c) | Self::DoubleDeref(c, _) => *c = cell_apply_known(n, *c)?,
+            Self::Imm(_) => {}
+            Self::BinOp(_, a, b) => {
+                *a = cell_apply_known(n, *a)?;
+                if let DerefOrImm::Deref(c) = b {
+                    *c = cell_apply_known(n, *c)?;
+                }
+            }
+        }
+        Some(())
+    }
+
     /// The cell, if a plain deref.
     pub fn to_deref(&self) -> Option<CellRef> {
         match self {
@@ -170,6 +189,41 @@ impl fmt::Display for CellExpr {
                     CellOperator::Div => "/",
                 };
                 write!(f, "{a} {op} {b}")
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn in_place_rebasing_matches_reference_for_all_operands() {
+        let cells = [CellRef::fp(-1), CellRef::ap(i16::MIN), CellRef::ap(-1), CellRef::ap(12)];
+        let wide = BigInt::from(1) << 252_usize;
+        let mut values = vec![CellExpr::Imm(wide.clone())];
+        for a in cells {
+            values.push(CellExpr::Deref(a));
+            values.push(CellExpr::DoubleDeref(a, -7));
+            for op in [CellOperator::Add, CellOperator::Sub, CellOperator::Mul, CellOperator::Div] {
+                values.push(CellExpr::BinOp(op, a, DerefOrImm::Imm(wide.clone())));
+                for b in cells {
+                    values.push(CellExpr::BinOp(op, a, DerefOrImm::Deref(b)));
+                }
+            }
+        }
+        for expr in values {
+            for change in [
+                ApChange::Unknown,
+                ApChange::Known(0),
+                ApChange::Known(1),
+                ApChange::Known(32767),
+                ApChange::Known(32768),
+                ApChange::Known(usize::MAX),
+            ] {
+                let mut live = expr.clone();
+                assert_eq!(live.rebase(change).map(|()| live), expr.apply_ap_change(change));
             }
         }
     }
