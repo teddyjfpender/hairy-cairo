@@ -192,9 +192,21 @@ certificate bytes and gas metadata and require complete kernel verification
 for the pinned regression floor. The [checker guide](05-lean-spec.md)
 describes which additional assumptions are reported on a complete claim.
 
-Departures from §4.1 still open: immediates and the CASM bytecode are signed decimal strings as
-upstream prints them (not `0x` hex), and the parser does not yet reject non-canonical JSON
-(principle 3).
+The v1 reader checks a closed set of keys for each object and a single
+constructor per cell expression. Only `branch_align` statements carry
+`align`, including a zero alignment. An AP change is a natural number or
+the literal `"unknown"`. The optional `inputs` object names nonempty Sierra
+and CASM paths. The caller of the three-file command selects the actual
+artifacts. Receipts bind their exact bytes. No certificate field selects
+gas authority.
+
+Malformed UTF-8 and JSON, including repeated keys after escape decoding,
+fail at the input boundary (exit 2). A well-formed JSON document outside
+the v1 schema fails with `OBL-CERT-SHAPE` (exit 1). A semantic rejection
+must identify its own obligation. Producer byte comparisons still enforce
+canonical serialization separately. The reader accepts insignificant
+whitespace and key reordering. Immediates and CASM bytecode use signed
+decimal strings as upstream prints them.
 
 ## 4.3 Obligations the checker discharges (Sierra→CASM)
 
