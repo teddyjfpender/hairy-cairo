@@ -331,6 +331,8 @@ typeApplication env path = do
     _ | n == "UnitInt", [x] <- raw -> do
       k <- constInteger env x
       pure (bounded k k)
+    _ | q == QualName ["core","sha256","u2"], null raw -> pure (bounded 0 3)
+    _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
     _ | n == "BoundedInt" && length raw == 2 -> do
       ns <- traverse (constInteger env) raw
       pure (TyCon (QualName [n]) (map (GConst . ConstInt) ns))
