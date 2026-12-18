@@ -1,4 +1,5 @@
 import HairyCairoSpec.Sierra.Libfunc
+import HairyCairoSpec.Sierra.Libfuncs.Signed
 
 /-! # Division, wide multiplication and downcasts
 
@@ -12,7 +13,7 @@ Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/felt252.rs` (`felt252
 * `downcast<From, To>` for ranges `[0, F)` and `[0, T)`: branch 0 with the value when it is
   below `T`, branch 1 (failure) otherwise; both consume one range-check cell. Only the form
   upstream lowers with a single upper-side check (`add_directional_downcast::<true>`) is
-  specified: both lower bounds `0`, `F ≤ 2^128`.
+  specified. For a zero-based source the target may also include negatives.
 -/
 
 namespace HairyCairoSpec.Sierra
@@ -49,5 +50,19 @@ theorem downcast_det (F T : Nat) : (downcast F T).Deterministic := by
   obtain ⟨rfl, rfl⟩ := h'
   rcases h with ⟨rfl, h1, rfl⟩ | ⟨rfl, h1, rfl⟩ <;>
     rcases h'' with ⟨rfl, h2, rfl⟩ | ⟨rfl, h2, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
+
+/-- A nonnegative source cannot fail at a nonpositive lower bound.
+The ordinary unsigned cast proves the full signed target test here. -/
+theorem downcast_signed {F T : Nat} {lo : Int} {p x : Felt} {b : Nat} {ys : List Value}
+    (src : x.val < F) (small : F ≤ 2 ^ 128) (lower : lo ≤ 0)
+    (h : (downcast F T).rel b [[p], [x]] ys) :
+    (b = 0 ∧ lo ≤ asInt x ∧ asInt x < T ∧ ys = [[p + 1], [x]]) ∨
+    (b = 1 ∧ (T : Int) ≤ asInt x ∧ ys = [[p + 1]]) := by
+  obtain ⟨_, _, eq, h⟩ := h
+  cases eq
+  have val : asInt x = x.val := ite_eq_left (by omega)
+  rcases h with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩
+  · exact .inl ⟨rfl, by omega, by omega, rfl⟩
+  · exact .inr ⟨rfl, by omega, rfl⟩
 
 end HairyCairoSpec.Sierra

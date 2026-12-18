@@ -310,6 +310,7 @@ lemmas =
   , ("bool_binary", "HairyCairoSpec.Refine.boolBinaryImpl_sound")
   , ("bool_not_impl", "HairyCairoSpec.Refine.boolNotImpl_sound")
   , ("bounded_div_rem", "HairyCairoSpec.Refine.rangedDivmodImpl_sound")
+  , ("bounded_div_rem_four", "HairyCairoSpec.Refine.wideDivImpl_sound")
   , ("bounded_int_constrain", "HairyCairoSpec.Refine.constrainIntImpl_sound")
   , ("bounded_int_trim", "HairyCairoSpec.Refine.trimImpl_sound")
   , ("branch_align", "HairyCairoSpec.Refine.branchAlignImpl_sound")
