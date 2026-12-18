@@ -57,9 +57,10 @@ def readJson (path : System.FilePath) : IO Json := do
 from; it must equal the digest of the Sierra file under check (`sierraDigest`, computed here by
 `Sha256.hexDigest` over the bytes read), so metadata for one program cannot be passed off as
 another's. -/
-def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
+def parseMeta (j : Json) (sierraDigest : String) (target : V1.Upstream) : Except String V1.Meta := do
   let fmt ← j.getObjValAs? String "format"
   unless fmt == "hc-meta/gas/v1" do throw s!"metadata format {fmt}, expected hc-meta/gas/v1"
+  target.require j "OBL-META-BIND"
   let bound ← match j.getObjValAs? String "sierra_sha256" with
     | .ok h => pure h
     | .error _ => throw "OBL-META-BIND: the gas metadata does not name the SHA-256 of its Sierra \
@@ -128,13 +129,13 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let p ← V1.Sierra.parse sj
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
-    let supplied ← mj.mapM (fun j => parseMeta j sdigest)
+    let supplied ← mj.mapM (fun j => parseMeta j sdigest t.upstream)
     let md : V1.Meta ← match unmetered, kj, supplied with
       | true, none, none => pure { gas := ← Gas.amountRows p (fun _ => pure 0) }
       | true, _, _ => throw "cannot mix unmetered and metered verification"
       | false, none, _ => pure (supplied.getD {})
       | false, some k, _ => do
-        let table ← Gas.Costs.parse k
+        let table ← Gas.Costs.parse k t.upstream
         for (i, ap) in table.apChanges do
           unless (t.stmts[i]?.map (·.align)) == some ap do
             throw s!"OBL-META-SOLVE: alignment differs at statement {i}"

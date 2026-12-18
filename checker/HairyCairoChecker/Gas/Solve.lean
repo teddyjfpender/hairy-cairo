@@ -51,7 +51,7 @@ structure Costs where
   entries : List (Nat × Nat)
 
 /-- Parse ordinary local costs (v1) or explicit entry constraints (v2). -/
-def Costs.parse (j : Json) : Except String Costs := do
+def Costs.parse (j : Json) (target : Upstream) : Except String Costs := do
   let fmt ← j.getObjValAs? String "format"
   let entries ← match fmt with
     | "hc-meta/gas-costs/v1" => do
@@ -66,8 +66,7 @@ def Costs.parse (j : Json) : Except String Costs := do
         pure (stmt, amount)
     | _ => throw s!"unsupported local gas costs format {fmt}"
   unless (entries.map Prod.fst).Nodup do throw "OBL-ENTRY: duplicate entry cost"
-  unless (← j.getObjValAs? String "upstream") == "cairo-lang-2.19.6" do
-    throw "OBL-META-SOLVE: unexpected local cost model version"
+  target.require j "OBL-META-SOLVE"
   let libfuncs ← (← j.getObjValAs? (Array Json) "libfuncs").toList.mapM fun l => do
     pure (← l.getObjValAs? Nat "id", ← l.getObjValAs? String "generic",
       (← l.getObjValAs? (Array Int) "branches").toList)

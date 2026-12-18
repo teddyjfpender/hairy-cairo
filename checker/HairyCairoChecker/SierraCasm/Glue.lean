@@ -520,6 +520,11 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
 
 /-- Runs every glue check; the first failure is reported with its obligation id. -/
 def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
+  if let some target := c.upstream then
+    unless target == cert.upstream do
+      throw "OBL-GLUE-INSTANCE: CASM producer and certificate upstream versions disagree"
+  if p.libfuncs.any (fun (_, d) => d.generic == "enum_match_v2") then
+    throw "OBL-GLUE-INSTANCE: enum_match_v2 has no checker rule"
   let n := p.stmts.size
   unless cert.stmts.size == n do
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"

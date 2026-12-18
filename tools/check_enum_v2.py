@@ -182,6 +182,34 @@ def refusals(args, work, src):
         raise ValueError("unproved enum_match_v2 certificate request wrote an artifact")
 
 
+def profile_checks(oracle, checker, work):
+    """Check a real metered receipt, then cross-wire one marker at a time."""
+    src = HERE.parent / "conformance" / "corpus" / "loop_sum" / "program.sierra.json"
+    casm, cert, meta, costs = paths = [work / f"profile-{i}.json" for i in range(4)]
+    run(oracle, "casm", src, "-o", casm)
+    run(oracle, "cert", src, "--claims", "registry", "-o", cert)
+    run(oracle, "gas-meta", src, "-o", meta)
+    run(oracle, "gas-costs", src, "-o", costs)
+    check = [checker, "sierra-casm-complete", src, casm, cert, "--meta", meta, "--costs", costs, "--json"]
+    run(*check)
+    markers = {"cairo-lang-2.19.6": "cairo-lang-2.22.0", "cairo-lang-2.22.0": "cairo-lang-2.19.6"}
+    wrong = markers[read(cert)["upstream"]]
+    for path in paths:
+        original = path.read_bytes()
+        data = read(path)
+        field = "producer" if path == casm else "upstream"
+        for label in (wrong, "cairo-lang-2.22.1", None):
+            if label is None:
+                del data[field]
+            else:
+                data[field] = label.replace("lang-", "lang ") if path == casm else label
+            path.write_text(json.dumps(data))
+            # Local CASM producers may carry no upstream identity at all.
+            run(*check, refuse=path != casm or label is not None)
+        path.write_bytes(original)
+    print(f"Checked {read(cert)['upstream']} receipts against mismatched, missing and unknown versions.")
+
+
 def synthetic(args, work):
     results = {}
     for n in (0, 1, 2, 3, 4, 5, 7, 8, 33, 127):
@@ -229,6 +257,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hs", "rust"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--checker", type=Path, help="verify complete receipts and reject mixed compiler profiles")
     direct = parser.add_mutually_exclusive_group()
     direct.add_argument("--replay", action="store_true", help="build the separate 2.22.0 reference with Cargo")
     direct.add_argument("--adapter", type=Path, help="reuse a locally built tools/oracle22.rs")
@@ -244,6 +273,8 @@ def main():
         work = Path(directory)
         if not args.adapter and (args.replay or args.propose or args.contracts):
             args.adapter = build(work)
+        if args.checker:
+            profile_checks(args.oracle, args.checker, work)
         synthetic(args, work)
         if args.contracts:
             contracts(args, work)

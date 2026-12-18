@@ -36,6 +36,8 @@ structure CStmt where
 
 /-- A certificate. -/
 structure Cert where
+  /-- For consistency with verifier inputs and versioned CASM producers. -/
+  upstream : Upstream
   /-- Whether every statement is claimed. -/
   complete : Bool
   /-- Words of code (constant segments, if any, follow). -/
@@ -60,8 +62,7 @@ def Cert.parse (j : Json) : Except String Cert := do
         throw s!"inputs.{key}: gas information must come from the verifier"
   let f ← j.getObjValAs? String "format"
   unless f == format do throw s!"unsupported format `{f}` (expected `{format}`)"
-  let up ← j.getObjValAs? String "upstream"
-  unless up == "cairo-lang-2.19.6" do throw s!"unsupported upstream `{up}`"
+  let upstream ← Upstream.parse j
   let complete ← match ← j.getObjValAs? String "scope" with
     | "complete" => pure true
     | "partial" => pure false
@@ -84,6 +85,6 @@ def Cert.parse (j : Json) : Except String Cert := do
       pure (← h.getObjValAs? Nat "pc", lemma)
     pure ({ pc := ← s.getObjValAs? Nat "pc", impl := ← s.getObjValAs? String "impl",
             align := (s.getObjValAs? Nat "align").toOption.getD 0, branches, hints } : CStmt)
-  pure ⟨complete, codeSize, params, entries, stmts.toArray⟩
+  pure ⟨upstream, complete, codeSize, params, entries, stmts.toArray⟩
 
 end HairyCairoChecker.V1

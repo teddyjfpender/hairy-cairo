@@ -13,6 +13,8 @@ open Lean (Json)
 
 /-- A parsed CASM program. -/
 structure Casm where
+  /-- Independent compiler labels are not upstream versions. -/
+  upstream : Option Upstream
   /-- The words. -/
   bytecode : Array Int
   /-- The hints of each hinted instruction, by start address, in increasing order. -/
@@ -38,7 +40,16 @@ def Casm.parse (j : Json) : Except String Casm := do
     last := some pc
     let hs ← (← getList i "hints").mapM (·.getStr?)
     unless hs.isEmpty do hinted := hinted.push (pc, hs)
-  pure ⟨words.toArray, hinted.toList⟩
+  let upstream : Option Upstream ← match j.getObjVal? "producer" with
+    | .error _ => pure none
+    | .ok label => do
+      match ← label.getStr? with
+      | "cairo-lang 2.19.6" | "cairo-lang-2.19.6" => pure (some .cairo219)
+      | "cairo-lang 2.22.0" | "cairo-lang-2.22.0" => pure (some .cairo222)
+      | s =>
+        if s.startsWith "cairo-lang" then throw s!"unsupported CASM producer {s}"
+        else pure none
+  pure ⟨upstream, words.toArray, hinted.toList⟩
 
 /-- The words of the program at `[pc, pc + n)`. -/
 def Casm.slice (c : Casm) (pc n : Nat) : List Int :=
