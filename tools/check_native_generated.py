@@ -37,6 +37,53 @@ def unary(*values):
     return tuple((x,) for x in dict.fromkeys(values))
 
 
+def gas_cases():
+    """Make both gas counters observable before and after each operation.
+
+    The returned gas values participate in the same strict equality as all
+    other outputs. Runtime inputs cover both sides of each branch and varying
+    recursion depths. In unmetered builds the counters should stay at zero.
+    """
+    felt, small = "felt252", "u32"
+    cases = (
+        ("literal", "", felt, felt, "x + 1"),
+        ("multiply", "", felt, felt, "x * x + x * 6 + 9"),
+        ("call", "#[inline(never)] fn square(x: felt252) -> felt252 { x*x }",
+         felt, felt, "square(x) + 3"),
+        ("box", "#[inline(never)] fn first(x: Box<(u32,u64)>) -> u32 { let (a,_) = x.unbox(); a }",
+         small, small, "first(BoxTrait::new((x,5)))"),
+        ("branch", "", felt, felt, "if x == 0 { 5 } else { 9 }"),
+        ("branch_work", "", felt, felt, "if x == 0 { 5 } else { x*x + x + 9 }"),
+        ("u32_add", "", small, small, "x + 1"),
+        ("u32_mul", "", small, small, "x * 4"),
+        ("u32_cmp", "", small, felt, "if x < 4 { 3 } else { 5 }"),
+        ("cast", "", felt, small, "x.try_into().unwrap()"),
+        ("cast_ok", "", small, felt, "x.into()"),
+        ("abs", "", felt, felt, "if x != 0 { x } else { 1 }"),
+        ("range", "", small, felt, "{ let mut s=0; for i in 0..x { s += i.into(); }; s }"),
+        ("while", "", small, felt, "{ let mut i=0; let mut y=0; while i<x { y+=i.into(); i+=1; }; y }"),
+        ("arr", "", felt, small, "array![x,1,2].len()"),
+        ("arr_get", "", small, felt, "*array![1,2,3,4,5,6,7,8,9,10,11].at(x)"),
+        ("rec", "fn rec(x:u32) -> felt252 { if x == 0 { 1 } else { rec(x-1) * 11 } }",
+         small, felt, "rec(x)"),
+        ("fib", "fn rec(x:u32,a:felt252,b:felt252) -> felt252 { if x == 0 { a } else { rec(x-1,b,a+b) } }",
+         small, felt, "rec(x,0,1)"),
+    )
+    for name, prefix, arg, result, expr in cases:
+        yield Case(f"gas_{name}", f"""
+            use core::testing::{{get_available_gas, get_unspent_gas}};
+            {prefix}
+            fn main(x: {arg}) -> ({result}, u128, u128, u128, u128) {{
+                let before = get_unspent_gas();
+                let start = get_available_gas();
+                let value = {expr};
+                let after = get_unspent_gas();
+                let end = get_available_gas();
+                (value, before, start, after, end)
+            }}
+            """, unary(0, 1, 5, 12))
+
+
 def generate(seed: int):
     rng = random.Random(seed)
     for width in (8, 16, 32, 64, 128):
@@ -71,6 +118,25 @@ def generate(seed: int):
                 (n + 1, n - 1)
             }}
             """, unary(PRIME - limit, PRIME - limit + 1, 0, limit - 2, limit - 1))
+    yield from gas_cases()
+    yield Case("private_array_effects", """
+        fn advance(ref n: felt252) -> felt252 { n += 1; n }
+        fn main(mut n: felt252) -> (felt252, u32, felt252) {
+            let len = array![advance(ref n), advance(ref n), n].len();
+            let more = array![n, n + 1];
+            let observed = more.len();
+            (n, len + observed, *more.at(1))
+        }
+        """, unary(0, 5, PRIME - 1))
+    yield Case("signed_range", """
+        fn main(low: felt252, high: felt252) -> felt252 {
+            let a: i16 = low.try_into().unwrap();
+            let b: i16 = high.try_into().unwrap();
+            let mut result = 0;
+            for i in a..b { result = result * 5 + i.into(); };
+            result
+        }
+        """, ((0, 0), (3, 1), (PRIME-4, 4), (PRIME-32768, PRIME-32766), (32764, 32767)))
     for i in range(3):
         step, limit, radix = rng.randrange(2, 6), rng.randrange(10, 21), rng.randrange(2, 31)
         inputs = unary(0, 1, step - 1, step, limit, limit + 1, limit * 3)

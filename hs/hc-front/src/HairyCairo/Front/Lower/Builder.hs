@@ -87,8 +87,13 @@ at sp action = do
   modify' (\s -> s {location = old})
   pure x
 
+-- A nonpanicking procedure carries only its implicit and ref outputs.
+-- Unit is still part of a PanicResult's success tuple when it may panic.
+voidResult :: FnDecl -> Bool
+voidResult f = fnNoPanic f && fnReturn f == unit
+
 outputs :: FnDecl -> [Ty]
-outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f]
+outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f | not (voidResult f)]
 
 returns :: FnDecl -> [Ty]
 returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
@@ -352,7 +357,7 @@ finish :: LVar -> Build a
 finish v = do
   f <- currentFn
   refs <- traverse (getVar . paramVar) (filter paramRef (fnParams f))
-  let args = refs <> [v]
+  let args = refs <> [v | not (voidResult f)]
   cleanup args
   bs <- traverse getImplicit (fnImplicits f)
   ret <- if fnNoPanic f then pure args else do
@@ -366,15 +371,17 @@ functionCall tailPosition q raw args = do
   f <- findFn q
   refs <- traverse (takeRef . fst) [(x,p) | (x,p) <- zip raw (fnParams f), paramRef p]
   let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
-      consume outs = case reverse outs of
-        value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
-        [] -> failAt "function with no result"
+      consume outs
+        | voidResult f = zipWithM_ setVar refs outs >> unitValue
+        | otherwise = case reverse outs of
+            value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
+            [] -> failAt "function with no result"
   outs <- effect (fnImplicits f) (Op "function_call" [UserFn q]) args rets
   caller <- currentFn
   live <- gets resources
-  -- Forward panic results intact only when both success and failure have
+  -- Forward the callee result intact only when both success and failure have
   -- the same layout and no local cleanup or ref reordering is required.
-  when (tailPosition && not (fnNoPanic f) && not (fnNoPanic caller)
+  when (tailPosition && fnNoPanic f == fnNoPanic caller && fnReturn f == fnReturn caller
         && refs == map paramVar (filter paramRef (fnParams caller))
         && outputs f == outputs caller && Set.null live) $ do
     builtins <- traverse getImplicit (fnImplicits caller)

@@ -50,7 +50,7 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
   ELet p rhs body -> expression rhs >>= bind p >> tailExpression body
   ESeq a b -> expression a >> tailExpression b
   EIf cond yes no -> condition cond (emitResult yes) (emitResult no)
-  EMatch value arms -> expression value >>= \v -> matchValue emitResult v arms
+  EMatch value arms -> matchExpression emitResult value arms
   ECall (CallFn q []) args -> arguments args >>= functionCall True q args
   _ -> expression e
 
@@ -76,7 +76,7 @@ expression (Expr ty sp kind) = at sp $ case kind of
   ESnapshot x -> expression x >>= snapshot
   EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
   EIf cond yes no -> condition cond (expression yes) (expression no)
-  EMatch value arms -> expression value >>= \v -> matchValue expression v arms
+  EMatch value arms -> matchExpression expression value arms
   EReturn x -> emitResult x
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
@@ -131,6 +131,23 @@ bind p v = case p of
       values <- deconstruct v
       unless (length fields == length values) (failAt "product binding arity")
       zipWithM_ bind fields values
+
+-- The integer iterator replaces its state only on the nonempty arm.
+-- The empty arm still owns the original range if the loop exits by ref.
+matchExpression :: (Expr -> Build LVar) -> Expr -> [MatchArmC] -> Build LVar
+matchExpression lowerArm value arms = case (exprKind value, arms) of
+  (EIntrinsic "int_range_pop_front" _ [Expr range@(App "IntRange" t) _ (ERef iter)],
+   [MatchArmC (PVariant _ 0 p) body, MatchArmC (PVariant _ 1 PWild) stop]) -> do
+    current <- getVar iter
+    split [] (typed "int_range_pop_front" t) [current]
+      [ ([],const (lowerArm stop))
+      , ([range,t], \vs -> do
+            [next,x] <- pure vs
+            setVar iter next
+            bind p x
+            lowerArm body)
+      ]
+  _ -> expression value >>= \v -> matchValue lowerArm v arms
 
 matchValue :: (Expr -> Build LVar) -> LVar -> [MatchArmC] -> Build LVar
 matchValue lowerArm v arms = do
@@ -208,6 +225,10 @@ intrinsic op gs t raw xs = do
         _ -> refuse ("array receiver " <> tyName firstTy)
       unwrap a failArm = enumCase a [pure, failArm]
   case (op,t,xs) of
+    ("int_range_try_new",App "IntRange" item,[lo,hi]) -> do
+      -- On reversed input Cairo constructs an empty range in the error arm.
+      let keep = ([t], \vs -> do [v] <- pure vs; pure v)
+      split [rc] (typed "int_range_try_new" item) [lo,hi] [keep,keep]
     ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
       [([], const unitValue), ([], const (panic "Out of gas"))]
     ("assert",_,[cond,msg]) -> branchBool cond unitValue (panicFelt msg)

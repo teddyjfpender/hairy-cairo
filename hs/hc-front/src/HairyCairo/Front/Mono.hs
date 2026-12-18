@@ -7,6 +7,7 @@ module HairyCairo.Front.Mono (monomorphise, liftLoops, calls, descendants, mapCh
 import Control.Monad.State.Strict (State, get, put, runState)
 import Data.Foldable (toList)
 import Data.Functor.Identity (Identity (..))
+import Data.List (nub)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
@@ -132,7 +133,14 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               writes = Set.fromList ([v | Expr _ _ (EAssign v _) <- descendants body]
                                   <> [v | Expr _ _ (ERef v) <- descendants body])
               byRef v t = Set.member v writes || not (copyable p t)
-              params = [Param v t (byRef v t) | (v,t) <- Map.toAscList (captures body)]
+              free = captures body
+              access e = case exprKind e of
+                EVar v -> [v]
+                ERef v -> [v]
+                EAssign v _ -> [v]
+                _ -> []
+              params = [Param v t (byRef v t) | v <- nub (concatMap access (descendants body)),
+                                                  Just t <- [Map.lookup v free]]
               args = [Expr t sp (if ref then ERef v else EVar v) | Param v t ref <- params]
               call = Expr ret sp (ECall (CallFn fnId []) args)
               returning e = Expr never sp (EReturn e)

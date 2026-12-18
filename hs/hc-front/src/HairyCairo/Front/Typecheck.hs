@@ -520,16 +520,27 @@ forExpr env sp pat iterable body = do
       hi <- expression env end
       let t = exprTy lo
       unify sp t (exprTy hi)
-      bound <- newVar
       (p,b) <- user t
-      let now = variable t iter
-      test <- binary sp S.BLT now (variable t bound)
-      one <- number sp t 1
-      inc <- binary sp S.BPlus now one
-      let advance = Expr unit sp (EAssign iter inc)
-          arm = letExpr sp p now (seqExpr sp advance b)
-      branch <- choose sp test arm stop
-      pure (letExpr sp (PBind iter) lo (letExpr sp (PBind bound) hi (loop branch)))
+      item <- walk t
+      case integerWidth item of
+        Just (_,w) | w <= 128 -> do
+          let range = App "IntRange" item
+              make = intrinsic sp "int_range_try_new" range [lo,hi]
+              next = intrinsic sp "int_range_pop_front" (option item) [Expr range sp (ERef iter)]
+              match = Expr unit sp (EMatch next
+                [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
+                , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
+          pure (letExpr sp (PBind iter) make (loop match))
+        _ -> do
+          bound <- newVar
+          let now = variable t iter
+          test <- binary sp S.BLT now (variable t bound)
+          one <- number sp t 1
+          inc <- binary sp S.BPlus now one
+          let advance = Expr unit sp (EAssign iter inc)
+              arm = letExpr sp p now (seqExpr sp advance b)
+          branch <- choose sp test arm stop
+          pure (letExpr sp (PBind iter) lo (letExpr sp (PBind bound) hi (loop branch)))
     _ -> do
       value <- expression env iterable
       t <- walk (exprTy value)

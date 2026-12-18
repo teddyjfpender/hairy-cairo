@@ -73,15 +73,27 @@ aliases fn initial = foldl' add initial statements
           in seen <> Set.fromList stable
     add seen _ = seen
 
+fixedValues :: LFunction -> Live
+fixedValues fn = aliases fn (Set.fromList (lfnParams fn)) <>
+                 Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
+                                 , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
+
+-- Enabling AP tracking over a join has no benefit if the only surviving
+-- values are already fp-relative, constants, or freshly packed on each
+-- incoming edge. Count locals needed by unknown calls independently.
+needsTracking :: Set QualName -> LFunction -> Set BlockId
+needsTracking unknown fn =
+  let demand = demandOf fn
+      fixed = fixedValues fn <> locals unknown (Map.keysSet (lfnBlocks fn)) fn demand
+  in Set.fromList [to | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)
+                      , (v,w) <- bindings demand to pairs, v == w, Set.notMember v fixed]
+
 -- Unknown ap changes destroy ap-relative references. An argument already
 -- resides at a fixed fp offset. A temporary surviving a join must likewise
 -- have a stable address, or be a freshly packed block parameter.
 locals :: Set QualName -> Set BlockId -> LFunction -> Demand -> Live
-locals unknown tracked fn d = foldMap scan (lfnBlocks fn) Set.\\ fixed
+locals unknown tracked fn d = foldMap scan (lfnBlocks fn) Set.\\ fixedValues fn
   where
-    fixed = aliases fn (Set.fromList (lfnParams fn)) <>
-            Set.fromList [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
-                            , Invoke (Op "const_as_immediate" _) [] [v] <- ss]
     scan (LBlock ss end) =
       let cross = case end of
             EndGoto b pairs | Set.notMember b tracked -> Set.fromList [v | (v, w) <- bindings d b pairs, v == w]
@@ -273,14 +285,41 @@ prepare direct immediate plus (Op name _) original args
         pure [(v,v) | not (builtin || rhs || append || Set.member src direct)]
       pack (concat stores)
 
+-- Reuse the stack arguments already packed by every predecessor of a
+-- join. All incoming edges must push the same variables. Place the
+-- first call's prefix at the top of that stack. An intervening
+-- stack effect, a duplicate, or a live-through prefix falls back to the
+-- ordinary materialisation path.
+joinStacks :: LFunction -> Demand -> Map BlockId ([LVar],[LVar],Int)
+joinStacks fn demand = Map.mapMaybeWithKey plan incoming
+  where
+    incoming = Map.fromListWith (<>)
+      [(to,[Set.fromList [dst | (dst,src) <- bindings demand to pairs, dst /= src]])
+      | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)]
+    transparent (Invoke (Op op _) _ _) =
+      op `elem` ["disable_ap_tracking","enable_ap_tracking","store_local","const_as_immediate"]
+    plan bid (vars:rest)
+      | not (Set.null vars) && all (== vars) rest
+      , Just (LBlock ss _) <- Map.lookup bid (lfnBlocks fn)
+      , let (prologue,body) = span transparent ss
+      , Invoke (Op "function_call" _) args _ : _ <- body
+      , let prefix = takeWhile (`Set.member` vars) args
+      , let top = Set.fromList prefix
+      , not (null prefix) && Set.size top == length prefix
+      , all (\(Invoke _ inputs outs) -> all (`Set.notMember` top) (inputs <> outs)) prologue =
+          Just (Set.toAscList (vars Set.\\ top) <> prefix, prefix, length prologue)
+    plan _ _ = Nothing
+
 linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = traverse (lineariseFn prog (unknownCalls fns)) fns
 
 lineariseFn :: Program -> Set QualName -> LFunction -> Either FrontError LFunction
 lineariseFn prog unknown raw = do
-  let (tracked,scheduled) = placement unknown (foldPrivateArrays prog (boxedProjection raw))
+  let reduced = foldPrivateArrays prog (boxedProjection raw)
+      (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
       fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
+      joins = joinStacks fn d
       plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                              , Invoke (Op "array_append" _) _ [v] <- statements]
       direct = aliases fn $ Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
@@ -295,6 +334,8 @@ lineariseFn prog unknown raw = do
                               , op `elem` ["bounded_int_trim_min", "bounded_int_trim_max",
                                            "enum_match", "enum_snapshot_match", "withdraw_gas"]
                               , MatchArmL _ outs <- arms, v <- outs]
+                        <> [v | LBlock _ (EndMatch (Op "int_range_pop_front" _) _ arms) <- Map.elems (lfnBlocks fn)
+                              , MatchArmL _ [_,v] <- arms]
                         <> [v | LBlock _ (EndGoto _ pairs) <- Map.elems (lfnBlocks fn), (v,_) <- pairs])
       immediate = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                           , Invoke (Op "const_as_immediate" _) _ [v] <- statements]
@@ -309,9 +350,13 @@ lineariseFn prog unknown raw = do
           EndMatch (Op "unsafe_panic" _) _ [] -> pure []
           _ -> destruct prog (available Set.\\ required)
         let previous = Nothing : map Just ss
-        body <- fmap concat $ forM (zip3 previous ss afters) $ \(prev,Invoke op args outs,after) -> do
+        body <- fmap concat $ forM (zip [0..] (zip3 previous ss afters)) $ \(pos,(prev,Invoke op args outs,after)) -> do
           (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
           prefix <- case (prev,op) of
+            (_,Op "function_call" _)
+              | Just (_,stack,firstCall) <- Map.lookup bid joins, pos == firstCall,
+                take (length stack) values == stack ->
+                  let rest = drop (length stack) values in pack (zip rest rest)
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
               | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
             _ -> prepare direct immediate plus op args values
@@ -336,7 +381,10 @@ lineariseFn prog unknown raw = do
             stores <- prepare direct immediate plus op args values
             pure (dups <> stores, EndMatch op values arms)
           EndGoto to pairs -> do
-            let (unchanged, changed) = foldl' split (Set.empty, []) (bindings d to pairs)
+            let (unchanged, pending) = foldl' split (Set.empty, []) (bindings d to pairs)
+                changed = case Map.lookup to joins of
+                  Nothing -> pending
+                  Just (order,_,_) -> [(dst,src) | dst <- order, Just src <- [lookup dst pending]]
                 split (keep, pushed) pair@(dst, src)
                   | dst == src = (Set.insert dst keep, pushed)
                   | otherwise = (keep, pair : pushed)

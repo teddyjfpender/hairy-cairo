@@ -60,8 +60,8 @@ defer = delay movable (const False)
 -- whose converging arms contain no further unknown calls can start its own
 -- known AP region. This lets branch_align handle the join without spilling
 -- every value used after the join. The lowered graph has only forward edges.
-placement :: Unknown -> LFunction -> (Set BlockId, LFunction)
-placement unknown fn
+placement :: Unknown -> Set BlockId -> LFunction -> (Set BlockId, LFunction)
+placement unknown needed fn
   | not (Set.member (lfnName fn) unknown) =
       (Map.keysSet blocks, fn {lfnBlocks = fmap move blocks})
   | otherwise =
@@ -97,6 +97,7 @@ placement unknown fn
       | Just (EndMatch _ _ (_ : _ : _)) <- lblockEnd <$> Map.lookup bid blocks
       , let (allIds, shared) = foldl' overlap (Set.empty,Set.empty) (edges bid)
       , Just join <- find (`Set.member` shared) order
+      , Set.member join needed
       , let region = allIds Set.\\ reach join
       , all known region =
           ( Set.insert join (covered <> region)

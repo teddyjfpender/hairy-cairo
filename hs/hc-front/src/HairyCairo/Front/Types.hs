@@ -75,7 +75,7 @@ tyName = \case
       , ("NonZero", "zeroable"), ("Result", "result"), ("Option", "option")
       , ("Panic", "panics"), ("PanicResult", "panics"), ("LoopResult", "internal")
       , ("bytes31", "bytes_31"), ("ByteArray", "byte_array")
-      , ("BoundedInt", "internal::bounded_int"), ("Felt252Dict", "dict")
+      , ("IntRange", "ops::range::internal"), ("BoundedInt", "internal::bounded_int"), ("Felt252Dict", "dict")
       , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
       , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
       , ("ContractAddress", "starknet::contract_address"), ("ClassHash", "starknet::class_hash")
