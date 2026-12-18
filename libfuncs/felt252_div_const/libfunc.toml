@@ -3,8 +3,7 @@
 id = "felt252_div_const"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Scalar"
-proof_scope = "equation"
-notes = "feltOpConstImpl_sound specializes the two-input relation at the immediate given in Sierra."
+notes = "The CASM multiplication equation determines the unique executable quotient by CairoPrime.div_iff, using the proved primality of the Cairo modulus and a nonzero denominator."
 
 [upstream]
 version = "2.19.6"

@@ -146,7 +146,7 @@ DICTIONARY_SCOPES = {
 }
 PROOF_SCOPES = {
     *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",
-    "gas_metadata", "equation", "runtime_table", "runtime_return",
+    "gas_metadata", "runtime_table", "runtime_return",
 }
 MIN_CORPUS = 40
 MIN_RECIPES = 200

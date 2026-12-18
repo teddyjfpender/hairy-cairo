@@ -115,6 +115,36 @@ theorem inverse?_sound {b i : Felt} (h : inverse? b = some i) : b * i = 1 := by
   · cases h; assumption
   · cases h
 
+private theorem powBits_val (a : Felt) (n k : Nat) (lt : n < 2 ^ k) :
+    (powBits a n k).val = a.val ^ n % PRIME := by
+  induction k generalizing n with
+  | zero =>
+    have eq : n = 0 := by omega
+    subst n
+    rw [Nat.pow_zero]
+    rfl
+  | succ k ih =>
+    rw [Nat.pow_succ] at lt
+    have half := ih (n/2) (by omega)
+    have square : (powBits a (n/2) k * powBits a (n/2) k).val = a.val ^ (n/2*2) % PRIME := by
+      rw [Felt.val_mul, half, ← Nat.mul_mod, Nat.pow_mul, Nat.pow_two]
+    rw [powBits]
+    split
+    · rw [square, show n/2*2 = n by omega]
+    · rw [Felt.val_mul, square, Nat.mod_mul_mod, ← Nat.pow_succ,
+          show (n/2*2).succ = n by omega]
+
+/-- The executable inversion algorithm succeeds given the Fermat identity.
+The Cairo modulus satisfies this identity by Refine.CairoPrime.fermat. -/
+theorem inverse?_complete_of_fermat {b : Felt} (h : b.val ^ (PRIME - 1) % PRIME = 1) :
+    ∃ i, inverse? b = some i := by
+  have eq : b * powBits b (PRIME - 2) 252 = 1 := by
+    apply Fin.ext
+    rw [val_mul, powBits_val _ _ _ (by decide), Nat.mul_mod_mod, Nat.mul_comm,
+        ← Nat.pow_succ, show (PRIME-2).succ = PRIME-1 by decide, h]
+    rfl
+  exact ⟨_, ite_eq_left eq⟩
+
 /-- The partial quotient used by deferred Sierra references. -/
 def div? (x b : Felt) : Option Felt := (inverse? b).map (x * ·)
 

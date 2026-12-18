@@ -55,7 +55,6 @@ proof_scope field records these additional limits in libfunc.toml.
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
 | gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
-| equation | Multiplication equation for division | Interpretation as field inversion |
 | deferred | Exact output after a checked consumer | Discharged by the whole-program kernel under ADR 0013 |
 
 The checker computes the counts for the actual implementations it checked,

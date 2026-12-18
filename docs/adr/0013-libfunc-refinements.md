@@ -267,3 +267,18 @@ A regression reorders two consumers in a valid Sierra program. All
 three producers leave that division unclaimed and the checker rejects
 a partial certificate claiming the division. Other regressions remove
 each consumer and alter the individual carry and branch constraints.
+
+## Executable field quotients
+
+For a nonzero felt252 denominator, multiplying the nonzero field
+elements by it gives a permutation. This follows from the cancellation
+law proved at the Cairo prime. Taking products and cancelling the
+nonzero product proves Fermat's little theorem. An induction on the
+bit budget connects this identity to the 252 rounds of repeated
+squaring in the executable evaluator.
+
+Consequently every well-typed division has a quotient and the CASM
+multiplication equation forces exactly that quotient. This covers
+both register and constant divisors. The former equation-only
+qualification can be removed. The ordinary Sierra precondition still
+requires a nonzero denominator. Division by zero remains undefined.

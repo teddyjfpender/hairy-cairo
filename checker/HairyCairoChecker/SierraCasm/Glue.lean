@@ -280,7 +280,6 @@ def proofScope : Impl → Option String
   | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
   | .getBuiltinCosts _ => some "runtime_table"
   | .pricedWithdrawal _ _ _ | .pricedRefund _ _ _ _ => some "gas_metadata"
-  | .feltDiv | .feltOpConst .div _ => some "equation"
   | _ => none
 
 /-- Increment the named count, keeping the order of first use. -/

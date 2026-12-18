@@ -60,7 +60,7 @@ theorem Compiled.Implements.atConst {c : Compiled} {sem : LibfuncSem} {ins : Lis
   exact h mem s t n _ ⟨hs.loaded, hs.pcBound, hs.apBound, hs.exitsOutside, hv,
     hs.typed, hs.rc, hs.total⟩ run exit
 
-/-- The constant field operations. Division remains a multiplicative equation. -/
+/-- The constant field operations. The division equation has a unique solution. -/
 def feltOpConst (op : CellOp) (k : Int) : LibfuncSem :=
   (if op = .div then felt252Div else felt252BinOp op.fn).atConst k
 
@@ -76,6 +76,13 @@ theorem feltOpConstImpl_sound {op : CellOp} {k : Int} {ins : List RefExpr} {c : 
   split <;> simp_all only [↓reduceIte]
   · exact (felt252DivImpl_sound h).atConst
   · exact (felt252BinOpImpl_sound h).atConst
+
+theorem feltOpConst_div_det (k : Int) : (feltOpConst .div k).Deterministic :=
+  LibfuncSem.atConst_det felt252Div_det k
+
+theorem feltOpConst_div_constrained {k : Int} {ins : List RefExpr} {c : Compiled}
+    (h : feltOpConstImpl .div k ins = some c) : c.HintsConstrained (feltOpConst .div k) ins :=
+  hintsConstrained (feltOpConst_div_det k) (feltOpConstImpl_sound h)
 
 /-- Preserve the counter and return a second reference for the total, with zero folded. -/
 def unspentGasImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=

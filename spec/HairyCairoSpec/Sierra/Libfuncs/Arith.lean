@@ -6,9 +6,8 @@ Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/felt252.rs` (`felt252
 `int/unsigned.rs` (`uN_wide_mul`) and `casts.rs` (`downcast`).
 
 * `felt252_div(a, b: NonZero<felt252>) -> (a / b)`. Stated as a relation: the result `r`
-  satisfies `r * b = a`. Because `P` is prime that `r` is unique, but primality of `P` is not
-  proved here (Lean core has no certificate for it), so `felt252Div` is not shown deterministic;
-  nothing in `check_sound` needs determinism.
+  satisfies `r * b = a`. CairoPrime.div_iff identifies that equation with the unique
+  quotient computed by Felt.div? for every nonzero denominator.
 * `uN_wide_mul(a, b) -> (a * b)` for `N ≤ 64`: the product as an integer (it fits in a cell).
 * `downcast<From, To>` for ranges `[0, F)` and `[0, T)`: branch 0 with the value when it is
   below `T`, branch 1 (failure) otherwise; both consume one range-check cell. Only the form

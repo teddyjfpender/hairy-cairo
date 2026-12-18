@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Block
+import HairyCairoSpec.Refine.Quotient
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Uint
 import HairyCairoSpec.Refine.Libfuncs.Divmod
@@ -108,6 +109,26 @@ theorem felt252DivImpl_sound {ins : List RefExpr} {c : Compiled}
       have e : (((s.ap + 1 : Nat) : Int) + -1).toNat = s.ap := by omega
       rw [e, hr0]
     simp [evalRefs, RefExpr.eval, CellExpr.eval, this]
+
+/-- The field equation determines the executable quotient, including zero numerators. -/
+theorem felt252Div_result {a b : Felt} (nz : b ≠ 0) {br : Nat} {ys}
+    (h : felt252Div.rel br [[a], [b]] ys) :
+    br = 0 ∧ ∃ q, ys = [[q]] ∧ Felt.div? a b = some q := by
+  obtain ⟨rfl, x, y, q, hxy, rfl, eq⟩ := h
+  simp only [List.cons.injEq, and_true] at hxy
+  obtain ⟨rfl, rfl⟩ := hxy
+  exact ⟨rfl, q, rfl, (CairoPrime.div_iff nz).mp eq⟩
+
+theorem felt252Div_det : felt252Div.Deterministic := by
+  rintro ins b b' outs outs' ⟨x, y, rfl, nz⟩ h h'
+  obtain ⟨rfl, q, rfl, eq⟩ := felt252Div_result nz h
+  obtain ⟨rfl, q', rfl, eq'⟩ := felt252Div_result nz h'
+  cases Option.some.inj (eq.symm.trans eq')
+  exact ⟨rfl, rfl⟩
+
+theorem felt252DivImpl_constrained {ins : List RefExpr} {c : Compiled}
+    (h : felt252DivImpl ins = some c) : c.HintsConstrained felt252Div ins :=
+  hintsConstrained felt252Div_det (felt252DivImpl_sound h)
 
 /-! ## `uN_wide_mul` -/
 
