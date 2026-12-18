@@ -11,6 +11,7 @@ module HairyCairo.Compile.ApChange
   , libfuncApChanges
   , Metadata (..)
   , computeMetadata
+  , computeMetadataWithEntryCosts
   , apMetadata
   ) where
 
@@ -216,10 +217,14 @@ data Metadata = Metadata
 -- pre-costs, then ap changes (which the pre-costs feed), then post-costs (which the ap changes
 -- feed).
 computeMetadata :: Program -> Registry -> Either String Metadata
-computeMetadata prog reg = do
+computeMetadata = computeMetadataWithEntryCosts Map.empty
+
+-- | Apply entry-statement constraints in the post-cost solve only.
+computeMetadataWithEntryCosts :: Map Int Int -> Program -> Registry -> Either String Metadata
+computeMetadataWithEntryCosts entries prog reg = do
   pre <- computePrecost prog reg
   (values, functions) <- computeApChanges prog reg (gasValue pre)
-  post <- computePostcost prog reg (\i -> Map.findWithDefault 0 i values) pre
+  post <- computePostcostWithEntryCosts entries prog reg (\i -> Map.findWithDefault 0 i values) pre
   pure (Metadata values functions (combineGas pre post))
 
 -- | Upstream's explicit unmetered mode disables wallet checks. Queries

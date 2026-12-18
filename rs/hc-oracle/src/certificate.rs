@@ -42,8 +42,17 @@ pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
 /// amounts were computed from (`sierra_bytes`); the checker recomputes it from the file under
 /// check and rejects metadata for any other program (OBL-META-BIND).
 pub fn gas_meta(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
-    let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    gas_meta_with_config(program, sierra_bytes, MetadataComputationConfig::default())
+}
+
+/// Export gas observations with the requested upstream cost constraints.
+/// The observations do not certify or bind externally provided entry costs.
+pub fn gas_meta_with_config(
+    program: &Program,
+    sierra_bytes: &[u8],
+    config: MetadataComputationConfig,
+) -> Result<Value> {
+    let builder = RunnableBuilder::new(program.clone(), Some(config))?;
     let values = &builder.metadata().gas_info.variable_values;
     let mut gas = Vec::new();
     let mut token_usages = Vec::new();

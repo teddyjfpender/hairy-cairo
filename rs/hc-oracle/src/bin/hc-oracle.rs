@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
+use cairo_lang_sierra::program::Program;
+use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
 use hc_oracle::{casm, certificate, compile, corelib, libfuncs, lowered, run, sierra};
 
@@ -48,6 +50,9 @@ enum Command {
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
+        /// Prescribe Const costs by function entry statement (JSON object).
+        #[arg(long, conflicts_with = "no_gas")]
+        entry_costs: Option<PathBuf>,
         /// Lower unmetered Sierra using only the AP solver.
         #[arg(long)]
         no_gas: bool,
@@ -84,6 +89,9 @@ enum Command {
     /// each withdrawal, redeposit or unspent gas query, the input of `hc-check --meta`.
     GasMeta {
         sierra: PathBuf,
+        /// Prescribe Const costs by function entry statement (JSON object).
+        #[arg(long)]
+        entry_costs: Option<PathBuf>,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -108,6 +116,28 @@ enum Command {
 enum ClaimsArg {
     Baseline,
     Registry,
+}
+
+fn entry_config(
+    program: &Program,
+    input: Option<&Path>,
+    output: &Path,
+) -> Result<MetadataComputationConfig> {
+    let Some(path) = input else { return Ok(MetadataComputationConfig::default()) };
+    if output.try_exists()? {
+        ensure!(path.canonicalize()? != output.canonicalize()?, "entry cost input aliases output");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let a = path.metadata()?;
+            let b = output.metadata()?;
+            ensure!((a.dev(), a.ino()) != (b.dev(), b.ino()), "entry cost input aliases output");
+        }
+    }
+    let raw =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let costs = hc_core::entry::parse(&raw).map_err(|e| anyhow!("{e}"))?;
+    casm::entry_config(program, &costs)
 }
 
 fn write(path: &Path, contents: &str) -> Result<()> {
@@ -139,9 +169,12 @@ fn main() -> Result<()> {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
         }
-        Command::Casm { sierra: input, output, no_gas } => {
+        Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;
-            let artifact = casm::sierra_to_casm_with(&program, !no_gas)?;
+            let config = (!no_gas)
+                .then(|| entry_config(&program, entry_costs.as_deref(), &output))
+                .transpose()?;
+            let artifact = casm::sierra_to_casm_config(&program, config)?;
             write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
         }
         Command::Run { sierra: input, entry, args, no_gas } => {
@@ -165,10 +198,13 @@ fn main() -> Result<()> {
             let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;
         }
-        Command::GasMeta { sierra: input, output } => {
+        Command::GasMeta { sierra: input, output, entry_costs } => {
             let program = sierra::read_json(&input)?;
             let bytes = std::fs::read(&input)?;
-            let meta = hc_core::to_canonical(&certificate::gas_meta(&program, &bytes)?)?;
+            let config = entry_config(&program, entry_costs.as_deref(), &output)?;
+            let meta = hc_core::to_canonical(&certificate::gas_meta_with_config(
+                &program, &bytes, config,
+            )?)?;
             write(&output, &(meta + "\n"))?;
         }
         Command::GasCosts { sierra: input, output } => {

@@ -24,10 +24,13 @@ module HairyCairo.Compile.Gas
   , costComputationSteps
   , computePrecost
   , computePostcost
+  , computePostcostWithEntryCosts
   , combineGas
   ) where
 
-import Control.Monad (foldM, when)
+import Control.Monad (foldM, forM_, when)
+import Data.Int (Int32)
+import qualified Data.IntSet as IntSet
 import Data.Foldable (toList)
 
 import qualified Data.IntMap.Strict as IntMap
@@ -409,16 +412,25 @@ combineGas a b =
 
 -- | Upstream @compute_precost_info@.
 computePrecost :: Program -> Registry -> Either String GasInfo
-computePrecost prog reg = computeCosts prog reg preContext (\(Pre m) -> Map.filter (/= 0) m)
+computePrecost prog reg = computeCosts prog reg preContext (\(Pre m) -> Map.filter (/= 0) m) Map.empty
 
 -- | Upstream @compute_postcost_info@ for the @i32@ (@Const@) cost.
 computePostcost :: Program -> Registry -> (Int -> Int) -> GasInfo -> Either String GasInfo
-computePostcost prog reg apVar pre =
-  computeCosts prog reg (postContext apVar (giVariables pre)) (\(Post v) -> if v == 0 then Map.empty else Map.singleton TConst v)
+computePostcost = computePostcostWithEntryCosts Map.empty
+
+-- | Prescribe the Const cost at selected function entry statements.
+-- The token pre-costs and AP solve are independent of this constraint.
+computePostcostWithEntryCosts :: Map Int Int -> Program -> Registry -> (Int -> Int) -> GasInfo -> Either String GasInfo
+computePostcostWithEntryCosts entries prog reg apVar pre = do
+  let starts = IntSet.fromList (map fnEntry (progFunctions prog))
+      invalid (i,v) = not (IntSet.member i starts) || v < 0 || v > fromIntegral (maxBound :: Int32)
+  when (any invalid (Map.toList entries)) (Left "invalid entry cost or statement")
+  computeCosts prog reg (postContext apVar (giVariables pre))
+    (\(Post v) -> if v == 0 then Map.empty else Map.singleton TConst v) (Map.map Post entries)
 
 -- | Upstream @compute_costs@.
-computeCosts :: CostValue c => Program -> Registry -> Context c -> (c -> Map Token Int) -> Either String GasInfo
-computeCosts prog reg ctx toMap = do
+computeCosts :: (CostValue c, Eq c) => Program -> Registry -> Context c -> (c -> Map Token Int) -> Map Int c -> Either String GasInfo
+computeCosts prog reg ctx toMap enforced = do
   costs <- traverse statementCosts (zip [0 ..] stmts)
   let costArr = IntMap.fromList (zip [0 ..] costs)
       costsAt i = IntMap.findWithDefault [] i costArr
@@ -444,7 +456,10 @@ computeCosts prog reg ctx toMap = do
         [ (if rect then rectify else id) (cxRequirement ctx (walletAt wallets) i t bc)
         | (t, bc) <- zip (branchesAt i) (costsAt i)
         ]
-      walletAt wallets i = IntMap.findWithDefault zeroC i wallets
+      -- Callers see the prescribed price throughout both solves. Keep
+      -- the body's own cost available separately to determine its excess.
+      rawWallet wallets i = IntMap.findWithDefault zeroC i wallets
+      walletAt wallets i = Map.findWithDefault (rawWallet wallets i) i enforced
       -- Upstream @no_cache_compute_wallet_at@ with @WalletInfo::merge@.
       computeWallet targets wallets i
         | isReturn i = zeroC
@@ -462,10 +477,13 @@ computeCosts prog reg ctx toMap = do
       wallets0 = prepare Nothing IntMap.empty
       targetOrder = reverse (reverseTopological n branchesAt)
       -- Upstream @handle_excess_at@ (note its early return on a finalised target).
-      handleExcess (excess, finalized) i =
+      handleExcess (inherited, finalized) i =
         let finalized' = IntMap.insert i True finalized
+            wallet = rawWallet wallets0 i
+            excess = case Map.lookup i enforced of
+              Nothing -> inherited
+              Just target -> IntMap.insert i (rectify (subC target wallet)) inherited
             current = IntMap.findWithDefault zeroC i excess
-            wallet = walletAt wallets0 i
             go ex [] = ex
             go ex ((t, bc, req) : rest)
               | IntMap.findWithDefault False t finalized' = ex
@@ -484,8 +502,13 @@ computeCosts prog reg ctx toMap = do
               then (excess, finalized')
               else (go excess (zip3 (branchesAt i) (costsAt i) (requirements wallets0 i False)), finalized')
       (excessFinal, _) = foldl handleExcess (IntMap.empty, IntMap.empty) targetOrder
-      targetValues = IntMap.fromList [(i, addC (walletAt wallets0 i) (IntMap.findWithDefault zeroC i excessFinal)) | i <- [0 .. n - 1]]
+      targetValues = IntMap.fromList [(i, addC (rawWallet wallets0 i) (IntMap.findWithDefault zeroC i excessFinal)) | i <- [0 .. n - 1]]
       walletsFinal = prepare (Just targetValues) wallets0
+  -- A straight-line body, for example, may have no way to absorb
+  -- additional gas. Verify the solved costs before exposing metadata.
+  forM_ (Map.toAscList enforced) $ \(i,target) ->
+    when (IntMap.lookup i walletsFinal /= Just target)
+      (Left ("cannot enforce cost at statement " <> show i))
   variables <- foldM (analyze costsAt branchesAt walletsFinal) Map.empty [0 .. n - 1]
   let functionCosts = Map.fromList [(fnId f, toMap (walletAt walletsFinal (fnEntry f))) | f <- progFunctions prog]
   pure (GasInfo variables functionCosts)

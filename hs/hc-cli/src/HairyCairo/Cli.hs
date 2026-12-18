@@ -17,6 +17,7 @@ import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
 import Data.List (mapAccumL, nub)
 import Data.Maybe (catMaybes)
+import Data.Map.Strict (Map)
 import qualified Data.ByteString.Lazy as LBS
 import Data.Bifunctor (first)
 import qualified Data.ByteString.Lazy.Char8 as LBS8
@@ -30,9 +31,10 @@ import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertifica
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile.IR (o2Document)
-import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInfo (siStart, siEnd), compileProgramWithGas, renderCompileError)
+import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInfo (siStart, siEnd), compileProgramWithGas, compileProgramWithEntryCosts, renderCompileError)
 import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
+import HairyCairo.Cli.EntryCosts (parseEntryCosts)
 import HairyCairo.Front (compileCairoWithEstimator, renderFrontError, unsupported)
 import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
@@ -89,6 +91,8 @@ data CompileOutputs = CompileOutputs
   -- ^ This compiler's gas metadata, in the shape of @hc-oracle gas-meta@.
   , coMetered :: Bool
   , coIR :: Maybe FilePath
+  , coEntryCosts :: Maybe FilePath
+  -- ^ A separate input mapping entry statement indices to Const gas costs.
   }
   deriving stock (Eq, Show)
 
@@ -98,6 +102,7 @@ usage =
   unlines
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
+    , "         [--entry-costs <costs.json> (metered, excludes --cert-v1 and --claims)]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources]"
@@ -122,10 +127,11 @@ parseCommand = \case
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) -> do
-    opts <- compileOptions (CompileOutputs Nothing Nothing Baseline Nothing True Nothing) rest
+    opts <- compileOptions False (CompileOutputs Nothing Nothing Baseline Nothing True Nothing Nothing) rest
     let paths = sierraPaths sierra out opts
     guard (length (nub paths) == length paths)
     guard (coMetered opts || coGasMeta opts == Nothing)
+    guard (coEntryCosts opts == Nothing || (coMetered opts && coV1 opts == Nothing))
     pure (Compile sierra out opts)
   ["cert-casm", sierra, casm, "-o", out] -> Just (CertCasm sierra casm out)
   ["sierra-sections", path] -> Just (SierraSections path)
@@ -147,16 +153,19 @@ cairoOptions opts selected = \case
   ("--cert-v1" : dst : rest) | Nothing <- certificateOutput opts -> cairoOptions opts {certificateOutput = Just dst} selected rest
   _ -> Nothing
 
-compileOptions :: CompileOutputs -> [String] -> Maybe CompileOutputs
-compileOptions outs = \case
+compileOptions :: Bool -> CompileOutputs -> [String] -> Maybe CompileOutputs
+compileOptions hasClaims outs = \case
   [] -> Just outs
-  ("--no-gas" : rest) | coMetered outs -> compileOptions outs {coMetered = False} rest
-  ("--cert" : path : rest) | Nothing <- coM0 outs -> compileOptions outs {coM0 = Just path} rest
-  ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions outs {coV1 = Just path} rest
-  ("--claims" : "baseline" : rest) -> compileOptions outs {coClaims = Baseline} rest
-  ("--claims" : "registry" : rest) -> compileOptions outs {coClaims = RegistryClaims} rest
-  ("--o2-ir" : path : rest) | Nothing <- coIR outs -> compileOptions outs {coIR = Just path} rest
-  ("--gas-meta" : path : rest) | Nothing <- coGasMeta outs -> compileOptions outs {coGasMeta = Just path} rest
+  ("--no-gas" : rest) | coMetered outs -> compileOptions hasClaims outs {coMetered = False} rest
+  ("--cert" : path : rest) | Nothing <- coM0 outs -> compileOptions hasClaims outs {coM0 = Just path} rest
+  ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions hasClaims outs {coV1 = Just path} rest
+  ("--claims" : name : rest) | not hasClaims, Nothing <- coEntryCosts outs -> do
+    claims <- lookup name [("baseline", Baseline), ("registry", RegistryClaims)]
+    compileOptions True outs {coClaims = claims} rest
+  ("--entry-costs" : path : rest) | not hasClaims, Nothing <- coEntryCosts outs ->
+    compileOptions False outs {coEntryCosts = Just path} rest
+  ("--o2-ir" : path : rest) | Nothing <- coIR outs -> compileOptions hasClaims outs {coIR = Just path} rest
+  ("--gas-meta" : path : rest) | Nothing <- coGasMeta outs -> compileOptions hasClaims outs {coGasMeta = Just path} rest
   _ -> Nothing
 
 data Placed = Placed Int Int
@@ -190,14 +199,17 @@ cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
 cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts]
 
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
-sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts]
+sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts, coEntryCosts opts]
 
 -- | Build every requested representation in memory first. In particular
 -- a refusal by the optional optimizer exporter cannot leave a Sierra file or
 -- partially overwrite an existing set of artifacts.
-compiledArtifacts :: BS.ByteString -> Program -> FilePath -> CompileOutputs -> Either Failure [ArtifactFile]
-compiledArtifacts bytes prog out (CompileOutputs cert v1 claims metaOut useGas irOut) = do
-  compiled <- case compileProgramWithGas useGas prog of
+compiledArtifacts :: BS.ByteString -> Program -> FilePath -> Maybe (Map Int Int) -> CompileOutputs -> Either Failure [ArtifactFile]
+compiledArtifacts bytes prog out entries (CompileOutputs cert v1 claims metaOut useGas irOut _) = do
+  when (entries /= Nothing && (not useGas || v1 /= Nothing || claims /= Baseline))
+    (Left (Failure "entry costs require metering and exclude ordinary v1 certificates and claims"))
+  let compile = maybe (compileProgramWithGas useGas) compileProgramWithEntryCosts entries
+  compiled <- case compile prog of
     Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
     Left err@(RegistryFailure (Registry.UnsupportedType _)) -> Left (Unsupported (renderCompileError err))
     Left err -> Left (Failure (renderCompileError err))
@@ -266,14 +278,16 @@ execute = \case
                        | Just path <- [textOutput opts]]
             extras <- case casmOutput opts of
               Nothing -> pure []
-              Just dst -> compiledArtifacts bytes prog dst
-                (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts))
+              Just dst -> compiledArtifacts bytes prog dst Nothing
+                (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts) Nothing)
             pure (base : text <> extras)
   Compile sierra out opts -> do
     bytes <- BS.readFile sierra
-    writeResult [sierra] $ do
+    entryBytes <- traverse BS.readFile (coEntryCosts opts)
+    writeResult (sierra : catMaybes [coEntryCosts opts]) $ do
+      entries <- first (Failure . ("invalid entry costs: " <>)) (traverse parseEntryCosts entryBytes)
       prog <- first Failure (readSierra bytes)
-      compiledArtifacts bytes prog out opts
+      compiledArtifacts bytes prog out entries opts
   SierraText path -> do
     parsed <- readSierra <$> BS.readFile path
     case parsed of

@@ -15,7 +15,7 @@ import HairyCairo.Cli (Failure (..), runCommand, CairoOptions (..), Frontend (..
 import TestKit (runTests, unit)
 
 none :: CompileOutputs
-none = CompileOutputs Nothing Nothing Baseline Nothing True Nothing
+none = CompileOutputs Nothing Nothing Baseline Nothing True Nothing Nothing
 
 main :: IO ()
 main =
@@ -28,6 +28,18 @@ main =
     , unit "parses registry claims and gas metadata" $
         parseCommand ["compile", "p", "-o", "o", "--cert-v1", "d", "--claims", "registry", "--gas-meta", "m"]
           == Just (Compile "p" "o" none {coV1 = Just "d", coClaims = RegistryClaims, coGasMeta = Just "m"})
+    , unit "parses constrained entry costs with gas metadata" $
+        parseCommand ["compile-sierra", "p", "-o", "o", "--entry-costs", "e", "--gas-meta", "m"]
+          == Just (Compile "p" "o" none {coEntryCosts = Just "e", coGasMeta = Just "m"})
+    , unit "entry costs conflict with no-gas, v1 claims and output aliases" $
+        let base = ["compile","p","-o","o"]
+            costs = ["--entry-costs","e"]
+            rejected opts = parseCommand (base <> opts <> costs) == Nothing &&
+                            parseCommand (base <> costs <> opts) == Nothing
+        in all rejected [["--no-gas"], ["--cert-v1","v"], ["--claims","baseline"], ["--claims","registry"],
+                         ["--entry-costs","e2"], ["--gas-meta","e"], ["--cert","e"], ["--o2-ir","e"]]
+           && all (\x -> parseCommand (base <> ["--entry-costs",x]) == Nothing) ["p","o"]
+           && parseCommand (["compile-cairo","p","-o","o"] <> costs) == Nothing
     , unit "parses structural CASM output" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--o2-ir", "ir"]
           == Just (Compile "p" "o" none {coIR = Just "ir"})

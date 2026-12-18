@@ -19,6 +19,7 @@ module HairyCairo.Compile
   , CompiledProgram (..)
   , compileProgram
   , compileProgramWithGas
+  , compileProgramWithEntryCosts
   , compileSierraJson
   , renderCompileError
   ) where
@@ -139,9 +140,18 @@ compileProgram = compileProgramWithGas True
 
 -- | Pass False for Sierra built with automatic withdrawals disabled.
 compileProgramWithGas :: Bool -> Program -> Either CompileError CompiledProgram
-compileProgramWithGas gas prog = do
+compileProgramWithGas gas = compileUsing (if gas then computeMetadata else apMetadata)
+
+-- | Compile metered Sierra with fixed Const costs at function entry
+-- statements. This does not validate a Starknet class. Ordinary Sierra
+-- certificates do not establish these additional constraints.
+compileProgramWithEntryCosts :: Map Int Int -> Program -> Either CompileError CompiledProgram
+compileProgramWithEntryCosts entries = compileUsing (computeMetadataWithEntryCosts entries)
+
+compileUsing :: (Program -> Registry -> Either String Metadata) -> Program -> Either CompileError CompiledProgram
+compileUsing solve prog = do
   reg <- either (Left . RegistryFailure) Right (buildRegistry prog)
-  md <- either (Left . MetadataError) Right ((if gas then computeMetadata else apMetadata) prog reg)
+  md <- either (Left . MetadataError) Right (solve prog reg)
   let stmts = zip [0 ..] (toList (progStatements prog))
       backwards =
         Set.fromList
