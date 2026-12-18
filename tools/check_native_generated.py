@@ -220,6 +220,29 @@ def generate(seed: int):
                 let rhs = u256 {{ low: c, high: d }};
                 lhs {symbol} rhs
             }}""", limbs)
+    yield Case("relay_checked_limbs", """
+        use core::num::traits::{CheckedAdd, CheckedSub};
+        fn main(a: u128, b: u128, c: u128, d: u128) -> Option<u256> {
+            let x = u256 { low: a, high: b };
+            let y = u256 { low: c, high: d };
+            let total = x.checked_add(y)?;
+            total.checked_sub(x)
+        }""", limbs)
+    yield Case("relay_nested_arms", """
+        fn main(x: u32, y: felt252) -> (u32, felt252) {
+            let mut z = y;
+            let v = if x == 0 {
+                z += 3;
+                None
+            } else if x == 1 {
+                z += 4;
+                Some(y + 9)
+            } else {
+                z *= y;
+                Some(y - 1)
+            };
+            match v { Some(a) => (x + 1, a + z), None => (x, z) }
+        }""", ((0, 8), (1, 9), (2, 7), (3, PRIME - 1), (2**32 - 1, 13)))
     yield Case("u256_mulmod", """
         use core::math::u256_mul_mod_n;
         fn main(x: u128, y: u128) -> u256 {

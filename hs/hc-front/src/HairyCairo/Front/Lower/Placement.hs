@@ -37,7 +37,30 @@ threadProducts prog fn = foldr visit fn (blockOrder fn)
       | otherwise = current
       where blocks = lfnBlocks current
 
-
+-- A nested match can relay an enum through several empty joins before
+-- inspecting its tag. Compose the parallel transfers on each incoming
+-- edge so the value is packed once. A target used as a libfunc arm must
+-- remain in place because it owns the libfunc's outputs.
+collapseRelays :: LFunction -> LFunction
+collapseRelays fn = foldr visit fn (blockOrder fn)
+  where
+    arms = Set.fromList [to | LBlock _ (EndMatch _ _ cases) <- Map.elems (lfnBlocks fn),
+                              MatchArmL to _ <- cases]
+    visit bid current
+      | bid /= lfnEntry fn, Set.notMember bid arms
+      , Just (LBlock [] (EndGoto next outgoing)) <- Map.lookup bid blocks
+      , Just (LBlock [] (EndMatch (Op "enum_match" _) _ _)) <- Map.lookup next blocks =
+          let count = useCount current
+              used v = count v > length [() | (_,w) <- outgoing, v == w]
+              edge (LBlock ss (EndGoto target incoming)) | target == bid =
+                let apply v = maybe v id (lookup v incoming)
+                    mapped = [(dst,apply src) | (dst,src) <- outgoing]
+                    live = [p | p@(v,_) <- incoming, used v, v `notElem` map fst mapped]
+                in LBlock ss (EndGoto next (mapped <> live))
+              edge b = b
+          in current {lfnBlocks = Map.map edge (Map.delete bid blocks)}
+      | otherwise = current
+      where blocks = lfnBlocks current
 
 -- | Thread a known variant through a match on a freshly joined enum.
 -- Each variant must arrive from exactly one predecessor and its payload
@@ -45,8 +68,9 @@ threadProducts prog fn = foldr visit fn (blockOrder fn)
 -- branch bodies or concealing an illegal reuse of a linear value. Tail
 -- calls, early returns and nested matches remain in their original arms.
 threadEnums :: LFunction -> LFunction
-threadEnums fn =
-  let fused = foldr visit fn (blockOrder fn)
+threadEnums raw =
+  let fn = collapseRelays raw
+      fused = foldr visit fn (blockOrder fn)
       blocks = lfnBlocks fused
       parents = Map.fromListWith (<>) [(to,[src]) | (src,LBlock _ (EndGoto to _)) <- Map.toList blocks]
       normalize bs to = case Map.lookup to parents of
