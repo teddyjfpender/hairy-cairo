@@ -1,7 +1,7 @@
 //! Reuse a keyed storage address, only under explicit Sierra gas repricing.
 //!
 //! The first computation keeps a duplicate of the map's felt prefix alive
-//! until the second hash. Carry the computed StorageBaseAddress in that
+//! until the second hash. Carry the computed `StorageBaseAddress` in that
 //! variable instead. Its only other permitted use is an early-exit drop.
 //! This never reuses the contents of storage or changes a syscall. The
 //! duplicate no longer consumes a Pedersen instance or address range checks.

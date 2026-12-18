@@ -210,7 +210,7 @@ impl<'a> Index<'a> {
             let decl = self.declarations[&store.libfunc];
             if decl.generic != "store_temp"
                 || decl.args != [GenericArg::Type(f.param_types[pos])]
-                || !fallthrough(store).is_some_and(|b| b.results == store.args)
+                || fallthrough(store).is_none_or(|b| b.results != store.args)
                 || self.incoming.contains(&i)
                 || !seen.insert(*arg)
             {
@@ -265,11 +265,11 @@ fn substitute(
 
 fn select(p: &SierraProgram, index: &Index<'_>, costs: &Costs) -> BTreeMap<usize, Site> {
     let mut callers = BTreeSet::new();
-    let mut callees = BTreeSet::new();
+    let mut targets = BTreeSet::new();
     let mut sites = BTreeMap::new();
     let mut largest = index.largest;
     for caller in 0..p.functions.len() {
-        if callees.contains(&caller) {
+        if targets.contains(&caller) {
             continue;
         }
         for pc in extent(p, caller) {
@@ -298,7 +298,7 @@ fn select(p: &SierraProgram, index: &Index<'_>, costs: &Costs) -> BTreeMap<usize
             let first_store = index.stores(p, caller, pc, inv, f);
             sites.insert(pc, Site { callee, body, names, first_store });
             callers.insert(caller);
-            callees.insert(callee);
+            targets.insert(callee);
         }
     }
     sites

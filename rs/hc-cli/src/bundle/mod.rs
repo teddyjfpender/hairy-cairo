@@ -110,6 +110,7 @@ pub(crate) fn run(
             options.frontend.unwrap_or(Frontend::Native),
             options.preserve_gas,
             options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
+            None,
         )?
         .bytes
     };
@@ -398,13 +399,14 @@ fn rewrite(
     Ok(Some(ir))
 }
 
-fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value> {
-    let base = lower(store, "base", source, options)?;
-    let mut scopes = json!({"base":base.scope});
-    let mut passes = Vec::new();
+fn specialize(
+    store: &mut Store,
+    base: &Lowering,
+    options: &Options,
+    passes: &mut Vec<&'static str>,
+) -> Result<Option<Value>> {
     // Specialized checks use the original statement map. A whole-entry
     // fold consumes that map, so never specialize its output a second time.
-    let mut specialized = None;
     if !options.preserve_gas
         && let Some(doc) = &base.ir
     {
@@ -429,11 +431,33 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
                 && let Some(ir) = rewrite(store, "base.sierra.json", "base.ir.json", doc, stage)?
             {
                 passes.push(stage);
-                specialized = Some(ir);
-                break;
+                return Ok(Some(ir));
             }
         }
     }
+    Ok(None)
+}
+
+fn compact_candidate(base: &Lowering, options: &Options) -> Result<bool> {
+    Ok((options.compact_products || options.compact_arithmetic)
+        && options.through >= Through::Product
+        && base.ir.is_some()
+        && (base.program.statements.iter().any(|stmt| match stmt {
+            hc_sierra::Statement::Invoke(inv) => base
+                .program
+                .libfunc(inv.libfunc)
+                .is_some_and(|d| d.generic == "u128_mul_guarantee_verify"),
+            hc_sierra::Statement::Return(_) => false,
+        }) || (options.compact_arithmetic
+            && hc_compile::compiler::has_constant_division(&base.program)
+                .map_err(|e| anyhow!("{e}"))?)))
+}
+
+fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value> {
+    let base = lower(store, "base", source, options)?;
+    let mut scopes = json!({"base":base.scope});
+    let mut passes = Vec::new();
+    let mut specialized = specialize(store, &base, options, &mut passes)?;
     let mut chosen = None;
     if !options.preserve_gas
         && specialized.is_none()
@@ -460,19 +484,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         }
     }
     let short_stage = if options.compact_arithmetic { "arithmetic" } else { "products" };
-    if (options.compact_products || options.compact_arithmetic)
-        && options.through >= Through::Product
-        && base.ir.is_some()
-        && (base.program.statements.iter().any(|stmt| match stmt {
-            hc_sierra::Statement::Invoke(inv) => base
-                .program
-                .libfunc(inv.libfunc)
-                .is_some_and(|d| d.generic == "u128_mul_guarantee_verify"),
-            hc_sierra::Statement::Return(_) => false,
-        }) || (options.compact_arithmetic
-            && hc_compile::compiler::has_constant_division(&base.program)
-                .map_err(|e| anyhow!("{e}"))?))
-    {
+    if compact_candidate(&base, options)? {
         let short = lower(store, short_stage, source, options)?;
         ensure!(
             short.casm["bytecode"].as_array().context("missing compact bytecode")?.len()

@@ -191,9 +191,8 @@ impl<'a> Analysis<'a> {
 
     fn transfer(
         &self,
-        pc: usize,
+        (pc, edge): (usize, usize),
         lf: &Libfunc,
-        edge: usize,
         args: &[Fact],
         live: &mut Live,
         results: &mut [Fact],
@@ -312,7 +311,7 @@ impl<'a> Analysis<'a> {
                     live.clone()
                 };
                 let mut results: Vec<_> = sig.vars.iter().map(|v| Fact::unknown(v.ty)).collect();
-                self.transfer(pc, lf, edge, &args, &mut env, &mut results);
+                self.transfer((pc, edge), lf, &args, &mut env, &mut results);
                 for (&var, fact) in b.results.iter().zip(results) {
                     ensure!(env.insert(var, fact).is_none(), "live variable overwritten at {pc}");
                 }

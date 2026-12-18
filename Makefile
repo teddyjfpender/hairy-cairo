@@ -165,6 +165,9 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
+	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_LEGACY) --target-cairo 2.19.6 --suite corpus
+	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC_LEGACY) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) $(HC) $(HC_HS)
 	$(PYTHON) tools/check_cert_schema.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/cert-schema.json
 	$(PYTHON) tools/check_registry_forgeries.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/registry-forgeries.json

@@ -133,7 +133,7 @@ fn reusable(
         if index.incoming.contains(&(begin + i))
             || decl.generic != "store_temp"
             || decl.args != [GenericArg::Type(f.ret_types[i])]
-            || !fallthrough(store).is_some_and(|b| b.results == [*value])
+            || fallthrough(store).is_none_or(|b| b.results != [*value])
             || values[..i].contains(source)
         {
             return false;
@@ -310,17 +310,17 @@ fn select(
         (Reverse(s.recursive_caller), Reverse(s.stores.len()), s.layout.rows, s.call)
     });
     let mut callers = BTreeSet::new();
-    let mut callees = BTreeSet::new();
+    let mut targets = BTreeSet::new();
     let mut budget = MAX_GROWTH.min(p.statements.len());
     let mut sites = Vec::new();
     for site in choices {
         let growth = site.layout.rows - 1 + 2 * usize::from(site.tracking);
         if growth <= budget
-            && !callees.contains(&site.caller)
+            && !targets.contains(&site.caller)
             && !callers.contains(&site.callee)
             && callers.insert(site.caller)
         {
-            callees.insert(site.callee);
+            targets.insert(site.callee);
             budget -= growth;
             sites.push(site);
             if sites.len() == MAX_SITES {
@@ -423,8 +423,7 @@ impl Site {
 }
 
 fn rewrite(
-    input: &Value,
-    p: &SierraProgram,
+    (input, p): (&Value, &SierraProgram),
     costs: &Costs,
     constructors: &Constructors<'_>,
     sites: &[Site],
@@ -506,7 +505,7 @@ pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
                     continue;
                 }
                 let candidate =
-                    rewrite(input, &p, entries, &constructors, sites, index.largest, strip)?;
+                    rewrite((input, &p), entries, &constructors, sites, index.largest, strip)?;
                 match valid(&candidate) {
                     Ok(()) => return Ok(candidate),
                     Err(err) if explain => eprintln!(

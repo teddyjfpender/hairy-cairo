@@ -10,6 +10,12 @@ use serde_json::{Value, json};
 
 use super::{branches, check, hash_cse, inline, narrow, share, store::Store, tail};
 
+type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each independent rewrite has a separate CLI switch"
+)]
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
     /// Trusted versioned Sierra JSON. Debug annotations keyed by statement are unsupported.
@@ -180,7 +186,6 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
     let stages: [(bool, &str, Transform); 6] = [
         (options.specialize_products, "narrow", narrow::apply),
         (options.reuse_addresses, "hash", hash_cse::apply),

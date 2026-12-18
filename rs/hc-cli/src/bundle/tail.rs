@@ -20,12 +20,17 @@ struct Site {
     fixed: BTreeSet<usize>,
 }
 
-fn analyze(p: &SierraProgram, i: usize, index: &Index<'_>, registry: &Registry) -> Option<Site> {
-    let f = &p.functions[i];
-    let body = extent(p, i);
+fn analyze(
+    program: &SierraProgram,
+    function_index: usize,
+    index: &Index<'_>,
+    registry: &Registry,
+) -> Option<Site> {
+    let function = &program.functions[function_index];
+    let body = extent(program, function_index);
     let entry = body.start;
     let at = |pc: usize| {
-        let Statement::Invoke(inv) = p.statements.get(pc)? else { return None };
+        let Statement::Invoke(inv) = program.statements.get(pc)? else { return None };
         Some(inv)
     };
     let op = |pc: usize| index.declarations.get(&at(pc)?.libfunc).copied();
@@ -37,35 +42,35 @@ fn analyze(p: &SierraProgram, i: usize, index: &Index<'_>, registry: &Registry) 
     {
         return None;
     }
-    let mut calls = body
-        .clone()
-        .filter(|&pc| at(pc).and_then(|inv| index.targets.get(&inv.libfunc)) == Some(&i));
+    let mut calls = body.clone().filter(|&pc| {
+        at(pc).and_then(|inv| index.targets.get(&inv.libfunc)) == Some(&function_index)
+    });
     let call = calls.next()?;
     if calls.next().is_some() || call + 1 >= body.end {
         return None;
     }
     let inv = at(call)?;
-    let Statement::Return(ret) = &p.statements[call + 1] else {
+    let Statement::Return(ret) = &program.statements[call + 1] else {
         return None;
     };
-    let n = f.params.len();
-    if inv.args.len() != n
+    let arity = function.params.len();
+    if inv.args.len() != arity
         || fallthrough(inv)?.results != *ret
-        || ret.len() != f.ret_types.len()
-        || call < entry + 2 + n
-        || (call - n..=call + 1).any(|pc| index.incoming.contains(&pc))
+        || ret.len() != function.ret_types.len()
+        || call < entry + 2 + arity
+        || (call - arity..=call + 1).any(|pc| index.incoming.contains(&pc))
     {
         return None;
     }
-    let formals: Vec<_> = f.params.iter().map(|a| a.0).collect();
+    let formals: Vec<_> = function.params.iter().map(|a| a.0).collect();
     let set: BTreeSet<_> = formals.iter().copied().collect();
-    if set.len() != n || inv.args.iter().copied().collect::<BTreeSet<_>>().len() != n {
+    if set.len() != arity || inv.args.iter().copied().collect::<BTreeSet<_>>().len() != arity {
         return None;
     }
     let mut fixed = BTreeSet::new();
     let (mut moved, mut saved) = (0usize, 0usize);
-    for (j, (&(x, ty), &a)) in f.params.iter().zip(&inv.args).enumerate() {
-        let pc = call - n + j;
+    for (j, (&(x, ty), &a)) in function.params.iter().zip(&inv.args).enumerate() {
+        let pc = call - arity + j;
         let store = at(pc)?;
         let size = registry.type_size(ty)?;
         if op(pc)?.generic != "store_temp"
@@ -102,7 +107,7 @@ fn analyze(p: &SierraProgram, i: usize, index: &Index<'_>, registry: &Registry) 
             }
             for v in &edge.results {
                 if invariant.contains(v)
-                    && !(pc >= call - n && pc < call)
+                    && !(pc >= call - arity && pc < call)
                     && !(d.generic == "dup"
                         && row.args == [*v]
                         && edge.results.len() == 2
