@@ -11,9 +11,10 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
-import HairyCairo.Front.Core (Program, Ty)
+import HairyCairo.Front.Core (Program, QualName, Ty)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Placement
 import HairyCairo.Front.Types
 
 type Live = Set LVar
@@ -50,15 +51,17 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
 -- Unknown ap changes destroy ap-relative references. An argument already
 -- resides at a fixed fp offset. A temporary surviving a join must likewise
 -- have a stable address, or be a freshly packed block parameter.
-locals :: LFunction -> Demand -> Live
-locals fn d = foldMap scan (lfnBlocks fn) Set.\\ Set.fromList (lfnParams fn)
+locals :: Set QualName -> Set BlockId -> LFunction -> Demand -> Live
+locals unknown tracked fn d = foldMap scan (lfnBlocks fn) Set.\\ fixed
   where
+    fixed = Set.fromList (lfnParams fn <> [v | LBlock ss _ <- Map.elems (lfnBlocks fn)
+                             , Invoke (Op "const_as_immediate" _) [] [v] <- ss])
     scan (LBlock ss end) =
       let cross = case end of
-            EndGoto b pairs -> Set.fromList [v | (v, w) <- bindings d b pairs, v == w]
+            EndGoto b pairs | Set.notMember b tracked -> Set.fromList [v | (v, w) <- bindings d b pairs, v == w]
             _ -> Set.empty
-          visit stmt@(Invoke (Op name _) _ outs) (next, needed) =
-            let save = if name `elem` ["function_call", "revoke_ap_tracking", "felt252_dict_squash"]
+          visit stmt@(Invoke _ _ outs) (next, needed) =
+            let save = if unstable unknown stmt
                   then next Set.\\ Set.fromList outs
                   else Set.empty
             in (before stmt next, save <> needed)
@@ -69,10 +72,10 @@ nextId vs = case Map.lookupMax vs of
   Just (LVar i, _) -> i + 1
   Nothing -> 0
 
-insertLocals :: LFunction -> LFunction
-insertLocals fn =
+insertLocals :: Set QualName -> Set BlockId -> LFunction -> LFunction
+insertLocals unknown tracked fn =
   let vs = lfnVars fn
-      needed = Set.toAscList (locals fn (demandOf fn))
+      needed = Set.toAscList (locals unknown tracked fn (demandOf fn))
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
         [ (slot, LVarInfo (App "Uninitialized" t) sp)
@@ -89,7 +92,7 @@ insertLocals fn =
       wrap stmt@(Invoke _ args outs) = stmt : stores (filter (`notElem` args) outs)
       insert b (LBlock ss end) =
         let pre = if b == lfnEntry fn then prologue else stores (Map.findWithDefault [] b incoming)
-        in LBlock (pre <> concatMap wrap ss) end
+        in LBlock (delayStores unknown (pre <> concatMap wrap ss)) end
   in fn {lfnVars = vs <> slotInfo, lfnBlocks = Map.mapWithKey insert (lfnBlocks fn)}
 
 type Check = StateT (Map LVar LVarInfo) (Either FrontError)
@@ -176,9 +179,13 @@ prepare direct immediate (Op name _) original args
         pure [(v,v) | not (builtin || rhs || Set.member src direct)]
       pack (concat stores)
 
-linearise :: Program -> LFunction -> Either FrontError LFunction
-linearise prog raw = do
-  let fn = insertLocals (boxedProjection raw)
+linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
+linearise prog fns = traverse (lineariseFn prog (unknownCalls fns)) fns
+
+lineariseFn :: Program -> Set QualName -> LFunction -> Either FrontError LFunction
+lineariseFn prog unknown raw = do
+  let (tracked,scheduled) = placement unknown (boxedProjection raw)
+      fn = insertLocals unknown tracked scheduled
       d = demandOf fn
       direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                         , Invoke (Op op _) _ outs <- statements

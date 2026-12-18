@@ -1,0 +1,102 @@
+-- | Scheduling and AP tracking for Sierra. Cairo calls do not all invalidate
+-- ap-relative values. A function has an unknown change if it is recursive,
+-- invokes a non-static primitive, or reaches another such function.
+module HairyCairo.Front.Lower.Placement
+  ( unknownCalls, unstable, placement, delayStores
+  ) where
+
+import Data.Graph (SCC (..), stronglyConnComp)
+import Data.List (find, foldl')
+import Data.Map.Strict qualified as Map
+import Data.Set (Set)
+import Data.Set qualified as Set
+import HairyCairo.Front.Core (QualName)
+import HairyCairo.Front.Lower.IR
+
+type Unknown = Set QualName
+
+unknownCalls :: [LFunction] -> Unknown
+unknownCalls fs =
+  let code fn = concatMap lblockStmts (lfnBlocks fn)
+      direct = Set.fromList [lfnName f | f <- fs, any (unstable Set.empty) (code f)]
+      nodes = [(lfnName f, lfnName f, [q | Invoke (Op "function_call" [UserFn q]) _ _ <- code f]) | f <- fs]
+      loops = Set.fromList [q | CyclicSCC qs <- stronglyConnComp nodes, q <- qs]
+      close old =
+        let new = old <> Set.fromList [q | (_,q,edges) <- nodes, any (`Set.member` old) edges]
+        in if new == old then old else close new
+  in close (direct <> loops)
+
+unstable :: Unknown -> LStatement -> Bool
+unstable unknown (Invoke op _ _) = case op of
+  Op "function_call" [UserFn q] -> Set.member q unknown
+  Op n _ -> n `elem` ["felt252_dict_squash", "revoke_ap_tracking"]
+
+-- Sink pure, deferred references to their first use within a block. Moving an
+-- instruction across a redefinition would change its operand, even for a
+-- snapshot_take that keeps the original variable name. Local stores have an
+-- additional barrier at calls with an unknown AP change.
+delay :: (LStatement -> Bool) -> (LStatement -> Bool) -> [LStatement] -> [LStatement]
+delay movable barrier = foldr insert []
+  where
+    insert inst@(Invoke _ args outs) following
+      | movable inst =
+          let stops next@(Invoke _ inputs defs) =
+                barrier next || any (`elem` outs) inputs || any (`elem` (args <> outs)) defs
+              (skip, rest) = break stops following
+          in skip <> (inst : rest)
+      | otherwise = inst : following
+
+delayStores :: Unknown -> [LStatement] -> [LStatement]
+delayStores unknown = delay isStore (unstable unknown)
+  where isStore (Invoke (Op op _) _ _) = op == "store_local"
+
+defer :: [LStatement] -> [LStatement]
+defer = delay movable (const False)
+  where
+    movable (Invoke (Op op _) _ _) =
+      op `elem` ["felt252_add", "felt252_sub", "felt252_mul", "unbox", "rename"]
+
+-- For a function with dynamic AP change, tracking starts disabled. A split
+-- whose converging arms contain no further unknown calls can start its own
+-- known AP region. This lets branch_align handle the join without spilling
+-- every value used after the join. The lowered graph has only forward edges.
+placement :: Unknown -> LFunction -> (Set BlockId, LFunction)
+placement unknown fn
+  | not (Set.member (lfnName fn) unknown) =
+      (Map.keysSet blocks, fn {lfnBlocks = fmap move blocks})
+  | otherwise =
+      let (covered, enable, disable) = foldl' choose (Set.empty,Set.empty,Set.singleton (lfnEntry fn)) order
+          insert bid b =
+            let pre = [Invoke (plain "disable_ap_tracking") [] [] | Set.member bid disable]
+                post = [Invoke (plain "enable_ap_tracking") [] [] | Set.member bid enable]
+            in b {lblockStmts = pre <> defer (lblockStmts b) <> post}
+      in (covered, fn {lfnBlocks = Map.mapWithKey insert blocks})
+  where
+    blocks = lfnBlocks fn
+    move b = b {lblockStmts = defer (lblockStmts b)}
+    order = blockOrder fn
+    edges bid = case lblockEnd <$> Map.lookup bid blocks of
+      Just (EndGoto b _) -> [b]
+      Just (EndMatch _ _ arms) -> [b | MatchArmL b _ <- arms]
+      _ -> []
+    reachable = foldr (\bid table -> Map.insert bid
+                  (Set.insert bid (foldMap (\b -> Map.findWithDefault Set.empty b table) (edges bid))) table)
+                Map.empty order
+    reach bid = Map.findWithDefault Set.empty bid reachable
+    overlap (allIds, shared) bid =
+      let ids = reach bid in (allIds <> ids, shared <> Set.intersection allIds ids)
+    known bid = maybe False (not . any (unstable unknown) . lblockStmts) (Map.lookup bid blocks)
+    returning bid = case lblockEnd <$> Map.lookup bid blocks of
+      Just (EndReturn _) -> True
+      _ -> False
+    choose acc@(covered,enable,disable) bid
+      | Set.member bid covered && Set.notMember bid disable = acc
+      | Just (EndMatch _ _ (_ : _ : _)) <- lblockEnd <$> Map.lookup bid blocks
+      , let (allIds, shared) = foldl' overlap (Set.empty,Set.empty) (edges bid)
+      , Just join <- find (`Set.member` shared) order
+      , let region = allIds Set.\\ reach join
+      , all known region =
+          ( Set.insert join (covered <> region)
+          , Set.insert bid enable
+          , Set.insert join (disable <> Set.filter returning region))
+      | otherwise = acc

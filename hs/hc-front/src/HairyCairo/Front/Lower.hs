@@ -19,6 +19,7 @@ import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (inferEffects)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
+import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
@@ -27,7 +28,7 @@ lower :: Bool -> Program -> Either FrontError LProgram
 lower metered core = do
   p <- derive core >>= inferEffects metered . liftLoops
   fns <- forM (progFns p) $ \f -> lowerFn p f (expression (fnBody f))
-  pure (LProgram (progTypes p) fns)
+  LProgram (progTypes p) <$> linearise p fns
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).

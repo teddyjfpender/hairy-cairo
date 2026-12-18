@@ -157,13 +157,7 @@ emitFunction start f = do
       ordered = blockOrder f
       blocks = lfnBlocks f
       targets = Set.fromList [to | LBlock _ (EndMatch _ _ arms) <- Map.elems blocks, MatchArmL to _ <- arms]
-      unstable (Invoke (Op n _) _ _) = n `elem` ["function_call", "revoke_ap_tracking", "felt252_dict_squash"]
-      untracked = any (any unstable . lblockStmts) blocks
       annotate b ss
-        | b == lfnEntry f && untracked =
-            let local (Invoke (Op n _) _ _) = n `elem` ["alloc_local", "finalize_locals", "drop"]
-                (pre, body) = span local ss
-            in pre <> [Invoke (plain "disable_ap_tracking") [] []] <> body
         | b `Set.member` targets = Invoke (plain "branch_align") [] [] : ss
         | otherwise = ss
   chunks <- forM (zip ordered (map Just (drop 1 ordered) <> [Nothing])) $ \(b, next) -> do

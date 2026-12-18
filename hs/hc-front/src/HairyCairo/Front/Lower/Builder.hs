@@ -24,7 +24,6 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Types
 
@@ -106,7 +105,7 @@ lowerFn prog f action = do
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
   unless (length (blockOrder fn) == Map.size (blocks ctx))
     (lowError (exprSpan (fnBody f)) "unreachable block in lowered function")
-  linearise prog fn
+  pure fn
 
 freshVar :: Ty -> Build LVar
 freshVar ty = do
