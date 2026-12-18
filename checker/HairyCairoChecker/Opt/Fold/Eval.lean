@@ -47,7 +47,7 @@ inductive Val where
   | tuple (xs : List Val)
   /-- Variant number and payload. -/
   | tag (k : Nat) (payload : Val)
-  deriving BEq, Repr, Inhabited
+  deriving Inhabited
 
 /-- Number of unsigned bits. -/
 def width (p : Sierra) (t : Nat) : Option Nat := do
