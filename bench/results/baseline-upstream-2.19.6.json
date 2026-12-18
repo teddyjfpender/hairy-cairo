@@ -4,8 +4,8 @@
   "cost_table": "bench/cost-tables/stwo-cairo-v0.json",
   "provenance": {
     "command": "rs/target/release/hc-bench --programs bench/programs --programs conformance/corpus --cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.19.6.json --repeat 5 --parity bench/parity --cairo0 bench/cairo0/results.json --parity-out bench/results/parity-cairo0.json --checker checker/.lake/build/bin/hc-check",
-    "git_commit": "6a74c449c3fccd52fc16158c42f2dee38460e755",
-    "git_dirty": true,
+    "git_commit": "4e8121c792c791f6330907c388f2940d6453e1c1",
+    "git_dirty": false,
     "os": "macos",
     "arch": "aarch64",
     "cpu": "Apple M5 Max"
@@ -17,33 +17,33 @@
   ],
   "totals": {
     "all": {
-      "programs": 71,
+      "programs": 110,
       "metrics": {
-        "steps": 652537,
-        "memory_holes": 5470,
-        "range_check": 77167,
-        "range_check96": 29,
+        "steps": 660812,
+        "memory_holes": 7939,
+        "range_check": 78150,
+        "range_check96": 126,
         "builtins": {
-          "add_mod_builtin": 1,
-          "bitwise_builtin": 145,
+          "add_mod_builtin": 3,
+          "bitwise_builtin": 163,
           "ec_op_builtin": 22,
-          "mul_mod_builtin": 3,
-          "pedersen_builtin": 283,
+          "mul_mod_builtin": 14,
+          "pedersen_builtin": 285,
           "poseidon_builtin": 316,
-          "range_check96_builtin": 29,
-          "range_check_builtin": 77167
+          "range_check96_builtin": 126,
+          "range_check_builtin": 78150
         },
-        "bytecode_len": 31436,
+        "bytecode_len": 42482,
         "estimated_cells": {
-          "cells": 735973,
+          "cells": 747830,
           "calibrated": false,
-          "uncalibrated_entries": 231,
+          "uncalibrated_entries": 344,
           "unpriced_builtins": []
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 33177516,
-        "sierra_to_casm": 49670
+        "cairo_to_sierra": 66550091,
+        "sierra_to_casm": 81527
       }
     },
     "bench/programs": {
@@ -69,38 +69,38 @@
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 4576834,
-        "sierra_to_casm": 6873
+        "cairo_to_sierra": 5097185,
+        "sierra_to_casm": 7388
       }
     },
     "conformance/corpus": {
-      "programs": 61,
+      "programs": 100,
       "metrics": {
-        "steps": 98162,
-        "memory_holes": 2637,
-        "range_check": 10445,
-        "range_check96": 29,
+        "steps": 106437,
+        "memory_holes": 5106,
+        "range_check": 11428,
+        "range_check96": 126,
         "builtins": {
-          "add_mod_builtin": 1,
-          "bitwise_builtin": 138,
+          "add_mod_builtin": 3,
+          "bitwise_builtin": 156,
           "ec_op_builtin": 2,
-          "mul_mod_builtin": 3,
-          "pedersen_builtin": 27,
+          "mul_mod_builtin": 14,
+          "pedersen_builtin": 29,
           "poseidon_builtin": 60,
-          "range_check96_builtin": 29,
-          "range_check_builtin": 10445
+          "range_check96_builtin": 126,
+          "range_check_builtin": 11428
         },
-        "bytecode_len": 26965,
+        "bytecode_len": 38011,
         "estimated_cells": {
-          "cells": 111504,
+          "cells": 123361,
           "calibrated": false,
-          "uncalibrated_entries": 197,
+          "uncalibrated_entries": 310,
           "unpriced_builtins": []
         }
       },
       "compile_median_us": {
-        "cairo_to_sierra": 28600682,
-        "sierra_to_casm": 42797
+        "cairo_to_sierra": 61452906,
+        "sierra_to_casm": 74139
       }
     }
   },
@@ -130,11 +130,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 479262,
+          "median_us": 522056,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1005,
+          "median_us": 1049,
           "n": 5
         }
       }
@@ -164,11 +164,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 457361,
+          "median_us": 503330,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 862,
+          "median_us": 905,
           "n": 5
         }
       }
@@ -199,11 +199,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 452836,
+          "median_us": 484411,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 541,
+          "median_us": 598,
           "n": 5
         }
       }
@@ -233,11 +233,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 451894,
+          "median_us": 504552,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 463,
+          "median_us": 539,
           "n": 5
         }
       }
@@ -267,11 +267,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 453247,
+          "median_us": 556475,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 705,
+          "median_us": 806,
           "n": 5
         }
       }
@@ -302,11 +302,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 450940,
+          "median_us": 553143,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 353,
+          "median_us": 449,
           "n": 5
         }
       }
@@ -337,11 +337,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 451526,
+          "median_us": 528849,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 376,
+          "median_us": 417,
           "n": 5
         }
       }
@@ -372,11 +372,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464769,
+          "median_us": 475029,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1105,
+          "median_us": 1082,
           "n": 5
         }
       }
@@ -406,11 +406,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 457815,
+          "median_us": 470085,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 718,
+          "median_us": 737,
           "n": 5
         }
       }
@@ -440,11 +440,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 457184,
+          "median_us": 499255,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 745,
+          "median_us": 806,
           "n": 5
         }
       }
@@ -475,11 +475,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469090,
+          "median_us": 511278,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1644,
+          "median_us": 1723,
           "n": 5
         }
       }
@@ -509,11 +509,43 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466840,
+          "median_us": 602244,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1232,
+          "median_us": 1445,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ap_revocation",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/ap_revocation/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0e5b3eb3c5d1e67efe99574c06620aaf2f13d77f00b2a3515b8aa86303f9eafb",
+      "casm_sha256": "7c7f9de0352c6a21864c2e29b72e34814c51183c6ae8cfb9070e7dbbe75228b5",
+      "metrics": {
+        "steps": 7,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 10,
+        "estimated_cells": {
+          "cells": 8,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 616987,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 148,
           "n": 5
         }
       }
@@ -543,11 +575,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 457414,
+          "median_us": 638565,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 660,
+          "median_us": 992,
           "n": 5
         }
       }
@@ -577,11 +609,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 450442,
+          "median_us": 670618,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 171,
+          "median_us": 226,
           "n": 5
         }
       }
@@ -612,11 +644,245 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 455052,
+          "median_us": 614151,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 523,
+          "median_us": 673,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "blake_blocks",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/blake_blocks/program.cairo",
+      "status": "success",
+      "sierra_sha256": "929a5132d8dd3a3623d88cd04a631f2eeffbe599281f1c70884f2e6234b62192",
+      "casm_sha256": "fa3503fc8d8a558abe8d23af807aa1f49686acda820af521a27e9012c350e8a5",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 1
+        },
+        "bytecode_len": 60,
+        "estimated_cells": {
+          "cells": 48,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 618423,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 350,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "blake_guarantees",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/blake_guarantees/program.cairo",
+      "status": "success",
+      "sierra_sha256": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
+      "casm_sha256": "41a13c6aef267668f109042ba3ffbe164fb004f6717e4badcb9e69fa066b4fde",
+      "metrics": {
+        "steps": 116,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 1
+        },
+        "bytecode_len": 101,
+        "estimated_cells": {
+          "cells": 118,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 623253,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 370,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boolean_ops",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/boolean_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c3c2a3d5a79cc4d82ed017d7f40dea7b517d4088e494052e54a199383cc8333e",
+      "casm_sha256": "6cb1e35866d8ef84b94c62945be7a30748da0ada2a4fcfd3b6002ed00a6cd61e",
+      "metrics": {
+        "steps": 27,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 24,
+        "estimated_cells": {
+          "cells": 28,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 634425,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 223,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bounded_guarantees",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/bounded_guarantees/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3639da34adddd98e8dc9b240fb69bbe62ed7363618b06fd0c0fba4f5b15137d9",
+      "casm_sha256": "b9e67ffc31e1a655cfee71a5691a7319fcaefbad8cfbd7d38934bc9bf0e58053",
+      "metrics": {
+        "steps": 67,
+        "memory_holes": 1,
+        "range_check": 16,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 16
+        },
+        "bytecode_len": 63,
+        "estimated_cells": {
+          "cells": 84,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 615992,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 306,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bounded_nonzero",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/bounded_nonzero/program.cairo",
+      "status": "success",
+      "sierra_sha256": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
+      "casm_sha256": "94deb28587b649c83abd6ae94b1e48ce6ec1621edc5251eee51d6638563d975a",
+      "metrics": {
+        "steps": 5,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 7,
+        "estimated_cells": {
+          "cells": 6,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 703340,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 128,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boxed_enum_gas",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/boxed_enum_gas/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8f2591d1986e05022518a930d4aa2fe6e7f84710149e1ce6cc9e64ed44d7b65d",
+      "casm_sha256": "e31b9497eff4728fd1a9b7623cd88112d1684695d3681ff8c9ec06cf4a8347d3",
+      "metrics": {
+        "steps": 26,
+        "memory_holes": 1,
+        "range_check": 1,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 62,
+        "estimated_cells": {
+          "cells": 28,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 740026,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 341,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boxes_spans",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/boxes_spans/program.cairo",
+      "status": "success",
+      "sierra_sha256": "1d8308aafd3cb0eccac1214b05d5de476e3263e24c0e488071ad4bccd8be5241",
+      "casm_sha256": "c5d0e59fa52f7834bccef9dae02da2035a10d2fe998f850e7beecc313f6189e7",
+      "metrics": {
+        "steps": 165,
+        "memory_holes": 10,
+        "range_check": 7,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 7
+        },
+        "bytecode_len": 318,
+        "estimated_cells": {
+          "cells": 182,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 731792,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 894,
           "n": 5
         }
       }
@@ -646,11 +912,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470828,
+          "median_us": 663847,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1370,
+          "median_us": 1749,
           "n": 5
         }
       }
@@ -680,11 +946,81 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 460113,
+          "median_us": 664152,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 794,
+          "median_us": 1030,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_failure",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/circuit_failure/program.cairo",
+      "status": "success",
+      "sierra_sha256": "84f7608d0a27c9ea9d529b0d48db9986640a0f753e70501808a64a3b4859542c",
+      "casm_sha256": "6cac5171d50bc47346f8e49bdf48a4bfaa7ef629db993c6a6cba84fc4bc10854",
+      "metrics": {
+        "steps": 135,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 35,
+        "builtins": {
+          "mul_mod_builtin": 4,
+          "range_check96_builtin": 35
+        },
+        "bytecode_len": 400,
+        "estimated_cells": {
+          "cells": 175,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 659782,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 741,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_inverse",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/circuit_inverse/program.cairo",
+      "status": "success",
+      "sierra_sha256": "dc5962ea924a4d8f7cc553f57bb3dfd1e7fd2a4c5d195b9d2b2a87615d9fc04f",
+      "casm_sha256": "aaf31f5b6006f740f816f8701ff39f53e60a8e172a85620e1bdd739787ed8290",
+      "metrics": {
+        "steps": 101,
+        "memory_holes": 20,
+        "range_check": 0,
+        "range_check96": 29,
+        "builtins": {
+          "mul_mod_builtin": 4,
+          "range_check96_builtin": 29
+        },
+        "bytecode_len": 346,
+        "estimated_cells": {
+          "cells": 154,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 638838,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 683,
           "n": 5
         }
       }
@@ -716,11 +1052,47 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 461997,
+          "median_us": 642875,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 543,
+          "median_us": 715,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_shared",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/circuit_shared/program.cairo",
+      "status": "success",
+      "sierra_sha256": "7b6fd01a8761e7bf4e4fb0d9c7c25849f13387f392a3f44d286afdccfafa033e",
+      "casm_sha256": "dbfa14e682256d37c6252a158ac1f92c0142f985b56adceec5c572ae6abe3dee",
+      "metrics": {
+        "steps": 108,
+        "memory_holes": 20,
+        "range_check": 0,
+        "range_check96": 33,
+        "builtins": {
+          "add_mod_builtin": 2,
+          "mul_mod_builtin": 3,
+          "range_check96_builtin": 33
+        },
+        "bytecode_len": 356,
+        "estimated_cells": {
+          "cells": 166,
+          "calibrated": false,
+          "uncalibrated_entries": 5,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 644527,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 700,
           "n": 5
         }
       }
@@ -750,11 +1122,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 458358,
+          "median_us": 678584,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 548,
+          "median_us": 711,
           "n": 5
         }
       }
@@ -784,11 +1156,77 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 455702,
+          "median_us": 692436,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 308,
+          "median_us": 420,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "debug_branch",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/debug_branch/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9e65c2baacef2fa0e7f67878b6c794af3d9db40ab4a952c97a8ec68f3cd1d037",
+      "casm_sha256": "0dd48d4ecb1fc9c82f5f0bccaf9d0098081970ed40eac3ab499e3a9597970d0c",
+      "metrics": {
+        "steps": 7,
+        "memory_holes": 4,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 25,
+        "estimated_cells": {
+          "cells": 11,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 680071,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 251,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "dict_entries",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/dict_entries/program.cairo",
+      "status": "success",
+      "sierra_sha256": "434a83074403f993da850e365d1ab7e50a9701d7ab630cf425c9fbd94a70c1a5",
+      "casm_sha256": "3876ac3bf812f73809670d105c2e47ca56a785f0e6da729985f5d6f686d15d2c",
+      "metrics": {
+        "steps": 152,
+        "memory_holes": 2,
+        "range_check": 9,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 9
+        },
+        "bytecode_len": 235,
+        "estimated_cells": {
+          "cells": 163,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 714805,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 509,
           "n": 5
         }
       }
@@ -818,11 +1256,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 461904,
+          "median_us": 721131,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 791,
+          "median_us": 1026,
           "n": 5
         }
       }
@@ -852,11 +1290,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464195,
+          "median_us": 753391,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 734,
+          "median_us": 1051,
           "n": 5
         }
       }
@@ -886,11 +1324,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 461797,
+          "median_us": 680483,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 338,
+          "median_us": 410,
           "n": 5
         }
       }
@@ -920,11 +1358,45 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 457483,
+          "median_us": 732521,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 282,
+          "median_us": 427,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ec_points",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/ec_points/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+      "casm_sha256": "c750d1c59d59257eb842c26e9e71ba2e537a1c3695440c7f4b06bfc5b9009089",
+      "metrics": {
+        "steps": 115,
+        "memory_holes": 1,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 211,
+        "estimated_cells": {
+          "cells": 119,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 680206,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 457,
           "n": 5
         }
       }
@@ -954,11 +1426,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 464181,
+          "median_us": 513784,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 713,
+          "median_us": 734,
           "n": 5
         }
       }
@@ -989,11 +1461,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 467063,
+          "median_us": 505944,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1049,
+          "median_us": 1143,
           "n": 5
         }
       }
@@ -1023,11 +1495,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466488,
+          "median_us": 511878,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 611,
+          "median_us": 677,
           "n": 5
         }
       }
@@ -1057,11 +1529,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469692,
+          "median_us": 575644,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 803,
+          "median_us": 955,
           "n": 5
         }
       }
@@ -1091,11 +1563,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469030,
+          "median_us": 575387,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 910,
+          "median_us": 1101,
           "n": 5
         }
       }
@@ -1123,11 +1595,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 459996,
+          "median_us": 534250,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 182,
+          "median_us": 197,
           "n": 5
         }
       }
@@ -1157,11 +1629,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 467698,
+          "median_us": 494361,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 550,
+          "median_us": 622,
           "n": 5
         }
       }
@@ -1191,11 +1663,109 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 462896,
+          "median_us": 477494,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 332,
+          "median_us": 337,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "forward_snapshots",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/forward_snapshots/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c44e6c704aaf99ede046205e1f9e59d083d00cae33bab5c289a892b6c30b3ad2",
+      "casm_sha256": "7bb15ef446f3e02840c6aab4a42b50864ebc33a3172db2103e5bf66155847299",
+      "metrics": {
+        "steps": 37,
+        "memory_holes": 7,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 71,
+        "estimated_cells": {
+          "cells": 44,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 475009,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 263,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "gas_balance",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/gas_balance/program.cairo",
+      "status": "success",
+      "sierra_sha256": "56d20dd27f877e20465b1b305ef2e1a57cdcf6f37df7354ca16cffb71962b5f5",
+      "casm_sha256": "ddfe6d33a5e333f593de61ca39c4fefe72ddbe14edfe552a62c1e80cb24b2272",
+      "metrics": {
+        "steps": 4,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 5,
+        "estimated_cells": {
+          "cells": 5,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 592256,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 148,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "gas_with_builtins",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/gas_with_builtins/program.cairo",
+      "status": "success",
+      "sierra_sha256": "19445d705da4ab018788e45426532c8774d76eee245b6feec86870a912c3b34b",
+      "casm_sha256": "9daa14fc636ce384cad1e2bb713785c19fbdb2a3418b3de7f30faff1d6a6e854",
+      "metrics": {
+        "steps": 25,
+        "memory_holes": 6,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 2
+        },
+        "bytecode_len": 33,
+        "estimated_cells": {
+          "cells": 33,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 611103,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 277,
           "n": 5
         }
       }
@@ -1225,11 +1795,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468018,
+          "median_us": 808904,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 762,
+          "median_us": 1420,
           "n": 5
         }
       }
@@ -1261,11 +1831,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 463666,
+          "median_us": 985391,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 450,
+          "median_us": 699,
           "n": 5
         }
       }
@@ -1295,11 +1865,45 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465790,
+          "median_us": 596876,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 606,
+          "median_us": 707,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "i128_ops",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/i128_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "390552342a83df1ef81687a2085cb4cf93d7422084f45be08cd3df6f728e4e15",
+      "casm_sha256": "67db9f29d12470d8de4f86fa7905deb439abf48e77a459efd3e18e03066d8ba2",
+      "metrics": {
+        "steps": 238,
+        "memory_holes": 20,
+        "range_check": 20,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 20
+        },
+        "bytecode_len": 249,
+        "estimated_cells": {
+          "cells": 278,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 577824,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 536,
           "n": 5
         }
       }
@@ -1329,11 +1933,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468399,
+          "median_us": 562643,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 480,
+          "median_us": 591,
           "n": 5
         }
       }
@@ -1363,11 +1967,43 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471412,
+          "median_us": 660157,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 794,
+          "median_us": 1001,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "int_consts",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/int_consts/program.cairo",
+      "status": "success",
+      "sierra_sha256": "617d0965af7ff91e93a235098855d122c23164005647e506ac7a5c45abe6deda",
+      "casm_sha256": "9436ba4503c36d50e2e6046d5d749be7d56d30817186101d3ac6eb4f8bcc23ec",
+      "metrics": {
+        "steps": 28,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 49,
+        "estimated_cells": {
+          "cells": 29,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 676101,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 346,
           "n": 5
         }
       }
@@ -1397,11 +2033,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 462870,
+          "median_us": 554271,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 273,
+          "median_us": 338,
           "n": 5
         }
       }
@@ -1432,11 +2068,43 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 476441,
+          "median_us": 556763,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 997,
+          "median_us": 1099,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "legacy_constants",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/legacy_constants/program.cairo",
+      "status": "success",
+      "sierra_sha256": "64545b74612194ff7ad15268ece15114018b03bc7d806f2d58a3fc5c8575e060",
+      "casm_sha256": "ef03dc0a44fd323cd463c17d79b6130cb1a2b0f16ff9ab598c33d2cf9c2b428b",
+      "metrics": {
+        "steps": 3,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 5,
+        "estimated_cells": {
+          "cells": 4,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 546583,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 93,
           "n": 5
         }
       }
@@ -1466,11 +2134,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468579,
+          "median_us": 562285,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 865,
+          "median_us": 971,
           "n": 5
         }
       }
@@ -1500,11 +2168,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466680,
+          "median_us": 555860,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 482,
+          "median_us": 589,
           "n": 5
         }
       }
@@ -1534,11 +2202,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465293,
+          "median_us": 555816,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 361,
+          "median_us": 436,
           "n": 5
         }
       }
@@ -1569,11 +2237,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468920,
+          "median_us": 566110,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 705,
+          "median_us": 838,
           "n": 5
         }
       }
@@ -1603,11 +2271,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 477343,
+          "median_us": 566337,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1061,
+          "median_us": 1295,
           "n": 5
         }
       }
@@ -1637,11 +2305,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469385,
+          "median_us": 514849,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 576,
+          "median_us": 653,
           "n": 5
         }
       }
@@ -1671,11 +2339,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 474849,
+          "median_us": 531466,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1285,
+          "median_us": 1405,
           "n": 5
         }
       }
@@ -1705,11 +2373,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468924,
+          "median_us": 699955,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 477,
+          "median_us": 610,
           "n": 5
         }
       }
@@ -1739,11 +2407,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473559,
+          "median_us": 604203,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 774,
+          "median_us": 895,
           "n": 5
         }
       }
@@ -1773,11 +2441,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 500254,
+          "median_us": 665269,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 2382,
+          "median_us": 2688,
           "n": 5
         }
       }
@@ -1805,11 +2473,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 468188,
+          "median_us": 620911,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 231,
+          "median_us": 305,
           "n": 5
         }
       }
@@ -1840,11 +2508,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 465903,
+          "median_us": 517040,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 314,
+          "median_us": 336,
           "n": 5
         }
       }
@@ -1875,11 +2543,113 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469033,
+          "median_us": 508680,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 426,
+          "median_us": 470,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "qm31_ops",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/qm31_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b",
+      "casm_sha256": "6b2674198eb5d4fc9821fd8ae07bd1ccc96f13dcf0bd6c72119906c10ddf20f8",
+      "metrics": {
+        "steps": 58,
+        "memory_holes": 1,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 103,
+        "estimated_cells": {
+          "cells": 69,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 510280,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 281,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "range_iterator",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/range_iterator/program.cairo",
+      "status": "success",
+      "sierra_sha256": "a8b9c174b853a57f18cae398961d4af349c1484edc2e36de2016e8366d7be2c6",
+      "casm_sha256": "ad9c0f76bf573dcd6ec135481c42d31c33c730d947e4f5f0ead41e4cdf638329",
+      "metrics": {
+        "steps": 259,
+        "memory_holes": 1,
+        "range_check": 17,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 17
+        },
+        "bytecode_len": 170,
+        "estimated_cells": {
+          "cells": 277,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 508512,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 450,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "range_signed",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/range_signed/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9f7acbc8f2519e5c32d965fb4aa4152df85339140897c3dbf63ecb3f0896858e",
+      "casm_sha256": "1cb0f0be4b84ae3f8aee81d649f0e2457a32e79da31db7cd6cfde7a48b5bc01b",
+      "metrics": {
+        "steps": 331,
+        "memory_holes": 1,
+        "range_check": 25,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 25
+        },
+        "bytecode_len": 144,
+        "estimated_cells": {
+          "cells": 357,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 602886,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 515,
           "n": 5
         }
       }
@@ -1909,11 +2679,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 466829,
+          "median_us": 583947,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 397,
+          "median_us": 478,
           "n": 5
         }
       }
@@ -1943,11 +2713,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 491050,
+          "median_us": 639806,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1550,
+          "median_us": 1797,
           "n": 5
         }
       }
@@ -1978,11 +2748,46 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 480133,
+          "median_us": 595112,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1070,
+          "median_us": 1185,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sha512_block",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sha512_block/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3596291cbd4b2b6ab5135f77ba3a944e6f2bde314b4640d836538d3da9f8252c",
+      "casm_sha256": "32cdd9db3b2b2ac4df0af22bec02341f7e49e32393012b784b7f2e983170c87f",
+      "metrics": {
+        "steps": 2494,
+        "memory_holes": 1817,
+        "range_check": 266,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 5,
+          "range_check_builtin": 266
+        },
+        "bytecode_len": 2181,
+        "estimated_cells": {
+          "cells": 4582,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 593342,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 3104,
           "n": 5
         }
       }
@@ -2013,11 +2818,381 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 474648,
+          "median_us": 529748,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 586,
+          "median_us": 655,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sint_ops",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sint_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+      "casm_sha256": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+      "metrics": {
+        "steps": 767,
+        "memory_holes": 50,
+        "range_check": 95,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 95
+        },
+        "bytecode_len": 834,
+        "estimated_cells": {
+          "cells": 912,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 490118,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1133,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "small_checks",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/small_checks/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3ae9b38520434ca0de65ecdad564edf520351a83318534da25d4b0d0822a4b4c",
+      "casm_sha256": "23412dcaa19dac5c3af0211eaf10d6db2e927677d6f3c6bf4d7e0af333e2be97",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 19,
+        "range_check": 2,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 2
+        },
+        "bytecode_len": 145,
+        "estimated_cells": {
+          "cells": 67,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 495836,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 337,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_addresses",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_addresses/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0d87a4cac70fbfff30486471a47d8237b6cf688af5c45aca48041e94ee60dfc5",
+      "casm_sha256": "0c975acf60c7634310f66808f1642592b36a1239b1c6d917f0e402c7e50d3a39",
+      "metrics": {
+        "steps": 84,
+        "memory_holes": 3,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 105,
+        "estimated_cells": {
+          "cells": 102,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 496611,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 280,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_calls",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_calls/program.cairo",
+      "status": "success",
+      "sierra_sha256": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
+      "casm_sha256": "99a6374b75ee04c69cf07b04f424ac56afbfb9f315ecbde73c44eb732e803f35",
+      "metrics": {
+        "steps": 328,
+        "memory_holes": 3,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 723,
+        "estimated_cells": {
+          "cells": 346,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 498699,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1208,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_cheatcode",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_cheatcode/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a",
+      "casm_sha256": "6b82e4209a14542fe3ac691949ae4b03a4c5a8a59deea908db6aeef4625c8cf9",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 30,
+        "range_check": 1,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 119,
+        "estimated_cells": {
+          "cells": 77,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 505447,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 382,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_events",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_events/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9d6f5db5269177781b2bf06fc776d93c3e620bd7df8a7d23523087279316c398",
+      "casm_sha256": "d9c7dcee70662842c49a1422a4498bacfece853ccbb9689d007d0d393bc13771",
+      "metrics": {
+        "steps": 105,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 157,
+        "estimated_cells": {
+          "cells": 106,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 479610,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 382,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_exec_info",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_exec_info/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
+      "casm_sha256": "085d03922c7d1d2a6f4174817ef7f42aec99278c956ae4d9240151ab053f7261",
+      "metrics": {
+        "steps": 105,
+        "memory_holes": 78,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 250,
+        "estimated_cells": {
+          "cells": 183,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 530659,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 645,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_secp256k1",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_secp256k1/program.cairo",
+      "status": "success",
+      "sierra_sha256": "b942234d05d900767fba404bf66e41e11affd6fdf97f4bb505a8d4322a9dc592",
+      "casm_sha256": "1ea06df548e35ecf3aaa805f22b85c6ae1fd8ef7cd1b1765f4f7c83ed211d82e",
+      "metrics": {
+        "steps": 164,
+        "memory_holes": 20,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 4,
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 510,
+        "estimated_cells": {
+          "cells": 192,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 859798,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1179,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_secp256r1",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_secp256r1/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
+      "casm_sha256": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
+      "metrics": {
+        "steps": 164,
+        "memory_holes": 20,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 4,
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 510,
+        "estimated_cells": {
+          "cells": 192,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 891498,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1221,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_storage",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/sn_storage/program.cairo",
+      "status": "success",
+      "sierra_sha256": "4a8862600fa608115726f7ce67055fb9fb23598839325f0f0a551d9f4396b022",
+      "casm_sha256": "0dda28c48fe40b20f3a4e50d52454341834e0410243fc0941c08371b377f995e",
+      "metrics": {
+        "steps": 273,
+        "memory_holes": 10,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 412,
+        "estimated_cells": {
+          "cells": 298,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 607620,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 788,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "snapshots_bytes31",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/snapshots_bytes31/program.cairo",
+      "status": "success",
+      "sierra_sha256": "73bcfadcb2fbc32a92076446e44a5f1131cc8c30cbbd21d738b36894e2b3d214",
+      "casm_sha256": "40f23b2a4a5da378b4e5b7f9d73b9a9b9e91e7264c270e3012462643df9a2f6d",
+      "metrics": {
+        "steps": 47,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 82,
+        "estimated_cells": {
+          "cells": 48,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 602226,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 329,
           "n": 5
         }
       }
@@ -2047,11 +3222,45 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473847,
+          "median_us": 600342,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 673,
+          "median_us": 795,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "storage_roundtrip",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/storage_roundtrip/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+      "casm_sha256": "e0c6e8c4ef0db22182b108a6f89bec6edc1cd446eb7793b3be86e0d93f20fdc0",
+      "metrics": {
+        "steps": 17,
+        "memory_holes": 10,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 59,
+        "estimated_cells": {
+          "cells": 30,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 556659,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 257,
           "n": 5
         }
       }
@@ -2081,11 +3290,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469726,
+          "median_us": 861326,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 472,
+          "median_us": 802,
           "n": 5
         }
       }
@@ -2115,11 +3324,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469832,
+          "median_us": 748489,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 530,
+          "median_us": 746,
           "n": 5
         }
       }
@@ -2150,11 +3359,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 485118,
+          "median_us": 596843,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 2298,
+          "median_us": 2663,
           "n": 5
         }
       }
@@ -2184,11 +3393,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470540,
+          "median_us": 914404,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 388,
+          "median_us": 552,
           "n": 5
         }
       }
@@ -2218,11 +3427,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 472866,
+          "median_us": 660141,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 433,
+          "median_us": 602,
           "n": 5
         }
       }
@@ -2253,11 +3462,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 480323,
+          "median_us": 675218,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 1185,
+          "median_us": 1519,
           "n": 5
         }
       }
@@ -2287,11 +3496,45 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473128,
+          "median_us": 572560,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 480,
+          "median_us": 547,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_inv_mod",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/u256_inv_mod/program.cairo",
+      "status": "success",
+      "sierra_sha256": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+      "casm_sha256": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
+      "metrics": {
+        "steps": 1234,
+        "memory_holes": 256,
+        "range_check": 392,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 392
+        },
+        "bytecode_len": 1611,
+        "estimated_cells": {
+          "cells": 1882,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 567425,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1211,
           "n": 5
         }
       }
@@ -2321,11 +3564,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 473129,
+          "median_us": 608970,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 697,
+          "median_us": 884,
           "n": 5
         }
       }
@@ -2355,11 +3598,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 476384,
+          "median_us": 594844,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 883,
+          "median_us": 993,
           "n": 5
         }
       }
@@ -2389,11 +3632,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470637,
+          "median_us": 630829,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 282,
+          "median_us": 359,
           "n": 5
         }
       }
@@ -2423,11 +3666,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469929,
+          "median_us": 626567,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 530,
+          "median_us": 646,
           "n": 5
         }
       }
@@ -2457,11 +3700,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 470168,
+          "median_us": 619607,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 311,
+          "median_us": 358,
           "n": 5
         }
       }
@@ -2492,11 +3735,78 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 471427,
+          "median_us": 544918,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 373,
+          "median_us": 410,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "uint_narrow",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/uint_narrow/program.cairo",
+      "status": "success",
+      "sierra_sha256": "489d78e945d12b83c5d3eb56ea81f5e0f6c89f133c69c306c301b893cfddb581",
+      "casm_sha256": "1a97d5d8fef512c651de2a43389a4ca1a4a9e6768929c6b54b46b253f1094a88",
+      "metrics": {
+        "steps": 335,
+        "memory_holes": 46,
+        "range_check": 63,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 3,
+          "range_check_builtin": 63
+        },
+        "bytecode_len": 290,
+        "estimated_cells": {
+          "cells": 447,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 548617,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 541,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "unreachable_branch",
+      "group": "conformance/corpus",
+      "source": "conformance/corpus/unreachable_branch/program.cairo",
+      "status": "success",
+      "sierra_sha256": "775a55d6146c10c10a3158d3e7686df8d7d8b36dccb6a53f8eb273d2de9b3ce1",
+      "casm_sha256": "4c9b5b34a905d5fbe08b597a49b58d9d0e09ca85d47932f548d166451fd1642f",
+      "metrics": {
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 11,
+        "estimated_cells": {
+          "cells": 7,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 535201,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 132,
           "n": 5
         }
       }
@@ -2526,11 +3836,11 @@
       },
       "compile": {
         "cairo_to_sierra": {
-          "median_us": 469203,
+          "median_us": 538044,
           "n": 5
         },
         "sierra_to_casm": {
-          "median_us": 270,
+          "median_us": 299,
           "n": 5
         }
       }

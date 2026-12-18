@@ -10,7 +10,7 @@
   "at_parity": {
     "hairy-cairo": [
       0,
-      4
+      11
     ],
     "upstream-gas": [
       0,
@@ -24,14 +24,14 @@
   "headlines": {
     "hairy-cairo": {
       "bytecode_len": {
-        "geomean": 0.787,
-        "rows": 4,
+        "geomean": 1.717,
+        "rows": 11,
         "at_or_below": 4
       },
       "memory_holes": {
-        "geomean": 1.0,
-        "rows": 1,
-        "at_or_below": 0
+        "geomean": 1.857,
+        "rows": 4,
+        "at_or_below": 2
       },
       "pedersen_builtin": {
         "geomean": 1.0,
@@ -44,14 +44,14 @@
         "at_or_below": 1
       },
       "range_check": {
-        "geomean": null,
-        "rows": 0,
-        "at_or_below": 4
+        "geomean": 1.704,
+        "rows": 6,
+        "at_or_below": 5
       },
       "steps": {
-        "geomean": 1.349,
-        "rows": 4,
-        "at_or_below": 1
+        "geomean": 1.31,
+        "rows": 11,
+        "at_or_below": 3
       }
     },
     "upstream-gas": {
@@ -120,7 +120,7 @@
     }
   },
   "total_steps": {
-    "hairy-cairo": 187159,
+    "hairy-cairo": 341035,
     "upstream-gas": 596292,
     "upstream-nogas": 341035
   },
@@ -160,8 +160,48 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "43680",
+              "0",
+              "1024",
+              "1769296"
+            ],
+            "metrics": {
+              "bytecode_len": 538,
+              "memory_holes": 2947,
+              "range_check": 4161,
+              "steps": 94895
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 538,
+              "cairo0": 200,
+              "ratio": 2.69,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2947,
+              "cairo0": 62,
+              "ratio": 47.532,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 4161,
+              "cairo0": 3907,
+              "ratio": 1.065,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 94895,
+              "cairo0": 100923,
+              "ratio": 0.94,
+              "at_or_below": true
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -294,8 +334,47 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "800",
+              "2928",
+              "64"
+            ],
+            "metrics": {
+              "bytecode_len": 913,
+              "memory_holes": 761,
+              "range_check": 1204,
+              "steps": 8271
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 913,
+              "cairo0": 438,
+              "ratio": 2.084,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 761,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1204,
+              "cairo0": 416,
+              "ratio": 2.894,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 8271,
+              "cairo0": 8075,
+              "ratio": 1.024,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -424,8 +503,46 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "44560970",
+              "1632310"
+            ],
+            "metrics": {
+              "bytecode_len": 259,
+              "memory_holes": 1,
+              "range_check": 1791,
+              "steps": 10770
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 259,
+              "cairo0": 72,
+              "ratio": 3.597,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 1791,
+              "cairo0": 1280,
+              "ratio": 1.399,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 10770,
+              "cairo0": 7961,
+              "ratio": 1.353,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -709,8 +826,45 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "136380566276010706690742754800077408887173906373294333363333681744450488681"
+            ],
+            "metrics": {
+              "bytecode_len": 47,
+              "memory_holes": 1,
+              "range_check": 1,
+              "steps": 8023
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 47,
+              "cairo0": 25,
+              "ratio": 1.88,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 8023,
+              "cairo0": 4013,
+              "ratio": 1.999,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -1350,8 +1504,45 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u32>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "3017"
+            ],
+            "metrics": {
+              "bytecode_len": 133,
+              "memory_holes": 1,
+              "range_check": 1281,
+              "steps": 6424
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 133,
+              "cairo0": 44,
+              "ratio": 3.023,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 1,
+              "cairo0": 2,
+              "ratio": 0.5,
+              "at_or_below": true
+            },
+            "range_check": {
+              "ours": 1281,
+              "cairo0": 768,
+              "ratio": 1.668,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 6424,
+              "cairo0": 3857,
+              "ratio": 1.666,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -1474,8 +1665,45 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u64>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "8955525376095528800"
+            ],
+            "metrics": {
+              "bytecode_len": 272,
+              "memory_holes": 2701,
+              "range_check": 4201,
+              "steps": 20126
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 272,
+              "cairo0": 68,
+              "ratio": 4.0,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 2701,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 4201,
+              "cairo0": 1200,
+              "ratio": 3.501,
+              "at_or_below": false
+            },
+            "steps": {
+              "ours": 20126,
+              "cairo0": 9617,
+              "ratio": 2.093,
+              "at_or_below": false
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
@@ -1602,8 +1830,46 @@
       ],
       "arms": {
         "hairy-cairo": {
-          "state": "unsupported: unsupported libfunc int_range_try_new (first declared as int_range_try_new<u128>)",
-          "ratios": {},
+          "state": "scored",
+          "costs": {
+            "status": "success",
+            "values": [
+              "336148600076135087053643710892094194560",
+              "2703520000084376879262497535356"
+            ],
+            "metrics": {
+              "bytecode_len": 441,
+              "memory_holes": 394,
+              "range_check": 1089,
+              "steps": 5367
+            }
+          },
+          "ratios": {
+            "bytecode_len": {
+              "ours": 441,
+              "cairo0": 203,
+              "ratio": 2.172,
+              "at_or_below": false
+            },
+            "memory_holes": {
+              "ours": 394,
+              "cairo0": 0,
+              "ratio": null,
+              "at_or_below": false
+            },
+            "range_check": {
+              "ours": 1089,
+              "cairo0": 1120,
+              "ratio": 0.972,
+              "at_or_below": true
+            },
+            "steps": {
+              "ours": 5367,
+              "cairo0": 8280,
+              "ratio": 0.648,
+              "at_or_below": true
+            }
+          },
           "parity": false
         },
         "upstream-gas": {
