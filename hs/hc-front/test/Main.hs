@@ -16,7 +16,7 @@ emits label source wanted = unit label $ case compileSource source True of
 operations :: Program -> [String]
 operations = map (longGeneric . ldLong) . progLibfuncs
 
--- Snapshot and boxed matches must carry the concrete input type. Changing
+-- Value and snapshot matches must carry the concrete input type. Changing
 -- only the generic libfunc name would feed the registry the wrong layouts.
 matchTarget :: CairoTarget -> Bool -> Bool
 matchTarget target metered = case compileSourceFor target source metered of
@@ -140,6 +140,17 @@ main = runTests
        in accepts Cairo219 declaration && not (accepts Cairo222 declaration)
           && not (accepts Cairo219 (attr <> declaration)) && accepts Cairo222 (attr <> declaration)
           && accepts Cairo222 (attr <> "mod nested { extern type X; } fn main()->u32 {1}"))
+  , unit "explicit boxed dispatch keeps the declared operation in either release"
+      (let source target = "#[derive(Drop)] enum E { A: felt252, B, C } "
+                        <> "enum EB { A: Box<felt252>, B: Box<()>, C: Box<()> } "
+                        <> (if target == Cairo222 then "#[allow(extern_outside_corelib)] " else "")
+                        <> "extern fn enum_boxed_match<T>(b: Box<T>) -> EB nopanic; "
+                        <> "fn main(b: Box<E>) -> felt252 { match enum_boxed_match(b) { "
+                        <> "EB::A(x) => x.unbox(), EB::B(_) => 8, EB::C(_) => 7 } }"
+           matches t = case compileSourceFor t (source t) True of
+             Right p -> "enum_boxed_match" `elem` operations p
+             Left _ -> False
+       in all matches [Cairo219,Cairo222])
   , emits "dense integer dispatch uses a range-checked enum"
       ("fn main(x: u8) -> u8 { match x { 4 => 12, 0 => 11, 2 => 9, 1 => 8, "
       <> "5 => 7, 3 => 3, 6 => 1, _ => 0 } }")
