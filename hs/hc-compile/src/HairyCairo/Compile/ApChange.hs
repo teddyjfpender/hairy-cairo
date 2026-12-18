@@ -182,6 +182,10 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KEcIsZero -> known [0,0]
   KEcFromX -> known [11,7]
   KEcAdd -> one 9
+  KBlake _ -> one 1
+  KQmBinary _ -> one 1
+  KQmPack -> one 6
+  KQmUnpack -> one 13
   KWideTryFromFelt _ -> known [5, 6]
   where
     sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)

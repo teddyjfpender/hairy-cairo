@@ -10,6 +10,7 @@
 // Variable names follow the upstream bodies (`a`, `b`, `q`, `r`, ...) so the two read side by side.
 #![allow(clippy::many_single_char_names)]
 mod circuit;
+mod extension;
 use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm, Register, ResOperand};
 use hc_sierra::{BranchTarget, TypeId};
 use num_bigint::BigInt;
@@ -142,6 +143,10 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::EcIsZero | Kind::EcNeg => ec_unary(ctx),
         Kind::EcFromX => ec_from_x(ctx),
         Kind::EcAdd => ec_add(ctx),
+        Kind::Blake(last) => extension::blake(ctx, *last),
+        Kind::QmBinary(op) => extension::binary(ctx, *op),
+        Kind::QmPack => extension::pack(ctx),
+        Kind::QmUnpack => extension::unpack(ctx),
         Kind::WideTryFromFelt(bits) => unsigned_try_from_felt(ctx, *bits),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),

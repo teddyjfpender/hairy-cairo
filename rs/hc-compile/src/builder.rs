@@ -365,6 +365,16 @@ impl CasmBuilder {
 
     /// `assert dst = res;` (upstream `assert_vars_eq`).
     pub fn assert_eq(&mut self, dst: Var, res: Var) -> Built<()> {
+        self.equality(dst, res, Body::AssertEq)
+    }
+
+    /// QM31 keeps the operand rewrites for subtraction and division, with
+    /// addition and multiplication interpreted by the extension opcode.
+    pub fn qm31_eq(&mut self, dst: Var, res: Var) -> Built<()> {
+        self.equality(dst, res, Body::Qm31Eq)
+    }
+
+    fn equality(&mut self, dst: Var, res: Var, make: fn(CellRef, ResOperand) -> Body) -> Built<()> {
         let a = match self.unadjusted(dst)? {
             CellExpr::Deref(c) => c,
             e => return internal(format!("assert destination is not a deref: {e}")),
@@ -388,7 +398,7 @@ impl CasmBuilder {
         };
         let a = self.adjust_cell(a)?;
         let b = self.adjust_res(&b)?;
-        self.push(Body::AssertEq(a, b), true)
+        self.push(make(a, b), true)
     }
 
     /// `assert dst = lhs op rhs;`

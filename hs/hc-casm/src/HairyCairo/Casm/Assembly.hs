@@ -32,6 +32,9 @@ import HairyCairo.Casm.Operand
 data Body
   = AddAp !ResOperand
   | AssertEq !CellRef !ResOperand
+  | Qm31Eq !CellRef !ResOperand
+  | Blake !CellRef !CellRef !CellRef !Bool
+  -- ^ State pointer, byte count, message pointer, final block.
   | Call !Bool !DerefOrImm
   -- ^ Relative?, target.
   | Jump !Bool !DerefOrImm
@@ -73,6 +76,8 @@ opSize :: CasmInstr -> Int
 opSize i = case instrBody i of
   AddAp r -> resSize r
   AssertEq _ r -> resSize r
+  Qm31Eq _ r -> resSize r
+  Blake {} -> 1
   Call _ t -> dOrISize t
   Jump _ t -> dOrISize t
   Jnz _ t -> dOrISize t
@@ -121,6 +126,17 @@ assemble (CasmInstr body inc _) = case body of
     | inc -> Left "add_ap with ap++"
     | otherwise -> mk (-1) r Fp PcRegular ApAdd I.Nop
   AssertEq a r -> mk (fromIntegral (cellOffset a)) r (cellRegister a) PcRegular incUpdate I.AssertEq
+  Qm31Eq a r -> do
+    (w, imm) <- mk (fromIntegral (cellOffset a)) r (cellRegister a) PcRegular incUpdate I.AssertEq
+    pure (w {opcodeExtension = Qm31}, imm)
+  Blake state count message lastBlock
+    | not inc -> Left "BLAKE2s requires ap++"
+    | otherwise ->
+        let extension = if lastBlock then Blake2sFinalize else Blake2s
+            w = Instruction (cellOffset count) (cellOffset state) (cellOffset message)
+                  (cellRegister count) (cellRegister state) (op1Of (cellRegister message))
+                  ResOp1 PcRegular ApAdd1 I.Nop extension
+         in Right (w, Nothing)
   Call rel t
     | inc -> Left "call with ap++"
     | otherwise ->
@@ -160,6 +176,11 @@ renderBody :: Body -> String
 renderBody = \case
   AddAp r -> "ap += " <> renderResOperand r
   AssertEq a r -> renderCellRef a <> " = " <> renderResOperand r
+  Qm31Eq a r -> "{QM31} " <> renderCellRef a <> " = " <> renderResOperand r
+  Blake state count message lastBlock ->
+    "blake2s[state=" <> renderCellRef state <> ", message=" <> renderCellRef message
+      <> ", byte_count=" <> renderCellRef count <> ", finalize="
+      <> (if lastBlock then "true" else "false") <> "] => [ap + 0]"
   Call rel t -> "call " <> relText rel <> " " <> renderDerefOrImm t
   Jump rel t -> "jmp " <> relText rel <> " " <> renderDerefOrImm t
   Jnz c t -> "jmp rel " <> renderDerefOrImm t <> " if " <> renderCellRef c <> " != 0"

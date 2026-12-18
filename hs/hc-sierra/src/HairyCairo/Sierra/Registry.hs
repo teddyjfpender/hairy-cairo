@@ -255,6 +255,10 @@ data Kind
   | KEcNeg
   | KEcFromX
   | KEcAdd
+  | KQmBinary !FeltOp
+  | KQmPack
+  | KQmUnpack
+  | KBlake !Bool
   | KWideTryFromFelt !Int
   | KEcTryNew
   | KEcUnwrap
@@ -375,6 +379,12 @@ supportedGenericLibfuncs =
     , "enum_boxed_match", "int_range_try_new", "int_range_pop_front"
     , "ec_point_zero", "ec_point_is_zero", "ec_neg"
     , "ec_neg_nz", "ec_point_from_x_nz", "ec_state_add"
+    , "m31_add", "m31_sub", "m31_mul"
+    , "m31_div", "qm31_add", "qm31_sub"
+    , "qm31_mul", "qm31_div", "qm31_pack"
+    , "qm31_unpack", "qm31_const", "qm31_is_zero"
+    , "qm31_from_m31", "blake2s_compress", "blake2s_finalize"
+    , "blake2s_compress_guarantees", "blake2s_finalize_guarantees"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -470,7 +480,7 @@ sintWidths = [8, 16, 32, 64, 128]
 
 builtinTypes :: [String]
 builtinTypes =
-  [ "RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "GasBuiltin", "GasReserve"
+  [ "RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "GasBuiltin", "GasReserve", "qm31"
   , "BuiltinCosts", "SegmentArena", "System", "AddMod", "MulMod"
   , "ContractAddress", "ClassHash", "StorageBaseAddress", "StorageAddress"
   , "Secp256k1Point", "Secp256r1Point", "Sha512StateHandle"
@@ -802,6 +812,13 @@ specialise layouts r name (LongId g args) =
               then (rangeLower rng, rangeUpper rng - 2, rangeUpper rng - 1)
               else (rangeLower rng + 1, rangeUpper rng - 1, rangeLower rng)
       pure (t, lo, hi, trimmed)
+    qmOp = case g of
+      'q' : 'm' : '3' : '1' : '_' : op -> feltOp op
+      'm' : '3' : '1' : '_' : op -> feltOp op
+      _ -> Nothing
+    isBlake = g `elem` ["blake2s_compress", "blake2s_finalize", "blake2s_compress_guarantees", "blake2s_finalize_guarantees"]
+    qmTy = concrete "qm31" []
+    mTy = boundedInt 0 2147483646
     feltOp = \case
       "add" -> Just FAdd
       "sub" -> Just FSub
@@ -976,6 +993,17 @@ specialise layouts r name (LongId g args) =
       "ec_state_add" -> noArgs >> pure KEcAdd
       "ec_neg" -> noArgs >> pure KEcNeg
       "ec_neg_nz" -> noArgs >> pure KEcNeg
+      _ | isBlake -> noArgs >> pure (KBlake (g == "blake2s_finalize" || g == "blake2s_finalize_guarantees"))
+      _ | Just op <- qmOp -> noArgs >> pure (KQmBinary op)
+      "qm31_const" -> case args of
+        [ArgValue a, ArgValue b, ArgValue c, ArgValue d]
+          | all (\x -> x >= 0 && x < 2147483647) [a,b,c,d] ->
+              pure (KFeltConst (foldr (\x acc -> x + 68719476736 * acc) 0 [a,b,c,d]))
+        _ -> bad "expected four m31 digits"
+      "qm31_pack" -> noArgs >> pure KQmPack
+      "qm31_unpack" -> noArgs >> pure KQmUnpack
+      "qm31_from_m31" -> noArgs >> pure KUpcast
+      "qm31_is_zero" -> noArgs >> pure KFeltIsZero
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -1704,6 +1732,31 @@ specialise layouts r name (LongId g args) =
         st <- concrete "EcState" []
         point <- concrete "EcPoint" [] >>= nonZero
         pure (nonBranch [st,point] [OutVar st (Deferred DGeneric)] (SApKnown False))
+      _ | isBlake -> do
+        st <- u32FixedArrayBox 8
+        count <- u32Ty
+        message <- if g == "blake2s_compress_guarantees" || g == "blake2s_finalize_guarantees"
+          then do
+            guar <- u32Guarantee
+            concrete "Struct" (ArgUserType tupleUserType : replicate 16 (ArgType guar)) >>= boxOf
+          else u32FixedArrayBox 16
+        pure (nonBranch [st,count,message] [OutVar st (NewTempVar 0)] (SApKnown True))
+      _ | Just op <- qmOp -> do
+        t <- if take 1 g == "q" then qmTy else mTy
+        rhs <- if op == FDiv then nonZero t else pure t
+        pure (nonBranch [t,rhs] [OutVar t (NewTempVar 0)] (SApKnown True))
+      "qm31_const" -> qmTy >>= \q -> pure (nonBranch [] [OutVar q (Deferred DConst)] (SApKnown True))
+      "qm31_pack" -> do
+        m <- mTy
+        q <- qmTy
+        pure (nonBranch (replicate 4 m) [OutVar q (Deferred DGeneric)] (SApKnown False))
+      "qm31_unpack" -> do
+        m <- mTy
+        q <- qmTy
+        rc <- rangeCheck
+        pure (nonBranch [rc,q] (builtinOut rc : replicate 4 (OutVar m SimpleDerefs)) (SApKnown False))
+      "qm31_is_zero" -> qmTy >>= isZeroSig
+      "qm31_from_m31" -> castSig <$> mTy <*> qmTy
       "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
       "bytes31_try_from_felt252" -> concrete "bytes31" [] >>= tryFeltSig
       _ | Just b <- sintWidth -> do

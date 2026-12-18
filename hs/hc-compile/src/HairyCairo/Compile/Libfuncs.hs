@@ -19,6 +19,7 @@ import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Circuit (compileCircuit)
+import qualified HairyCairo.Compile.Extension as Extension
 import HairyCairo.Compile.Dict (dictEntryFinalize, dictEntryGet, dictNew, dictSquash)
 import HairyCairo.Compile.Gas (Token (..), precostTokens, tokenOffset)
 import HairyCairo.Compile.Invocation
@@ -159,6 +160,10 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KEcNeg -> ecUnary ctx False
   KEcFromX -> ecFromX ctx
   KEcAdd -> ecAdd ctx
+  KBlake lastBlock -> Extension.blake ctx lastBlock
+  KQmBinary op -> Extension.binaryQm ctx op
+  KQmPack -> Extension.packQm ctx
+  KQmUnpack -> Extension.unpackQm ctx
   KWideTryFromFelt bits -> unsignedTryFromFelt ctx bits
   KDictNew -> dictNew ctx
   KDictSquash -> dictSquash ctx

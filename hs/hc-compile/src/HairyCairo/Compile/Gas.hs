@@ -279,6 +279,10 @@ libfuncCosts reg lf = case lfKind lf of
   KEcIsZero -> pure (replicate 2 (regular (steps 1)))
   KEcFromX -> pure [regular (rcs 14 3), regular (steps 9)]
   KEcAdd -> pure [regular (steps 10)]
+  KBlake _ -> pure [builtin TBlake 1 (steps 0)]
+  KQmBinary _ -> pure [regular (steps 1)]
+  KQmPack -> pure [regular (steps 6)]
+  KQmUnpack -> pure [regular (rcs 15 5)]
   KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
   where
     zero = pure [regular mempty]

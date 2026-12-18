@@ -20,6 +20,19 @@ pub enum Body {
     AddAp(ResOperand),
     /// `dst = res`.
     AssertEq(CellRef, ResOperand),
+    /// A packed M31 equality with the QM31 extension.
+    Qm31Eq(CellRef, ResOperand),
+    /// One BLAKE2s compression. The result pointer is written at AP.
+    Blake {
+        /// Digest state pointer.
+        state: CellRef,
+        /// Cumulative input length.
+        count: CellRef,
+        /// Input block pointer.
+        block: CellRef,
+        /// Whether this is the last block.
+        last: bool,
+    },
     /// `call rel|abs target`.
     Call {
         /// Relative?
@@ -87,11 +100,11 @@ impl CasmInstr {
         };
         let d = |t: &DerefOrImm| if matches!(t, DerefOrImm::Imm(_)) { 2 } else { 1 };
         match &self.body {
-            Body::AddAp(r) | Body::AssertEq(_, r) => res(r),
+            Body::AddAp(r) | Body::AssertEq(_, r) | Body::Qm31Eq(_, r) => res(r),
             Body::Call { target, .. } | Body::Jump { target, .. } | Body::Jnz { target, .. } => {
                 d(target)
             }
-            Body::Ret => 1,
+            Body::Blake { .. } | Body::Ret => 1,
         }
     }
 
@@ -111,12 +124,27 @@ impl CasmInstr {
                     d.imm,
                 ))
             }
-            Body::AssertEq(a, r) => {
+            Body::AssertEq(a, r) | Body::Qm31Eq(a, r) => {
                 let d = describe(r);
-                Ok((
-                    word(a.offset, &d, a.register, PcUpdate::Regular, inc, Opcode::AssertEq),
-                    d.imm,
-                ))
+                let mut inst =
+                    word(a.offset, &d, a.register, PcUpdate::Regular, inc, Opcode::AssertEq);
+                if matches!(self.body, Body::Qm31Eq(..)) {
+                    inst.opcode_extension = OpcodeExtension::Qm31;
+                }
+                Ok((inst, d.imm))
+            }
+            Body::Blake { state, count, block, last } => {
+                if !self.inc_ap {
+                    return Err("BLAKE2s requires ap++".into());
+                }
+                let mut d = describe(&ResOperand::Deref(*block));
+                d.off1 = state.offset;
+                d.op0 = state.register;
+                let mut inst =
+                    word(count.offset, &d, count.register, PcUpdate::Regular, inc, Opcode::Nop);
+                inst.opcode_extension =
+                    if *last { OpcodeExtension::Blake2sFinalize } else { OpcodeExtension::Blake2s };
+                Ok((inst, None))
             }
             Body::Call { relative, target } => {
                 if self.inc_ap {
@@ -193,6 +221,11 @@ impl fmt::Display for CasmInstr {
         match &self.body {
             Body::AddAp(r) => write!(f, "ap += {r}")?,
             Body::AssertEq(a, r) => write!(f, "{a} = {r}")?,
+            Body::Qm31Eq(a, r) => write!(f, "{{QM31}} {a} = {r}")?,
+            Body::Blake { state, count, block, last } => write!(
+                f,
+                "blake2s[state={state}, message={block}, byte_count={count}, finalize={last}] => [ap + 0]"
+            )?,
             Body::Call { relative, target } => write!(f, "call {} {target}", rel(*relative))?,
             Body::Jump { relative, target } => write!(f, "jmp {} {target}", rel(*relative))?,
             Body::Jnz { condition, target } => write!(f, "jmp rel {target} if {condition} != 0")?,

@@ -22,6 +22,7 @@ module HairyCairo.Casm.Builder
   , duplicateVar
   , addHint
   , assertEq
+  , qm31Eq
   , assertBinOp
   , assertEqStoreTo
   , bufferWriteAndInc
@@ -265,7 +266,14 @@ addHint name ins outs = do
 
 -- | @assert dst = res;@ (upstream @assert_vars_eq@).
 assertEq :: Var -> Var -> Casm ()
-assertEq dst res = do
+assertEq = equality AssertEq
+
+-- | The QM31 extension shares operand placement with field equality.
+qm31Eq :: Var -> Var -> Casm ()
+qm31Eq = equality Qm31Eq
+
+equality :: (CellRef -> ResOperand -> Body) -> Var -> Var -> Casm ()
+equality make dst res = do
   a <- unadjusted dst >>= \case
     EDeref c -> pure c
     e -> internal ("assert destination is not a deref: " <> renderCellExpr e)
@@ -279,7 +287,7 @@ assertEq dst res = do
     EBinOp CDiv x y -> pure (x, ResBinOp OpMul a y)
   a'' <- adjustCell a'
   b' <- adjustRes b
-  push (AssertEq a'' b') True
+  push (make a'' b') True
 
 -- | @assert dst = lhs op rhs;@
 assertBinOp :: Var -> CellOperator -> Var -> Var -> Casm ()

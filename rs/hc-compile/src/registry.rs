@@ -372,6 +372,12 @@ pub enum Kind {
     EcNeg,
     EcFromX,
     EcAdd,
+    /// M31 and QM31 share one extension opcode.
+    QmBinary(FeltOp),
+    QmPack,
+    QmUnpack,
+    /// True for the final BLAKE2s block.
+    Blake(bool),
     /// Wide unsigned targets: bytes31, Starknet addresses and class hashes.
     WideTryFromFelt(u32),
     /// `u{8,16,32,64,128}_sqrt`.
@@ -579,6 +585,23 @@ const FIXED: &[&str] = &[
     "ec_neg_nz",
     "ec_point_from_x_nz",
     "ec_state_add",
+    "m31_add",
+    "m31_sub",
+    "m31_mul",
+    "m31_div",
+    "qm31_add",
+    "qm31_sub",
+    "qm31_mul",
+    "qm31_div",
+    "qm31_pack",
+    "qm31_unpack",
+    "qm31_const",
+    "qm31_is_zero",
+    "qm31_from_m31",
+    "blake2s_compress",
+    "blake2s_finalize",
+    "blake2s_compress_guarantees",
+    "blake2s_finalize_guarantees",
     "felt252_add",
     "felt252_sub",
     "felt252_mul",
@@ -842,7 +865,7 @@ pub fn div_rem_algorithm(lhs: &Range, rhs: &Range) -> Option<DivRemAlgorithm> {
         .then_some(DivRemAlgorithm::KnownSmallLhs(root))
 }
 
-const BUILTIN_TYPES: [&str; 20] = [
+const BUILTIN_TYPES: [&str; 21] = [
     "RangeCheck",
     "RangeCheck96",
     "Bitwise",
@@ -851,6 +874,7 @@ const BUILTIN_TYPES: [&str; 20] = [
     "EcOp",
     "GasBuiltin",
     "GasReserve",
+    "qm31",
     "BuiltinCosts",
     "SegmentArena",
     "System",
@@ -869,6 +893,10 @@ const BUILTIN_TYPES: [&str; 20] = [
 fn strip_felt<'a>(g: &'a str, suffix: &str) -> Option<&'a str> {
     let core = g.strip_prefix("felt252_")?.strip_suffix(suffix)?;
     (!core.contains('_')).then_some(core)
+}
+
+fn qm_op(id: &str) -> Option<FeltOp> {
+    felt_op(id.strip_prefix("qm31_").or_else(|| id.strip_prefix("m31_"))?)
 }
 
 fn felt_op(op: &str) -> Option<FeltOp> {
@@ -1544,6 +1572,42 @@ impl Specializer<'_> {
                     _ => Kind::EcNeg,
                 }
             }
+            "blake2s_compress"
+            | "blake2s_finalize"
+            | "blake2s_compress_guarantees"
+            | "blake2s_finalize_guarantees" => {
+                self.no_args()?;
+                Kind::Blake(g.starts_with("blake2s_finalize"))
+            }
+            "qm31_const" => {
+                if self.args().len() != 4 {
+                    return self.bad("expected four m31 digits");
+                }
+                let mut packed = BigInt::zero();
+                for arg in self.args().iter().rev() {
+                    let GenericArg::Value(d) = arg else {
+                        return self.bad("expected an m31 digit");
+                    };
+                    if d < &BigInt::zero() || d >= &BigInt::from(i32::MAX) {
+                        return self.bad("m31 digit out of range");
+                    }
+                    packed = (packed << 36) + d;
+                }
+                Kind::FeltConst(packed)
+            }
+            "qm31_pack" | "qm31_unpack" | "qm31_from_m31" | "qm31_is_zero" => {
+                self.no_args()?;
+                match g {
+                    "qm31_pack" => Kind::QmPack,
+                    "qm31_unpack" => Kind::QmUnpack,
+                    "qm31_from_m31" => Kind::Upcast,
+                    _ => Kind::FeltIsZero,
+                }
+            }
+            _ if let Some(op) = qm_op(g) => {
+                self.no_args()?;
+                Kind::QmBinary(op)
+            }
             "felt252_const" => Kind::FeltConst(self.value()?),
             "felt252_is_zero" => {
                 self.no_args()?;
@@ -1846,6 +1910,10 @@ impl Specializer<'_> {
             ],
             fallthrough: Some(0),
         })
+    }
+
+    fn m31(&self) -> Spec<TypeId> {
+        self.bounded_int(BigInt::zero(), BigInt::from(i32::MAX - 1))
     }
 
     fn u32_guarantee(&self) -> Spec<TypeId> {
@@ -2706,6 +2774,47 @@ impl Specializer<'_> {
                 let point = self.non_zero(self.concrete("EcPoint", vec![])?)?;
                 non_branch(vec![state, point], vec![out(state, Deferred)], Known(false))
             }
+            "blake2s_compress"
+            | "blake2s_finalize"
+            | "blake2s_compress_guarantees"
+            | "blake2s_finalize_guarantees" => {
+                let state = self.fixed_array_box(UintWidth::U32, 8)?;
+                let count = self.uint_of(UintWidth::U32)?;
+                let message = if g.ends_with("_guarantees") {
+                    let mut tuple = vec![tuple_user_type()];
+                    tuple.extend(std::iter::repeat_n(GenericArg::Type(self.u32_guarantee()?), 16));
+                    self.box_of(self.concrete("Struct", tuple)?)?
+                } else {
+                    self.fixed_array_box(UintWidth::U32, 16)?
+                };
+                non_branch(
+                    vec![state, count, message],
+                    vec![out(state, NewTempVar(0))],
+                    Known(true),
+                )
+            }
+            _ if let Some(op) = qm_op(g) => {
+                let t =
+                    if g.starts_with('q') { self.concrete("qm31", vec![])? } else { self.m31()? };
+                let rhs = if op == FeltOp::Div { self.non_zero(t)? } else { t };
+                non_branch(vec![t, rhs], vec![out(t, NewTempVar(0))], Known(true))
+            }
+            "qm31_const" => {
+                non_branch(vec![], vec![out(self.concrete("qm31", vec![])?, Deferred)], Known(true))
+            }
+            "qm31_pack" => non_branch(
+                vec![self.m31()?; 4],
+                vec![out(self.concrete("qm31", vec![])?, Deferred)],
+                Known(false),
+            ),
+            "qm31_unpack" => {
+                let rc = self.range_check()?;
+                let mut outputs = vec![out(rc, Deferred)];
+                outputs.extend(std::iter::repeat_n(out(self.m31()?, SimpleDerefs), 4));
+                non_branch(vec![rc, self.concrete("qm31", vec![])?], outputs, Known(false))
+            }
+            "qm31_from_m31" => cast_sig(self.m31()?, self.concrete("qm31", vec![])?),
+            "qm31_is_zero" => self.is_zero_sig(self.concrete("qm31", vec![])?)?,
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
             "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
             "u256_sqrt" => {
