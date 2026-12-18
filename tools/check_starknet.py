@@ -302,6 +302,7 @@ pub mod Numbers {
         balances: Map<felt252, u64>,
         nested: Map<u32, Map<felt252, u16>>,
         record: Record,
+        optional: Option<Record>,
     }
     #[event] #[derive(Drop, starknet::Event)] enum Event { Count: Counter::Event }
     #[external(v0)]
@@ -314,6 +315,12 @@ pub mod Numbers {
         self.nested.entry(1).write(5, 9);
         self.nested.entry(2).write(5, 11);
         self.record.write(Record { active:true, pair:(13, 0x200000000000000000000000000000004) });
+        assert(self.optional.read().is_none(), 'missing default');
+        self.optional.write(Some(Record { active:false, pair:(7, 0x300000000000000000000000000000002) }));
+        let Record { active, pair:(n, word) } = self.optional.read().unwrap();
+        assert(!active && n == 7 && word.low == 2 && word.high == 3, 'optional fields');
+        self.optional.write(None);
+        assert(self.optional.read().is_none(), 'optional reset');
     }
     #[external(v0)]
     pub fn read(self: @ContractState) -> (u32, i32, bool, u256, u64, u64, u16, u16) {

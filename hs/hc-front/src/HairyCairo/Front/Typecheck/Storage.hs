@@ -188,7 +188,12 @@ derivedFields env trait ty
 -- Store derives a product by laying out each field consecutively. Retain
 -- its original type to reconstruct it after a read. The offset in a
 -- storage syscall is a u8. Unknown or recursive layouts are never guessed.
-data Layout = Cell Ty | Product Ty [(Int, Integer, Layout)]
+data Layout = Cell Ty | Product Ty [(Int, Integer, Layout)] | Optional Ty Layout
+
+layoutType :: Layout -> Ty
+layoutType (Cell t) = t
+layoutType (Product t _) = t
+layoutType (Optional t _) = option t
 
 layout :: Env -> Span -> Ty -> TC Layout
 layout env sp = fmap snd . tree Set.empty 0
@@ -197,6 +202,10 @@ layout env sp = fmap snd . tree Set.empty 0
       | offset >= 255 = outside sp "storage product is larger than 255 cells"
       | Set.member ty seen || Set.size seen >= 64 = outside sp "recursive storage product"
       | ty == uint 256 = productOf [uint 128, uint 128]
+      | App "Option" item <- ty = do
+          require sp "Drop" [item]
+          (end,child) <- tree (Set.insert ty seen) (offset+1) item
+          pure (end,Optional item child)
       | TyTuple ts <- ty = productOf ts
       | TyFixedArray t k <- ty, k >= 0, k <= 255 = productOf (replicate (fromInteger k) t)
       | Just ts <- derivedFields env "Store" ty = productOf ts
@@ -223,25 +232,46 @@ access env sp digest valueTy args = do
         [pointer,Expr (uint 8) sp (ELit offset)]
       invoke name output inputs = intrinsic sp "unwrap_syscall" output
         [intrinsic sp name (result output (array felt)) inputs]
+      -- The on-chain representation reverses Option's Sierra variant
+      -- indices. Only the tag is written for None, leaving the payload alone.
+      opt = QualName ["Option"]
+      bit n = Expr felt sp (ELit n)
       load pointer i (Cell t) = unpack sp t (invoke "storage_read_syscall" felt [zero,address pointer i])
+      load pointer i (Optional t sub) = do
+        tag <- load pointer i (Cell felt)
+        once sp tag $ \idx -> do
+          value <- load pointer (i+1) sub
+          let branch n = intrinsic sp "eq" bool [idx,bit n]
+              some = Expr (option t) sp (EEnumVariant opt 0 value)
+              none = Expr (option t) sp (EEnumVariant opt 1 (Expr unit sp (ETuple [])))
+              bad = intrinsic sp "panic_with_felt252" never [bit (shortString "Incorrect index:")]
+              alt = Expr (option t) sp (EIf (branch 0) none bad)
+          pure (Expr (option t) sp (EIf (branch 1) some alt))
       load pointer _ (Product t fields) = do
         parts <- forM fields $ \(_,off,sub) -> load pointer off sub
         pure (Expr t sp (case t of TyCon q _ -> EConstruct q parts; _ -> ETuple parts))
       store pointer i (Cell t) x = do
         word <- pack sp t x
         pure (invoke "storage_write_syscall" unit [zero,address pointer i,word])
+      store pointer i (Optional t sub) x = do
+        key <- newVar
+        present <- store pointer i (Cell felt) (bit 1)
+        payload <- store pointer (i+1) sub (Expr t sp (EVar key))
+        missing <- store pointer i (Cell felt) (bit 0)
+        pure (Expr unit sp (EMatch x
+          [ MatchArmC (PVariant opt 0 (PBind key)) (Expr unit sp (ESeq present payload))
+          , MatchArmC (PVariant opt 1 PWild) missing ]))
       store pointer _ (Product _ fields) x = do
         writes <- forM fields $ \(i,off,sub) -> do
-          let ty = case sub of Cell t -> t; Product t _ -> t
-          store pointer off sub (Expr ty sp (EMember x i))
+          store pointer off sub (Expr (layoutType sub) sp (EMember x i))
         pure (foldr (\a b -> Expr unit sp (ESeq a b)) (Expr unit sp (ETuple [])) writes)
   case args of
     [] -> case plan of
       Cell _ -> load base 0 plan
-      Product {} -> once sp base $ \pointer -> load pointer 0 plan
+      _ -> once sp base $ \pointer -> load pointer 0 plan
     [value] -> do
       unify sp (exprTy value) valueTy
       case plan of
         Cell _ -> store base 0 plan value
-        Product {} -> once sp base $ \pointer -> once sp value (store pointer 0 plan)
+        _ -> once sp base $ \pointer -> once sp value (store pointer 0 plan)
     _ -> semError sp "unexpected storage argument count"
