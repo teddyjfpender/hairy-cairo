@@ -2,7 +2,7 @@
 -- Method lookup, imports, receiver adjustment and argument names are source
 -- rules. Checking them here keeps the internal intrinsic API available to
 -- lowering without admitting calls that merely have matching operand types.
-module HairyCairo.Front.Typecheck.Builtin.Signature (arguments, traitMethods) where
+module HairyCairo.Front.Typecheck.Builtin.Signature (arguments, traitMethods, checkArgs) where
 
 import Control.Monad (forM_, unless, when, zipWithM_)
 import Data.List (find)

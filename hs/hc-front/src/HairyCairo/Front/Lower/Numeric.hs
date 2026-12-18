@@ -192,6 +192,11 @@ less :: LVar -> LVar -> Build LVar
 less a b = do
   t <- varType a
   case integerWidth t of
+    _ | t == Named "ContractAddress" -> do
+      let asWord v = cast "into" felt v >>= cast "into" u256
+      x <- asWord a
+      y <- asWord b
+      less x y
     Just (False,256) -> do
       [lo1,hi1] <- deconstruct a
       [lo2,hi2] <- deconstruct b
