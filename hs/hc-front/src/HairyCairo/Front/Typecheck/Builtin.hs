@@ -256,6 +256,9 @@ builtinCall method env sp q raw args = do
             TyVar _ -> unsigned
             _ | Just (True,_) <- integerWidth source, owner /= "LowerHex" ->
                   pure (intrinsic sp "format_signed" out [as (sint 128),y])
+              | Just (False,w) <- integerWidth source, w <= 128 ->
+                  let headFn = if owner == "LowerHex" then "format_hex" else "format_decimal"
+                  in pure (intrinsic sp headFn out [as (uint 128),y])
               | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
               | otherwise -> notSupported
         _ -> notSupported

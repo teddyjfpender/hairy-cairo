@@ -49,6 +49,9 @@ literal _ = Nothing
 -- Checked integer expressions fold only when the exact result fits in
 -- the target type. A failing expression keeps its normal panic path.
 arithmetic :: Expr -> Expr
+arithmetic (Expr t sp (EIntrinsic "into" _ [a]))
+  | t == felt, Just (_,w) <- integerWidth (exprTy a), w <= 128
+  , Just n <- literal a = Expr t sp (ELit (n `mod` primeP))
 arithmetic e@(Expr t sp (EIntrinsic op _ [a,b]))
   | scalar t, exprTy a == t, exprTy b == t =
       let evaluate x y = case op of

@@ -20,7 +20,7 @@ import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, with
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Numeric
-import HairyCairo.Front.Lower.Placement (joinFailures, threadEnums, threadProducts)
+import HairyCairo.Front.Lower.Placement (joinTails, threadEnums, threadProducts)
 import HairyCairo.Front.Lower.Specialize (foldScalars, specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
@@ -38,7 +38,7 @@ lowerWithEstimator estimate metered core = do
   p <- inferEffects metered (liftLoops typedProgram)
   let compile fn = do
         (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
-        let shared = joinFailures (threadEnums (threadProducts p lowered))
+        let shared = joinTails (threadEnums (threadProducts p lowered))
         pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
       assemble pairs = do
         let (fns,requests) = unzip pairs
@@ -93,6 +93,10 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
     v <- expression value
     enumCase v [answer positive,answer (not positive)]
   ECall (CallFn q []) args -> arguments args >>= functionCall True q args
+  EIntrinsic op _ [x,_] | exprTy x == felt, op `elem` ["eq","ne"] -> do
+    f <- currentFn
+    if fnNoPanic f then expression e
+      else condition e (boolValue True >>= finish) (boolValue False >>= finish)
   _ -> do
     f <- currentFn
     expression (finalRead [paramVar p | p <- fnParams f, paramRef p] e)
@@ -275,9 +279,14 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
         -- Derived u256 equality short-circuits on the low limb. Its
         -- two nonzero edges carry distinct metered branch costs.
         test v | metered && t == uint 256 = do
-              [lo,hi] <- deconstruct v
-              let limbs capture = zeroCase lo (zeroCase hi (capture True) (const (capture False)))
-                                    (const (capture False))
+              [lo,hi] <- snapshot v >>= deconstruct
+              let readLimb x = one (typed "rename" (uint 128)) [x] (uint 128)
+                  limbs capture = do
+                    a' <- readLimb lo
+                    let upper = do
+                          b' <- readLimb hi
+                          zeroCase b' (capture True) (const (capture False))
+                    zeroCase a' upper (const (capture False))
               splitCondition limbs same different
         test v = zeroCase v same (const different)
         t = exprTy a

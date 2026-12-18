@@ -2,7 +2,7 @@
 -- ap-relative values. A function has an unknown change if it is recursive,
 -- invokes a non-static primitive, or reaches another such function.
 module HairyCairo.Front.Lower.Placement
-  ( unknownCalls, unstable, placement, delayStores, postponeLocals, joinFailures, threadProducts, threadEnums
+  ( unknownCalls, unstable, placement, delayStores, postponeLocals, joinTails, threadProducts, threadEnums
   ) where
 
 import Control.Monad (guard)
@@ -61,10 +61,13 @@ collapseRelays fn = foldr visit fn (blockOrder fn)
   where
     arms = Set.fromList [to | LBlock _ (EndMatch _ _ cases) <- Map.elems (lfnBlocks fn),
                               MatchArmL to _ <- cases]
+    canForward (LBlock [] (EndMatch (Op "enum_match" _) _ _)) = True
+    canForward (LBlock ss (EndReturn _)) = hashTail ss
+    canForward _ = False
     visit bid current
       | bid /= lfnEntry fn, Set.notMember bid arms
       , Just (LBlock [] (EndGoto next outgoing)) <- Map.lookup bid blocks
-      , Just (LBlock [] (EndMatch (Op "enum_match" _) _ _)) <- Map.lookup next blocks =
+      , Just targetBlock <- Map.lookup next blocks, canForward targetBlock =
           let count = useCount current
               used v = count v > length [() | (_,w) <- outgoing, v == w]
               edge (LBlock ss (EndGoto target incoming)) | target == bid =
@@ -147,20 +150,20 @@ threadEnums raw =
         Just (LBlock ss end) -> Map.insert bid (LBlock (prefix <> ss) end) (Map.delete start changed)
         Nothing -> blocks
 
--- Share an identical failure tail, including panic-time dictionary
--- cleanup, after alpha-renaming. Branch-specific drops still run on
--- their own edge. Compare every operand, result and free variable type
--- before merging. The latter can include an implicit or a live dictionary.
-joinFailures :: LFunction -> LFunction
-joinFailures fn = foldl' merge fn (Map.elems groups)
+-- A terminal hash can receive the selected arguments from multiple
+-- comparison edges. This also works for identical panic-time cleanups.
+-- Check every operand, result and free variable type after renaming.
+hashTail :: [LStatement] -> Bool
+hashTail [Invoke (Op n _) _ _] = n `elem` ["pedersen","hades_permutation"]
+hashTail _ = False
+
+joinTails :: LFunction -> LFunction
+joinTails fn = collapseRelays (foldl' merge fn (Map.elems groups))
   where
     groups = Map.fromListWith (<>)
       [ (shape,[(bid,ss,outs,inputs)])
       | (bid,LBlock ss (EndReturn outs)) <- Map.toList (lfnBlocks fn)
-      , Invoke (Op "function_call" _) [] [payload] : rest <- [ss]
-      , Invoke (Op "enum_init" [Type _,Value 1]) [inner] [tagged] : cleanup <- [reverse rest]
-      , inner == payload, lastReturn : _ <- [reverse outs], lastReturn == tagged
-      , all destructor cleanup
+      , hashTail ss || panicTail ss outs
       , let defined = Set.fromList (concat [vs | Invoke _ _ vs <- ss])
             used = nub (concat [vs | Invoke _ vs _ <- ss] <> outs)
             inputs = filter (`Set.notMember` defined) used
@@ -168,6 +171,11 @@ joinFailures fn = foldl' merge fn (Map.elems groups)
             index v = Map.lookup v ids
             shape = ([lvarTy <$> Map.lookup v (lfnVars fn) | v <- inputs],
                      [(op,map index args,map index results) | Invoke op args results <- ss], map index outs)]
+    panicTail (Invoke (Op "function_call" _) [] [payload] : rest) outs
+      | Invoke (Op "enum_init" [Type _,Value 1]) [inner] [tagged] : cleanup <- reverse rest
+      , inner == payload, lastReturn : _ <- reverse outs, lastReturn == tagged =
+          all destructor cleanup
+    panicTail _ _ = False
     destructor (Invoke (Op "function_call" [UserFn q]) _ _) =
       case q of
         QualName ["core","dict","Felt252DictImpl",_,"squash"] -> True
@@ -252,7 +260,7 @@ defer body = delay productValue barrier (map snd (sortOn fst scheduled))
     productValue (Invoke (Op "struct_construct" _) inputs _) = not (null inputs)
     productValue _ = False
     barrier (Invoke (Op "function_call" [UserFn (QualName ["core","dict","Felt252DictImpl",_,"squash"])]) _ _) = False
-    barrier (Invoke (Op op _) _ _) = op `notElem` ["snapshot_take","felt252_dict_squash"]
+    barrier (Invoke (Op op _) _ _) = op `notElem` ["snapshot_take","felt252_dict_squash","const_as_immediate"]
     end = length body
     (_,scheduled) = foldr schedule (Map.empty,[]) (zip [0..] body)
     schedule (pos,stmt@(Invoke (Op op _) args outs)) (uses,rest) =
@@ -262,7 +270,9 @@ defer body = delay productValue barrier (map snd (sortOn fst scheduled))
           target = if move then minimum (end : [k | v <- outs, Just k <- [Map.lookup v uses]]) else pos
           -- If another operation uses the same argument, pin its
           -- definition before this operation's original location.
-          demand m v = Map.insertWith (\_ _ -> pos) v target m
+          demand m v = Map.insertWith choose v target m
+          choose x y | op `elem` ["felt252_add","felt252_sub","felt252_mul"] = min x y
+                     | otherwise = pos
           earlier = foldl' demand (foldl' (flip Map.delete) uses outs) args
       in (earlier, (target,stmt) : rest)
 
@@ -293,14 +303,14 @@ placement extended unknown needed fn
       Just (EndMatch _ _ arms) -> [b | MatchArmL b _ <- arms]
       _ -> []
     parents = Map.fromListWith (<>) [(to,[bid]) | bid <- order, to <- edges bid]
-    -- Regions must have a single entry and exit. A shared panic tail can
-    -- otherwise receive both an enabled and a disabled AP state on two
-    -- different edges. Such shapes use normal local-slot preservation.
+    -- Close the AP region at the first off-path successor, before a
+    -- shared panic tail can also receive an untracked predecessor.
+    frontier start join region =
+      Set.delete join (Set.fromList (concatMap edges (start : Set.toList region)) Set.\\ region)
     closed start join region =
       let predecessors bid = Map.findWithDefault [] bid parents
           enters bid = all (\b -> b == start || Set.member b region) (predecessors bid)
-          exits bid = all (\b -> b == join || Set.member b region) (edges bid)
-      in all enters (Set.insert join region) && all exits (Set.insert start region)
+      in all enters (Set.insert join (region <> frontier start join region))
     reachable = foldr (\bid table -> Map.insert bid
                   (Set.insert bid (foldMap (\b -> Map.findWithDefault Set.empty b table) (edges bid))) table)
                 Map.empty order
@@ -308,19 +318,13 @@ placement extended unknown needed fn
     overlap (allIds, shared) bid =
       let ids = reach bid in (allIds <> ids, shared <> Set.intersection allIds ids)
     known bid = maybe False (not . any (unstable unknown) . lblockStmts) (Map.lookup bid blocks)
-    returning bid = case lblockEnd <$> Map.lookup bid blocks of
-      Just (EndReturn _) -> True
-      _ -> False
     choose acc@(covered,enable,disable) bid
       | Set.member bid covered && Set.notMember bid disable = acc
       | Just (EndMatch _ _ (_ : _ : _)) <- lblockEnd <$> Map.lookup bid blocks
       , let (allIds, shared) = foldl' overlap (Set.empty,Set.empty) (edges bid)
-            paths to = allIds Set.\\ reach to
-            -- A returning arm disables tracking on entry. Its calls may
-            -- revoke AP without affecting paths which reach the join.
+            paths to = Set.filter (\b -> b /= to && Set.member to (reach b)) allIds
             eligible to = Set.member to needed && Set.member to shared
-              && all (\b -> returning b || known b) (paths to)
-              && closed bid to (paths to)
+              && all known (paths to) && closed bid to (paths to)
       -- A region may have several consecutive joins. The extended
       -- strategy keeps tracking through the last known-AP join.
       , Just join <- if extended then find eligible (reverse order) else find (`Set.member` shared) order
@@ -328,5 +332,5 @@ placement extended unknown needed fn
       , let region = paths join =
           ( Set.insert join (covered <> region)
           , Set.insert bid enable
-          , Set.insert join (disable <> Set.filter returning region))
+          , Set.insert join (disable <> frontier bid join region))
       | otherwise = acc

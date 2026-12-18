@@ -6,7 +6,7 @@ module HairyCairo.Front.Lower.Ownership (linearise) where
 
 import Control.Monad (forM, unless)
 import Control.Monad.State.Strict (StateT, get, put, runStateT)
-import Data.List (elemIndex, foldl', mapAccumL, sortOn)
+import Data.List (elemIndex, foldl', mapAccumL, nub, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -56,8 +56,11 @@ demandOf fn = foldr visit Map.empty (blockOrder fn)
 -- traversal sees arguments right to left. An introduced value frees its
 -- position in that order, filled by the last outstanding value. Process
 -- joins in the same implicit-then-explicit order as their stack transfers.
-dropOrder :: ((LVar,LVar) -> (Int,LVar)) -> LFunction -> Map BlockId [LVar]
-dropOrder rank fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
+demandOrder :: (LStatement -> Bool) -> ((LVar,LVar) -> (Int,LVar))
+            -> LFunction -> (Map BlockId [LVar],[LVar])
+demandOrder revoke rank fn =
+  let (_,ordered,candidates) = foldr visit (Map.empty,Map.empty,[]) (blockOrder fn)
+  in (ordered,concat (reverse candidates))
   where
     release xs v = case break (== v) xs of
       (_,[]) -> xs
@@ -76,10 +79,14 @@ dropOrder rank fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
     activate vars vs = merge vs [slot | v <- vars, Just slot <- [Map.lookup v slots]]
     introduce vars vs = activate vars (foldl' release vs vars)
     stmt (Invoke (Op "store_local" _) _ _) after = after
-    stmt (Invoke _ args outs) after = use (introduce outs after) args
+    stmt (Invoke (Op "snapshot_take" _) [v] [w,snap]) (after,kept)
+      | v == w = (use (introduce [snap] after) [v],kept)
+    stmt current@(Invoke _ args outs) (after,kept) =
+      let alive = introduce outs after
+      in (use alive args,if revoke current then alive : kept else kept)
     remap (dst,src) vs | dst `elem` vs = append (release vs dst) src
                        | otherwise = vs
-    visit bid table@(entries,ordered) = case Map.lookup bid (lfnBlocks fn) of
+    visit bid table@(entries,ordered,saved) = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> table
       Just (LBlock ss end) ->
         let entry to = Map.findWithDefault [] to entries
@@ -91,7 +98,8 @@ dropOrder rank fn = snd (foldr visit (Map.empty,Map.empty) (blockOrder fn))
                 let shared = foldl' merge [] (map leave arms)
                     order m (MatchArmL to outputs) = Map.insert to (outputs <> shared) m
                 in (use shared args,foldl' order ordered arms)
-        in (Map.insert bid (foldr stmt vs ss) entries, drops)
+            (inputs,across) = foldr stmt (vs,[]) ss
+        in (Map.insert bid inputs entries, drops, across <> saved)
 
 -- Keep a returned product intact while a later call may panic. If only
 -- one successor demands its fields, deconstruct in that arm. The same
@@ -261,10 +269,14 @@ insertLocals prog unknown tracked fn =
   let vs = lfnVars fn
       large = largeBoxes prog fn
       movableBoxes = large Set.\\ Set.fromList (lfnParams fn)
-      -- Allocate in reverse definition order, as in backwards demand
-      -- analysis. This makes the latest surviving temporary the first slot.
-      needed = Set.toDescList (locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes)
-            <> Set.toDescList movableBoxes
+      -- A call revoking AP selects its locals from the demand just
+      -- after introducing the results. Preserve first discovery order
+      -- across all calls, then append any extra spill slots for joins.
+      required = locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes
+      candidates = snd (demandOrder (unstable unknown) (transferRank fn) fn)
+      ordered = nub (filter (`Set.member` required) candidates)
+      needed = ordered <> Set.toDescList (required Set.\\ Set.fromList ordered)
+                       <> Set.toDescList movableBoxes
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
         [ (slot, LVarInfo (App "Uninitialized" t) sp)
@@ -350,6 +362,75 @@ unpackResults fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
     go (stmt : rest) = stmt : go rest
     go [] = []
 
+-- Replace the results of removed pure operations. Every replacement is
+-- an immutable reference defined on all paths leading to its use. A
+-- snapshot_take reintroduces its input, so rewrite its preserved output
+-- as well. Fresh block parameters and callable results keep their IDs.
+substituteValues :: Live -> Map LVar LVar -> LFunction -> LFunction
+substituteValues gone aliases fn
+  | Set.null gone = fn
+  | otherwise = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
+  where
+    value v = maybe v value (Map.lookup v aliases)
+    rewrite (LBlock ss term) = LBlock
+      [Invoke op (map value args) (map value vs) | Invoke op args vs <- ss
+        , null vs || not (all (`Set.member` gone) vs)] (finish term)
+    finish (EndMatch op args arms) = EndMatch op (map value args) arms
+    finish (EndGoto to pairs) = EndGoto to [(dst,value x) | (dst,x) <- pairs]
+    finish (EndReturn xs) = EndReturn (map value xs)
+
+-- A tuple or wide word produced only for a later projection can keep
+-- its component references. Do not bypass any checks on linear fields.
+forwardProducts :: Program -> LFunction -> LFunction
+forwardProducts prog fn = substituteValues removed (Map.fromList pairs) fn
+  where
+    uses = useCount fn
+    code = concatMap lblockStmts (lfnBlocks fn)
+    accept (TyTuple _) = True
+    accept t = t == uint 256
+    packs = Map.fromList
+      [(v,(t,args)) | Invoke (Op "struct_construct" [Type t]) args [v] <- code
+                    , accept t, uses v == 1, copyable prog t, droppable prog t]
+    twins = [(v,zip vs args) | Invoke (Op "struct_deconstruct" [Type t]) [v] vs <- code
+                             , Just (u,args) <- [Map.lookup v packs], t == u
+                             , not (null vs), length vs == length args]
+    pairs = concatMap snd twins
+    removed = Set.fromList (map fst twins <> map fst pairs)
+
+-- Rebuilding a private span from the same immutable elements can reuse
+-- the dominating span. The backing array must have no other readers or
+-- writers. Keep all element-producing effects, including fallible calls.
+shareSpans :: Program -> LFunction -> LFunction
+shareSpans prog fn = substituteValues removed aliases fn
+  where
+    uses = useCount fn
+    (_,removed,aliases) = foldl' block (Map.empty,Set.empty,Map.empty) (blockOrder fn)
+    block state@(entries,gone,rewrites) bid = case Map.lookup bid (lfnBlocks fn) of
+      Nothing -> state
+      Just (LBlock ss term) ->
+        let inherited = Map.findWithDefault Map.empty bid entries
+            (_,spans,out,mapped) = foldl' visit (Map.empty,inherited,gone,rewrites) ss
+            children = case term of
+              EndMatch _ _ arms -> Map.fromList [(to,spans) | MatchArmL to _ <- arms]
+              _ -> Map.empty
+        in (Map.union children entries,out,mapped)
+    visit state@(arrays,spans,gone,rewrites) stmt =
+      let remember v elems chain =
+            (Map.insert v (elems,Set.insert v chain) arrays,spans,gone,rewrites)
+      in case stmt of
+        Invoke (Op "array_new" [Type item]) [] [v]
+          | copyable prog item && droppable prog item -> remember v [] Set.empty
+        Invoke (Op "array_append" _) [prev,x] [v]
+          | uses prev == 1, Just (xs,chain) <- Map.lookup prev arrays -> remember v (x:xs) chain
+        Invoke (Op "snapshot_take" _) [prev] [_,snap]
+          | uses prev == 1, Just (xs,chain) <- Map.lookup prev arrays -> remember snap xs chain
+        Invoke (Op "struct_construct" [Type t@(App "Span" _)]) [snap] [v]
+          | uses snap == 1, Just (xs,chain) <- Map.lookup snap arrays ->
+              case Map.lookup (t,xs) spans of
+                Nothing -> (arrays,Map.insert (t,xs) v spans,gone,rewrites)
+                Just prior -> (arrays,spans,Set.insert v (gone <> chain),Map.insert v prior rewrites)
+        _ -> state
+
 -- A private array whose only observation is its final length need not
 -- allocate a segment. Require one use of each array and snapshot. Keep
 -- element evaluation, including calls and side effects, and only discard
@@ -431,7 +512,10 @@ boxedProjection fn =
 -- A deferred expression can be consumed by structure-preserving operations.
 -- Individual numeric and pointer operands also permit selected reference
 -- forms. Calls take a fully packed stack in argument order.
-data Ref = Direct | Pending R.DeferredKind
+-- A struct built from direct fields is still composite. Wide division
+-- and box allocation take a packed operand, while projections can use
+-- the original references to the fields without repacking.
+data Ref = Direct | Members | Pending R.DeferredKind
   deriving stock (Eq)
 
 type RefTable = Map Op [[R.RefInfo]]
@@ -439,6 +523,7 @@ type RefTable = Map Op [[R.RefInfo]]
 needsStore :: Text -> Int -> Ty -> Ref -> Bool
 needsStore name index t ref
   | name `elem` ["function_call", "circuit_failure_guarantee_verify"] = True
+  | ref == Members = name `elem` ["u256_safe_divmod","into_box"]
   | ref == Direct || reinterpret name = False
   | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct",
                  "struct_snapshot_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = False
@@ -473,11 +558,12 @@ referenceForms signatures fn = foldl' visit initial (blockOrder fn)
             x : _ -> x
             [] -> Pending R.DGeneric
           outputRef (R.SameAsParam i) = param i
+          outputRef (R.PartialParam i) | param i == Members = Direct
           outputRef (R.PartialParam i) = param i
           -- Construct concatenates references. If each input is already
           -- materialized, projecting the limbs must preserve that fact.
           outputRef (R.Deferred _) | name == "struct_construct"
-            , not (null inputs), all (== Direct) inputs = Direct
+            , not (null inputs), all (== Direct) inputs = Members
           outputRef (R.Deferred kind) = Pending kind
           outputRef _ = Direct
           branches = Map.findWithDefault [] op signatures
@@ -515,9 +601,14 @@ shareDeferred signatures fn
              else dups <> duplicated (after Set.\\ Set.fromList outs) args)
       in snd (foldr stmt (endLive demand end,final) ss)
     computed Direct = False
+    computed Members = False
     computed (Pending kind) = kind /= R.DConst
+    forms = referenceForms signatures fn
+    packed = Set.fromList
+      [v | LBlock ss _ <- Map.elems (lfnBlocks fn), Invoke (Op name _) args _ <- ss,
+           name `elem` ["u256_safe_divmod","into_box"], v <- args, Map.lookup v forms == Just Members]
     shared = foldMap scan (lfnBlocks fn) `Set.intersection`
-             Map.keysSet (Map.filter computed (referenceForms signatures fn))
+             (packed <> Map.keysSet (Map.filter computed forms))
     incoming = Map.fromList [(to,outs) | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn),
                                            MatchArmL to outs <- arms]
     stores vs = [Invoke (typed "store_temp" (lvarTy info)) [v] [v] | v <- vs,
@@ -556,6 +647,12 @@ pushCopies :: Live -> Live -> [LStatement] -> [LStatement]
 pushCopies direct immediate = go direct
   where
     go _ [] = []
+    -- The call above may have materialized a previously deferred
+    -- value. An ordinary primitive can read that same reference, but
+    -- a later call/return still needs its own contiguous argument stack.
+    go known (Invoke (Op "store_temp" _) [v] [w] : rest@(Invoke (Op op _) args _ : _))
+      | v == w, Set.member v known, Set.notMember v direct, v `elem` args
+      , op `notElem` ["function_call","store_temp","circuit_failure_guarantee_verify"] = go known rest
     go known (stmt@(Invoke (Op op _) _ _):rest) | op /= "dup" = stmt : go known rest
     go known code@(stmt:rest) =
       let isDup (Invoke (Op name _) _ _) = name == "dup"
@@ -614,7 +711,9 @@ linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
 linearise prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let reduced = delayProjections prog (foldIdentities (foldPrivateArrays prog (boxedProjection (foldBoxes (unpackResults raw)))))
+        let unpacked = forwardProducts prog (unpackResults raw)
+            arrays = shareSpans prog (foldPrivateArrays prog (boxedProjection (foldBoxes unpacked)))
+            reduced = delayProjections prog (foldIdentities arrays)
             wanted = needsTracking unknown reduced
             compact = placement False unknown wanted reduced
             extended = placement True unknown wanted reduced
@@ -630,22 +729,25 @@ linearise prog fns = do
   signatures <- referenceInfo (LProgram (progTypes prog) ready)
   traverse (lineariseFn prog signatures . shareDeferred signatures) ready
 
+transferRank :: LFunction -> (LVar,LVar) -> (Int,LVar)
+transferRank fn =
+  let paramTypes = [lvarTy info | v <- lfnParams fn, Just info <- [Map.lookup v (lfnVars fn)]]
+      builtins = ["RangeCheck","RangeCheck96","Bitwise","EcOp","SegmentArena","GasBuiltin",
+                  "Pedersen","Poseidon","AddMod","MulMod","System"]
+  in \(dst,_) -> case Map.lookup dst (lfnVars fn) of
+       Just info | let t = lvarTy info, nameOf t `elem` builtins
+                 , Just i <- elemIndex t paramTypes -> (i,dst)
+       _ -> (length paramTypes,dst)
+
 lineariseFn :: Program -> RefTable -> LFunction -> Either FrontError LFunction
 lineariseFn prog signatures fn = do
   let d = demandOf fn
       counts = useCount fn
       joins = joinStacks stackRank fn d
       forms = referenceForms signatures fn
-      dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (dropOrder stackRank fn)
-      paramTypes = [lvarTy info | v <- lfnParams fn, Just info <- [Map.lookup v (lfnVars fn)]]
-      stackRank (dst,_) =
-        let builtins = ["RangeCheck","RangeCheck96","Bitwise","EcOp","SegmentArena","GasBuiltin",
-                        "Pedersen","Poseidon","AddMod","MulMod","System"]
-        in case Map.lookup dst (lfnVars fn) of
-          Just info | let t = lvarTy info, nameOf t `elem` builtins
-                    , Just i <- elemIndex t paramTypes -> (i,dst)
-          _ -> (length paramTypes,dst)
-      direct = Map.keysSet (Map.filter (== Direct) forms)
+      dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (fst (demandOrder (const False) stackRank fn))
+      stackRank = transferRank fn
+      direct = Map.keysSet (Map.filter (`elem` [Direct,Members]) forms)
       immediate = Map.keysSet (Map.filter (== Pending R.DConst) forms)
       incoming = Map.fromList ((lfnEntry fn, (Set.empty, Set.fromList (lfnParams fn))) :
         [(to, (Set.fromList outs, survivors d arms))
@@ -738,7 +840,8 @@ lineariseFn prog signatures fn = do
             pushes <- pack fresh
             let stores = aliases <> pushes
             pure (dups <> stores, EndGoto to [])
-        let generated = dead <> pushCopies direct immediate body <> suffix
+        let (pre,rest) = span (\(Invoke (Op key _) _ _) -> key == "disable_ap_tracking") body
+            generated = pre <> dead <> pushCopies direct immediate rest <> suffix
         pure (LBlock (atDuplicate (postponeLocals generated)) end')
   (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
   pure fn {lfnBlocks = bs, lfnVars = vs}

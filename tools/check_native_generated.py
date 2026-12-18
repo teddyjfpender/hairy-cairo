@@ -517,6 +517,11 @@ def generate(seed: int):
             if x > 99 { panic!("bad {} ({:x})", x, x); }
             x * 3
         }""", unary(0, 99, 100, 65539, 2**64 - 1))
+    for bits in (8, 16, 32, 64, 128):
+        yield Case(f"format_radix_u{bits}", f"""
+            fn main(x: u{bits}) {{
+                panic!("{{}}|{{:x}}|{{:?}}", x, x, x);
+            }}""", unary(0, 9, 10, 15, 16, 100, 2**bits - 1))
     yield Case("format_signed", """
         fn main(x: felt252) {
             let n: i128 = x.try_into().unwrap();
@@ -740,6 +745,38 @@ def generate(seed: int):
             let mut invalid: Felt252Dict<u256> = Default::default();
             invalid.insert(1, 3);
         }""", (), False)
+    yield Case("ordered_hash", """
+        use core::pedersen::pedersen;
+        #[inline(never)]
+        fn combine(a: felt252, b: felt252) -> felt252 {
+            let wa: u256 = a.into();
+            let wb: u256 = b.into();
+            if wa < wb { pedersen(a,b) } else { pedersen(b,a) }
+        }
+        fn main(a: felt252, b: felt252) -> (felt252, felt252) {
+            (combine(a,b), combine(b,a))
+        }""", ((0, 0), (1, 0), (1, 2), (2**128, 1),
+                (2**128+1, 2**128), (PRIME - 1, 2**128)))
+    yield Case("shared_span", """
+        #[inline(never)]
+        fn read(mut data: Span<felt252>) -> felt252 {
+            let mut acc = 0;
+            while let Some(word) = data.pop_front() { acc = acc * 7 + *word; };
+            acc
+        }
+        fn main(a: felt252, b: felt252) -> (felt252, felt252, felt252) {
+            let first = read(array![a, b].span());
+            let second = read(array![b, a].span());
+            (first, second, read(array![a, b].span()))
+        }""", ((0, 0), (1, 9), (7, PRIME - 1)))
+    yield Case("span_mutated", """
+        fn tick(ref n: u32) -> u32 { n += 1; n }
+        fn main(mut n: u32) -> (u32, u32, u32, u32) {
+            let mut first = array![n, tick(ref n)].span();
+            let mut second = array![n, tick(ref n)].span();
+            (*first.pop_front().unwrap(), *first.pop_front().unwrap(),
+             *second.pop_front().unwrap(), *second.pop_front().unwrap())
+        }""", unary(0, 7, 2**32 - 3, 2**32 - 2, 2**32 - 1))
     yield Case("poseidon_static", """
         use core::poseidon::PoseidonTrait;
         use core::hash::{HashStateTrait, HashStateExTrait};

@@ -4,7 +4,7 @@
 module HairyCairo.Front.Lower.Builder
   ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
-  , invoke, effect, one, split, splitCondition, enumCase, branchBool, finish, halt
+  , invoke, effect, one, split, splitResults, splitCondition, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
   , arrayOf, panic, panicLiteral, panicFelt, panicArray, outOfGas, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns, squashDict, squashHelpers
@@ -221,8 +221,16 @@ type Alternative = ([Ty], [LVar] -> Build LVar)
 
 split :: [Ty] -> Op -> [LVar] -> [Alternative] -> Build LVar
 split builtins op args alternatives = do
+  [out] <- splitResults builtins op args [(ts, fmap pure . act) | (ts,act) <- alternatives]
+  pure out
+
+-- Branches of a conversion can produce independent limbs. Merge these
+-- fields first, so both paths agree on stack order before constructing
+-- the result and no composite has to cross branch_align.
+splitResults :: [Ty] -> Op -> [LVar] -> [([Ty], [LVar] -> Build [LVar])] -> Build [LVar]
+splitResults builtins op args alternatives = do
   start@(Cursor _ _ initial cache) <- gets cursor
-  let inherited = inheritedCache cache
+  inherited <- inheritedCache cache
   site <- gets location
   active <- gets resources
   bs <- traverse getImplicit builtins
@@ -236,23 +244,32 @@ split builtins op args alternatives = do
     track args outs
     let (updates, values) = splitAt (length builtins) outs
     zipWithM_ setImplicit builtins updates
-    exitOf (act values)
+    exitFields (act values)
   modify' (\s -> s {location = site})
-  [out] <- mergeExits start exits
-  pure out
+  mergeExits start exits
 
--- An immediate never depends on AP. Constructors, including unit
--- values, can acquire a local slot when live across an unknown call,
--- so keep those in their defining block.
-inheritedCache :: Map (Op,[LVar]) [LVar] -> Map (Op,[LVar]) [LVar]
-inheritedCache = Map.filterWithKey (\(Op n _,_) _ -> n == "const_as_immediate")
+-- Only inherit stable references. A projected parameter still has its
+-- fixed frame address after an unknown call. Carrying a projection
+-- of a temporary into a sibling arm can require extra local slots.
+inheritedCache :: Map (Op,[LVar]) [LVar] -> Build (Map (Op,[LVar]) [LVar])
+inheritedCache cache = do
+  f <- currentFn
+  let parameters = length (fnImplicits f) + length (fnParams f)
+      keep (Op "const_as_immediate" _,_) _ = True
+      keep (Op n _,[LVar v]) _ =
+        v < parameters && n `elem` ["struct_deconstruct","struct_snapshot_deconstruct"]
+      keep _ _ = False
+  pure (Map.filterWithKey keep cache)
 
 exitOf :: Build LVar -> Build (Maybe Exit)
-exitOf act = (do
+exitOf act = exitFields (pure <$> act)
+
+exitFields :: Build [LVar] -> Build (Maybe Exit)
+exitFields act = (do
   v <- act
   c <- gets cursor
   r <- gets resources
-  pure (Just ([v],c,r))) `catchError` const (pure Nothing)
+  pure (Just (v,c,r))) `catchError` const (pure Nothing)
 
 -- A short-circuit expression can reach the same continuation from
 -- several tests. Record the live cursor on each edge. The continuation
@@ -314,7 +331,8 @@ mergeExits (Cursor _ _ initial cache) exits =
       forM_ (zip exits rows) $ \((_, end, _), incoming) ->
         terminate end (EndGoto join [(to, v) | (to,v) <- zip merged incoming, to /= v])
       let (outs,values) = splitAt (length merged - length keys) merged
-      changeCursor (const (Cursor join [] (Map.fromList (zip keys values)) (inheritedCache cache)))
+      inherited <- inheritedCache cache
+      changeCursor (const (Cursor join [] (Map.fromList (zip keys values)) inherited))
       pure outs
 
 snapshot :: LVar -> Build LVar

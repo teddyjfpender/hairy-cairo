@@ -232,10 +232,10 @@ convert target v ok no = do
     (Named "felt252", Named "u128") -> split [rc] (plain "u128s_from_felt252") [v]
       [([u128], \xs -> do [x] <- pure xs; ok x), ([u128,u128], const no)]
     (Named "felt252", Named "u256") -> do
-      word <- split [rc] (plain "u128s_from_felt252") [v]
-        [ ([u128], \xs -> do [lo] <- pure xs; z <- literalValue u128 0; construct u256 [lo,z])
-        , ([u128,u128], \xs -> do [hi,lo] <- pure xs; construct u256 [lo,hi])]
-      ok word
+      limbs <- splitResults [rc] (plain "u128s_from_felt252") [v]
+        [ ([u128], \xs -> do [lo] <- pure xs; z <- literalValue u128 0; pure [lo,z])
+        , ([u128,u128], \xs -> do [hi,lo] <- pure xs; pure [lo,hi])]
+      construct u256 limbs >>= ok
     (Named "u256", Named "felt252") -> do
       [lo,hi] <- deconstruct v
       -- P = highBound * 2^128 + 1. A high limb equal to the bound
