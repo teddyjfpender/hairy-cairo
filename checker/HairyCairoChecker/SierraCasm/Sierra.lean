@@ -204,7 +204,8 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
       | none, some inner =>
         let td ← p.types.lookup ty
         guard (td.generic == "NonZero")
-        let (_, v) ← p.constValue fuel inner
+        let (actual, v) ← p.constValue fuel inner
+        guard (td.args.head?.bind typeArg == some actual && v != 0)
         pure (ty, v)
       | none, none => none
     | _ => none
@@ -222,7 +223,22 @@ def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
     let ty ← cd.args.head? >>= typeArg
     let td ← p.types.lookup ty
     let cells ← match td.generic, cd.args.drop 1 with
-      | "NonZero", [a] => typeArg a >>= p.constCells fuel
+      | "NonZero", [a] => do
+        let c' ← typeArg a
+        let inner ← p.types.lookup c'
+        let expected ← td.args.head? >>= typeArg
+        guard (inner.args.head?.bind typeArg == some expected)
+        let value ← p.constCells fuel c'
+        guard (value.any (· != 0))
+        pure value
+      | "EcPoint", [a, b] => do
+        let x ← valueArg a
+        let y ← valueArg b
+        let q := Int.ofNat PRIME
+        guard (0 ≤ x && x < q && 0 ≤ y && y < q)
+        guard ((x == 0 && y == 0) ||
+          (y*y - x*x*x - x - HairyCairoSpec.Sierra.Curve.beta) % q == 0)
+        pure [x, y]
       | "Enum", [index, payload] => do
         let sizes ← p.enumVariants ty
         let i ← valueArg index

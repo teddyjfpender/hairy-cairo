@@ -54,6 +54,12 @@ pub fn prime() -> BigInt {
     (BigInt::one() << 251) + BigInt::from(17) * (BigInt::one() << 192) + 1
 }
 
+/// Upstream `EcPointType::BETA`.
+pub(crate) fn ec_beta() -> BigInt {
+    BigInt::parse_bytes(b"6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89", 16)
+        .unwrap_or_default()
+}
+
 /// Unsigned widths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum UintWidth {
@@ -1159,7 +1165,31 @@ impl Registry {
                 out.extend(self.const_values(*v)?);
                 Ok(out)
             }
-            (CoreType::NonZero(_), [GenericArg::Type(t)]) => self.const_values(*t),
+            (CoreType::NonZero(expected), [GenericArg::Type(t)]) => {
+                if !matches!(self.ty(*t).map(|e| &e.core), Some(CoreType::Const(actual, _)) if actual == expected)
+                {
+                    return Err(mismatch());
+                }
+                let cells = self.const_values(*t)?;
+                if cells.iter().all(Zero::is_zero) {
+                    return Err(mismatch());
+                }
+                Ok(cells)
+            }
+            (CoreType::EcPoint, [GenericArg::Value(x), GenericArg::Value(y)]) => {
+                let p = prime();
+                let range = &BigInt::ZERO..&p;
+                if (x.is_zero() && y.is_zero())
+                    || (range.contains(&x)
+                        && range.contains(&y)
+                        && ((y * y - x * x * x - x - ec_beta()) % p).is_zero())
+                {
+                    Ok(vec![x.clone(), y.clone()])
+                } else {
+                    Err(mismatch())
+                }
+            }
+            (CoreType::EcPoint | CoreType::NonZero(_), _) => Err(mismatch()),
             (_, [GenericArg::Value(v)]) => Ok(vec![v.clone()]),
             _ => Err(mismatch()),
         }

@@ -236,6 +236,7 @@ registryOnly registry types costTable (LongId generic args) = do
           LongId "Const" (ArgType ty : rest) <- Map.lookup c types
           LongId tg _ <- Map.lookup ty types
           n <- case (tg, rest) of
+            ("EcPoint", [ArgValue _, ArgValue _]) -> Just 2
             ("NonZero", [ArgType a]) -> constCells (fuel - 1) a
             ("NonZero", _) -> Nothing
             ("Enum", [ArgValue i, ArgType a]) -> do

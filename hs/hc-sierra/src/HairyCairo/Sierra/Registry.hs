@@ -12,6 +12,7 @@ module HairyCairo.Sierra.Registry
   , isFullFelt252Range
   , u128Bound
   , primeP
+  , ecBeta
   , CoreType (..)
   , TypeEntry (..)
   , FeltOp (..)
@@ -65,6 +66,10 @@ rangeSize r = rangeUpper r - rangeLower r
 -- | @2^128@.
 u128Bound :: Integer
 u128Bound = 2 ^ (128 :: Int)
+
+-- | Upstream @EcPointType::BETA@.
+ecBeta :: Integer
+ecBeta = 0x6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89
 
 -- | The STARK prime.
 primeP :: Integer
@@ -709,7 +714,19 @@ constValues r = go
               vsize <- maybe (Left "unsized variant") Right (typeSize r (variants !! i))
               rest <- go v
               pure (toInteger (variantSelector (length variants) i) : replicate (full - vsize - 1) 0 <> rest)
-            (TyNonZero _, [ArgType t]) -> go t
+            (TyNonZero expected, [ArgType t]) -> do
+              case teCore <$> lookupType r t of
+                Just (TyConst actual _) | actual == expected -> pure ()
+                _ -> Left "mismatched NonZero constant type"
+              cells <- go t
+              when (all (== 0) cells) (Left "zero NonZero constant")
+              pure cells
+            (TyEcPoint, [ArgValue x, ArgValue y])
+              | x == 0 && y == 0 -> pure [0, 0]
+              | 0 <= x && x < primeP && 0 <= y && y < primeP
+              , (y*y - x*x*x - x - ecBeta) `mod` primeP == 0 -> pure [x, y]
+            (TyEcPoint, _) -> Left "invalid point constant"
+            (TyNonZero _, _) -> Left "invalid NonZero constant"
             (_, [ArgValue v]) -> pure [v]
             _ -> Left "const data does not match the declared const type"
         _ -> Left "unsupported const type"

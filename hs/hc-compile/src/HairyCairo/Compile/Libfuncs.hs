@@ -820,10 +820,6 @@ u128ByteReverse ctx = do
 
 -- Elliptic curve (upstream @invocations/ec.rs@) ------------------------------------------------
 
--- | Upstream @EcPointType::BETA@.
-ecBeta :: Integer
-ecBeta = 0x6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89
-
 -- | Upstream @compute_ec_equation@: @lhs = y^2@, @rhs = x^3 + x + beta@.
 ecEquation :: Var -> Var -> (Var, Var, Var) -> Var -> Var -> Casm ()
 ecEquation x y aux lhs rhs = do

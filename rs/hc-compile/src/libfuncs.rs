@@ -26,7 +26,7 @@ use crate::invocation::{
     non_fallthrough_target, references_on_stack, token_usage,
 };
 use crate::registry::{
-    DivRemAlgorithm, FeltOp, Kind, Range, UintWidth, div_rem_algorithm, prime, u128_bound,
+    DivRemAlgorithm, FeltOp, Kind, Range, UintWidth, div_rem_algorithm, ec_beta, prime, u128_bound,
     variant_selector,
 };
 
@@ -2475,12 +2475,6 @@ fn u128_byte_reverse(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     );
     let result = b.bin_op(Mul, temp, inverse)?;
     build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![bw], vec![result]], None)])
-}
-
-/// Upstream `EcPointType::BETA`.
-fn ec_beta() -> BigInt {
-    BigInt::parse_bytes(b"6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89", 16)
-        .unwrap_or_default()
 }
 
 /// Upstream `compute_ec_equation`: `lhs = y^2`, `rhs = x^3 + x + beta`.

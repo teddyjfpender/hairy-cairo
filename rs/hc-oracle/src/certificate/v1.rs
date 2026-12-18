@@ -449,6 +449,7 @@ fn const_cells(types: &Types<'_>, c: &ConcreteTypeId, fuel: u32) -> Option<usize
     let ty = type_arg(ty)?;
     let td = types.get(ty)?;
     let n = match (td.generic_id.0.as_str(), rest) {
+        ("EcPoint", [x, y]) if value_arg(x).is_some() && value_arg(y).is_some() => 2,
         ("NonZero", [a]) => const_cells(types, type_arg(a)?, fuel - 1)?,
         ("Enum", [i, a]) => {
             let index = usize::try_from(value_arg(i)?).ok()?;

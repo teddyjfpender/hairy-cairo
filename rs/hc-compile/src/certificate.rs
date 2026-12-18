@@ -373,6 +373,7 @@ fn const_cells(reg: &Registry, prog: &SierraProgram, c: TypeId, fuel: u32) -> Op
     let ty = type_arg(Some(ty))?;
     let td = long_of(prog, ty)?;
     let n = match (td.generic.as_str(), rest) {
+        ("EcPoint", [GenericArg::Value(_), GenericArg::Value(_)]) => 2,
         ("NonZero", [a]) => const_cells(reg, prog, type_arg(Some(a))?, fuel - 1)?,
         ("Enum", [GenericArg::Value(i), a]) => {
             let index = usize::try_from(i).ok()?;
