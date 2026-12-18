@@ -46,6 +46,8 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Boolean
+import HairyCairoSpec.Refine.Libfuncs.Signed
 import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.Glue
@@ -56,4 +58,5 @@ import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Opt.Poly
 import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
+import HairyCairoSpec.Opt.Power
 import HairyCairoSpec.Gas.Cost

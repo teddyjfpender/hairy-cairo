@@ -13,6 +13,8 @@ import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
 import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.Libfuncs.Slice
+import HairyCairoSpec.Refine.Libfuncs.Signed
+import HairyCairoSpec.Refine.Libfuncs.Boolean
 
 /-! # Registry of certified libfunc implementations
 
@@ -123,6 +125,26 @@ inductive Impl where
   | tupleFromSpan (n : Nat)
   /-- Check nonemptiness and return the box at the new end. -/
   | arrayPopBack (n : Nat)
+  /-- Compare signed or unsigned endpoints less than 2^128 apart and return the ordered or empty range. -/
+  | intRangeTryNew
+  /-- Terminate at equal endpoints or advance the head by one. -/
+  | intRangePop
+  /-- Reserve gas if the gas counter covers the request. -/
+  | gasReserveCreate
+  /-- Preserve x and negate y modulo the field prime. -/
+  | ecNeg
+  /-- Check the point at infinity, assuming every finite point has nonzero y. -/
+  | ecIsZero
+  /-- Prove the unary truth table. -/
+  | boolNot
+  /-- No VM run can satisfy the assertion and reach an exit. -/
+  | unsafePanic
+  /-- Two-input Boolean operation. -/
+  | boolBinary (op : BoolOp)
+  /-- Signed difference with width L. -/
+  | intDiff (L : Nat)
+  /-- Product of two signed integers. -/
+  | intWideMul
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); only `unbox` reads it. -/
@@ -163,6 +185,16 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .intWideMul => fun _ => Sierra.intWideMul
+  | .intDiff L => fun _ => Sierra.intDiff L
+  | .boolBinary op => fun _ => Sierra.boolBinary op
+  | .unsafePanic => fun _ => Sierra.unsafePanic
+  | .boolNot => fun _ => Sierra.boolNot
+  | .ecIsZero => fun _ => Sierra.ecIsZero
+  | .ecNeg => fun _ => Sierra.ecNeg
+  | .gasReserveCreate => fun _ => Sierra.gasReserveCreate
+  | .intRangePop => fun _ => Sierra.intRangePop
+  | .intRangeTryNew => fun _ => Sierra.intRangeTryNew
   | .arrayPopBack n => fun _ => Sierra.arrayPopBack n
   | .tupleFromSpan n => fun _ => Sierra.tupleFromSpan n
   | .spanFromTuple n => fun _ => Sierra.spanFromTuple n
@@ -213,6 +245,16 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .intWideMul => uintWideMulImpl ins
+  | .intDiff L => intDiffImpl L T ins
+  | .boolBinary op => boolBinaryImpl op ins
+  | .unsafePanic => unsafePanicImpl ins
+  | .boolNot => boolNotImpl ins
+  | .ecIsZero => ecIsZeroImpl T ins
+  | .ecNeg => ecNegImpl ins
+  | .gasReserveCreate => gasReserveCreateImpl T ins
+  | .intRangePop => intRangePopImpl T ins
+  | .intRangeTryNew => intRangeTryNewImpl T ins
   | .arrayPopBack n => arrayPopBackImpl n T ins
   | .tupleFromSpan n => tupleFromSpanImpl n T ins
   | .spanFromTuple n => spanFromTupleImpl n ins
@@ -290,6 +332,16 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | intWideMul => exact (intWideMulImpl_sound h).heap
+  | intDiff L => exact (intDiffImpl_sound h).heap
+  | boolBinary op => exact (boolBinaryImpl_sound h).heap
+  | unsafePanic => exact (unsafePanicImpl_sound h).heap
+  | boolNot => exact (boolNotImpl_sound h).heap
+  | ecIsZero => exact (ecIsZeroImpl_sound h).heap
+  | ecNeg => exact (ecNegImpl_sound h).heap
+  | gasReserveCreate => exact (gasReserveCreateImpl_sound h).heap
+  | intRangePop => exact (intRangePopImpl_sound h).heap
+  | intRangeTryNew => exact (intRangeTryNewImpl_sound h).heap
   | arrayPopBack n => exact (arrayPopBackImpl_sound h).heap
   | tupleFromSpan n => exact (tupleFromSpanImpl_sound h).heap
   | spanFromTuple n => exact (spanFromTupleImpl_sound h).heap
@@ -345,6 +397,16 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .intWideMul => ``HairyCairoSpec.Refine.intWideMulImpl_sound
+  | .intDiff _ => ``HairyCairoSpec.Refine.intDiffImpl_sound
+  | .boolBinary _ => ``HairyCairoSpec.Refine.boolBinaryImpl_sound
+  | .unsafePanic => ``HairyCairoSpec.Refine.unsafePanicImpl_sound
+  | .boolNot => ``HairyCairoSpec.Refine.boolNotImpl_sound
+  | .ecIsZero => ``HairyCairoSpec.Refine.ecIsZeroImpl_sound
+  | .ecNeg => ``HairyCairoSpec.Refine.ecNegImpl_sound
+  | .gasReserveCreate => ``HairyCairoSpec.Refine.gasReserveCreateImpl_sound
+  | .intRangePop => ``HairyCairoSpec.Refine.intRangePopImpl_sound
+  | .intRangeTryNew => ``HairyCairoSpec.Refine.intRangeTryNewImpl_sound
   | .arrayPopBack _ => ``HairyCairoSpec.Refine.arrayPopBackImpl_sound
   | .tupleFromSpan _ => ``HairyCairoSpec.Refine.tupleFromSpanImpl_sound
   | .spanFromTuple _ => ``HairyCairoSpec.Refine.spanFromTupleImpl_sound
@@ -406,6 +468,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     let stop := scaled n (tmp 1) (tmp 2)
     [(pc + (if n = 1 then 0 else 2),
       renderCellTest "TestLessThanOrEqual" (stop.shift d) ((tmp 0).shift d))]
+  | .intDiff L, _ => [(1, apLessThan L)]
+  | .gasReserveCreate, _ => [(1, apLessThan (2 ^ 128))]
+  | .intRangeTryNew, _ =>
+    [(1, renderTestLessThan s!"Deref({renderCell ⟨.ap, -1⟩})" (2 ^ 128) ⟨.ap, 0⟩)]
   | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
   | .sub L, _ => [(1, apLessThan L)]
   | .smallAdd L, [_, ra, rb] =>
