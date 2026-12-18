@@ -25,6 +25,7 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "branchAlign",
     "enumInit",
     "enumMatch",
+    "enumMatchV2",
     "structDeconstruct",
     "allocLocal",
     "finalizeLocals",
@@ -54,6 +55,15 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "qmConst",
     "unitElem",
 ];
+
+/// Hint-bearing instruction addresses in a statement's half-open word interval.
+/// The caller indexes sorted instruction starts once for the whole program.
+#[must_use]
+pub fn hint_addresses(pcs: &[usize], start: usize, end: usize) -> &[usize] {
+    let lo = pcs.partition_point(|pc| *pc < start);
+    let hi = pcs.partition_point(|pc| *pc < end);
+    pcs.get(lo..hi).unwrap_or_default()
+}
 
 /// The registry family of a generic libfunc: `(kind, certificate impl name)`.
 #[must_use]

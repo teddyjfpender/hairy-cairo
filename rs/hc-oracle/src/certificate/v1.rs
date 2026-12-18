@@ -117,6 +117,22 @@ fn enum_variants(types: &Types<'_>, ty: &ConcreteTypeId) -> Option<Vec<usize>> {
     long.generic_args.iter().skip(1).map(|m| types.size(type_arg(m)?)).collect()
 }
 
+/// Match exactly Box? Snapshot? Enum, with known sizes for every field.
+fn v2_variants(types: &Types<'_>, args: &[GenericArg]) -> Option<usize> {
+    let [arg] = args else { return None };
+    let mut ty = type_arg(arg)?;
+    for wrapper in ["Box", "Snapshot"] {
+        let long = types.get(ty)?;
+        if long.generic_id.0 == wrapper {
+            let [GenericArg::Type(inner)] = long.generic_args.as_slice() else { return None };
+            ty = inner;
+        }
+    }
+    let long = types.get(ty)?;
+    matches!(long.generic_args.first(), Some(GenericArg::UserType(_))).then_some(())?;
+    Some(enum_variants(types, ty)?.len())
+}
+
 /// The implementation a certificate claims for a libfunc (docs/spec/04 §4.2.1), or `None`.
 fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<&'static str> {
     let generic = libfunc.generic_id.0.as_str();
@@ -346,6 +362,7 @@ fn registry_only(
             let index = usize::try_from(args.get(1).and_then(value_arg)?).ok()?;
             sizes.len() > 2 && sizes.len() <= 127 && index < sizes.len()
         }
+        "enumMatchV2" => v2_variants(types, args)? < 1 << 30,
         "boxedEnum" => {
             let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
             !sizes.is_empty() && sizes.len() <= 127
@@ -603,22 +620,36 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
     sierra_casm_config(program, claims, MetadataComputationConfig::default())
 }
 
+/// Reject the older profile and baseline claims even for an unused extension declaration.
+fn check_profile(program: &Program, claims: Claims) -> Result<()> {
+    if program.libfunc_declarations.iter().any(|d| d.long_id.generic_id.0 == "enum_match_v2") {
+        ensure!(
+            crate::UPSTREAM_VERSION == "2.22.0" && claims == Claims::Registry,
+            "enum_match_v2 requires Cairo 2.22.0 registry claims"
+        );
+    }
+    Ok(())
+}
+
 /// Record the actual lowering selected by a verifier-specified entry configuration.
 pub fn sierra_casm_config(
     program: &Program,
     claims: Claims,
     config: MetadataComputationConfig,
 ) -> Result<Value> {
+    check_profile(program, claims)?;
     let builder = RunnableBuilder::new(program.clone(), Some(config))?;
     let casm = builder.casm_program();
     let types = Types::new(program)?;
     let info = &casm.debug_info.sierra_statement_info;
     ensure!(info.len() == program.statements.len(), "statement debug info is incomplete");
 
-    let mut pcs = Vec::with_capacity(casm.instructions.len());
+    let mut hinted = Vec::new();
     let mut pc = 0;
     for instruction in &casm.instructions {
-        pcs.push(pc);
+        if !instruction.hints.is_empty() {
+            hinted.push(pc);
+        }
         pc += instruction.body.op_size();
     }
 
@@ -670,15 +701,12 @@ pub fn sierra_casm_config(
         complete &= name != "uncertified";
         let hints: Vec<Value> = match lemma(claims, name) {
             None => Vec::new(),
-            Some(lemma) => casm
-                .instructions
-                .iter()
-                .zip(&pcs)
-                .filter(|(i, pc)| {
-                    !i.hints.is_empty() && (debug.start_offset..debug.end_offset).contains(*pc)
-                })
-                .map(|(_, pc)| json!({ "pc": pc, "constrained_by": { "lemma": lemma } }))
-                .collect(),
+            Some(lemma) => {
+                hc_core::claims::hint_addresses(&hinted, debug.start_offset, debug.end_offset)
+                    .iter()
+                    .map(|pc| json!({ "pc": pc, "constrained_by": { "lemma": lemma } }))
+                    .collect()
+            }
         };
         let mut entry = json!({
             "pc": debug.start_offset,
