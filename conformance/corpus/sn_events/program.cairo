@@ -2,9 +2,12 @@
 use starknet::SyscallResultTrait;
 use starknet::syscalls::{emit_event_syscall, send_message_to_l1_syscall};
 
+// Precomputed with upstream starknet_keccak because the oracle runs without the selector! plugin.
+const TRANSFER_SELECTOR: felt252 = 0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9;
+
 #[inline(never)]
 fn emit(n: felt252) {
-    let keys = array![selector!("Transfer"), n];
+    let keys = array![TRANSFER_SELECTOR, n];
     let data = array![n * 2, n * 3, n * 4];
     emit_event_syscall(keys.span(), data.span()).unwrap_syscall();
 }

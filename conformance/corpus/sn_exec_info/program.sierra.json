@@ -1,0 +1,8820 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 1057811,
+        "debug_name": "GasBuiltin"
+      },
+      "long_id": {
+        "generic_id": "GasBuiltin",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057838,
+        "debug_name": "Const<felt252, 1637570914057682275393755530660268060279989363>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                1970168947,
+                1713398383,
+                1970544751,
+                1702371439,
+                4812388
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057840,
+        "debug_name": "Const<u64, 3>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                3
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057835,
+        "debug_name": "Box<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057799,
+        "debug_name": "Array<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Array",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057800,
+        "debug_name": "Snapshot<Array<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "Snapshot",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057799,
+              "debug_name": "Array<felt252>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057828,
+        "debug_name": "Box<core::starknet::info::v3::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057827,
+              "debug_name": "core::starknet::info::v3::TxInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057796,
+        "debug_name": "Box<core::starknet::info::BlockInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057795,
+              "debug_name": "core::starknet::info::BlockInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057794,
+        "debug_name": "ContractAddress"
+      },
+      "long_id": {
+        "generic_id": "ContractAddress",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057797,
+        "debug_name": "felt252"
+      },
+      "long_id": {
+        "generic_id": "felt252",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057829,
+        "debug_name": "core::starknet::info::v3::ExecutionInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                972165521,
+                489777624,
+                3148016842,
+                4114265399,
+                4232832184,
+                2281210391,
+                2198721004,
+                64857417
+              ],
+              "debug_name": "core::starknet::info::v3::ExecutionInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057796,
+              "debug_name": "Box<core::starknet::info::BlockInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057828,
+              "debug_name": "Box<core::starknet::info::v3::TxInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057798,
+        "debug_name": "u128"
+      },
+      "long_id": {
+        "generic_id": "u128",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057801,
+        "debug_name": "core::array::Span::<core::felt252>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3300335458,
+                1649952866,
+                1586379173,
+                11667290,
+                4275777335,
+                629657412,
+                779741659,
+                29027239
+              ],
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057800,
+              "debug_name": "Snapshot<Array<felt252>>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057816,
+        "debug_name": "Array<core::starknet::info::v2::ResourceBounds>"
+      },
+      "long_id": {
+        "generic_id": "Array",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057815,
+              "debug_name": "core::starknet::info::v2::ResourceBounds"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057817,
+        "debug_name": "Snapshot<Array<core::starknet::info::v2::ResourceBounds>>"
+      },
+      "long_id": {
+        "generic_id": "Snapshot",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057816,
+              "debug_name": "Array<core::starknet::info::v2::ResourceBounds>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057818,
+        "debug_name": "core::array::Span::<core::starknet::info::v2::ResourceBounds>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3275463916,
+                2204584633,
+                3817029685,
+                2573116663,
+                1266274150,
+                1911708002,
+                535737868,
+                22641539
+              ],
+              "debug_name": "core::array::Span::<core::starknet::info::v2::ResourceBounds>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057817,
+              "debug_name": "Snapshot<Array<core::starknet::info::v2::ResourceBounds>>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057819,
+        "debug_name": "u32"
+      },
+      "long_id": {
+        "generic_id": "u32",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057827,
+        "debug_name": "core::starknet::info::v3::TxInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3657327691,
+                3194250027,
+                1281646504,
+                164214826,
+                2501518279,
+                3383499540,
+                2952684013,
+                47943398
+              ],
+              "debug_name": "core::starknet::info::v3::TxInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057818,
+              "debug_name": "core::array::Span::<core::starknet::info::v2::ResourceBounds>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057819,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057819,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057830,
+        "debug_name": "Box<core::starknet::info::v3::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057829,
+              "debug_name": "core::starknet::info::v3::ExecutionInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057793,
+        "debug_name": "u64"
+      },
+      "long_id": {
+        "generic_id": "u64",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057815,
+        "debug_name": "core::starknet::info::v2::ResourceBounds"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                2559948040,
+                1166861391,
+                768888690,
+                3115389235,
+                508463579,
+                2040238187,
+                4011242466,
+                53748760
+              ],
+              "debug_name": "core::starknet::info::v2::ResourceBounds"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057820,
+        "debug_name": "core::starknet::info::v2::TxInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                854428473,
+                1497185685,
+                907707668,
+                3207810791,
+                3627694785,
+                1046603912,
+                2050539623,
+                55092779
+              ],
+              "debug_name": "core::starknet::info::v2::TxInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057818,
+              "debug_name": "core::array::Span::<core::starknet::info::v2::ResourceBounds>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057819,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057819,
+              "debug_name": "u32"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057821,
+        "debug_name": "Box<core::starknet::info::v2::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057820,
+              "debug_name": "core::starknet::info::v2::TxInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057822,
+        "debug_name": "core::starknet::info::v2::ExecutionInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3896030695,
+                3626628252,
+                3666245939,
+                2540422105,
+                2479807331,
+                1532780980,
+                3924659496,
+                8211865
+              ],
+              "debug_name": "core::starknet::info::v2::ExecutionInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057796,
+              "debug_name": "Box<core::starknet::info::BlockInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057821,
+              "debug_name": "Box<core::starknet::info::v2::TxInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057823,
+        "debug_name": "Box<core::starknet::info::v2::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057822,
+              "debug_name": "core::starknet::info::v2::ExecutionInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057808,
+        "debug_name": "core::panics::Panic"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                2208749170,
+                1797821712,
+                129214108,
+                2539384922,
+                764199911,
+                1378060934,
+                2080739472,
+                23743629
+              ],
+              "debug_name": "core::panics::Panic"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": true
+      }
+    },
+    {
+      "id": {
+        "id": 1057809,
+        "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057808,
+              "debug_name": "core::panics::Panic"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057799,
+              "debug_name": "Array<felt252>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057813,
+        "debug_name": "Tuple<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1380714691,
+                777545161,
+                640624565,
+                3564344830,
+                2506258596,
+                2515665124,
+                462026948,
+                49159723
+              ],
+              "debug_name": "Tuple"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057814,
+        "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+      },
+      "long_id": {
+        "generic_id": "Enum",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3781419609,
+                1294779531,
+                2850182087,
+                4225787322,
+                3600103873,
+                2077540448,
+                3810641450,
+                1056827
+              ],
+              "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057813,
+              "debug_name": "Tuple<felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057809,
+              "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057802,
+        "debug_name": "core::starknet::info::TxInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3630479719,
+                964469688,
+                589680080,
+                3527145114,
+                1504305525,
+                1017308646,
+                1362188423,
+                48649639
+              ],
+              "debug_name": "core::starknet::info::TxInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057795,
+        "debug_name": "core::starknet::info::BlockInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                1197262821,
+                1821436938,
+                1108156853,
+                1391242878,
+                3224343031,
+                11211190,
+                442307553,
+                58756208
+              ],
+              "debug_name": "core::starknet::info::BlockInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057803,
+        "debug_name": "Box<core::starknet::info::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057802,
+              "debug_name": "core::starknet::info::TxInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057804,
+        "debug_name": "core::starknet::info::ExecutionInfo"
+      },
+      "long_id": {
+        "generic_id": "Struct",
+        "generic_args": [
+          {
+            "UserType": {
+              "id": [
+                3026041946,
+                461980395,
+                1887956305,
+                253320665,
+                2598256096,
+                2661916397,
+                467591136,
+                26437443
+              ],
+              "debug_name": "core::starknet::info::ExecutionInfo"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057796,
+              "debug_name": "Box<core::starknet::info::BlockInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057803,
+              "debug_name": "Box<core::starknet::info::TxInfo>"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          },
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057805,
+        "debug_name": "Box<core::starknet::info::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "Box",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057804,
+              "debug_name": "core::starknet::info::ExecutionInfo"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 1057812,
+        "debug_name": "System"
+      },
+      "long_id": {
+        "generic_id": "System",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 1059860,
+        "debug_name": "get_execution_info_syscall"
+      },
+      "long_id": {
+        "generic_id": "get_execution_info_syscall",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059847,
+        "debug_name": "branch_align"
+      },
+      "long_id": {
+        "generic_id": "branch_align",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059869,
+        "debug_name": "store_temp<GasBuiltin>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057811,
+              "debug_name": "GasBuiltin"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059859,
+        "debug_name": "redeposit_gas"
+      },
+      "long_id": {
+        "generic_id": "redeposit_gas",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059870,
+        "debug_name": "store_temp<Box<core::starknet::info::ExecutionInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057805,
+              "debug_name": "Box<core::starknet::info::ExecutionInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059861,
+        "debug_name": "unbox<core::starknet::info::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057804,
+              "debug_name": "core::starknet::info::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059858,
+        "debug_name": "struct_deconstruct<core::starknet::info::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057804,
+              "debug_name": "core::starknet::info::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059862,
+        "debug_name": "drop<ContractAddress>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057794,
+              "debug_name": "ContractAddress"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059871,
+        "debug_name": "store_temp<Box<core::starknet::info::BlockInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057796,
+              "debug_name": "Box<core::starknet::info::BlockInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059863,
+        "debug_name": "unbox<core::starknet::info::BlockInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057795,
+              "debug_name": "core::starknet::info::BlockInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059857,
+        "debug_name": "struct_deconstruct<core::starknet::info::BlockInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057795,
+              "debug_name": "core::starknet::info::BlockInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059864,
+        "debug_name": "drop<u64>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059849,
+        "debug_name": "u64_to_felt252"
+      },
+      "long_id": {
+        "generic_id": "u64_to_felt252",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059872,
+        "debug_name": "store_temp<Box<core::starknet::info::TxInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057803,
+              "debug_name": "Box<core::starknet::info::TxInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059865,
+        "debug_name": "unbox<core::starknet::info::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057802,
+              "debug_name": "core::starknet::info::TxInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059856,
+        "debug_name": "struct_deconstruct<core::starknet::info::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057802,
+              "debug_name": "core::starknet::info::TxInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059866,
+        "debug_name": "drop<u128>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057798,
+              "debug_name": "u128"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059867,
+        "debug_name": "drop<core::array::Span::<core::felt252>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057801,
+              "debug_name": "core::array::Span::<core::felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059868,
+        "debug_name": "drop<felt252>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059851,
+        "debug_name": "store_temp<felt252>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059855,
+        "debug_name": "felt252_add"
+      },
+      "long_id": {
+        "generic_id": "felt252_add",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059854,
+        "debug_name": "struct_construct<Tuple<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057813,
+              "debug_name": "Tuple<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059853,
+        "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+      },
+      "long_id": {
+        "generic_id": "enum_init",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057814,
+              "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+            }
+          },
+          {
+            "Value": [
+              0,
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059873,
+        "debug_name": "store_temp<System>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057812,
+              "debug_name": "System"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059874,
+        "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057814,
+              "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059843,
+        "debug_name": "struct_construct<core::panics::Panic>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057808,
+              "debug_name": "core::panics::Panic"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059842,
+        "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
+      },
+      "long_id": {
+        "generic_id": "struct_construct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057809,
+              "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059852,
+        "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+      },
+      "long_id": {
+        "generic_id": "enum_init",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057814,
+              "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                1
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059883,
+        "debug_name": "get_execution_info_v2_syscall"
+      },
+      "long_id": {
+        "generic_id": "get_execution_info_v2_syscall",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059889,
+        "debug_name": "store_temp<Box<core::starknet::info::v2::ExecutionInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057823,
+              "debug_name": "Box<core::starknet::info::v2::ExecutionInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059884,
+        "debug_name": "unbox<core::starknet::info::v2::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057822,
+              "debug_name": "core::starknet::info::v2::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059882,
+        "debug_name": "struct_deconstruct<core::starknet::info::v2::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057822,
+              "debug_name": "core::starknet::info::v2::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059885,
+        "debug_name": "drop<Box<core::starknet::info::BlockInfo>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057796,
+              "debug_name": "Box<core::starknet::info::BlockInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059880,
+        "debug_name": "contract_address_to_felt252"
+      },
+      "long_id": {
+        "generic_id": "contract_address_to_felt252",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059890,
+        "debug_name": "store_temp<Box<core::starknet::info::v2::TxInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057821,
+              "debug_name": "Box<core::starknet::info::v2::TxInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059886,
+        "debug_name": "unbox<core::starknet::info::v2::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057820,
+              "debug_name": "core::starknet::info::v2::TxInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059881,
+        "debug_name": "struct_deconstruct<core::starknet::info::v2::TxInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057820,
+              "debug_name": "core::starknet::info::v2::TxInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059887,
+        "debug_name": "drop<core::array::Span::<core::starknet::info::v2::ResourceBounds>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057818,
+              "debug_name": "core::array::Span::<core::starknet::info::v2::ResourceBounds>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059888,
+        "debug_name": "drop<u32>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057819,
+              "debug_name": "u32"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059896,
+        "debug_name": "get_execution_info_v3_syscall"
+      },
+      "long_id": {
+        "generic_id": "get_execution_info_v3_syscall",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059900,
+        "debug_name": "drop<Box<core::starknet::info::v3::ExecutionInfo>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057830,
+              "debug_name": "Box<core::starknet::info::v3::ExecutionInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059901,
+        "debug_name": "jump"
+      },
+      "long_id": {
+        "generic_id": "jump",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059902,
+        "debug_name": "drop<Array<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057799,
+              "debug_name": "Array<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059904,
+        "debug_name": "store_temp<Box<core::starknet::info::v3::ExecutionInfo>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057830,
+              "debug_name": "Box<core::starknet::info::v3::ExecutionInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059897,
+        "debug_name": "unbox<core::starknet::info::v3::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057829,
+              "debug_name": "core::starknet::info::v3::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059899,
+        "debug_name": "struct_deconstruct<core::starknet::info::v3::ExecutionInfo>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057829,
+              "debug_name": "core::starknet::info::v3::ExecutionInfo"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059903,
+        "debug_name": "drop<Box<core::starknet::info::v3::TxInfo>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057828,
+              "debug_name": "Box<core::starknet::info::v3::TxInfo>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059925,
+        "debug_name": "get_block_hash_syscall"
+      },
+      "long_id": {
+        "generic_id": "get_block_hash_syscall",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 1059926,
+        "debug_name": "snapshot_take<Array<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "snapshot_take",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057799,
+              "debug_name": "Array<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059928,
+        "debug_name": "store_temp<Snapshot<Array<felt252>>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057800,
+              "debug_name": "Snapshot<Array<felt252>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059923,
+        "debug_name": "array_snapshot_pop_front<felt252>"
+      },
+      "long_id": {
+        "generic_id": "array_snapshot_pop_front",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059924,
+        "debug_name": "drop<Snapshot<Array<felt252>>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057800,
+              "debug_name": "Snapshot<Array<felt252>>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059920,
+        "debug_name": "unbox<felt252>"
+      },
+      "long_id": {
+        "generic_id": "unbox",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059927,
+        "debug_name": "rename<felt252>"
+      },
+      "long_id": {
+        "generic_id": "rename",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059906,
+        "debug_name": "function_call<user@core::panic_with_const_felt252::<1637570914057682275393755530660268060279989363>>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 939189,
+              "debug_name": "core::panic_with_const_felt252::<1637570914057682275393755530660268060279989363>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059934,
+        "debug_name": "function_call<user@program::program::info_v1>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980673,
+              "debug_name": "program::program::info_v1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059930,
+        "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252,)>>"
+      },
+      "long_id": {
+        "generic_id": "enum_match",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057814,
+              "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059933,
+        "debug_name": "function_call<user@program::program::info_v2>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980674,
+              "debug_name": "program::program::info_v2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059932,
+        "debug_name": "function_call<user@program::program::info_v3>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980675,
+              "debug_name": "program::program::info_v3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059935,
+        "debug_name": "const_as_immediate<Const<u64, 3>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057840,
+              "debug_name": "Const<u64, 3>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059937,
+        "debug_name": "store_temp<u64>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057793,
+              "debug_name": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059931,
+        "debug_name": "function_call<user@program::program::block_hash>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 980676,
+              "debug_name": "program::program::block_hash"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059929,
+        "debug_name": "struct_deconstruct<Tuple<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "struct_deconstruct",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057813,
+              "debug_name": "Tuple<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059936,
+        "debug_name": "drop<Tuple<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057813,
+              "debug_name": "Tuple<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059911,
+        "debug_name": "const_as_immediate<Const<felt252, 1637570914057682275393755530660268060279989363>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057838,
+              "debug_name": "Const<felt252, 1637570914057682275393755530660268060279989363>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059907,
+        "debug_name": "function_call<user@core::panic_with_felt252>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 939036,
+              "debug_name": "core::panic_with_felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059909,
+        "debug_name": "array_new<felt252>"
+      },
+      "long_id": {
+        "generic_id": "array_new",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059908,
+        "debug_name": "array_append<felt252>"
+      },
+      "long_id": {
+        "generic_id": "array_append",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057797,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 1059910,
+        "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 1057809,
+              "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059860,
+          "debug_name": "get_execution_info_syscall"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 36
+            },
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059870,
+          "debug_name": "store_temp<Box<core::starknet::info::ExecutionInfo>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059861,
+          "debug_name": "unbox<core::starknet::info::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059858,
+          "debug_name": "struct_deconstruct<core::starknet::info::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              },
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              },
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059871,
+          "debug_name": "store_temp<Box<core::starknet::info::BlockInfo>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059863,
+          "debug_name": "unbox<core::starknet::info::BlockInfo>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059857,
+          "debug_name": "struct_deconstruct<core::starknet::info::BlockInfo>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              },
+              {
+                "id": 17,
+                "debug_name": null
+              },
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059864,
+          "debug_name": "drop<u64>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059849,
+          "debug_name": "u64_to_felt252"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059872,
+          "debug_name": "store_temp<Box<core::starknet::info::TxInfo>>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059865,
+          "debug_name": "unbox<core::starknet::info::TxInfo>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 20,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059856,
+          "debug_name": "struct_deconstruct<core::starknet::info::TxInfo>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 22,
+                "debug_name": null
+              },
+              {
+                "id": 23,
+                "debug_name": null
+              },
+              {
+                "id": 24,
+                "debug_name": null
+              },
+              {
+                "id": 25,
+                "debug_name": null
+              },
+              {
+                "id": 26,
+                "debug_name": null
+              },
+              {
+                "id": 27,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059866,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059867,
+          "debug_name": "drop<core::array::Span::<core::felt252>>"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 25,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          },
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          },
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 8,
+          "debug_name": null
+        },
+        {
+          "id": 3,
+          "debug_name": null
+        },
+        {
+          "id": 31,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059843,
+          "debug_name": "struct_construct<core::panics::Panic>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059842,
+          "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 5,
+          "debug_name": null
+        },
+        {
+          "id": 6,
+          "debug_name": null
+        },
+        {
+          "id": 34,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059883,
+          "debug_name": "get_execution_info_v2_syscall"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 81
+            },
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059889,
+          "debug_name": "store_temp<Box<core::starknet::info::v2::ExecutionInfo>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059884,
+          "debug_name": "unbox<core::starknet::info::v2::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059882,
+          "debug_name": "struct_deconstruct<core::starknet::info::v2::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              },
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              },
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059885,
+          "debug_name": "drop<Box<core::starknet::info::BlockInfo>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059880,
+          "debug_name": "contract_address_to_felt252"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059890,
+          "debug_name": "store_temp<Box<core::starknet::info::v2::TxInfo>>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059886,
+          "debug_name": "unbox<core::starknet::info::v2::TxInfo>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059881,
+          "debug_name": "struct_deconstruct<core::starknet::info::v2::TxInfo>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              },
+              {
+                "id": 18,
+                "debug_name": null
+              },
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              },
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 22,
+                "debug_name": null
+              },
+              {
+                "id": 23,
+                "debug_name": null
+              },
+              {
+                "id": 24,
+                "debug_name": null
+              },
+              {
+                "id": 25,
+                "debug_name": null
+              },
+              {
+                "id": 26,
+                "debug_name": null
+              },
+              {
+                "id": 27,
+                "debug_name": null
+              },
+              {
+                "id": 28,
+                "debug_name": null
+              },
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059866,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059867,
+          "debug_name": "drop<core::array::Span::<core::felt252>>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059887,
+          "debug_name": "drop<core::array::Span::<core::starknet::info::v2::ResourceBounds>>"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059866,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 25,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059867,
+          "debug_name": "drop<core::array::Span::<core::felt252>>"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059888,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059888,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059867,
+          "debug_name": "drop<core::array::Span::<core::felt252>>"
+        },
+        "args": [
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          },
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          },
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 8,
+          "debug_name": null
+        },
+        {
+          "id": 3,
+          "debug_name": null
+        },
+        {
+          "id": 33,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059843,
+          "debug_name": "struct_construct<core::panics::Panic>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059842,
+          "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 35,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 36,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 5,
+          "debug_name": null
+        },
+        {
+          "id": 6,
+          "debug_name": null
+        },
+        {
+          "id": 36,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059896,
+          "debug_name": "get_execution_info_v3_syscall"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 128
+            },
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059896,
+          "debug_name": "get_execution_info_v3_syscall"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              },
+              {
+                "id": 9,
+                "debug_name": null
+              },
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 100
+            },
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059900,
+          "debug_name": "drop<Box<core::starknet::info::v3::ExecutionInfo>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059901,
+          "debug_name": "jump"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": {
+              "Statement": 106
+            },
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059902,
+          "debug_name": "drop<Array<felt252>>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059904,
+          "debug_name": "store_temp<Box<core::starknet::info::v3::ExecutionInfo>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059897,
+          "debug_name": "unbox<core::starknet::info::v3::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059899,
+          "debug_name": "struct_deconstruct<core::starknet::info::v3::ExecutionInfo>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              },
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 22,
+                "debug_name": null
+              },
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059903,
+          "debug_name": "drop<Box<core::starknet::info::v3::TxInfo>>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059868,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059871,
+          "debug_name": "store_temp<Box<core::starknet::info::BlockInfo>>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059863,
+          "debug_name": "unbox<core::starknet::info::BlockInfo>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 24,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059857,
+          "debug_name": "struct_deconstruct<core::starknet::info::BlockInfo>"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 25,
+                "debug_name": null
+              },
+              {
+                "id": 26,
+                "debug_name": null
+              },
+              {
+                "id": 27,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059864,
+          "debug_name": "drop<u64>"
+        },
+        "args": [
+          {
+            "id": 25,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059862,
+          "debug_name": "drop<ContractAddress>"
+        },
+        "args": [
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059849,
+          "debug_name": "u64_to_felt252"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059880,
+          "debug_name": "contract_address_to_felt252"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          },
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 15,
+          "debug_name": null
+        },
+        {
+          "id": 16,
+          "debug_name": null
+        },
+        {
+          "id": 32,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059843,
+          "debug_name": "struct_construct<core::panics::Panic>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059842,
+          "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 35,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 5,
+          "debug_name": null
+        },
+        {
+          "id": 6,
+          "debug_name": null
+        },
+        {
+          "id": 35,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059925,
+          "debug_name": "get_block_hash_syscall"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              },
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 146
+            },
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              },
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 9,
+          "debug_name": null
+        },
+        {
+          "id": 4,
+          "debug_name": null
+        },
+        {
+          "id": 11,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059926,
+          "debug_name": "snapshot_take<Array<felt252>>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059902,
+          "debug_name": "drop<Array<felt252>>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059928,
+          "debug_name": "store_temp<Snapshot<Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059923,
+          "debug_name": "array_snapshot_pop_front<felt252>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              },
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 163
+            },
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059924,
+          "debug_name": "drop<Snapshot<Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059920,
+          "debug_name": "unbox<felt252>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059927,
+          "debug_name": "rename<felt252>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 20,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 17,
+          "debug_name": null
+        },
+        {
+          "id": 7,
+          "debug_name": null
+        },
+        {
+          "id": 21,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059924,
+          "debug_name": "drop<Snapshot<Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059906,
+          "debug_name": "function_call<user@core::panic_with_const_felt252::<1637570914057682275393755530660268060279989363>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 6,
+          "debug_name": null
+        },
+        {
+          "id": 7,
+          "debug_name": null
+        },
+        {
+          "id": 23,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059934,
+          "debug_name": "function_call<user@program::program::info_v1>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059930,
+          "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 233
+            },
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059933,
+          "debug_name": "function_call<user@program::program::info_v2>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              },
+              {
+                "id": 8,
+                "debug_name": null
+              },
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059930,
+          "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 226
+            },
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059932,
+          "debug_name": "function_call<user@program::program::info_v3>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          },
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              },
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059930,
+          "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 218
+            },
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059935,
+          "debug_name": "const_as_immediate<Const<u64, 3>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 12,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059937,
+          "debug_name": "store_temp<u64>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059931,
+          "debug_name": "function_call<user@program::program::block_hash>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          },
+          {
+            "id": 13,
+            "debug_name": null
+          },
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 18,
+                "debug_name": null
+              },
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059930,
+          "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 209
+            },
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059859,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059929,
+          "debug_name": "struct_deconstruct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 24,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059929,
+          "debug_name": "struct_deconstruct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 25,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          },
+          {
+            "id": 25,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 26,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059929,
+          "debug_name": "struct_deconstruct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 27,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 26,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          },
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059929,
+          "debug_name": "struct_deconstruct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059855,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          },
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059854,
+          "debug_name": "struct_construct<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059853,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 23,
+          "debug_name": null
+        },
+        {
+          "id": 19,
+          "debug_name": null
+        },
+        {
+          "id": 32,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 18,
+          "debug_name": null
+        },
+        {
+          "id": 19,
+          "debug_name": null
+        },
+        {
+          "id": 33,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 12,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 12,
+          "debug_name": null
+        },
+        {
+          "id": 13,
+          "debug_name": null
+        },
+        {
+          "id": 34,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059936,
+          "debug_name": "drop<Tuple<felt252>>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 35,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 7,
+          "debug_name": null
+        },
+        {
+          "id": 8,
+          "debug_name": null
+        },
+        {
+          "id": 35,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059847,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059852,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059869,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059873,
+          "debug_name": "store_temp<System>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059874,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
+        },
+        "args": [
+          {
+            "id": 36,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 2,
+          "debug_name": null
+        },
+        {
+          "id": 3,
+          "debug_name": null
+        },
+        {
+          "id": 36,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059911,
+          "debug_name": "const_as_immediate<Const<felt252, 1637570914057682275393755530660268060279989363>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059851,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059907,
+          "debug_name": "function_call<user@core::panic_with_felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 1,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059909,
+          "debug_name": "array_new<felt252>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 1,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059908,
+          "debug_name": "array_append<felt252>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          },
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059843,
+          "debug_name": "struct_construct<core::panics::Panic>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059842,
+          "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 1059910,
+          "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 4,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 980673,
+        "debug_name": "program::program::info_v1"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057814,
+            "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        }
+      ],
+      "entry_point": 0
+    },
+    {
+      "id": {
+        "id": 980674,
+        "debug_name": "program::program::info_v2"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057814,
+            "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        }
+      ],
+      "entry_point": 44
+    },
+    {
+      "id": {
+        "id": 980675,
+        "debug_name": "program::program::info_v3"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057814,
+            "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        }
+      ],
+      "entry_point": 89
+    },
+    {
+      "id": {
+        "id": 980676,
+        "debug_name": "program::program::block_hash"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057793,
+            "debug_name": "u64"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057814,
+            "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        },
+        {
+          "id": {
+            "id": 2,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057793,
+            "debug_name": "u64"
+          }
+        }
+      ],
+      "entry_point": 136
+    },
+    {
+      "id": {
+        "id": 980709,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 1057812,
+            "debug_name": "System"
+          },
+          {
+            "id": 1057814,
+            "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057811,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057812,
+            "debug_name": "System"
+          }
+        }
+      ],
+      "entry_point": 171
+    },
+    {
+      "id": {
+        "id": 939189,
+        "debug_name": "core::panic_with_const_felt252::<1637570914057682275393755530660268060279989363>"
+      },
+      "signature": {
+        "param_types": [],
+        "ret_types": [
+          {
+            "id": 1057809,
+            "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+          }
+        ]
+      },
+      "params": [],
+      "entry_point": 239
+    },
+    {
+      "id": {
+        "id": 939036,
+        "debug_name": "core::panic_with_felt252"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 1057797,
+            "debug_name": "felt252"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 1057809,
+            "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 1057797,
+            "debug_name": "felt252"
+          }
+        }
+      ],
+      "entry_point": 243
+    }
+  ]
+}

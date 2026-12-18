@@ -1,0 +1,616 @@
+{
+  "producer": "cairo-lang 2.19.6",
+  "bytecode": [
+    "5188568985343393789",
+    "5193354055652442112",
+    "5198420613823102976",
+    "1",
+    "290341444919459839",
+    "2",
+    "5207990763031199744",
+    "10",
+    "722405534170316800",
+    "7",
+    "5198420613823234046",
+    "18446744073709551616",
+    "4612389708016418815",
+    "74168662805676031",
+    "29",
+    "5198420613823102976",
+    "340282366920938463444927863358058659840",
+    "4612389708016418815",
+    "5188287510366683133",
+    "5193354055652442112",
+    "5198420613823102976",
+    "1",
+    "290341444919459839",
+    "2",
+    "1226245742482522112",
+    "93",
+    "5198420613823168512",
+    "92",
+    "5193354055652442112",
+    "5198420613823102976",
+    "1",
+    "290341444919459839",
+    "2",
+    "5198983563776393216",
+    "1",
+    "5189976364521848832",
+    "0",
+    "5189976364521848832",
+    "0",
+    "5189976364521848832",
+    "0",
+    "2345108766317314046",
+    "290341444919459839",
+    "4",
+    "1226245742482522112",
+    "61",
+    "5198983563776393216",
+    "1",
+    "5189976364521848832",
+    "1",
+    "5193354042767540224",
+    "5193354042767540224",
+    "2345108766317314046",
+    "5191102238658887680",
+    "5189976364521848832",
+    "9",
+    "1226245742482522112",
+    "-56",
+    "145944781866893309",
+    "37",
+    "5189976364521848832",
+    "94901967946959054011942058057773508207",
+    "4612389708016484351",
+    "4612671187288162300",
+    "5188850473204809728",
+    "145944781866893311",
+    "19",
+    "5188850468909842432",
+    "5188850477499777024",
+    "5188287510366617600",
+    "5188287510366617600",
+    "5188287514661519360",
+    "5201798304953696256",
+    "5188287518956290048",
+    "5193354004112834560",
+    "5193354025587671040",
+    "5198983563776458752",
+    "5",
+    "5189976364521848832",
+    "0",
+    "5189976364521848832",
+    "0",
+    "5201798283478532096",
+    "2345108766317314046",
+    "290341444919459839",
+    "7",
+    "5193354004112834560",
+    "5188850468909842432",
+    "5198983563776458752",
+    "6",
+    "5189976364521848832",
+    "1",
+    "5188850477499777024",
+    "5188850481794744320",
+    "2345108766317314046",
+    "290341444919459839",
+    "9",
+    "5193354004112834560",
+    "5191102242953854976",
+    "5191102247248822272",
+    "5189976364521848832",
+    "1",
+    "5193353995522899968",
+    "5193353995522899968",
+    "2345108766317314046",
+    "5189976364521848832",
+    "155801121783046687566683549401418067831",
+    "1226245742482522112",
+    "3",
+    "2345108766317314046",
+    "290341444919459839",
+    "1",
+    "4612108233039904765",
+    "5193354055652442112",
+    "5198420613823102976",
+    "1",
+    "2345108766317314046",
+    "2345108766317314046",
+    "66"
+  ],
+  "instructions": [
+    {
+      "pc": 0,
+      "size": 1,
+      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 1\n%}\n[fp + -3] = [[ap + 0] + 0], ap++",
+      "hints": [
+        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 1 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 1,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 2,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 4,
+      "size": 2,
+      "text": "%{ raise NotImplementedError(\"Cheatcode\") %}\nap += 2",
+      "hints": [
+        "Starknet(Cheatcode { selector: BigIntAsHex { value: 153388001814627426390955123978547651954 }, input_start: Deref(CellRef { register: AP, offset: -2 }), input_end: Deref(CellRef { register: AP, offset: -1 }), output_start: CellRef { register: AP, offset: 0 }, output_end: CellRef { register: AP, offset: 1 } })"
+      ]
+    },
+    {
+      "pc": 6,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -3] * 10, ap++",
+      "hints": []
+    },
+    {
+      "pc": 8,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 340282366920938463463374607431768211456 <= (memory[ap + -1] + -18446744073709551616) % PRIME %}\njmp rel 7 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), rhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -1 }, b: Immediate(BigIntAsHex { value: -18446744073709551616 }) }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 10,
+      "size": 2,
+      "text": "[ap + -2] = [ap + 0] + 18446744073709551616, ap++",
+      "hints": []
+    },
+    {
+      "pc": 12,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -4] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 13,
+      "size": 2,
+      "text": "jmp rel 29",
+      "hints": []
+    },
+    {
+      "pc": 15,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 340282366920938463444927863358058659840, ap++",
+      "hints": []
+    },
+    {
+      "pc": 17,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -4] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 18,
+      "size": 1,
+      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 1\n%}\n[ap + -3] = [[ap + 0] + 0], ap++",
+      "hints": [
+        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 1 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 19,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 20,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 22,
+      "size": 2,
+      "text": "%{ raise NotImplementedError(\"Cheatcode\") %}\nap += 2",
+      "hints": [
+        "Starknet(Cheatcode { selector: BigIntAsHex { value: 2573423638252396292085154671110649995631619440 }, input_start: Deref(CellRef { register: AP, offset: -2 }), input_end: Deref(CellRef { register: AP, offset: -1 }), output_start: CellRef { register: AP, offset: 0 }, output_end: CellRef { register: AP, offset: 1 } })"
+      ]
+    },
+    {
+      "pc": 24,
+      "size": 2,
+      "text": "call rel 93",
+      "hints": []
+    },
+    {
+      "pc": 26,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -1] + 92, ap++",
+      "hints": []
+    },
+    {
+      "pc": 28,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 29,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 31,
+      "size": 2,
+      "text": "%{ raise NotImplementedError(\"Cheatcode\") %}\nap += 2",
+      "hints": [
+        "Starknet(Cheatcode { selector: BigIntAsHex { value: 10052436086942832998170947883001859293934451 }, input_start: Deref(CellRef { register: AP, offset: -2 }), input_end: Deref(CellRef { register: AP, offset: -1 }), output_start: CellRef { register: AP, offset: 0 }, output_end: CellRef { register: AP, offset: 1 } })"
+      ]
+    },
+    {
+      "pc": 33,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 35,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 37,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 39,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 41,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 42,
+      "size": 2,
+      "text": "ap += 4",
+      "hints": []
+    },
+    {
+      "pc": 44,
+      "size": 2,
+      "text": "call rel 61",
+      "hints": []
+    },
+    {
+      "pc": 46,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 48,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 50,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 51,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 52,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 53,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 54,
+      "size": 2,
+      "text": "[ap + 0] = 9, ap++",
+      "hints": []
+    },
+    {
+      "pc": 56,
+      "size": 2,
+      "text": "call rel -56",
+      "hints": []
+    },
+    {
+      "pc": 58,
+      "size": 2,
+      "text": "jmp rel 37 if [ap + -3] != 0",
+      "hints": []
+    },
+    {
+      "pc": 60,
+      "size": 2,
+      "text": "[ap + 0] = 94901967946959054011942058057773508207, ap++",
+      "hints": []
+    },
+    {
+      "pc": 62,
+      "size": 1,
+      "text": "[ap + -1] = [[fp + -3] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 63,
+      "size": 1,
+      "text": "[fp + -4] = [[fp + -3] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 64,
+      "size": 1,
+      "text": "%{ syscall_handler.syscall(syscall_ptr=memory[fp + -3]) %}\n[ap + 0] = [[fp + -3] + 3], ap++",
+      "hints": [
+        "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+      ]
+    },
+    {
+      "pc": 65,
+      "size": 2,
+      "text": "jmp rel 19 if [ap + -1] != 0",
+      "hints": []
+    },
+    {
+      "pc": 67,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 68,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 69,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -1] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 70,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -1] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 71,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -2] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 72,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -2] + [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 73,
+      "size": 1,
+      "text": "[ap + 0] = [[ap + -5] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 74,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -13], ap++",
+      "hints": []
+    },
+    {
+      "pc": 75,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -8], ap++",
+      "hints": []
+    },
+    {
+      "pc": 76,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -3] + 5, ap++",
+      "hints": []
+    },
+    {
+      "pc": 78,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 80,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 82,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -7] + [ap + -6], ap++",
+      "hints": []
+    },
+    {
+      "pc": 83,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 84,
+      "size": 2,
+      "text": "ap += 7",
+      "hints": []
+    },
+    {
+      "pc": 86,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -13], ap++",
+      "hints": []
+    },
+    {
+      "pc": 87,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 88,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -3] + 6, ap++",
+      "hints": []
+    },
+    {
+      "pc": 90,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 92,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 93,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 5], ap++",
+      "hints": []
+    },
+    {
+      "pc": 94,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 95,
+      "size": 2,
+      "text": "ap += 9",
+      "hints": []
+    },
+    {
+      "pc": 97,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -13], ap++",
+      "hints": []
+    },
+    {
+      "pc": 98,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 99,
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 100,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 102,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -15], ap++",
+      "hints": []
+    },
+    {
+      "pc": 103,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -15], ap++",
+      "hints": []
+    },
+    {
+      "pc": 104,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 105,
+      "size": 2,
+      "text": "[ap + 0] = 155801121783046687566683549401418067831, ap++",
+      "hints": []
+    },
+    {
+      "pc": 107,
+      "size": 2,
+      "text": "call rel 3",
+      "hints": []
+    },
+    {
+      "pc": 109,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 110,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
+      "hints": [
+        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 112,
+      "size": 1,
+      "text": "[fp + -3] = [[ap + -1] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 113,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 114,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -2] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 116,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    }
+  ]
+}

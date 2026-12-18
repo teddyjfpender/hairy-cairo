@@ -1,5 +1,7 @@
 // ContractAddress and ClassHash: constants, checked conversions from felt252 and back.
+#[feature("deprecated-starknet-consts")]
 use starknet::class_hash::class_hash_const;
+#[feature("deprecated-starknet-consts")]
 use starknet::contract_address::contract_address_const;
 use starknet::{ClassHash, ContractAddress};
 

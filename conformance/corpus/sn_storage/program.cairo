@@ -18,8 +18,8 @@ fn bump(key: felt252, offset: u8, delta: felt252) -> felt252 {
 #[inline(never)]
 fn fixed_slot(v: felt252) -> felt252 {
     let addr = storage_address_from_base(storage_base_address_const::<0x5eed>());
-    storage_write_syscall(1, addr, v).unwrap_syscall();
-    storage_read_syscall(1, addr).unwrap_syscall()
+    storage_write_syscall(0, addr, v).unwrap_syscall();
+    storage_read_syscall(0, addr).unwrap_syscall()
 }
 
 #[inline(never)]
