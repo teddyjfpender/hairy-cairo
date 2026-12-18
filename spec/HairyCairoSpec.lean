@@ -137,7 +137,11 @@ import HairyCairoSpec.Verify.FalconChallenge
 import HairyCairoSpec.Verify.FalconRounds
 import HairyCairoSpec.Verify.FalconTables
 import HairyCairoSpec.Verify.FalconSponge
+import HairyCairoSpec.Verify.FalconPublic
+import HairyCairoSpec.Verify.FalconPairs
+import HairyCairoSpec.Verify.FalconKey
 import HairyCairoSpec.Opt.DivisionCost
+import HairyCairoSpec.Opt.DivisorSharing
 import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Opt.Sort

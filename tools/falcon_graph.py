@@ -524,29 +524,132 @@ def inverse_schedule(files: dict[str, str]) -> dict:
     return {"raw_product_levels": levels, "reduce_before_depth": reductions}
 
 
+def slot_codec(packing: str) -> None:
+    """Check every extraction, canonicality guard, conversion and output position."""
+    once(packing, "const PACKED_SLOTS:u32=29;", "polynomial length")
+    once(packing, "type PackingZq=BoundedInt<0,12288>;", "coefficient range")
+    once(packing, f"type PackingQ=UnitInt<{Q}>;", "digit divisor type")
+    once(packing, f"const PACKING_Q_NZ:NonZero<PackingQ>={Q};", "digit divisor")
+    for i in range(1, 9):
+        quotient = "PackingZq" if i == 1 else f"Acc{i-1}"
+        once(packing, f"type Acc{i}=BoundedInt<0,{Q**(i+1)-1}>;", f"{i+1}-digit bound")
+        once(packing, f"impl PackingDivRemAcc{i}Impl of DivRemHelper<Acc{i},PackingQ>{{"
+             f"type DivT={quotient}; type RemT=PackingZq;}}", f"{i+1}-digit quotient")
+    for name, impl, ty, convert in [
+        ("unpack_512_zq", "PackingCanonical", "PackingZq", "value"),
+        ("unpack_512_u16", "PackingU16", "u16", "upcast(value)"),
+    ]:
+        sig = f"packed:Span<felt252>)->Option<Array<{ty}>>"
+        same(function(packing, name, sig), "unpack_512_as(packed)", f"decoder {name}")
+        once(packing, f"impl {impl} of PackingConversion<{ty}>{{#[inline(always)]"
+             f"fn convert(value:PackingZq)->{ty}{{{convert}}}}}", f"digit conversion {name}")
+
+    generic = "<T,+Drop<T>,+PackingConversion<T>>"
+    expected = """
+        if packed.len()!=PACKED_SLOTS {return None;}
+        let mut coeffs:Array<T>=array![];
+        let mut full_slots=packed.slice(0,PACKED_SLOTS-1);
+        while let Some(chunk)=full_slots.multi_pop_front::<7>(){
+            let [f0,f1,f2,f3,f4,f5,f6]=(*chunk).unbox();
+            if """ + "||".join(f"!unpack_full_slot_as(f{i},ref coeffs)" for i in range(7)) + """
+            {return None;}
+        }
+        let last:u256=(*packed.at(PACKED_SLOTS-1)).into();
+        if last.high!=0||!unpack_half8_as(last.low,ref coeffs){return None;}
+        Some(coeffs)
+    """
+    same(function(packing, "unpack_512_as" + generic, "packed:Span<felt252>)->Option<Array<T>>"),
+         compact(expected), "four groups of seven full slots and one short slot")
+    same(function(packing, "unpack_full_slot_as" + generic, "felt:felt252,refcoeffs:Array<T>)->bool"),
+         compact("""let value:u256=felt.into();
+            unpack_half9_as(value.low,ref coeffs)&&unpack_half9_as(value.high,ref coeffs)"""),
+         "low and high half order")
+    for count in (9, 8):
+        steps = f"let Some(value):Option<Acc{count-1}>=downcast(value)else{{return false;}};"
+        for j in range(count-1):
+            src = "value" if j == 0 else "rest"
+            steps += f"let (rest,d{j})=bounded_int_div_rem({src},PACKING_Q_NZ);"
+        for digit in [f"d{j}" for j in range(count-1)] + ["rest"]:
+            steps += f"coeffs.append(PackingConversion::convert({digit}));"
+        same(function(packing, f"unpack_half{count}_as" + generic, "value:u128,refcoeffs:Array<T>)->bool"),
+             compact(steps + "true"), f"{count}-digit decoding and final quotient")
+    require(4 * 7 * 18 + 8 == N and Q**9 < 2**128 and (1+2**128) * (Q**9-1) < P,
+            "canonical polynomial packing extent")
+
+
+def verification_layout(implementations: str, account: str) -> None:
+    """Bind the public verifier predicates and the separate key registration checks."""
+    for key in ("public_key", "new_public_key"):
+        once(account, f"assert(Verifier::is_valid_public_key({key}.span()),Errors::INVALID_PUBLIC_KEY);",
+             f"account key guard {key}")
+    once(account, "Verifier::verify(message_hash,new_owner,signature)", "ownership signature dispatch")
+    once(account, "Verifier::verify(tx_info.transaction_hash,self.read_public_key().span(),"
+         "tx_info.signature)", "transaction signature dispatch")
+
+    salts = """
+        let salt_a=*signature.at(PUBLIC_KEY_FELTS);
+        let salt_b=*signature.at(PUBLIC_KEY_FELTS+1);
+    """
+    decoded = """
+        let h_ntt=packing::unpack_512_u16(public_key)?;
+        let s1=packing::unpack_512_u16(signature.slice(0,PUBLIC_KEY_FELTS))?;
+    """ + salts + "Some((h_ntt,s1,salt_a,salt_b))"
+    same(function(implementations, "decode_direct", "public_key:Span<felt252>,signature:Span<felt252>)"
+                  "->Option<(Array<u16>,Array<u16>,felt252,felt252)>"),
+         compact(decoded), "direct key, polynomial and salt positions")
+    hint = """
+        let Some(h_ntt)=packing::unpack_512_zq(public_key)else{return false;};
+        let Some(s1)=packing::unpack_512_zq(signature.slice(0,PUBLIC_KEY_FELTS))else{return false;};
+    """ + salts + """
+        let Some(mul_hint)=packing::unpack_512_zq(
+            signature.slice(DIRECT_SIGNATURE_FELTS,PUBLIC_KEY_FELTS))else{return false;};
+    """
+    direct = """
+        let Some((h_ntt,s1,salt_a,salt_b))=decode_direct(public_key,signature)else{return false;};
+    """
+    challenge = """
+        let Some(message_point)=hash_to_point_shake_512(message_hash,salt_a,salt_b)else{return false;};
+    """
+    for tag, decoder, count, parsing, verify in [
+        ("", "zq", "SIGNATURE_FELTS", hint,
+         "verify_512_with_hint_canonical(s1.span(),h_ntt.span(),mul_hint.span(),message_point.span())"),
+        ("Direct", "u16", "DIRECT_SIGNATURE_FELTS", direct,
+         "verify_512_direct_u16(s1.span(),h_ntt.span(),message_point.span())"),
+    ]:
+        name = f"Falcon512Shake{tag}Verifier"
+        header = f"pubimpl{name}ofFalcon512SignatureVerifier{{"
+        once(implementations, header, f"{name} implementation")
+        impl = implementations.split(header, 1)[1].split("pubimpl", 1)[0]
+        checks = f"if public_key.len()!=PUBLIC_KEY_FELTS||signature.len()!={count}{{return false;}}"
+        same(function(impl, "verify",
+                      "message_hash:felt252,public_key:Span<felt252>,signature:Span<felt252>)->bool"),
+             compact(checks + parsing + challenge + "falcon::" + verify), f"{name} verifier body")
+        guard = """
+            if public_key.len()!=PUBLIC_KEY_FELTS{return false;}
+            for value in public_key{
+                if *value!=0{
+                    return packing::unpack_512_""" + decoder + """(public_key).is_some();
+                }
+            }
+            false
+        """
+        same(function(impl, "is_valid_public_key", "public_key:Span<felt252>)->bool"),
+             compact(guard), f"{name} nonzero canonical key guard")
+
+
 def verifier_paths(files: dict[str, str]) -> None:
     """Selected source bindings from the two presets to the release paths."""
     account = files["account.cairo"]
     require("Verifier::verify(hash,self.read_public_key().span(),signature.span())" in account,
             "missing account signature dispatch")
     implementations = files["verifier_impls.cairo"]
-    for variant, tag, verifier, length, args in [
-        ("hint", "", "verify_512_with_hint_canonical", "SIGNATURE_FELTS",
-         "s1.span(),h_ntt.span(),mul_hint.span(),message_point.span()"),
-        ("direct", "Direct", "verify_512_direct_u16", "DIRECT_SIGNATURE_FELTS",
-         "s1.span(),h_ntt.span(),message_point.span()"),
-    ]:
+    verification_layout(implementations, account)
+    for variant, tag in [("hint", ""), ("direct", "Direct")]:
         preset = files["preset_" + variant]
         impl = f"Falcon512Shake{tag}Verifier"
         once(preset, f"pub mod Falcon512Shake{tag}AccountUpgradeable {{", "preset module")
         once(preset, f"Falcon512AccountComponent::Falcon512AccountMixinImpl<ContractState,{impl}>;",
              f"{variant} account dispatch")
-        label = f"pubimpl{impl}ofFalcon512SignatureVerifier{{"
-        once(implementations, label, f"{variant} verifier")
-        block = implementations.split(label, 1)[1].split("fnis_valid_public_key(", 1)[0]
-        once(block, f"signature.len()!={length}", f"{variant} signature shape")
-        once(block, "hash_to_point_shake_512(message_hash,salt_a,salt_b)", f"{variant} challenge")
-        once(block, f"falcon::{verifier}({args})", f"{variant} verification path")
     for literal in (
         "const SALT_FELTS:u32=2;", "const PUBLIC_KEY_FELTS:u32=packing::PACKED_SLOTS;",
         "const DIRECT_SIGNATURE_FELTS:u32=PUBLIC_KEY_FELTS+SALT_FELTS;",
@@ -554,11 +657,7 @@ def verifier_paths(files: dict[str, str]) -> None:
         "signature.slice(DIRECT_SIGNATURE_FELTS,PUBLIC_KEY_FELTS)",
     ):
         once(implementations, literal, "public layout")
-    packing = files["packing.cairo"]
-    once(packing, "const PACKED_SLOTS:u32=29;", "polynomial length")
-    once(packing, "type PackingZq=BoundedInt<0,12288>;", "coefficient range")
-    for name in ("unpack_512_zq", "unpack_512_u16"):
-        same(function(packing, name), "unpack_512_as(packed)", f"decoder {name}")
+    slot_codec(files["packing.cairo"])
     once(files["hashing/hash_to_point.cairo"], "type MsgWord=BoundedInt<0,61444>;", "raw hash range")
 
     body = files["falcon.cairo"]
@@ -635,6 +734,26 @@ def negative_controls(files: dict[str, str], nodes: list[Op], outputs: list[str]
              "tmp.append(w1*x10+off-w1*x10);", inverse_schedule)
     exercise("direct-signature", "verifier_impls.cairo", "signature.len()!=DIRECT_SIGNATURE_FELTS",
              "signature.len()!=SIGNATURE_FELTS", verifier_paths)
+    exercise("direct-salt-order", "verifier_impls.cairo", ";Some((h_ntt,s1,salt_a,salt_b))",
+             ";Some((h_ntt,s1,salt_b,salt_a))", verifier_paths)
+    exercise("hint-offset", "verifier_impls.cairo", "signature.slice(DIRECT_SIGNATURE_FELTS,PUBLIC_KEY_FELTS)",
+             "signature.slice(PUBLIC_KEY_FELTS,PUBLIC_KEY_FELTS)", verifier_paths)
+    for ty in ("zq", "u16"):
+        check = "return packing::unpack_512_" + ty + "(public_key).is_some();"
+        exercise(f"zero-key-{ty}", "verifier_impls.cairo", "if *value!=0{" + check,
+                 "if *value==0{" + check, verifier_paths)
+    exercise("registration-guard", "account.cairo", "Verifier::is_valid_public_key(new_public_key.span())",
+             "true", verifier_paths)
+    exercise("digit-upper-bound", "packing.cairo", f"type Acc8=BoundedInt<0,{Q**9-1}>;",
+             f"type Acc8=BoundedInt<0,{Q**9}>;", verifier_paths)
+    exercise("digit-order", "packing.cairo", "let(rest,d7)=bounded_int_div_rem(rest,PACKING_Q_NZ);",
+             "let(rest,d6)=bounded_int_div_rem(rest,PACKING_Q_NZ);", verifier_paths)
+    exercise("slot-count", "packing.cairo", "full_slots.multi_pop_front::<7>()",
+             "full_slots.multi_pop_front::<8>()", verifier_paths)
+    exercise("half-order", "packing.cairo", "unpack_half9_as(value.low,ref coeffs)",
+             "unpack_half9_as(value.high,ref coeffs)", verifier_paths)
+    exercise("tail-high", "packing.cairo", "if last.high!=0||!unpack_half8_as",
+             "if last.high==0||!unpack_half8_as", verifier_paths)
     return rejected
 
 
@@ -675,11 +794,16 @@ def check(source: Path, controls: bool = False) -> dict:
         "bounds": intervals,
         "product_remainder": remainder,
         "inverse_schedule": inverse,
+        "slot_codec": {"full_slots": 28, "digits_per_half": 9, "tail_digits": 8,
+                       "high_tail_zero": True, "coefficient_count": N},
+        "key_registration": {"slots": 29, "nonzero": True, "canonical": True,
+                             "decoders": ["unpack_512_u16", "unpack_512_zq"]},
         "public_paths": ["Falcon512ShakeAccountUpgradeable", "Falcon512ShakeDirectAccountUpgradeable"],
         "negative_controls": negative_controls(files, nodes, outputs, bounds, layers, perm)
         if controls else None,
         "scope": [
-            "Full generated forward data flow and selected preset, norm and inverse source bindings.",
+            "Full generated forward data flow, codec, verifier bodies and public key guards.",
+            "Selected account dispatch, norm and inverse source bindings.",
             "The Lean graph model requires an independent connection to this Cairo source.",
             "SHAKE correctness, Cairo execution and compiled bytecode remain separate obligations.",
         ],

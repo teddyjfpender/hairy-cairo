@@ -87,6 +87,15 @@
       2
     ]
   },
+  "key_registration": {
+    "canonical": true,
+    "decoders": [
+      "unpack_512_u16",
+      "unpack_512_zq"
+    ],
+    "nonzero": true,
+    "slots": 29
+  },
   "matching_outputs": 512,
   "negative_controls": [
     "scalar-multiplier",
@@ -100,7 +109,17 @@
     "remainder-channel",
     "remainder-omission",
     "inverse-pair",
-    "direct-signature"
+    "direct-signature",
+    "direct-salt-order",
+    "hint-offset",
+    "zero-key-zq",
+    "zero-key-u16",
+    "registration-guard",
+    "digit-upper-bound",
+    "digit-order",
+    "slot-count",
+    "half-order",
+    "tail-high"
   ],
   "operation_counts": {
     "add": 2304,
@@ -128,10 +147,18 @@
   "repository": "OpenZeppelin/cairo-contracts",
   "revision": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
   "scope": [
-    "Full generated forward data flow and selected preset, norm and inverse source bindings.",
+    "Full generated forward data flow, codec, verifier bodies and public key guards.",
+    "Selected account dispatch, norm and inverse source bindings.",
     "The Lean graph model requires an independent connection to this Cairo source.",
     "SHAKE correctness, Cairo execution and compiled bytecode remain separate obligations."
   ],
+  "slot_codec": {
+    "coefficient_count": 512,
+    "digits_per_half": 9,
+    "full_slots": 28,
+    "high_tail_zero": true,
+    "tail_digits": 8
+  },
   "source_sha256": "538a320ddb26715b77cbc88193be874c04d245a7fe76e085666cc576581aa447",
   "status": "matched"
 }

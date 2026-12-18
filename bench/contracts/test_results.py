@@ -221,10 +221,35 @@ class Repriced(unittest.TestCase):
 
 
 class Falcon(unittest.TestCase):
+    def test_rounds(self):
+        doc = read(HERE / "falcon-rounds.json")
+        self.assertEqual((doc["format"], doc["status"]), ("hc-falcon-rounds/v1", "matched"))
+        self.assertEqual(doc["revision"], read(HERE / "falcon-graph.json")["revision"])
+        self.assertEqual((doc["schedule"]["rounds"], doc["interpreted_functions"]), (24, 66))
+        self.assertEqual(len(set(doc["negative_controls"])), 22)
+        folder = HERE.parents[1] / "spec/HairyCairoSpec/Verify"
+        sources = doc["lean"]["sources"]
+        expected = {"Lane", "Pairs", "Rounds", "Sampling", "Sponge", "Tables"}
+        self.assertEqual({k.split(".")[-1] for k in sources}, expected)
+        for namespace, entry in sources.items():
+            name = namespace.split(".")[-1]
+            stem = "Challenge" if name == "Sampling" else name
+            self.assertEqual(sha256((folder / f"Falcon{stem}.lean").read_bytes()).hexdigest(), entry["sha256"])
+        shake = doc["shake256"]
+        self.assertEqual((shake["fixture_keys"], shake["fixture_messages"], shake["input_bytes_checked"]), (3, 6, 72))
+        examples = {v["name"]: v for v in shake["vectors"]}
+        self.assertEqual(len(examples), 10)
+        for tag, items in read(HERE / "falcon-vectors.json")["public_vectors"]["shake"].items():
+            v = examples[tag]
+            self.assertEqual(v["accepted"], 512)
+            self.assertEqual(v["shake_bytes_consumed"], 2 * (512 + v["rejected_before_completion"]))
+            for mode in ("direct", "hint"):
+                self.assertEqual(v["shake_bytes_consumed"], items[mode]["shake_bytes_consumed"])
+
     def test_reference(self):
         graph = read(HERE / "falcon-graph.json")
         self.assertEqual((graph["status"], graph["common_operations"], graph["matching_outputs"],
-                          len(graph["negative_controls"])), ("matched", 6912, 512, 12))
+                          len(graph["negative_controls"])), ("matched", 6912, 512, 22))
         vectors = read(HERE / "falcon-vectors.json")["public_vectors"]
         self.assertEqual(vectors["fixture_sha256"],
                          dict(preset=PINS["preset"], **{k: v[0] for k, v in INTEGRATION.items()}))

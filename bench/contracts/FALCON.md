@@ -82,6 +82,8 @@ python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
 python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
   --only preset-shake-hint --only preset-shake-direct --compact-arithmetic \
   --save build/falcon-checked --out build/falcon-presets.json
+python3 -I tools/falcon_rounds.py --source "$work/src" --negative-controls \
+  --report build/falcon-rounds.json
 python3 -I tools/falcon_graph.py --source "$work/src" --negative-controls \
   --report build/falcon-graph.json
 python3 -I bench/contracts/run.py --suite falcon-vectors --ecosystem "$work" \
@@ -105,7 +107,7 @@ conformance, implementation security or transaction costs.
 [The pinned source comparison](falcon-graph.json) checks the 6,912
 arithmetic nodes in both generated forward transforms, all 512 outputs,
 the shifts, bounded helper intervals, root tables and selected public
-bindings. It rejects 12 altered sources in memory. This is a separate
+bindings. It rejects 22 altered sources in memory. This is a separate
 Python structural check. The valid SHAKE fixture's squared norm is
 29,666,975 against a limit of 34,034,726.
 
@@ -143,6 +145,23 @@ for this model. `Sponge.direct` and `Sponge.hinted` characterize acceptance
 with the first 512 words below 61,445, compared with canonical reduction
 before the norm test. They require a finite prefix witnessing success
 and impose no retry cap. No theorem promises universal termination.
+
+[The final packed model](../../spec/HairyCairoSpec/Verify/FalconPairs.lean)
+proves the same result for 12 pairs and a last lane. Its `submission`
+theorem covers arbitrary public messages, keys, bodies and suffixes,
+including uniqueness across independently chosen finite prefixes.
+[The registration proof](../../spec/HairyCairoSpec/Verify/FalconKey.lean)
+also checks the key guard. Both models reject the all-zero key and
+noncanonical encodings. With registration enforced, a valid direct body
+has exactly one 29-felt extension accepted by the hinted model.
+
+[The SHAKE source check](falcon-rounds.json) interprets 66 functions,
+checks symbolic packed operations against the standard schedule, and
+compares the resulting byte stream against `hashlib.shake_256`. It covers
+four boundary examples and the six preset messages, and rejects 22 source
+mutations. The Python tool checks selected Lean definitions and pins the
+module digests. It depends on a separate parser and interpretation of
+Cairo arithmetic. The Lean build and axiom audit run independently.
 
 [The execution-cost proof](../../spec/HairyCairoSpec/Opt/DivisionCost.lean)
 compares emitted instructions on two successful runs with the same typed
