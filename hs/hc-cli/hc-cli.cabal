@@ -18,13 +18,12 @@ library
   hs-source-dirs:  src
   exposed-modules: HairyCairo.Cli
   other-modules:   HairyCairo.Cli.Upstream
-                   HairyCairo.Cli.Output
   build-depends:
     , aeson
     , base        >=4.18 && <5
     , bytestring
     , directory
-    , filepath
+    , hc-core:artifacts
     , hc-front
     , process
     , hc-casm
@@ -33,8 +32,6 @@ library
     , hc-sierra
     , SHA
     , text
-  if !os(windows)
-    build-depends: unix
 
 executable hc-hs
   import:         warnings

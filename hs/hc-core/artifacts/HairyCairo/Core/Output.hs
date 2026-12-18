@@ -3,7 +3,7 @@
 -- | Validate destinations together and stage complete artifacts in their
 -- destination directories. No file is opened for replacement until all
 -- renderers and all temporary writes have succeeded.
-module HairyCairo.Cli.Output (ArtifactFile, writeArtifacts) where
+module HairyCairo.Core.Output (ArtifactFile, writeArtifacts) where
 
 import Control.Exception (bracket, mask, onException)
 import Control.Monad (unless, when)

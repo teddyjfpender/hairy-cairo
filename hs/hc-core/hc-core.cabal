@@ -19,6 +19,16 @@ library
   exposed-modules: HairyCairo.Core.Felt, HairyCairo.Core.Resources
   build-depends:   base >=4.18 && <5, containers
 
+-- CLI output staging, kept separate from the pure IR library.
+library artifacts
+  import:          warnings
+  visibility:      public
+  hs-source-dirs:  artifacts
+  exposed-modules: HairyCairo.Core.Output
+  build-depends:   base, bytestring, directory, filepath
+  if !os(windows)
+    build-depends: unix
+
 -- Shared test runner for every package's test-suite.
 library test-kit
   import:          warnings
