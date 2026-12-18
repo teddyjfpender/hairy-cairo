@@ -30,10 +30,14 @@ module HairyCairo.Opt.O2.Loop
   , o2Program
   , o2ProgramMap
   , loopReportJson
+  , InlineReport (..)
+  , inlineReportJson
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
-import Data.Aeson (Value, object, (.=))
+import Data.Aeson (Value (..), object, (.=))
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (sort)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
@@ -45,11 +49,29 @@ data O2Options = O2Options
   , o2Copies :: !Bool
   , o2InductionVar :: !Bool
   , o2ConstFold :: !Bool
+  , o2ExitDup :: !Bool
+  -- ^ O2-EXITDUP: the rotated back edge falls into a copy of the exit block instead of a @jmp@
+  , o2Bound :: !Bool
+  -- ^ O2-BOUND: an add-immediate fused into the constant-sum assert that reads it
+  , o2Inline :: !Bool
+  -- ^ O2-INLINE: calls inside a loop to a loop-free callee are replaced by the callee's body
+  , o2Loops :: !Bool
+  -- ^ the loop rewrite itself (off: O2-INLINE only, for ablation)
+  , o2MidCopies :: !Bool
+  -- ^ O2-COPY: pure copies anywhere in the body, not only the tail
+  , o2Ptr :: !Bool
+  -- ^ O2-PTR: pointer increments folded into dereference offsets
+  , o2Range :: !Bool
+  -- ^ O2-RANGE: an entry's @int_range_try_new(0, end)@ test dropped by @end@'s unsigned type
+  , o2DeadRet :: !Bool
+  -- ^ O2-DEADRET: return cells the only caller never reads are not pushed
+  , o2ParamTypes :: !(Map.Map String [String])
+  -- ^ Sierra parameter types (generic ids) per function name, from @--sierra@; O2-RANGE needs them
   }
   deriving stock (Eq, Show)
 
 defaultO2Options :: O2Options
-defaultO2Options = O2Options True True True True
+defaultO2Options = O2Options True True True True True True True True True True True True Map.empty
 
 type P a = Either String a
 
@@ -128,7 +150,8 @@ apDelta p stack e
 data OldLoc = OldAp !Int | OldFp !Int
   deriving stock (Eq, Ord, Show)
 
-data NewLoc = NAp !Int | NFp !Int | NImm !Integer
+-- | @NOff b k@: no cell holds the value; it is the value of the cell @b@ plus @k@ (O2-PTR).
+data NewLoc = NAp !Int | NFp !Int | NImm !Integer | NOff !NewLoc !Integer
   deriving stock (Eq, Show)
 
 -- | Initial value of a prologue cell.
@@ -368,7 +391,7 @@ data Affine = Affine
 
 -- | What a deleted push is replaced by: another location (a copy), an immediate (a constant
 -- folded into its readers) or an fp home (a constant hoisted out of the loop).
-data Repl = RLoc !OldLoc | RConst !Integer | RHome !Int
+data Repl = RLoc !OldLoc | RConst !Integer | RHome !Int | ROff !OldLoc !Integer
   deriving stock (Eq, Show)
 
 data Plan = Plan
@@ -378,9 +401,32 @@ data Plan = Plan
   , plKNew :: !Int
   , plIV :: !(Maybe IV)
   , plLists :: !(Map.Map Int [Int])
-  -- ^ region pc -> deleted positions before it on its path
+  -- ^ region pc -> deleted pcs before it on its path (positions are not unique across branches:
+  -- two branches reuse the same ap offsets for different cells)
   , plHomes :: ![Res]
-  -- ^ constants with an fp home: hoisted constants, then invariants whose initial value is one
+  -- ^ constants with an fp home: hoisted constants, fused constants (O2-BOUND), then invariants
+  -- whose initial value is one
+  , plFuse :: !(Map.Map Int (Int, OldLoc, OldLoc))
+  -- ^ O2-BOUND: rewritten assert pc -> (fp home of @c - a@, @Y@, @R@), asserting @c - a = Y + R@
+  }
+
+-- | O2-BOUND (an add-immediate fused into a constant-sum assert): in a straight line,
+--
+-- > A:  [X] = [R] + a, ap++      (X fresh: read nowhere but here and at B)
+-- > B:  [K] = [Y] + [X]          (K holds the constant c)
+--
+-- becomes @B': [fp + h] = [Y] + [R]@ with an fp home @h@ holding @c - a@; A is deleted, and the
+-- cell A's @ap++@ allocated moves into X's slot. @Y@ gets the value it had (@c - a - R@).
+-- Upstream emits this shape for the @r < c@ bound of a division by a constant (@r + 1@, then
+-- @c = (c - 1 - r) + (r + 1)@, then a range check of @c - 1 - r@).
+data Fuse = Fuse
+  { fuA :: !Int
+  , fuB :: !Int
+  , fuX :: !Int
+  , fuY :: !OldLoc
+  , fuR :: !OldLoc
+  , fuC :: !Integer
+  -- ^ @c - a@ (mod p)
   }
 
 -- | Deleted positions on the path to every region pc (equal on every path, else refused).
@@ -390,7 +436,7 @@ deletionLists l del = foldM visit (Map.singleton (lHeader l) []) (topo l)
     visit acc pc = case Map.lookup pc acc of
       Nothing -> Left ("pc " <> show pc <> " not reached in order")
       Just xs -> do
-        let xs' = if Set.member pc del then xs <> [lT l Map.! pc] else xs
+        let xs' = if Set.member pc del then xs <> [pc] else xs
         foldM
           ( \a q -> case Map.lookup q a of
               Nothing -> pure (Map.insert q xs' a)
@@ -415,17 +461,22 @@ topo l = snd (foldl visit (Set.empty, []) [lHeader l])
 resolve :: Loop -> Plan -> [Int] -> OldLoc -> P NewLoc
 resolve l pl list = go (0 :: Int)
   where
-    posPc = Map.fromList [(lT l Map.! pc, r) | (pc, r) <- Map.toList (plDeleted pl)]
+    posPc = Map.fromList [(lT l Map.! pc, plDeleted pl Map.! pc) | pc <- list]
+    positions = map (lT l Map.!) list
     go n loc
       | n > 64 = Left "deletion chain too long"
       | otherwise = case loc of
           OldAp t
-            | t >= 0, t `elem` list -> case Map.lookup t posPc of
+            | t >= 0, t `elem` positions -> case Map.lookup t posPc of
                 Just (RLoc x) -> go (n + 1) x
                 Just (RConst v) -> pure (NImm v)
                 Just (RHome h) -> pure (NFp h)
+                Just (ROff x k) -> go (n + 1) x >>= \case
+                  NImm v -> pure (NImm ((v + k) `mod` primeP))
+                  NOff b k' -> pure (NOff b ((k + k') `mod` primeP))
+                  b -> pure (NOff b k)
                 Nothing -> Left "deleted cell has no replacement"
-            | t >= 0 -> pure (NAp (t - length (filter (< t) list)))
+            | t >= 0 -> pure (NAp (t - length (filter (< t) positions)))
             | otherwise -> case Map.lookup t (plCarry pl) of
                 Just (Frame q) -> pure (NAp q)
                 Just (Invariant home) -> pure home
@@ -437,8 +488,8 @@ resolve l pl list = go (0 :: Int)
 
 
 -- | Builds the plan: which copies to delete, the new frame, the induction variable.
-plan :: Prog -> O2Options -> Loop -> Map.Map Int Repl -> [Integer] -> P Plan
-plan p opts l consts hoisted = do
+plan :: Prog -> O2Options -> Loop -> Map.Map Int Repl -> [Integer] -> [Fuse] -> P Plan
+plan p opts l consts hoisted fuses = do
   live <- liveHeader p l
   copies <-
     if not (o2Copies opts)
@@ -459,10 +510,13 @@ plan p opts l consts hoisted = do
       when (n > 64) (Left "copy deletion did not settle")
       let del = Map.union ivDel (Map.map RLoc copies)
       lists <- deletionLists l (Map.keysSet del)
-      let backList = lists Map.! lBack l
+      let backPcs = lists Map.! lBack l
+          backList = map (lT l Map.!) backPcs
           kNew = lKOld l - length backList
-          base = Plan del Map.empty kNew iv lists []
-          posPc = Map.fromList [(lT l Map.! pc, pc) | pc <- Map.keys del]
+          base = Plan del Map.empty kNew iv lists [] fuseMap
+          fuseMap = Map.fromList [(fuB f, (length hoisted + k, fuY f, fuR f)) | (k, f) <- zip [0 ..] fuses]
+          fuseVals = map fuC fuses
+          posPc = Map.fromList [(lT l Map.! pc, pc) | pc <- backPcs]
           -- where the back edge's value for header cell o comes from
           backSrc o = chase (0 :: Int) (OldAp (lKOld l + o))
           chase k loc
@@ -504,7 +558,7 @@ plan p opts l consts hoisted = do
           let immHomes = [v | (_, SImm v) <- homes]
               homeLoc o = \case
                 SFp c -> (o, Invariant (NFp c))
-                SImm v -> (o, Invariant (NFp (length hoisted + length (takeWhile (/= v) immHomes))))
+                SImm v -> (o, Invariant (NFp (length hoisted + length fuseVals + length (takeWhile (/= v) immHomes))))
               carry = Map.fromList ([(o, Frame q) | (o, q) <- placed] <> [homeLoc o s | (o, s) <- homes])
           affineHome <- case iv >>= \v -> (,) v <$> ivAffine v of
             Nothing -> pure []
@@ -514,7 +568,7 @@ plan p opts l consts hoisted = do
               pure [case e0 of
                 SFp c -> RBin OMul (Cell FP c) (DImm inv)
                 SImm x -> RImm ((x * inv) `mod` primeP)]
-          pure base {plCarry = carry, plHomes = map RImm (hoisted <> immHomes) <> affineHome}
+          pure base {plCarry = carry, plHomes = map RImm (hoisted <> fuseVals <> immHomes) <> affineHome}
 
 -- | Detects the exit-test induction variable (see 'IV').
 inductionVar :: Prog -> Loop -> [Int] -> Map.Map Int OldLoc -> P (Maybe IV)
@@ -640,7 +694,7 @@ inductionVar p l live copies = case lHT l of
 checkFloating :: Prog -> Loop -> Plan -> P ()
 checkFloating p l pl = do
   let preds = [pc | (pc, qs) <- Map.toList (lSuccs l), any (`Map.member` lFloat l) qs, Map.member pc (lT l)]
-      listAfter pc = let xs = plLists pl Map.! pc in if Map.member pc (plDeleted pl) then xs <> [lT l Map.! pc] else xs
+      listAfter pc = let xs = map (lT l Map.!) (plLists pl Map.! pc) in if Map.member pc (plDeleted pl) then xs <> [lT l Map.! pc] else xs
   list <- case map listAfter preds of
     [] -> pure []
     x : xs -> do
@@ -655,6 +709,64 @@ checkFloating p l pl = do
         let t = ap + k
         unless (t >= 0 && all (< t) list) (Left ("floating code at pc " <> show pc <> " reads a moved cell"))
 
+-- | O2-PTR's syntactic precondition: every instruction after @pc@ (before the back edge) that
+-- references @pc@'s cell uses it only as a dereference base, as the @op0@ of an add of an
+-- immediate, or as the source of a copy, never in a hint; no tail copy reads it (a frame value
+-- needs a cell), and the cell is not a header frame position.
+ptrReadersOnly :: Prog -> Loop -> Int -> P Bool
+ptrReadersOnly p l pc0 = do
+  live <- liveHeader p l
+  let t0 = lT l Map.! pc0
+      go seen [] = seen
+      go seen (q : rest)
+        | Set.member q seen || q == lBack l = go seen rest
+        | otherwise = go (Set.insert q seen) (fromMaybe [] (Map.lookup q (lSuccs l)) <> rest)
+      reach = go Set.empty (fromMaybe [] (Map.lookup pc0 (lSuccs l)))
+  oks <- forM (Set.toList reach) $ \q -> case Map.lookup q (lT l) of
+    Nothing -> do
+      -- floating code: it must not touch the cell on any of its ap offsets
+      i <- instrAt p q
+      cells <- instrCells i
+      pure (and [a + j /= t0 | Cell AP j <- cells, a <- fromMaybe [] (Map.lookup q (lFloat l))])
+    Just tq -> do
+      i <- instrAt p q
+      hintCells <- concat <$> forM (iHints i) (\h -> instrCells (Instr BRet False [h]))
+      let isQ x = oldLoc l q x == OldAp t0
+          _ = tq
+          bodyOk = case iBody i of
+            BAssert a r -> not (isQ a) && case r of
+              RCell x -> not (isQ x) || q `notElem` lTail l
+              RDD _ _ -> True
+              RImm _ -> True
+              RBin _ x (DImm _) -> not (isQ x) || isAddImm r
+              RBin _ x (DCell y) -> not (isQ x) && not (isQ y)
+            BJnz _ x -> not (isQ x)
+            BAddAp _ -> True
+            _ -> True
+          isAddImm = \case RBin OAdd _ (DImm _) -> True; _ -> False
+      pure (bodyOk && not (any isQ hintCells))
+  pure (and oks && (t0 - lKOld l) `notElem` live)
+
+-- | The deleted positions below @u@ on the paths after @pc@ (to the back edge or an exit); equal
+-- on every path, else refused. A reference to a position deleted after the reference is refused.
+futureBelow :: Loop -> Plan -> Int -> Int -> P Int
+futureBelow l pl pc0 u = do
+  counts <- go (fromMaybe [] (Map.lookup pc0 (lSuccs l)))
+  case Set.toList counts of
+    [] -> pure 0
+    [k] -> pure k
+    ks -> Left ("deletions below a cell written ahead differ by path at pc " <> show pc0 <> ": " <> show ks)
+  where
+    go qs = Set.unions <$> mapM from (filter (`Map.member` lT l) qs)
+    from q
+      | q == lBack l = pure (Set.singleton 0)
+      | otherwise = do
+          let here = if Map.member q (plDeleted pl) then lT l Map.! q else maxBound
+          when (here == u) (Left ("a cell is referenced at pc " <> show pc0 <> " before its deletion"))
+          rest <- go (fromMaybe [] (Map.lookup q (lSuccs l)))
+          let rest' = if Set.null rest then Set.singleton 0 else rest
+          pure (Set.map (+ (if here < u then 1 else 0)) rest')
+
 -- * Rendering
 
 data NInstr = NInstr {niInstr :: !Instr, niTarget :: !(Maybe Int)}
@@ -664,6 +776,7 @@ toCell tNew = \case
   NAp t -> Just (Cell AP (t - tNew))
   NFp c -> Just (Cell FP c)
   NImm _ -> Nothing
+  NOff _ _ -> Nothing
 
 -- | Rewrites a region instruction for the new layout.
 render :: Prog -> Loop -> Plan -> Int -> P NInstr
@@ -686,7 +799,14 @@ renderFixed p l pl pc = do
   let list = plLists pl Map.! pc
       t = lT l Map.! pc
       tNew = t - length list
-      locOf c = resolve l pl list (oldLoc l pc c)
+      locOf c = do
+        let old = oldLoc l pc c
+        x <- resolve l pl list old
+        -- a cell above ap (written ahead, by a hint or an @[ap + k]@ assert) moves down by the
+        -- deletions below it that happen after this pc, as it does at its later readers
+        case (old, x) of
+          (OldAp u, NAp q) | u > t -> (\adj -> NAp (q - adj)) <$> futureBelow l pl pc u
+          _ -> pure x
       cellOf c = locOf c >>= \x -> maybe (Left ("an immediate where a cell is required at pc " <> show pc)) Right (toCell tNew x)
       iv = plIV pl
       -- the induction-variable rewrites
@@ -700,14 +820,29 @@ renderFixed p l pl pc = do
         Just v | pc `elem` ivExitCopies v -> Just v
         _ -> Nothing
       affine = iv >>= ivAffine
+      offCell b = maybe (Left ("O2-PTR base is not a cell at pc " <> show pc)) Right (toCell tNew b)
+      noOff x = case x of
+        NOff _ _ -> Left ("a folded pointer increment is read as a value at pc " <> show pc)
+        _ -> pure x
       res = \case
-        RCell c -> locOf c >>= \x -> pure (maybe (case x of NImm v -> RImm v; _ -> RCell (Cell FP 0)) RCell (toCell tNew x))
-        RDD c k -> (`RDD` k) <$> cellOf c
+        RCell c -> locOf c >>= \case
+          NOff b k -> (\bc -> RBin OAdd bc (DImm k)) <$> offCell b
+          x -> case (toCell tNew x, x) of
+            (Just xc, _) -> pure (RCell xc)
+            (Nothing, NImm v) -> pure (RImm v)
+            _ -> Left ("unresolvable copy at pc " <> show pc)
+        RDD c k -> locOf c >>= \case
+          NOff b o | o < 2 ^ (14 :: Int) -> (\bc -> RDD bc (k + fromInteger o)) <$> offCell b
+          _ -> (`RDD` k) <$> cellOf c
         RImm v -> pure (RImm v)
         RBin op a b -> do
-          a' <- locOf a
-          b' <- case b of DCell c -> Left <$> locOf c; DImm v -> pure (Right v)
+          a0 <- locOf a
+          b' <- case b of DCell c -> Left <$> (locOf c >>= noOff); DImm v -> pure (Right v)
+          a' <- case (a0, op, b') of
+            (NOff base o, OAdd, Right _) -> pure (NOff base o)
+            _ -> noOff a0
           case (toCell tNew a', b') of
+            _ | NOff base o <- a', Right v <- b' -> (\bc -> RBin OAdd bc (DImm ((v + o) `mod` primeP))) <$> offCell base
             (Just ac, Left bl) -> pure (RBin op ac (maybe (immOf bl) DCell (toCell tNew bl)))
             (Just ac, Right v) -> pure (RBin op ac (DImm v))
             (Nothing, Left bl) | Just bc <- toCell tNew bl -> pure (RBin op bc (immOf a'))
@@ -717,6 +852,12 @@ renderFixed p l pl pc = do
       immV = \case NImm v -> v; _ -> 0
       fold op a b = (case op of OAdd -> a + b; OMul -> a * b) `mod` primeP
   body <- case (ivExit, affine) of
+    _
+      | Just (h, y, r) <- Map.lookup pc (plFuse pl) -> do
+          let cellAt loc = resolve l pl list loc >>= \x -> maybe (Left "O2-BOUND operand is not a cell") Right (toCell tNew x)
+          yc <- cellAt y
+          rc <- cellAt r
+          pure (BAssert (Cell FP h) (RBin OAdd yc (DCell rc)))
     (_, Just af)
       | pc `elem` afExitCopies af -> do
           -- acc = w - c
@@ -743,7 +884,7 @@ renderFixed p l pl pc = do
         _ -> Left "unsupported induction-variable exit"
     (Nothing, _) -> case iBody i of
       BAssert a r -> do
-        a' <- locOf a
+        a' <- locOf a >>= noOff
         r' <- res r
         -- a resolved immediate in a deref position is folded by 'res'; guard the RCell fallback
         case toCell tNew a' of
@@ -754,7 +895,10 @@ renderFixed p l pl pc = do
       BJnz tg c -> BJnz tg <$> cellOf c
       BAddAp r -> BAddAp <$> res r
       b -> pure b
-  hints <- forM (iHints i) $ mapHintCells $ \c -> locOf c >>= \x -> pure (maybe (case x of NImm v -> HImm v; _ -> HImm 0) HCell (toCell tNew x))
+  hints <- forM (iHints i) $ mapHintCells $ \c -> locOf c >>= \x -> case (toCell tNew x, x) of
+    (Just xc, _) -> pure (HCell xc)
+    (Nothing, NImm v) -> pure (HImm v)
+    _ -> Left ("a hint reads a folded pointer increment at pc " <> show pc)
   target <- case iBody i of
     BJump (DImm k) True -> pure (Just (pc + fromInteger k))
     BJnz (DImm k) _ -> pure (Just (pc + fromInteger k))
@@ -827,11 +971,33 @@ loopReportJson (LoopReport f r) = case r of
 
 -- | Rewrites every loop function; functions whose loop is refused stay as upstream lowered them.
 o2Program :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport])
-o2Program opts doc = (\(d, r, _) -> (d, r)) <$> o2ProgramMap opts doc
+o2Program opts doc = (\(d, r, _, _) -> (d, r)) <$> o2ProgramMap opts doc
 
--- | As 'o2Program', also returning the pc map: every old instruction that survives -> its new pc.
-o2ProgramMap :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)])
-o2ProgramMap opts doc = do
+-- | As 'o2Program', also returning the pc map (every old instruction that survives -> its new
+-- pc) and the O2-INLINE reports (each inlined call site).
+o2ProgramMap :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)], [InlineReport])
+o2ProgramMap opts doc0 = do
+  (docR, ranges, mapR) <- if o2Range opts then rangeProgram (o2ParamTypes opts) doc0 else pure (doc0, [], identityMap doc0)
+  (doc, inlines0, mapI) <- if o2Inline opts then inlineProgram docR else pure (docR, [], identityMap docR)
+  let mI = Map.fromList mapI
+      map0 = [(old, maybe mid snd (Map.lookupGE mid mI)) | (old, mid) <- mapR]
+      inlines = ranges <> inlines0
+  (docL, reports, map1) <- if o2Loops opts then loopPass opts doc else pure (doc, [], identityMap doc)
+  -- O2-DEADRET touches only functions O2 already rewrote (so it never costs a function that
+  -- would otherwise stay word for word upstream's, and keep its sierra-casm/v1 claims)
+  let touched = Set.fromList ([lrFunction r | r@(LoopReport _ (Right _)) <- reports] <> map irCaller inlines)
+  (doc', deadRets, map2) <- if o2DeadRet opts then deadRetProgram touched docL else pure (docL, [], identityMap docL)
+  let m1 = Map.fromList map1
+      m2 = Map.fromList map2
+      thru m d x = case Map.lookupGE x m of
+        Just (_, y) -> y
+        Nothing -> sum (map instrSize (docInstrs d))
+  pure (doc', reports, [(old, thru m2 doc' (thru m1 docL mid)) | (old, mid) <- map0], inlines <> deadRets)
+  where
+    identityMap d = let pcs = scanl (+) 0 (map instrSize (docInstrs d)) in zip pcs pcs
+
+loopPass :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)])
+loopPass opts doc = do
   let p = mkProg doc
       loops = findLoops p
   results <- forM loops $ \lp@(name, _, _, _, _) ->
@@ -847,7 +1013,7 @@ o2ProgramMap opts doc = do
 transformLoop :: Prog -> O2Options -> (String, Int, Int, Int, Int) -> P (Loop, [(Maybe Int, NInstr)], Value)
 transformLoop p opts lp = do
   l <- analyse p lp
-  base <- build p opts l Map.empty
+  base <- build p opts l Map.empty []
   -- constants pushed in the loop: fold into every reader, else hoist to an fp home; a choice
   -- that makes the loop unbuildable (a merge, a reader that needs a cell) is not taken
   cands <-
@@ -859,27 +1025,154 @@ transformLoop p opts lp = do
   let try (cs, best) (pc, v) =
         let homes = length [() | RHome _ <- Map.elems cs]
             options = [Map.insert pc (RConst v) cs, Map.insert pc (RHome homes) cs]
-         in case [(c, r) | c <- options, Right r <- [build p opts l c]] of
+         in case [(c, r) | c <- options, Right r <- [build p opts l c []]] of
               (c, r) : _ -> (c, r)
               [] -> (cs, best)
-  pure (snd (foldl try (Map.empty, base) cands))
+      (consts1, best1) = foldl try (Map.empty, base) cands
+  -- O2-COPY: pure copies anywhere in the body (argument and result copies around an inlined
+  -- call, not only the tail before the back edge): each is deleted and read through its source
+  -- if the loop still builds (a reference before the copy, a merge, a positional reader refuse)
+  copyCands <-
+    if not (o2Copies opts && o2MidCopies opts) then pure [] else
+      fmap concat . forM (Map.keys (lT l)) $ \pc -> do
+        i <- instrAt p pc
+        free <- positionalFree p l pc
+        pure [(pc, oldLoc l pc x) | free, pc `notElem` lHT l, pc /= lBack l, pc `notElem` lTail l, BAssert (Cell AP 0) (RCell x) <- [iBody i], iIncAp i, null (iHints i)]
+  let tryC (cs, best) (pc, src) = case build p opts l (Map.insert pc (RLoc src) cs) [] of
+        Right r -> (Map.insert pc (RLoc src) cs, r)
+        Left _ -> (cs, best)
+      (consts2, best2) = foldl tryC (consts1, best1) copyCands
+  -- O2-PTR: a pointer increment @q = p + k@ read only as a dereference base (@[[q] + j]@), by a
+  -- further increment, or by a copy is folded into its readers (@[[p] + k + j]@, @p + (k + k')@)
+  let oldBelow loc t0 = case loc of OldAp u -> u < t0; OldFp _ -> True
+  ptrCands <-
+    if not (o2Copies opts && o2Ptr opts) then pure [] else
+      fmap concat . forM (Map.keys (lT l)) $ \pc -> do
+        i <- instrAt p pc
+        free <- positionalFree p l pc
+        ok <- ptrReadersOnly p l pc
+        pure [(pc, oldLoc l pc x, k) | free, ok, pc `notElem` lHT l, pc /= lBack l, BAssert (Cell AP 0) (RBin OAdd x (DImm k)) <- [iBody i], iIncAp i, null (iHints i), k < 2 ^ (14 :: Int), oldBelow (oldLoc l pc x) (lT l Map.! pc)]
+  let tryP (cs, best) (pc, src, k) = case build p opts l (Map.insert pc (ROff src k) cs) [] of
+        Right r -> (Map.insert pc (ROff src k) cs, r)
+        Left _ -> (cs, best)
+      (consts, best0) = foldl tryP (consts2, best2) ptrCands
+  fuseCands <- if o2Bound opts then boundFusions p l else pure []
+  let tryF (fs, best) f = case build p opts l consts (fs <> [f]) of
+        Right r -> (fs <> [f], r)
+        Left _ -> (fs, best)
+  pure (snd (foldl tryF ([], best0) fuseCands))
 
-build :: Prog -> O2Options -> Loop -> Map.Map Int Repl -> P (Loop, [(Maybe Int, NInstr)], Value)
-build p opts l consts = do
+-- | O2-BOUND candidates (see 'Fuse').
+boundFusions :: Prog -> Loop -> P [Fuse]
+boundFusions p l = do
+  let fixed = [pc | pc <- Map.keys (lT l), pc /= lBack l, pc `notElem` lHT l]
+      preds q = [pc | (pc, qs) <- Map.toList (lSuccs l), q `elem` qs, Map.member pc (lT l)]
+      -- the straight line before q: unique predecessors, each with q as its only successor
+      lineBefore q acc
+        | length acc >= 8 = acc
+        | [pr] <- preds q, Map.lookup pr (lSuccs l) == Just [q], pr /= lBack l = lineBefore pr (pr : acc)
+        | otherwise = acc
+  live <- liveHeader p l
+  let frameTop = Set.fromList [lKOld l + o | o <- live]
+  refs <- fmap Map.fromList . forM (Map.keys (lT l)) $ \pc -> do
+    i <- instrAt p pc
+    cells <- instrCells i
+    pure (pc, [t | c <- cells, OldAp t <- [oldLoc l pc c]])
+  let refsOf t = [pc | (pc, ts) <- Map.toList refs, t `elem` ts]
+      constAt line loc = case loc of
+        OldFp f | f >= 0 -> case srcOfHeader (lSrcs l) (f - length (lSrcs l)) of
+          Right (SImm v) -> Just v
+          _ -> Nothing
+        OldAp tk | tk >= 0 ->
+          case [v | q <- line, lT l Map.! q == tk, Right i <- [instrAt p q], BAssert (Cell AP 0) (RImm v) <- [iBody i], iIncAp i] of
+            [v] -> Just v
+            _ -> Nothing
+        _ -> Nothing
+  cands <- forM fixed $ \a -> do
+    ia <- instrAt p a
+    free <- positionalFree p l a
+    case (iBody ia, iIncAp ia, iHints ia) of
+      (BAssert xc (RBin OAdd rcell (DImm av)), True, []) | free, OldAp tx <- oldLoc l a xc, tx >= 0 -> do
+        let rl = oldLoc l a rcell
+            ta = lT l Map.! a
+            after = take 4 (followLine a)
+            -- positions are cells only along one path: code on a branch that cannot reach A
+            -- and that A cannot reach uses the same offsets for other cells
+            onPath = filter (\q -> q == a || Set.member q (reachAfter a) || Set.member a (reachAfter q))
+            followLine q = case Map.lookup q (lSuccs l) of
+              Just [nx] | Map.member nx (lT l), nx /= lBack l, preds nx == [q] -> nx : followLine nx
+              _ -> []
+        bs <- forM after $ \b -> do
+          ib <- instrAt p b
+          let line = lineBefore b []
+          pure $ case (iBody ib, iHints ib) of
+            (BAssert kc (RBin OAdd u (DCell v)), []) ->
+              let lu = oldLoc l b u
+                  lv = oldLoc l b v
+                  y | lv == OldAp tx = Just lu
+                    | lu == OldAp tx = Just lv
+                    | otherwise = Nothing
+               in case (y, constAt line (oldLoc l b kc)) of
+                    (Just yl, Just c)
+                      | yl /= OldAp tx
+                      , rl /= OldAp tx
+                      , sort (onPath (refsOf tx)) == sort [a, b]
+                      , all (`Set.member` reachAfter a) (filter (/= a) (onPath (refsOf ta)))
+                      , not (Set.member tx frameTop)
+                      , not (Set.member ta frameTop)
+                      , a `elem` line ->
+                          Just (Fuse a b tx yl rl ((c - av) `mod` primeP))
+                    _ -> Nothing
+            _ -> Nothing
+        pure (take 1 [f | Just f <- bs])
+      _ -> pure []
+  pure (concat cands)
+  where
+    reachAfter pc0 =
+      let go seen [] = seen
+          go seen (q : rest)
+            | Set.member q seen || q == lBack l = go seen rest
+            | otherwise = go (Set.insert q seen) (fromMaybe [] (Map.lookup q (lSuccs l)) <> rest)
+       in go Set.empty (fromMaybe [] (Map.lookup pc0 (lSuccs l)))
+
+build :: Prog -> O2Options -> Loop -> Map.Map Int Repl -> [Fuse] -> P (Loop, [(Maybe Int, NInstr)], Value)
+build p opts l consts0 fuses = do
+  let consts = Map.union consts0 (Map.fromList [(fuA f, RLoc (OldAp (fuX f))) | f <- fuses])
   let hoisted = [v | (pc, RHome _) <- Map.toList consts, BAssert _ (RImm v) <- [maybe BRet iBody (Map.lookup pc (pMap p))]]
-  pl <- plan p opts l consts hoisted
+  pl <- plan p opts l consts hoisted fuses
   checkFloating p l pl
   g <- glue l pl
   let regionPcs = sort (Map.keys (lT l) <> Map.keys (lFloat l))
       deleted = Map.keysSet (plDeleted pl)
+  -- O2-EXITDUP: the straight-line exit block (fallthrough from the header test's exit up to
+  -- the first ret or jmp, at most 16 instructions, all in the region) is copied after the
+  -- rotated back edge, which then needs no jmp. The copy runs at the same ap offset and
+  -- deletion list as the original (the back edge reaches the exit exactly as the header does).
+  exitChain <-
+    if not (o2Rotate opts && o2ExitDup opts) then pure Nothing else do
+      let walk pc acc
+            | length acc >= 16 = pure Nothing
+            | not (Map.member pc (lT l)) = pure Nothing
+            | otherwise = do
+                i <- instrAt p pc
+                case iBody i of
+                  BRet -> pure (Just (reverse (pc : acc)))
+                  BJump (DImm _) True -> pure (Just (reverse (pc : acc)))
+                  BJump _ _ -> pure Nothing
+                  BCall _ _ -> pure Nothing
+                  _ -> fallOf p pc >>= \f -> walk f (pc : acc)
+      walk (lExit l) []
   -- dead code in the function (not prologue, not region) is dropped
   rendered <- forM regionPcs $ \pc ->
     if Set.member pc deleted then pure [] else
       if pc == lBack l then do
         top <- forM [x | x <- lHT l, not (Set.member x deleted)] (render p l pl)
         let rotated = o2Rotate opts
+        exitCode <- case exitChain of
+          Just chain -> concat <$> forM chain (\q -> if Set.member q deleted then pure [] else (: []) <$> render p l pl q)
+          Nothing -> pure [jumpTo (lExit l)]
         if rotated
-          then pure (zip (Just pc : repeat Nothing) (init top <> [(last top) {niTarget = Just (lBody l)}, jumpTo (lExit l)]))
+          then pure (zip (Just pc : repeat Nothing) (init top <> [(last top) {niTarget = Just (lBody l)}] <> exitCode))
           else pure [(Just pc, jumpTo (lHeader l))]
       else (\n -> [(Just pc, n)]) <$> render p l pl pc
   -- labels for deleted pcs fall to the next emitted instruction
@@ -897,6 +1190,10 @@ build p opts l consts = do
           , "frame" .= [object ["old" .= o, "new" .= showCarry c] | (o, c) <- Map.toList (plCarry pl)]
           , "induction_variable" .= fmap (\v -> object ["slot" .= ivSlot v, "sign" .= ivSign v, "invariant" .= showLoc (ivE v), "test_pc" .= ivTestPc v, "step_pc" .= ivStepPc v, "exit_copies" .= ivExitCopies v, "affine" .= fmap (\af -> object ["slot" .= afSlot af, "a" .= show (afA af), "mul_pc" .= afMulPc af, "add_pc" .= afAddPc af, "exit_copies" .= afExitCopies af, "c_home" .= ("fp:" <> show (length (plHomes pl) - 1))]) (ivAffine v)]) (plIV pl)
           , "rotated" .= o2Rotate opts
+          , "exit_duplicated" .= maybe [] id exitChain
+          , "mid_copies" .= [pc | (pc, RLoc _) <- Map.toList (plDeleted pl), pc `notElem` lTail l, maybe True (\v -> pc /= ivTestPc v) (plIV pl), isCopy pc]
+          , "pointer_folds" .= [object ["pc" .= pc, "base" .= showLoc x, "offset" .= show k] | (pc, ROff x k) <- Map.toList (plDeleted pl)]
+          , "bound_fusions" .= [object ["deleted_pc" .= fuA f, "assert_pc" .= fuB f, "x" .= fuX f, "home" .= ("fp:" <> show h), "c_minus_a" .= show (fuC f)] | f <- fuses, Just (h, _, _) <- [Map.lookup (fuB f) (plFuse pl)]]
           , "prologue" .= map showSrc (lSrcs l)
           , "glue_cells" .= length g
           , "header_test" .= lHT l
@@ -905,14 +1202,18 @@ build p opts l consts = do
   when (null g && Map.size (plCarry pl) > 0 && minimum (0 : [q | Frame q <- Map.elems (plCarry pl)]) < 0) (Left "empty glue")
   pure (l, code, witness)
   where
+    isCopy pc = case Map.lookup pc (pMap p) of
+      Just (Instr (BAssert (Cell AP 0) (RCell _)) True []) -> True
+      _ -> False
     jumpTo t = NInstr (Instr (BJump (DImm 0) True) False []) (Just t)
     showLoc = \case OldAp t -> "ap:" <> show t; OldFp c -> "fp:" <> show c
-    showRepl = \case RLoc x -> showLoc x; RConst v -> "imm:" <> show v; RHome h -> "home:fp:" <> show h
+    showRepl = \case RLoc x -> showLoc x; RConst v -> "imm:" <> show v; RHome h -> "home:fp:" <> show h; ROff x k -> showLoc x <> "+" <> show k
     showCarry = \case
       Frame q -> "frame:" <> show q
       Invariant (NFp c) -> "invariant:fp:" <> show c
       Invariant (NAp c) -> "invariant:ap:" <> show c
       Invariant (NImm v) -> "invariant:imm:" <> show v
+      Invariant (NOff _ _) -> "invariant:offset"
     showSrc = \case SFp c -> "fp:" <> show c; SImm v -> "imm:" <> show v
 
 -- | Emits the whole program: replaced functions use their new code, everything else is copied;
@@ -953,3 +1254,538 @@ relocate p replaced = do
         b -> b}
   fs <- forM (pFuncs p) $ \f -> (\e -> f {fEntry = e}) <$> labelOf (fEntry f)
   pure (CasmDoc fs out, Map.toList labels)
+
+-- * Inlining (O2-INLINE)
+
+-- | One inlined call: the caller, the call's pc (in the program the step started from), the
+-- callee, its ap change, and how many caller references below the call were moved up by 2.
+data InlineReport = InlineReport
+  { irKind :: !String
+  -- ^ @inline@ (O2-INLINE) or @range@ (O2-RANGE)
+  , irCaller :: !String
+  , irCallPc :: !Int
+  , irCallee :: !String
+  , irCalleeDelta :: !Int
+  , irFixed :: !Int
+  , irInstrs :: !Int
+  , irShared :: !Int
+  -- ^ instructions of shared code (reached with and without the call) copied for the call's paths
+  }
+
+inlineReportJson :: InlineReport -> Value
+inlineReportJson r =
+  object
+    [ "kind" .= irKind r
+    , "caller" .= irCaller r
+    , "call_pc" .= irCallPc r
+    , "callee" .= irCallee r
+    , "callee_ap_change" .= irCalleeDelta r
+    , "caller_refs_moved" .= irFixed r
+    , "callee_instructions" .= irInstrs r
+    , "shared_instructions_copied" .= irShared r
+    ]
+
+-- | Labels of the inlined program: an old pc, or a callee pc inside the copy at a call site.
+data Label = LOld !Int | LInl !Int !Int | LDup !Int !Int
+  deriving stock (Eq, Ord, Show)
+
+-- | Inlines, one site at a time (each step re-analyses the program), every call inside a loop
+-- region whose callee is loop-free, at most 96 instructions, reaches every pc with one ap offset,
+-- never reads its return frame (@[fp - 1]@, @[fp - 2]@), and whose removal of the call's two frame
+-- cells the caller can absorb ('inlineSite'). Returns the new program, the sites and the pc map
+-- (every original pc -> its pc in the result; an inlined call maps to its copy's first word).
+inlineProgram :: CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+inlineProgram doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+  where
+    go n doc acc m
+      | n >= 16 = pure (doc, reverse acc, Map.toList m)
+      | otherwise = do
+          let p = mkProg doc
+              sites =
+                [ (l, c)
+                | lp <- findLoops p
+                , Right l <- [analyse p lp]
+                , (c, _) <- Map.toList (lT l)
+                , c /= lBack l
+                , Just i <- [Map.lookup c (pMap p)]
+                , BCall (DImm _) True <- [iBody i]
+                ]
+          case [x | Right x <- [inlineSite p l c | (l, c) <- sites]] of
+            [] -> pure (doc, reverse acc, Map.toList m)
+            (doc', r, step') : _ ->
+              let sm = Map.fromList step'
+                  move x = case Map.lookupGE x sm of
+                    Just (_, y) -> y
+                    Nothing -> sum (map instrSize (docInstrs doc'))
+               in go (n + 1) doc' (r : acc) (Map.map move m)
+
+-- | Inlines the call at @c@ in loop @l@, or says why not.
+inlineSite :: Prog -> Loop -> Int -> P (CasmDoc, InlineReport, [(Int, Int)])
+inlineSite p l c = do
+  ci <- instrAt p c
+  e <- case iBody ci of
+    BCall (DImm k) True -> pure (c + fromInteger k)
+    _ -> Left "not a relative call"
+  callee <- maybe (Left "call target is not a function entry") Right (lookupFunc p e)
+  when (e == lEntry l) (Left "recursive call")
+  when (Map.member c (lFloat l)) (Left "call in floating code")
+  -- the callee: every pc with one ap offset, every ret with the same ap change, no loop
+  (seen, exits) <- explore (step p (apDelta p [e])) (const False) e 0
+  d <- case Set.toList (Set.fromList exits) of
+    [x] -> pure x
+    _ -> Left "callee ap change differs by path"
+  when (Map.size seen > 96) (Left "callee too large")
+  forM_ (Map.keys seen) $ \q -> do
+    i <- instrAt p q
+    cells <- instrCells i
+    when (any (\x -> x == Cell FP (-1) || x == Cell FP (-2)) cells) (Left "callee reads its return frame")
+    case targetOf q i of
+      Just t | t <= q, not (isCall i) -> Left "callee has a backward jump"
+      _ -> pure ()
+    case iBody i of
+      BJump (DImm _) True -> pure ()
+      BJump _ _ -> Left "callee has an absolute or indirect jump"
+      BJnz (DImm _) _ -> pure ()
+      BJnz _ _ -> Left "callee has an indirect jnz"
+      BCall (DImm _) True -> pure ()
+      BCall _ _ -> Left "callee has an absolute or indirect call"
+      BAddAp (RImm _) -> pure ()
+      BAddAp _ -> Left "callee has a non-constant ap += "
+      _ -> pure ()
+  -- the caller: code after the call sees ap 2 lower; cells pushed before the call keep their
+  -- addresses, so references to them move up by 2; nothing may read the call's frame cells
+  let tc = lT l Map.! c
+      delta = apDelta p []
+      succsIn pc ap
+        | pc < lHeader l || pc >= lEnd l = Left "the region leaves its function"
+        | otherwise = step p delta pc ap
+  fallC <- fallOf p c
+  -- every (pc, ap) after the call on its paths (the back edge cut), and the pcs code that did
+  -- not call also reaches: those (a shared panic tail) are copied for the call's paths
+  afterPairs <- reachPairs' succsIn (== lBack l) fallC (tc + 2 + d)
+  otherPairs <- reachPairs' succsIn (\q -> q == lBack l || q == c) (lHeader l) 0
+  let afterAps = Map.fromListWith (<>) [(q, [a]) | (q, a) <- afterPairs, q /= lBack l]
+      other = Set.fromList [q | (q, _) <- otherPairs, q /= c]
+      shared = Set.filter (`Set.member` other) (Map.keysSet afterAps)
+  -- only calls on the way to the back edge (a call on a panic path runs once; copying it
+  -- would only grow the code)
+  unless (any ((== lBack l) . fst) afterPairs) (Left "the call is not on the way to the back edge")
+  when (any (`Set.member` shared) [q | (q, _) <- afterPairs, lBack l `elem` either (const []) (map edgeTo) (succsIn q 0)]) (Left "shared code reaches the back edge")
+  live <- liveHeader p l
+  unless (all (\o -> lKOld l + o >= tc + 2) live) (Left "the header frame holds cells pushed before the call")
+  moves <- fmap Map.fromList . forM (Map.toList afterAps) $ \(q, aps) -> do
+    i <- instrAt p q
+    cells <- instrCells i
+    let pos j = [a + j | a <- aps]
+        lows = [(j, all (< tc) (pos j)) | Cell AP j <- cells]
+    when (any (\(Cell _ j) -> any (\x -> x == tc || x == tc + 1) (pos j)) [x | x@(Cell AP _) <- cells]) (Left "the caller reads the call's frame cells")
+    unless (and [all (< tc) (pos j) || all (>= tc + 2) (pos j) | Cell AP j <- cells]) (Left "a reference after the call is below it on one path and above on another")
+    pure (q, Set.fromList [j | (j, True) <- lows])
+  let moveCaller q cell = case cell of
+        Cell AP j | maybe False (Set.member j) (Map.lookup q moves) -> Cell AP (j + 2)
+        x -> x
+      calleePcs = Map.keys seen
+      lastPc = last calleePcs
+      conv q cell = case cell of
+        Cell FP k
+          | k >= 0 -> Cell AP (k - seen Map.! q)
+          | otherwise -> Cell AP (k + 2 - seen Map.! q)
+        x -> x
+      -- after the call, a jump into shared code goes to its copy
+      afterTarget t = if Set.member t shared then LDup c t else LOld t
+      retTo = afterTarget fallC
+      fallsInto q = Set.member q shared
+  inl <- fmap concat . forM calleePcs $ \q -> do
+    i <- instrAt p q
+    i' <- mapInstrCells (conv q) i
+    let lab = Just (LInl c q)
+    pure $ case iBody i of
+      BRet
+        | q == lastPc, not (fallsInto fallC) -> [(lab, Nothing, Nothing)]
+        | otherwise -> [(lab, Just (Instr (BJump (DImm 0) True) False []), Just retTo)]
+      _ -> [(lab, Just i', fmap (\t -> if isCall i then LOld t else LInl c t) (targetOf q i))]
+  -- the copies of the shared code, laid out at the end of the caller (in pc order, so each
+  -- falls through to its successor's copy)
+  dups <- fmap concat . forM (Set.toList shared) $ \q -> do
+    i <- instrAt p q
+    i' <- mapInstrCells (moveCaller q) i
+    pure [(Just (LDup c q), Just i', fmap (\t -> if isCall i then LOld t else afterTarget t) (targetOf q i))]
+  -- the whole program: the call replaced by the copy, code after it moved, shared code copied
+  let lastOfCaller = fst (Map.findMax (fst (Map.split (lEnd l) (pMap p))))
+  items <- fmap concat . forM (Map.toList (pMap p)) $ \(q, i) -> do
+    body <-
+      if q == c
+        then pure ((Just (LOld c), Nothing, Nothing) : inl)
+        else
+          if Map.member q afterAps && not (Set.member q shared)
+            then do
+              i' <- mapInstrCells (moveCaller q) i
+              f <- fallOf p q
+              let target = fmap (\t -> if isCall i then LOld t else afterTarget t) (targetOf q i)
+                  falls = case iBody i of BRet -> False; BJump _ _ -> False; _ -> True
+                  bridge = [(Nothing, Just (Instr (BJump (DImm 0) True) False []), Just (LDup c f)) | falls, fallsInto f]
+              pure ((Just (LOld q), Just i', target) : bridge)
+            else pure [(Just (LOld q), Just i, LOld <$> targetOf q i)]
+    pure (body <> (if q == lastOfCaller then dups else []))
+  (doc', labels) <- relocateL p items
+  pure
+    ( doc'
+    , InlineReport "inline" (lFunc l) c (fName callee) d (Map.size (Map.filter (not . Set.null) moves)) (length [() | (_, Just _, _) <- inl]) (Set.size shared)
+    , [(old, new) | (LOld old, new) <- Map.toList labels]
+    )
+  where
+    isCall i = case iBody i of BCall _ _ -> True; _ -> False
+    edgeTo = \case Next q _ -> q; Exit _ -> -1
+
+-- | Every (pc, ap) pair reachable from @(start, ap0)@, not following @stop@ (whose pairs are kept).
+reachPairs' :: (Int -> Int -> P [Edge]) -> (Int -> Bool) -> Int -> Int -> P [(Int, Int)]
+reachPairs' succs stop start ap0 = go [(start, ap0)] Set.empty
+  where
+    go [] seen = pure (Set.toList seen)
+    go (x@(pc, ap) : rest) seen
+      | Set.member x seen = go rest seen
+      | Set.size seen > 20000 = Left "region too large"
+      | stop pc = go rest (Set.insert x seen)
+      | otherwise = do
+          es <- succs pc ap
+          go ([(q, a) | Next q a <- es] <> rest) (Set.insert x seen)
+
+-- | Rewrites every cell of an instruction (body and hints).
+mapInstrCells :: (Cell -> Cell) -> Instr -> P Instr
+mapInstrCells f i = do
+  hints <- forM (iHints i) (mapHintCells (pure . HCell . f))
+  let doi = \case DCell x -> DCell (f x); x -> x
+      res = \case
+        RCell x -> RCell (f x)
+        RDD x k -> RDD (f x) k
+        RImm v -> RImm v
+        RBin op a b -> RBin op (f a) (doi b)
+      body = case iBody i of
+        BAssert a r -> BAssert (f a) (res r)
+        BJump t r -> BJump (doi t) r
+        BJnz t x -> BJnz (doi t) (f x)
+        BCall t r -> BCall (doi t) r
+        BRet -> BRet
+        BAddAp r -> BAddAp (res r)
+  pure i {iBody = body, iHints = hints}
+
+-- | Lays out labelled items (an item without an instruction only labels the next one) and
+-- recomputes relative jump and call offsets; function entries follow their old pcs.
+relocateL :: Prog -> [(Maybe Label, Maybe Instr, Maybe Label)] -> P (CasmDoc, Map.Map Label Int)
+relocateL p items = do
+  let go _ [] = []
+      go pc ((lab, mi, t) : rest) = case mi of
+        Nothing -> (lab, pc, Nothing) : go pc rest
+        Just i -> (lab, pc, Just (i, t)) : go (pc + instrSize i) rest
+      placed = go 0 items
+      labels = Map.fromList [(x, pc) | (Just x, pc, _) <- placed]
+  out <- forM [(pc, i, t) | (_, pc, Just (i, t)) <- placed] $ \(pc, i, t) -> case t of
+    Nothing -> pure i
+    Just x -> do
+      new <- maybe (Left ("no label " <> show x)) Right (Map.lookup x labels)
+      let off = toInteger (new - pc)
+      pure i {iBody = case iBody i of
+        BJump _ rel -> BJump (DImm off) rel
+        BJnz _ cnd -> BJnz (DImm off) cnd
+        BCall _ rel -> BCall (DImm off) rel
+        b -> b}
+  fs <- forM (pFuncs p) $ \f -> maybe (Left "function entry vanished") (\x -> Right f {fEntry = x}) (Map.lookup (LOld (fEntry f)) labels)
+  pure (CasmDoc fs out, labels)
+
+-- * The entry range test (O2-RANGE)
+
+-- | O2-RANGE: in a function no other function calls (an entry point), upstream's lowering of
+-- @int_range_try_new(0, end)@ with @end@ the last parameter, whose Sierra type is an unsigned
+-- integer of at most 128 bits:
+--
+-- > P0: [ap + 0] = 0, ap++
+-- > P1: [fp + -3] = [ap + 0] + [ap + -1], ap++        d = end - 0
+-- > P2: jmp rel T if [ap + 0] != 0, ap++  %{ memory[ap] = d < 2**128 %}
+-- > F:  ...                                        d < 0: the empty range (never, by the type)
+-- > T:  [ap + -2] = [[fp + r] + 0]                 range check d
+-- >     [ap + 0] = [fp + r] + 1, ap++              the range-check pointer after it
+--
+-- The type invariant @end < 2^128@ makes @F@ unreachable and @T@'s range check redundant: P0,
+-- P1, P2 and the check are deleted, the pointer is passed on unchanged (one range-check cell
+-- fewer), copies of P0's cell become the immediate 0, the code after them reads cells below the
+-- deleted ones 3 deeper, and code only @F@ reached is dropped (a jump to the next instruction
+-- left behind is dropped too). The function's ap change drops by 3, so only functions without
+-- callers in the program qualify. ASSUMPTION: the caller passes a value of the declared type.
+rangeProgram :: Map.Map String [String] -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+rangeProgram types doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+  where
+    go n doc acc m
+      | n >= 8 = pure (doc, reverse acc, Map.toList m)
+      | otherwise = do
+          let p = mkProg doc
+              called = Set.fromList [pc + fromInteger k | (pc, i) <- Map.toList (pMap p), BCall (DImm k) True <- [iBody i]]
+              cands =
+                [ (last tys, f, pc)
+                | f <- pFuncs p
+                , not (Set.member (fEntry f) called)
+                , Just tys <- [Map.lookup (fName f) types]
+                , not (null tys)
+                , last tys `elem` ["u8", "u16", "u32", "u64", "u128", "usize"]
+                , let (lo, hi) = funcRange p (fEntry f)
+                , (pc, _) <- Map.toList (fst (Map.split hi (snd (Map.split (lo - 1) (pMap p)))))
+                ]
+          case [x | Right x <- [rangeSite p ty f pc | (ty, f, pc) <- cands]] of
+            [] -> pure (doc, reverse acc, Map.toList m)
+            (doc', r, step') : _ ->
+              let sm = Map.fromList step'
+                  move x = case Map.lookupGE x sm of
+                    Just (_, y) -> y
+                    Nothing -> sum (map instrSize (docInstrs doc'))
+               in go (n + 1) doc' (r : acc) (Map.map move m)
+
+rangeSite :: Prog -> String -> Func -> Int -> P (CasmDoc, InlineReport, [(Int, Int)])
+rangeSite p lastTy f p1 = do
+  i1 <- instrAt p p1
+  unless (iBody i1 == BAssert (Cell FP (-3)) (RBin OAdd (Cell AP 0) (DCell (Cell AP (-1)))) && iIncAp i1 && null (iHints i1)) (Left "no d = end - start")
+  p0 <- case Map.lookupLT p1 (pMap p) of
+    Just (q, i) | iBody i == BAssert (Cell AP 0) (RImm 0), iIncAp i, null (iHints i), q + instrSize i == p1 -> pure q
+    _ -> Left "start is not a pushed 0"
+  p2 <- fallOf p p1
+  i2 <- instrAt p p2
+  tPc <- case (iBody i2, iIncAp i2, iHints i2) of
+    (BJnz (DImm k) (Cell AP 0), True, [h]) | isTestD h -> pure (p2 + fromInteger k)
+    _ -> Left "no d < 2^128 test"
+  it <- instrAt p tPc
+  rcOff <- case (iBody it, iIncAp it, iHints it) of
+    (BAssert (Cell AP (-2)) (RDD (Cell FP r) 0), False, []) -> pure r
+    _ -> Left "no range check of d"
+  pPc <- fallOf p tPc
+  ip <- instrAt p pPc
+  unless (iBody ip == BAssert (Cell AP 0) (RBin OAdd (Cell FP rcOff) (DImm 1)) && iIncAp ip && null (iHints ip)) (Left "no rc + 1 after the check")
+  let (lo, hi) = funcRange p (fEntry f)
+      delta = apDelta p []
+      unknownCall i = case iBody i of
+        BCall (DImm k) True -> either (const True) (const False) . delta . (+ fromInteger k)
+        _ -> const False
+      -- ap offsets from the entry; P2 goes to T only (F is unreachable by the type); a call
+      -- whose callee has no fixed ap change ends the tracked part
+      succs pc ap
+        | pc < lo || pc >= hi = Left "leaves the function"
+        | pc == p2 = pure [Next tPc (ap + 1)]
+        | otherwise = do
+            i <- instrAt p pc
+            if unknownCall i pc then pure [] else step p delta pc ap
+  pairs <- reachPairs' succs (const False) (fEntry f) 0
+  let apsAt = Map.fromListWith Set.union [(q, Set.singleton a) | (q, a) <- pairs]
+  when (any ((> 1) . Set.size) (Map.elems apsAt)) (Left "a pc with two ap offsets")
+  let apOf q = Set.findMin (apsAt Map.! q)
+      tP0 = apOf p0
+      tracked = Map.keysSet apsAt
+      succOf q = either (const []) (\es -> [x | Next x _ <- es]) (succs q (apOf q))
+      close seen [] = seen
+      close seen (q : rest)
+        | Set.member q seen = close seen rest
+        | otherwise = close (Set.insert q seen) (succOf q <> rest)
+      fromT = close Set.empty [tPc]
+      deleted = Set.fromList [p0, p1, p2, tPc]
+  unless (all (`Set.member` tracked) [p0, p1, p2, tPc, pPc]) (Left "the test is not on a tracked path")
+  -- nothing before P0 is reached again after T (a merge would see two ap offsets)
+  forM_ (Set.toList tracked) $ \q -> when (not (Set.member q fromT) && any (`Set.member` fromT) (succOf q) && q /= p2) (Left "code after the test merges with code before it")
+  -- every reader after T: cells below P0 move 3 deeper; P0's cell is read only by copies (they
+  -- become the immediate 0); the deleted d and flag cells are not read
+  fixed <- forM (Set.toList (Set.difference fromT deleted)) $ \q -> do
+    i <- instrAt p q
+    cells <- instrCells i
+    let posOf j = apOf q + j
+    forM_ [j | Cell AP j <- cells] $ \j ->
+      when (posOf j == tP0 + 1 || posOf j == tP0 + 2) (Left "d or the test flag is read")
+    let copyOfStart = case iBody i of
+          BAssert (Cell AP 0) (RCell (Cell AP j)) -> posOf j == tP0 && iIncAp i && null (iHints i)
+          _ -> False
+    when (not copyOfStart && any (\j -> posOf j == tP0) [j | Cell AP j <- cells]) (Left "start is read by more than a copy")
+    let mv = \case
+          Cell AP j | posOf j < tP0 -> Cell AP (j + 3)
+          x -> x
+    i' <- if copyOfStart then pure i {iBody = BAssert (Cell AP 0) (RImm 0)} else mapInstrCells mv i
+    pure (q, if q == pPc then i' {iBody = BAssert (Cell AP 0) (RCell (Cell FP rcOff))} else i')
+  -- code after a call with no fixed ap change: it may read the callee's returns and its own
+  -- pushes, never a cell pushed before the call (that would have moved)
+  let barriers = [(fall, maybe 0 fReturns (lookupFunc p (q + fromInteger k))) | q <- Set.toList fromT, Right i <- [instrAt p q], unknownCall i q, BCall (DImm k) True <- [iBody i], Right fall <- [fallOf p q]]
+  forM_ barriers $ \(start, r) -> do
+    seg <- reachPairs' (\pc ap -> if pc < lo || pc >= hi then Left "leaves the function" else instrAt p pc >>= \i -> if unknownCall i pc then pure [] else step p delta pc ap) (const False) start 0
+    forM_ seg $ \(q, a) -> do
+      i <- instrAt p q
+      cells <- instrCells i
+      unless (all (\case Cell AP j -> a + j >= negate r; _ -> True) cells) (Left "code after a call reads below the call's returns")
+      when (unknownCall i q) (Left "two calls with no fixed ap change")
+  let fixedMap = Map.fromList fixed
+      live = Set.union tracked (Set.fromList (concat [[q | (q, _) <- seg] | (start, _) <- barriers, Right seg <- [reachPairs' (\pc ap -> if pc < lo || pc >= hi then Left "out" else step p delta pc ap) (const False) start 0]]))
+      inF q = q >= lo && q < hi
+      emitted = [q | q <- Map.keys (pMap p), not (inF q) || (Set.member q live && not (Set.member q deleted))]
+      nextEmitted q = case dropWhile (<= q) emitted of x : _ -> Just x; [] -> Nothing
+      -- a label of a dropped pc falls to the next emitted instruction
+      resolveL t = if t `elem` emitted then t else fromMaybe t (nextEmitted t)
+      items =
+        [ case Map.lookup q fixedMap of
+            _ | inF q, not (q `elem` emitted) -> (Just (LOld q), Nothing, Nothing)
+            Just i' -> item q i'
+            Nothing -> item q i
+        | (q, i) <- Map.toList (pMap p)
+        ]
+      item q i = case (iBody i, targetOf q i) of
+        (BJump (DImm _) True, Just t) | inF q, not (iIncAp i), nextEmitted q == Just (resolveL t) -> (Just (LOld q), Nothing, Nothing)
+        _ -> (Just (LOld q), Just i, LOld <$> targetOf q i)
+  (doc', labels) <- relocateL p items
+  pure
+    ( doc'
+    , InlineReport "range" (fName f) p1 ("int_range_try_new(0, end), end: " <> lastTy) (-3) (length fixed) 0 0
+    , [(old, new) | (LOld old, new) <- Map.toList labels]
+    )
+  where
+    isTestD h = case h of
+      Object o -> case KeyMap.toList o of
+        [(k, Object b)] -> Key.toString k == "TestLessThan" && KeyMap.lookup (Key.fromString "lhs") b == Just (object ["Deref" .= object ["register" .= ("AP" :: String), "offset" .= (-1 :: Int)]])
+          && fmap isTwo128 (KeyMap.lookup (Key.fromString "rhs") b) == Just True
+          && KeyMap.lookup (Key.fromString "dst") b == Just (object ["register" .= ("AP" :: String), "offset" .= (0 :: Int)])
+        _ -> False
+      _ -> False
+    isTwo128 v = case v of
+      Object o -> case KeyMap.lookup (Key.fromString "Immediate") o of
+        Just (String t) -> t == "0x100000000000000000000000000000000"
+        _ -> False
+      _ -> False
+
+-- * Dead return cells (O2-DEADRET)
+
+-- | O2-DEADRET: a function with one call site in the program and no fixed ap change (a rewritten
+-- loop: its caller already reads only cells pushed after the call, or the callee's return cells
+-- right below ap) returns only the return cells that caller reads. Every @ret@ of the callee must
+-- be preceded by exactly its return pushes (a straight line, no jump into it); the dead pushes are
+-- deleted and the kept ones re-addressed; the caller's references to return cells are
+-- re-addressed. Refused if any @ret@ or @call@ of the caller consumes a return cell by position.
+-- Only applied when both functions are already rewritten by O2 (@touched@).
+deadRetProgram :: Set.Set String -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+deadRetProgram touched doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+  where
+    go n doc acc m
+      | n >= 8 = pure (doc, reverse acc, Map.toList m)
+      | otherwise = do
+          let p = mkProg doc
+              calls = [(pc, pc + fromInteger k) | (pc, i) <- Map.toList (pMap p), BCall (DImm k) True <- [iBody i]]
+              sites =
+                [ (c, g)
+                | g <- pFuncs p
+                , Set.member (fName g) touched
+                , [c] <- [[c | (c, e) <- calls, e == fEntry g]]
+                , Just caller <- [funcOf p c]
+                , Set.member (fName caller) touched
+                , fName caller /= fName g
+                ]
+          case [x | Right x <- [deadRetSite p c g | (c, g) <- sites]] of
+            [] -> pure (doc, reverse acc, Map.toList m)
+            (doc', r, step') : _ ->
+              let sm = Map.fromList step'
+                  move x = case Map.lookupGE x sm of
+                    Just (_, y) -> y
+                    Nothing -> sum (map instrSize (docInstrs doc'))
+               in go (n + 1) doc' (r : acc) (Map.map move m)
+
+funcOf :: Prog -> Int -> Maybe Func
+funcOf p pc = case [f | f <- pFuncs p, fEntry f <= pc] of
+  [] -> Nothing
+  fs -> Just (foldr1 (\a b -> if fEntry a >= fEntry b then a else b) fs)
+
+deadRetSite :: Prog -> Int -> Func -> P (CasmDoc, InlineReport, [(Int, Int)])
+deadRetSite p c g = do
+  let r = fReturns g
+      delta = apDelta p []
+  when (either (const False) (const True) (delta (fEntry g))) (Left "the callee has a fixed ap change")
+  caller <- maybe (Left "no caller function") Right (funcOf p c)
+  let (lo, hi) = funcRange p (fEntry caller)
+      unknownAt i pc = case iBody i of
+        BCall (DImm k) True -> either (const True) (const False) (delta (pc + fromInteger k))
+        _ -> False
+      succs pc ap
+        | pc < lo || pc >= hi = Left "leaves the caller"
+        | otherwise = instrAt p pc >>= \i -> if unknownAt i pc then pure [] else step p delta pc ap
+  fall <- fallOf p c
+  seg <- reachPairs' succs (const False) fall 0
+  let apsAt = Map.fromListWith Set.union [(q, Set.singleton a) | (q, a) <- seg]
+  when (any ((> 1) . Set.size) (Map.elems apsAt)) (Left "caller code after the call has two ap offsets")
+  -- which return cells the caller reads; positional consumers must not reach them
+  usedL <- forM (Map.toList apsAt) $ \(q, as) -> do
+    let a = Set.findMin as
+    i <- instrAt p q
+    cells <- instrCells i
+    let poss = [a + j | Cell AP j <- cells]
+    when (any (< negate r) poss) (Left "the caller reads below the return cells")
+    let window n = [a - n .. a - 1]
+        overlaps n = any (\x -> x >= negate r && x < 0) (window n)
+    case iBody i of
+      BRet | overlaps (fReturns caller) -> Left "the caller returns a return cell by position"
+      BCall (DImm k) True | overlaps (maybe 1000 fParams (lookupFunc p (q + fromInteger k))) -> Left "the caller passes a return cell by position"
+      BCall _ _ -> Left "indirect call"
+      _ -> pure [x + r | x <- poss, x < 0]
+  let used = Set.fromList (concat usedL)
+      dead = [u | u <- [0 .. r - 1], not (Set.member u used)]
+      r' = r - length dead
+  when (null dead) (Left "every return cell is read")
+  -- the callee's rets: each preceded by its r return pushes in a straight line
+  let (glo, ghi) = funcRange p (fEntry g)
+      gPcs = [q | q <- Map.keys (pMap p), q >= glo, q < ghi]
+      targets = Set.fromList [t | q <- Map.keys (pMap p), Just i <- [Map.lookup q (pMap p)], Just t <- [targetOf q i]]
+      rets = [q | q <- gPcs, Just i <- [Map.lookup q (pMap p)], iBody i == BRet]
+  blocks <- forM rets $ \rp -> do
+    let before = reverse (takeWhile (< rp) gPcs)
+        block = reverse (take r before)
+    unless (length block == r) (Left "a ret without its return pushes")
+    forM_ (drop 1 block <> [rp]) $ \q -> when (Set.member q targets) (Left "a jump into the return pushes")
+    forM_ block $ \q -> do
+      i <- instrAt p q
+      cells <- instrCells i
+      unless (iIncAp i && null (iHints i) && Cell AP 0 `elem` cells && all (\case Cell AP j -> j <= 0; _ -> True) cells) (Left "a return push is not a plain push")
+      f' <- fallOf p q
+      unless (f' `elem` (drop 1 block <> [rp])) (Left "return pushes are not a straight line")
+      case iBody i of
+        BJump _ _ -> Left "jump in the return pushes"
+        BJnz _ _ -> Left "jnz in the return pushes"
+        BCall _ _ -> Left "call in the return pushes"
+        _ -> pure ()
+    pure block
+  -- re-address: in a block, push i (ap = s + i) reading [ap + j]: a cell before the block keeps its
+  -- address; a block cell m (kept) moves to m - #dead below m
+  let deadSet = Set.fromList dead
+      newIdx u = u - length (filter (< u) dead)
+  rewrites <- fmap concat . forM blocks $ \block -> forM (zip [0 ..] block) $ \(ix, q) -> do
+    i <- instrAt p q
+    if Set.member ix deadSet then pure (q, Nothing) else do
+      let apNew = newIdx ix
+          mv = \case
+            Cell AP j
+              | ix + j < 0 -> Right (Cell AP (j + (ix - apNew)))
+              | Set.member (ix + j) deadSet -> Left "a kept return push reads a dead one"
+              | otherwise -> Right (Cell AP (newIdx (ix + j) - apNew))
+            x -> Right x
+      cells <- instrCells i
+      mapM_ mv cells
+      i' <- mapInstrCells (either (const (Cell AP 0)) id . mv) i
+      pure (q, Just i')
+  -- the caller: a read of return cell u at post-call offset a becomes newIdx u - r' relative
+  callerFix <- forM (Map.toList apsAt) $ \(q, as) -> do
+    let a = Set.findMin as
+        mv = \case
+          Cell AP j | a + j < 0 -> Cell AP (newIdx (a + j + r) - r' - a)
+          x -> x
+    i <- instrAt p q
+    i' <- mapInstrCells mv i
+    pure (q, Just i')
+  let rw = Map.fromList (rewrites <> callerFix)
+      items =
+        [ case Map.lookup q rw of
+            Just Nothing -> (Just (LOld q), Nothing, Nothing)
+            Just (Just i') -> (Just (LOld q), Just i', LOld <$> targetOf q i)
+            Nothing -> (Just (LOld q), Just i, LOld <$> targetOf q i)
+        | (q, i) <- Map.toList (pMap p)
+        ]
+  (CasmDoc fs out, labels) <- relocateL p items
+  let fs' = [if fName f == fName g then f {fReturns = r'} else f | f <- fs]
+  pure
+    ( CasmDoc fs' out
+    , InlineReport "dead-return" (fName caller) c (fName g) (negate (length dead)) (length callerFix) (length [() | (_, Nothing) <- rewrites]) 0
+    , [(old, new) | (LOld old, new) <- Map.toList labels]
+    )

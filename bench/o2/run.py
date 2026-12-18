@@ -58,11 +58,17 @@ WORKLOADS = {
 }
 
 O1_ARGS = ["--range", "on", "--loop", "stores"]
-# hc-o2 variants: label -> arguments (ablations first, the full pass last).
+# hc-o2 variants: label -> arguments (ablations first, the full pass last). R4 = the rewrites
+# added on r4/o2perf (O2-EXITDUP, O2-BOUND, O2-RANGE, O2-INLINE, O2-COPY, O2-PTR, O2-DEADRET); o2_r3 is the
+# O2 of review 3 (every R4 rewrite off), o2_local adds the ones that need no inlining (EXITDUP,
+# BOUND, RANGE), o2 is everything.
+R4_OFF = ["--no-exit-dup", "--no-bound", "--no-inline", "--no-mid-copies", "--no-ptr", "--no-range", "--no-dead-ret"]
 O2_VARIANTS = {
-    "o2_rotate": ["--no-copies", "--no-iv", "--no-const"],
-    "o2_frame": ["--no-iv", "--no-const"],
-    "o2_noiv": ["--no-iv"],
+    "o2_rotate": ["--no-copies", "--no-iv", "--no-const", *R4_OFF],
+    "o2_frame": ["--no-iv", "--no-const", *R4_OFF],
+    "o2_noiv": ["--no-iv", *R4_OFF],
+    "o2_r3": R4_OFF,
+    "o2_local": ["--no-inline", "--no-mid-copies", "--no-ptr", "--no-dead-ret"],
     "o2": [],
 }
 METRICS = ("steps", "range_check", "memory_holes", "bytecode_len")
