@@ -29,10 +29,22 @@ def readJson (path : System.FilePath) : IO Json := do
   | .error e => throw (IO.userError s!"{path}: {e}")
 
 /-- Parses upstream's metadata (`hc-meta/gas/v1`, written by `hc-oracle gas-meta`):
-`{"format": "hc-meta/gas/v1", "gas": [{"statement": i, "amount": k}, ...]}`. -/
-def parseMeta (j : Json) : Except String V1.Meta := do
+`{"format": "hc-meta/gas/v1", "sierra_sha256": h, "gas": [{"statement": i, "amount": k}, ...]}`.
+
+**OBL-META-BIND.** `sierra_sha256` is the SHA-256 of the Sierra file the metadata was computed
+from; it must equal the digest of the Sierra file under check (`sierraDigest`, computed here by
+`Sha256.hexDigest` over the bytes read), so metadata for one program cannot be passed off as
+another's. -/
+def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
   let fmt ← j.getObjValAs? String "format"
   unless fmt == "hc-meta/gas/v1" do throw s!"metadata format {fmt}, expected hc-meta/gas/v1"
+  let bound ← match j.getObjValAs? String "sierra_sha256" with
+    | .ok h => pure h
+    | .error _ => throw "OBL-META-BIND: the gas metadata does not name the SHA-256 of its Sierra \
+        program (sierra_sha256)"
+  unless bound == sierraDigest do
+    throw s!"OBL-META-BIND: the gas metadata is for the Sierra file with SHA-256 {bound}, the \
+      program under check has {sierraDigest}"
   let rows ← j.getObjValAs? (Array Json) "gas"
   let gas ← rows.toList.mapM fun r => do
     pure ((← r.getObjValAs? Nat "statement"), (← r.getObjValAs? Nat "amount"))
@@ -41,7 +53,11 @@ def parseMeta (j : Json) : Except String V1.Meta := do
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none) :
     IO (Except String String) := do
-  let sj ← readJson sierra
+  let sbytes ← IO.FS.readBinFile sierra
+  let sj ← match String.fromUTF8? sbytes >>= fun t => (Json.parse t).toOption with
+    | some j => pure j
+    | none => throw (IO.userError s!"{sierra}: not UTF-8 JSON")
+  let sdigest := Sha256.hexDigest sbytes
   let cj ← readJson casm
   let tj ← readJson cert
   let mj ← meta?.mapM readJson
@@ -50,11 +66,12 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let md ← match mj with
-      | some j => parseMeta j
+      | some j => parseMeta j sdigest
       | none => pure {}
     let r ← V1.check p c t md
     let used := match meta? with
-      | some m => s!"gas metadata {m} ({md.gas.length} statements)"
+      | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
+          {sdigest})"
       | none => "no gas metadata"
     pure s!"{r.summary t.complete}; {used}"
 

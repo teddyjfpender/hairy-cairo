@@ -27,4 +27,4 @@ test-suite hc-cert-test
   main-is:        Main.hs
   build-depends:
     base, QuickCheck, hc-core:test-kit, hc-casm, hc-cert, hc-compile, hc-sierra, aeson, bytestring,
-    containers, directory, filepath, process, text
+    containers, directory, filepath, process, text, SHA
