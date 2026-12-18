@@ -2,7 +2,7 @@
 -- verification of every wide-multiply and division guarantee. No arithmetic
 -- is performed on the compiler host except decomposition of source literals.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, literalDivisor, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
+  ( numeric, unitStep, literalDivisor, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)
@@ -231,20 +231,26 @@ withOverflow op a b k = do
         [([t], \xs -> do [x] <- pure xs; k i x) | i <- if signed then [0,1,2] else [0,1]]
     _ -> refuse ("overflowing " <> op <> " for " <> tyName t)
 
-wordOp :: Text -> LVar -> LVar -> Build (LVar,LVar)
-wordOp op a b = do
-  pair <- withOverflow op a b $ \i x -> do
-    carry <- literalValue u128 (if i == 0 then 0 else 1)
-    construct (TyTuple [u128,u128]) [x,carry]
+-- The outgoing carry is a single bit. Summing the carry bits with
+-- bounded_int_add avoids unnecessary u128 range checks in a wide product.
+add128 :: LVar -> LVar -> Build (LVar,LVar)
+add128 a b = do
+  let bit = bounded 0 1
+  pair <- withOverflow "add" a b $ \i x -> do
+    carry <- literalValue bit (toInteger i)
+    construct (TyTuple [u128,bit]) [x,carry]
   [x,c] <- deconstruct pair
   pure (x,c)
 
-add128 :: LVar -> LVar -> Build (LVar,LVar)
-add128 = wordOp "add"
+carrySum :: LVar -> [LVar] -> Build LVar
+carrySum first rest = do
+  let extend (v,n) next = do
+        let add = Op "bounded_int_add" [Type (bounded 0 n),Type (bounded 0 1)]
+        combined <- one add [v,next] (bounded 0 (n+1))
+        pure (combined,n+1)
+  (value,count) <- foldM extend (first,1) rest
+  one (Op "upcast" [Type (bounded 0 count),Type u128]) [value] u128
 
--- Every carry here is a bit or the sum of two bits. The final addition in
--- a 512-bit product fits by the product's range, so it is safe to use the
--- low word of the wrapping operation.
 wrapWord :: Text -> LVar -> LVar -> Build LVar
 wrapWord op a b = withOverflow op a b (const pure)
 
@@ -263,9 +269,10 @@ wideMul a b = do
       (w1,c1) <- add128 s l10
       (p,c2) <- add128 h01 h10
       (q,c3) <- add128 p l11
-      carry <- wrapWord "add" c0 c1
+      carry <- carrySum c0 [c1]
       (w2,c4) <- add128 q carry
-      w3 <- foldM (wrapWord "add") h11 [c2,c3,c4]
+      top <- carrySum c2 [c3,c4]
+      w3 <- wrapWord "add" h11 top
       construct u512 [w0,w1,w2,w3]
     Just (False,128) -> do
       (lo,hi) <- mul128 a b
@@ -290,6 +297,58 @@ checked how op ty overflow value = case how of
                 let under = case integerWidth ty of Just (True,_) -> overflow == 1; _ -> False
                 panic (nameOf ty <> "_" <> op <> if under then " Underflow" else " Overflow")
 
+-- Unsigned addition and subtraction propagate a carry or borrow only
+-- when the low limb crosses its endpoint. For checked operations the
+-- result is already known on high-limb overflow. Wrapping and overflowing
+-- operations must still compute the returned low 256 bits.
+limbAdd :: Mode -> Text -> LVar -> LVar -> Build LVar
+limbAdd how op a b = do
+  [a0,a1] <- deconstruct a
+  [b0,b1] <- deconstruct b
+  let finishWord flag lo hi = construct u256 [lo,hi] >>= checked how op u256 flag
+  withOverflow op a1 b1 $ \highFlag high ->
+    if highFlag /= 0 && how `elem` [Checked,Panicking]
+      then checked how op u256 highFlag a
+      else withOverflow op a0 b0 $ \carry lo ->
+        if carry == 0
+          then finishWord highFlag lo high
+          else do
+            k <- literalValue u128 1
+            withOverflow op high k $ \carryFlag hi -> finishWord (max highFlag carryFlag) lo hi
+
+-- Modulo 2^256 only three 128-bit products contribute. Overflow occurs
+-- exactly when the omitted high-high product, a cross-product's high
+-- limb, or a carry out of the second limb is nonzero. Keep every
+-- multiplication guarantee on the original path.
+limbMul :: Mode -> LVar -> LVar -> Build LVar
+limbMul how a b = do
+  [a0,a1] <- deconstruct a
+  [b0,b1] <- deconstruct b
+  (lo,c) <- mul128 a0 b0
+  (p,hp) <- mul128 a0 b1
+  (q,hq) <- mul128 a1 b0
+  if how == Wrapping then do
+    hi <- wrapWord "add" c p >>= \s -> wrapWord "add" s q
+    construct u256 [lo,hi]
+  else do
+    let no = boolValue False
+        yes = boolValue True
+        both = zeroCase a1 no (const (zeroCase b1 no (const yes)))
+        lost = zeroCase hp (zeroCase hq both (const yes)) (const yes)
+        pair = TyTuple [u128,bool]
+    first <- withOverflow "add" c p $ \overflow x -> do
+      flag <- if overflow == 0 then lost else yes
+      construct pair [x,flag]
+    [mid,early] <- deconstruct first
+    second <- withOverflow "add" mid q $ \overflow x -> do
+      flag <- if overflow == 0 then pure early else yes
+      construct pair [x,flag]
+    [hi,flag] <- deconstruct second
+    word <- construct u256 [lo,hi]
+    if how == Overflowing
+      then construct (TyTuple [u256,bool]) [word,flag]
+      else branchBool flag (checked how "mul" u256 1 word) (checked how "mul" u256 0 word)
+
 arith :: Mode -> Text -> LVar -> LVar -> Build LVar
 arith how op a b = do
   t <- varType a
@@ -297,20 +356,8 @@ arith how op a b = do
       assertHighZero x hi = zeroCase hi (done 0 x) (const (done 1 x))
   case t of
     Named "felt252" | how == Panicking && op `elem` ["add","sub","mul"] -> binaryOp ("felt252_" <> op) felt a b
-    Named "u256" | op `elem` ["add","sub"] -> do
-      [a0,a1] <- deconstruct a
-      [b0,b1] <- deconstruct b
-      (lo,c0) <- wordOp op a0 b0
-      (z,c1) <- wordOp op a1 b1
-      (hi,c2) <- wordOp op z c0
-      carry <- wrapWord "add" c1 c2
-      word <- construct u256 [lo,hi]
-      assertHighZero word carry
-    Named "u256" | op == "mul" -> do
-      [w0,w1,w2,w3] <- wideMul a b >>= deconstruct
-      word <- construct u256 [w0,w1]
-      high <- construct u256 [w2,w3]
-      assertHighZero word high
+    Named "u256" | op `elem` ["add","sub"] -> limbAdd how op a b
+    Named "u256" | op == "mul" -> limbMul how a b
     Named "i128" | op == "mul", how == Panicking -> do
       (ma,na) <- magnitude a
       (mb,nb) <- magnitude b

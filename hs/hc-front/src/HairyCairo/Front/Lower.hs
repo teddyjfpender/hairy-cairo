@@ -123,6 +123,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
     v <- expression value
     enumCase v [pure,const (expression fallback)]
+  EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [Expr t _ (ELit n)])]
+    | nonzero t == ty, Just (False,_) <- integerWidth t, n > 0 -> literalValue ty n
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | nameOf (exprTy x) /= "Span" -> do
         v <- expression x
@@ -139,7 +141,8 @@ condition :: Expr -> Build LVar -> Build LVar -> Build LVar
 condition e yes no = at (exprSpan e) $ case exprKind e of
   EIntrinsic "not" _ [x] -> condition x no yes
   EIntrinsic "is_zero" _ [x] -> expression x >>= \v -> zeroCase v yes (const no)
-  EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"], zeroable (exprTy a) -> do
+  EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"]
+    , zeroable (exprTy a) || (exprTy a == uint 256 && ELit 0 `elem` [exprKind a,exprKind b]) -> do
     let (same,different) = if cmp == "eq" then (yes,no) else (no,yes)
         test v = zeroCase v same (const different)
         t = exprTy a

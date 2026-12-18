@@ -193,6 +193,29 @@ def generate(seed: int):
             (upcast(q), upcast(r))
         }}
         """, unary(0, 1, divisor - 1, divisor, 65535))
+    mask = 2**128 - 1
+    limbs = (
+        (0, 0, 0, 0), (0, 0, mask, mask), (1, 0, mask, mask), (mask, 0, 1, 0),
+        (mask, mask, 1, 0), (1, mask, 1, 1), (0, 1, 0, 1), (0, 1, mask, 0),
+        (mask, mask, mask, mask), (mask, 1, mask, 0), (1, 1, mask, 0),
+        (mask, 0, 1, 1), (mask, 0, 2, 1), (2**64, 2**64, 2**64, 0),
+    ) + tuple(tuple(rng.getrandbits(128) for _ in range(4)) for _ in range(2))
+    for op in ("add", "sub", "mul"):
+        method = op.title()
+        yield Case(f"u256_limbs_{op}", f"""
+            use core::num::traits::{{Checked{method}, Overflowing{method}, Wrapping{method}}};
+            fn main(a: u128, b: u128, c: u128, d: u128) -> (Option<u256>, (u256, bool), u256) {{
+                let lhs = u256 {{ low: a, high: b }};
+                let rhs = u256 {{ low: c, high: d }};
+                (lhs.checked_{op}(rhs), lhs.overflowing_{op}(rhs), lhs.wrapping_{op}(rhs))
+            }}""", limbs)
+        symbol = {"add": "+", "sub": "-", "mul": "*"}[op]
+        yield Case(f"u256_panic_{op}", f"""
+            fn main(a: u128, b: u128, c: u128, d: u128) -> u256 {{
+                let lhs = u256 {{ low: a, high: b }};
+                let rhs = u256 {{ low: c, high: d }};
+                lhs {symbol} rhs
+            }}""", limbs)
     yield Case("u256_mulmod", """
         use core::math::u256_mul_mod_n;
         fn main(x: u128, y: u128) -> u256 {
