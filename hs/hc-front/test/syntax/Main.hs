@@ -1,0 +1,208 @@
+-- | Syntax invariants independent of any local upstream installation.
+-- tools/check_syntax.py adds the differential oracle, corpus and pinned corelib.
+module Main (main) where
+
+import Control.Exception (bracket)
+import Data.Either (isLeft, isRight)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Foreign (lengthWord8)
+import HairyCairo.Front.Expand (expand)
+import HairyCairo.Front.Lexer (lexCairo)
+import HairyCairo.Front.Parser
+import HairyCairo.Front.Pretty
+import HairyCairo.Front.Syntax
+import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Front.Syntax.Dump
+import HairyCairo.Front.Syntax.Literal
+import HairyCairo.Front.Syntax.Token
+import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
+import System.FilePath ((</>))
+import System.IO (hClose, openTempFile)
+import Test.QuickCheck (Gen, Property, conjoin, counterexample, elements, forAll, ioProperty, oneof, sized, (===))
+import TestKit (runTests, test, unit)
+
+main :: IO ()
+main = runTests
+  [ unit "UTF-8 offsets include comments, CRLF and trailing trivia" byteOffsets
+  , unit "all keyword and operator spellings survive lexing" spellings
+  , unit "grouped numbers and suffixes follow the maximal valid radix prefix" numbers
+  , unit "quote styles, escaped bytes and ASCII limits" escapes
+  , unit "complete input required, including explicit EOF in macro slices" trailing
+  , unit "operator precedence is visible in the canonical tree" precedence
+  , unit "syntax cases roundtrip with all spans checked" (conjoin (map roundtrip positive))
+  , unit "malformed Cairo is rejected" (conjoin (map refuses negative))
+  , unit "malformed parent/child spans are detected" brokenSpans
+  , unit "crate loader follows inline, external and redirected modules and catches cycles" (ioProperty loader)
+  , unit "macro expansion checks arguments and preserves evaluation order" expansion
+  , test "generated Cairo reparses to the same tree" (forAll expressions (roundtrip . function))
+  , test "numeric decoding is exact for arbitrarily large decimal literals" decimalLiteral
+  ]
+
+byteOffsets :: Bool
+byteOffsets = case lexCairo "// π🦀\r\nfn x() {}  " of
+  Right (Token TFunction "fn" (Span 11 13) : rest) ->
+    Token TEndOfFile "" (Span 22 22) `elem` rest
+  _ -> False
+
+spellings :: Bool
+spellings = all emits [TAs .. TDollar]
+  where
+    emits k = case lexCairo (tokenKindText k) of
+      Right [t, eof] -> tokKind t == k && tokKind eof == TEndOfFile
+      _ -> False
+
+numbers :: Bool
+numbers = and
+  [ decodeNumber "1_000_000_u64" == Right (1000000, Just "u64")
+  , decodeNumber "0xff_ff" == Right (65535, Nothing)
+  , decodeNumber "0x1_f32" == Right (7986, Nothing)
+  , decodeNumber "0o17_7_u8" == Right (127, Just "u8")
+  , decodeNumber "0b1000_0001_u8" == Right (129, Just "u8")
+  , decodeNumber "1_u8_alias" == Right (1, Just "u8_alias")
+  , all (isLeft . decodeNumber) ["0x", "0o", "0b2", "1_", "_u8"]
+  ]
+
+decimalLiteral :: Integer -> Bool
+decimalLiteral n = decodeNumber (T.pack (show (abs n))) == Right (abs n, Nothing)
+
+escapes :: Bool
+escapes = and
+  [ decodeString "'abc\\x21'_felt252" == Right "abc!"
+  , decodeString "\"\\u{41}\\u0042\\103\\n\"" == Right "ABC\n"
+  , all (isLeft . decodeString) ["'bad", "\"\\q\"", "'\\x80'", "'é'", "'\\u{100}'"]
+  ]
+
+trailing :: Bool
+trailing = isLeft (parseExpression "a b") && isLeft (parseTokens [eof, eof])
+  where eof = Token TEndOfFile "" (Span 0 0)
+
+precedence :: Bool
+precedence = fmap dump (parseCairo "fn f() { a + b * c.d? }") == Right
+  "(SyntaxFile (FunctionWithBody (FunctionDeclaration f) (ExprBlock (StatementExpr (ExprBinary (ExprPath a) + (ExprBinary (ExprPath b) * (ExprErrorPropagate (ExprBinary (ExprPath c) . (ExprPath d)))))))))"
+
+brokenSpans :: Bool
+brokenSpans = isLeft (validateSpans 10 malformed)
+  where malformed = SyntaxFile (Span 0 10) [ItemModule (Span 0 6) [] VisDefault (Ident (Span 5 7) "abc") Nothing]
+
+roundtrip :: Text -> Property
+roundtrip source = counterexample (T.unpack source) $ case parseCairo source of
+  Left e -> counterexample (show e) False
+  Right syntax -> conjoin
+    [ validateSpans (lengthWord8 source) syntax === Right ()
+    , fmap (() <$) (parseCairo (pretty syntax)) === Right (() <$ syntax)
+    ]
+
+refuses :: Text -> Property
+refuses source = counterexample (T.unpack source) $ case parseCairo source of
+  Left (SyntaxError code (Span start end) message) ->
+    "FE-SYN-" `T.isPrefixOf` code && not (T.null message) && 0 <= start && start <= end && end <= lengthWord8 source
+  Right _ -> False
+
+function :: Text -> Text
+function e = "fn f() { " <> e <> " }"
+
+positive :: [Text]
+positive =
+  [ "//! file docs\n#[derive(Copy, Drop)] pub(crate) struct Pair<T> { pub x: T, y: T, }"
+  , "extern const fn read<T>(ref a: Array<T>) -> @T implicits(RangeCheck) nopanic;"
+  , "trait Tr<T> { type Assoc; impl I: Copy<T>; const N: usize; fn f(self: @T); }"
+  , "impl Name<T, impl I: Tr<T>[Assoc: felt252], +Drop<T>, -Copy<T>> of Tr<T> { type Assoc = T; }"
+  , "macro sum { ($($v:expr),*) => { array![$($v),*] }; }"
+  , "use $crate::path::{A as B, sub::*, C}; mod x { pub mod y; }"
+  , "fn f() { let y: Foo<u8>=make::<T: u8>(); let z = || -> () nopanic {}; }"
+  , "fn f(x: &&T) { if pred(x) && let Some(y) = x && y > 4 { y } else if z { 1 } else { 0 } }"
+  , "fn f() { for x in 1..=42 { continue; } while let A | B = next() { break 1; } }"
+  , "fn f() { let Foo { x, mut y: Some(z), .. } = value else { return; }; Foo { x, y: z, ..base } }"
+  , function "match x { X::A | X::B => (), X::C((a,b)) => (a,b), _ => [] }"
+  , function "foo!{(x => < =, [0x123, 4_], {a + b}), / /}"
+  , function "call(ref x, y: 1, :z, [|n| n + 1; 3])"
+  , function "\"multi\nline\\n\\\\\""
+  , ""
+  ]
+
+negative :: [Text]
+negative =
+  [ "fn f(x: u32 { x }", "fn fn() {}", "fn _() {}", "fn f(x) {}", "fn f(_: u32) {}"
+  , "fn f() -> (felt252) {}", "fn f(x: [u32]) {}", "fn f() { let x = 1 }"
+  , "fn f() { return 4 }", "fn f() { break }", "fn f() { continue }"
+  , "fn f() { let = x; }", "fn f() { let x = 1 else 2; }"
+  , "fn f() { match x { A | => 0 } }", "fn f() { if x || y && let A = z {} }"
+  , "fn f() { if let A = v || x {} }", "fn f() { for i of xs {} }"
+  , "fn f() { let x: Foo<u8 = 0; }", "fn f() { let x = a::<T; }"
+  , "fn f() { || -> u32 0 }", "fn f() { _ }", "fn f() { * }"
+  , "fn f() { foo![(x]) }", "fn f() { bad! }", "fn f() { return 0; #[attr] }"
+  , "trait T { pub fn f(); }", "impl I of T { pub fn f() {} }"
+  , "macro m { ($x:ty) => { $x }; }", "macro m { ($x) => { $x }; }"
+  , "macro m { ($x:ident) => { $x:expr }; }", "macro m { ($($x:expr)) => { 0 }; }"
+  , "const X = 1;", "extern type T", "type T = ;", "#[attr]", "mod ;", "use a::;"
+  , "struct Bad { x u8 }", "enum Bad { A: }", "fn f() { a < b == c }", "§", "/* comment */"
+  ] ++ map function ["0x", "0b", "1_", "'é'", "'\\q'", "\"unterminated", "'\\x80'", "1 + ", "x ? +", "x[ ]"]
+
+expressions :: Gen Text
+expressions = sized (generate . min 10)
+  where
+    generate 0 = elements ["0xff_u32", "x", "true", "'ab'", "\"str\"", "()", "p::x::<_, T>"]
+    generate n = do
+      x <- generate (n `div` 2)
+      y <- generate (n `div` 2)
+      op <- elements ["+", "-", "*", "/", "%", "&&", "||", "==", "..=", "^", "+=", "<="]
+      prefix <- elements ["@", "&", "*", "-", "!", "~"]
+      oneof (map pure
+        [ "(" <> x <> ") " <> op <> " (" <> y <> ")"
+        , prefix <> "(" <> x <> ")"
+        , "call(" <> x <> ", " <> y <> ")"
+        , "(" <> x <> ",)"
+        , "if (" <> x <> ") { " <> y <> " }"
+        , "[(" <> x <> "); 3]"
+        , "array![" <> x <> ", " <> y <> "]"
+        ])
+
+loader :: IO Bool
+loader = bracket temporary removeDirectoryRecursive $ \dir -> do
+  let root = dir </> "lib.cairo"
+  createDirectory (dir </> "inner")
+  writeFile root "mod inner { mod child; } #[path(\"alt.cairo\")] mod renamed;"
+  writeFile (dir </> "inner" </> "child.cairo") "fn child() {}"
+  writeFile (dir </> "alt.cairo") "fn renamed() {}"
+  good <- loadCrate dir
+  writeFile root "mod absent;"
+  missing <- loadCrate root
+  ignored <- loadCrateWith (const False) root
+  writeFile root "#[path(\"lib.cairo\")] mod recursive;"
+  cycleResult <- loadCrate root
+  pure (fmap (Map.keys . crateModules) good == Right [["inner", "child"], ["renamed"]]
+        && isLeft missing && isRight ignored && isLeft cycleResult)
+  where
+    temporary = do
+      parent <- getTemporaryDirectory
+      (path, handle) <- openTempFile parent "hc-syntax-test"
+      hClose handle
+      removeFile path
+      createDirectory path
+      pure path
+
+expanded :: Text -> Either SyntaxError Text
+expanded source = do
+  file <- parseCairo source
+  result <- expand (sourceCrate "input.cairo" source file)
+  let output = pretty (crateFile result)
+  _ <- parseCairo output
+  pure output
+
+expansion :: Bool
+expansion = and
+  [ contains "array![one(), two()]" "append(one());"
+  , contains "array![array![1], array![2]]" "append(2);"
+  , contains "consteval_int!(-7 / 3)" "-2"
+  , contains "consteval_int!((7 & 3) ^ 5)" "6"
+  , contains "selector!(\"Transfer\")" "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9"
+  , contains "assert!(1  == 2)" "core::panics::panic("
+  , contains "panic!(\"{}: {:x}\", x, y)" "core::fmt::LowerHex::fmt"
+  , contains "format!(\"{{{0:?}}} {name}\", x)" "core::fmt::Debug::fmt"
+  , all (isLeft . expanded . function)
+      ["array!(1)", "panic!(1)", "consteval_int!(1 / 0)", "consteval_int!(1_u8)", "selector!(1)",
+       "format!(\"{}\")", "format!(\"a\", 1)", "write!(f, \"{:q}\", x)", "unknown!()"]
+  ]
+  where contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
