@@ -1,7 +1,7 @@
 //! `o1-run`: the O1 pilot's oracle driver (bench/o1/README.md).
 //!
 //! * `sierra <file.cairo> -o <program.sierra.json>` compiles modern Cairo to versioned Sierra JSON
-//!   with upstream cairo-lang =2.19.6 (no gas: `skip_auto_withdraw_gas` + `cfg(gas: "disabled")`,
+//!   with upstream cairo-lang =2.22.0 (no gas: `skip_auto_withdraw_gas` + `cfg(gas: "disabled")`,
 //!   as `bench/cairo0/runner`; `--gas` for automatic `withdraw_gas`).
 //! * `run <program.sierra.json> [--arg N]...` lowers the Sierra with upstream's Sierra->CASM and
 //!   runs `::main` on the given runtime arguments through `SierraCasmRunner`, printing outputs and
@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, bail};
-use cairo_lang_compiler::db::RootDatabase;
+use cairo_lang_compiler::db::{RootDatabase, validate_corelib};
 use cairo_lang_compiler::diagnostics::DiagnosticsReporter;
 use cairo_lang_compiler::project::setup_project;
 use cairo_lang_compiler::{CompilerConfig, compile_prepared_db_program};
@@ -29,6 +29,7 @@ use clap::{Parser, Subcommand};
 use starknet_types_core::felt::Felt;
 
 #[derive(Debug, Parser)]
+#[command(version = cairo_lang_filesystem::db::CORELIB_VERSION)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -89,6 +90,7 @@ fn sierra(
     }
     let mut db = builder.build()?;
     init_dev_corelib(&mut db, corelib);
+    validate_corelib(&db)?;
     let crates = setup_project(&mut db, &path).map_err(|err| anyhow!("{err:?}"))?;
     let mut diagnostics = String::new();
     let program = compile_prepared_db_program(

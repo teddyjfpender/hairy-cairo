@@ -4,7 +4,7 @@ Programs: the conformance corpus, bench/programs, bench/parity, the bench/o1 wor
 cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas modes, unmetered
 (compiled with gas disabled) and metered (automatic withdraw_gas, 2^40 gas), on:
 
-  upstream   cairo-lang 2.19.6 (bench/o1/runner, o1-run)
+  upstream   cairo-lang 2.22.0 (bench/o1/runner, o1-run)
   fork       starknet-innovation/cairo 953a81e (o1-run-fork)
   o1         hc-opt (O1) on upstream's Sierra, lowered by upstream (falls back to upstream's Sierra
              when hc-opt refuses or upstream cannot lower or run its output)
@@ -46,7 +46,7 @@ O2_RUN = os.environ.get("O2_RUN", str(RUNNERS / "o2-run"))
 HC_CHECK = os.environ.get("HC_CHECK", str(REPO / "checker/.lake/build/bin/hc-check"))
 C0_PYTHON = os.environ.get("C0_PYTHON")
 UPSTREAM_CORELIB = os.environ.get(
-    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src")
+    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src")
 )
 FORK_CORELIB = os.environ.get("FORK_CORELIB", str(REPO / "build/fork/corelib/src"))
 WORK = Path(os.environ.get("BOARD_WORK", REPO / "build/board")).resolve()
@@ -770,6 +770,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
+    for program, expected in ((O1_RUN, "o1-run"), (O2_RUN, "o2-run")):
+        if sh([program, "--version"]).stdout.strip() != f"{expected} 2.22.0":
+            raise Failed(f"expected the Cairo 2.22.0 {expected} binary from make runners")
     tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
              "superopt": os.environ.get("HC_SUPEROPT") or cabal_bin("hc-opt:exe:hc-superopt"),
              "product": os.environ.get("HC_PRODUCT") or cabal_bin("hc-opt:exe:hc-product"),
