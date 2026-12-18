@@ -25,3 +25,10 @@ pub fn read_json(path: &Path) -> Result<Program> {
         serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
     Ok(versioned.into_v1()?.program)
 }
+
+/// Read a hand-written Sierra conformance case with the pinned upstream parser.
+pub fn from_text(source: &str) -> Result<Program> {
+    cairo_lang_sierra::ProgramParser::new()
+        .parse(source)
+        .map_err(|e| anyhow::anyhow!("parsing Sierra assembly: {e}"))
+}

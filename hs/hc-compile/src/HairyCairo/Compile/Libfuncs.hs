@@ -45,7 +45,7 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KEnableApTracking -> build ctx [] [] [[]]
   KDisableApTracking -> build ctx [] [] [[]]
   KRevokeApTracking -> build ctx [] [] [[]]
-  KFunctionCall f -> functionCall ctx f
+  KFunctionCall f -> functionCall ctx f True
   KConstAsImmediate c -> constAsImmediate ctx c
   KStructConstruct -> build ctx [] [] [[concat (refCells ctx)]]
   KStructDeconstruct t -> structDeconstruct ctx t
@@ -164,6 +164,10 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KQmBinary op -> Extension.binaryQm ctx op
   KQmPack -> Extension.packQm ctx
   KQmUnpack -> Extension.unpackQm ctx
+  KCouponBuy _ -> build ctx [] [] [[[]]]
+  KCouponRefund _ -> build ctx [] [] [[]]
+  KCouponCall f -> functionCall ctx f True
+  KDummyCall f _ -> functionCall ctx f False
   KWideTryFromFelt bits -> unsignedTryFromFelt ctx bits
   KDictNew -> dictNew ctx
   KDictSquash -> dictSquash ctx
@@ -367,10 +371,13 @@ branchAlign ctx =
   let fix = Map.findWithDefault 0 (cxIdx ctx) (mdVariableValues (cxMetadata ctx))
    in build ctx [instr (AddAp (ResImm (toInteger fix))) False | fix > 0] [] [[]]
 
-functionCall :: Ctx -> Function -> Result
-functionCall ctx f = do
-  unless (checkReferencesOnStack (cxRefs ctx)) (Left (InvalidArgument "function arguments are not on the stack"))
-  sizes <- traverse (sized ctx) (fnRetTypes f)
+functionCall :: Ctx -> Function -> Bool -> Result
+functionCall ctx f checkStack = do
+  when (checkStack && not (checkReferencesOnStack (cxRefs ctx))) (Left (InvalidArgument "function arguments are not on the stack"))
+  results <- case sigBranches (lfSig (cxLibfunc ctx)) of
+    [b] -> pure (map ovType (brVars b))
+    _ -> Left (Internal "invalid call signature")
+  sizes <- traverse (sized ctx) results
   let go _ [] = []
       go offset (s : rest) = [EDeref (CellRef Ap (fromIntegral i)) | i <- [offset - s + 1 .. offset]] : go (offset - s) rest
       refs = reverse (go (-1 :: Int) (reverse sizes))

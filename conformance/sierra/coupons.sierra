@@ -1,0 +1,27 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Ticket = Coupon<user@demo::twice> [storable: true, drop: true, dup: false, zero_sized: true];
+
+libfunc buy = coupon_buy<Ticket>;
+libfunc refund = coupon_refund<Ticket>;
+libfunc call_with = coupon_call<user@demo::twice>;
+libfunc lit = felt252_const<7>;
+libfunc store = store_temp<felt252>;
+libfunc dup_f = dup<felt252>;
+libfunc add = felt252_add;
+
+start:
+buy() -> (ticket);
+buy() -> (extra);
+refund(extra) -> ();
+lit() -> (value);
+store(value) -> (arg);
+call_with(arg, ticket) -> (result);
+return(result);
+twice:
+dup_f(x) -> (a, b);
+add(a, b) -> (c);
+store(c) -> (out);
+return(out);
+
+demo::main@start() -> (felt252);
+demo::twice@twice(x: felt252) -> (felt252);

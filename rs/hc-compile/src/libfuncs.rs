@@ -51,7 +51,7 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::Dup | Kind::SnapshotTake => duplicate(ctx),
         Kind::Jump => unconditional_jump(ctx),
         Kind::BranchAlign => branch_align(ctx),
-        Kind::FunctionCall(f) => function_call(ctx, *f),
+        Kind::FunctionCall(f) | Kind::CouponCall(f) => function_call(ctx, *f, true),
         Kind::ConstAsImmediate(c) => {
             let values = ctx.reg.const_values(*c).map_err(InvocationError::InvalidArgument)?;
             build(ctx, vec![], vec![], vec![vec![values.into_iter().map(CellExpr::Imm).collect()]])
@@ -147,6 +147,9 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::QmBinary(op) => extension::binary(ctx, *op),
         Kind::QmPack => extension::pack(ctx),
         Kind::QmUnpack => extension::unpack(ctx),
+        Kind::CouponBuy(_) => build(ctx, vec![], vec![], vec![vec![vec![]]]),
+        Kind::CouponRefund(_) => build(ctx, vec![], vec![], vec![vec![]]),
+        Kind::DummyCall(f, _) => function_call(ctx, *f, false),
         Kind::WideTryFromFelt(bits) => unsigned_try_from_felt(ctx, *bits),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),
@@ -552,8 +555,8 @@ fn branch_align(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     build(ctx, instrs, vec![], vec![vec![]])
 }
 
-fn function_call(ctx: &Ctx<'_>, f: hc_sierra::FunctionId) -> Invoked<Compiled> {
-    if !references_on_stack(ctx.refs) {
+fn function_call(ctx: &Ctx<'_>, f: hc_sierra::FunctionId, check_stack: bool) -> Invoked<Compiled> {
+    if check_stack && !references_on_stack(ctx.refs) {
         return Err(InvocationError::InvalidArgument(
             "function arguments are not on the stack".into(),
         ));

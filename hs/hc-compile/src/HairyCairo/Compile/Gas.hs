@@ -84,10 +84,11 @@ steps n = ConstCost n 0 0 0
 rcs :: Int -> Int -> ConstCost
 rcs s r = ConstCost s 0 r 0
 
--- | Upstream @BranchCost@ (refund coupons are not supported, so no @Add@ sign).
+-- | Upstream @BranchCost@, with a separate constructor for negative function costs.
 data BranchCost
   = BCRegular !ConstCost !(Map Token Int)
   | BCFunction !ConstCost !Int
+  | BCRefund !Int
   -- ^ Constant part, and the callee's entry statement.
   | BCBranchAlign
   | BCWithdraw !Bool !Bool
@@ -283,6 +284,10 @@ libfuncCosts reg lf = case lfKind lf of
   KQmBinary _ -> pure [regular (steps 1)]
   KQmPack -> pure [regular (steps 6)]
   KQmUnpack -> pure [regular (rcs 15 5)]
+  KCouponBuy f -> pure [BCFunction (steps 0) (fnEntry f)]
+  KCouponRefund f -> pure [BCRefund (fnEntry f)]
+  KCouponCall _ -> pure [regular (steps 2)]
+  KDummyCall _ _ -> pure [regular (steps 2)]
   KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
   where
     zero = pure [regular mempty]
@@ -354,6 +359,7 @@ preContext = Context full withdrawal requirement
         let cost = case bc of
               BCRegular _ pre -> Pre pre
               BCFunction _ entry -> walletAt entry
+              BCRefund entry -> subC zeroC (walletAt entry)
               _ -> zeroC
          in addC cost (walletAt target)
 
@@ -373,6 +379,7 @@ postContext apVar pre = Context full withdrawal requirement
                 let ap = apVar idx
                  in Post (if ap == 0 then 0 else constCostValue (ConstCost 1 ap 0 0))
               BCFunction c entry -> addC (walletAt entry) (Post (constCostValue c))
+              BCRefund entry -> subC zeroC (walletAt entry)
               BCWithdraw False table -> withdrawCost idx False table
               BCUnspent -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
               BCRedeposit -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
@@ -424,6 +431,7 @@ computeCosts prog reg ctx toMap = do
           | (t, bc) <- zip (branchesAt i) (costsAt i)
           , d <- case bc of
               BCFunction _ entry -> [entry, t]
+              BCRefund entry -> [entry, t]
               BCWithdraw True _ -> []
               _ -> [t]
           ]
@@ -463,6 +471,7 @@ computeCosts prog reg ctx toMap = do
                         | length (costsAt i) > 1 = case bc of
                             BCWithdraw True table -> rectify (subC current (cxWithdrawal ctx i (True, table) wallet future))
                             _ -> addC current (rectify (subC wallet req))
+                        | BCRefund _ <- bc = addC current (rectify (subC wallet req))
                         | bc == BCRedeposit = zeroC
                         | otherwise = current
                       ex' = IntMap.insert t (maybe actual (`minC` actual) (IntMap.lookup t ex)) ex
@@ -506,6 +515,7 @@ computeCosts prog reg ctx toMap = do
                     m
                     (cxFullCost ctx w)
                 BCUnspent -> foldM (\m' (tok, amount) -> insertNew (i, tok) amount m') m (cxFullCost ctx wallet)
+                BCRefund _ -> foldM (\m' (tok, amount) -> insertNew (i, tok) amount m') m (cxFullCost ctx (subC wallet req))
                 BCRedeposit -> foldM (\m' (tok, amount) -> insertNew (i, tok) amount m') m (cxFullCost ctx (subC wallet req))
                 _
                   | length bcs > 1 -> foldM (\m' (tok, amount) -> insertNew (t, tok) amount m') m (cxFullCost ctx (subC wallet req))

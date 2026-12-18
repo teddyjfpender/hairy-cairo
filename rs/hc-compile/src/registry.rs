@@ -114,6 +114,8 @@ impl UintWidth {
 pub enum CoreType {
     /// Circuit metadata has no size. Runtime circuit objects have a fixed cell count.
     Circuit(Option<usize>),
+    /// A zero-cell, non-duplicatable prepayment for a function.
+    Coupon(FunctionId),
     /// `felt252`.
     Felt252,
     /// `u8` … `u128`.
@@ -378,6 +380,14 @@ pub enum Kind {
     QmUnpack,
     /// True for the final BLAKE2s block.
     Blake(bool),
+    /// Pay for a future call.
+    CouponBuy(FunctionId),
+    /// Recover payment without calling.
+    CouponRefund(FunctionId),
+    /// Invoke a previously paid function.
+    CouponCall(FunctionId),
+    /// Size estimation using an explicit signature and whether the AP change is unknown.
+    DummyCall(FunctionId, bool),
     /// Wide unsigned targets: bytes31, Starknet addresses and class hashes.
     WideTryFromFelt(u32),
     /// `u{8,16,32,64,128}_sqrt`.
@@ -602,6 +612,10 @@ const FIXED: &[&str] = &[
     "blake2s_finalize",
     "blake2s_compress_guarantees",
     "blake2s_finalize_guarantees",
+    "coupon_buy",
+    "coupon_refund",
+    "coupon_call",
+    "dummy_function_call",
     "felt252_add",
     "felt252_sub",
     "felt252_mul",
@@ -925,6 +939,7 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
     };
     let args = long.args.as_slice();
     Ok(match (long.generic.as_str(), args) {
+        ("Coupon", [GenericArg::UserFunc(f)]) => CoreType::Coupon(*f),
         ("felt252", []) => CoreType::Felt252,
         ("u8", []) => CoreType::Uint(UintWidth::U8),
         ("u16", []) => CoreType::Uint(UintWidth::U16),
@@ -972,6 +987,7 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
 fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo) -> Option<usize> {
     let dep = |t: &TypeId| known.get(t).and_then(|e| e.size);
     match core {
+        CoreType::Coupon(_) => Some(0),
         CoreType::Circuit(cells) => *cells,
         CoreType::Felt252
         | CoreType::Uint(_)
@@ -1372,6 +1388,52 @@ impl Specializer<'_> {
         self.r.type_range(t).map_or_else(|| self.bad("not a numeric type"), Ok)
     }
 
+    fn coupon_function(&self) -> Spec<FunctionId> {
+        let t = self.single()?;
+        match self.entry(t)?.core {
+            CoreType::Coupon(id) if self.r.function_entry(id).is_some() => Ok(id),
+            _ => self.bad("expected a coupon for a declared function"),
+        }
+    }
+
+    /// The size estimator encodes the parameter and return types as two counted lists.
+    /// Check each count against the remaining arguments before allocating or slicing.
+    fn dummy_types(&self, at: &mut usize) -> Spec<Vec<TypeId>> {
+        let Some(GenericArg::Value(n)) = self.args().get(*at) else {
+            return self.bad("missing dummy type count");
+        };
+        *at += 1;
+        let Ok(n) = usize::try_from(n) else {
+            return self.bad("invalid dummy type count");
+        };
+        if n > self.args().len() - *at {
+            return self.bad("truncated dummy signature");
+        }
+        let types = self.args()[*at..*at + n]
+            .iter()
+            .map(|arg| {
+                let GenericArg::Type(t) = arg else {
+                    return self.bad("expected a dummy signature type");
+                };
+                self.entry(*t)?;
+                Ok(*t)
+            })
+            .collect::<Spec<_>>()?;
+        *at += n;
+        Ok(types)
+    }
+
+    fn dummy_target(&self) -> Spec<(FunctionId, bool)> {
+        match self.args() {
+            [GenericArg::UserFunc(f), GenericArg::Value(ap), ..]
+                if self.r.function_entry(*f).is_some() =>
+            {
+                Ok((*f, !ap.is_zero()))
+            }
+            _ => self.bad("expected a dummy function target and ap change"),
+        }
+    }
+
     fn function(&self) -> Spec<&hc_sierra::Function> {
         match self.args() {
             [GenericArg::UserFunc(f)] => self
@@ -1607,6 +1669,13 @@ impl Specializer<'_> {
             _ if let Some(op) = qm_op(g) => {
                 self.no_args()?;
                 Kind::QmBinary(op)
+            }
+            "coupon_buy" => Kind::CouponBuy(self.coupon_function()?),
+            "coupon_refund" => Kind::CouponRefund(self.coupon_function()?),
+            "coupon_call" => Kind::CouponCall(self.function()?.id),
+            "dummy_function_call" => {
+                let (f, unknown) = self.dummy_target()?;
+                Kind::DummyCall(f, unknown)
             }
             "felt252_const" => Kind::FeltConst(self.value()?),
             "felt252_is_zero" => {
@@ -2055,10 +2124,26 @@ impl Specializer<'_> {
             "branch_align" => non_branch(vec![], vec![], SierraApChange::BranchAlign),
             "enable_ap_tracking" | "disable_ap_tracking" => non_branch(vec![], vec![], Known(true)),
             "revoke_ap_tracking" => non_branch(vec![], vec![], SierraApChange::Unknown),
-            "function_call" => {
+            "function_call" | "coupon_call" => {
                 let f = self.function()?;
-                let outs = self.return_vars(&f.ret_types)?;
-                non_branch(f.param_types.clone(), outs, SierraApChange::FunctionCall)
+                let mut params = f.param_types.clone();
+                if g == "coupon_call" {
+                    params.push(self.concrete("Coupon", vec![GenericArg::UserFunc(f.id)])?);
+                }
+                non_branch(params, self.return_vars(&f.ret_types)?, SierraApChange::FunctionCall)
+            }
+            "coupon_buy" => non_branch(vec![], vec![out(self.single()?, ZeroSized)], Known(true)),
+            "coupon_refund" => non_branch(vec![self.single()?], vec![], Known(true)),
+            "dummy_function_call" => {
+                let (_, unknown) = self.dummy_target()?;
+                let mut at = 2;
+                let params = self.dummy_types(&mut at)?;
+                let returns = self.dummy_types(&mut at)?;
+                if at != self.args().len() {
+                    return self.bad("trailing dummy signature arguments");
+                }
+                let ap = if unknown { SierraApChange::Unknown } else { Known(false) };
+                non_branch(params, self.return_vars(&returns)?, ap)
             }
             "const_as_immediate" => {
                 let c = self.single()?;

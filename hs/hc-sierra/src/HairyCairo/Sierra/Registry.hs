@@ -109,6 +109,7 @@ data CoreType
   | TyUninitialized !TypeId
   | TyBox !TypeId
   | TyArray !TypeId
+  | TyCoupon !FunctionId
   | TyIntRange !TypeId
   | TyStruct ![TypeId]
   | TyEnum ![TypeId]
@@ -259,6 +260,10 @@ data Kind
   | KQmPack
   | KQmUnpack
   | KBlake !Bool
+  | KCouponBuy !Function
+  | KCouponRefund !Function
+  | KCouponCall !Function
+  | KDummyCall !Function !Bool
   | KWideTryFromFelt !Int
   | KEcTryNew
   | KEcUnwrap
@@ -385,6 +390,8 @@ supportedGenericLibfuncs =
     , "qm31_unpack", "qm31_const", "qm31_is_zero"
     , "qm31_from_m31", "blake2s_compress", "blake2s_finalize"
     , "blake2s_compress_guarantees", "blake2s_finalize_guarantees"
+    , "coupon_buy", "coupon_refund", "coupon_call"
+    , "dummy_function_call"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -511,6 +518,7 @@ buildRegistry p = do
 
 coreType :: String -> LongId -> Either RegistryError CoreType
 coreType name (LongId g args) = case (g, args) of
+  ("Coupon", [ArgUserFunc f]) -> pure (TyCoupon f)
   ("felt252", []) -> pure TyFelt252
   ("u8", []) -> pure (TyUint U8)
   ("u16", []) -> pure (TyUint U16)
@@ -571,6 +579,7 @@ sizeOf known core info = case core of
   TyBox _ -> Just 1
   TyBoundedInt _ _ -> Just 1
   TyArray _ -> Just 2
+  TyCoupon _ -> Just 0
   TyIntRange _ -> Just 2
   TyNonZero t -> dep t
   TySnapshot t -> dep t
@@ -838,8 +847,31 @@ specialise layouts r name (LongId g args) =
       TyEnum vs -> pure vs
       _ -> bad "not an enum"
     rangeOfType t = maybe (bad "not a numeric type") pure (typeRange r t)
+    functionById f = maybe (bad "unknown function") pure (Map.lookup f (regFunctions r))
+    couponFunction = do
+      t <- single
+      entry t >>= \e -> case teCore e of
+        TyCoupon f -> functionById f
+        _ -> bad "expected a coupon for a declared function"
+    -- Size estimates carry an explicit signature. Validate both lists and counts before use.
+    dummyTypes (ArgValue n : rest)
+      | n >= 0 && n <= toInteger (length rest) = do
+          let (ts, remaining) = splitAt (fromInteger n) rest
+          let getType (ArgType t) = entry t >> pure t
+              getType _ = bad "expected a dummy signature type"
+          types <- traverse getType ts
+          pure (types, remaining)
+    dummyTypes _ = bad "invalid dummy type count"
+    dummyCall = case args of
+      ArgUserFunc target : ArgValue ap : rest -> do
+        f <- functionById target
+        (ps, more) <- dummyTypes rest
+        (rets, trailing) <- dummyTypes more
+        unless (null trailing) (bad "trailing dummy signature arguments")
+        pure (f, ap /= 0, ps, rets)
+      _ -> bad "expected a dummy function target and ap change"
     function = case args of
-      [ArgUserFunc f] -> maybe (bad "unknown function") pure (Map.lookup f (regFunctions r))
+      [ArgUserFunc f] -> functionById f
       _ -> bad "expected a user function"
     downcastRanges = do
       (from, to) <- two
@@ -1004,6 +1036,12 @@ specialise layouts r name (LongId g args) =
       "qm31_unpack" -> noArgs >> pure KQmUnpack
       "qm31_from_m31" -> noArgs >> pure KUpcast
       "qm31_is_zero" -> noArgs >> pure KFeltIsZero
+      "coupon_buy" -> KCouponBuy <$> couponFunction
+      "coupon_refund" -> KCouponRefund <$> couponFunction
+      "coupon_call" -> KCouponCall <$> function
+      "dummy_function_call" -> do
+        (f, unknown, _, _) <- dummyCall
+        pure (KDummyCall f unknown)
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -1232,6 +1270,21 @@ specialise layouts r name (LongId g args) =
       "enable_ap_tracking" -> pure (nonBranch [] [] (SApKnown True))
       "disable_ap_tracking" -> pure (nonBranch [] [] (SApKnown True))
       "revoke_ap_tracking" -> pure (nonBranch [] [] SApUnknown)
+      "coupon_buy" -> do
+        t <- single
+        pure (nonBranch [] [OutVar t ZeroSized] (SApKnown True))
+      "coupon_refund" -> do
+        t <- single
+        pure (nonBranch [t] [] (SApKnown True))
+      "coupon_call" -> do
+        f <- function
+        ticket <- concrete "Coupon" [ArgUserFunc (fnId f)]
+        outs <- returnVars (fnRetTypes f)
+        pure (nonBranch (fnParamTypes f ++ [ticket]) outs (SApFunctionCall (fnId f)))
+      "dummy_function_call" -> do
+        (_, unknown, ps, rets) <- dummyCall
+        outs <- returnVars rets
+        pure (nonBranch ps outs (if unknown then SApUnknown else SApKnown False))
       "function_call" -> do
         f <- function
         outs <- returnVars (fnRetTypes f)

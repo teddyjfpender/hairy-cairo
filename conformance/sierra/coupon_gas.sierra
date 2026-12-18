@@ -1,0 +1,40 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];
+type GasBuiltin = GasBuiltin [storable: true, drop: false, dup: false, zero_sized: false];
+type Report = Struct<ut@Tuple, u128, u128, u128, felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+type Ticket = Coupon<user@demo::twice> [storable: true, drop: true, dup: false, zero_sized: true];
+
+libfunc buy = coupon_buy<Ticket>;
+libfunc refund = coupon_refund<Ticket>;
+libfunc call_with = coupon_call<user@demo::twice>;
+libfunc balance = get_unspent_gas;
+libfunc lit = felt252_const<7>;
+libfunc gas = store_temp<GasBuiltin>;
+libfunc pack = struct_construct<Report>;
+libfunc save_report = store_temp<Report>;
+libfunc store = store_temp<felt252>;
+libfunc dup_f = dup<felt252>;
+libfunc add = felt252_add;
+
+start:
+balance(g0) -> (g1, before);
+buy() -> (ticket);
+buy() -> (extra);
+balance(g1) -> (g2, middle);
+refund(extra) -> ();
+balance(g2) -> (g3, after);
+lit() -> (value);
+store(value) -> (arg);
+call_with(arg, ticket) -> (result);
+gas(g3) -> (g4);
+pack(before, middle, after, result) -> (report);
+save_report(report) -> (out);
+return(g4, out);
+twice:
+dup_f(x) -> (a, b);
+add(a, b) -> (c);
+store(c) -> (out);
+return(out);
+
+demo::main@start(g0: GasBuiltin) -> (GasBuiltin, Report);
+demo::twice@twice(x: felt252) -> (felt252);

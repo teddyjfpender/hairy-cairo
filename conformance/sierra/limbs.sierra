@@ -1,0 +1,36 @@
+type RangeCheck96 = RangeCheck96 [storable: true, drop: false, dup: false, zero_sized: false];
+type Bound1 = U96LimbsLtGuarantee<1> [storable: true, drop: false, dup: false, zero_sized: false];
+type Bound2 = U96LimbsLtGuarantee<2> [storable: true, drop: false, dup: false, zero_sized: false];
+type Bound3 = U96LimbsLtGuarantee<3> [storable: true, drop: false, dup: false, zero_sized: false];
+type Bound4 = U96LimbsLtGuarantee<4> [storable: true, drop: false, dup: false, zero_sized: false];
+
+libfunc store = store_temp<RangeCheck96>;
+libfunc verify1 = u96_limbs_less_than_guarantee_verify_v2<1>;
+libfunc verify2 = u96_limbs_less_than_guarantee_verify_v2<2>;
+libfunc verify3 = u96_limbs_less_than_guarantee_verify_v2<3>;
+libfunc verify4 = u96_limbs_less_than_guarantee_verify_v2<4>;
+
+F1:
+verify1(rc, proof) -> (next);
+store(next) -> (out);
+return(out);
+
+F2:
+verify2(rc, proof) -> (next);
+store(next) -> (out);
+return(out);
+
+F3:
+verify3(rc, proof) -> (next);
+store(next) -> (out);
+return(out);
+
+F4:
+verify4(rc, proof) -> (next);
+store(next) -> (out);
+return(out);
+
+demo::check1@F1(rc: RangeCheck96, proof: Bound1) -> (RangeCheck96);
+demo::check2@F2(rc: RangeCheck96, proof: Bound2) -> (RangeCheck96);
+demo::check3@F3(rc: RangeCheck96, proof: Bound3) -> (RangeCheck96);
+demo::check4@F4(rc: RangeCheck96, proof: Bound4) -> (RangeCheck96);

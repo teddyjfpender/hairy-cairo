@@ -1,0 +1,16 @@
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc estimate = dummy_function_call<user@demo::empty, 0, 0, 0>;
+libfunc lit = felt252_const<9>;
+libfunc store = store_temp<felt252>;
+
+start:
+estimate() -> ();
+lit() -> (value);
+store(value) -> (out);
+return(out);
+stub:
+return();
+
+demo::main@start() -> (felt252);
+demo::empty@stub() -> ();

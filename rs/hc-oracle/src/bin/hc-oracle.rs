@@ -27,6 +27,12 @@ enum Command {
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
+    /// Parse Sierra assembly with the pinned upstream grammar.
+    Assemble {
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Dump upstream's final lowered IR of a .cairo file as `hc-lir/v1` JSON (the Sierra
     /// generator's input; see `hc_oracle::lowered`).
     Lowered {
@@ -105,6 +111,11 @@ fn main() -> Result<()> {
             if let Some(text) = text {
                 write(&text, &program.to_string())?;
             }
+        }
+        Command::Assemble { source, output } => {
+            let text = std::fs::read_to_string(&source)
+                .with_context(|| format!("reading {}", source.display()))?;
+            write(&output, &sierra::to_json(&sierra::from_text(&text)?)?)?;
         }
         Command::Lowered { source, output, corelib } => {
             let corelib = corelib::resolve(corelib)?;

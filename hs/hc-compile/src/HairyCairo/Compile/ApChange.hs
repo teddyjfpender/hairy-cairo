@@ -186,6 +186,10 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KQmBinary _ -> one 1
   KQmPack -> one 6
   KQmUnpack -> one 13
+  KCouponBuy _ -> one 0
+  KCouponRefund _ -> one 0
+  KCouponCall f -> Right [LFunctionCall (fnId f)]
+  KDummyCall _ unknown -> if unknown then Right [LUnknown] else one 2
   KWideTryFromFelt _ -> known [5, 6]
   where
     sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)

@@ -95,12 +95,13 @@ fn rcs(s: i64, r: i64) -> ConstCost {
     ConstCost { steps: s, range_checks: r, ..ConstCost::default() }
 }
 
-/// Upstream `BranchCost` (refund coupons are not supported).
+/// Upstream `BranchCost`, with a separate variant for negative function costs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BranchCost {
     Regular(ConstCost, BTreeMap<Token, i64>),
     /// Constant part, and the callee's entry statement.
     Function(ConstCost, usize),
+    Refund(usize),
     BranchAlign,
     /// Success, with a builtin cost table.
     Withdraw(bool, bool),
@@ -332,6 +333,13 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::QmBinary(_) => r(steps(1)),
         Kind::QmPack => r(steps(6)),
         Kind::QmUnpack => r(rcs(15, 5)),
+        Kind::CouponBuy(f) => {
+            vec![BranchCost::Function(steps(0), reg.function_entry(*f).ok_or("unknown function")?)]
+        }
+        Kind::CouponRefund(f) => {
+            vec![BranchCost::Refund(reg.function_entry(*f).ok_or("unknown function")?)]
+        }
+        Kind::CouponCall(_) | Kind::DummyCall(..) => r(steps(2)),
         Kind::WideTryFromFelt(_) => two(rcs(7, 3), rcs(9, 3)),
         Kind::UintSqrt => r(rcs(9, 4)),
         Kind::U256Sqrt => r(rcs(30, 7)),
@@ -486,6 +494,7 @@ impl Context for PreContext {
             BranchCost::Withdraw(true, _) => return Pre::zero(),
             BranchCost::Regular(_, pre) => Pre(pre.clone()),
             BranchCost::Function(_, entry) => wallet_at(*entry),
+            BranchCost::Refund(entry) => Pre::zero().sub(&wallet_at(*entry)),
             _ => Pre::zero(),
         };
         cost.add(&wallet_at(target))
@@ -534,6 +543,7 @@ impl Context for PostContext<'_> {
                 Post(if ap == 0 { 0 } else { ConstCost { holes: ap, ..steps(1) }.value() })
             }
             BranchCost::Function(c, entry) => wallet_at(*entry).add(&Post(c.value())),
+            BranchCost::Refund(entry) => Post::zero().sub(&wallet_at(*entry)),
             BranchCost::Withdraw(false, table) => self.withdraw_cost(idx, false, *table),
             BranchCost::Redeposit | BranchCost::Unspent => {
                 Post(steps(cost_computation_steps(false, self.usage(idx))).value())
@@ -632,7 +642,7 @@ fn compute_costs<X: Context>(
     // Upstream `get_branch_requirements_dependencies`.
     let deps = |i: usize| {
         dedup(targets[i].iter().zip(&costs[i]).flat_map(|(&t, bc)| match bc {
-            BranchCost::Function(_, entry) => vec![*entry, t],
+            BranchCost::Function(_, entry) | BranchCost::Refund(entry) => vec![*entry, t],
             BranchCost::Withdraw(true, _) => vec![],
             _ => vec![t],
         }))
@@ -697,7 +707,7 @@ fn compute_costs<X: Context>(
                 break;
             }
             let future = wallet_at(&wallets0, t);
-            let actual = if costs[i].len() > 1 {
+            let actual = if costs[i].len() > 1 || matches!(bc, BranchCost::Refund(_)) {
                 match bc {
                     BranchCost::Withdraw(true, table) => {
                         current.sub(&ctx.withdrawal(i, *table, &wallet, &future)).rectify()
@@ -754,7 +764,7 @@ fn compute_costs<X: Context>(
                         insert((i, tok), amount)?;
                     }
                 }
-                BranchCost::Redeposit => {
+                BranchCost::Redeposit | BranchCost::Refund(_) => {
                     for (tok, amount) in ctx.full_cost(&wallet.sub(&req)) {
                         insert((i, tok), amount)?;
                     }
