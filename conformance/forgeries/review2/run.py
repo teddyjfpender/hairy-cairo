@@ -13,10 +13,9 @@ A  (findings 1, 3) claimed forgeries of a gas amount or a local's slot (recipes/
    `hc-conform forgeries` (no metadata: the gas libfuncs are not certifiable) and by `hc-check
    --meta <upstream gas metadata>` for the expected reason; the same claims on the genuine
    programs are accepted with the metadata (positive control).
-B  (finding 4) the 18 execution-confirmed unclaimed forgeries, replayed on registry-claimed
-   certificates with upstream's gas metadata: exactly the documented 13 stay accepted (their
-   statements are not in the registry; 16 at review 2, `array_new` and `u8..u64_safe_divmod`
-   have since been certified) and M1-status no longer says claiming rejects them.
+B  (finding 4) replay unclaimed VM-error cases with both the historical claims and the
+   current oracle registry. Pin the exact sets of known gaps. A current registry claim
+   or complete certificate must never allow a changed statement through.
 C  (finding 5) a `complete` certificate with calls and no `entry_pc` is rejected (OBL-GLUE-ENTRY);
    the same certificate with its entry table is accepted.
 D  (finding 6) a Rust compiler that declines every program fails `hc-conform differential
@@ -78,9 +77,10 @@ def digests(sierra: str, casm: dict, cert: dict) -> dict:
             "cert": sha(canonical(cert))}
 
 
-def oracle_cert(tools, case: str, scratch: Path) -> dict:
-    out = scratch / f"{case}.oracle.json"
-    subprocess.run([tools.hc_oracle, "cert", str(CORPUS / case / "program.sierra.json"), "-o", str(out)], check=True)
+def oracle_cert(tools, case: str, scratch: Path, claims: str = "baseline") -> dict:
+    out = scratch / f"{case}.{claims}.oracle.json"
+    subprocess.run([tools.hc_oracle, "cert", "--claims", claims, str(CORPUS / case / "program.sierra.json"),
+                    "-o", str(out)], check=True)
     return json.loads(out.read_text())
 
 
@@ -236,14 +236,14 @@ def gas_meta(tools, case: str, scratch: Path) -> Path:
     return out
 
 
-def replay(tools, recipe: dict, scratch: Path, name: str, claim: bool = False):
+def replay(tools, recipe: dict, scratch: Path, name: str, claim: bool = False, *, registry_cert=None):
     """Applies a recipe's edits to the corpus triple (with the oracle certificate, registry-claimed
     if `claim`); returns the hc-check verdict with upstream's gas metadata, or None if an edit kind
     cannot be replayed here."""
     case = recipe["case"]
     sierra = json.loads((CORPUS / case / "program.sierra.json").read_text())
     casm = json.loads((CORPUS / case / "program.casm.json").read_text())
-    cert = oracle_cert(tools, case, scratch)
+    cert = registry_cert if registry_cert is not None else oracle_cert(tools, case, scratch)
     if claim:
         cert, _ = claim_registry().claim(cert, sierra, casm)
     for e in recipe["edits"]:
@@ -314,8 +314,7 @@ def ptr_set(doc, pointer: str, frm, to) -> None:
     doc[last] = to
 
 
-# The 13 execution-confirmed forgeries that stay accepted after claiming the registry: their
-# statements are not in the registry (M1-status §5 records this). Review 2 pinned 16;
+# Known gaps with the historical Python claim table. Review 2 pinned 16,
 # `panic_path.swap-hint-kind` (`array_new`) and both `u16_math` ones (`u16_safe_divmod`) are
 # rejected since those libfuncs were certified.
 B_DOCUMENTED = {
@@ -331,33 +330,59 @@ B_DOCUMENTED = {
     "merkle_claim.perturb-gas-constant", "u256_checked_math.perturb-gas-constant",
     "tx_nonce_hash.perturb-gas-constant", "tx_nonce_hash.swap-hint-kind",
     "tx_nonce_hash.drop-hint-assert", "serde_roundtrip.swap-hint-kind",
+    # Breadth added these partial, uncertified sites. Every one must remain outside
+    # current registry claims for an acceptance to be counted as a known gap.
+    "bounded_guarantees.swap-hint-kind", "i128_ops.drop-hint-assert", "i128_ops.swap-hint-kind",
+    "sint_ops.swap-hint-kind", "sn_addresses.drop-hint-assert", "sn_addresses.retarget-jump",
+    "sn_addresses.swap-hint-kind", "sn_calls.swap-hint-kind", "sn_cheatcode.swap-hint-kind",
+    "sn_events.swap-hint-kind", "sn_exec_info.swap-hint-kind", "sn_storage.drop-hint-assert",
+    "sn_storage.swap-hint-kind", "uint_narrow.drop-hint-assert", "uint_narrow.swap-hint-kind",
 }
+# The current producer claims both downcasts missed by the historical Python table.
+B_CURRENT = B_DOCUMENTED - {"conversions.swap-hint-kind", "sha256_words.swap-hint-kind"}
 FALSE_CLAIM = "becomes claimed, and must then be rejected, once the producers"
 
 
 def section_b(tools, scratch: Path) -> int:
     rows = []
+    current = set()
+    standing = 0
     for path in sorted((REPO / "conformance/forgeries/sierra-casm").rglob("*.json")):
         r = json.loads(path.read_text())
-        # The 18 of the review: unclaimed, accepted, and a vm-error under D-EXEC.
         if r["claimed"] or r.get("execution", {}).get("how") != "vm-error":
             continue
         verdict = replay(tools, r, scratch, path.stem, claim=True)
         rows.append((path.stem, "not replayed (edit kind)" if verdict is None
                      else "ACCEPTED" if verdict[0] == 0 else "rejected"))
-    print("B  execution-confirmed (vm-error) unclaimed forgeries, replayed on registry-claimed certificates:")
+        if verdict is None:
+            continue
+        cert = oracle_cert(tools, r["case"], scratch, "registry")
+        code, why = replay(tools, r, scratch, path.stem + ".registry", registry_cert=cert)
+        if code not in (0, 1) or verdict[0] not in (0, 1):
+            raise RuntimeError(f"checker error on {path.stem}: {why}")
+        if code == 0:
+            current.add(path.stem)
+            match = re.match(r"statement (\d+) ", r["description"])
+            if (cert["scope"] != "partial" or not match
+                    or cert["statements"][int(match[1])]["impl"] != "uncertified"):
+                print(f"   BAD: {path.stem} accepted outside an uncertified statement of a partial certificate")
+                standing += 1
+    print("B  unclaimed VM-error cases with the historical Python claim table:")
     for name, verdict in rows:
         print(f"   {verdict:24} {name}")
     still = {n for n, v in rows if v == "ACCEPTED"}
-    standing = 0
     if still != B_DOCUMENTED:
         standing += len(still ^ B_DOCUMENTED)
         print(f"   BAD: differs from the documented set: {sorted(still ^ B_DOCUMENTED)}")
+    if current != B_CURRENT:
+        standing += len(current ^ B_CURRENT)
+        print(f"   BAD: current registry differs from the documented set: {sorted(current ^ B_CURRENT)}")
     m1 = (REPO / "docs/milestones/M1-status.md").read_text()
     if FALSE_CLAIM in m1:
         standing += 1
         print("   BAD: M1-status.md still says each becomes claimed and rejected once producers claim")
     print(f"   {len(still)} of {len(rows)} still accepted, as documented: {still == B_DOCUMENTED}")
+    print(f"   Current registry: {len(current)} accepted, as documented: {current == B_CURRENT}")
     return standing
 
 
@@ -405,7 +430,7 @@ def section_d(tools, scratch: Path) -> int:
     rust = [line.strip() for line in p.stdout.splitlines()
             if line.strip().startswith(("casm (rust", "certificate (rust", "coverage floor"))]
     floor = p.stderr.count("FAIL coverage (rust)")
-    print("D  differential --expect with a Rust compiler that declines all 49 programs:")
+    print("D  differential --expect with a Rust compiler that declines every program:")
     for line in rust:
         print("   " + line)
     print(f"   hc-conform differential exit {p.returncode}, {floor} coverage-floor failures for rust")

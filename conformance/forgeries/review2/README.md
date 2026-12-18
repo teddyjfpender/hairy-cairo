@@ -52,6 +52,15 @@ Update (`m1c/lean`): `array_new` is certified and claimed by `checker/test/claim
 claimed as well, so `u16_math.drop-hint-assert` and `u16_math.swap-hint-kind` are rejected; 13 stay
 accepted, and `run.py` pins those 13.
 
+The [Round 5 checkpoint](../../../docs/milestones/BREADTH-status.md) adds a second
+replay with `hc-oracle cert --claims registry`. Across 76 programs the VM-error
+subset contains 43 recipes. This Python replay supports 41 of them. The two
+`truncate-body` cases run in the full Rust replay. The older Python table accepts
+36 cases, including 15 from the new programs. The current registry rejects the
+two downcast cases in `conversions` and `sha256_words`, leaving 34 accepted.
+Section B pins both sets and requires every current acceptance to be at an
+uncertified statement of a partial certificate.
+
 ## C. `CheckSound` is vacuous for complete certificates without `entry_pc`
 
 `check` requires the entry table only for complete *call-free* certificates
