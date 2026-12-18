@@ -31,15 +31,54 @@ main =
     , unit "parses constrained entry costs with gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--entry-costs", "e", "--gas-meta", "m"]
           == Just (Compile "p" "o" none {coEntryCosts = Just "e", coGasMeta = Just "m"})
-    , unit "entry costs conflict with no-gas, v1 claims and output aliases" $
+    , unit "metered constrained v1 requires the registry and gas metadata in either order" $
+        let expected = Just (Compile "p" "o" none
+              {coEntryCosts = Just "e", coV1 = Just "v", coClaims = RegistryClaims, coGasMeta = Just "m"})
+            options = ["--entry-costs","e","--gas-meta","m"]
+            cert = ["--cert-v1","v","--claims","registry"]
+            parse flags = parseCommand (["compile-sierra","p","-o","o"] <> flags)
+        in parse (options <> cert) == expected && parse (cert <> options) == expected
+    , unit "entry costs conflict with no-gas, incomplete v1 requests and output aliases" $
         let base = ["compile","p","-o","o"]
             costs = ["--entry-costs","e"]
             rejected opts = parseCommand (base <> opts <> costs) == Nothing &&
                             parseCommand (base <> costs <> opts) == Nothing
         in all rejected [["--no-gas"], ["--cert-v1","v"], ["--claims","baseline"], ["--claims","registry"],
-                         ["--entry-costs","e2"], ["--gas-meta","e"], ["--cert","e"], ["--o2-ir","e"]]
+                         ["--entry-costs","e2"], ["--gas-meta","e"], ["--cert","e"], ["--o2-ir","e"],
+                         ["--cert-v1","v","--gas-meta","m"], ["--claims","registry","--cert-v1","v"],
+                         ["--claims","registry","--gas-meta","m"], ["--claims","baseline","--gas-meta","m","--cert-v1","v"]]
            && all (\x -> parseCommand (base <> ["--entry-costs",x]) == Nothing) ["p","o"]
            && parseCommand (["compile-cairo","p","-o","o"] <> costs) == Nothing
+    , unit "constrained registry claims publish the matching redeposit metadata" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "gas.sierra"
+            costs = dir </> "entries.json"
+            casm = dir </> "out.json"
+            proof = dir </> "proof.json"
+            gas = dir </> "gas.json"
+            flags = ["compile-sierra",src,"-o",casm,"--entry-costs",costs,"--claims","registry",
+                     "--cert-v1",proof,"--gas-meta",gas]
+        writeFile src (unlines
+          [ "type GasBuiltin = GasBuiltin [storable: true, drop: false, dup: false, zero_sized: false];"
+          , "libfunc change = redeposit_gas;"
+          , "libfunc keep = store_temp<GasBuiltin>;"
+          , "start:"
+          , "change(gas) -> (next);"
+          , "keep(next) -> (result);"
+          , "return(result);"
+          , "charge@start(gas: GasBuiltin) -> (GasBuiltin);"
+          ])
+        writeFile costs "{\"0\":10000}"
+        built <- run flags
+        case built of
+          Left _ -> pure False
+          Right () -> do
+            meta <- readFile gas
+            cert <- readFile proof
+            let valid = "\"amount\":9900" `isInfixOf` meta && "\"entry_pc\":0" `isInfixOf` cert
+            writeFile costs "{\"0\":0}"
+            denied <- run flags
+            after <- readFile gas
+            pure (valid && failed denied && after == meta)
     , unit "parses structural CASM output" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--o2-ir", "ir"]
           == Just (Compile "p" "o" none {coIR = Just "ir"})

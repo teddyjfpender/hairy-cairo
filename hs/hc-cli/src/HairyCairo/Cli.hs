@@ -102,7 +102,7 @@ usage =
   unlines
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
-    , "         [--entry-costs <costs.json> (metered, excludes --cert-v1 and --claims)]"
+    , "         [--entry-costs <costs.json> (metered, v1 requires --claims registry and --gas-meta)]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources]"
@@ -131,7 +131,7 @@ parseCommand = \case
     let paths = sierraPaths sierra out opts
     guard (length (nub paths) == length paths)
     guard (coMetered opts || coGasMeta opts == Nothing)
-    guard (coEntryCosts opts == Nothing || (coMetered opts && coV1 opts == Nothing))
+    guard (coEntryCosts opts == Nothing || entryMode opts)
     pure (Compile sierra out opts)
   ["cert-casm", sierra, casm, "-o", out] -> Just (CertCasm sierra casm out)
   ["sierra-sections", path] -> Just (SierraSections path)
@@ -153,17 +153,26 @@ cairoOptions opts selected = \case
   ("--cert-v1" : dst : rest) | Nothing <- certificateOutput opts -> cairoOptions opts {certificateOutput = Just dst} selected rest
   _ -> Nothing
 
+-- Entry prices are extra verifier inputs. When requesting v1, publish
+-- registry claims and the constrained metadata as one staged artifact set.
+entryMode :: CompileOutputs -> Bool
+entryMode outs = coMetered outs && case coV1 outs of
+  Nothing -> coClaims outs == Baseline
+  Just _ -> coClaims outs == RegistryClaims && coGasMeta outs /= Nothing
+
 compileOptions :: Bool -> CompileOutputs -> [String] -> Maybe CompileOutputs
 compileOptions hasClaims outs = \case
-  [] -> Just outs
+  [] -> do
+    guard (coEntryCosts outs == Nothing || not hasClaims || coV1 outs /= Nothing)
+    Just outs
   ("--no-gas" : rest) | coMetered outs -> compileOptions hasClaims outs {coMetered = False} rest
   ("--cert" : path : rest) | Nothing <- coM0 outs -> compileOptions hasClaims outs {coM0 = Just path} rest
   ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions hasClaims outs {coV1 = Just path} rest
-  ("--claims" : name : rest) | not hasClaims, Nothing <- coEntryCosts outs -> do
+  ("--claims" : name : rest) | not hasClaims -> do
     claims <- lookup name [("baseline", Baseline), ("registry", RegistryClaims)]
     compileOptions True outs {coClaims = claims} rest
-  ("--entry-costs" : path : rest) | not hasClaims, Nothing <- coEntryCosts outs ->
-    compileOptions False outs {coEntryCosts = Just path} rest
+  ("--entry-costs" : path : rest) | Nothing <- coEntryCosts outs ->
+    compileOptions hasClaims outs {coEntryCosts = Just path} rest
   ("--o2-ir" : path : rest) | Nothing <- coIR outs -> compileOptions hasClaims outs {coIR = Just path} rest
   ("--gas-meta" : path : rest) | Nothing <- coGasMeta outs -> compileOptions hasClaims outs {coGasMeta = Just path} rest
   _ -> Nothing
@@ -205,9 +214,9 @@ sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMet
 -- a refusal by the optional optimizer exporter cannot leave a Sierra file or
 -- partially overwrite an existing set of artifacts.
 compiledArtifacts :: BS.ByteString -> Program -> FilePath -> Maybe (Map Int Int) -> CompileOutputs -> Either Failure [ArtifactFile]
-compiledArtifacts bytes prog out entries (CompileOutputs cert v1 claims metaOut useGas irOut _) = do
-  when (entries /= Nothing && (not useGas || v1 /= Nothing || claims /= Baseline))
-    (Left (Failure "entry costs require metering and exclude ordinary v1 certificates and claims"))
+compiledArtifacts bytes prog out entries opts@(CompileOutputs cert v1 claims metaOut useGas irOut _) = do
+  when (entries /= Nothing && not (entryMode opts))
+    (Left (Failure "entry costs require metering and any v1 request requires registry claims and gas metadata"))
   when ((cert /= Nothing || v1 /= Nothing) && Registry.usesSierraExtensions prog)
     (Left (Unsupported "certificates unavailable for Sierra extensions such as enum_match_v2"))
   let compile = maybe (compileProgramWithGas useGas) compileProgramWithEntryCosts entries
