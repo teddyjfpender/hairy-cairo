@@ -78,6 +78,7 @@ help:
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
 setup:
 	$(PYTHON) tools/fetch_corelib.py --all
+	$(PYTHON) tools/fetch_scarb.py
 	cd rs && $(CARGO) fetch --locked
 	cd rs && $(CARGO) fetch --locked --manifest-path oracle-219/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
@@ -190,6 +191,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_budgets.py
 	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs $(or $(HC_CHECK_JOBS),4)
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs $(or $(HC_CHECK_JOBS),3)
+	$(PYTHON) tools/fetch_scarb.py --verify-only
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)

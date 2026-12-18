@@ -1,0 +1,26 @@
+{
+  "2.19.6": {
+    "archives": {
+      "aarch64-apple-darwin": "f8078f5e16ff4892dd82042657605878c641daa193c5ab7dd1926db3ac80faab",
+      "aarch64-unknown-linux-gnu": "d933bbe5a2f17454885987a027294fece6677a4b8b481ac5845786f1a29a35bb",
+      "aarch64-unknown-linux-musl": "79bc9c9a70997fa72482939a3f6b8720175b86cda4f2ba5bd0ed740cdd301479",
+      "x86_64-apple-darwin": "41916f2868f338c9ce04fb57c120c178a255906e2a05fcd63987a27a16a9397d",
+      "x86_64-unknown-linux-gnu": "066a897896aff6dba6c9eaaeddaf0da30069a615cef46070fc8dd72c5b3eb4bf",
+      "x86_64-unknown-linux-musl": "b6c15fbca5a7a7a1d7b64d6bb4d5d11837101cabdf5826b7c198b3ea563dfce7"
+    },
+    "sierra": "1.9.5",
+    "source": "https://github.com/software-mansion/scarb/releases/tag/v2.19.6"
+  },
+  "2.22.0": {
+    "archives": {
+      "aarch64-apple-darwin": "366759fc8e3180a03c6704038cfae16643eb46280f62cd211ef4a13bf047e624",
+      "aarch64-unknown-linux-gnu": "9628440b4c8e23b7dd8909dcb82e657f41a4d0dbc2e665c7ae958ebf935ac8b9",
+      "aarch64-unknown-linux-musl": "2af31abdcd99bdfecd2817b37dcae87af35c9e960f68e9faf086a8c2bfe3482d",
+      "x86_64-apple-darwin": "c101874951da89c4c51ef9511184901d432de7deb4c3e52a672e62c69f06908b",
+      "x86_64-unknown-linux-gnu": "f843978ef990c7a5cdee52a7914846d002c303fc910a0deaf6f99fba07cdc9c9",
+      "x86_64-unknown-linux-musl": "d38f8615a6cb5fb833ff11e35725e8d66fadf24664dbc9a93960b1d863514c27"
+    },
+    "sierra": "1.10.0",
+    "source": "https://github.com/software-mansion/scarb/releases/tag/v2.22.0"
+  }
+}
