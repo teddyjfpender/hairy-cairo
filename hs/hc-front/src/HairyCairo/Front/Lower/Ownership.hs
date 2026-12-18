@@ -131,27 +131,61 @@ pack = traverse $ \(dst, src) -> do
   t <- ty src
   pure (Invoke (typed "store_temp" t) [src] [dst])
 
+-- Projecting a single field and immediately boxing it again can reuse the
+-- original box. Require a single use of the product and no other use of its
+-- fields. The ordinary linearity pass still checks Drop on discarded fields.
+boxedProjection :: LFunction -> LFunction
+boxedProjection fn =
+  let reduced = Map.map rewrite (lfnBlocks fn)
+      boxed = foldMap snd reduced
+      adjust v info
+        | Set.member v boxed = info {lvarTy = box (lvarTy info)}
+        | otherwise = info
+  in fn {lfnBlocks = fmap fst reduced, lfnVars = Map.mapWithKey adjust (lfnVars fn)}
+  where
+    inputs (LBlock ss end) = concat [args | Invoke _ args _ <- ss] <> case end of
+      EndMatch _ xs _ -> xs
+      EndGoto _ pairs -> map snd pairs
+      EndReturn xs -> xs
+    used = Map.fromListWith (+) [(v, 1 :: Int) | block <- Map.elems (lfnBlocks fn), v <- inputs block]
+    count v = Map.findWithDefault 0 v used
+    rewrite (LBlock ss end) = let (ss',bs) = go ss in (LBlock ss' end,bs)
+    go ( Invoke (Op "unbox" [Type t]) [arg] [value]
+       : Invoke (Op "struct_deconstruct" [Type u]) [value'] fields
+       : Invoke (Op "into_box" _) [picked] [out] : rest)
+      | t == u, value == value', count value == 1
+      , picked `elem` fields, count picked == 1, all ((== 0) . count) unused =
+        let (tail',bs) = go rest
+            outputs = map (\v -> if v == picked then out else v) fields
+        in (Invoke (typed "struct_boxed_deconstruct" t) [arg] outputs : tail', Set.fromList unused <> bs)
+      where unused = filter (/= picked) fields
+    go (stmt : rest) = let (tail',bs) = go rest in (stmt : tail',bs)
+    go [] = ([], Set.empty)
+
 -- Materialise potentially deferred references before operations requiring
 -- concrete dereferences. Structural operations accept deferred operands.
-prepare :: Live -> Op -> [LVar] -> Check [LStatement]
-prepare direct (Op name _) args
-  | name `elem` ["store_local", "store_temp", "struct_construct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
+prepare :: Live -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
+prepare direct immediate (Op name _) original args
+  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
   | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = pack (zip args args)
   | otherwise = do
-      stores <- forM args $ \v -> do
+      stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
         t <- ty v
         let builtin = nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "SegmentArena", "EcOp", "System", "AddMod", "MulMod"]
-        pure [(v,v) | not builtin && v `Set.notMember` direct]
+            rhs = name `elem` ["felt252_add","felt252_sub","felt252_mul"] && index == 1 && Set.member src immediate
+        pure [(v,v) | not (builtin || rhs || Set.member src direct)]
       pack (concat stores)
 
 linearise :: Program -> LFunction -> Either FrontError LFunction
 linearise prog raw = do
-  let fn = insertLocals raw
+  let fn = insertLocals (boxedProjection raw)
       d = demandOf fn
       direct = Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                         , Invoke (Op op _) _ outs <- statements
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box"]
                         , v <- outs])
+      immediate = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
+                          , Invoke (Op "const_as_immediate" _) _ [v] <- statements]
       incoming = Map.fromList ((lfnEntry fn, Set.fromList (lfnParams fn)) :
         [(to, survivors d arms <> Set.fromList outs)
         | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn), MatchArmL to outs <- arms])
@@ -160,9 +194,13 @@ linearise prog raw = do
             available = Map.findWithDefault required bid incoming
             afters = drop 1 (scanr before (endLive d end) ss)
         dead <- destruct prog (available Set.\\ required)
-        body <- fmap concat $ forM (zip ss afters) $ \(Invoke op args outs, after) -> do
+        let previous = Nothing : map Just ss
+        body <- fmap concat $ forM (zip3 previous ss afters) $ \(prev,Invoke op args outs,after) -> do
           (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
-          prefix <- prepare direct op values
+          prefix <- case (prev,op) of
+            (Just (Invoke (Op "function_call" _) _ returned),Op "function_call" _)
+              | returned == values -> pure []
+            _ -> prepare direct immediate op args values
           drops <- destruct prog (Set.fromList outs Set.\\ after)
           pure (dups <> prefix <> [Invoke op values outs] <> drops)
         (suffix, end') <- case end of
@@ -175,7 +213,7 @@ linearise prog raw = do
             pure (dups <> stores, EndReturn values)
           EndMatch op args arms -> do
             (dups, values) <- consume prog (survivors d arms) args
-            stores <- prepare direct op values
+            stores <- prepare direct immediate op args values
             pure (dups <> stores, EndMatch op values arms)
           EndGoto to pairs -> do
             let (unchanged, changed) = foldl' split (Set.empty, []) (bindings d to pairs)
