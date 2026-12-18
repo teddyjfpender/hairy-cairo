@@ -7,10 +7,12 @@ module Main (main) where
 import Control.Monad (filterM)
 import Data.Aeson (FromJSON (..), eitherDecodeFileStrict, withObject, (.:))
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
 import Data.List (sort)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile
+import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Registry (RegistryError (..))
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath ((</>))
@@ -73,7 +75,50 @@ rejectionMessage = unit "rejections name the first unsupported libfunc" $ ioProp
     Left e -> counterexample (renderCompileError e) False
     Right _ -> counterexample "compiled" False
 
+-- | A stored selector must move relative to AP on every tree level.
+-- These signed words come from cairo-lang-sierra-to-casm 2.22.0.
+enumMatchV2 :: Test
+enumMatchV2 = unit "enum_match_v2 checks each leaf and adjusts the AP-backed payload" $
+  case readSierra input of
+    Left err -> counterexample err False
+    Right program -> case compileProgram program of
+      Left err -> counterexample (renderCompileError err) False
+      Right compiled ->
+        counterexample "later extension lost its certificate exclusion" (cpUsesSierraExtensions compiled)
+          .&&. counterexample "enum selector or relocation mismatch" (cpBytecode compiled == expected)
+  where
+    input = BS8.unlines
+      [ "type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];"
+      , "type E = Enum<ut@Choice, felt252, felt252, felt252> [storable: true, drop: true, dup: true, zero_sized: false];"
+      , "libfunc choose = enum_match_v2<E>;"
+      , "libfunc align = branch_align;"
+      , "libfunc keep = store_temp<E>;"
+      , "libfunc take = store_temp<felt252>;"
+      , "start:"
+      , "keep(x) -> (tmp);"
+      , "choose(tmp) { fallthrough(a) second(b) third(c) };"
+      , "align() -> ();"
+      , "take(a) -> (ya);"
+      , "return(ya);"
+      , "second:"
+      , "align() -> ();"
+      , "take(b) -> (yb);"
+      , "return(yb);"
+      , "third:"
+      , "align() -> ();"
+      , "take(c) -> (yc);"
+      , "return(yc);"
+      , "main@start(x: E) -> (felt252);"
+      ]
+    expected =
+      [ 5191102242953854976, 5191102247248822272
+      , 722405534170316800, 12, 722405534170316800, 6
+      , 4613515612218425340, 1, 74168662805676031, 14
+      , 4613515612218425340, 3, 74168662805676031, 8
+      , 4613515612218425341, 5, 290341444919459839, 1
+      ] <> concat (replicate 3 [5193354047062507520, 2345108766317314046])
+
 main :: IO ()
 main = do
   dirs <- programDirs
-  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : map golden dirs)
+  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : enumMatchV2 : map golden dirs)
