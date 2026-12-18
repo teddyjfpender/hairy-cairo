@@ -259,6 +259,12 @@ constInteger env expr = case expr of
   S.EShortString s text -> fst <$> literal s True text
   S.EUnary _ S.UMinus x -> negate <$> rec x
   S.EParenthesized _ x -> rec x
+  -- A generic argument containing an operator is written as a block,
+  -- e.g. BoundedInt<0, { SHIFT - 1 }>. An empty block or a terminating
+  -- semicolon has type unit and cannot supply a constant integer.
+  S.EBlock (S.Block _ [S.SExpr _ _ value False]) -> rec value
+  S.EBlock (S.Block sp []) -> semError sp "expected a constant integer, found unit"
+  S.EBlock (S.Block sp [S.SExpr _ _ _ True]) -> semError sp "expected a constant integer, found unit"
   S.EBinary sp x op y -> do
     l <- rec x
     r <- rec y

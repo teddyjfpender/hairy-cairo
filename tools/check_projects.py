@@ -96,6 +96,39 @@ def packages() -> Iterator[Project]:
         label = "scarb_path" if scarb else "crate_roots"
         yield Project("modules/" + label, "use arithmetic::triple; fn main() -> u32 { triple(14) }",
                       (42,), dep_files, config=dep_config, scarb=scarb)
+    # Associated result ranges in a dependency can use block expressions
+    # and constants from that dependency's module, not the caller's scope.
+    decimal = """
+        #[feature("bounded-int-utils")]
+        use core::internal::bounded_int::{BoundedInt,DivRemHelper};
+        const RADIX:felt252 = 10;
+        type Exact<const K:felt252> = BoundedInt<K,K>;
+        pub impl Decimal of DivRemHelper<u8,Exact<RADIX>> {
+            type DivT = BoundedInt<0,25>;
+            type RemT = BoundedInt<0,{RADIX - 1}>;
+        }
+    """
+    decimal_app = """
+        #[feature("bounded-int-utils")]
+        use core::internal::bounded_int::{BoundedInt,div_rem,upcast};
+        use arithmetic::Decimal;
+        fn split(n:u8)->(u8,u8) {
+            let d:NonZero<BoundedInt<10,10>>=10;
+            let (tens,units)=div_rem(n,d);
+            (upcast(tens),upcast(units))
+        }
+        fn main()->((u8,u8),(u8,u8)){(split(255),split(7))}
+    """
+    yield Project("modules/associated_ranges", decimal_app, (25,5,0,7),
+                  {**dep_files, "deps/arithmetic/src/lib.cairo": decimal},
+                  config=dep_config, scarb="Scarb.toml", indexed=True)
+    for label, block in (("empty", "{}"), ("unit", "{9;}")):
+        yield Project("reject/constant_block_" + label, """
+            #[feature("bounded-int-utils")]
+            use core::internal::bounded_int::BoundedInt;
+            fn take(x:BoundedInt<0,BLOCK>)->BoundedInt<0,9>{x}
+            fn main()->u32{1}
+        """.replace("BLOCK", block))
     yield Project("reject/unlisted_dependency", "use arithmetic::triple; fn main() -> u32 { triple(10) }",
                   files=dep_files)
     yield Project("reject/crate_private", "use arithmetic::triple; fn main() -> u32 { triple(10) }",
