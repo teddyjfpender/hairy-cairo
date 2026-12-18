@@ -7,14 +7,14 @@ module HairyCairo.Opt.O2.Power
   , digitCheck
   ) where
 
-import Control.Monad (foldM, forM, forM_, guard, unless, when, zipWithM)
+import Control.Monad (foldM, forM, forM_, guard, zipWithM)
 import Control.Monad.Trans.State.Strict (State, get, put, runState)
 import Data.Aeson (Value, object, (.=))
-import Data.List (find, sortOn)
+import Data.List (find)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (mapMaybe)
 import qualified Data.Set as Set
 import HairyCairo.Opt.O2.Casm
+import HairyCairo.Opt.O2.Rewrite
 import HairyCairo.Sierra.Program
 
 -- A row [a_1,..,a_w,c] denotes a_1*x_1 + ... + a_w*x_w + c.
@@ -111,9 +111,6 @@ jnz c k = Instr (BJnz (DImm (toInteger k)) (ap c)) False []
 
 jump :: Int -> Instr
 jump k = Instr (BJump (DImm (toInteger k)) True) False []
-
-sizeOf :: [Instr] -> Int
-sizeOf = sum . map instrSize
 
 -- The loop frame from bottom to top consists of sparse D, the comparison
 -- flag, digit index minus 251, the unconsumed quotient, and w state cells.
@@ -240,8 +237,6 @@ update w slots = reverse code
       forM_ v' writeRef
     (_, Build _ code _) = runState action (Build 7 [] Map.empty)
 
-type Block = [(Int, Instr)]
-
 -- Accept only a straight-line prologue, one pre-test, two identical
 -- return blocks and a single backwards test. No source names are inspected.
 candidate :: Program -> Func -> Block -> Maybe ([Instr], Value)
@@ -302,47 +297,6 @@ candidate prog fn block = do
   guard (length arithmetic <= 1024)
   pure (new, cert)
 
--- | Keep all untouched functions, relocating direct calls by entry.
--- An indirect edge, a cross-function jump or a reference to a constant
--- segment invalidates the entire plan.
+-- | Replace every eligible unmetered pure counter loop.
 powerProgram :: Program -> CasmDoc -> Either String (CasmDoc, Value)
-powerProgram prog (CasmDoc fs ins) = do
-  when (any ((== "GasBuiltin") . longGeneric . tdLong) (progTypes prog)) (Left "metered Sierra")
-  let pcs = scanl (+) 0 (map instrSize ins)
-      ordered = sortOn fEntry fs
-      ends = drop 1 (map fEntry ordered) <> [last pcs]
-      blocks = zipWith (\f stop -> (f, [(pc, i) | (pc, i) <- zip pcs ins, pc >= fEntry f, pc < stop])) ordered ends
-      plans = [(f, b, candidate prog f b) | (f, b) <- blocks]
-      changes = mapMaybe (\(_, _, r) -> snd <$> r) plans
-      sizes = [maybe (sizeOf (map snd b)) (sizeOf . fst) r | (_, b, r) <- plans]
-      entries = Map.fromList (zip (map fEntry ordered) (scanl (+) 0 sizes))
-      entry pc = maybe (Left ("call to non-entry pc " <> show pc)) Right (Map.lookup pc entries)
-  when (null changes) (Left "no pure affine counter loop")
-  unless (length fs == Set.size (Set.fromList (map fName fs))) (Left "duplicate function name")
-  unless (not (null fs) && fEntry (head ordered) == 0 && Map.size entries == length fs) (Left "invalid entries")
-  fns <- forM fs $ \f -> do
-    e <- entry (fEntry f)
-    pure f {fEntry = e}
-  code <- fmap concat $ forM plans $ \(f, block, plan) -> do
-    e <- entry (fEntry f)
-    let stop = fEntry f + sizeOf (map snd block)
-    case plan of
-      Just (new, _) -> pure new
-      Nothing -> forM block $ \(pc, i) -> do
-        let local k = do
-              let target = toInteger pc + k
-              unless (target >= toInteger (fEntry f) && target < toInteger stop) (Left "cross-function branch")
-              pure i
-        case iBody i of
-          BCall (DImm rel) True -> do
-            let target = toInteger pc + rel
-            unless (target >= 0 && target < toInteger (last pcs)) (Left "invalid call target")
-            dest <- entry (fromInteger target)
-            pure i {iBody = BCall (DImm (toInteger (dest - (pc - fEntry f + e)))) True}
-          BJnz (DImm rel) _ -> local rel
-          BJump (DImm rel) True -> local rel
-          BCall _ _ -> Left "indirect call"
-          BJump _ _ -> Left "indirect jump"
-          BJnz _ _ -> Left "indirect branch"
-          _ -> pure i
-  pure (CasmDoc fns code, object ["format" .= ("hc-cert/casm-power/v1" :: String), "loops" .= changes])
+powerProgram = rewriteProgram "hc-cert/casm-power/v1" "no pure affine counter loop" candidate

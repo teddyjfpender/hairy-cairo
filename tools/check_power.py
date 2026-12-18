@@ -157,8 +157,62 @@ def fib(n):
     return (d, (c + d) % PRIME) if n % 2 else (c, d)
 
 
+def check_unroll(bins, here, base, s, old, new, proof):
+    _, vm, check, _, _, _, unroll = bins
+    cmd = [unroll, s, old, "-o", new, "--cert", proof, "--checker"]
+    run(*cmd, "true", expect=3)
+    if new.exists() or proof.exists():
+        raise RuntimeError("rewrite escaped verifier refusal")
+    run(*cmd, check)
+    run(check, "casm-unroll", s, old, new, proof)
+    ns = [*range(18), 21, 27, 31, 32, 33, 49, 50, 62, 63, 64, 65, 66, 67, 68, 127, 255, 256]
+    for n in ns:
+        def execute(path, *flags):
+            return json.loads(run(vm, "run", path, "--arg", str(n), *flags))
+
+        ref = execute(base)
+        got = execute(s, "--casm", new)
+        if (ref["status"] != "success" or got["gas"] or
+                any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed"))):
+            raise ValueError(f"incorrect builtin result for {base}({n}): {got} vs {ref}")
+        prior = execute(s, "--casm", old)
+        # Every omitted increment saves one step. A short return advances
+        # the pointer in place of the original pointer copy.
+        if prior["steps"] - got["steps"] != n - n // 4:
+            raise ValueError(f"unexpected step count for {base}({n})")
+
+    count = 0
+    bad = here / "forged"
+    doc = json.loads(new.read_bytes())
+    claim = json.loads(proof.read_bytes())
+    for key, val in (("factor", 1), ("factor", 5), ("width", 5), ("stride", 7)):
+        changed = deepcopy(claim)
+        changed["loops"][0][key] = val
+        bad.write_text(json.dumps(changed))
+        run(check, "casm-unroll", s, old, new, bad, expect=1)
+        count += 1
+    for i, ins in enumerate(doc["instructions"]):
+        changed = deepcopy(doc)
+        body = changed["instructions"][i]["body"]
+        rhs = body.get("AssertEq", {}).get("b", {})
+        if "Jnz" in body:
+            body["Jnz"]["jump_offset"]["Immediate"] = "0x1"
+        elif "DoubleDeref" in rhs:
+            rhs["DoubleDeref"][1] += 1
+        elif "BinOp" in rhs and "Immediate" in rhs["BinOp"]["b"]:
+            rhs["BinOp"]["b"]["Immediate"] = "0x1f"
+        elif "Deref" in rhs and rhs["Deref"]["register"] == "AP":
+            rhs["Deref"]["offset"] -= 1
+        else:
+            continue
+        bad.write_text(json.dumps(changed))
+        run(check, "casm-unroll", s, old, bad, proof, expect=1)
+        count += 1
+    return len(ns), count
+
+
 def evaluate(bins, tmp, name):
-    oracle, vm, check, opt, o2, power = bins
+    oracle, vm, check, opt, o2, power, unroll = bins
     here = tmp / name
     here.mkdir()
     src = ROOT / f"bench/o1/workloads/{name}.cairo"
@@ -179,7 +233,11 @@ def evaluate(bins, tmp, name):
         run(*cmd, check, expect=3)
         if new.exists() or proof.exists():
             raise RuntimeError("unsupported candidate escaped")
-        return 0, 0, 0
+        if name != "nonlinear":
+            tests, mutations = check_unroll(bins, here, base, s, old, new, proof)
+            return 0, 0, 0, tests, mutations
+        run(unroll, *cmd[1:], check, expect=3)
+        return 0, 0, 0, 0, 0
     run(*cmd, "true", expect=3)
     if new.exists() or proof.exists():
         raise RuntimeError("accepted an empty checker verdict")
@@ -217,18 +275,21 @@ def evaluate(bins, tmp, name):
             if got != [ref]:
                 raise ValueError(f"{name}({n}): expected {ref}, got {got}")
     count = mutate(check, (s, old, new, proof), here / "edit") if name == "biased" else 0
-    return len(small), len(big), count
+    run(unroll, s, old, "-o", here / "u", "--cert", here / "u.cert", "--checker", check, expect=3)
+    return len(small), len(big), count, 0, 0
 
 
 def main():
-    if len(sys.argv) != 7:
-        sys.exit("check_power.py ORACLE O2_RUN CHECK OPT O2 POWER")
+    if len(sys.argv) != 8:
+        sys.exit("check_power.py ORACLE O2_RUN CHECK OPT O2 POWER UNROLL")
     bins = [Path(s).resolve() for s in sys.argv[1:]]
     names = [*HOLDOUTS, "fib", "felt_loop", "pedersen_chain", "poseidon_chain"]
     with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(4) as pool:
         counts = [sum(xs) for xs in zip(*pool.map(lambda name: evaluate(bins, Path(tmp), name), names))]
         print(f"power: {counts[0]} differential VM runs, {counts[1]} full-width checks, "
               f"{counts[2]} mutations rejected, 3 unsupported loops refused")
+        print(f"unroll: {counts[3]} VM comparisons including builtin counts, "
+              f"{counts[4]} mutations rejected, 7 unsupported loops refused")
 
 
 if __name__ == "__main__":

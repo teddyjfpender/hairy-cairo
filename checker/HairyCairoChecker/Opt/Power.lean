@@ -1,5 +1,4 @@
-import HairyCairoChecker.Opt.O2
-import HairyCairoChecker.SierraCasm.Sierra
+import HairyCairoChecker.Opt.Rewrite
 import HairyCairoSpec.Opt.Power
 
 /-! # Translation validation of a binary powering candidate
@@ -19,17 +18,10 @@ normaliser (eqP_sound), the digit check models arbitrary hint values
 namespace HairyCairoChecker.Opt.Power
 
 open Lean (Json)
+open Rewrite
 open HairyCairoSpec HairyCairoSpec.Opt
 
 private def ap (offset : Int) : CellR := ⟨.ap, offset⟩
-
-private def same (a b : Ins) : Bool :=
-  a.body == b.body && a.incAp == b.incAp && a.hints == b.hints
-
-private def sameCode (a b : List Ins) : Bool :=
-  a.length == b.length && (a.zip b).all fun p => same p.1 p.2
-
-private def words (xs : List Ins) : Nat := (xs.map Ins.size).sum
 
 private def copy (i : Int) : Ins := ⟨.assert (ap 0) (.cell (ap i)), true, []⟩
 
@@ -313,82 +305,13 @@ private def checkParams (p : V1.Sierra) (entry : Nat) (f : Fn) : Except String U
     pure n
   unless ret.sum == f.returns do throw "Sierra return layout differs"
 
-private def block (d : Doc) (f : Fn) : List (Nat × Ins) :=
-  let (_, last) := d.range f
-  d.code.toList.filter (fun (pc,_) => f.entry ≤ pc && pc < last)
-
-private def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
-  let (_, stop) := a.range f
-  let old := block a f
-  let new := block b g
-  unless old.length == new.length do throw "instruction count changed"
-  for ((pc,i),(pc',i')) in old.zip new do
-    let expected ← match i.body with
-      | .call (.imm k) true => do
-        let t := (pc : Int) + k
-        if t < 0 then throw "negative call target"
-        let some callee := a.fnAt? t.toNat | throw "call enters a function body"
-        let some dest := b.fnNamed? callee.name | throw "missing callee"
-        pure { i with body := .call (.imm ((dest.entry : Int) - pc')) true }
-      | .jnz (.imm k) _ | .jump (.imm k) true => do
-        let t := (pc : Int) + k
-        unless (f.entry : Int) ≤ t && t < (stop : Int) && (a.at? t.toNat).isSome do
-          throw "branch across functions or into an immediate"
-        pure i
-      | .call .. | .jnz .. | .jump .. => throw "unknown control transfer"
-      | _ => pure i
-    unless same expected i' do throw s!"undeclared instruction change at {pc}"
-
-private def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) : Except String Unit := do
-  if let .ok gas := j.getObjVal? "gas" then
-    unless gas == Lean.toJson false do throw "metered CASM or invalid gas flag"
-  let names := d.fns.map (·.name)
-  let entries := d.fns.map (·.entry)
-  unless names.eraseDups == names && entries.eraseDups == entries && entries.contains 0 do
-    throw "duplicate name, duplicate entry or missing initial function"
-  unless (← j.getObjValAs? Nat "code_size") == d.size do throw "code size differs"
-  for (row,(pc,_)) in (← j.getObjValAs? (Array Json) "instructions").toList.zip d.code.toList do
-    unless (← row.getObjValAs? Nat "pc") == pc do throw "bad program counter"
-  let funcs ← s.getObjValAs? (Array Json) "funcs"
-  unless funcs.size == d.fns.length && p.funcs.length == d.fns.length do throw "function count differs"
-  let rows ← j.getObjValAs? (Array Json) "functions"
-  for (f,row) in d.fns.zip rows.toList do
-    let entry ← row.getObjValAs? Nat "entry_statement"
-    let [sf] := funcs.toList.filter fun v => (v.getObjValAs? Nat "entry_point").toOption == some entry
-      | throw "missing or ambiguous Sierra entry"
-    let name ← (← sf.getObjVal? "id").getObjValAs? String "debug_name"
-    unless name == f.name && (d.at? f.entry).isSome do throw "invalid CASM function entry"
-
 /-- Check the binary powering pass against the supplied unmetered Sierra
 signature and CASM input. No filename in the certificate is authoritative. -/
 def check (s old new cert : Json) : Except String String := do
-  unless (← cert.getObjValAs? String "format") == "hc-cert/casm-power/v1" do throw "expected casm-power/v1"
-  unless (← s.getObjValAs? Nat "version") == 1 && (s.getObjVal? "sierra_program").isOk == false do
-    throw "expected Sierra v1"
-  let p ← V1.Sierra.parse s
-  if p.types.any (fun (_,d) => d.generic == "GasBuiltin") then throw "metered Sierra"
-  let a ← parseDoc old
-  let b ← parseDoc new
-  validateDoc p s old a
-  validateDoc p s new b
-  let order := fun (d : Doc) => (d.fns.mergeSort (fun f g => f.entry ≤ g.entry)).map (·.name)
-  unless order a == order b do throw "physical function order changed"
-  let loops ← (← cert.getObjValAs? (Array Json) "loops").toList.mapM fun j => do
-    pure (← j.getObjValAs? String "function", j)
-  let changed := loops.map (·.1)
-  unless !changed.isEmpty && changed.eraseDups == changed &&
-      changed.all (fun name => (a.fnNamed? name).isSome) do throw "empty, duplicate or unknown power target"
-  let rows ← old.getObjValAs? (Array Json) "functions"
-  for ((f,g),row) in (a.fns.zip b.fns).zip rows.toList do
-    unless f.name == g.name && f.params == g.params && f.returns == g.returns do
-      throw "signature or function order changed"
-    match loops.lookup f.name with
-    | some witness =>
-      checkParams p (← row.getObjValAs? Nat "entry_statement") f
-      (checkBlock f ((block a f).map (·.2)) ((block b g).map (·.2)) witness).mapError
-        (fun msg => s!"{f.name}: {msg}")
-    | none => checkKept a b f g
-  pure s!"accepted: casm-power, {changed.length} loop(s), canonical digits and squared transitions \
+  let checked ← Rewrite.check "hc-cert/casm-power/v1" (fun p entry f a b j => do
+      checkParams p entry f
+      checkBlock f a b j) s old new cert
+  pure s!"accepted: casm-power, {checked} loop(s), canonical digits and squared transitions \
     (refine_countdown, matchesVec_sound). Unmetered, CASM lift and return-cell ABI trusted."
 
 end HairyCairoChecker.Opt.Power

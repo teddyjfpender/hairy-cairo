@@ -26,6 +26,9 @@ library
     HairyCairo.Opt.O2.Driver
     HairyCairo.Opt.O2.Loop
     HairyCairo.Opt.O2.Power
+    HairyCairo.Opt.O2.Rewrite
+    HairyCairo.Opt.O2.Checked
+    HairyCairo.Opt.O2.Unroll
     HairyCairo.Opt.Range
     HairyCairo.Opt.Repr
     HairyCairo.Opt.Repr.Analysis
@@ -73,4 +76,10 @@ executable hc-power
   import:         warnings
   hs-source-dirs: app
   main-is:        Power.hs
-  build-depends:  base, hc-opt, hc-sierra, aeson, bytestring, directory, process
+  build-depends:  base, hc-opt
+
+executable hc-unroll
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Unroll.hs
+  build-depends:  base, hc-opt

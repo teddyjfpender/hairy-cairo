@@ -1,7 +1,7 @@
 # 0017 Unrolling unmetered loops that use builtins
 
 - Date: 2026-12-18
-- Status: Proposed
+- Status: Accepted
 
 ## Context
 
