@@ -23,10 +23,12 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import sha256_file  # noqa: E402
+from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_sierra import CORPUS, ROOT, casm  # noqa: E402
+from release_corpus import HISTORICAL  # noqa: E402
 from sierra_diff import first_differences  # noqa: E402
 
+PROFILES = {UPSTREAM_VERSION: CORPUS, LEGACY_VERSION: HISTORICAL}
 GAS = 1 << 40
 MODES = ("unmetered", "metered")
 LOOPS = {
@@ -98,6 +100,12 @@ def invoke(*cmd: str | Path, native: bool = False) -> bytes:
         reason = " ".join(lines[:2])[:380] if lines else f"exit {p.returncode}"
         raise Failed(f"{Path(cmd[0]).name}: {reason}")
     return p.stdout
+
+
+def validate_runner(vm: Path, target: str):
+    version = invoke(vm, "--version").decode().split()
+    if len(version) != 2 or version[1] != target:
+        raise Failed(f"wrong VM for Cairo {target}: {version}")
 
 
 def canonical(doc: dict, renumber: bool, *, keep_names: bool = False) -> dict:
@@ -226,10 +234,11 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
     base = here / "base.json"
     our = here / "native.json"
     ref_casm = here / "oracle.casm"
-    results = {"source_sha256": sha256_file(source)}
+    target = ["--target-cairo", args.target_cairo]
+    results = {"source_sha256": sha256_file(source), "upstream": args.target_cairo}
     stage = "frontend"
     try:
-        invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, native=True)
+        invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, *target, native=True)
         local = json.loads(our.read_bytes())
         stage = "validate"
         invoke(args.oracle, "casm", our, "-o", ref_casm, *flags)
@@ -244,7 +253,7 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             local_meta = here / f"local{idx}.meta"
             extras = ["--gas-meta", local_meta] if mode == "metered" else []
             invoke(binary, "compile-sierra", our, "-o", out, "--cert-v1", cert, "--claims", "registry",
-                   *flags, *extras, native=True)
+                   *flags, *extras, *target, native=True)
             if extras and meta.read_bytes() != local_meta.read_bytes():
                 raise Failed(f"{binary.name} gas metadata differs on native Sierra")
             if casm(out) != casm(ref_casm):
@@ -349,6 +358,7 @@ def main():
     for binary in ("oracle", "rust", "hs", "checker", "vm"):
         parser.add_argument(binary, type=Path)
     parser.add_argument("--only", action="append")
+    parser.add_argument("--target-cairo", choices=sorted(PROFILES), default=UPSTREAM_VERSION)
     parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--report", type=Path)
     parser.add_argument("--strict", action="store_true",
@@ -375,7 +385,12 @@ def main():
         parser.error("use distinct floor, proposal and report paths")
     if args.require_gas_parity:
         args.gas_boundaries = args.strict = True
-    cases = {"corpus/" + path.parent.name: path for path in sorted(CORPUS.glob("*/program.cairo"))}
+    target = args.target_cairo
+    if invoke(args.oracle, "version").decode().strip() != "cairo-lang " + target:
+        parser.error(f"expected a Cairo {target} oracle")
+    validate_runner(args.vm, target)
+    print(f"native compatibility against Cairo {target}")
+    cases = {"corpus/" + path.parent.name: path for path in sorted(PROFILES[target].glob("*/program.cairo"))}
     cases.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in sorted(LOOPS)})
     inventory = set(cases)
     modes = ("metered",) if args.metered_corpus else MODES

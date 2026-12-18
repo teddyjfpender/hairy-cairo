@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import sha256_file  # noqa: E402
-from check_native import GAS, CORPUS, Failed, invoke  # noqa: E402
+from check_native import GAS, PROFILES, UPSTREAM_VERSION, Failed, invoke, validate_runner  # noqa: E402
 
 
 def transition(matches, spend: int) -> int:
@@ -43,7 +43,7 @@ def transition(matches, spend: int) -> int:
 
 
 def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
-    upstream = CORPUS / name.split("/")[1] / "program.sierra.json"
+    upstream = PROFILES[row.get("upstream", UPSTREAM_VERSION)] / name.split("/")[1] / "program.sierra.json"
     native = work / "metered" / name / "native.json"
     sample, = row["samples"]
     if sample["inputs"] or row["status"] != "pass" or not row["measured_gas"]:
@@ -113,10 +113,14 @@ def main() -> None:
     parser.add_argument("work", type=Path, help="the --work directory used by check_native.py")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--floor", type=Path)
+    parser.add_argument("--target-cairo", choices=sorted(PROFILES), default=UPSTREAM_VERSION)
     parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     args = parser.parse_args()
     data = json.loads(args.report.read_bytes())
-    cases = sorted(f"corpus/{p.parent.name}" for p in CORPUS.glob("*/program.cairo"))
+    validate_runner(args.vm, args.target_cairo)
+    cases = sorted(f"corpus/{p.parent.name}" for p in PROFILES[args.target_cairo].glob("*/program.cairo"))
+    if any(data[n]["metered"]["upstream"] != args.target_cairo for n in cases):
+        raise ValueError("native report and VM target differ")
     names = [name for name in cases if data[name]["metered"]["measured_gas"]]
     if not names:
         raise ValueError("no visible counters")

@@ -2075,6 +2075,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "o2-run-219"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "cairo-lang-casm",
+ "cairo-lang-filesystem",
+ "cairo-lang-runnable-utils",
+ "cairo-lang-runner",
+ "cairo-lang-sierra",
+ "cairo-lang-sierra-to-casm",
+ "cairo-lang-utils",
+ "cairo-vm",
+ "clap",
+ "num-bigint",
+ "serde_json",
+ "starknet-types-core",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

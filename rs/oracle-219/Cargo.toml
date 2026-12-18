@@ -2,7 +2,7 @@
 # share sources with the active workspace, including compiler code under test.
 [workspace]
 resolver = "2"
-members = ["hc-oracle", "hc-bench", "hc-conform"]
+members = ["hc-oracle", "hc-bench", "hc-conform", "runner"]
 
 [workspace.package]
 version = "0.0.0"

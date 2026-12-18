@@ -1,6 +1,6 @@
 //! `o2-run`: the O2 pilot's oracle driver (bench/o2/README.md).
 //!
-//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra with upstream cairo-lang 2.22.0
+//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra using the selected Cairo version
 //!   (no gas) and writes the CASM as JSON: one object per instruction, operands and hints in
 //!   `cairo-lang-casm`'s own serde shape, plus every Sierra function's entry offset. This is the
 //!   input of `hc-opt o2` (hs/hc-opt, `HairyCairo.Opt.O2`).
@@ -11,6 +11,7 @@
 //!   It prints status, values and resources as one JSON line.
 
 mod profile;
+#[cfg(feature = "contract")]
 mod contract;
 mod standalone;
 
@@ -46,6 +47,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    #[cfg(feature = "contract")]
     /// Execute Starknet ABI calldata on a pinned class under local VM state.
     Contract {
         path: PathBuf,
@@ -119,6 +121,7 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        #[cfg(feature = "contract")]
         Command::Contract {
             path, class, stock, entry_costs, scenario, casm, compact_products,
         } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products),
@@ -326,6 +329,7 @@ fn run(
                 }
                 bytecode.extend(instruction.assemble().encode());
             }
+            #[cfg(feature = "contract")]
             bytecode.extend(contract::constants(&doc, &builder)?);
             let len = bytecode.len() - header.iter().map(|i| i.body.op_size()).sum::<usize>();
             for instruction in create_code_footer() {
