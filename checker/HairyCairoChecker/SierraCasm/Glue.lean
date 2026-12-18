@@ -85,6 +85,8 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .unspentGas _ => "get_unspent_gas"
+  | .feltOpConst _ _ => "felt252_op_const"
 
 /-- Are the references' cells exactly `[ap - n] .. [ap - 1]` in order? -/
 def onStackTop (rs : List RefExpr) : Bool :=
@@ -426,7 +428,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         match impl? with
         | none =>
           unless cs.impl == "uncertified" do
-            if (decl.generic == "withdraw_gas" || decl.generic == "redeposit_gas") &&
+            if ["withdraw_gas", "redeposit_gas", "get_unspent_gas"].contains decl.generic &&
                 (md.gas.lookup i).isNone then
               throw s!"OBL-LF-COST: statement {i}: `{decl.generic}` is claimed, but the checker \
                 has no upstream gas amount for it (pass upstream's metadata: hc-check --meta)"

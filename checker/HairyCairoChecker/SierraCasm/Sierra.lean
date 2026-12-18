@@ -131,7 +131,7 @@ def Sierra.enumVariants (p : Sierra) (ty : Nat) : Option (List Nat) := do
   guard (d.generic == "Enum")
   (d.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
 
-/-- The value range `[lo, hi)` of an integer type: `u8` .. `u128` and `BoundedInt<lo, hi - 1>`
+/-- The value range `[lo, hi)` of an integer type: signed and unsigned integers and `BoundedInt<lo, hi - 1>`
 (upstream `Range::from_type_info`, `cairo-lang-sierra-2.19.6/src/extensions/modules/utils.rs`);
 `none` for any other type. -/
 def Sierra.rangeOf (p : Sierra) (ty : Nat) : Option (Int × Int) := do
@@ -142,6 +142,11 @@ def Sierra.rangeOf (p : Sierra) (ty : Nat) : Option (Int × Int) := do
   | "u32", [] => pure (0, 2 ^ 32)
   | "u64", [] => pure (0, 2 ^ 64)
   | "u128", [] => pure (0, 2 ^ 128)
+  | "i8", [] => pure (-(2 ^ 7), 2 ^ 7)
+  | "i16", [] => pure (-(2 ^ 15), 2 ^ 15)
+  | "i32", [] => pure (-(2 ^ 31), 2 ^ 31)
+  | "i64", [] => pure (-(2 ^ 63), 2 ^ 63)
+  | "i128", [] => pure (-(2 ^ 127), 2 ^ 127)
   | "BoundedInt", [lo, hi] => do pure (← valueArg lo, (← valueArg hi) + 1)
   | _, _ => none
 
@@ -217,9 +222,9 @@ inductive Family where
   | allocLocal
   /-- `finalize_locals`: the amount from the code (`ap += k`). -/
   | finalizeLocals
-  /-- `redeposit_gas`: the amount from the certificate's output reference. -/
+  /-- `redeposit_gas`: the amount from verifier metadata. -/
   | redepositGas
-  /-- `withdraw_gas`: the amount from the code (`[ap] = [gas] + (2**128 - k)`). -/
+  /-- `withdraw_gas`: the amount from verifier metadata. -/
   | withdrawGas
   /-- `downcast<From, To>`: the ranges from the two types. -/
   | downcast
@@ -228,6 +233,12 @@ inductive Family where
   /-- A libfunc on `T` (the first generic argument) whose implementation needs `T`'s size:
   `unbox`, `array_pop_front`, `array_pop_front_consume`, `array_snapshot_pop_front`. -/
   | elemSize (mk : Nat → Impl)
+  /-- Four canonical M31 digits, least significant first. -/
+  | qmConst
+  /-- Binary field operation specialized at a constant right operand. -/
+  | feltOpConst (op : CellOp)
+  /-- Unspent gas reads the amount from verifier metadata. -/
+  | unspentGas
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -300,6 +311,40 @@ def families : List (String × Family) :=
    ("array_pop_front", .elemSize fun n => .arrayPopFront n false),
    ("array_pop_front_consume", .elemSize fun n => .arrayPopFront n true),
    ("array_snapshot_pop_front", .elemSize fun n => .arrayPopFront n false),
+   -- Single-cell constants and comparisons share the field representation.
+   ("u8_const", .feltConst),
+   ("u16_const", .feltConst),
+   ("u32_const", .feltConst),
+   ("u64_const", .feltConst),
+   ("u128_const", .feltConst),
+   ("i8_const", .feltConst),
+   ("i16_const", .feltConst),
+   ("i32_const", .feltConst),
+   ("i64_const", .feltConst),
+   ("i128_const", .feltConst),
+   ("bytes31_const", .feltConst),
+   ("class_hash_const", .feltConst),
+   ("contract_address_const", .feltConst),
+   ("storage_base_address_const", .feltConst),
+   ("i8_eq", .fixed .eq),
+   ("i16_eq", .fixed .eq),
+   ("i32_eq", .fixed .eq),
+   ("i64_eq", .fixed .eq),
+   ("i128_eq", .fixed .eq),
+   ("bounded_int_is_zero", .fixed .feltIsZero),
+   ("qm31_is_zero", .fixed .feltIsZero),
+   ("match_nullable", .fixed .feltIsZero),
+   ("ec_point_zero", .fixed (.constCells [0, 0])),
+   ("null", .fixed (.const 0)),
+   ("enum_snapshot_match", .enumMatch),
+   ("coupon_buy", .fixed (.constCells [])),
+   ("coupon_refund", .fixed .drop),
+   ("qm31_const", .qmConst),
+   ("felt252_add_const", .feltOpConst .add),
+   ("felt252_sub_const", .feltOpConst .sub),
+   ("felt252_mul_const", .feltOpConst .mul),
+   ("felt252_div_const", .feltOpConst .div),
+   ("get_unspent_gas", .unspentGas),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -398,6 +443,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .elemSize f =>
     let ty ← d.args.head? >>= typeArg
     f <$> p.typeSize ty
+  | .qmConst =>
+    let [a, b, c, d] ← d.args.mapM valueArg | none
+    guard ([a, b, c, d].all fun v => 0 ≤ v && v < 2 ^ 31 - 1)
+    pure (.const (a + 2 ^ 36 * (b + 2 ^ 36 * (c + 2 ^ 36 * d))))
+  | .feltOpConst op => .feltOpConst op <$> (d.args.head? >>= valueArg)
+  | .unspentGas => .unspentGas <$> ctx.gas
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

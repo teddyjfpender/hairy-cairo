@@ -73,7 +73,8 @@ fn registry_only(
     let (kind, name) = hc_core::claims::family(libfunc.generic.as_str())?;
     let first = type_arg(libfunc.args.first());
     let claimable = match kind {
-        "fixed" | "finalizeLocals" => true,
+        "fixed" | "finalizeLocals" | "qmConst" => true,
+        "feltConst" | "feltOpConst" => matches!(libfunc.args.first(), Some(GenericArg::Value(_))),
         "structDeconstruct" => {
             let s = long_of(prog, first?)?;
             s.generic == "Struct"
@@ -86,7 +87,7 @@ fn registry_only(
         "allocLocal" | "elemSize" => reg.type_size(first?).is_some(),
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => reg.type_size(first?) == Some(1),
-        "redepositGas" | "withdrawGas" => !cost_table,
+        "redepositGas" | "withdrawGas" | "unspentGas" => !cost_table,
         // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
         // struct of them, or one cell. The plain one-cell form is the baseline's.
         "constAsImmediate" => const_cells(reg, prog, first?, 8).is_some(),
@@ -100,7 +101,10 @@ fn registry_only(
         }
         "enumMatch" => {
             let sizes = enum_variant_sizes(reg, prog, first?)?;
-            if sizes.len() <= 2 || sizes.len() > 127 {
+            if sizes.len() == 2 {
+                return Some(name);
+            }
+            if sizes.len() < 2 || sizes.len() > 127 {
                 return None;
             }
             return Some("enum_match_long");
@@ -131,7 +135,7 @@ fn registry_only(
     claimable.then_some(name)
 }
 
-/// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` only (the
+/// Upstream's `Range::from_type_info`, half-open, for signed and unsigned integers and `BoundedInt` only (the
 /// checker's `Sierra.rangeOf`).
 fn checker_range(prog: &SierraProgram, t: TypeId) -> Option<(BigInt, BigInt)> {
     let long = long_of(prog, t)?;
@@ -141,6 +145,11 @@ fn checker_range(prog: &SierraProgram, t: TypeId) -> Option<(BigInt, BigInt)> {
         ("u32", []) => 32,
         ("u64", []) => 64,
         ("u128", []) => 128,
+        ("i8", []) => return Some((-(BigInt::from(1) << 7usize), BigInt::from(1) << 7usize)),
+        ("i16", []) => return Some((-(BigInt::from(1) << 15usize), BigInt::from(1) << 15usize)),
+        ("i32", []) => return Some((-(BigInt::from(1) << 31usize), BigInt::from(1) << 31usize)),
+        ("i64", []) => return Some((-(BigInt::from(1) << 63usize), BigInt::from(1) << 63usize)),
+        ("i128", []) => return Some((-(BigInt::from(1) << 127usize), BigInt::from(1) << 127usize)),
         ("BoundedInt", [GenericArg::Value(lo), GenericArg::Value(hi)]) => {
             return Some((lo.clone(), hi + 1));
         }

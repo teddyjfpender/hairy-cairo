@@ -113,6 +113,9 @@ registryOnly registry prog costTable (LongId generic args) = do
   let claimIf ok = if ok then Just (Text.pack name) else Nothing
   case kind of
     "fixed" -> claimIf True
+    "feltConst" | ArgValue _ : _ <- args -> claimIf True
+    "feltOpConst" | ArgValue _ : _ <- args -> claimIf True
+    "qmConst" -> claimIf True
     "structDeconstruct"
       | ArgType t : _ <- args
       , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog) ->
@@ -125,6 +128,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "finalizeLocals" -> claimIf True
     "redepositGas" -> claimIf (not costTable)
     "withdrawGas" -> claimIf (not costTable)
+    "unspentGas" -> claimIf (not costTable)
     -- A constant of one or more cells (the checker's @constCells@): @NonZero@ of one, a struct
     -- of them, or one cell. The plain one-cell form is the baseline's.
     "constAsImmediate" | ArgType c : _ <- args -> claimIf (isJust (constCells (8 :: Int) c))
@@ -134,6 +138,7 @@ registryOnly registry prog costTable (LongId generic args) = do
       | ArgType t : ArgValue i : _ <- args
       , Just sizes <- variants t ->
           claimIf (length sizes > 2 && length sizes <= 127 && 0 <= i && i < fromIntegral (length sizes))
+    "enumMatch" | ArgType t : _ <- args, Just [_, _] <- variants t -> Just (Text.pack name)
     "enumMatch"
       | ArgType t : _ <- args
       , Just sizes <- variants t
@@ -178,7 +183,9 @@ registryOnly registry prog costTable (LongId generic args) = do
     variants t = case Map.lookup t (typeTable prog) of
       Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
-    -- Upstream's @Range::from_type_info@, half-open, for @u8@ .. @u128@ and @BoundedInt@.
+    -- Upstream's @Range::from_type_info@, half-open, for signed and unsigned integers and @BoundedInt@.
+    signed :: Int -> Maybe (Integer, Integer)
+    signed n = Just (negate (2 ^ n), 2 ^ n)
     rangeOf :: TypeId -> Maybe (Integer, Integer)
     rangeOf t = case Map.lookup t (typeTable prog) of
       Just (LongId "u8" []) -> Just (0, 2 ^ (8 :: Int))
@@ -186,6 +193,11 @@ registryOnly registry prog costTable (LongId generic args) = do
       Just (LongId "u32" []) -> Just (0, 2 ^ (32 :: Int))
       Just (LongId "u64" []) -> Just (0, 2 ^ (64 :: Int))
       Just (LongId "u128" []) -> Just (0, 2 ^ (128 :: Int))
+      Just (LongId "i8" []) -> signed 7
+      Just (LongId "i16" []) -> signed 15
+      Just (LongId "i32" []) -> signed 31
+      Just (LongId "i64" []) -> signed 63
+      Just (LongId "i128" []) -> signed 127
       Just (LongId "BoundedInt" [ArgValue lo, ArgValue hi]) -> Just (lo, hi + 1)
       _ -> Nothing
 

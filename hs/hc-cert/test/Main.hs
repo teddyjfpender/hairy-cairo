@@ -183,7 +183,7 @@ registryClaims =
           impls = case v of
             Object o | Just (Array a) <- KeyMap.lookup "statements" o -> [case x of Object so -> KeyMap.lookup "impl" so; _ -> Nothing | x <- toList a]
             _ -> []
-       in length [() | (Just g, Just (String "uncertified")) <- zip gens impls, g `elem` ["withdraw_gas", "redeposit_gas"]]
+       in length [() | (Just g, Just (String "uncertified")) <- zip gens impls, g `elem` ["withdraw_gas", "redeposit_gas", "get_unspent_gas"]]
 
 -- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
 -- its code size is the program's code.

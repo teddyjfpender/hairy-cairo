@@ -11,6 +11,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Scalar
 
 /-! # Registry of certified libfunc implementations
 
@@ -107,6 +108,10 @@ inductive Impl where
   | arrayPopFront (n : Nat) (consume : Bool)
   /-- `array_len<T>` for `T` of one cell. -/
   | arrayLen
+  /-- Binary operation with a fixed right operand. -/
+  | feltOpConst (op : CellOp) (k : Int)
+  /-- The counter and the counter plus the unspent constant amount. -/
+  | unspentGas (k : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); only `unbox` reads it. -/
@@ -147,6 +152,8 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .unspentGas k => fun _ => Sierra.unspentGas k
+  | .feltOpConst op k => fun _ => Refine.feltOpConst op k
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -190,6 +197,8 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .unspentGas k => unspentGasImpl k ins
+  | .feltOpConst op k => feltOpConstImpl op k ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -260,6 +269,8 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | unspentGas k => exact (unspentGasImpl_sound h).heap
+  | feltOpConst op k => exact (feltOpConstImpl_sound h).heap
 
 /-- Hints inside built code are constrained whenever the relation ignores the heap and is
 deterministic (the relations that read the heap, `unbox`, have no hints). -/
@@ -308,6 +319,8 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .unspentGas _ => ``HairyCairoSpec.Refine.unspentGasImpl_sound
+  | .feltOpConst _ _ => ``HairyCairoSpec.Refine.feltOpConstImpl_sound
 
 /-! ## Hints
 

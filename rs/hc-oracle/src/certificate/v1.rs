@@ -184,7 +184,8 @@ fn registry_only(
     let (kind, name) = hc_core::claims::family(libfunc.generic_id.0.as_str())?;
     let args = &libfunc.generic_args;
     let claimable = match kind {
-        "fixed" | "finalizeLocals" => true,
+        "fixed" | "finalizeLocals" | "qmConst" => true,
+        "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
         "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;
             s.generic_id.0 == "Struct"
@@ -197,7 +198,7 @@ fn registry_only(
         "allocLocal" | "elemSize" => types.size(args.first().and_then(type_arg)?).is_some(),
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => types.size(args.first().and_then(type_arg)?) == Some(1),
-        "redepositGas" | "withdrawGas" => !cost_table,
+        "redepositGas" | "withdrawGas" | "unspentGas" => !cost_table,
         // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
         // struct of them, or one cell. The plain one-cell form is the baseline's.
         "constAsImmediate" => const_cells(types, args.first().and_then(type_arg)?, 8).is_some(),
@@ -210,7 +211,10 @@ fn registry_only(
         }
         "enumMatch" => {
             let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
-            if sizes.len() <= 2 || sizes.len() > 127 {
+            if sizes.len() == 2 {
+                return Some(name);
+            }
+            if sizes.len() < 2 || sizes.len() > 127 {
                 return None;
             }
             return Some("enum_match_long");
@@ -272,12 +276,13 @@ fn const_cells(types: &Types<'_>, c: &ConcreteTypeId, fuel: u32) -> Option<usize
     (types.size(ty) == Some(n)).then_some(n)
 }
 
-/// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` (the
+/// Upstream's `Range::from_type_info`, half-open, for signed and unsigned integers and `BoundedInt` (the
 /// checker's `Sierra.rangeOf`).
 fn range_of(
     types: &Types<'_>,
     ty: &ConcreteTypeId,
 ) -> Option<(num_bigint::BigInt, num_bigint::BigInt)> {
+    use num_bigint::BigInt;
     let long = types.get(ty)?;
     let bits = match (long.generic_id.0.as_str(), long.generic_args.as_slice()) {
         ("u8", []) => 8,
@@ -285,12 +290,17 @@ fn range_of(
         ("u32", []) => 32,
         ("u64", []) => 64,
         ("u128", []) => 128,
+        ("i8", []) => return Some((-(BigInt::from(1) << 7usize), BigInt::from(1) << 7usize)),
+        ("i16", []) => return Some((-(BigInt::from(1) << 15usize), BigInt::from(1) << 15usize)),
+        ("i32", []) => return Some((-(BigInt::from(1) << 31usize), BigInt::from(1) << 31usize)),
+        ("i64", []) => return Some((-(BigInt::from(1) << 63usize), BigInt::from(1) << 63usize)),
+        ("i128", []) => return Some((-(BigInt::from(1) << 127usize), BigInt::from(1) << 127usize)),
         ("BoundedInt", [lo, hi]) => {
             return Some((value_arg(lo)?.clone(), value_arg(hi)? + 1));
         }
         _ => return None,
     };
-    Some((num_bigint::BigInt::from(0), num_bigint::BigInt::from(1) << bits))
+    Some((BigInt::from(0), BigInt::from(1) << bits))
 }
 
 fn cell(c: CellRef) -> Value {
