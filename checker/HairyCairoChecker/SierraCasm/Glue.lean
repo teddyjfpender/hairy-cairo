@@ -444,7 +444,7 @@ metadata. -/
 def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
   | some cs =>
-    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256,
+    ⟨cs.align, cs.branches.map (·.refsOut), c.slice cs.pc 256,
       md.gas.lookup i, (md.usages.lookup i).getD [], c.bytecode.size - cs.pc, cert.codeSize - cs.pc⟩
   | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
 
@@ -556,6 +556,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     match envs[f.entry]! with
     | none => envs := envs.set! f.entry (some e)
     | some e' => unless e == e' do throw s!"OBL-GLUE-REFS: entry {f.entry} reached twice"
+  let programWords := c.bytecode.toList
   let mut report : Report := { certified := 0, glue := 0, uncertified := [], hints := 0 }
   let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
   let mut flows : Array Flow := Array.replicate n .ret
@@ -725,7 +726,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           | _ => pure ()
           report := { report with certified := report.certified + 1 }
           if let some site := impl.helper then
-            unless site.placed cert.codeSize cs.pc c.bytecode.toList do
+            unless site.placed cert.codeSize cs.pc programWords do
               throw s!"OBL-GLUE-INSTANCE: statement {i} calls an invalid return site"
             if site.kind == .runtime then
               report := { report with scopes := countScope "runtime_return" report.scopes }

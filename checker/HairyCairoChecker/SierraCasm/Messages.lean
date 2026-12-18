@@ -20,10 +20,18 @@ separately checks closure under all branch targets and return edges. -/
 def owner (p : Sierra) (i : Nat) : Nat :=
   p.funcs.foldl (fun n f => if f.entry ≤ i then max f.entry n else n) 0
 
+/-- Entry points with a pending group. Materialize once per program so each
+edge and call can reuse the same source-derived list. -/
+def exportingEntries (p : Sierra) (md : Meta) : List Nat :=
+  ((List.range p.stmts.size).filter (exportsAt p md)).map (owner p)
+
+/-- Query whether a statement belongs to one of the exporting functions. -/
+def trackedIn (p : Sierra) (entries : List Nat) (i : Nat) : Bool :=
+  !entries.isEmpty && entries.contains (owner p i)
+
 /-- Functions with a pending group. -/
 def tracked (p : Sierra) (md : Meta) : Nat → Bool :=
-  let entries := ((List.range p.stmts.size).filter (exportsAt p md)).map (owner p)
-  fun i => !entries.isEmpty && entries.contains (owner p i)
+  trackedIn p (exportingEntries p md)
 
 /-- A standalone declaration with no actual consumer cannot justify an export. -/
 def hasCaller (p : Sierra) (md : Meta) (entry : Nat) : Bool :=
@@ -105,7 +113,8 @@ def edgesAt (p : Sierra) (md : Meta) (track : Nat → Bool) (i : Nat) : Bool :=
 
 /-- Run the interprocedural checks at every in-bounds invocation. -/
 def linked (p : Sierra) (md : Meta) : Bool :=
-  let track := tracked p md
+  let entries := exportingEntries p md
+  let track := trackedIn p entries
   (List.range p.stmts.size).all fun i =>
     (pairedAt p md i || exportAt p md track i) && edgesAt p md track i
 

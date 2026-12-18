@@ -104,8 +104,8 @@ def annotOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
 def subB (E' E : Env) : Bool := E'.all fun (x, r) => Refine.Env.find? E x == some r
 
 /-- `Slice`, decided. -/
-def sliceB (ws : List Int) (a : Nat) (vs : List Int) : Bool :=
-  a + vs.length ≤ ws.length && (ws.drop a).take vs.length == vs
+def sliceB (ws : Array Int) (a : Nat) (vs : List Int) : Bool :=
+  a + vs.length ≤ ws.size && (ws.extract a (a + vs.length)).toList == vs
 
 /-- `Annot.ExitTo`, decided. -/
 def exitToB (A : Annot) (i : Nat) (comp : Compiled) (br : BranchImpl) (t : Nat) : Bool :=
@@ -144,7 +144,7 @@ def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
         match impl.build (jumpOffset cert i brs) ins with
         | none => false
         | some comp =>
-          impl.helper == none && impl.account.isNone && sliceB A.words (A.pcOf i) (wordsOf comp.code) &&
+          impl.helper == none && impl.account.isNone && sliceB c.bytecode (A.pcOf i) (wordsOf comp.code) &&
             comp.branches.length == brs.length &&
             A.pcOf (i + 1) == A.pcOf i + comp.size &&
             (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
@@ -240,6 +240,7 @@ def funcApChanges (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Arra
   let n := p.stmts.size
   let mut known : List (Nat × Option Nat) := []
   for _ in [0:p.funcs.length + 1] do
+    let mut changed := false
     for f in p.funcs do
       if (known.lookup f.entry).isNone then
         let body := p.body f.entry
@@ -256,6 +257,9 @@ def funcApChanges (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Arra
             | some a :: rest => if rest.all (· == some a) then some a else none
             | _ => none
           known := (f.entry, d) :: known
+          changed := true
+    -- No unresolved component can become known on an identical sweep.
+    if !changed then break
   pure known
 
 /-- The frame facts of every statement (first function to reach it wins). -/
@@ -312,20 +316,20 @@ def callOuts (cert : Cert) (i : Nat) : List RefExpr :=
   ((cert.stmts[i]?.bind (·.branches.head?)).map (·.refsOut)).getD []
 
 /-- A `return` statement, with frame facts. -/
-def retOkB (A : Annot) (i : Nat) (args : List Nat) : Bool :=
+def retOkB (A : Annot) (c : Casm) (i : Nat) (args : List Nat) : Bool :=
   match A.env i, A.frm i with
   | some E, some f =>
     match Refine.Env.get E args with
     | none => false
     | some rs => rs.flatten == stackRef rs.flatten.length && A.pcOf (i + 1) == A.pcOf i + 1 &&
-        sliceB A.words (A.pcOf i) retInstr.words && rs.map List.length == f.ret &&
+        sliceB c.bytecode (A.pcOf i) retInstr.words && rs.map List.length == f.ret &&
         (match f.apRet with
          | some d => f.apOff == some d
          | none => true)
   | _, _ => false
 
 /-- A `function_call` statement (`Annot.StmtOkC`'s call case, decided). -/
-def callOkB (A : Annot) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs : List Nat) : Bool :=
+def callOkB (A : Annot) (c : Casm) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs : List Nat) : Bool :=
   match A.env i, A.env entry, A.env (i + 1), A.frm entry with
   | some E, some Ee, some E', some fe =>
     match Refine.Env.get E args with
@@ -335,7 +339,7 @@ def callOkB (A : Annot) (p : Sierra) (cert : Cert) (i entry : Nat) (ps args xs :
       let ps' := calleeParams p cert i entry
       let outs := callOuts cert i
       rs.flatten == stackRef rs.flatten.length && (callInstr k).valid &&
-        sliceB A.words (A.pcOf i) (callInstr k).words && decide (entry < A.n) &&
+        sliceB c.bytecode (A.pcOf i) (callInstr k).words && decide (entry < A.n) &&
         decide (i + 1 < A.n) &&
         ps'.flatten == paramCells ps'.flatten.length && ps'.map List.length == rs.map List.length &&
         subB Ee (Refine.Env.ofList ps ps') &&
@@ -368,7 +372,7 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
       | none => false
       | some comp =>
         impl.helper.all (fun r => r.placed (A.pcOf A.n) (A.pcOf i) A.words) &&
-          sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
+          sliceB c.bytecode (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
           A.pcOf (i + 1) == A.pcOf i + comp.size &&
           (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
             let d := apDelta impl.account br
@@ -376,13 +380,11 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
   | _, _ => false
 
 /-- Statement `i` keeps its promise (`Annot.StmtOkC`) and its successor starts where it ends. -/
-def stmtOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
-    (frms : Array (Option Frm)) (i : Nat) : Bool :=
-  let A := annotOfF p c cert md envs frms
+def stmtOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i : Nat) : Bool :=
   match meaning p md i with
   | none => false
-  | some (.ret args) => retOkB A i args
-  | some (.call entry ps args xs) => callOkB A p cert i entry ps args xs
+  | some (.ret args) => retOkB A c i args
+  | some (.call entry ps args xs) => callOkB A c p cert i entry ps args xs
   | some (.invoke _ _ _) => invokeOkB p c cert md A i
 
 /-- Function `f`'s entry: as `entryOkB`, and its frame facts start at offset 0 (or unknown). -/
@@ -397,7 +399,7 @@ def entryOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (O
 def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
   let frms := frmsOf p c cert md envs
   Messages.linked p md &&
-  (List.range p.stmts.size).all (stmtOkCB p c cert md envs frms) &&
+  (List.range p.stmts.size).all (stmtOkCB p c cert md (annotOfF p c cert md envs frms)) &&
     pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
     p.funcs.length == cert.params.length &&
     (p.funcs.zip cert.params).all fun (f, refs) => entryOkCB p c cert md envs frms f refs
@@ -440,10 +442,9 @@ theorem subB_sub {E' E : Env} (h : subB E' E = true) : Refine.Env.Sub E' E := by
   have := h _ hm
   simpa using this
 
-theorem sliceB_slice {ws : List Int} {a : Nat} {vs : List Int} (h : sliceB ws a vs = true) :
-    Slice ws a vs := by
-  simp only [sliceB, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  exact h
+theorem sliceB_slice {ws : Array Int} {a : Nat} {vs : List Int} (h : sliceB ws a vs = true) :
+    Slice ws.toList a vs := by
+  simpa [sliceB, Slice, Array.toList_extract, List.extract_eq_take_drop] using h
 
 theorem exitToB_exitTo {A : Annot} {i : Nat} {comp : Compiled} {br : BranchImpl} {t : Nat}
     (h : exitToB A i comp br t = true) : A.ExitTo i comp br t := by
@@ -770,13 +771,12 @@ theorem frmStepB_ok {A : Annot} {i t : Nat} {d : Option Nat} (h : frmStepB A i t
   · cases h
 
 theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
-    {frms : Array (Option Frm)} {i : Nat} (h : stmtOkCB p c cert md envs frms i = true) :
+    {frms : Array (Option Frm)} {i : Nat} (h : stmtOkCB p c cert md (annotOfF p c cert md envs frms) i = true) :
     (annotOfF p c cert md envs frms).StmtOkC i ∧
       (annotOfF p c cert md envs frms).pcOf (i + 1) =
         (annotOfF p c cert md envs frms).pcOf i + (annotOfF p c cert md envs frms).size i := by
   have hst : (annotOfF p c cert md envs frms).stmt i = meaning p md i := rfl
   unfold stmtOkCB at h
-  dsimp only at h
   split at h
   · cases h
   · -- return
