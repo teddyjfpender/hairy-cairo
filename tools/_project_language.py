@@ -748,3 +748,108 @@ def operators() -> Iterator[Project]:
         ("bytes31_literal", "fn main()->bytes31{7_bytes31}", "E2008"),
     ):
         yield Project("reject/operator_" + name, score + src, error=code)
+
+
+def ownership() -> Iterator[Project]:
+    """Check generic declarations before any particular instantiation can supply missing traits."""
+    yield Project("ownership/copy_bound", """
+        fn dup<T,+Copy<T>>(x:T)->(T,T){(x,x)}
+        fn swap<T>(ref x:T,ref y:T){let z=x;x=y;y=z;}
+        fn main()->(u32,u32){let (mut x,mut y)=dup(10_u32); x+=1; swap(ref x,ref y); (x,y)}
+    """, (10, 11))
+    yield Project("ownership/borrow_and_move", """
+        fn both<T>(x:T)->(@T,T){let y=@x;(y,x)}
+        fn main()->(u32,u32){let (a,b)=both(array![5_u32,9]); (*a.at(0),*b.at(1))}
+    """, (5, 9))
+    yield Project("ownership/branch_transfer", """
+        fn transfer<T>(x:T,b:bool)->T{if b{return x;}x}
+        fn choose<T,+Drop<T>>(x:T,y:T,b:bool)->T{if b{x}else{y}}
+        fn main()->(u32,u32){(transfer(8,true),choose(2,5,false))}
+    """, (8, 5))
+    yield Project("ownership/optional", """
+        fn receive<T>(x:Option<T>)->Option<T>{match x{Some(v)=>Some(v),_=>None}}
+        fn main()->u32{receive(Some(14_u32)).unwrap()}
+    """, (14,))
+    yield Project("ownership/ref_transfer", """
+        fn take<T>(ref x:T,y:T)->T{let z=x;x=y;z}
+        fn main()->(u32,u32){let mut x=array![7_u32];let y=take(ref x,array![3_u32]);(*x.at(0),*y.at(0))}
+    """, (3, 7))
+    yield Project("ownership/nopanic", """
+        fn other() nopanic {}
+        fn safe<T>(x:T)->T{other();x}
+        fn divert<T,+PanicDestruct<T>>(x:T,b:bool)->T{if b{panic!("oops")} x}
+        fn main()->u32{divert(safe(34_u32),false)}
+    """, (34,))
+    yield Project("ownership/copy_without_drop", """
+        fn choose<T,+Copy<T>>(x:T,b:bool)->T{let y=x;if b{x}else{y}}
+        fn main()->u32{choose(16_u32,true)}
+    """, (16,))
+    # Only metered recursion introduces a panic site. Without gas the
+    # otherwise unused generic declaration is a well-typed identity here.
+    yield Project("ownership/withdraw_gas", """
+        fn run<T>(x:T,b:bool)->T{loop{if b{continue;}break x;}}
+        fn main()->u32{3}
+    """, error="E3002", unmetered=(3,))
+    pair = "#[derive(Copy,Drop)] struct Pair<T>{a:T,b:T} "
+    split = "fn split<T>(x:Pair<T>)->(T,T){(x.a,x.b)} "
+    swap = "fn swap<T>(ref x:Pair<T>){let a=x.a;x.a=x.b;x.b=a;} "
+    replace = "fn replace<T>(ref x:Pair<T>,v:T)->T{let old=x.a;x.a=v;old} "
+    yield Project("ownership/fields", pair + split + swap + replace + """
+        fn main()->(u32,u32,u32){
+            let mut x=Pair{a:array![3_u32],b:array![7_u32]};
+            swap(ref x);
+            let old=replace(ref x,array![8_u32]);
+            let (a,b)=split(x);
+            (*old.at(0),*a.at(0),*b.at(0))
+        }
+    """, (7, 8, 3))
+    yield Project("ownership/field_borrow", pair + """
+        fn transfer<T>(x:Pair<T>)->(T,@T,T){(x.a,@x.b,x.b)}
+        fn main()->(u32,u32,u32){
+            let (a,b,c)=transfer(Pair{a:array![9_u32],b:array![7_u32]});
+            (*a.at(0),*b.at(0),*c.at(0))
+        }
+    """, (9, 7, 7))
+    yield Project("ownership/noncopy_struct", """
+        struct Point{x:u32,y:u32}
+        fn extract(p:Point,b:bool)->(u32,u32){if b{(p.x,p.y)}else{(p.y,p.x)}}
+        fn main()->(u32,u32){extract(Point{x:4,y:9},false)}
+    """, (9, 4))
+    for label, definition, code in (
+        ("copy", "fn run<T>(x:T)->(T,T){(x,x)}", "E3001"),
+        ("drop", "fn run<T>(x:T){}", "E3002"),
+        ("borrow", "fn run<T>(x:T)->@T{@x}", "E3002"),
+        ("alias", "fn run<T>(x:T)->T{let _a=x;x}", "E3001"),
+        ("branch", "fn run<T>(x:T,y:T,b:bool)->T{if b{x}else{y}}", "E3002"),
+        ("ref_duplicate", "fn run<T>(ref x:T)->T{x}", "E3001"),
+        ("ref_overwrite", "fn run<T>(ref x:T,y:T){x=y;}", "E3002"),
+        ("unwind", "fn run<T>(x:T)->T{other();x} fn other(){}", "E3002"),
+        ("panic", "fn run<T>(x:T)->T{panic!(\"oops\")}", "E3002"),
+        ("normal_exit", "fn run<T,+PanicDestruct<T>>(x:T){}", "E3002"),
+        ("array_copy", "fn run<T,+Copy<T>>(x:Array<T>)->(Array<T>,Array<T>){(x,x)}", "E3001"),
+        ("tuple", "fn run<T>(x:(T,T))->T{let (a,_)=x;a}", "E3002"),
+        ("optional", "fn run<T>(x:Option<T>)->Option<T>{match x{None=>None,_=>None}}", "E3002"),
+        ("equality", "fn run<T,+PartialEq<T>>(x:T,y:T)->bool{x==y}", "E3002"),
+        ("loop", "fn run<T>(x:T,b:bool)->T{while b{let _s=@x;}x}", "E3002"),
+        ("field_loss", pair + "fn run<T>(x:Pair<T>)->T{x.a}", "E3002"),
+        ("field_duplicate", pair + "fn run<T,+Drop<T>>(x:Pair<T>)->(T,T){(x.a,x.a)}", "E3001"),
+    ):
+        yield Project("reject/ownership_" + label, definition + " fn main()->u32{1}", error=code)
+    yield Project("reject/ownership_instantiated", """
+        fn bad<T>(x:T)->(T,T){(x,x)}
+        fn main()->(u32,u32){bad(42_u32)}
+    """, error="E3001")
+    yield Project("reject/ownership_concrete_alias", """
+        #[derive(Drop)] struct Ticket{value:u32}
+        fn bad(x:Ticket)->Ticket{let _a=x;x}
+        fn main()->u32{3}
+    """, error="E3001")
+    hold = """
+        struct Item{v:u32}
+        struct Pair{l:Item,r:Item}
+        fn take(ref x:Item){}
+        fn run(ref p:Pair){take(ref p.l);}
+        fn main()->u32{3}
+    """
+    yield Project("reject/ownership_concrete_unwind", hold, error="E3002")
+    yield Project("ownership/declared_nopanic", hold.replace("x:Item){}", "x:Item) nopanic {}"), (3,))

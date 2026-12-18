@@ -58,6 +58,9 @@ library
     HairyCairo.Front.Typecheck.Nopanic
     HairyCairo.Front.Typecheck.Operator
     HairyCairo.Front.Typecheck.Match
+    HairyCairo.Front.Typecheck.Ownership
+    HairyCairo.Front.Typecheck.Fields
+    HairyCairo.Front.Core.Traversal
     HairyCairo.Front.Parser.Macro
     HairyCairo.Front.Syntax.Render
     HairyCairo.Front.Expand.Builtin

@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -260,6 +260,35 @@ operators = and
       >>= first show . monomorphise
     accepts = isRight . check
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+ownership :: Bool
+ownership = and
+  [ accepts True "fn f<T>(x:T)->(@T,T){(@x,x)}"
+  , accepts True "fn f<T,+Copy<T>>(x:T)->(T,T){(x,x)}"
+  , accepts True "fn f<T>(ref x:T,y:T)->T{let old=x;x=y;old}"
+  , accepts True "fn f<T>(x:Option<T>)->Option<T>{match x{Some(y)=>Some(y),_=>None}}"
+  , accepts True "fn f<T>(x:T,b:bool)->T{if b{return x;}x}"
+  , accepts True "fn f<T,+PanicDestruct<T>>(x:T)->T{panic!(\"stop\")}"
+  , accepts True (pair <> "fn f<T>(ref p:P<T>){let a=p.a;p.a=p.b;p.b=a;}")
+  , accepts True (pair <> "fn f<T>(p:P<T>)->(T,@T,T){(p.a,@p.b,p.b)}")
+  , accepts False looping
+  , rejects "missing Drop" looping
+  , rejects "missing Drop" "fn f<T>(ref x:T,y:T){x=y;}"
+  , rejects "missing Drop" "fn f<T>(x:T)->@T{@x}"
+  , rejects "missing Copy" "fn f<T>(ref x:T)->T{x}"
+  , rejects "missing Copy" "fn f<T,+Drop<T>>(x:T)->(T,T){(x,x)}"
+  , rejects "missing Drop" "fn f<T>(x:T,y:T,b:bool)->T{if b{x}else{y}}"
+  , rejects "missing Drop" "fn f<T,+PanicDestruct<T>>(x:T){}"
+  , rejects "missing Copy" (pair <> "fn f<T,+Drop<T>>(p:P<T>)->(T,T){(p.a,p.a)}")
+  , rejects "missing Drop" (pair <> "fn f<T,+Copy<T>>(p:P<T>)->T{p.a}")
+  ]
+  where
+    pair = "#[derive(Copy,Drop)] struct P<T>{a:T,b:T} "
+    looping = "fn f<T>(x:T,b:bool)->T{loop{if b{continue;}break x;}}"
+    check metered body = collected "2024_07" metered (body <> " fn main()->u32{3}")
+      >>= first show . monomorphise
+    accepts metered = isRight . check metered
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check True
 
 -- An explicit member of a virtual workspace inherits edition and paths
 -- from the root. A local dependency resolves relative to its own manifest.

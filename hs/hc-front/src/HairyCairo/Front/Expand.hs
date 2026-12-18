@@ -36,7 +36,7 @@ expand = expandWith True
 expandWith :: Bool -> Crate Span -> Expansion (Crate Span)
 expandWith gas crate = do
   (macros, prepared) <- prepare gas crate
-  expandConfigured macros prepared
+  expandConfigured macros prepared {crateMetered = gas}
 
 expandConfigured :: Macros -> Crate Span -> Expansion (Crate Span)
 expandConfigured macros crate = do

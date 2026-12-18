@@ -6,6 +6,7 @@ module HairyCairo.Front.Typecheck.Nopanic
   , invocation
   , closureCall
   , extern
+  , mayPanic
   ) where
 
 import Control.Applicative ((<|>))
@@ -91,6 +92,16 @@ contract table q = associatedMethod <|> direct
       Definition _ (S.ItemTrait _ _ _ _ _ (Just members)) _ <- lookupSignature table trait <|> lookupTrait table trait
       S.TraitFunction _ _ fn _ <- find ((== lastName q) . traitItemName) members
       pure (S.fnNoPanic fn)
+
+-- The abstract ownership pass has no monomorphic effect summary yet.
+-- It may use only guarantees available at the declaration site.
+mayPanic :: Index -> ExprKind -> Bool
+mayPanic table = \case
+  ECall (CallFn q _) _ -> contract table q /= Just True
+  ECall CallExtern {} _ -> False
+  ECall CallImplVar {} _ -> True
+  EIntrinsic op _ _ -> not (builtin (QualName []) op)
+  _ -> False
 
 -- Fallback for intrinsic-only builds, or receiver calls with no qualified
 -- source path. Keep this tied to the public declarations, e.g. Array::get

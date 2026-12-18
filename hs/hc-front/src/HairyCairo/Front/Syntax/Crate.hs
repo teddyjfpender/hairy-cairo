@@ -48,6 +48,8 @@ data Crate a = Crate
     -- to the entire project, including dependencies.
   , crateMacroScopes :: Map Text [Text]
   , crateManifests :: [FilePath]
+    -- | Automatic gas withdrawal can add a panic exit on recursive paths.
+  , crateMetered :: Bool
   }
   deriving stock (Eq, Show, Functor, Foldable, Traversable)
 
@@ -71,7 +73,8 @@ compilerConfig :: Configuration
 compilerConfig = InheritConfig Set.empty
 
 singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
-singleFileCrate path root = Crate path root Map.empty Map.empty Nothing Map.empty Set.empty compilerConfig Nothing Map.empty []
+singleFileCrate path root =
+  Crate path root Map.empty Map.empty Nothing Map.empty Set.empty compilerConfig Nothing Map.empty [] True
 
 sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
 sourceCrate path text root = (singleFileCrate path root) {crateSources = Map.singleton [] text}
@@ -113,7 +116,7 @@ loadCrateWith enabled source = runExceptT $ do
   (text, root) <- readSource origin path
   let base = takeDirectory canonical
   (modules, sources) <- gather base base [] (Set.singleton canonical) (Map.empty, Map.singleton [] text) (fileItems root)
-  pure (Crate path root modules sources Nothing Map.empty Set.empty compilerConfig Nothing Map.empty [])
+  pure (singleFileCrate path root) {crateModules = modules, crateSources = sources}
   where
     -- Default module names use the logical module directory. A #[path(...)]
     -- override is relative to the directory defining the parent module, even

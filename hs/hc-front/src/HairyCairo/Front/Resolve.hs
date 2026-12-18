@@ -46,6 +46,7 @@ data Index = Index
   , allowedImports :: Set QualName
   , macroScopes :: Map Text [Text]
   , corelib :: Maybe Index
+  , withdrawGas :: Bool
   }
   deriving stock (Show)
 
@@ -169,6 +170,7 @@ collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
                       Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
+                      (crateMetered crate)
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where

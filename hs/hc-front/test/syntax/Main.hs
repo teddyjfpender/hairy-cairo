@@ -18,7 +18,7 @@ import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump
 import HairyCairo.Front.Syntax.Literal
 import HairyCairo.Front.Syntax.Token
-import Resolution (featureSelection, operators, patterns, project, resolution, sourceDiagnostics, traits, workspace)
+import Resolution (featureSelection, operators, ownership, patterns, project, resolution, sourceDiagnostics, traits, workspace)
 import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile)
@@ -45,6 +45,7 @@ main = runTests
   , unit "lexical bindings, private fields and struct updates" sourceDiagnostics
   , unit "nested patterns, exhaustiveness and control flow" patterns
   , unit "operator signatures, generic obligations and indexing" operators
+  , unit "generic ownership, implicit ref returns and metered loops" ownership
   , unit "macro expansion checks arguments and preserves evaluation order" expansion
   , unit "declarative macro repetition, lexical scope and expansion limits" declarative
   , test "generated Cairo reparses to the same tree" (forAll expressions (roundtrip . function))

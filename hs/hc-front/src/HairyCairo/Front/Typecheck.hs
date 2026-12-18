@@ -17,6 +17,8 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
+import HairyCairo.Front.Typecheck.Fields qualified as Fields
+import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Lint (checkField)
 import HairyCairo.Front.Typecheck.Match qualified as Match
@@ -38,7 +40,9 @@ checkFunction table prog q args = runTC $ do
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
       (ps, ret, e) <- checkBody prog base fn body
-      closed <- finish prog e
+      let linear t = not (copyable prog t && droppable prog t)
+      closed <- Fields.separate prog linear ps e >>= finish prog
+      Ownership.validateConcrete base prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) policy closed)
@@ -56,8 +60,8 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
             let env = (initial table) {declarations = progTypes prog, scope = ns}
             abstract <- Traits.abstractContext env params
             local <- Traits.functionScope abstract q
-            _ <- checkBody prog local fn body
-            pure ()
+            (ps,_,e) <- checkBody prog local fn body
+            Ownership.validateAbstract local prog ps e
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
