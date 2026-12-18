@@ -21,6 +21,9 @@ struct Args {
     /// Number of measured pairs after two warmup pairs.
     #[arg(long, default_value_t = 20)]
     rounds: usize,
+    /// Check all parity obligations and skip both warmup and timed compilations.
+    #[arg(long, conflicts_with = "rounds")]
+    parity_only: bool,
     /// Write decoded inputs and reference classes to a new directory.
     #[arg(long, requires = "starknet")]
     export: Option<PathBuf>,
@@ -87,7 +90,8 @@ fn measure(args: &Args, file: &Path) -> Result<()> {
         )?;
     }
     let mut pairs = Vec::new();
-    for round in 0..args.rounds + 2 {
+    let total = if args.parity_only { 0 } else { args.rounds + 2 };
+    for round in 0..total {
         let mut pair = [0_u64; 2];
         for turn in 0..2 {
             let side = (round + turn) % 2;
