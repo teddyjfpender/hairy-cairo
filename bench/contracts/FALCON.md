@@ -54,10 +54,14 @@ modeled check. The proof bounds both centered-square implementations,
 the 16-lane sums and 512-term accumulator without field wraparound and
 includes the inclusive 34,034,726 boundary.
 
-The model takes transform laws, agreement of the decoders, the packed
-channel relations and a shared challenge function as hypotheses. The
-existence theorem also needs a 29-felt encoding. Translating the release
-source into this model and proving the hash implementation correct are
-separate obligations. Compiler receipts check particular lowerings. They
+[The packing proof](../../spec/HairyCairoSpec/Verify/FalconPacking.lean)
+derives decoder agreement, existence of a 29-felt encoding and uniqueness
+of an accepted product suffix. It derives the two packed channels from
+the same linear transform graph, field equations and bounds. The new
+conclusions are `release_iff`, `release_exists_hint` and `release_unique_hint`.
+
+Inverse-transform laws, a shared challenge function and correspondence
+between the concrete graph, decoder, SHAKE code and the model still
+require justification. Compiler receipts check particular lowerings. They
 do not prove the account implements the model or that its running time is
 globally minimal.
