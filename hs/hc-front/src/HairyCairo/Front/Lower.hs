@@ -16,7 +16,7 @@ import HairyCairo.Front.Derive (derive)
 import HairyCairo.Front.Diagnostic (FrontError)
 import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
-import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
+import HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Numeric
@@ -211,6 +211,13 @@ bind p v = case p of
 -- The empty arm still owns the original range if the loop exits by ref.
 matchExpression :: (Expr -> Build LVar) -> Expr -> [MatchArmC] -> Build LVar
 matchExpression lowerArm value arms = case (exprKind value, arms) of
+  _ | Just test <- withdrawal value, Just (yes,no) <- withdrawalArms value arms ->
+    let arm (p,e) = unitValue >>= bind p >> lowerArm e
+        -- Reuse the outlined constant failure of an implicit withdrawal
+        -- for the equivalent explicit guard. A computed message must run.
+        failed (PWild,Expr _ _ (EIntrinsic "panic_with_felt252" _ [Expr _ _ (ELit n)])) = panicLiteral n
+        failed other = arm other
+    in test (arm yes) (failed no)
   (EIntrinsic "int_range_pop_front" _ [Expr range@(App "IntRange" t) _ (ERef iter)],
    [MatchArmC (PVariant _ 0 p) body, MatchArmC (PVariant _ 1 PWild) stop]) -> do
     current <- getVar iter

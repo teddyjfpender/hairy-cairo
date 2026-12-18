@@ -456,6 +456,29 @@ def generate(seed: int):
         }
         fn main(n: felt252) -> felt252 { chain(n) }
         """, unary(0, 1, 7, 14))
+    yield Case("gas_guarded_recursion", """
+        use core::gas::{BuiltinCosts, withdraw_gas_all, get_builtin_costs};
+        fn sum(n: felt252, table: BuiltinCosts) -> felt252 {
+            if n == 0 { return 0; }
+            let Some(_) = withdraw_gas_all(table) else { core::panic_with_felt252('Out of gas'); };
+            n + sum(n - 1, table)
+        }
+        fn main(n: felt252) -> felt252 { sum(n, get_builtin_costs()) }
+        """, unary(0, 1, 7, 21))
+    yield Case("gas_failure_recursion", """
+        fn count(n: felt252) -> felt252 {
+            if n == 0 { return 0; }
+            match core::gas::withdraw_gas() { Some(_) => n, None => count(n - 1) }
+        }
+        fn main(n: felt252) -> felt252 { count(n) }
+        """, unary(0, 1, 7, 21))
+    yield Case("gas_poseidon_span", """
+        fn main(n: u32) -> (felt252, u128, u128) {
+            let mut data: Array<felt252> = array![];
+            for i in 0..n { data.append(i.into()); }
+            let value = core::poseidon::poseidon_hash_span(data.span());
+            (value, core::testing::get_available_gas(), core::testing::get_unspent_gas())
+        }""", unary(0, 1, 2, 3, 4, 5, 16, 17))
     yield Case("legacy_checked", """
         use core::integer::{u128_checked_add, u128_checked_sub, u128_checked_mul};
         fn main(x: u128) -> Option<u128> {

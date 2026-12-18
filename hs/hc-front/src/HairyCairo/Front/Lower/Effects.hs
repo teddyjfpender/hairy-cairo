@@ -1,6 +1,6 @@
 -- | Infer builtins and the panic ABI over the call graph. Every cycle in
 -- metered code crosses a gas withdrawal, including lifted loop back edges.
-module HairyCairo.Front.Lower.Effects (inferEffects, redeposit) where
+module HairyCairo.Front.Lower.Effects (inferEffects, redeposit, withdrawalArms) where
 
 import Control.Monad (forM, when)
 import Data.List (find, foldl', mapAccumL)
@@ -12,6 +12,7 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric (jumpTable, literalDivisor, unitStep)
@@ -55,13 +56,36 @@ withdrawals graph = foldMap component
            Just (root,_,_) -> walk (Set.empty,Set.empty,Seq.singleton root)
            Nothing -> Set.empty
 
+-- A successful explicit withdrawal is a cost edge boundary. The failure
+-- continuation, argument evaluation and statements after a join can all
+-- still require automatic withdrawals. Recognize only matches which the
+-- emitter lowers directly to the two withdrawal successors.
+withdrawalArms :: Expr -> [MatchArmC] -> Maybe ((Pattern,Expr),(Pattern,Expr))
+withdrawalArms (Expr _ _ (EIntrinsic op _ _)) arms
+  | op `elem` ["try_withdraw_gas", "withdraw_gas_all", "disabled_withdraw_gas"] =
+      case arms of
+        [MatchArmC (PVariant _ 0 p) a, MatchArmC (PVariant _ 1 q) b] -> Just ((p,a),(q,b))
+        [MatchArmC (PVariant _ 1 q) b, MatchArmC (PVariant _ 0 p) a] -> Just ((p,a),(q,b))
+        [MatchArmC (PVariant _ 0 p) a, MatchArmC PWild b] -> Just ((p,a),(PWild,b))
+        [MatchArmC (PVariant _ 1 q) b, MatchArmC PWild a] -> Just ((PWild,a),(q,b))
+        _ -> Nothing
+withdrawalArms _ _ = Nothing
+
+costCalls :: Expr -> [QualName]
+costCalls e = case exprKind e of
+  EMatch value arms | Just (_,(_,failure)) <- withdrawalArms value arms ->
+    costCalls value <> costCalls failure
+  ECall (CallFn q _) args -> q : concatMap costCalls args
+  _ -> concatMap costCalls (Traversal.children e)
+
 inferEffects :: Bool -> Program -> Either FrontError Program
 inferEffects metered p = do
   let fns = progFns p
       graph = [(fnName f, fnName f, calls (fnBody f)) | f <- fns]
       cycles = [group | CyclicSCC group <- stronglyConnComp graph]
       recursive = Set.fromList (concat cycles)
-      paid = withdrawals graph cycles
+      costGraph = [(fnName f,fnName f,costCalls (fnBody f)) | f <- fns]
+      paid = withdrawals costGraph [group | CyclicSCC group <- stronglyConnComp costGraph]
       pay f = metered && Set.member (fnName f) paid
       withGas f =
         let e = fnBody f
@@ -77,7 +101,7 @@ inferEffects metered p = do
       order = map Named ["RangeCheck", "RangeCheck96", "Bitwise", "EcOp", "SegmentArena", "GasBuiltin", "Pedersen", "Poseidon", "AddMod", "MulMod", "System"]
   -- Deleting the paying functions must leave a DAG. Keep this check
   -- independent of the choice of representatives and traversal order.
-  let residual = [edge | edge@(q,_,_) <- graph, Set.notMember q paid]
+  let residual = [edge | edge@(q,_,_) <- costGraph, Set.notMember q paid]
   when (metered && any cyclic (stronglyConnComp residual))
     (lowError unknownSpan "recursive call cycle without gas withdrawal")
   annotated <- forM fns $ \f -> do
