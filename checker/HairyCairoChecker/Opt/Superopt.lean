@@ -1,3 +1,4 @@
+import HairyCairoChecker.Opt.Schedule
 import HairyCairoChecker.Opt.So
 import HairyCairoChecker.Opt.Rewrite
 import HairyCairoSpec.Opt.Compact
@@ -123,7 +124,7 @@ private def fallthrough (i : Ins) : Bool :=
 
 -- The entire metered layout is deterministic. The proposed witness
 -- selects no targets, values, register mappings or slices of the code.
-private def checkLayout (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
+private def checkLayout (scheduled : Bool) (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
     (names : List String) : Except String Unit := do
   let mut entries : Std.HashMap Nat (Nat × String) := {}
   let mut incoming : Std.HashSet Nat := {}
@@ -162,10 +163,7 @@ private def checkLayout (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
       skip := false
       continue
     let some (pc,i) := a.code[idx]? | throw "lost original instruction"
-    let some (q,_) := b.code[stream.size]? | throw "short metered layout"
-    if let some (entry,label) := entries[pc]? then
-      unless q == entry do throw "different metered entry"
-      name := label
+    if let some (_,label) := entries[pc]? then name := label
     match i.body with
     | .jump (.imm k) true | .jnz (.imm k) _ =>
       unless owners[pc]? == owners[((pc : Int)+k).toNat]? do throw "branch across functions"
@@ -181,6 +179,18 @@ private def checkLayout (p : V1.Sierra) (starts : Array Nat) (a b : Doc)
     if !same kept i then changed := changed.insert name
     skip := fused.isSome
     stream := stream.push (pc,kept)
+  if scheduled then
+    let (next,edits) := Schedule.pack incoming stream
+    for pc in edits do
+      let some start := owners[pc]? | throw "lost scheduled owner"
+      let some (_,label) := entries[start]? | throw "missing scheduled function"
+      changed := changed.insert label
+    stream := next
+  for idx in [:stream.size] do
+    let some (pc,_) := stream[idx]? | throw "lost scheduled instruction"
+    let some (q,_) := b.code[idx]? | throw "short metered layout"
+    if let some (entry,_) := entries[pc]? then
+      unless q == entry do throw "different metered entry"
     pcs := pcs.insert pc q
   unless stream.size == b.code.size && (a.fns.filterMap fun f =>
       if changed.contains f.name then some f.name else none) == names do
@@ -209,7 +219,8 @@ def check (s old new cert : Json) : Except String String := do
   unless (← s.getObjValAs? Nat "version") == 1 && !(s.getObjVal? "sierra_program").isOk do
     throw "expected Sierra v1"
   let fmt ← cert.getObjValAs? String "format"
-  let layout := fmt == "hc-cert/casm-metered-pack/v2"
+  let scheduled := fmt == "hc-cert/casm-metered-pack/v3"
+  let layout := scheduled || fmt == "hc-cert/casm-metered-pack/v2"
   let metered := layout || fmt == "hc-cert/casm-metered-pack/v1"
   unless metered || fmt == "hc-cert/casm-superopt/v1" do throw "unknown superoptimizer format"
   let p ← V1.Sierra.parse s
@@ -248,7 +259,7 @@ def check (s old new cert : Json) : Except String String := do
                              ("functions",toJson fs),("compact",toJson compact)] do
     throw "unexpected superoptimizer certificate"
   if layout then
-    checkLayout p (← old.getObjValAs? (Array Nat) "statements") a b compact
+    checkLayout scheduled p (← old.getObjValAs? (Array Nat) "statements") a b compact
     return s!"accepted: casm-superopt, {compact.length} metered function(s)"
   for (f,g) in a.fns.zip b.fns do
     if let some witness := loops.lookup f.name then
