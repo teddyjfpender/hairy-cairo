@@ -6,7 +6,7 @@ module HairyCairo.Front.Sierra (generate) where
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
 import Data.Foldable (traverse_)
-import Data.List (intercalate)
+import Data.List (foldl', intercalate)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
@@ -41,8 +41,9 @@ generate (LProgram ds fns) = do
       initTables = Tables ds mempty mempty [] mempty [] ids ns
   ((fs, statements), ts) <- runStateT (foldM emit ([], Seq.empty) fns) initTables
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
-  check program
-  pure program
+  ordered <- orderTypes program
+  check ordered
+  pure ordered
   where
     emit (fs, stmts) f = do
       (fn, ss) <- emitFunction (Seq.length stmts) f
@@ -180,7 +181,7 @@ emitFunction start f = do
           pure (S.BranchInfo dst (map var vs))
         invoke op ins bs
   code <- fmap concat $ forM chunks $ \(_, ss, e) -> (<>) <$> traverse stmt ss <*> traverse emitEnd (maybe [] pure e)
-  pure (fn, code)
+  pure (fn, renumber (map var (lfnParams f)) code)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
 -- This checks signature arity, types, branch joins, and that every variable
@@ -219,3 +220,87 @@ check p = do
             foldM join rest (zip branches (R.sigBranches sig))
   unused <- foldM step (Map.fromList (map entry (S.progFunctions p))) (zip [0 ..] (foldr (:) [] (S.progStatements p)))
   unless (Map.null unused) (lowError unknownSpan "branch outside the program")
+
+-- | The order of declarations in cairo-lang-sierra-generator 2.19.6 is
+-- derived from the specialised signatures in order of use, then function
+-- signatures. Types whose size depends on their arguments require those
+-- arguments first. A fixed-size wrapper may precede its element type.
+-- The worklist removes its first element by moving the last one into its
+-- place. Retaining the same traversal also makes our numbering deterministic.
+data DeclarationOrder = DeclarationOrder
+  { waiting :: Seq.Seq S.TypeId
+  , queued :: Set S.TypeId
+  , emitted :: Set S.TypeId
+  , done :: [S.TypeDecl]
+  }
+
+orderTypes :: S.Program -> Either FrontError S.Program
+orderTypes p = do
+  registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry p)
+  let needed decl = do
+        lib <- maybe (lowError unknownSpan "unknown declaration") pure (R.lookupLibfunc registry (S.ldId decl))
+        let sig = R.lfSig lib
+        pure (R.sigParams sig <> concatMap (map R.ovType . R.brVars) (R.sigBranches sig)
+             <> dependencies (S.ldLong decl))
+  uses <- concat <$> traverse needed (S.progLibfuncs p)
+  let signatures = concatMap (\fn -> S.fnParamTypes fn <> S.fnRetTypes fn) (S.progFunctions p)
+      initial = foldl' enqueue (DeclarationOrder Seq.empty Set.empty Set.empty []) (uses <> signatures)
+  decls' <- visit initial
+  let mapping = Map.fromList (zip (map S.tdId decls') (map S.TypeId [0 ..]))
+      -- A dangling type reference stays outside the allocated range and
+      -- fails registry replay. It cannot become an unrelated valid type.
+      replace t = Map.findWithDefault (S.TypeId (-1)) t mapping
+      args (S.ArgType ty) = S.ArgType (replace ty)
+      args a = a
+      long (S.LongId n as) = S.LongId n (map args as)
+      typeDecl (S.TypeDecl i l info) = S.TypeDecl (replace i) (long l) info
+      libDecl (S.LibfuncDecl i l) = S.LibfuncDecl i (long l)
+      function f = f { S.fnParamTypes = map replace (S.fnParamTypes f)
+                     , S.fnRetTypes = map replace (S.fnRetTypes f)
+                     , S.fnParams = map (fmap replace) (S.fnParams f) }
+      ns = S.progNames p
+      labels = Map.fromList [(new,name) | (old,new) <- Map.toList mapping, Just name <- [Map.lookup old (S.namesTypes ns)]]
+  pure p { S.progTypes = map typeDecl decls'
+         , S.progLibfuncs = map libDecl (S.progLibfuncs p)
+         , S.progFunctions = map function (S.progFunctions p)
+         , S.progNames = ns {S.namesTypes = labels} }
+  where
+    table = Map.fromList [(S.tdId d,d) | d <- S.progTypes p]
+    dependencies long = [t | S.ArgType t <- S.longArgs long]
+    enqueue state t
+      | Set.member t (queued state) = state
+      | otherwise = state {waiting = waiting state Seq.|> t, queued = Set.insert t (queued state)}
+    visit state = case Seq.viewl (waiting state) of
+      Seq.EmptyL -> pure (reverse (done state))
+      t Seq.:< rest ->
+        let pending = case Seq.viewr rest of
+              Seq.EmptyR -> Seq.empty
+              xs Seq.:> x -> x Seq.<| xs
+            state' = state {waiting = pending, queued = Set.delete t (queued state)}
+        in declare state' t >>= visit
+    declare state ty
+      | Set.member ty (emitted state) = pure state
+      | Just decl <- Map.lookup ty table = do
+          let children = dependencies (S.tdLong decl)
+              marked = state {emitted = Set.insert ty (emitted state)}
+              depends = S.longGeneric (S.tdLong decl) `elem` ["Struct","Enum","Snapshot","Uninitialized","NonZero"]
+          state' <- if depends then foldM declare marked children else pure (foldl' enqueue marked children)
+          pure state' {done = decl : done state'}
+      | otherwise = lowError unknownSpan ("missing type " <> decimal ty)
+
+-- Allocate function-local Sierra identifiers in first-appearance order.
+-- The ownership pass may introduce a dup before its original consumer.
+renumber :: [S.VarId] -> [S.Statement] -> [S.Statement]
+renumber params code = map statement code
+  where
+    variables (S.Return vs) = vs
+    variables (S.Invoke (S.Invocation _ vs branches)) = vs <> concatMap S.biResults branches
+    add table v
+      | Map.member v table = table
+      | otherwise = Map.insert v (S.VarId (toInteger (Map.size table))) table
+    mapping = foldl' add Map.empty (params <> concatMap variables code)
+    use v = Map.findWithDefault v v mapping
+    branch (S.BranchInfo dest vs) = S.BranchInfo dest (map use vs)
+    statement (S.Return vs) = S.Return (map use vs)
+    statement (S.Invoke (S.Invocation l vs branches)) =
+      S.Invoke (S.Invocation l (map use vs) (map branch branches))
