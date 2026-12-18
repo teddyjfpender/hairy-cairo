@@ -136,7 +136,7 @@ def reconcile(folder):
     checked_proofs(proofs)
     sources = {"corpus/" + f.parent.name: f for f in CORPUS.glob("*/program.cairo")}
     sources.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS})
-    check_floor(native, json.loads((CORPUS.parent / "native-floor.json").read_bytes()), sources)
+    check_floor(native, json.loads((ROOT / "conformance/native-floor.json").read_bytes()), sources)
     with redirect_stderr(io.StringIO()):
         require(gas.summarize(native) == spend, "gas spend disagrees with native runs")
     require(edges.keys() == spend.keys(), "different gas and transition cases")

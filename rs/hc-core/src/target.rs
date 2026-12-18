@@ -12,9 +12,9 @@ pub enum CairoTarget {
 
 impl CairoTarget {
     /// Profile used by an invocation without an explicit version.
-    pub const DEFAULT: Self = Self::V2_19_6;
+    pub const DEFAULT: Self = Self::V2_22_0;
 
-    /// Historical default for unversioned Sierra. Callers with a declared
+    /// Default for unversioned Sierra. Callers with a declared
     /// target must use that profile instead of inferring from libfunc names.
     pub const fn infer(uses_sierra_extensions: bool) -> Self {
         if uses_sierra_extensions { Self::V2_22_0 } else { Self::DEFAULT }

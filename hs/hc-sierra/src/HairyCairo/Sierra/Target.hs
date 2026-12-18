@@ -14,7 +14,7 @@ data CairoTarget = Cairo219 | Cairo222
   deriving stock (Eq, Ord, Enum, Bounded, Show)
 
 defaultCairoTarget :: CairoTarget
-defaultCairoTarget = Cairo219
+defaultCairoTarget = Cairo222
 
 -- | Parse canonical versions only. Never silently select a newer patch.
 parseTarget :: String -> Maybe CairoTarget

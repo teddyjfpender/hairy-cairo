@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_corpus import PROFILE  # noqa: E402
 from check_sierra import CASES, CORPUS, casm, circuit_v2, run  # noqa: E402
 from check_strict import check_driver  # noqa: E402
 from proof_gaps import report  # noqa: E402
@@ -153,7 +154,7 @@ def main() -> None:
     oracle, rust, haskell, checker = map(Path, sys.argv[1:5])
     with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
         work = Path(tmp)
-        floor = json.loads((CORPUS.parent / "registry-floor.json").read_bytes())
+        floor = json.loads((PROFILE / "registry-floor.json").read_bytes())
 
         def test(source: Path):
             target = work / source.parent.name
