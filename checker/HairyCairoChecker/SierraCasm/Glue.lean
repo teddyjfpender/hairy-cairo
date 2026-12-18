@@ -202,7 +202,7 @@ inductive ApStep where
 
 /-- What `ap` does after a statement. -/
 inductive Flow where
-  /-- `return`. -/
+  /-- AP endpoint, including a function consisting of an empty match. -/
   | ret
   /-- Edges: target statement and the ap step to it. -/
   | edges (es : List (Nat × ApStep))
@@ -378,16 +378,77 @@ def consumerFor : TokenKind → Impl
   | .product => .verifyMul
   | .word => .verifyU32
 
-/-- Check the next sequence of consumers against the exact token ids.
-No argument consumption or result binding can shadow a pending token. -/
+/-- Resolve only a real direct function call with a single fallthrough.
+A declaration with local libfunc semantics cannot be treated as a call. -/
+def directCallAt (p : Sierra) (md : Meta) (i : Nat) :
+    Option (SFunc × List Nat × List Nat) :=
+  match p.stmts[i]? with
+  | some (.invoke lf args [⟨none, xs⟩]) =>
+    match p.libfuncs.lookup lf with
+    | some d =>
+      if d.generic == "function_call" && (p.implFor d (metaCtx md i)).isNone then
+        (calleeOf p d).map fun f => (f, args, xs)
+      else none
+    | _ => none
+  | _ => none
+
+/-- Match a single concrete type with no generic arguments. -/
+def plainType (p : Sierra) (ty : Nat) (name : String) : Bool :=
+  (p.types.lookup ty).any fun d => d.generic == name && d.args.isEmpty
+
+/-- Require the declared result type for the helper's final stack write. -/
+def storesType (p : Sierra) (i ty : Nat) : Bool :=
+  match p.stmts[i]? with
+  | some (.invoke lf _ _) =>
+    (p.libfuncs.lookup lf).any fun d =>
+      d.generic == "store_temp" && d.args.mapM typeArg == some [ty]
+  | _ => false
+
+/-- The complete verifier function. Checking just its first statement would
+allow the callee to become ill-typed before discharging other tokens. -/
+def productBody (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (f : SFunc) : Bool :=
+  match f.params, f.rets, sourceAt p md f.entry, sourceAt p md (f.entry+1),
+      p.stmts[f.entry+2]? with
+  | [(r, rc), (t, tok)], [out], some (.verifyMul, [u,v], [⟨none, [x]⟩]),
+    some (.storeTemp, [a], [⟨none, [b]⟩]), some (.ret [z]) =>
+      (r != t && u == r && v == t && x == a && b == z) &&
+      (plainType p rc "RangeCheck" && out == rc && plainType p tok "U128MulGuarantee" &&
+        storesType p (f.entry+1) rc && mark f.entry .verifyMul && mark (f.entry+1) .storeTemp)
+  | _, _, _, _, _ => false
+
+/-- Return the range-check input, token, and range-check output for either
+the direct verifier or its fully checked out-of-line implementation. -/
+def consumerAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (i : Nat) : Option (Nat × Nat × Nat) :=
+  match sourceAt p md i with
+  | some (impl, [r,t], [⟨none, [w]⟩]) =>
+    if impl == consumerFor k && mark i impl then some (r,t,w) else none
+  | _ =>
+    match k, directCallAt p md i with
+    | .product, some (f, [r,t], [w]) => if productBody p md mark f then some (r,t,w) else none
+    | _, _ => none
+
+/-- A stack store can rebind even a live token only if it preserves the
+exact value under the same variable. -/
+def skipStore (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (i : Nat) : Nat :=
+  match sourceAt p md i with
+  | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
+    if k == .product && mark i .storeTemp && x == y then i+1 else i
+  | _ => i
+
+/-- Check the exact token IDs, allowing up to two certified stores for
+the range-check and guarantee arguments of an out-of-line verifier.
+No argument consumption or result binding may shadow a pending token. -/
 def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind) :
     Nat → List Nat → Bool
   | _, [] => true
   | i, t :: rest =>
-    match sourceAt p md i with
-    | some (impl, [r, arg], [⟨none, [w]⟩]) =>
-      impl == consumerFor k && arg == t && [w, r, t].all (fun x => !rest.contains x) &&
-        mark i impl && chainAt p md mark k (i+1) rest
+    let j := skipStore p md mark k (skipStore p md mark k i)
+    match consumerAt p md mark k j with
+    | some (r, arg, w) =>
+      arg == t && [w, r, t].all (fun x => !rest.contains x) &&
+        chainAt p md mark k (j+1) rest
     | _ => false
 
 /-- A division or multiplication can immediately discard one unused ordinary result. -/
@@ -408,7 +469,8 @@ def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : Lis
     | some (.drop, [x], [⟨none, []⟩]) =>
       !xs.contains x && mark i .drop && afterDrops p md mark xs n (i+1)
     | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
-      !xs.contains x && !xs.contains y && mark i .storeTemp && afterDrops p md mark xs n (i+1)
+      if xs.contains x then chainAt p md mark .product i xs
+      else !xs.contains x && !xs.contains y && mark i .storeTemp && afterDrops p md mark xs n (i+1)
     | some (.redepositGas k, [x], [⟨none, [y]⟩]) =>
       !xs.contains x && !xs.contains y && mark i (.redepositGas k) && afterDrops p md mark xs n (i+1)
     | some (.pricedRefund false d k counts, [x], [⟨none, [y]⟩]) =>
@@ -435,9 +497,9 @@ def inversionMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i :
   | some (.inverse, _, _) => false
   | _ => true
 
-/-- A unique incoming Sierra edge, excluding every direct function entry. -/
-private def soleIncoming (p : Sierra) (target : Nat) : Option (Nat × Nat × SBranch) := do
-  guard (!p.funcs.any (·.entry == target))
+/-- Each node on an empty-payload path has at most one incoming edge. -/
+private def uniqueIncoming (p : Sierra) (target : Nat) :
+    Option (Option (Nat × Nat × SBranch)) := do
   let mut result := none
   for i in [:p.stmts.size] do
     if let some (.invoke _ _ bs) := p.stmts[i]? then
@@ -445,28 +507,49 @@ private def soleIncoming (p : Sierra) (target : Nat) : Option (Nat × Nat × SBr
         if b.target.getD (i+1) == target then
           guard result.isNone
           result := some (i, k, b)
-  result
+  return result
 
-/-- Only a certified carrier match can supply the uninhabited payload.
-This checks provenance, not runtime typing of arbitrary caller data. -/
+/-- An uninhabited payload must be an explicit typed parameter or come from
+a certified carrier match. Intervening operations must be certified, have
+a single fallthrough, and preserve the payload. This checks provenance,
+not runtime typing of arbitrary caller data. -/
 private def emptyArm (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) :
     Option Unit := do
   let .invoke child [x] [] ← p.stmts[i]? | none
   let [ty] ← (← p.libfuncs.lookup child).args.mapM typeArg | none
-  let (align, _, edge) ← soleIncoming p i
-  let (.branchAlign n, [], [⟨none, []⟩]) ← sourceAt p md align | none
-  guard (edge.results.isEmpty && mark align (.branchAlign n))
-  let (parent, k, arm) ← soleIncoming p align
-  guard (arm.results == [x])
-  let .invoke lf [_] bs ← p.stmts[parent]? | none
-  let d ← p.libfuncs.lookup lf
-  guard (d.generic == "enum_match")
-  let [carrier] ← d.args.mapM typeArg | none
-  let user :: fields := (← p.types.lookup carrier).args | none
-  guard ((user.getObjVal? "UserType").isOk && fields.length == bs.length)
-  guard ((fields[k]? >>= typeArg) == some ty)
-  let (op, _, _) ← sourceAt p md parent
-  guard (mark parent op)
+  let mut target := i
+  let mut aligned := false
+  for _ in [:i+1] do
+    let edge ← uniqueIncoming p target
+    match p.funcs.filter (·.entry == target) with
+    | [f] =>
+      guard (target == i && edge.isNone && f.params.filter (·.1 == x) == [(x, ty)])
+      return ()
+    | [] => pure ()
+    | _ => none
+    let some (parent, k, arm) := edge | none
+    let .invoke lf args bs ← p.stmts[parent]? | none
+    let d ← p.libfuncs.lookup lf
+    let (op, _, _) ← sourceAt p md parent
+    guard (mark parent op)
+    if aligned then
+      guard (arm.results == [x] && args.length == 1)
+      guard (d.generic == "enum_match" || d.generic == "enum_snapshot_match")
+      let [carrier] ← d.args.mapM typeArg | none
+      let user :: fields := (← p.types.lookup carrier).args | none
+      guard ((user.getObjVal? "UserType").isOk && fields.length == bs.length)
+      guard ((fields[k]? >>= typeArg) == some ty)
+      return ()
+    let [⟨none, outs⟩] := bs | none
+    guard (!args.contains x && !outs.contains x)
+    if d.generic == "branch_align" then
+      guard (d.args.isEmpty && args.isEmpty && outs.isEmpty)
+      aligned := true
+    else
+      guard (["disable_ap_tracking", "store_temp", "redeposit_gas", "const_as_immediate",
+        "array_append"].contains d.generic)
+    target := parent
+  none
 
 /-- Source-level shape and variable checks. A partial certificate must
 also mark each required statement as certified. -/
@@ -563,6 +646,12 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
       for (j, s', n') in as do
         if i < j && s < s' + n' && s' < s + n then
           throw s!"OBL-GLUE-FRAME: statements {i} and {j}: locals overlap"
+
+/-- A zero-variant match alone consumes no cells, in both versions of the
+enum ABI. This is an AP accounting endpoint, never a Sierra return. -/
+def emptyMatch : Impl → Bool
+  | .enumMatchZero | .enumV2 _ [] _ => true
+  | _ => false
 
 /-- Runs every glue check; the first failure is reported with its obligation id. -/
 def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
@@ -792,8 +881,13 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           for (o, b) in outs.zip cs.branches do
             unless o.1 == b.apChange && o.2 == b.refsOut do
               throw s!"statement {i}: certificate branch disagrees with the implementation"
-          flows := flows.set! i (.edges ((comp.branches.zip sbranches).map fun (br, sb) =>
-            (sb.target.getD (i + 1), if revokes then .unknown else .known br.apChange)))
+          -- A standalone empty match has no exits. V2 emits an impossible equality.
+          -- Upstream assigns its function an AP change of zero. This
+          -- concerns accounting only. Its Sierra meaning still has no return.
+          let terminal := emptyMatch impl && p.funcs.any (·.entry == i)
+          let edges := (comp.branches.zip sbranches).map fun (br, sb) =>
+            (sb.target.getD (i + 1), if revokes then ApStep.unknown else .known br.apChange)
+          flows := flows.set! i (if terminal then .ret else .edges edges)
           claimed := (cs.pc, cs.pc + size, some impl.lemmaName) :: claimed
           match impl with
           | .allocLocal slot k => allocs := (i, slot, k) :: allocs

@@ -1,15 +1,17 @@
 -- | Starknet storage paths are handles, not the stored values. A direct
 -- member starts with its selector, each map key updates a Pedersen hash,
 -- and the final address is normalized before the storage syscall.
-module HairyCairo.Front.Typecheck.Storage (project, dispatch) where
+module HairyCairo.Front.Typecheck.Storage (project, dispatch, materialize) where
 
 import Control.Monad (forM, forM_, unless, when)
+import Data.Foldable (foldrM)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Expand.Starknet (storageSelector)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
@@ -25,14 +27,31 @@ import HairyCairo.Sierra.Program (UserTypeId (..))
 storage :: [Text]
 storage = ["core","starknet","storage"]
 
-baseName, pathName, mutableName, mapName :: QualName
+baseName, pathName, pendingName, flatName, mutableName, mapName :: QualName
 baseName = QualName (storage <> ["storage_base","StorageBase"])
 pathName = QualName (storage <> ["StoragePath"])
+pendingName = QualName (storage <> ["PendingStoragePath"])
+flatName = QualName (storage <> ["storage_base","FlattenedStorage"])
 mutableName = QualName (storage <> ["Mutable"])
 mapName = QualName (storage <> ["map","Map"])
 
 handle :: QualName -> Bool -> Ty -> Ty
 handle q mutable t = TyCon q [GType (if mutable then TyCon mutableName [GType t] else t)]
+
+contents :: Ty -> (Bool,Ty)
+contents (TyCon name [GType t]) | name == mutableName = (True,t)
+contents t = (False,t)
+
+-- PendingStoragePath retains its key until the next projection, map
+-- lookup or storage access. The receiver may itself be an effectful call.
+digestOf :: Span -> QualName -> Expr -> TC Expr
+digestOf sp family value
+  | family == baseName = pure (Expr felt sp (EMember value 0))
+  | family == pendingName = once sp value $ \x ->
+      pure (intrinsic sp "pedersen" felt [digest x,Expr felt sp (EMember x 1)])
+  | otherwise = pure (digest value)
+  where
+    digest x = Expr felt sp (EMember (Expr hashState sp (EMember x 0)) 0)
 
 -- Physical fields, including substates, have priority over this implicit
 -- projection. Only plugin state declarations have an associated Storage.
@@ -46,20 +65,39 @@ project env sp state field = do
       , Just (Definition _ (S.ItemModule _ attrs _ _ _) _) <- Map.lookup (QualName ns) (items (index env))
       , any ((== ["starknet",marker]) . S.pathIdents . S.attrPath) attrs
       , let valueTy = TyCon (QualName (ns <> ["Storage"])) []
-      , Just (False, fields) <- shape (declarations env) valueTy
-      , Just member <- lookup field fields -> do
-          checkField env sp valueTy field
+      -> do
           let mutable = ty == peel ty
           when (mutable && not (Projection.isTemporary state)) $ do
             _ <- Projection.mutableRef env state
             pure ()
-          let UserTypeId selector = userTypeId (T.unpack field)
-              base = handle baseName mutable member
-              address = Expr felt sp (ELit selector)
-              value = Expr base sp (EConstruct baseName [address])
-              evaluated = if mutable then borrow state else state
-          pure (Expr base sp (ESeq evaluated value))
-    _ -> semError sp ("unknown field " <> field)
+          projectField valueTy mutable Nothing (if mutable then borrow state else state)
+    TyCon family [GType payload] | family `elem` [baseName,pathName,pendingName,flatName] -> do
+      let (mutable,valueTy) = contents payload
+          parent = if family == flatName then Nothing else Just family
+          source = if ty == peel ty then state else Expr (peel ty) sp (EDesnap state)
+      projectField valueTy mutable parent source
+    _ -> unknown
+  where
+    unknown = semError sp ("unknown field " <> field)
+    projectField valueTy@(TyCon owner _) mutable parent source
+      | Just (Definition _ (S.ItemStruct _ attrs _ _ _ members') _) <- Map.lookup owner (items (index env))
+      , any ((`elem` [["starknet","storage_node"],["storage"]]) . S.pathIdents . S.attrPath) attrs
+      , Just (False, fields) <- shape (declarations env) valueTy
+      , Just member <- lookup field fields
+      , [declaration] <- [m | m@(S.Member _ _ _ key _) <- members', S.identText key == field] = do
+          checkField env sp valueTy field
+          selector <- syntax (storageSelector declaration)
+          let key name = let UserTypeId hash = userTypeId (T.unpack name) in Expr felt sp (ELit hash)
+              construct family args = Expr (handle family mutable member) sp (EConstruct family args)
+          case parent of
+            Nothing -> do
+              let value = maybe (construct flatName []) (\name -> construct baseName [key name]) selector
+              pure (Expr (exprTy value) sp (ESeq source value))
+            Just family -> do
+              digest <- digestOf sp family source
+              let seed = Expr hashState sp (EConstruct hashName [digest])
+              pure (maybe (construct pathName [seed]) (\name -> construct pendingName [seed,key name]) selector)
+    projectField _ _ _ _ = unknown
 
 -- The map key and assigned value are evaluated in source order. A two-cell
 -- u256 write may use each twice, so bind both before executing any syscall.
@@ -70,14 +108,43 @@ once sp value body = do
   pure (Expr (exprTy work) sp (ELet (PBind key) value work))
 
 dispatch :: Env -> Span -> QualName -> Bool -> S.Path Span -> [S.Arg Span] -> [Expr] -> TC (Maybe Expr)
+dispatch env sp q False path raw args
+  | itemScope q `elem` [["core","starknet","Store"],["core","starknet","storage_access","Store"]]
+  , let op = lastName q
+  , op `elem` ["read","read_at_offset","write","write_at_offset","size"] = do
+      let methodArgs = reverse (S.pathSegments path)
+          params = concat [S.gaArgs gs | S.Segment _ _ (Just gs) <- drop 1 methodArgs]
+      case methodArgs of
+        S.Segment _ _ (Just _) : _ -> semError sp "E2163: Store methods take no generic arguments"
+        _ -> pure ()
+      value <- case params of
+        [] -> freshType
+        [S.GenericArgUnnamed _ ty] -> parseType env ty
+        [S.GenericArgNamed _ name ty] | S.identText name == "T" -> parseType env ty
+        _ -> semError sp "E2163: expected one Store type argument"
+      let write = "write" `T.isPrefixOf` op
+          signature = if op == "size" then [] else
+            [("address_domain",uint 32),("base",Named "StorageBaseAddress")] <>
+            [("offset",uint 8) | "_at_offset" `T.isSuffixOf` op] <> [("value",value) | write]
+          output = if op == "size" then uint 8 else result (if write then unit else value) (array felt)
+      unless (length raw == length signature) (semError sp "E2030: incorrect number of Store arguments")
+      forM_ (zip3 signature raw args) $ \((label,ty),S.Arg site mods clause,x) -> do
+        unless (null mods) (semError site "unexpected Store argument modifier")
+        let check key = unless (S.identText key == label) (semError site ("E2124: expected " <> label))
+        case clause of
+          S.ArgNamed _ key _ -> check key
+          S.ArgFieldInitShorthand _ key -> check key
+          _ -> pure ()
+        unify site ty (exprTy x)
+      -- Store::read often acquires its type through a subsequent expect,
+      -- unwrap_syscall or match. Resolve the layout after inference closes.
+      pure (Just (Expr output sp (EIntrinsic ("starknet_store_" <> op) [GType value] args)))
 dispatch env sp q method path raw (receiver : args)
   | operation `elem` ["read","write","entry"] = do
       ty <- walk (exprTy receiver)
       case peel ty of
-        TyCon family [GType payload] | family `elem` [baseName,pathName] -> do
-          let (mutable, value) = case payload of
-                TyCon name [GType t] | name == mutableName -> (True,t)
-                _ -> (False,payload)
+        TyCon family [GType payload] | family `elem` [baseName,pathName,pendingName] -> do
+          let (mutable, value) = contents payload
               writing = operation == "write"
               keyed = case value of
                 TyCon name [GType key,GType output] | name == mapName -> Just (key,output)
@@ -113,8 +180,7 @@ dispatch env sp q method path raw (receiver : args)
           let source = case ty of
                 TySnapshot inner -> Expr inner sp (EDesnap receiver)
                 _ -> receiver
-              field t x = Expr t sp (EMember x 0)
-              seed = if family == baseName then field felt source else field felt (field hashState source)
+          seed <- digestOf sp family source
           case (keyed,args) of
             (Nothing,_) | operation == "entry" -> semError sp "E0002: expected storage map"
             (Nothing,_) -> Just <$> access env sp seed value args
@@ -179,6 +245,7 @@ packingError t@(Named name)
       Just ("Store" <> T.toUpper (T.take 1 name) <> T.drop 1 name <> " - non " <> name)
   | name `elem` ["StorageAddress","ContractAddress","ClassHash"] = Just ("Non " <> name)
   | name == "bytes31" = Just "StoreBytes31 - non bytes31"
+  | name == "EthAddress" = Just "StoreEthAddress - non u160"
 packingError _ = Nothing
 
 unpack :: Span -> Ty -> Expr -> TC Expr
@@ -277,39 +344,104 @@ layout env sp = fmap snd . tree Set.empty 0
 access :: Env -> Span -> Expr -> Ty -> [Expr] -> TC Expr
 access env sp digest valueTy args = do
   plan <- layout env sp valueTy
-  let baseTy = Named "StorageBaseAddress"
-      addressTy = Named "StorageAddress"
-      zero = Expr (uint 32) sp (ELit 0)
-      base = intrinsic sp "storage_base_address_from_felt252" baseTy [digest]
-      address pointer 0 = intrinsic sp "storage_address_from_base" addressTy [pointer]
-      address pointer offset = intrinsic sp "storage_address_from_base_and_offset" addressTy
-        [pointer,Expr (uint 8) sp (ELit offset)]
-      invoke name output inputs = intrinsic sp "unwrap_syscall" output
-        [intrinsic sp name (result output (array felt)) inputs]
+  let zero = Expr (uint 32) sp (ELit 0)
+      base = intrinsic sp "storage_base_address_from_felt252" (Named "StorageBaseAddress") [digest]
+  transfer sp Unwrap zero base Nothing plan args
+
+data FailureMode = Unwrap | Propagate
+
+-- Direct calls expose the SyscallResult, including all error data. Bind
+-- their inputs once in source order, even when a layout has zero cells.
+materialize :: Env -> Span -> Text -> Ty -> [Expr] -> TC ExprKind
+materialize env sp op valueTy args = do
+  plan <- layout env sp valueTy
+  let width (Cell t)
+        | t `elem` [felt,bool] || packingError t /= Nothing = pure 1
+        | otherwise = outside sp ("storage size for " <> tyName t)
+      width (Optional _ child) = (+1) <$> width child
+      width (Packed _ _ _ child) = width child
+      width (Product _ fields) = sum <$> traverse (\(_,_,child) -> width child) fields
+      withOffset rest work = case rest of
+        off : values | "_at_offset" `T.isSuffixOf` op -> once sp off $ \x -> work (Just x) values
+        _ -> work Nothing rest
+  case args of
+    [] | op == "size" -> ELit <$> width plan
+    domain : base : rest -> fmap exprKind $ once sp domain $ \d ->
+      once sp base $ \b -> withOffset rest $ \off values ->
+        transfer sp Propagate d b off plan values
+    _ -> semError sp "invalid Store call"
+
+transfer :: Span -> FailureMode -> Expr -> Expr -> Maybe Expr -> Layout -> [Expr] -> TC Expr
+transfer sp mode domain base start plan args = do
+  let addressTy = Named "StorageAddress"
+      address pointer offset = case (start,offset) of
+        (Nothing,0) -> intrinsic sp "storage_address_from_base" addressTy [pointer]
+        _ -> let delta = Expr (uint 8) sp (ELit offset)
+                 off = case start of
+                   Nothing -> delta
+                   Just x | offset == 0 -> x
+                          | otherwise -> intrinsic sp "add" (uint 8) [x,delta]
+             in intrinsic sp "storage_address_from_base_and_offset" addressTy [pointer,off]
+      failure = array felt
+      outcome t = case mode of Unwrap -> t; Propagate -> result t failure
+      resultName = QualName ["Result"]
+      success x = case mode of
+        Unwrap -> x
+        Propagate -> Expr (outcome (exprTy x)) sp (EEnumVariant resultName 0 x)
+      invoke name output inputs =
+        let raw = intrinsic sp name (result output failure) (domain : inputs)
+        in case mode of
+          Unwrap -> intrinsic sp "unwrap_syscall" output [raw]
+          Propagate -> raw
+      -- Bind a successful component before accessing its successor. A
+      -- failed cell skips all remaining cells and preserves the error array.
+      continue input next = case mode of
+        Unwrap -> next input
+        Propagate -> case exprTy input of
+          App2 "Result" ty _ -> do
+            x <- newVar
+            err <- newVar
+            ok <- next (Expr ty sp (EVar x))
+            let output = exprTy ok
+                bad = Expr output sp (EEnumVariant resultName 1 (Expr failure sp (EVar err)))
+            pure (Expr output sp (EMatch input
+              [ MatchArmC (PVariant resultName 0 (PBind x)) ok
+              , MatchArmC (PVariant resultName 1 (PBind err)) bad ]))
+          _ -> semError sp "invalid storage result type"
+      followed a b = case mode of
+        Unwrap -> pure (Expr unit sp (ESeq a b))
+        Propagate -> continue a (const (pure b))
       -- The on-chain representation reverses Option's Sierra variant
       -- indices. Only the tag is written for None, leaving the payload alone.
       opt = QualName ["Option"]
       bit n = Expr felt sp (ELit n)
-      load pointer i (Cell t) = unpack sp t (invoke "storage_read_syscall" felt [zero,address pointer i])
+      load pointer i (Cell t) = continue (invoke "storage_read_syscall" felt [address pointer i]) $ \word ->
+        success <$> unpack sp t word
       load pointer i (Packed t (QualName path) params sub) = do
         encoded <- load pointer i sub
-        pure (Expr t sp (ECall (CallFn (QualName (path <> ["unpack"])) params) [encoded]))
+        continue encoded $ \value ->
+          pure (success (Expr t sp (ECall (CallFn (QualName (path <> ["unpack"])) params) [value])))
       load pointer i (Optional t sub) = do
         tag <- load pointer i (Cell felt)
-        once sp tag $ \idx -> do
+        continue tag $ \word -> once sp word $ \idx -> do
           value <- load pointer (i+1) sub
+          some <- continue value $ \x -> pure (success (Expr (option t) sp (EEnumVariant opt 0 x)))
           let branch n = intrinsic sp "eq" bool [idx,bit n]
-              some = Expr (option t) sp (EEnumVariant opt 0 value)
-              none = Expr (option t) sp (EEnumVariant opt 1 (Expr unit sp (ETuple [])))
+              none = success (Expr (option t) sp (EEnumVariant opt 1 (Expr unit sp (ETuple []))))
               bad = intrinsic sp "panic_with_felt252" never [bit (shortString "Incorrect index:")]
-              alt = Expr (option t) sp (EIf (branch 0) none bad)
-          pure (Expr (option t) sp (EIf (branch 1) some alt))
-      load pointer _ (Product t fields) = do
-        parts <- forM fields $ \(_,off,sub) -> load pointer off sub
-        pure (Expr t sp (case t of TyCon q _ -> EConstruct q parts; _ -> ETuple parts))
+              alt = Expr (outcome (option t)) sp (EIf (branch 0) none bad)
+          pure (Expr (outcome (option t)) sp (EIf (branch 1) some alt))
+      load pointer _ (Product t fields) = gather [] fields
+        where
+          gather saved [] =
+            let parts = reverse saved
+            in pure (success (Expr t sp (case t of TyCon q _ -> EConstruct q parts; _ -> ETuple parts)))
+          gather saved ((_,off,sub):rest) = do
+            value <- load pointer off sub
+            continue value $ \x -> gather (x:saved) rest
       store pointer i (Cell t) x = do
         word <- pack sp t x
-        pure (invoke "storage_write_syscall" unit [zero,address pointer i,word])
+        pure (invoke "storage_write_syscall" unit [address pointer i,word])
       store pointer i (Packed _ (QualName path) params sub) x = do
         let conv = CallFn (QualName (path <> ["pack"])) params
             encoded = Expr (layoutType sub) sp (ECall conv [x])
@@ -319,19 +451,20 @@ access env sp digest valueTy args = do
         present <- store pointer i (Cell felt) (bit 1)
         payload <- store pointer (i+1) sub (Expr t sp (EVar key))
         missing <- store pointer i (Cell felt) (bit 0)
-        pure (Expr unit sp (EMatch x
-          [ MatchArmC (PVariant opt 0 (PBind key)) (Expr unit sp (ESeq present payload))
+        both <- followed present payload
+        pure (Expr (outcome unit) sp (EMatch x
+          [ MatchArmC (PVariant opt 0 (PBind key)) both
           , MatchArmC (PVariant opt 1 PWild) missing ]))
       store pointer _ (Product _ fields) x = do
         writes <- forM fields $ \(i,off,sub) -> do
           store pointer off sub (Expr (layoutType sub) sp (EMember x i))
-        pure (foldr (\a b -> Expr unit sp (ESeq a b)) (Expr unit sp (ETuple [])) writes)
+        foldrM followed (success (Expr unit sp (ETuple []))) writes
   case args of
     [] -> case plan of
       Cell _ -> load base 0 plan
       _ -> once sp base $ \pointer -> load pointer 0 plan
     [value] -> do
-      unify sp (exprTy value) valueTy
+      unify sp (exprTy value) (layoutType plan)
       case plan of
         Cell _ -> store base 0 plan value
         _ -> once sp base $ \pointer -> once sp value (store pointer 0 plan)

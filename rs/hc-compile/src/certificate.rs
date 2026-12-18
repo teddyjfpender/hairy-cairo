@@ -106,30 +106,93 @@ fn empty_arm(program: &SierraProgram, idx: usize) -> Option<bool> {
             )
         })
     });
-    let (parent, arm) = hc_core::claims::empty_path(idx, entries, edges)?;
     let at = |i: usize| {
         let Statement::Invoke(inv) = program.statements.get(i)? else { return None };
         let long = program.libfunc(inv.libfunc)?;
         Some((inv, long.generic.as_str(), long.args.as_slice()))
     };
     let (child, "enum_match", [GenericArg::Type(ty)]) = at(idx)? else { return None };
-    let (align, "branch_align", []) = at(idx.checked_sub(1)?)? else { return None };
-    let (outer, "enum_match", [GenericArg::Type(carrier)]) = at(parent)? else { return None };
-    let [next] = align.branches.as_slice() else { return None };
+    let [x] = child.args.as_slice() else { return None };
+    if !child.branches.is_empty() {
+        return None;
+    }
+    let step = |i| {
+        let (inv, generic, args) = at(i)?;
+        let [next] = inv.branches.as_slice() else { return None };
+        if !matches!(next.target, Fallthrough)
+            || inv.args.contains(x)
+            || next.results.contains(x)
+            || (generic == "branch_align"
+                && !(args.is_empty() && inv.args.is_empty() && next.results.is_empty()))
+        {
+            return None;
+        }
+        Some(generic)
+    };
+    let origin = hc_core::claims::empty_path(idx, &entries, &edges, step)?;
+    let hc_core::claims::EmptyOrigin::Carrier(parent, arm) = origin else {
+        let mut funcs = program.functions.iter().filter(|f| f.entry == idx);
+        let mut params = funcs.next()?.params.iter().filter(|(v, _)| v == x);
+        return Some(funcs.next().is_none() && params.next()?.1 == *ty && params.next().is_none());
+    };
+    let (outer, "enum_match" | "enum_snapshot_match", [GenericArg::Type(carrier)]) = at(parent)?
+    else {
+        return None;
+    };
     let long = long_of(program, *carrier)?;
     let [GenericArg::UserType(_), fields @ ..] = long.args.as_slice() else { return None };
     Some(
         long.generic == "Enum"
-            && child.args.len() == 1
-            && child.branches.is_empty()
-            && align.args.is_empty()
-            && matches!(next.target, Fallthrough)
-            && next.results.is_empty()
             && outer.args.len() == 1
             && (1..=127).contains(&fields.len())
             && fields.len() == outer.branches.len()
-            && matches!(fields.get(arm),Some(GenericArg::Type(field)) if field==ty)
+            && matches!(fields.get(arm), Some(GenericArg::Type(field)) if field == ty)
             && outer.branches.get(arm)?.results == child.args,
+    )
+}
+
+/// Accept only the exact three-statement verifier, including argument order
+/// and the checker's mandatory RC store and return.
+fn product_call(program: &SierraProgram, args: &[GenericArg]) -> Option<bool> {
+    let [GenericArg::UserFunc(id)] = args else { return None };
+    let function = program.functions.iter().find(|function| function.id == *id)?;
+    let [(rc_param, rc), (token_param, token)] = function.params.as_slice() else { return None };
+    let entry = function.entry;
+    let name = |ty| {
+        let ty = long_of(program, ty)?;
+        ty.args.is_empty().then_some(ty.generic.as_str())
+    };
+    if rc_param == token_param
+        || function.ret_types.as_slice() != [*rc]
+        || name(*rc)? != "RangeCheck"
+        || name(*token)? != "U128MulGuarantee"
+    {
+        return None;
+    }
+    let at = |i: usize| {
+        let Statement::Invoke(inv) = program.statements.get(i)? else { return None };
+        let [branch] = inv.branches.as_slice() else { return None };
+        let long = program.libfunc(inv.libfunc)?;
+        matches!(branch.target, hc_sierra::BranchTarget::Fallthrough).then_some((
+            long.generic.as_str(),
+            long.args.as_slice(),
+            inv.args.as_slice(),
+            branch.results.as_slice(),
+        ))
+    };
+    let ("u128_mul_guarantee_verify", [], [rc_arg, token_arg], [verified]) = at(entry)? else {
+        return None;
+    };
+    let ("store_temp", [GenericArg::Type(saved)], [source], [stored]) = at(entry + 1)? else {
+        return None;
+    };
+    let Statement::Return(out) = program.statements.get(entry + 2)? else { return None };
+    Some(
+        rc_arg == rc_param
+            && token_arg == token_param
+            && source == verified
+            && saved == rc
+            && out.as_slice() == std::slice::from_ref(stored),
     )
 }
 
@@ -152,6 +215,10 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
         match (id, args, inv.args.as_slice(), outputs) {
             ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
+            ("store_temp", [GenericArg::Type(_)], [x], [y]) if x == y => Some(Consumer::Save(x)),
+            ("function_call", _, [r, t], [w]) if product_call(program, args)? => {
+                Some(Consumer::Product(r, t, w))
+            }
             ("store_temp", [GenericArg::Type(_)], [x], [y]) | ("redeposit_gas", [], [x], [y]) => {
                 Some(Consumer::Unary(x, y))
             }
@@ -418,7 +485,7 @@ fn downcast_claim(
     let (fl, fu) = checker_range(prog, *src)?;
     let bound = BigInt::from(1) << 128_u32;
     let zero = BigInt::from(0);
-    if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
+    if fl >= -&bound && fl < tl && tl < tu && tu > zero && tu < fu && fu <= bound {
         return Some("downcast_both");
     }
     if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {

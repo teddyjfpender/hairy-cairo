@@ -15,7 +15,7 @@
 //! branch. This enforces the upstream nonnegative balance and merge rules
 //! independently for the builtin tokens and the Const cost.
 
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
@@ -23,6 +23,7 @@ use num_bigint::BigInt;
 use num_traits::Zero;
 
 use crate::ap_change::reverse_topological;
+use crate::decl_cache::DeclCache;
 use crate::edges::Edges;
 use crate::registry::{
     DivRemAlgorithm, FeltOp, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
@@ -637,7 +638,7 @@ impl GasGraph {
     pub(crate) fn new(prog: &SierraProgram, reg: &Registry) -> Result<Self, String> {
         let n = prog.statements.len();
         let mut costs = Vec::with_capacity(n);
-        let mut declarations = BTreeMap::new();
+        let mut declarations = DeclCache::new(prog.libfuncs.len());
         let empty: Rc<[BranchCost]> = Rc::from([]);
         let mut targets = Edges::new(n);
         for (i, st) in prog.statements.iter().enumerate() {
@@ -647,20 +648,17 @@ impl GasGraph {
                     targets.push([]);
                 }
                 Statement::Invoke(inv) => {
-                    let cs = match declarations.entry(inv.libfunc) {
-                        Entry::Occupied(e) => Rc::clone(e.get()),
-                        Entry::Vacant(e) => {
+                    let cs: &Rc<[BranchCost]> =
+                        declarations.get_or_try_init(inv.libfunc, || {
                             let lf = reg
                                 .libfunc(inv.libfunc)
                                 .ok_or_else(|| format!("unknown libfunc at statement {i}"))?;
-                            let table: Rc<[BranchCost]> = libfunc_costs(reg, lf)?.into();
-                            Rc::clone(e.insert(table))
-                        }
-                    };
+                            libfunc_costs(reg, lf).map(Rc::from)
+                        })?;
                     if cs.len() != inv.branches.len() {
                         return Err(format!("gas branch count mismatch at statement {i}"));
                     }
-                    costs.push(cs);
+                    costs.push(Rc::clone(cs));
                     targets.push(inv.branches.iter().map(|b| next_statement(i, b.target)));
                 }
             }

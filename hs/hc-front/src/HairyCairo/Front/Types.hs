@@ -10,7 +10,7 @@ module HairyCairo.Front.Types
   , array, box, option, result, nonzero, panicData, panicResult, builtinCosts
   , members, variants, shape, typedArgs, substitute, freeTypes, mapArgsM
   , copyable, droppable, destructible, dictValue, hasTrait, derivedTrait, sierraCopy, sierraDrop, peel
-  , execution, curveName
+  , execution, infoType, curveName
   , decimal, shortString, shortStringBytes, unknownSpan
   ) where
 
@@ -98,6 +98,8 @@ tyName = \case
       , ("Felt252DictEntry", "dict"), ("SquashedFelt252Dict", "dict")
       , ("EcPoint", "ec"), ("EcState", "ec"), ("qm31", "qm31")
       , ("ContractAddress", "starknet::contract_address"), ("ClassHash", "starknet::class_hash")
+      , ("EthAddress", "starknet::eth_address")
+      , ("Call", "starknet::account")
       , ("Secp256k1Point", "starknet::secp256k1"), ("Secp256r1Point","starknet::secp256r1")
       , ("StorageAddress", "starknet::storage_access"), ("StorageBaseAddress", "starknet::storage_access")
       ]
@@ -223,8 +225,12 @@ shape types = \case
   TyCon (QualName ["core","gas","BuiltinCosts"]) [] -> Just (False, [])
   TyCon (QualName ["core","starknet","storage","storage_base","StorageBase"]) [_] ->
     Just (False, [("__base_address__",felt)])
+  TyCon (QualName ["core","starknet","storage","storage_base","FlattenedStorage"]) [_] ->
+    Just (False, [])
   TyCon (QualName ["core","starknet","storage","StoragePath"]) [_] ->
     Just (False, [("__hash_state__",TyCon (QualName ["core","pedersen","HashState"]) [])])
+  TyCon (QualName ["core","starknet","storage","PendingStoragePath"]) [_] ->
+    Just (False, [("__hash_state__",TyCon (QualName ["core","pedersen","HashState"]) []),("__pending_key__",felt)])
   TyCon (QualName ["core","pedersen","HashState"]) [] -> Just (False, [("state",felt)])
   Named "u256" -> Just (False, [("low", uint 128), ("high", uint 128)])
   Named "u384" -> Just (False, [("limb" <> decimal k, u96) | k <- [0 .. 3 :: Int]])
@@ -236,6 +242,8 @@ shape types = \case
   Named "PoseidonState" -> Just (False, [("s0", felt),("s1",felt),("s2",felt),("odd",bool)])
   Named "Error" -> Just (False, [])
   Named "Formatter" -> Just (False, [("buffer", Named "ByteArray")])
+  Named "EthAddress" -> Just (False, [("address", felt)])
+  Named "Call" -> Just (False, [("to",Named "ContractAddress"),("selector",felt),("calldata",App "Span" felt)])
   Named "Panic" -> Just (False, [])
   App "PanicResult" t -> Just (True, [("Ok", t), ("Err", panicData)])
   App "FromNullableResult" t -> Just (True, [("Null", unit), ("NotNull", box t)])
@@ -325,7 +333,7 @@ meets ds program = go Set.empty
            in case t of
               TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
               TyCon (QualName ("core":"starknet":"storage":ns)) _ | Just _ <- program ->
-                ns `elem` [["storage_base","StorageBase"],["StoragePath"],["StoragePointer"],["StoragePointer0Offset"],
+                ns `elem` [["storage_base","StorageBase"],["StoragePath"],["PendingStoragePath"],["StoragePointer"],["StoragePointer0Offset"],
                             ["storage_base","FlattenedStorage"]] && tr `elem` ["Copy","Drop"]
               App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
               App "Box" x -> rec x
@@ -348,6 +356,9 @@ meets ds program = go Set.empty
               _ | nameOf t `elem` ["CircuitInputAccumulator","CircuitPartialOutputs","CircuitData"] -> tr == "Drop"
                 | nameOf t `elem` ["U96Guarantee","U96LimbsLtGuarantee","CircuitFailureGuarantee"] || circuitType t -> False
               Named "Error" | Just _ <- program -> tr == "Drop"
+              Named "Call" | Just _ <- program -> tr `elem` ["Copy","Drop"]
+              TyCon (QualName ("core":"starknet":"info":_)) [] | Just _ <- program, Just _ <- executionFields t ->
+                tr `elem` ["Copy","Drop"]
               Named "GasReserve" -> tr == "Drop"
               Named n | n `elem` ["RangeCheck","RangeCheck96","Bitwise","GasBuiltin","System","Pedersen","Poseidon","EcOp","SegmentArena","AddMod","MulMod","U128MulGuarantee"] -> False
               TyCon q _ | Just p <- program, Just ts <- Map.lookup q (progDerives p) ->

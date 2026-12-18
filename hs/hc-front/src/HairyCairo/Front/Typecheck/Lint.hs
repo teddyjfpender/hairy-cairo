@@ -86,6 +86,13 @@ checkField env sp ty field = walk ty >>= inspect
   where
     table = index env
     inspect (TySnapshot t) = inspect t
+    inspect (TyCon (QualName ["EthAddress"]) []) =
+      unless (visibleFrom table (scope env) ["core","starknet","eth_address"] S.VisDefault)
+        (semError sp ("E2059: private struct member " <> field))
+    inspect (TyCon (QualName ["core","starknet","storage",name]) [_])
+      | name `elem` ["StoragePath","PendingStoragePath"] =
+        unless (visibleFrom table (scope env) ["core","starknet","storage"] S.VisDefault)
+          (semError sp ("E2059: private struct member " <> field))
     inspect t | nameOf t `elem` ["RangeIterator","RangeInclusiveIterator","ArrayIter","SpanIter","OptionIter",
                                   "Take","Enumerate","Map","Zip","Peekable"]
               , TyCon (QualName [_]) _ <- t =

@@ -76,21 +76,99 @@ theorem meaning_of_deferredAt {p : Sierra} {md : Meta} {i : Nat}
 theorem consumerFor_sem (k : TokenKind) :
     (consumerFor k).sem = fun _ => k.verifier := by cases k <;> rfl
 
+theorem meaning_of_directCallAt {p : Sierra} {md : Meta} {i : Nat} {f : SFunc}
+    {args xs : List Nat} (h : directCallAt p md i = some (f, args, xs)) :
+    meaning p md i = some (.call f.entry (f.params.map (·.1)) args xs) := by
+  unfold directCallAt at h
+  split at h
+  case h_2 => cases h
+  rename_i lf as bs stmt
+  split at h
+  case h_2 => cases h
+  rename_i decl lookup
+  split at h
+  case isFalse => cases h
+  rename_i ok
+  have empty := (Bool.and_eq_true _ _ |>.mp ok).2
+  simp only [Option.isNone_iff_eq_none] at empty
+  cases target : calleeOf p decl with
+  | none => rw [target] at h; cases h
+  | some targetFunc =>
+    rw [target] at h
+    cases h
+    simp only [meaning, stmt, lookup, empty, target]
+
+theorem productBody_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool} {f : SFunc}
+    (h : productBody p md mark f = true) :
+    ∃ r t, f.params.map (·.1) = [r,t] ∧
+      Chain.VerifyBody (meaning p md) .product f.entry r t := by
+  unfold productBody at h
+  split at h
+  case h_2 => cases h
+  rename_i r rc t tok out u v x a b z params _ verify store done
+  have shape := (Bool.and_eq_true _ _ |>.mp h).1
+  simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at shape
+  obtain ⟨⟨⟨⟨diff, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := shape
+  refine ⟨_, _, by rw [params]; rfl, diff, _, _, meaning_of_sourceAt verify,
+    meaning_of_sourceAt store, ?_⟩
+  simp only [meaning, done]
+
+theorem consumerAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {i r t w : Nat} (h : consumerAt p md mark k i = some (r,t,w)) :
+    Chain.Consumer (meaning p md) k i r t w := by
+  unfold consumerAt at h
+  split at h
+  · rename_i op _ _ _ src
+    split at h
+    case isFalse => cases h
+    rename_i yes
+    cases h
+    have same : op = consumerFor k := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).1
+    have actual := meaning_of_sourceAt src
+    rw [same, consumerFor_sem] at actual
+    exact .inl actual
+  · split at h
+    case h_2 => cases h
+    rename_i f _ _ _ call
+    split at h
+    case isFalse => cases h
+    rename_i ok
+    cases h
+    obtain ⟨u, v, params, body⟩ := productBody_sound ok
+    have actual := meaning_of_directCallAt call
+    rw [params] at actual
+    exact .inr ⟨_, _, _, actual, body⟩
+
+theorem skipStore_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {i : Nat} {ts : List Nat}
+    (h : Chain.Checks (meaning p md) k (skipStore p md mark k i) ts) :
+    Chain.Checks (meaning p md) k i ts := by
+  unfold skipStore at h
+  split at h
+  · rename_i x y src
+    split at h
+    · rename_i yes
+      have eq : x = y := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).2
+      subst y
+      exact .save (meaning_of_sourceAt src) h
+    · exact h
+  · exact h
+
 theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     {k : TokenKind} {i : Nat} {ts : List Nat}
     (h : chainAt p md mark k i ts = true) : Chain.Checks (meaning p md) k i ts := by
   induction ts generalizing i with
   | nil => exact .done _
   | cons t rest ih =>
-    rw [chainAt] at h
+    simp only [chainAt] at h
     split at h
     case h_2 => cases h
-    rename_i impl r arg w src
+    rename_i r arg w src
     simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨rfl, rfl⟩, fresh⟩, _⟩, tail⟩ := h
-    have actual := meaning_of_sourceAt src
-    rw [consumerFor_sem] at actual
-    exact .step actual (by simpa [List.all_eq_true] using fresh) (ih tail)
+    obtain ⟨⟨rfl, fresh⟩, tail⟩ := h
+    apply skipStore_sound (mark := mark)
+    apply skipStore_sound (mark := mark)
+    exact .step (consumerAt_sound src) (by simpa [List.all_eq_true] using fresh) (ih tail)
 
 theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     {k : TokenKind} {i : Nat} {ts : List Nat}
@@ -113,6 +191,14 @@ theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     · rename_i x src
       simp only [Bool.and_eq_true] at h
       exact .drop (by simpa using h.1.1) (meaning_of_sourceAt src) (ih h.2)
+    · rename_i x y src
+      split at h
+      · exact .now (chainAt_sound h)
+      simp only [Bool.and_eq_true] at h
+      refine .unary ?_ ?_ ?_ (meaning_of_sourceAt src) (ih h.2)
+      · simpa using h.1.1.1
+      · simpa using h.1.1.2
+      · exact fun _ v => ⟨v, rfl⟩
     all_goals first
       | exact .now (chainAt_sound h)
       | rename_i src

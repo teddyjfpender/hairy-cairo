@@ -237,9 +237,19 @@ pub fn build(
     relocations: Vec<Reloc>,
     outputs: Vec<Vec<Vec<CellExpr>>>,
 ) -> Invoked<Compiled> {
-    let sigs = &ctx.lf.sig.branches;
     let changes = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
         .map_err(InvocationError::Internal)?;
+    build_with_changes(ctx, instructions, relocations, outputs, changes)
+}
+
+fn build_with_changes(
+    ctx: &Ctx<'_>,
+    instructions: Vec<CasmInstr>,
+    relocations: Vec<Reloc>,
+    outputs: Vec<Vec<Vec<CellExpr>>>,
+    changes: Vec<LibApChange>,
+) -> Invoked<Compiled> {
+    let sigs = &ctx.lf.sig.branches;
     if sigs.len() != outputs.len() || sigs.len() != changes.len() {
         return internal("output expressions do not match the signature");
     }
@@ -330,9 +340,9 @@ pub fn build_from_casm_pre(
     let result = builder.build(&names)?;
     let expected = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
         .map_err(InvocationError::Internal)?;
-    let actual: Vec<LibApChange> =
-        result.branches.iter().map(|b| LibApChange::Known(b.state.ap_change)).collect();
-    if expected != actual {
+    let actual = result.branches.iter().map(|b| LibApChange::Known(b.state.ap_change));
+    if expected.iter().copied().ne(actual.clone()) {
+        let actual: Vec<_> = actual.collect();
         return internal(format!("wrong ap changes: expected {expected:?}, built {actual:?}"));
     }
     let offset = pre.len();
@@ -355,7 +365,7 @@ pub fn build_from_casm_pre(
     }
     let mut instructions = pre;
     instructions.extend(result.instructions);
-    build(ctx, instructions, relocations, outputs)
+    build_with_changes(ctx, instructions, relocations, outputs, expected)
 }
 
 /// The target of the second branch of a two-way branching invocation.

@@ -305,6 +305,8 @@ builtinWitness program q args = case (lastName q, args) of
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
+  ("Into", [GType (TyCon family [GType _]), GType (TyCon other [GType _])])
+    | family == other && family == QualName ["core","starknet","storage","StoragePath"] -> True
   ("Into", [GType input, GType output]) -> input == output && Set.null (freeTypes input)
   ("HashStateTrait", [GType state]) -> state `elem` [App "PedersenState" felt, Named "PoseidonState"]
   (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
@@ -373,7 +375,7 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
       primitive = do
         let ts = typedArgs args
         case ts of
-          [x,y] -> unify sp x y
+          [x,y] | trait /= overloadTrait "into" -> unify sp x y
           _ -> pure ()
         when ((Operator.standard trait || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
           (require sp (lastName trait) ts)
@@ -393,7 +395,10 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         TyFixedArray x _ -> Just [x]
         App name x | name `elem` ["Option","Array","Span"] -> Just [x]
         App2 "Result" x y -> Just [x,y]
-        Named n | n `elem` ["felt252","bool","bytes31","ByteArray","ContractAddress","ClassHash","StorageAddress"]
+        Named "Call" -> Just []
+        _ | t `elem` [infoType 1 "BlockInfo",infoType 2 "ResourceBounds"] ||
+            any (\version -> t == infoType version "TxInfo") [1..3] -> Just []
+        Named n | n `elem` ["felt252","bool","bytes31","ByteArray","ContractAddress","ClassHash","EthAddress","StorageAddress"]
                     || integerWidth t /= Nothing -> Just []
         TyCon q _ | Just derives <- Map.lookup q (progDerives program), Set.member "Serde" derives ->
           map snd . snd <$> shape (progTypes program) t
@@ -491,7 +496,8 @@ bindCall env q item path = do
           viaTrait = case lookupTrait (index env) parent of
             Just (Definition _ S.ItemTrait {} _) -> True
             _ -> parent `elem` [QualName ["core","ops","deref","Deref"],
-                                QualName ["core","starknet","event","Event"]]
+                                QualName ["core","starknet","event","Event"],
+                                overloadTrait "into", overloadTrait "try_into", overloadTrait "default"]
       case (viaTrait, segments) of
         (True, _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []

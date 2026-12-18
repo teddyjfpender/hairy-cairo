@@ -13,6 +13,7 @@ use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
 use num_bigint::BigInt;
 use num_traits::{One, Zero};
 
+use crate::decl_cache::DeclCache;
 use crate::edges::Edges;
 use crate::gas::{GasGraph, GasInfo, Token, cost_computation_steps};
 use crate::registry::{
@@ -226,6 +227,25 @@ pub fn libfunc_ap_changes(
     })
 }
 
+// AP effects are fixed for a concrete libfunc except where computing
+// the gas price consults the pre-cost tokens at the invocation site.
+enum DeclaredAp<'a> {
+    Fixed(Vec<LibApChange>),
+    Priced(&'a Libfunc),
+}
+
+impl<'a> DeclaredAp<'a> {
+    fn new(reg: &'a Registry, id: hc_sierra::LibfuncId) -> Result<Self, String> {
+        let lf = reg.libfunc(id).ok_or("unknown libfunc")?;
+        match lf.kind {
+            Kind::WithdrawGas | Kind::WithdrawGasAll | Kind::RedepositGas | Kind::UnspentGas => {
+                Ok(Self::Priced(lf))
+            }
+            _ => libfunc_ap_changes(reg, |_| 0, lf).map(Self::Fixed),
+        }
+    }
+}
+
 /// The solved metadata the compiler consumes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
@@ -358,18 +378,28 @@ fn compute_ap_changes(
 ) -> Result<ApSolution, String> {
     let n = prog.statements.len();
     let mut branches = Edges::new(n);
+    let mut declared = DeclCache::new(prog.libfuncs.len());
     for (i, st) in prog.statements.iter().enumerate() {
         match st {
             Statement::Return(_) => branches.push([]),
             Statement::Invoke(inv) => {
-                let lf = reg.libfunc(inv.libfunc).ok_or("unknown libfunc")?;
-                let changes = libfunc_ap_changes(reg, |t| pre.value(i, t), lf)?;
+                let rule =
+                    declared.get_or_try_init(inv.libfunc, || DeclaredAp::new(reg, inv.libfunc))?;
+                let priced;
+                let changes = match rule {
+                    DeclaredAp::Fixed(changes) => changes,
+                    DeclaredAp::Priced(lf) => {
+                        priced = libfunc_ap_changes(reg, |t| pre.value(i, t), lf)?;
+                        &priced
+                    }
+                };
                 if changes.len() != inv.branches.len() {
                     return Err(format!("branch count mismatch at statement {i}"));
                 }
                 branches.push(
                     changes
-                        .into_iter()
+                        .iter()
+                        .copied()
                         .zip(&inv.branches)
                         .map(|(c, b)| (c, next_statement(i, b.target))),
                 );

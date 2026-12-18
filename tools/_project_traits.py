@@ -9,6 +9,29 @@ from _project_language import Project
 
 def nested_equality() -> Iterator[Project]:
     """Make structural equality disagree with every handwritten comparison."""
+    yield Project("protocol/qualified_conversion", """
+        #[derive(Copy, Drop)] struct Source { n: u32 }
+        #[derive(Copy, Drop)] struct Target { n: u32 }
+        impl First of Into<Source,Target> {
+            fn into(self: Source) -> Target { Target { n: self.n + 9 } }
+        }
+        impl Other of Into<Source,u32> {
+            fn into(self: Source) -> u32 { self.n * 2 }
+        }
+        impl Checked of TryInto<Source,u64> {
+            fn try_into(self: Source) -> Option<u64> {
+                if self.n == 0 { None } else { Some(self.n.into()) }
+            }
+        }
+        fn main() -> (u32, u32, u64, bool) {
+            let s=Source { n: 7 };
+            let a=Into::<Source, Target>::into(s);
+            let b=Into::<Source, u32>::into(s);
+            let c=TryInto::<Source, u64>::try_into(s);
+            let d=TryInto::<Source, u64>::try_into(Source { n: 0 });
+            (a.n, b, c.unwrap(), d.is_none())
+        }
+    """, (16, 14, 7, 1))
     yield Project("protocol/serde_return", """
         #[derive(Drop, Serde)] struct Measurement { sample:u32 }
         fn decode<T, +Serde<T>>(ref input: Span<felt252>) -> T {
@@ -31,6 +54,61 @@ def nested_equality() -> Iterator[Project]:
             (x,y,n,min::<u256>(a:27,b:5),max(101,3),a<b,b<=a)
         }
     """, (1, 2, 2, 5, 0, 101, 1, 0), indexed=True)
+    yield Project("protocol/eth_address", """
+        use starknet::EthAddress;
+        use core::num::traits::Zero;
+        fn check(x: felt252) -> (bool, bool, felt252) {
+            let address: Option<EthAddress> = x.try_into();
+            let value = address.unwrap_or(Zero::zero());
+            let mut output = array![];
+            value.serialize(ref output);
+            let mut input = output.span();
+            let decoded: EthAddress = Serde::deserialize(ref input).unwrap();
+            (address.is_some(), decoded == value && Zero::is_non_zero(@value), decoded.into())
+        }
+        fn truncate(x: u256) -> felt252 {
+            let address: EthAddress = x.into();
+            address.into()
+        }
+        fn malformed(x: felt252) -> bool {
+            let mut input = array![x].span();
+            let decoded: Option<EthAddress> = Serde::deserialize(ref input);
+            decoded.is_none()
+        }
+        fn main() -> ((bool, bool, felt252), (bool, bool, felt252), (bool, bool, felt252), felt252, bool) {
+            let limit = 0x10000000000000000000000000000000000000000_felt252;
+            (check(0), check(limit - 1), check(limit),
+             truncate(u256 { low: 23, high: 0x100000002 }), malformed(limit))
+        }
+    """, (1, 0, 0, 1, 1, 2**160 - 1, 0, 0, 0, 2**129 + 23, 1), indexed=True)
+    yield Project("reject/eth_address_read", "fn main(x:starknet::EthAddress)->felt252 { x.address }",
+                  error="E2059")
+    yield Project("reject/eth_address_new", "fn main()->starknet::EthAddress { starknet::EthAddress{address:1} }",
+                  error="E2059")
+    yield Project("reject/eth_address_import", "fn main(x:EthAddress)->felt252 { x.into() }", error="E0006")
+    yield Project("reject/eth_address_into", "fn main(x:felt252)->starknet::EthAddress { x.into() }",
+                  error="E2311")
+    yield Project("protocol/account_call", """
+        use starknet::{ResourcesBounds, BlockInfo};
+        use starknet::account::Call;
+        fn main() -> (felt252, felt252, u32, felt252, u64, u128, u64, u32) {
+            let to = 97_felt252.try_into().unwrap();
+            let call = Call { to, selector: 43, calldata: array![17, 21].span() };
+            let resource = ResourcesBounds { resource: 'L1_GAS', max_amount: 450, max_price_per_unit: 8 };
+            let block = BlockInfo { block_number: 132, block_timestamp: 200, sequencer_address: to };
+            let mut output = array![];
+            (call, resource, block).serialize(ref output);
+            let mut input = output.span();
+            let decoded: (Call, ResourcesBounds, BlockInfo) = Serde::deserialize(ref input).unwrap();
+            let (message, bounds, header) = decoded;
+            (message.to.into(), message.selector, message.calldata.len(), *message.calldata[1],
+             bounds.max_amount, bounds.max_price_per_unit, header.block_number, input.len())
+        }
+    """, (97, 43, 2, 21, 450, 8, 132, 0), indexed=True)
+    yield Project("reject/account_call_eq", """
+        use starknet::account::Call;
+        fn main(x:Call, y:Call) -> bool { x == y }
+    """, error="E2311")
     point = "#[derive(Copy, Drop)] struct Point { n:u32 }\n"
     shifted = point + """
         impl Shifted of PartialEq<Point> {

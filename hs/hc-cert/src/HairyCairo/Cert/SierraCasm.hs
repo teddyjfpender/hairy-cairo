@@ -221,7 +221,7 @@ registryOnly registry types costTable (LongId generic args) = do
       | [ArgType src, ArgType dst] <- args
       , Just (fl, fu) <- rangeOf src
       , Just (tl, tu) <- rangeOf dst
-      , negate (2 ^ (128 :: Int)) <= fl && fl < tl && tl < 0
+      , negate (2 ^ (128 :: Int)) <= fl && fl < tl && tl < tu
           && 0 < tu && tu < fu && fu <= 2 ^ (128 :: Int) -> Just "downcast_both"
     "downcast"
       | [ArgType src, ArgType dst] <- args
@@ -456,31 +456,40 @@ v1CertificateFor target claims prog compiled = do
       Just (Invoke inv) | [BranchInfo Fallthrough ws] <- invBranches inv ->
         Just (inv, ws)
       _ -> Nothing
-    -- An empty legacy match must receive exactly one uninhabited
-    -- payload, by way of a single carrier arm and one alignment.
+    -- A typed parameter or a uniquely identified carrier arm must
+    -- supply the uninhabited payload. Follow only disjoint statements.
     incoming i =
-      [ (parent, k, xs)
+      [ (j, parent, k, xs)
       | (j, Invoke parent) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
       , (k, BranchInfo dest xs) <- zip [0 :: Int ..] (invBranches parent)
       , (case dest of Fallthrough -> j + 1; ToStatement t -> t) == i
       ]
     emptyArm idx ty
-      | idx > 0
-      , all ((\entry -> entry /= idx && entry /= idx - 1) . fnEntry) (progFunctions prog)
-      , Just (Invoke child) <- statementAt prog idx
+      | Just (Invoke child) <- statementAt prog idx
       , [x] <- invArgs child
-      , null (invBranches child)
-      , Just (align, []) <- adjacent (idx - 1)
-      , null (invArgs align)
-      , Map.lookup (invLibfunc align) decls == Just (LongId "branch_align" [])
-      , [_] <- incoming idx
-      , [(parent, k, [y])] <- incoming (idx - 1)
-      , x == y && length (invArgs parent) == 1
-      , Just (LongId "enum_match" [ArgType carrier]) <- Map.lookup (invLibfunc parent) decls
-      , Just (LongId "Enum" (ArgUserType _ : fields)) <- Map.lookup carrier types
-      , length fields == length (invBranches parent) && length fields <= 127
-      , ArgType field : _ <- drop k fields = field == ty
+      , null (invBranches child) = origin x False idx
       | otherwise = False
+      where
+        origin x aligned i = case (filter ((== i) . fnEntry) (progFunctions prog), incoming i) of
+          ([f], []) -> i == idx && filter ((== x) . fst) (fnParams f) == [(x, ty)]
+          ([], [(_, parent, k, [y])])
+            | aligned
+            , x == y && length (invArgs parent) == 1
+            , Just (LongId name [ArgType carrier]) <- Map.lookup (invLibfunc parent) decls
+            , name == "enum_match" || name == "enum_snapshot_match"
+            , Just (LongId "Enum" (ArgUserType _ : fields)) <- Map.lookup carrier types
+            , length fields == length (invBranches parent) && length fields <= 127
+            , ArgType field : _ <- drop k fields -> field == ty
+          ([], [(j, parent, 0, xs)])
+            | not aligned && j + 1 == i
+            , [BranchInfo Fallthrough _] <- invBranches parent
+            , x `notElem` invArgs parent && x `notElem` xs
+            , Just (LongId name args) <- Map.lookup (invLibfunc parent) decls ->
+                if name == "branch_align"
+                  then null (invArgs parent) && null xs && null args && origin x True j
+                  else name `elem` ["disable_ap_tracking", "store_temp", "redeposit_gas",
+                                    "const_as_immediate", "array_append"] && origin x False j
+          _ -> False
     paired :: Int -> String -> Bool
     paired idx generic = case generic of
       "u128_guarantee_mul" -> check 2 1 False productVerifier
@@ -532,14 +541,35 @@ v1CertificateFor target claims prog compiled = do
                 , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
                 , x `elem` ordinary && x `notElem` ts -> verify verifier (idx + 2) ts
               _ -> verify verifier (idx + 1) ts
+        saved i = case adjacent i of
+          Just (inv, [y])
+            | [x] <- invArgs inv
+            , x == y
+            , Just (LongId "store_temp" [ArgType _]) <- Map.lookup (invLibfunc inv) decls -> i + 1
+          _ -> i
+        productCall (LongId "function_call" [ArgUserFunc fid])
+          | [f] <- filter ((== fid) . fnId) (progFunctions prog)
+          , [(r, rc), (t, token)] <- fnParams f
+          , r /= t && fnRetTypes f == [rc]
+          , Map.lookup rc types == Just (LongId "RangeCheck" [])
+          , Map.lookup token types == Just (LongId "U128MulGuarantee" [])
+          , Just (op, [x]) <- adjacent (fnEntry f)
+          , invArgs op == [r,t] && Map.lookup (invLibfunc op) decls == Just productVerifier
+          , Just (save, [y]) <- adjacent (fnEntry f + 1)
+          , invArgs save == [x] && Map.lookup (invLibfunc save) decls == Just (LongId "store_temp" [ArgType rc])
+          , Just (Return [y]) == statementAt prog (fnEntry f + 2) = True
+        productCall _ = False
         verify _ _ [] = True
-        verify verifier i (t : rest) = case adjacent i of
-          Just (inv, [w])
-            | [r, arg] <- invArgs inv
-            , arg == t && all (`notElem` rest) [r, t, w]
-            , Map.lookup (invLibfunc inv) decls == Just verifier ->
-                verify verifier (i + 1) rest
-          _ -> False
+        verify verifier i (t : rest) =
+          let j = if verifier == productVerifier then saved (saved i) else i
+           in case adjacent j of
+                Just (inv, [w])
+                  | [r, arg] <- invArgs inv
+                  , arg == t && all (`notElem` rest) [r, t, w]
+                  , Just op <- Map.lookup (invLibfunc inv) decls
+                  , op == verifier || (verifier == productVerifier && productCall op) ->
+                      verify verifier (j + 1) rest
+                _ -> False
     encodedTypes ts = ArgValue (fromIntegral (length ts)) : map ArgType ts
     claim registry boxes idx long = case claims of
       Baseline -> implementationOf registry types long

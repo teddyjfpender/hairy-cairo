@@ -2,14 +2,15 @@
 -- carries handles to its component states. Access to ordinary storage and
 -- emitting the nested event still require Starknet's external effects.
 module HairyCairo.Front.Expand.Starknet.Generate
-  ( state, binding, interface, wrapper, declarations
+  ( state, binding, embedded, interface, wrapper, declarations
   ) where
 
-import Control.Monad (forM, forM_, when)
+import Control.Monad (forM, forM_, unless, when)
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Construct (Expansion, invalid, path, variable)
+import HairyCairo.Front.Expand.Construct qualified as C
 import HairyCairo.Front.Parser (parseCairo)
 import HairyCairo.Front.Pretty (prettyExpr)
 import HairyCairo.Front.Syntax
@@ -68,6 +69,66 @@ binding sp parts name event = declarations sp
   where
     prefix = T.intercalate "::" parts <> "::"
     ty = prefix <> "ComponentState<ContractState>"
+
+-- A component impl operates on ComponentState<C>. Its public adapter
+-- implements the same trait on C and obtains the component through the
+-- selected HasComponent witness. Building syntax here keeps all argument
+-- types and return paths in their original module.
+embedded :: Text -> Item Span -> Expansion (Item Span)
+embedded name (ItemImpl sp _ _ original params trait methods) = do
+  ps <- case params of
+    Just xs@(GPType _ ident : _) | identText ident == stateName -> pure xs
+    _ -> bad sp "expected TContractState as first generic parameter"
+  let bounds = [identText key | p <- ps, bound <- case p of
+                  GPImplAnonymous _ t _ -> [t]
+                  GPImplNamed _ _ t _ -> [t]
+                  _ -> [],
+                Segment _ key (Just (GenericArgs _ [GenericArgUnnamed _ (EPath arg)])) : _ <- [reverse (pathSegments bound)],
+                pathIdents arg == [stateName]]
+  unless ("HasComponent" `elem` bounds) (bad sp "expected a HasComponent<TContractState> bound")
+  when (any (`elem` bounds) ["Destruct","PanicDestruct"]) (bad sp "contract state requires Drop")
+  body <- maybe (bad sp "component implementation needs a body") pure methods
+  forwarded <- traverse forward [item | item@ItemFunction {} <- body]
+  let generic = Just (GenericArgs False [GenericArgUnnamed sp (variable sp stateName)])
+      specialise p = case reverse (pathSegments p) of
+        [] -> p
+        key : rest -> p {pathSegments = reverse (key {segGenerics = generic} : rest)}
+      dropBound = GPImplNamed sp (Ident sp "TContractStateDrop") (specialise (path sp "Drop")) Nothing
+      extra = [dropBound | "Drop" `notElem` bounds]
+      attrs = [Attribute sp (path sp "starknet::embeddable") Nothing]
+  pure (ItemImpl sp attrs VisPub (Ident sp name) (Just (ps <> extra)) (specialise trait) (Just forwarded))
+  where
+    stateName = "TContractState"
+    bad site msg = invalid site ("E2200: Starknet plugin: #[embeddable_as] " <> msg)
+    component (EPath p) = case pathSegments p of
+      [Segment _ key (Just (GenericArgs _ [GenericArgUnnamed _ (EPath ty)]))] ->
+        identText key == "ComponentState" && pathIdents ty == [stateName]
+      _ -> False
+    component _ = False
+    forward (ItemFunction a attrs vis fn _) = case fnParams fn of
+      Param site mods self (Just receiver) : args | identText self == "self" -> do
+        mutable <- case (mods,receiver) of
+          ([], EUnary _ UAt ty) | component ty -> pure False
+          ([ModRef], ty) | component ty -> pure True
+          _ -> bad site "invalid component receiver"
+        let external = variable site stateName
+            input = if mutable then external else EUnary site UAt external
+            decl = fn {fnParams = Param site mods self (Just input) : args}
+            used = [identText n | Param _ _ n _ <- args]
+            fresh n | n `elem` used = fresh (n <> "_")
+                    | otherwise = n
+            tmp = fresh "__hc_component"
+            pass byRef = if byRef then C.refArg else C.arg
+            getter = if mutable then "HasComponent::get_component_mut" else "HasComponent::get_component"
+            handle = C.call site getter [pass mutable (variable site "self")]
+            bindingNode = C.local site [ModMut | mutable] tmp Nothing handle
+            target = identText original <> "::" <> identText (fnName fn)
+            arguments = [pass (ModRef `elem` m) (variable b (identText key)) | Param b m key _ <- args]
+            invoke = C.call a target (pass mutable (variable site tmp) : arguments)
+        pure (ItemFunction a attrs vis decl (Block a [bindingNode,SExpr a [] invoke False]))
+      _ -> bad a "expected self as the first parameter"
+    forward item = bad (itemAnn item) "expected a function"
+embedded _ item = invalid (itemAnn item) "E2200: #[embeddable_as] requires an impl"
 
 -- Callers of a safe dispatcher receive the syscall error data explicitly.
 -- The ordinary variant propagates it as a Cairo panic.

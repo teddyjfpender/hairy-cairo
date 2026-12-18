@@ -1342,6 +1342,97 @@ def reject_source(trial: Mutations, program: dict, label: str, reason: str):
         trial.command[2], trial.command[-1] = source, meta
 
 
+def call_products(generic: str) -> str:
+    """Make the verifier a separate function, writing each argument back to its own name."""
+    types = "".join(declared_type(name, name, linear=True) for name in ("RangeCheck", "U128MulGuarantee"))
+    types += declared_type("u128", "u128")
+    if generic == "u128_guarantee_mul":
+        lhs, rhs, first, second, count = "u128", "u128", "u128", "u128", 1
+        args, prefix = "a, b", ""
+    else:
+        types += declared_type("U", "Struct<ut@core::integer::u256, u128, u128>")
+        types += declared_type("NZ", "NonZero<U>")
+        if generic == "u512_safe_divmod_by_u256":
+            types += declared_type("W", "Struct<ut@core::integer::u512, u128, u128, u128, u128>")
+            lhs, rhs, first, second, count = "W", "NZ", "W", "U", 5
+        else:
+            lhs, rhs, first, second, count = "U", "NZ", "U", "U", 1
+        args, prefix = "rc0, a, b", "rc, "
+    tokens = ", ".join(f"t{i}" for i in range(count))
+    checks = []
+    for i in range(count):
+        token = f"t{count-1-i}"
+        pointer = f"r{i}" if i else "rc"
+        checks.extend([f"save({token}) -> ({token});", f"apply({pointer}, {token}) -> (r{i+1});"])
+    sequence = "\n".join(checks)
+    return types + f"""
+libfunc op = {generic};
+libfunc verify = u128_mul_guarantee_verify;
+libfunc store = store_temp<RangeCheck>;
+libfunc save = store_temp<U128MulGuarantee>;
+libfunc first = store_temp<{first}>;
+libfunc second = store_temp<{second}>;
+libfunc apply = function_call<user@demo::verify>;
+
+op({args}) -> ({prefix}x, y, {tokens});
+store(rc) -> (rc);
+{sequence}
+store(r{count}) -> (end);
+first(x) -> (lo);
+second(y) -> (hi);
+return(end, lo, hi);
+helper:
+verify(source, token) -> (out);
+store(out) -> (saved);
+return(saved);
+
+demo::main@0({"rc" if not prefix else "rc0"}: RangeCheck, a: {lhs}, b: {rhs}) -> (RangeCheck, {first}, {second});
+demo::verify@helper(source: RangeCheck, token: U128MulGuarantee) -> (RangeCheck);
+"""
+
+
+def check_call_products(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
+    count = 0
+    for name in ("u128_guarantee_mul", "u256_safe_divmod", "u512_safe_divmod_by_u256"):
+        work = root / ("out_of_line_" + name)
+        trial, report = checked_sample(oracle, checker, compilers, work, call_products(name))
+        if b"deferred=1" not in report or trial.cert["statements"][0]["impl"] != name:
+            raise ValueError(f"missing deferred proof of {name}")
+        calls = [i for i, g in enumerate(trial.ids) if g == "function_call"]
+        verifier = trial.ids.index("u128_mul_guarantee_verify")
+        if len(calls) != (5 if name.startswith("u512") else 1):
+            raise ValueError(f"unexpected number of calls in {name}")
+        for site in (1, *(i-1 for i in calls), verifier, verifier+1):
+            edited = deepcopy(trial.cert)
+            edited["scope"] = "partial"
+            edited["statements"][site].update(impl="uncertified", hints=[])
+            trial.reject("omit a caller or callee obligation", "OBL-GLUE-HINT", cert=edited)
+        for attack in ("store", "order", "return", "type"):
+            source = json.loads(trial.command[2].read_bytes())
+            stmts = source["statements"]
+            if attack == "store":
+                stmts[2]["Invocation"]["branches"][0]["results"] = stmts[1]["Invocation"]["args"]
+            elif attack == "order":
+                stmts[verifier]["Invocation"]["args"].reverse()
+            elif attack == "return":
+                stmts[-1]["Return"] = stmts[verifier+1]["Invocation"]["args"]
+            else:
+                func = source["funcs"][-1]
+                # Same width as the returned RangeCheck. The dedicated
+                # verifier guard must still require the actual type.
+                func["signature"]["ret_types"][0] = source["type_declarations"][2]["id"]
+            reject_source(trial, source, f"change verifier {attack}", "OBL-GLUE-HINT")
+        if len(calls) > 1:
+            source = json.loads(trial.command[2].read_bytes())
+            stmts = source["statements"]
+            first = stmts[calls[0]]["Invocation"]
+            second = stmts[calls[1]]["Invocation"]
+            second["args"][1] = first["args"][1]
+            reject_source(trial, source, "verify the same product twice", "OBL-GLUE-HINT")
+        count += trial.count
+    return count
+
+
 def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
     """Reach both sides of each bounded division rule, and the largest legal denominator."""
     def check(name: str, program: str) -> tuple[Mutations, bytes]:
@@ -1356,11 +1447,17 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         ("split_nz", split_number(True), "bounded_int_constrain", (1, 6)),
         ("cast_signed", split_number(False), "downcast", (3, 8)),
     ]
-    count = 0
+    for name, target, offsets in (("unsigned", "u32", (5, 10, 16)),
+                                  ("positive", "BoundedInt<1, 63>", (5, 10, 15, 18)),
+                                  ("signed", "BoundedInt<-10, 19>", (5, 10, 15, 18))):
+        program = split_number(False).replace("u16", "i64").replace("i8", target)
+        cases.append(("two_sided_" + name, program, "downcast_both", offsets))
+    count = check_call_products(oracle, checker, compilers, root)
     for name, program, impl, offsets in cases:
         trial, _ = check(name, program)
         first = trial.cert["statements"][0]
-        if first["impl"] != impl or len(first["hints"]) != (2 if len(offsets) == 4 else 1):
+        hints = 2 if impl == "downcast_both" or len(offsets) == 4 else 1
+        if first["impl"] != impl or len(first["hints"]) != hints:
             raise ValueError(f"{name}: unexpected layout")
         trial.words(trial.ids[0], [(f"alter bound or split jump at word {i}", i, -1) for i in offsets])
         for hint in first["hints"]:
@@ -1386,6 +1483,39 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
     fields = program["type_declarations"][-1]["long_id"]["generic_args"]
     fields[2] = fields[1]
     reject_source(trial, program, "substitute an inhabited one-cell payload", "OBL-GLUE-EMPTY")
+    count += trial.count
+
+    snapshot = (empty_match().replace("= enum_match<E>", "= enum_snapshot_match<E>")
+                .replace("libfunc align", "libfunc disable = disable_ap_tracking;\nlibfunc align")
+                .replace("align() -> ();", "align() -> ();\ndisable() -> ();"))
+    trial, report = check("snapshot_arm", snapshot)
+    if b"external_empty_enum=1" not in report:
+        raise ValueError("unlabelled empty snapshot arm")
+    edited = deepcopy(trial.cert)
+    edited["scope"] = "partial"
+    edited["statements"][-2].update(impl="uncertified", hints=[])
+    trial.reject("omit the disjoint path certificate", "OBL-GLUE-EMPTY", cert=edited)
+    count += trial.count
+
+    entry = (empty_match().replace("libfunc align", "libfunc save = store_temp<Never>;\n"
+                                   "libfunc impossible = function_call<user@demo::dead>;\nlibfunc align")
+             .replace("absurd(y) { };", "save(y) -> (stored);\nimpossible(stored) -> (z);\n"
+                      "return(z);\nentry:\nabsurd(n) { };")
+             + "demo::dead@entry(n: Never) -> (felt252);\n")
+    trial, report = check("dead_helper", entry)
+    if b"external_empty_enum=1" not in report:
+        raise ValueError("unlabelled empty parameter")
+    edited = deepcopy(trial.cert)
+    call = edited["statements"][trial.ids.index("function_call")]
+    if call["branches"][0]["ap_change"] != 2:
+        raise ValueError("a standalone empty match must allocate no cells")
+    call["branches"][0]["ap_change"] = 3
+    trial.reject("invent AP growth for the empty callee", "OBL-GLUE-AP", cert=edited)
+    program = json.loads(trial.command[2].read_bytes())
+    func = program["funcs"][-1]
+    inhabited = program["type_declarations"][0]["id"]
+    func["params"][0]["ty"] = func["signature"]["param_types"][0] = inhabited
+    reject_source(trial, program, "replace uninhabited parameter by a felt", "OBL-GLUE-EMPTY")
     count += trial.count
 
     trial, report = check("postpone_inverse", delayed_inverse())

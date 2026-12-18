@@ -121,28 +121,47 @@ def check_expansion(binary: Path, path: Path, expected: list[str]) -> None:
 
 
 def pinned(binary: Path, tmp: Path) -> tuple[int, int]:
-    root = upstream_crate("cairo-lang-starknet") / "src" / "plugin" / "plugin_test_data" / "contracts"
+    root = upstream_crate("cairo-lang-starknet") / "src" / "plugin" / "plugin_test_data"
     passed = rejected = 0
-    for filename in ("with_component", "with_component_diagnostics"):
-        raw = (root / filename).read_text(encoding="utf-8")
+    fixtures = [
+        root / owner / name
+        for owner, files in (
+            ("contracts", ("with_component", "with_component_diagnostics")),
+            ("components", ("component", "diagnostics", "embeddable_as", "no_body", "no_storage")),
+        )
+        for name in files
+    ]
+    for fixture in fixtures:
+        raw = fixture.read_text(encoding="utf-8")
         for i, section in enumerate(re.split(r"^//! > =+\s*$", raw, flags=re.M)):
             parts = dict(re.findall(r"^//! > (\w+)\n(.*?)(?=^//! > |\Z)", section, re.M | re.S))
             if "cairo_code" not in parts:
                 continue
-            path = tmp / f"{filename}_{i}.cairo"
+            path = tmp / f"{fixture.name}_{i}.cairo"
             path.write_text(parts["cairo_code"], encoding="utf-8")
+            if fixture.name == "no_body":
+                # Let normal module discovery finish before testing the plugin.
+                (tmp / "test_component.cairo").touch()
             if re.search(r"^error\[", parts["expected_diagnostics"], re.M):
                 run(binary, "--starknet", path, "E2200")
                 rejected += 1
                 continue
             data = inventory(binary, path)
+            if fixture.parent.name == "components":
+                require(data["components"] and not data["contracts"], f"{path}: missing component")
+                expected = re.findall(r"#\[embeddable_as\((\w+)\)\]", parts["cairo_code"])
+                check_expansion(binary, path, ["struct ComponentState", "trait HasComponent",
+                                                *(f"pub impl {name}" for name in expected)])
+                passed += 1
+                continue
             expected = re.findall(r"\bimpl (HasComponentImpl_\w+)\b", parts["generated_cairo_code"])
             actual = [link["impl"] for unit in data["contracts"] for link in unit["bindings"]]
             require(expected and expected == actual, f"{path}: generated component implementations differ")
             check_expansion(binary, path, expected + ["struct ContractState", "struct ComponentState",
                                                       "trait HasComponent", "fn get_component_mut", "fn emit"])
             passed += 1
-    require((passed, rejected) == (3, 10), f"unexpected pinned fixture counts {passed}/{rejected}")
+    require((passed, rejected) == (5 if UPSTREAM_VERSION == "2.19.6" else 6, 23),
+            f"unexpected pinned fixture counts {passed}/{rejected}")
     return passed, rejected
 
 
@@ -298,6 +317,7 @@ pub mod Numbers {
         #[substorage(v0)] counter: Counter::Storage,
         signed: i32,
         active: bool,
+        owner: starknet::EthAddress,
         wide: u256,
         balances: Map<felt252, u64>,
         nested: Map<u32, Map<felt252, u16>>,
@@ -310,6 +330,7 @@ pub mod Numbers {
         self.counter.count.write(value);
         self.signed.write(-17);
         self.active.write(true);
+        self.owner.write(0x200000000000000000000000000000017_felt252.try_into().unwrap());
         self.wide.write(0x10000000000000000000000000000000a);
         self.balances.write(33, 600);
         self.nested.entry(1).write(5, 9);
@@ -326,6 +347,8 @@ pub mod Numbers {
     pub fn read(self: @ContractState) -> (u32, i32, bool, u256, u64, u64, u16, u16) {
         let Record { active, pair:(n, word) } = self.record.read();
         assert(active && n == 13 && word.low == 4 && word.high == 2, 'packed fields');
+        let owner: felt252 = self.owner.read().into();
+        assert(owner == 0x200000000000000000000000000000017, 'stored address');
         (self.counter.count.read(), self.signed.read(), self.active.read(), self.wide.read(),
         self.balances.read(33), self.balances.read(34),
         self.nested.entry(1).read(5), self.nested.entry(2).read(5))
@@ -643,6 +666,71 @@ fn main() -> u32 {
 """
 
 
+EMBEDDED = """#[starknet::interface]
+pub trait ICounter<T> {
+    fn assign(ref self: T, value: u32);
+    fn current(self: @T) -> u32;
+}
+#[starknet::component]
+pub mod Counter {
+    use super::ICounter;
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+    #[storage] pub struct Storage { value: u32 }
+    #[embeddable_as(CounterImpl)]
+    impl Internal<TContractState, +HasComponent<TContractState>> of ICounter<ComponentState<TContractState>> {
+        fn assign(ref self: ComponentState<TContractState>, value: u32) {
+            self.value.write(value);
+        }
+        fn current(self: @ComponentState<TContractState>) -> u32 {
+            self.value.read()
+        }
+    }
+}
+#[starknet::contract]
+pub mod App {
+    use super::{Counter as Alias, ICounter};
+    component!(path: Alias, storage: counter, event: CounterEvent);
+    #[abi(embed_v0)]
+    impl MyCounter = Alias::CounterImpl<ContractState>;
+    #[storage] struct Storage {
+        #[substorage(v0)] counter: Alias::Storage,
+    }
+    #[event] #[derive(Drop, starknet::Event)] enum Event {
+        #[flat] CounterEvent: Alias::Event,
+    }
+    pub fn test() -> (u32, u32) {
+        let mut state = unsafe_new_contract_state();
+        MyCounter::assign(ref state, 72);
+        let a = state.current();
+        state.assign(19);
+        (a, MyCounter::current(@state))
+    }
+}
+fn main()->(u32,u32) { App::test() }
+"""
+
+
+def execute_embedded(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
+    src = tmp / "embedded.cairo"
+    src.write_text(EMBEDDED, encoding="utf-8")
+    contract, = inventory(syntax, src)["contracts"]
+    require([(e["name"], e["view"]) for e in contract["entries"]] == [("assign", False), ("current", True)],
+            "embedded ABI did not preserve the component methods")
+    check_expansion(syntax, src, ["pub impl CounterImpl", "HasComponent::get_component_mut",
+                                  "__wrapper__MyCounter__assign", "__wrapper__MyCounter__current"])
+    renamed = (EMBEDDED.replace("#[abi(embed_v0)]", "use Alias::CounterImpl as Direct;")
+               .replace(" = Alias::CounterImpl", " = Direct"))
+    for text in (EMBEDDED, renamed):
+        src.write_text(text, encoding="utf-8")
+        sierra = compile_program(hs, oracle, src, tmp)
+        result = json.loads(checked(oracle, "run", sierra))
+        require(result["status"] == "success" and list(map(int, result["values"])) == [72, 19],
+                f"incorrect embedded component call {result}")
+    # Scarb's ABI plugin needs a module name to locate the generated trait.
+    src.write_text(renamed.replace("as Direct;", "as Direct;\n    #[abi(embed_v0)]"), encoding="utf-8")
+    run(syntax, "--starknet", src, "E0006")
+
+
 def execute_component_dependency(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
     src = tmp / "dependent.cairo"
     src.write_text(COMPONENT_DEPENDENCY, encoding="utf-8")
@@ -656,6 +744,119 @@ def execute_component_dependency(syntax: Path, hs: Path, oracle: Path, tmp: Path
                 "get_dep_component!(self, 1)"):
         src.write_text("fn invoke() { " + bad + "; }", encoding="utf-8")
         run(syntax, "--expand", src, "E2200")
+
+
+NESTED_STORAGE = """#[starknet::contract]
+pub mod Tables {
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapWriteAccess,
+        StorageMapReadAccess, StoragePathEntry, Map};
+    use starknet::storage_access::{storage_base_address_from_felt252, storage_address_from_base};
+    use starknet::syscalls::storage_read_syscall;
+    use starknet::SyscallResultTrait;
+    #[starknet::storage_node]
+    struct Row {
+        #[rename("size")] count: u64,
+        entries: Map<u32, u32>,
+    }
+    #[starknet::storage_node]
+    struct Container {
+        #[flat] row: Row,
+        child: Row,
+    }
+    #[storage] struct Storage {
+        #[rename("cells")] rows: Map<u32, Container>,
+        first: Row,
+    }
+    pub fn run() -> (u64, u64, u32, u64, u64, felt252) {
+        let mut state = unsafe_new_contract_state();
+        let row = state.rows.entry(7);
+        row.row.count.write(29);
+        row.child.count.write(11);
+        row.child.entries.write(2, 73);
+        state.first.count.write(51);
+        let view: starknet::storage::StoragePath<Container> = row.into();
+        let k = core::pedersen::pedersen(selector!("cells"), 7);
+        let key = core::pedersen::pedersen(k, selector!("size"));
+        let slot = storage_address_from_base(storage_base_address_from_felt252(key));
+        let value = storage_read_syscall(0, slot).unwrap_syscall();
+        (view.row.count.read(), view.child.count.read(), view.child.entries.read(2),
+         state.rows.entry(8).row.count.read(), state.first.count.read(), value)
+    }
+}
+fn main() -> (u64, u64, u32, u64, u64, felt252) { Tables::run() }
+"""
+
+
+def execute_storage_nodes(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
+    """Also read via the independently derived raw slot so a consistent wrong hash fails."""
+    src = tmp / "nodes.cairo"
+    src.write_text(NESTED_STORAGE, encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    result = json.loads(checked(oracle, "run", sierra))
+    require(result["status"] == "success" and list(map(int, result["values"])) == [29, 11, 73, 0, 51, 29],
+            f"incorrect nested storage path {result}")
+    for old, new in (
+        ("struct Row", "#[derive(starknet::Store)] struct Row"),
+        ("struct Row", "#[starknet::storage_node] struct Row"),
+        ("#[flat]", '#[flat] #[rename("extra")]'),
+        ("#[flat]", "#[flat(1)]"),
+        ('#[rename("size")]', "#[rename(count)]"),
+    ):
+        src.write_text(NESTED_STORAGE.replace(old, new), encoding="utf-8")
+        run(syntax, "--starknet", src, "E2200")
+
+
+DIRECT_STORAGE = """use starknet::{Store, SyscallResultTrait};
+use starknet::storage_access::storage_base_address_from_felt252;
+
+#[derive(Copy, Drop, starknet::Store)]
+struct Point { flag: bool, value: u256 }
+
+fn check() -> felt252 {
+    let base = storage_base_address_from_felt252(67);
+    match Store::<felt252>::read(0, base) {
+        Result::Ok(value) => value,
+        Result::Err(data) => *data.at(0),
+    }
+}
+fn main() -> (felt252, u8, bool, u256, felt252, u8, u64, felt252) {
+    let base = storage_base_address_from_felt252(67);
+    Store::write(0, base, 41_felt252).unwrap_syscall();
+    let first: felt252 = Store::read(0, base).expect('read');
+    let p = Point { flag: true, value: u256 { low: 7, high: 3 } };
+    Store::write_at_offset(0, base, 1, p).unwrap_syscall();
+    let q = Store::<Point>::read_at_offset(0, base, 1).unwrap_syscall();
+    let cell: felt252 = Store::read_at_offset(0, base, 3).unwrap_syscall();
+    Store::write_at_offset(0, base, 5, Some(73_u64)).unwrap_syscall();
+    let w: Option<u64> = Store::read_at_offset(0, base, 5).unwrap_syscall();
+    (first, Store::<Point>::size(), q.flag, q.value, cell,
+     Store::<Option<u64>>::size(), w.unwrap(), check())
+}
+"""
+
+
+def execute_direct_store(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Direct Store returns errors to its caller. The accessor API unwraps them."""
+    src = tmp / "direct.cairo"
+    src.write_text(DIRECT_STORAGE, encoding="utf-8")
+    for flags in ((), ("--no-gas",)):
+        sierra = compile_program(hs, oracle, src, tmp, flags)
+        entry = ("--entry", "::check") if flags else ()
+        result = json.loads(checked(oracle, "run", sierra, *entry, *flags))
+        expected = ([int.from_bytes(b"Syscall out of gas", "big")] if flags
+                    else [41, 3, 1, 7, 3, 3, 2, 73, 41])
+        require(result["status"] == "success" and list(map(int, result["values"])) == expected,
+                f"incorrect direct Store result {result}")
+    for old, new, diagnostic in (
+        ("Store::read(0, base)", "Store::read(0)", "E2030"),
+        ("Store::read(0, base)", "Store::read(domain: 0, base: base)", "E2124"),
+        ("Store::<Point>::size()", "Store::<Point, u8>::size()", "E2163"),
+    ):
+        src.write_text(DIRECT_STORAGE.replace(old, new), encoding="utf-8")
+        sierra.unlink(missing_ok=True)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        require(p.returncode > 0 and diagnostic in p.stderr and not sierra.exists(),
+                f"expected Store rejection {diagnostic}: {p.stderr.strip()}")
 
 
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
@@ -714,12 +915,15 @@ def main() -> None:
             execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
             execute_events(args.syntax, args.hs, args.oracle, Path(d))
+            execute_embedded(args.syntax, args.hs, args.oracle, Path(d))
             execute_component_dependency(args.syntax, args.hs, args.oracle, Path(d))
             execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
+            execute_storage_nodes(args.syntax, args.hs, args.oracle, Path(d))
+            execute_direct_store(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
-                  "and 6 invalid accesses and packing signatures passed")
+            print("Native wrappers, component calls, events and storage passed CASM and VM checks, "
+                  "including zero-budget syscall errors and invalid accesses")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:

@@ -207,7 +207,11 @@ private def frameStepAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
       let ins ← Refine.Env.get E args
       let comp ← impl.build (jumpOffset cert i branches) ins
       pure ((comp.branches.zip brs).map fun row => (row.2.1, apDelta impl.account row.1))
-    .invoke (fixed.getD (brs.map fun (t, _) => (t, none)))
+    -- Propose the same zero AP change upstream computes for a standalone
+    -- uninhabited parameter match. No return or edge is added to the kernel.
+    if brs.isEmpty && p.funcs.any (·.entry == i) &&
+        (sourceAt p md i).any (fun pair => emptyMatch pair.1) then .ret
+    else .invoke (fixed.getD (brs.map fun (t, _) => (t, none)))
   | none => .invoke []
 
 private def edgesOf (steps : Array FrameStep) (apc : Nat → Option Nat) (i : Nat) :

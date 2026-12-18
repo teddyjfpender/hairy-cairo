@@ -132,6 +132,15 @@ theorem signedOverflowImpl_sound {sub : Bool} {h T U : Int} {ins : List RefExpr}
     simp [evalRefs, rcNext_eval hp]
     simp [RefExpr.eval, CellExpr.eval, hv, DerefOrImm.eval, encode_sub]
 
+/-- For an unsigned destination the first range check uses the original
+operand, allocating no temporary for subtraction of zero. -/
+def downcastSuccess (rc a : CellRef) (k : Nat) (lo hi : Int) : Checks :=
+  if lo = 0 then
+    [atPtr a rc k, plus (tmp 1) a (.imm (2 ^ 128 - hi)), atPtr (tmp 1) rc (k + 1)]
+  else
+    [diff (tmp 1) a (.imm lo), atPtr (tmp 1) rc k,
+     plus (tmp 2) a (.imm (2 ^ 128 - hi)), atPtr (tmp 2) rc (k + 1)]
+
 /-- The two out-of-bounds arms both return the range-check pointer.
 Upstream uses a reversed subtraction instruction for the lower bound. -/
 def downcastBothImpl (lo hi T : Int) (ins : List RefExpr) : Option Compiled :=
@@ -139,11 +148,9 @@ def downcastBothImpl (lo hi T : Int) (ins : List RefExpr) : Option Compiled :=
   | [r, ra] => do
     let (rc, k) ← r.asBuffer
     let a ← ra.asDeref
-    if -(2 ^ 128) < lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2 ^ 128 then
+    if -(2 ^ 128) < lo ∧ lo < hi ∧ 0 < hi ∧ hi < 2 ^ 128 then
       let built ← (ThreeWay.mk [] (tmp 0) (tmp 1)
-        ⟨[diff (tmp 1) a (.imm lo), atPtr (tmp 1) rc k,
-          plus (tmp 2) a (.imm (2 ^ 128 - hi)), atPtr (tmp 2) rc (k + 1)],
-          [advance rc k 2, [.deref a]]⟩
+        ⟨downcastSuccess rc a k lo hi, [advance rc k 2, [.deref a]]⟩
         ⟨[plus (tmp 2) a (.imm (2 ^ 128 - lo)), atPtr (tmp 2) rc k], [rcNext rc k]⟩
         ⟨[diff (tmp 2) a (.imm hi), atPtr (tmp 2) rc k], [rcNext rc k]⟩).build
         T T (some (rc, k)) 2
@@ -174,11 +181,23 @@ theorem downcastBothImpl_sound {lo hi T : Int} {ins : List RefExpr} {c : Compile
   obtain ⟨rfl, rfl⟩ := he
   refine ⟨?_, ?_, ?_⟩
   · intro hs
-    have rcBound := check_bound e hp hs.2.1 (read_diff hs.1 hx rfl)
-    rw [sub_as_shift] at rcBound
-    have low := range_shift (d := -lo) typed (by omega) (by omega) rcBound
-    have high := range_shift (d := 2 ^ 128 - hi) typed (by omega) (by omega)
-      (check_bound e hp hs.2.2.2.1 (read_plus hs.2.2.1 hx rfl))
+    have bounds : lo ≤ asInt x ∧ asInt x < hi := by
+      by_cases zero : lo = 0
+      · simp only [downcastSuccess, zero, ite_true] at hs
+        have rcBound : (x + Felt.ofInt 0).val < 2 ^ 128 := by
+          rw [show Felt.ofInt 0 = 0 by decide, Fin.add_zero]
+          exact check_bound e hp hs.1 hx
+        have low := range_shift (d := 0) typed (by omega) (by omega) rcBound
+        have high := range_shift (d := 2 ^ 128 - hi) typed (by omega) (by omega)
+          (check_bound e hp hs.2.2.1 (read_plus hs.2.1 hx rfl))
+        omega
+      · simp only [downcastSuccess, zero, ite_false] at hs
+        have rcBound := check_bound e hp hs.2.1 (read_diff hs.1 hx rfl)
+        rw [sub_as_shift] at rcBound
+        have low := range_shift (d := -lo) typed (by omega) (by omega) rcBound
+        have high := range_shift (d := 2 ^ 128 - hi) typed (by omega) (by omega)
+          (check_bound e hp hs.2.2.2.1 (read_plus hs.2.2.1 hx rfl))
+        omega
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 2], [x]], ?_, p + Felt.ofInt k, x, rfl,
       Or.inl ⟨rfl, by omega, by omega, rfl⟩⟩
     simp [evalRefs, eval_advance k _ hp]

@@ -3,7 +3,7 @@
 -- other files of the same Scarb dependency graph. Resolve the entire group
 -- before emitting any of its state projections.
 module HairyCairo.Front.Expand.Starknet
-  ( inspect, contract, componentMacro, Unit (..), Binding (..), Entry (..)
+  ( inspect, contract, componentMacro, storageSelector, Unit (..), Binding (..), Entry (..)
   , Interface (..), Report (..)
   ) where
 
@@ -25,6 +25,7 @@ import HairyCairo.Front.Parser (SyntaxError (..), parseArgTokensFor, treeTokens)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Types (lastName, nameText)
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program (UserTypeId (..))
@@ -143,6 +144,20 @@ data Layout = Layout
   , defaultEvent :: Bool
   }
 
+-- Flat members inherit the enclosing path. Validate annotations on every
+-- declaration even if none of its projections is used by a function.
+storageSelector :: Member Span -> Expansion (Maybe Text)
+storageSelector (Member sp attrs _ key _) =
+  case [a | a <- attrs, pathIdents (attrPath a) `elem` [["flat"],["substorage"],["rename"]]] of
+    [] -> pure (Just (identText key))
+    [attr] -> case (pathIdents (attrPath attr),fromMaybe [] (attrArgs attr)) of
+      (["flat"],[]) -> pure Nothing
+      (["substorage"],_) | identifier attrs "substorage" == Just "v0" -> pure Nothing
+      (["rename"],[Arg _ [] (ArgUnnamed (EString _ literal))]) ->
+        Just <$> either (plugin sp) pure (decodeString literal)
+      _ -> plugin sp "invalid storage member attribute"
+    _ -> plugin sp "multiple storage member attributes"
+
 layout :: Bool -> Span -> [Item Span] -> Expansion Layout
 layout isContract sp body = do
   let structs = [(a,attrs,fields) | ItemStruct a attrs _ key _ fields <- body, identText key == "Storage"]
@@ -152,6 +167,7 @@ layout isContract sp body = do
       unless (has ["storage"] attrs) (plugin a "Storage must be annotated with #[storage]")
       pure fields
     _ -> plugin sp ("a " <> label <> " must define a Storage struct")
+  mapM_ storageSelector fields
   slots <- fmap catMaybes $ forM fields $ \(Member a attrs _ name ty) ->
     if not (has ["substorage"] attrs) then pure Nothing else do
       unless (identifier attrs "substorage" == Just "v0") (plugin a "only #[substorage(v0)] is supported")
@@ -259,18 +275,19 @@ entries table ns links body = concat <$> traverse scan body
       ItemImplAlias a attrs _ alias _ path | identifier attrs "abi" == Just "embed_v0" -> do
         -- #[embeddable_as] introduces a new name beside the generic
         -- component implementation. It may be imported under a local alias.
-        q <- case reverse (pathIdents path) of
-          key : rest@(_ : _) -> do
-            QualName owner <- resolveHere table ns a (reverse rest)
-            pure (QualName (owner <> [key]))
-          names -> resolveHere table ns a (reverse names)
+        q <- resolveHere table ns a (pathIdents path)
         let possible = [(actual,methods)
               | (actual,Definition _ (ItemImpl _ as _ _ _ _ (Just methods)) _) <- impls table
               , actual == q || (itemScope actual == itemScope q && identifier as "embeddable_as" == Just (lastName q))]
         case possible of
-          [(real,methods)] ->
-            let link = find ((== QualName (itemScope real)) . bindingTarget) links
-            in implementation real (identText alias) link attrs methods
+          [(real,methods)] -> do
+            -- The ABI plugin derives its generated trait path from the
+            -- component module. Importing just the adapter still works for
+            -- ordinary impl aliases, but loses this path for embed_v0.
+            when (real /= q && length (pathIdents path) == 1)
+              (invalid a "E0006: embedded component trait needs a module-qualified adapter")
+            let link = if real == q then find ((== QualName (itemScope real)) . bindingTarget) links else Nothing
+            implementation real (identText alias) link attrs methods
           [] -> unsupported a ("unresolved embedded Starknet implementation " <> nameText q)
           _ -> invalid a ("E2118: ambiguous embedded implementation " <> nameText q)
       _ -> pure []
@@ -297,10 +314,24 @@ entries table ns links body = concat <$> traverse scan body
 -- The report is a source-level inventory. It does not assert that the body
 -- of any entry point has been compiled or that a class was produced.
 inspect :: Index -> Crate Span -> Expansion (Report,Crate Span)
-inspect table crate = do
+inspect table = inspectWith table {items = Map.union (items table) adapters}
+  where
+    -- Predeclare the public names so a contract can import and rename an
+    -- adapter before the component's body is expanded. Its source method
+    -- signatures supply the ABI, while Generate.embedded changes the
+    -- receiver and emits the actual implementation for type checking.
+    adapters = Map.fromList
+      [(QualName (ns <> [name]),def {defVisibility = VisPub})
+      | (_,def@(Definition ns (ItemImpl _ attrs _ _ _ _ _) _)) <- impls table
+      , Just name <- [identifier attrs "embeddable_as"]
+      , Just (Definition _ (ItemModule _ as _ _ _) _) <- [Map.lookup (QualName ns) (items table)]
+      , component as]
+
+inspectWith :: Index -> Crate Span -> Expansion (Report,Crate Span)
+inspectWith table crate = do
   (top,rootFile) <- file [] (crateFile crate)
   nested <- Map.traverseWithKey (\key (name,contents) -> fmap (name,) <$> file key contents) (crateModules crate)
-  deps <- traverse (inspect table) (crateDependencies crate)
+  deps <- traverse (inspectWith table) (crateDependencies crate)
   let report = top <> foldMap fst nested <> foldMap fst deps
   pure (report,crate {crateFile = rootFile, crateModules = Map.map snd nested, crateDependencies = Map.map snd deps})
   where
@@ -310,7 +341,18 @@ inspect table crate = do
     declarations ns body = do
       changes <- traverse (declaration ns) body
       pure (foldMap fst changes,concatMap snd changes)
-    declaration ns item = case item of
+    declaration ns item = do
+      case [attr | attr <- itemAttributes item, pathIdents (attrPath attr) == ["starknet","storage_node"]] of
+        [] -> pure ()
+        [_] -> case item of
+          ItemStruct site annotations _ _ _ fields -> do
+            when (Set.member "Store" (attributeNames annotations))
+              (plugin site "a storage node cannot derive Store")
+            mapM_ storageSelector fields
+          _ -> plugin (itemAnn item) "a storage node must be a struct"
+        _ -> plugin (itemAnn item) "duplicate storage node annotation"
+      expandItem ns item
+    expandItem ns item = case item of
       ItemModule sp attrs vis key children | contract attrs || component attrs -> do
         when (contract attrs && component attrs)
           (plugin sp "a module cannot be both a contract and a component")
@@ -328,12 +370,19 @@ inspect table crate = do
         when (length (nub labels) /= length labels) (plugin sp "duplicate Starknet entry point selector")
         (inner,decls) <- declarations name (filter (not . componentMacro) body)
         generated <- Generate.state sp (contract attrs) (defaultEvent storage) (substates storage)
+        adapters <- if component attrs then fmap catMaybes $ forM decls $ \case
+          itemImpl@(ItemImpl site annotations _ _ _ _ _) | has ["embeddable_as"] annotations ->
+            case identifier annotations "embeddable_as" of
+              Nothing -> plugin site "embeddable_as expects a single identifier"
+              Just alias -> Just <$> Generate.embedded alias itemImpl
+          _ -> pure Nothing
+          else pure []
         events <- concat <$> traverse Event.derive generated
         emitter <- if contract attrs then Event.emitter sp else pure []
         attached <- concat <$> traverse (\link -> Generate.binding (bindingSite link)
           (bindingPath link) (bindingImpl link) (bindingEvent link)) links
         pure (Report [record] [] <> inner,
-              [ItemModule sp attrs vis key (Just (decls <> generated <> events <> emitter <> attached <> wrappers))])
+              [ItemModule sp attrs vis key (Just (decls <> generated <> adapters <> events <> emitter <> attached <> wrappers))])
       ItemModule sp attrs vis key (Just body) -> do
         (inner,decls) <- declarations (ns <> [identText key]) body
         pure (inner,[ItemModule sp attrs vis key (Just decls)])
