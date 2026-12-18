@@ -29,6 +29,7 @@ enum Through {
     Power,
     Unroll,
     Fold,
+    Product,
 }
 
 #[derive(Debug, clap::Args)]
@@ -49,9 +50,9 @@ pub(crate) struct Options {
     /// Refuse a build with no accepted optimization.
     #[arg(long)]
     require_rewrite: bool,
-    /// Limit the allowed rewrites. The default also considers a whole-entry
-    /// fold of the original program, which replaces the other stages on success.
-    #[arg(long, value_enum, default_value = "fold")]
+    /// Limit the allowed rewrites. The default also considers unmetered
+    /// folds and narrow products on the original lowering.
+    #[arg(long, value_enum, default_value = "product")]
     through: Through,
 }
 
@@ -204,18 +205,26 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let base = lower(store, "base", source, options.require_complete)?;
     let mut scopes = json!({"base":base.scope});
     let mut passes = Vec::new();
-    // A whole-entry fold retains the original code as its panic path.
-    // Do not specialize that path or let a later pass move its targets.
-    let folded = if options.through >= Through::Fold
-        && let Some(doc) = &base.ir
-        && base.program.libfuncs.iter().any(|d| d.long.generic == "int_range_pop_front")
-    {
-        rewrite(store, "base.sierra.json", "base.ir.json", doc, "fold")?
-    } else {
-        None
-    };
+    // Specialized checks use the original statement map. A whole-entry
+    // fold keeps the original panic path, so never specialize it again.
+    let mut specialized = None;
+    if let Some(doc) = &base.ir {
+        for (level, stage, marker) in [
+            (Through::Fold, "fold", "int_range_pop_front"),
+            (Through::Product, "product", "u128_guarantee_mul"),
+        ] {
+            if options.through >= level
+                && base.program.libfuncs.iter().any(|d| d.long.generic == marker)
+                && let Some(ir) = rewrite(store, "base.sierra.json", "base.ir.json", doc, stage)?
+            {
+                passes.push(stage);
+                specialized = Some(ir);
+                break;
+            }
+        }
+    }
     let mut chosen = None;
-    if folded.is_none()
+    if specialized.is_none()
         && options.through >= Through::O1
         && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
@@ -245,13 +254,12 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     };
     let mut casm = base.casm;
     let mut structured = false;
-    let stages: &[(Through, &str)] = if folded.is_some() {
-        passes.push("fold");
+    let stages: &[(Through, &str)] = if specialized.is_some() {
         &[]
     } else {
         &[(Through::O2, "o2"), (Through::Power, "power"), (Through::Unroll, "unroll")]
     };
-    if let Some(mut doc) = folded.or_else(|| chosen.and_then(|l| l.ir)).or(base.ir) {
+    if let Some(mut doc) = specialized.or_else(|| chosen.and_then(|l| l.ir)).or(base.ir) {
         for &(level, stage) in stages {
             if level > options.through {
                 break;

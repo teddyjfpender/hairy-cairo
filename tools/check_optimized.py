@@ -38,7 +38,7 @@ def reject_changes(hc, env, work):
     flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
-    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_HS", "HC_ORACLE"):
+    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
     for flag in ("--standalone", "--memory-profile"):
@@ -191,6 +191,40 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_product_bundle(args, work, env):
+    """The local substitution must work with complete lowering and no rewriter in replay."""
+    src = work / "scale.cairo"
+    src.write_text("fn main(x: u128) -> u128 { x * 10 }\n")
+    s = work / "scale.sierra.json"
+    invoke(args.oracle, "compile", src, "--no-gas", "-o", s)
+    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    bundle = work / "scale"
+    res = json.loads(invoke(args.hc, "optimize", s, "-o", bundle, *flags, env=env))
+    if res["rewrites"] != ["product"] or res["lowering"] != {"base": "complete"}:
+        raise ValueError(f"missing checked product: {res}")
+    replay = [args.hc, "verify", bundle, "--against", s, *flags]
+    offline = dict(env, HC_PRODUCT="/unavailable/product")
+    if json.loads(invoke(*replay, env=offline)) != res:
+        raise ValueError("product replay changed the report")
+    invoke(*replay, "--through", "fold", env=offline, success=False)
+    for x in (0, 1, 2**128 // 10, 2**128 // 10 + 1, 2**128 - 1):
+        out = json.loads(invoke(args.runner, "run", s, "--arg", str(x), "--casm", bundle / "output.ir.json"))
+        if x * 10 < 2**128:
+            if out["status"] != "success" or out["values"] != [str(x * 10)]:
+                raise ValueError("executable product is incorrect")
+        elif out["status"] != "panic":
+            raise ValueError("executable product lost its panic")
+    cert, manifest = bundle / "product.cert.json", bundle / "manifest.json"
+    changed = json.loads(cert.read_bytes())
+    changed["index"] += 1
+    cert.write_text(json.dumps(changed, separators=(",", ":"), sort_keys=True) + "\n")
+    d = json.loads(manifest.read_bytes())
+    d["sha256"][cert.name] = sha256(cert.read_bytes()).hexdigest()
+    manifest.write_text(json.dumps(d, separators=(",", ":"), sort_keys=True) + "\n")
+    invoke(*replay, env=offline, success=False)
+    print("complete product: five boundary cases, missing tool, stage ceiling and changed certificate checked")
+
+
 def check_portfolio(args, work, env):
     """Exercise real pipeline ceilings, independent selection and proof-mode wrappers."""
     search = ROOT / "bench/portfolio/search.py"
@@ -260,7 +294,7 @@ def check_proposals(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold"]
+    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold", "product"]
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
@@ -284,6 +318,7 @@ def main():
         rows = {key: future.result() for key, future in futures.items()}
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
+        check_product_bundle(args, work, env)
         check_portfolio(args, work, env)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

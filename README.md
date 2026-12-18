@@ -55,6 +55,7 @@ export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
 export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
 export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
+export HC_PRODUCT="$(cd hs && cabal list-bin --offline hc-product)"
 export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
@@ -82,6 +83,12 @@ recurrence. The program retains the original lowering for inputs outside
 the proved bounds. These rewrites can change range-check consumption,
 including on fallback, and can increase bytecode size. Their checker
 assumes the typed input ABI and trusts its Sierra and CASM interpretation.
+
+For a wide product with a constant u64 factor the [narrow verifier](docs/adr/0024-narrow-product.md)
+can reduce nine range checks to three. It checks both output limbs, including
+the high limb that signals overflow. This optimization also starts from
+the original unmetered lowering. The checker reconstructs every affected
+range-check, stack access, branch and hint operand.
 
 Without `--require-complete`, a partial certificate leaves its unproved
 statements as assumptions. Without `--require-rewrite`, the driver can keep
