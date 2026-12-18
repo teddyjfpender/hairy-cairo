@@ -43,6 +43,7 @@ data Entry = Entry
   , entryOrigin :: QualName
   , entrySelector :: Integer
   , entryReadOnly :: Bool
+  , entryInputs :: [Text]
   } deriving stock (Eq,Show)
 
 data Unit = Unit
@@ -216,15 +217,44 @@ entry origin kind fn =
       view = case fnParams fn of
         Param _ _ _ (Just (EUnary _ UAt _)) : _ -> True
         _ -> False
-  in Entry name kind origin selector view
+      inputs = [identText key | Param _ _ key _ <- drop 1 (fnParams fn)]
+  in Entry name kind origin selector view inputs
+
+-- Plugin diagnostics precede type checking, even for unused methods.
+-- Type aliases and the exact state identity are checked on the call
+-- that a wrapper makes to its body.
+validateEntry :: [Attribute Span] -> FunctionDecl Span -> Expansion ()
+validateEntry attrs fn = do
+  let sp = fnAnn fn
+      raw = has ["raw_output"] attrs
+      felt path = pathIdents path `elem` [["felt252"],["core","felt252"]]
+      isSpan (EPath p) = case reverse (pathSegments p) of
+        Segment _ name (Just (GenericArgs _ [GenericArgUnnamed _ (EPath item)])) : _ ->
+          identText name == "Span" && felt item
+        _ -> False
+      isSpan _ = False
+  when (has ["constructor"] attrs && identText (fnName fn) /= "constructor")
+    (plugin sp "the constructor function must be named constructor")
+  when (isJust (fnGenerics fn)) (plugin sp "entry points cannot have generic parameters")
+  args <- case fnParams fn of
+    Param _ _ self _ : rest | identText self == "self" -> pure rest
+    _ -> plugin sp "the first entry point parameter must be self"
+  when (has ["l1_handler"] attrs) $ case args of
+    Param _ _ name (Just (EPath t)) : _
+      | identText name `elem` ["from_address","_from_address"], felt t -> pure ()
+    _ -> plugin sp "an L1 handler needs from_address: felt252 after self"
+  when raw $ do
+    forM_ args $ \(Param site mods _ _) -> when (ModRef `elem` mods)
+      (plugin site "raw_output does not permit reference parameters")
+    unless (maybe False isSpan (fnReturn fn)) (plugin sp "raw_output requires Span<felt252>")
 
 entries :: Index -> [Text] -> [Item Span] -> Expansion [Entry]
 entries table ns body = concat <$> traverse scan body
   where
     scan = \case
-      ItemFunction _ attrs _ fn _ -> pure (method (QualName ns) False attrs fn)
+      ItemFunction _ attrs _ fn _ -> method (QualName ns) False attrs fn
       ItemImpl _ attrs _ name _ _ methods ->
-        pure (implementation (QualName (ns <> [identText name])) attrs (fromMaybe [] methods))
+        implementation (QualName (ns <> [identText name])) attrs (fromMaybe [] methods)
       ItemImplAlias a attrs _ _ _ path | identifier attrs "abi" == Just "embed_v0" -> do
         -- #[embeddable_as] introduces a new name beside the generic
         -- component implementation. It may be imported under a local alias.
@@ -237,19 +267,21 @@ entries table ns body = concat <$> traverse scan body
               | (actual,Definition _ (ItemImpl _ as _ _ _ _ (Just methods)) _) <- impls table
               , actual == q || (itemScope actual == itemScope q && identifier as "embeddable_as" == Just (lastName q))]
         case possible of
-          [(real,methods)] -> pure (implementation real attrs methods)
+          [(real,methods)] -> implementation real attrs methods
           [] -> unsupported a ("unresolved embedded Starknet implementation " <> nameText q)
           _ -> invalid a ("E2118: ambiguous embedded implementation " <> nameText q)
       _ -> pure []
     implementation owner attrs methods =
       let embedded = identifier attrs "abi" == Just "embed_v0"
           exposed = embedded || identifier attrs "abi" == Just "per_item"
-      in [e | exposed, ItemFunction _ as _ fn _ <- methods, e <- method owner embedded as fn]
+      in concat <$> sequence [method owner embedded as fn | exposed, ItemFunction _ as _ fn _ <- methods]
     method owner embedded attrs fn
-      | has ["constructor"] attrs = [entry owner "constructor" fn]
-      | has ["l1_handler"] attrs = [entry owner "l1_handler" fn]
-      | embedded || has ["external"] attrs = [entry owner "external" fn]
-      | otherwise = []
+      | has ["constructor"] attrs = expose "constructor"
+      | has ["l1_handler"] attrs = expose "l1_handler"
+      | embedded || has ["external"] attrs = expose "external"
+      | otherwise = pure []
+      where
+        expose kind = validateEntry attrs fn >> pure [entry owner kind fn]
 
 -- Consume component! after the ordinary declaration macros have settled.
 -- The report is a source-level inventory. It does not assert that the body

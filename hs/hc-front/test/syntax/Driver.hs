@@ -103,6 +103,7 @@ inventory report = object
       , "origin" .= nameText (Starknet.entryOrigin value)
       , "selector" .= show (Starknet.entrySelector value)
       , "view" .= Starknet.entryReadOnly value
+      , "inputs" .= Starknet.entryInputs value
       ]
     binding value = object
       [ "target" .= nameText (Starknet.bindingTarget value)

@@ -72,10 +72,11 @@ def match_class(unit: dict, contract_class: dict) -> None:
                for item in (group["items"] if group["type"] == "interface" and group["name"] in active
                             else [group])
                if item["type"] in {"constructor", "function", "l1_handler"}]
-    expected = Counter(("external" if m["type"] == "function" else m["type"],
-                        m["name"], m.get("state_mutability") == "view") for m in methods)
-    actual = Counter((e["kind"], e["name"], e["view"]) for e in entries)
-    require(actual == expected, f"{name}: ABI entry point name, kind or mutability differs")
+    expected = Counter(("external" if m["type"] == "function" else m["type"], m["name"],
+                        m.get("state_mutability") == "view", tuple(i["name"] for i in m["inputs"]))
+                       for m in methods)
+    actual = Counter((e["kind"], e["name"], e["view"], tuple(e["inputs"])) for e in entries)
+    require(actual == expected, f"{name}: ABI entry point name, kind, parameter order or mutability differs")
 
     events = [e for e in abi if e["type"] == "event" and e["name"] == name + "::Event"]
     require(len(events) == 1, f"{name}: expected one root ABI event")
@@ -212,6 +213,11 @@ def package(binary: Path, tmp: Path) -> int:
         ("#[storage]", "component!(path: Alias, storage: count, event: Changed); #[storage]", "E2118"),
         ("#[event]", "", "E2200"),
         ("#[storage]", "", "E2200"),
+        ("fn constructor", "fn other", "E2200"),
+        ("fn constructor", "fn constructor<T>", "E2200"),
+        ("ref self: ContractState", "ref state: ContractState", "E2200"),
+        ("#[constructor]", "#[l1_handler]", "E2200"),
+        ("#[constructor]", "#[external(v0)] #[raw_output]", "E2200"),
     ]
     for old, new, error in changes:
         lib.write_text(APP.replace(old, new), encoding="utf-8")
@@ -219,17 +225,116 @@ def package(binary: Path, tmp: Path) -> int:
     return len(changes)
 
 
+STORAGE = """#[starknet::component]
+pub mod Counter {
+    #[storage]
+    pub struct Storage { pub count: u32 }
+}
+#[starknet::contract]
+pub mod Numbers {
+    use super::Counter;
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapWriteAccess,
+        StorageMapReadAccess, StoragePathEntry, Map};
+    component!(path: Counter, storage: counter, event: Count);
+    #[storage]
+    struct Storage {
+        #[substorage(v0)] counter: Counter::Storage,
+        signed: i32,
+        active: bool,
+        wide: u256,
+        balances: Map<felt252, u64>,
+        nested: Map<u32, Map<felt252, u16>>,
+    }
+    #[event] #[derive(Drop, starknet::Event)] enum Event { Count: Counter::Event }
+    #[external(v0)]
+    pub fn write(ref self: ContractState, value:u32) {
+        self.counter.count.write(value);
+        self.signed.write(-17);
+        self.active.write(true);
+        self.wide.write(0x10000000000000000000000000000000a);
+        self.balances.write(33, 600);
+        self.nested.entry(1).write(5, 9);
+        self.nested.entry(2).write(5, 11);
+    }
+    #[external(v0)]
+    pub fn read(self: @ContractState) -> (u32, i32, bool, u256, u64, u64, u16, u16) {
+        (self.counter.count.read(), self.signed.read(), self.active.read(), self.wide.read(),
+        self.balances.read(33), self.balances.read(34),
+        self.nested.entry(1).read(5), self.nested.entry(2).read(5))
+    }
+}
+fn main()->(u32, i32, bool, u256, u64, u64, u16, u16) {
+    let mut state = Numbers::unsafe_new_contract_state();
+    Numbers::write(ref state, 42);
+    Numbers::read(@state)
+}
+"""
+
+
+def checked(*args: str | Path) -> str:
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=120)
+    require(proc.returncode == 0, f"{args[0]} {args[1]} failed: {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Run the source-level helper in the pinned VM, including actual storage effects."""
+    project = tmp / "storage"
+    project.mkdir()
+    (project / "cairo_project.toml").write_text(
+        '[crate_roots]\nprobe = "."\n[config.global]\nedition = "2024_07"\n', encoding="utf-8")
+    src = project / "lib.cairo"
+    src.write_text(STORAGE, encoding="utf-8")
+    sierra, casm, upstream = [tmp / name for name in ("program.json", "local.json", "reference.json")]
+    for flags in ([], ["--no-gas"]):
+        checked(hs, "compile-cairo", project, "-o", sierra, "--casm", casm, "--frontend", "native", *flags)
+        checked(oracle, "casm", sierra, "-o", upstream, *flags)
+        actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
+        for field in ("instructions", "bytecode"):
+            require(expected[field] == actual[field], f"storage CASM {field} mismatch")
+        result = json.loads(checked(oracle, "run", sierra, *flags))
+        if flags:
+            # --no-gas gives the syscall handler a zero budget. Propagate
+            # its actual error array, including the felt reason.
+            status, output = "panic", [int.from_bytes(b"Syscall out of gas", "big")]
+        else:
+            prime = 2**251 + 17 * 2**192 + 1
+            status, output = "success", [42, prime - 17, 1, 10, 1, 600, 0, 9, 11]
+        require(result["status"] == status and list(map(int, result["values"])) == output,
+                f"unexpected VM result on storage fixture: {result}")
+    for source, message in (
+        (STORAGE.replace("pub count: u32", "count: u32"), "private struct member"),
+        (STORAGE.replace("ref self: ContractState", "self: @ContractState").replace("write(ref state", "write(@state"),
+         "E0002"),
+        (STORAGE.replace("StorageMapReadAccess, StoragePathEntry", "StoragePathEntry"), "E0002"),
+        (STORAGE.replace("self.wide.read()", "self.wide.read(1)"), "E2030"),
+    ):
+        src.write_text(source, encoding="utf-8")
+        sierra.unlink(missing_ok=True)
+        p = subprocess.run([hs, "compile-cairo", project, "-o", sierra], capture_output=True, text=True, timeout=120)
+        require(p.returncode > 0 and message in p.stderr and not sierra.exists(),
+                f"expected storage rejection {message}: {p.stderr.strip()}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("syntax", type=Path)
     parser.add_argument("--project", type=Path)
     parser.add_argument("--contracts", type=Path, help="Scarb profile directory containing artifact manifests")
+    parser.add_argument("--hs", type=Path, help="hc-hs for storage execution checks")
+    parser.add_argument("--oracle", type=Path, help="hc-oracle for CASM and VM checks")
     args = parser.parse_args()
     if args.contracts and not args.project:
         parser.error("--contracts requires --project")
+    if bool(args.oracle) != bool(args.hs):
+        parser.error("use --hs and --oracle together")
     with tempfile.TemporaryDirectory(prefix="hc-starknet-") as d:
         passed, rejected = pinned(args.syntax, Path(d))
         extra = package(args.syntax, Path(d))
+        if args.hs:
+            execute_storage(args.hs, args.oracle, Path(d))
+            print("Native component storage: CASM parity, metered VM outputs, zero-budget syscall panic "
+                  "and 4 invalid accesses passed")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:
@@ -241,7 +346,7 @@ def main() -> None:
               f"{counts[1]} storage fields, {counts[2]} event variants, {counts[3]} entry points")
         if args.contracts:
             compare(report, args.contracts)
-            print(f"{len(units)} Scarb classes match entry point selectors, ABI names and mutability, "
+            print(f"{len(units)} Scarb classes match entry point selectors, ABI names, argument order and mutability, "
                   "event variants and component payloads")
 
 
