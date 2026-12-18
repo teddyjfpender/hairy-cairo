@@ -1,5 +1,7 @@
 # Benchmarks
 
+* [Contract ecosystem](ecosystem/README.md) covers versioned OpenZeppelin, Vesu and Provable Games inputs, matching refusals, proof receipts and paired backend timings.
+
 * `programs/` — heavier programs (`<name>/program.cairo`, `fn main()` without arguments); the
   conformance corpus is benchmarked as well, so small programs are not duplicated here.
 * `cost-tables/` — versioned tables of trace cells per unit of VM resource. Every weight carries a

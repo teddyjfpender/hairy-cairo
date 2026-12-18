@@ -1,0 +1,906 @@
+{
+  "format": "hc-ecosystem/v1",
+  "snapshot": "2026-12-18",
+  "backend": "2.22.0",
+  "scanned": {
+    "OpenZeppelin": 201,
+    "Provable-Games": 44,
+    "vesuxyz": 18
+  },
+  "repositories": {
+    "OpenZeppelin/cairo-contracts": {
+      "rev": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
+      "cairo_files": 360,
+      "manifests": 18,
+      "source_sha256": "538a320ddb26715b77cbc88193be874c04d245a7fe76e085666cc576581aa447",
+      "tree_sha256": "f8601d74288dc56efd2bb88ba302b2d1a324bc9d54e5c45d06cb2dcf4a157acf",
+      "full": true
+    },
+    "OpenZeppelin/cairo-pq-verifiers": {
+      "rev": "bece5c07eeea5784e570c01108ec000d2d04ae40",
+      "cairo_files": 47,
+      "manifests": 9,
+      "source_sha256": "5d911f0ff43ccdfec144a7ae0e87bfee4b380e7f435ed1e3daf8efce63cc8a21",
+      "tree_sha256": "53894cf34efcfeccf1ea1c9d35f67147ddbd5ffcba40a6670fecf3c0b94f896a",
+      "full": true
+    },
+    "OpenZeppelin/contracts-wizard": {
+      "rev": "21872d6143d5246b3f3d6c4434b31928de825705",
+      "cairo_files": 0,
+      "manifests": 2,
+      "source_sha256": "df88d36f9d63211a9c85bcc255c7438413492ec4ff020dda6bef40d83088163b",
+      "tree_sha256": "df88d36f9d63211a9c85bcc255c7438413492ec4ff020dda6bef40d83088163b"
+    },
+    "OpenZeppelin/nile": {
+      "rev": "e029ac54325bb1e238d95111fd59e3c8fb0f2587",
+      "cairo_files": 3,
+      "manifests": 0,
+      "source_sha256": "4c7f66f01c2a0c0f4a9068295fc8c337a128553372986f503bd0391a9937ac33",
+      "tree_sha256": "4c7f66f01c2a0c0f4a9068295fc8c337a128553372986f503bd0391a9937ac33"
+    },
+    "OpenZeppelin/nile-rs": {
+      "rev": "5a2eee046b6cf9cb67de9b5fa7701502526b956d",
+      "cairo_files": 2,
+      "manifests": 1,
+      "source_sha256": "b8b829dd343b8b76e3fbba44a563c73b95f10999f4682c2677160332079562cd",
+      "tree_sha256": "b8b829dd343b8b76e3fbba44a563c73b95f10999f4682c2677160332079562cd"
+    },
+    "OpenZeppelin/openzeppelin-nile-upgrades": {
+      "rev": "00856a64326473f86f6f400f264a66011a3edadb",
+      "cairo_files": 2,
+      "manifests": 0,
+      "source_sha256": "f83732bd279fd7a9b7c29f30d5118f76b8699615cf957073206adbd35bb35650",
+      "tree_sha256": "f83732bd279fd7a9b7c29f30d5118f76b8699615cf957073206adbd35bb35650"
+    },
+    "Provable-Games/beasts": {
+      "rev": "ae3fa8d0efdb8de62144abcd26984d34e90aab5b",
+      "cairo_files": 22,
+      "manifests": 1,
+      "source_sha256": "20787639f66dc09ab38e5c5a50c268efb861a1e0ff133d9c37f42f8391f5374e",
+      "tree_sha256": "168dd2d04eb175a187b53862a5172cbc64b0201cd12b460a8a3942e28cf1915e"
+    },
+    "Provable-Games/death-mountain-renderer": {
+      "rev": "34b86b3773c0cd3ae3fa6bce8dce1d9544d0c85e",
+      "cairo_files": 5,
+      "manifests": 1,
+      "source_sha256": "afe48f0c499f127afb4bef8370bfe4d3105df12e3333158d6ba6fd2d18a03c08",
+      "tree_sha256": "da5f96afad6335cccf309f760927a1b1fbbb02809d0f69095a322929c02a063a"
+    },
+    "Provable-Games/denshokan": {
+      "rev": "dc546ba5b8270a2289adf8278beb3e1f3d30439d",
+      "cairo_files": 36,
+      "manifests": 8,
+      "source_sha256": "b24a2f7219edaa7d0303f0495cd4a276a9ece50f547a3f952731539a8a13ae34",
+      "tree_sha256": "ea0ed2986cff81c8c7b36e95e53b29ce1aee9d0bd43de74894b1b3253f5ec465"
+    },
+    "Provable-Games/eth-to-starknet-nft-attestor": {
+      "rev": "a995478139825d2ddb2794c19a3aa2292eb7554c",
+      "cairo_files": 3,
+      "manifests": 1,
+      "source_sha256": "f23ff7d06e8a251842804086d4d296e879eb4bc62bde32f1dbd872ba8edb5dad",
+      "tree_sha256": "bf1297ecd7d8f75b519667ac61e74ea21fd37be51eba9de53060ea6113f23a3f"
+    },
+    "Provable-Games/evm-starknet-address-registry": {
+      "rev": "be5f540456a6d3f68bcbd908be87e8713c55fd28",
+      "cairo_files": 22,
+      "manifests": 2,
+      "source_sha256": "85d549c8da92a878461fb006e4419dee834f8b84ac3ee13e872cb86d3ae3d134",
+      "tree_sha256": "ccd9857a095744d03414c06523c4d2ac24e50cd7fdf3645517806f8f9ec63e7e"
+    },
+    "Provable-Games/game-components": {
+      "rev": "91dc1509db164e81fc71b629b6446c3b018476b7",
+      "cairo_files": 339,
+      "manifests": 12,
+      "source_sha256": "8f01614266b61542720527557dde0f35348f56905ddc2cdacccc4a80c6aa9ace",
+      "tree_sha256": "c4939b3d7a3f26b63515996def1fb3cbe90682e1ce81cea55d967333331447f7",
+      "include": [
+        "README.md",
+        "packages/encoding/README.md",
+        "packages/encoding/harness/fixtures/accuracy-manifest.json",
+        "packages/encoding/harness/fixtures/manifest.json",
+        "packages/encoding/harness/fixtures/source-sha256.json",
+        "packages/encoding/harness/scripts/generate-accuracy-fixtures.py",
+        "packages/encoding/harness/scripts/generate-fixtures.py",
+        "packages/erc721/LICENSE"
+      ]
+    },
+    "Provable-Games/golden-token": {
+      "rev": "352071681f99e654c816caab560d41c2390736a0",
+      "cairo_files": 5,
+      "manifests": 1,
+      "source_sha256": "45a2c018ebbd47f6628bc703b2b392b2a335d5477009af69f2a6e4822ea0d836",
+      "tree_sha256": "5672cfa0026106f6d793e817510385268372a867fb0bd36896cd4c99b96b6674"
+    },
+    "Provable-Games/graffiti": {
+      "rev": "085657596d0779299f1087bbf139a9fe8e5e71b4",
+      "cairo_files": 35,
+      "manifests": 1,
+      "source_sha256": "409cdc23f7553972c01406d0b9f77015006a7133948b9b7ef81dc182b55a28bf",
+      "tree_sha256": "5f7a5962b7f825bd1411f0ca07b8861684d7c5927c31e1c242d142f36249d8ae",
+      "include": [
+        "LICENSE"
+      ]
+    },
+    "Provable-Games/loot-survivor": {
+      "rev": "be8a9fc4e7a9ae9e80c808196ad0b5a61206db8b",
+      "cairo_files": 38,
+      "manifests": 8,
+      "source_sha256": "e938b2e54e0a0d4478a1a19339381d262192bfc7ba3fda7d471674f26b0d8bbe",
+      "tree_sha256": "e938b2e54e0a0d4478a1a19339381d262192bfc7ba3fda7d471674f26b0d8bbe"
+    },
+    "Provable-Games/loot-survivor-beast-mode": {
+      "rev": "c6e45287aa4d7d1e8cd655b357cacccf231f55b3",
+      "cairo_files": 4,
+      "manifests": 1,
+      "source_sha256": "d2d6e4785d3d720be6909b57179afd985f47aa15ae791b9c1cf276c9906fe4e4",
+      "tree_sha256": "999419bb04d2a423968d4f1babe116f7d82f7a1bf1db00b388a7550fef0dacba"
+    },
+    "Provable-Games/lssvm2-cairo": {
+      "rev": "ca6c8190bc7ef7d24aa58c5788b3634ef34bcb79",
+      "cairo_files": 199,
+      "manifests": 14,
+      "source_sha256": "1ff903e1f7e6d4add63a07a08cc52d60eda1d12242bd6d9dc357dfdf11957321",
+      "tree_sha256": "476fdeb0668da3e8781141269f1a60443e134990dc823ed6b7da514cd4de3490"
+    },
+    "Provable-Games/metagame_extensions": {
+      "rev": "7dd8552e17810879d08b64384ea26f1a1af4a1a5",
+      "cairo_files": 58,
+      "manifests": 8,
+      "source_sha256": "c067a5857af6bb50560370bcf1cd9bc52f738b3da286925002353f1a455b05bf",
+      "tree_sha256": "bad31c737aaee2c1faaefca1872ab42ea2a632922f82459da203567f2a7cd2ab"
+    },
+    "Provable-Games/number-guess": {
+      "rev": "8ab2e70a4cdd57013c3681dee6479049e9077321",
+      "cairo_files": 5,
+      "manifests": 2,
+      "source_sha256": "26df7718f0b15a10c4184a083df6c00e8541451407c7ec7eb85c2618ff3f75f2",
+      "tree_sha256": "e6fdce8fa83caa3a93ba781a7aac832fe1b7188fe6db53d60be60d7d2e3a4e8f"
+    },
+    "Provable-Games/onchain-midi-player": {
+      "rev": "9e08d0d2a4d5f33d4cb0ba8b3b6942eba352dbde",
+      "cairo_files": 54,
+      "manifests": 5,
+      "source_sha256": "4dc49d51ad74080700f9266fca92910d5645354dc44e04d0b5a5706ba6dbd536",
+      "tree_sha256": "c7df801a065771315812212815cc945b20258434414721bb7674fefdbb6b00b9"
+    },
+    "Provable-Games/pragma-lib": {
+      "rev": "86d7ccdc15b349b8b48d9796fc8464c947bea6e1",
+      "cairo_files": 3,
+      "manifests": 1,
+      "source_sha256": "1f39db9d12ba51936414ecbe2f06850d8ce02b7b80a3eaa14aac0d5cb74f3215",
+      "tree_sha256": "0172ae70f912bb4f597dc9321cddad9f1b8f95abd29caabc625e81e7053aedc2"
+    },
+    "Provable-Games/stark-loot": {
+      "rev": "141fa91feeeb8005b33c1cc2c1dc35c1c8b10ea6",
+      "cairo_files": 23,
+      "manifests": 1,
+      "source_sha256": "21a59c7218b151b594e2007ffa7b7ab0288ca58a7de731a9e7b6ffffcd092bab",
+      "tree_sha256": "5dab506c9e727639fcd6871a1d653473b91a5e0c6c63eb917559da15559c5804"
+    },
+    "Provable-Games/summit": {
+      "rev": "887e32e13977462665ab1412d83b781d74f2e2f3",
+      "cairo_files": 34,
+      "manifests": 1,
+      "source_sha256": "90bbbdc0b14aae2a766b33660e4d91c61719ec14c48bd46f8e8c386050702d57",
+      "tree_sha256": "a1f0237b83113b866686a16fd5438e82bfbc0535748cbfcd4a84a9dec14e9e66"
+    },
+    "Provable-Games/survivor-governance": {
+      "rev": "45a49e71368cb785ae32bf590be2b6d75b6aa900",
+      "cairo_files": 22,
+      "manifests": 1,
+      "source_sha256": "4b685705b9cfcd8072bb179e7b77643a25db96cc668e25b35f3beb3499aa59c6",
+      "tree_sha256": "6c6e7bcbdf86d2b1cb25942527e46706b8d6ad77b332b60f3bcbffbafcec2e74"
+    },
+    "Provable-Games/syndicate": {
+      "rev": "659e98b3239ecca996b3e8ae1d5dde8cd4295200",
+      "cairo_files": 4,
+      "manifests": 1,
+      "source_sha256": "08d7b03fbfe1178709216b4b4a86a9d93eb5043aebe9f67d71f372140f7c5445",
+      "tree_sha256": "08d7b03fbfe1178709216b4b4a86a9d93eb5043aebe9f67d71f372140f7c5445"
+    },
+    "Provable-Games/ticket-master": {
+      "rev": "ba51edb93356cfe12dd1c9c5ede225f8c9fc8758",
+      "cairo_files": 10,
+      "manifests": 1,
+      "source_sha256": "98da3dfe8e1f8dd98bba87a4ad5fb00053aad5f65ba9d125e242dc98a4c80a4e",
+      "tree_sha256": "731cc5b32c85d5d6e1d9ed198c2f655dd27c9118ded4e1a536d745be66f4a642"
+    },
+    "vesuxyz/starknet_vault_kit": {
+      "rev": "babfc20931cb7ba16a86fae0157634026732dcb6",
+      "cairo_files": 144,
+      "manifests": 3,
+      "source_sha256": "f27f685f43bd2e4ca6178f50973535d1089b1838fde28be8ba1d74c9c0c2f72c",
+      "tree_sha256": "ff3c3464d9e41168a70bf74c9bd27d38ac9cf882341ea82a99e7720b8f04248e",
+      "include": [
+        "LICENSE",
+        "README.md"
+      ]
+    },
+    "vesuxyz/vesu-v1": {
+      "rev": "d790f0ca090fe9e5025360d6e11f768d70938f76",
+      "cairo_files": 74,
+      "manifests": 1,
+      "source_sha256": "9e7e13480dea8bdf565d8e83435460165568b668446b933ec086031f61622669",
+      "tree_sha256": "7a32e10aeb00d25d49bc23232cdf32e8a6ee81b1d8cdf69d8e21ef759f07e06d"
+    },
+    "vesuxyz/vesu-v1-periphery": {
+      "rev": "5f1274f90ea49dda43fab3f1e69b87b70ed482a0",
+      "cairo_files": 10,
+      "manifests": 1,
+      "source_sha256": "1b0b2c2f05a3e72407a1e0526ed8b7f60dc7bf8fe1dca2351b7d401e9e481e17",
+      "tree_sha256": "9ea6d75161c4a0fce992e8d6ab32f0c7bc742c4458436669ca4e51baedbef1ca"
+    },
+    "vesuxyz/vesu-v1.1": {
+      "rev": "3837fd03ddcfe58f75e77d4e5bc059a4d46aaa4f",
+      "cairo_files": 44,
+      "manifests": 1,
+      "source_sha256": "61f6deff5e84f18aafa1d2d1039f3621b596bc9428ad628c209a20155942c898",
+      "tree_sha256": "531a6fa0a5c86d1d659c723577a87551956bcec17739a6ff68f4dd0c5dbdf9e1"
+    },
+    "vesuxyz/vesu-v2": {
+      "rev": "2165e6c01bc4c6386d7cc57ece6d13b3d8a3560f",
+      "cairo_files": 33,
+      "manifests": 1,
+      "source_sha256": "b4bc6bb498cab669b12454e47fea8b068f17933e807686dc826d5ea29626b295",
+      "tree_sha256": "c7b286185596255589c618c63d8b934ddc56cbc920468944b028c96a454ca8fb"
+    },
+    "vesuxyz/vesu-v2-periphery": {
+      "rev": "3aa1b95af0663cd1fc575cef31ded88816e67277",
+      "cairo_files": 10,
+      "manifests": 1,
+      "source_sha256": "a67bd0d303213bd45a3f3774d85adeca67545cab56b4d790f43fa6b47982eb9e",
+      "tree_sha256": "0d78723a89a64bcce9c5df25b2e97a0e9a3edd18651e999e85dbd92817a847f4"
+    }
+  },
+  "projects": {
+    "OpenZeppelin__cairo-contracts": {
+      "repo": "OpenZeppelin/cairo-contracts",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "dev": 101
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "experimental-allowlist"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 101,
+          "release": 101,
+          "edits": [
+            "audited"
+          ]
+        }
+      }
+    },
+    "OpenZeppelin__cairo-contracts__sncast_scripts": {
+      "repo": "OpenZeppelin/cairo-contracts",
+      "manifest": "sncast_scripts/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "dev": 7,
+          "lock": "cefec2c6850af98e8c3b4ff559b37d2f190a57df024bae6dbe69e1fa03be3800"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 7,
+          "release": 7,
+          "lock": "cefec2c6850af98e8c3b4ff559b37d2f190a57df024bae6dbe69e1fa03be3800"
+        }
+      }
+    },
+    "OpenZeppelin__cairo-pq-verifiers": {
+      "repo": "OpenZeppelin/cairo-pq-verifiers",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "dev": 12
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "experimental-allowlist"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 12,
+          "release": 12,
+          "edits": [
+            "audited"
+          ]
+        }
+      }
+    },
+    "OpenZeppelin__contracts-wizard__packages-core-cairo-test_project": {
+      "repo": "OpenZeppelin/contracts-wizard",
+      "manifest": "packages/core/cairo/test_project/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "failure": "dependency-extraction"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-library"
+        }
+      }
+    },
+    "OpenZeppelin__contracts-wizard__packages-core-cairo_alpha-test_project": {
+      "repo": "OpenZeppelin/contracts-wizard",
+      "manifest": "packages/core/cairo_alpha/test_project/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "failure": "dependency-extraction"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-library"
+        }
+      }
+    },
+    "OpenZeppelin__nile-rs__tests-fixtures": {
+      "repo": "OpenZeppelin/nile-rs",
+      "manifest": "tests/fixtures/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "failure": "missing-library"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-library"
+        }
+      }
+    },
+    "Provable-Games__beasts": {
+      "repo": "Provable-Games/beasts",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.18.0",
+          "dev": 5
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 5,
+          "release": 5
+        }
+      }
+    },
+    "Provable-Games__death-mountain-renderer": {
+      "repo": "Provable-Games/death-mountain-renderer",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.10.1",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1
+        }
+      }
+    },
+    "Provable-Games__denshokan__contracts": {
+      "repo": "Provable-Games/denshokan",
+      "manifest": "contracts/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.16.1",
+          "dev": 11
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 11,
+          "release": 11
+        }
+      }
+    },
+    "Provable-Games__eth-to-starknet-nft-attestor__starknet": {
+      "repo": "Provable-Games/eth-to-starknet-nft-attestor",
+      "manifest": "starknet/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1,
+          "ignore_version": true
+        }
+      }
+    },
+    "Provable-Games__evm-starknet-address-registry__contracts": {
+      "repo": "Provable-Games/evm-starknet-address-registry",
+      "manifest": "contracts/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1,
+          "ignore_version": true
+        }
+      }
+    },
+    "Provable-Games__evm-starknet-address-registry__examples-consumer": {
+      "repo": "Provable-Games/evm-starknet-address-registry",
+      "manifest": "examples/consumer/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 2
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2,
+          "ignore_version": true
+        }
+      }
+    },
+    "Provable-Games__game-components": {
+      "repo": "Provable-Games/game-components",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 20,
+          "lock": "aee0d2bb96f66689465787db9d6876c0108bc9347b7afbba1d668766056dca79"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 20,
+          "release": 20,
+          "lock": "aee0d2bb96f66689465787db9d6876c0108bc9347b7afbba1d668766056dca79"
+        }
+      }
+    },
+    "Provable-Games__golden-token": {
+      "repo": "Provable-Games/golden-token",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.11.4",
+          "failure": "dependency-resolution"
+        },
+        "pinned": {
+          "scarb": "2.11.4",
+          "dev": 1,
+          "edits": [
+            "exact-openzeppelin"
+          ],
+          "lock": "9acf0a69025c6698c0c4604fb49a7bf2fa4a45cf567f1b3eee957cb348338a4b"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-identifier"
+        },
+        "ported": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1,
+          "ignore_version": true,
+          "edits": [
+            "audited",
+            "exact-openzeppelin"
+          ],
+          "lock": "9acf0a69025c6698c0c4604fb49a7bf2fa4a45cf567f1b3eee957cb348338a4b"
+        }
+      }
+    },
+    "Provable-Games__graffiti": {
+      "repo": "Provable-Games/graffiti",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.15.1",
+          "dev": 0
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 0
+        }
+      }
+    },
+    "Provable-Games__loot-survivor": {
+      "repo": "Provable-Games/loot-survivor",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.8.4",
+          "dev": 13
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-identifier"
+        }
+      }
+    },
+    "Provable-Games__loot-survivor-beast-mode": {
+      "repo": "Provable-Games/loot-survivor-beast-mode",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.16.1",
+          "failure": "dependency-conflict"
+        },
+        "pinned": {
+          "scarb": "2.16.1",
+          "dev": 2,
+          "edits": [
+            "game-revisions"
+          ],
+          "lock": "c58fa69fdc0b72621d00012f3a59d555c3549000f3472174c9519c4fe030662d"
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "dependency-conflict"
+        },
+        "ported": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2,
+          "ignore_version": true,
+          "edits": [
+            "game-revisions"
+          ],
+          "lock": "c58fa69fdc0b72621d00012f3a59d555c3549000f3472174c9519c4fe030662d"
+        }
+      }
+    },
+    "Provable-Games__lssvm2-cairo": {
+      "repo": "Provable-Games/lssvm2-cairo",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 38
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 38,
+          "release": 38
+        }
+      }
+    },
+    "Provable-Games__metagame_extensions": {
+      "repo": "Provable-Games/metagame_extensions",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.15.1",
+          "dev": 13
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 13,
+          "release": 13
+        }
+      }
+    },
+    "Provable-Games__number-guess__contracts": {
+      "repo": "Provable-Games/number-guess",
+      "manifest": "contracts/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.16.1",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1
+        }
+      }
+    },
+    "Provable-Games__onchain-midi-player": {
+      "repo": "Provable-Games/onchain-midi-player",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.21.0",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1
+        }
+      }
+    },
+    "Provable-Games__onchain-midi-player__examples-beast_consumer": {
+      "repo": "Provable-Games/onchain-midi-player",
+      "manifest": "examples/beast_consumer/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.21.0",
+          "dev": 2
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2
+        }
+      }
+    },
+    "Provable-Games__onchain-midi-player__examples-owned_assets": {
+      "repo": "Provable-Games/onchain-midi-player",
+      "manifest": "examples/owned_assets/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.21.0",
+          "dev": 0
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 0
+        }
+      }
+    },
+    "Provable-Games__onchain-midi-player__examples-stress_nft": {
+      "repo": "Provable-Games/onchain-midi-player",
+      "manifest": "examples/stress_nft/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.21.0",
+          "dev": 2
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2
+        }
+      }
+    },
+    "Provable-Games__pragma-lib": {
+      "repo": "Provable-Games/pragma-lib",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.8.2",
+          "dev": 0
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 0
+        }
+      }
+    },
+    "Provable-Games__stark-loot": {
+      "repo": "Provable-Games/stark-loot",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.20.1",
+          "dev": 2
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2
+        }
+      }
+    },
+    "Provable-Games__summit__contracts": {
+      "repo": "Provable-Games/summit",
+      "manifest": "contracts/Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.15.1",
+          "dev": 2
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 2,
+          "release": 2
+        }
+      }
+    },
+    "Provable-Games__survivor-governance": {
+      "repo": "Provable-Games/survivor-governance",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.11.4",
+          "dev": 8
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "dev": 8,
+          "release": 8
+        }
+      }
+    },
+    "Provable-Games__syndicate": {
+      "repo": "Provable-Games/syndicate",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.8.4",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-identifier"
+        }
+      }
+    },
+    "Provable-Games__ticket-master": {
+      "repo": "Provable-Games/ticket-master",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.12.2",
+          "dev": 1
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "missing-repository"
+        },
+        "ported": {
+          "scarb": "2.22.0",
+          "dev": 1,
+          "release": 1,
+          "ignore_version": true,
+          "edits": [
+            "audited"
+          ]
+        }
+      }
+    },
+    "vesuxyz__starknet_vault_kit": {
+      "repo": "vesuxyz/starknet_vault_kit",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.13.1",
+          "failure": "version-policy"
+        },
+        "pinned": {
+          "scarb": "2.14.0",
+          "dev": 26
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "experimental-allowlist"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 26,
+          "release": 26,
+          "edits": [
+            "audited"
+          ]
+        }
+      }
+    },
+    "vesuxyz__vesu-v1": {
+      "repo": "vesuxyz/vesu-v1",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.6.4",
+          "dev": 27
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "failure": "retired-core-apis",
+          "ignore_version": true
+        }
+      }
+    },
+    "vesuxyz__vesu-v1-periphery": {
+      "repo": "vesuxyz/vesu-v1-periphery",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.6.3",
+          "dev": 5
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "unsupported-manifest-key"
+        },
+        "ported": {
+          "scarb": "2.22.0",
+          "failure": "retired-core-apis",
+          "ignore_version": true,
+          "edits": [
+            "locked-revisions"
+          ]
+        }
+      }
+    },
+    "vesuxyz__vesu-v1.1": {
+      "repo": "vesuxyz/vesu-v1.1",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.11.4",
+          "dev": 4
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 4,
+          "release": 4,
+          "ignore_version": true
+        }
+      }
+    },
+    "vesuxyz__vesu-v2": {
+      "repo": "vesuxyz/vesu-v2",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.11.4",
+          "dev": 4
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "version-policy"
+        },
+        "compatible": {
+          "scarb": "2.22.0",
+          "dev": 4,
+          "release": 4,
+          "ignore_version": true
+        }
+      }
+    },
+    "vesuxyz__vesu-v2-periphery": {
+      "repo": "vesuxyz/vesu-v2-periphery",
+      "manifest": "Scarb.toml",
+      "builds": {
+        "stock": {
+          "scarb": "2.11.4",
+          "dev": 5
+        },
+        "current": {
+          "scarb": "2.22.0",
+          "failure": "unsupported-manifest-key"
+        },
+        "ported": {
+          "scarb": "2.22.0",
+          "dev": 5,
+          "release": 5,
+          "ignore_version": true,
+          "edits": [
+            "locked-revisions"
+          ],
+          "lock": "a2f5238c5c2bb7dfee28ad514ebe732bdab5d15cc3082270b923de4a7800cbff"
+        }
+      }
+    }
+  }
+}
