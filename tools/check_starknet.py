@@ -868,6 +868,66 @@ def execute_direct_store(hs: Path, oracle: Path, tmp: Path) -> None:
                 f"expected Store rejection {diagnostic}: {p.stderr.strip()}")
 
 
+BYTE_STORAGE = """use starknet::{Store, SyscallResultTrait};
+use starknet::storage_access::{storage_base_address_from_felt252, storage_address_from_base};
+use starknet::syscalls::{storage_write_syscall, storage_read_syscall};
+
+fn inspect() -> (felt252, felt252, felt252) {
+    let base = storage_base_address_from_felt252(88);
+    let slot = storage_address_from_base(base);
+    let (ptr, _, _) = core::poseidon::hades_permutation(slot.into(), 0, 'ByteArray');
+    let data = storage_address_from_base(storage_base_address_from_felt252(ptr));
+    storage_write_syscall(0, slot, 0x100000000).unwrap_syscall();
+    let bad_len = Store::<ByteArray>::read(0, base).unwrap_err();
+    storage_write_syscall(0, slot, 31).unwrap_syscall();
+    storage_write_syscall(0, data, 0x100000000000000000000000000000000000000000000000000000000000000).unwrap_syscall();
+    let bad_word = Store::<ByteArray>::read(0, base).unwrap_err();
+    storage_write_syscall(0, slot, 1).unwrap_syscall();
+    storage_write_syscall(0, data, 256).unwrap_syscall();
+    let bad_tail = Store::<ByteArray>::read(0, base).unwrap_err();
+    (*bad_len.at(0), *bad_word.at(0), *bad_tail.at(0))
+}
+
+fn main() -> (u8, bool, u32, felt252, u8, u8, u32) {
+    let base = storage_base_address_from_felt252(33);
+    let value: ByteArray = "0123456789abcdefghijklmnopqrstuvwxyz";
+    Store::write(0, base, value).unwrap_syscall();
+    let got: ByteArray = Store::read(0, base).unwrap_syscall();
+    let size = storage_read_syscall(0, storage_address_from_base(base)).unwrap_syscall();
+    let expected: ByteArray = "0123456789abcdefghijklmnopqrstuvwxyz";
+    Store::<ByteArray>::write_at_offset(0, base, 0, "").unwrap_syscall();
+    let empty = Store::<ByteArray>::read_at_offset(0, base, 0).unwrap_syscall();
+    (Store::<ByteArray>::size(), got == expected, got.len(), size, got[30], got[31], empty.len())
+}
+
+fn across() -> (u32, u8, u8, felt252) {
+    let base = storage_base_address_from_felt252(42);
+    let value: ByteArray = "PAYLOAD";
+    Store::write(0, base, value).unwrap_syscall();
+    let got: ByteArray = Store::read(0, base).unwrap_syscall();
+    let (ptr, _, _) = core::poseidon::hades_permutation(42, 1, 'ByteArray');
+    let data = storage_address_from_base(storage_base_address_from_felt252(ptr));
+    (got.len(), got[7935], got[7936], storage_read_syscall(0, data).unwrap_syscall())
+}
+"""
+
+
+def execute_byte_storage(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Check a full 256-word page followed by a partial word in a different page."""
+    src = tmp / "byte_storage.cairo"
+    src.write_text(BYTE_STORAGE.replace("PAYLOAD", "b" * (31 * 256 - 1) + "YZ"), encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    errors = [b"Invalid ByteArray length", b"Invalid value", b"Invalid pending word"]
+    for entry, expected in (
+        ("main", [1, 1, 36, 36, ord("u"), ord("v"), 0]),
+        ("across", [7937, ord("Y"), ord("Z"), ord("Z")]),
+        ("inspect", [int.from_bytes(e, "big") for e in errors]),
+    ):
+        result = json.loads(checked(oracle, "run", sierra, "--entry", "::" + entry))
+        require(result["status"] == "success" and list(map(int, result["values"])) == expected,
+                f"ByteArray storage {entry} returned {result}")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -930,6 +990,7 @@ def main() -> None:
             execute_packing(args.hs, args.oracle, Path(d))
             execute_storage_nodes(args.syntax, args.hs, args.oracle, Path(d))
             execute_direct_store(args.hs, args.oracle, Path(d))
+            execute_byte_storage(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
             print("Native wrappers, component calls, events and storage passed CASM and VM checks, "
                   "including zero-budget syscall errors and invalid accesses")
