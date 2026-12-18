@@ -15,8 +15,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from _optimizer import cairo_target  # noqa: E402
 from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
+from release_corpus import HISTORICAL, verify as verify_corpus  # noqa: E402
 
 
 QUICK = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
@@ -30,7 +33,7 @@ def invoke(*cmd, env=None, success=True):
     return result.stdout
 
 
-def reject_changes(hc, env, work):
+def reject_changes(hc, env, work, target):
     # Replay must be independent of both the optimizer installation and the
     # paths used when compiling. Digest replacements defeat hash-only checks.
     bundle = work / "native-felt_loop"
@@ -39,12 +42,15 @@ def reject_changes(hc, env, work):
     trusted.write_bytes(original["base.sierra.json"])
     moved = work / "relocated result"
     shutil.copytree(bundle, moved)
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
     for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_SUPEROPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
+    other = LEGACY_VERSION if target == UPSTREAM_VERSION else UPSTREAM_VERSION
+    invoke(hc, "verify", moved, "--against", trusted, "--target-cairo", other, *flags[2:],
+           env=standalone, success=False)
     for flag in ("--standalone", "--memory-profile"):
         invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
     invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
@@ -151,12 +157,18 @@ def reject_changes(hc, env, work):
 
 def compare(args, work, env, mode, name, source):
     dest = work / f"{mode}-{name}"
-    flags = ["--no-gas"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--require-complete"]
     if mode == "upstream":
         flags.extend(["--frontend", "upstream"])
     else:
         env = dict(env, HC_ORACLE="/disabled/native-must-be-independent")
     built = json.loads(invoke(args.hc, "optimize", source, "-o", dest, *flags, env=env))
+    if not built["lowering"] or set(built["lowering"].values()) != {"complete"}:
+        raise ValueError(f"{dest}: incomplete lowering")
+    for stage in built["lowering"]:
+        doc = json.loads((dest / f"{stage}.cert.json").read_bytes())
+        if doc["upstream"] != f"cairo-lang-{args.target}" or doc["scope"] != "complete":
+            raise ValueError(f"{dest}: wrong Cairo version or scope in {stage} certificate")
     control = [args.hc, "verify", dest, "--against", source, *flags]
     if json.loads(invoke(*control, env=env)) != built:
         raise ValueError(f"{dest}: replay summary changed")
@@ -169,8 +181,6 @@ def compare(args, work, env, mode, name, source):
             raise ValueError(f"{dest}: missing guarded fold or complete base certificate")
     if name == "blake_blocks":
         invoke(*control, "--require-rewrite", env=env, success=False)
-        if "partial" in built["lowering"].values():
-            invoke(*control, "--require-complete", env=env, success=False)
     sierra = dest / "base.sierra.json"
     expected = work / f"{mode}-{name}.reference"
     invoke(args.oracle, "casm", sierra, "-o", expected, "--no-gas")
@@ -232,7 +242,7 @@ def check_merge_bundle(args, work, env):
     sizes = [0, 1, 2, 3, 4, 5, 9, 17, 32, 63, 64, 65]
     for mode in ("native", "upstream"):
         bundle = work / f"sort-{mode}"
-        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
@@ -261,7 +271,7 @@ def check_ledger_bundle(args, work, env):
              (8, 8, 88), (8, 8, 89), (8, 8, 100), (7, 3, 102)]
     for mode in ("native", "upstream"):
         bundle = work / f"ledger-{mode}"
-        flags = ["--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         cert = bundle / "fold.cert.json"
@@ -304,7 +314,7 @@ def check_wide_bundle(args, work, env):
                ["2", "1", str(2**127), "1"], ["3", "7", "2", str(2**104)]]
     for mode in ("native", "upstream"):
         bundle = work / f"wide-{mode}"
-        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         report = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         if report["rewrites"] != ["fold"] or report["lowering"] != {"base": "complete"}:
@@ -329,7 +339,7 @@ def check_superopt(args, work, env):
     """Require compact stack layout, reject changed hints, exercise opt-in loop growth."""
     plain = work / "upstream-generics_traits"
     base = plain / "base.sierra.json"
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     command = [args.hc, "verify", plain, "--against", base, *flags]
     offline = dict(env, HC_SUPEROPT="/disabled/superopt", HC_ORACLE="/disabled/oracle")
     summary = json.loads(invoke(*command, env=offline))
@@ -372,7 +382,7 @@ def check_superopt(args, work, env):
     reject(3, lambda d: d["compact"].extend(d["compact"]))
     reject(3, lambda d: d.update(format="hc-cert/casm-superopt/v0"))
     reject(3, lambda d: d.update(extra=True))
-    metered = CORPUS / "generics_traits/program.sierra.json"
+    metered = args.corpus / "generics_traits/program.sierra.json"
     invoke(args.check, "casm-superopt", metered, *docs[1:], success=False)
     sentinel = work / "must survive"
     sentinel.write_text("sentinel")
@@ -412,7 +422,7 @@ def check_product_bundle(args, work, env):
     src.write_text("fn main(x: u128) -> u128 { x * 10 }\n")
     s = work / "scale.sierra.json"
     invoke(args.oracle, "compile", src, "--no-gas", "-o", s)
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     bundle = work / "scale"
     res = json.loads(invoke(args.hc, "optimize", s, "-o", bundle, *flags, env=env))
     if res["rewrites"] != ["product"] or res["lowering"] != {"base": "complete"}:
@@ -449,6 +459,8 @@ def check_portfolio(args, work, env):
         invoke(sys.executable, "-I", search, src, "--out", output, "--inputs", "0", "1", "7", "1000",
                "--export", "--hc", args.hc, "--oracle", args.oracle, "--vm", args.runner, env=env)
         result = json.loads((output / "results.json").read_bytes())
+        if result["cairo_version"] != args.target:
+            raise ValueError("portfolio used the wrong compiler version")
         rows = result["candidates"]
         if [r["stage"] for r in rows] != ["base", "o1", "o2", "power"]:
             raise ValueError(f"{name}: missing candidate or incorrect duplicate handling")
@@ -465,8 +477,8 @@ def check_portfolio(args, work, env):
         if result["winner"] != "power":
             raise ValueError(f"{name}: unexpected selection for long inputs")
         chosen = output / result["winner"]
-        invoke(args.hc, "verify", chosen, "--against", src, "--no-gas", "--through", "o2",
-               "--require-complete", env=env, success=False)
+        invoke(args.hc, "verify", chosen, "--against", src, "--target-cairo", args.target,
+               "--no-gas", "--through", "o2", "--require-complete", env=env, success=False)
         bad = output / "incorrect-result.json"
         invoke(args.runner, "standalone", chosen / "base.sierra.json", "--casm", chosen / "output.ir.json",
                "--arg", "0", "--expected", "1", "-o", bad, success=False)
@@ -514,18 +526,29 @@ def main():
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--corpus", type=Path, help="verify and use a materialized copy of the release corpus")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
+    args.target = cairo_target(args.runner, args.oracle)
+    if args.target == UPSTREAM_VERSION:
+        args.corpus = args.corpus or CORPUS
+        verify_corpus(args.corpus)
+    else:
+        args.corpus = args.corpus or HISTORICAL
+        if args.corpus.resolve() != HISTORICAL.resolve():
+            parser.error("use the historical conformance corpus for Cairo 2.19.6")
     env = dict(os.environ, O2_RUN=str(args.runner))
     env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
     cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}
 
-    for source in sorted(CORPUS.glob("*/program.cairo")):
+    for source in sorted(args.corpus.glob("*/program.cairo")):
         name = source.parent.name
         # This program explicitly requires a metered API. The native gate
         # verifies the paired unmetered refusal.
         if name != "boxed_enum_gas" and (args.full or name in QUICK):
             cases[name] = source
+    if missing := QUICK.difference(cases):
+        raise ValueError(f"missing corpus programs {sorted(missing)}")
     with tempfile.TemporaryDirectory(prefix="hc-optimized-") as tmp, ThreadPoolExecutor(args.jobs) as pool:
         work = Path(tmp)
         futures = {f"{mode}/{name}": pool.submit(compare, args, work, env, mode, name, source)
@@ -535,13 +558,14 @@ def main():
         # Sierra with an upstream document bearing different declaration IDs.
         compiled = work / "compared"
         src = cases["felt_loop"]
-        both = ["--frontend", "compare", "--no-gas", "--require-complete", "--require-rewrite"]
+        both = ["--target-cairo", args.target, "--frontend", "compare", "--no-gas",
+                "--require-complete", "--require-rewrite"]
         result = invoke(args.hc, "optimize", src, "-o", compiled, *both, env=env)
         replay = [args.hc, "verify", compiled, "--against", src, *both]
         if result != invoke(*replay, env=env):
             raise ValueError("compared front ends changed on replay")
         invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)
-        reject_changes(args.hc, env, work)
+        reject_changes(args.hc, env, work, args.target)
         check_proposals(args, work)
         check_merge_bundle(args, work, env)
         check_ledger_bundle(args, work, env)

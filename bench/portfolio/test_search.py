@@ -15,6 +15,17 @@ spec.loader.exec_module(search)
 
 
 class Portfolio(unittest.TestCase):
+    def test_versions(self):
+        with patch("subprocess.check_output") as run:
+            run.side_effect = ["o2-run 2.22.0", "cairo-lang 2.22.0"]
+            self.assertEqual(search.cairo_target("vm", "oracle"), "2.22.0")
+            run.side_effect = ["o2-run 2.22.0", "cairo-lang 2.19.6"]
+            self.assertRaises(ValueError, search.cairo_target, "vm", "oracle")
+            run.side_effect = ["o2-run 2.22.1"]
+            self.assertRaises(ValueError, search.cairo_target, "vm")
+            run.side_effect = ["o2-run 2.19.6"]
+            self.assertEqual(search.cairo_target("vm"), "2.19.6")
+
     def test_scores(self):
         # Check all committed results against an independent recurrence.
         p = 2**251 + 17 * 2**192 + 1
