@@ -2,13 +2,14 @@
 
 Everything hairy-cairo emits is compared against something it does not control.
 
-* `corpus/` — 49 small Cairo programs, one directory each (`<name>/program.cairo`), with the
+* `corpus/` — 76 small Cairo programs, one directory each (`<name>/program.cairo`), with the
   pinned output of the upstream oracle (cairo-lang 2.19.6, see `corpus/PROVENANCE.json`):
   `program.sierra.json` (upstream versioned JSON), `program.sierra` (upstream text),
   `program.casm.json` (bytecode, per-instruction placement and hints) and `run.json` (status,
   return values, steps, memory holes, builtin counts). `corpus/MANIFEST.sha256` holds the
   SHA-256 of every pinned file. The lint requires at least 40 programs.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
+* [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 
 ## Coverage of the corpus
 
@@ -20,10 +21,12 @@ Nullable, ByteArray, bytes31, Felt252Dict (insert/get and the entry API, with sq
 Control: loops with `break` values, nested loops, recursion and mutual recursion, generics
 over traits, closures, panics with felt and formatted ByteArray messages. Builtins and
 syscalls: range_check, bitwise, pedersen, poseidon, ec_op, add_mod/mul_mod (circuits),
-keccak and sha256 (syscalls, served by the oracle runner's Starknet context).
+keccak, SHA-256, SHA-512 and Starknet operations. The breadth additions exercise
+integer constants, narrow arithmetic, signed conversions, storage, contract calls,
+events, execution information and elliptic curve syscalls.
 
-Which generic libfuncs this exercises is not computed yet (`hc-conform coverage`, TODO(M2),
-docs/spec/09 §9.1).
+The [breadth checkpoint](../docs/milestones/BREADTH-status.md) distinguishes libfunc
+invocations in the source Sierra from support in the compilers and checker.
 
 ## `make conform`
 

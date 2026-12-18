@@ -1,6 +1,8 @@
 # M1 status: certified Sierra→CASM on a libfunc subset
 
-**Current: integration of r4 on `main`** (`r4/prod`, `r4/lean`, `r4/o2check`, `r4/o2perf` merged
+See the [Round 5 and breadth checkpoint](BREADTH-status.md) for the expanded 76-program corpus.
+
+**Historical measurements after Round 4** (`r4/prod`, `r4/lean`, `r4/o2check`, `r4/o2perf` merged
 onto `6c7e01a`, plus integration commits; see [Integration r4](#integration-r4-main)). macOS
 aarch64 (Apple M5 Max), 2026-12-18. `make clean`, then `make check` (which runs `make conform`),
 then the per-program registry run, then `make bench`. Sections 1-9 below are the earlier
