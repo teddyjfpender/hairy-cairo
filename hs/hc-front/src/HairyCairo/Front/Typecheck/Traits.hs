@@ -21,6 +21,7 @@ import HairyCairo.Front.Resolve
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Typecheck.DerivedEq qualified as DerivedEq
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Types hiding (members, result)
 
@@ -173,7 +174,7 @@ builtinTrait q = Operator.standard q
 builtinWitness :: Program -> QualName -> [GenericArgC] -> Bool
 builtinWitness program q args = case (lastName q, args) of
   (_, [GType (TyCon (QualName ["$parameter", _]) _)]) -> False
-  (tr, [GType ty]) | tr `elem` ["Copy", "Drop", "PartialEq"] -> derivedTrait program tr ty
+  (tr, [GType ty]) | tr `elem` ["Copy", "Drop"] -> derivedTrait program tr ty
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> droppable program ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
@@ -245,7 +246,18 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         pure (GImpl trait [])
       isHole TyVar {} = True
       isHole _ = False
-      builtin = [primitive | builtinTrait trait, given trait, null constraints, builtinWitness program trait args]
+      -- A derived equality candidate is viable only when every field has
+      -- its own witness. The field may use a user impl or a lexical bound,
+      -- independently of whether its layout admits structural comparison.
+      equality item = do
+        t <- walk item
+        positive program env (target : stack) sp (trait, [GType t]) Nothing []
+      builtin
+        | not (builtinTrait trait && given trait && null constraints) = []
+        | lastName trait == "PartialEq", [GType t] <- args =
+            [mapM_ equality (nub fields) >> primitive | Just fields <- [DerivedEq.components program t]]
+        | builtinWitness program trait args = [primitive]
+        | otherwise = []
   possible <- fmap catMaybes $ forM (impls table) $ \case
     (q, Definition ns item@(S.ItemImpl _ _ _ _ _ path _) _)
       | given q, fixed /= Nothing || not (Operator.standard trait) || operatorVisible env sp trait args q -> do

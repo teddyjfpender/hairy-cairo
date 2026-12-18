@@ -120,15 +120,20 @@ equal :: LVar -> LVar -> Build LVar
 equal a b = do
   t <- varType a
   ds <- typesOf
+  let compareAs target = do
+        x <- cast "into" target a
+        y <- cast "into" target b
+        equal x y
+      difference op = do
+        x <- binaryOp op t a b
+        zeroCase x (boolValue True) (const (boolValue False))
   case t of
-    Named "felt252" -> do
-      x <- binaryOp "felt252_sub" felt a b
-      zeroCase x (boolValue True) (const (boolValue False))
+    Named "felt252" -> difference "felt252_sub"
+    Named "qm31" -> difference "qm31_sub"
     Named "bool" -> binaryOp "bool_xor_impl" bool a b >>= invert
-    Named "bytes31" -> do
-      x <- one (plain "bytes31_to_felt252") [a] felt
-      y <- one (plain "bytes31_to_felt252") [b] felt
-      equal x y
+    App "NonZero" item -> compareAs item
+    Named name | name `elem` ["bytes31", "ClassHash", "ContractAddress"] -> compareAs felt
+    TyCon (QualName ["BoundedInt"]) _ -> compareAs felt
     _ | Just _ <- members ds t -> do
           xs <- deconstruct a
           ys <- deconstruct b

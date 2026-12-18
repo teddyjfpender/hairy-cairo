@@ -25,6 +25,7 @@ class Project:
     root: str = "src"
     warning: str | None = None
     error: str | None = None
+    status: str = "success"
 
 
 def traits() -> Iterator[Project]:

@@ -27,6 +27,7 @@ from _common import UPSTREAM_VERSION  # noqa: E402
 from _project_language import (  # noqa: E402
     Project, closures, fields_and_lints, macros, markers, nopanic, operators, ownership, patterns, projections, traits,
 )
+from _project_traits import nested_equality  # noqa: E402
 
 CACHE = Path.home() / ".cache" / "hairy-cairo" / f"cairo-{UPSTREAM_VERSION}" / "corelib" / "src"
 
@@ -396,8 +397,8 @@ def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
             for sierra in (reference, local):
                 result = json.loads(invoke(args.oracle, "run", sierra, *flags, env=env))
                 values = tuple(int(v) for v in result["values"])
-                if result["status"] != "success" or values != expected:
-                    raise ValueError(f"{sierra.name}: expected {expected}, got {result['status']} {values}")
+                if result["status"] != case.status or values != expected:
+                    raise ValueError(f"{sierra.name}: expected {case.status} {expected}, got {result['status']} {values}")
         except (KeyError, OSError, subprocess.TimeoutExpired, ValueError) as error:
             errors.append(f"{case.name} {mode}: {str(error).replace(str(work), '$WORK')}")
     return errors
@@ -413,7 +414,8 @@ def main() -> int:
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
     projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
-                *macros(), *fields_and_lints(), *nopanic(), *patterns(), *operators(), *ownership(), *closures(), *markers()]
+                *macros(), *fields_and_lints(), *nopanic(), *patterns(), *operators(), *ownership(), *closures(),
+                *markers(), *nested_equality()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):

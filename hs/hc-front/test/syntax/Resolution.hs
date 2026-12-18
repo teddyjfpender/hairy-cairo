@@ -240,6 +240,11 @@ operators = and
   , accepts "fn main()->u32 {Add::<u32>::add(3,4)}"
   , accepts (indexed <> "fn main()->u32 {let v=V{x:3};v[2]}")
   , accepts (ord <> "fn main()->bool {let a=V{x:2};let b=V{x:1}; a>=b && b<=a}")
+  , accepts (eq <> "fn main()->bool{ Some(V{x:1})==Some(V{x:2}) }")
+  , accepts (eq <> "fn main()->bool{ array![V{x:1}]==array![V{x:2}] }")
+  , accepts (eq <> "fn f<T,+PartialEq<T>,+Drop<T>>(x:T,y:T)->bool{Some(x)==Some(y)} fn main()->bool{f(V{x:1},V{x:2})}")
+  , rejects "no implementation" "fn f<T,+Drop<T>>(x:T,y:T)->bool{Some(x)==Some(y)} fn main(){}"
+  , rejects "no implementation" "fn main()->bool{BoxTrait::new(1_u32)==BoxTrait::new(2_u32)}"
   , rejects "no implementation" direct
   , rejects "ambiguous implementation" (plus <> "impl Other of Add<V>{fn add(lhs:V,rhs:V)->V{lhs}}" <> direct)
   , rejects "no implementation" (plus <> "fn bad<T>(x:T,y:T)->T{x+y} fn main(){}")
@@ -253,6 +258,7 @@ operators = and
   ]
   where
     plus = "impl A of Add<V>{fn add(lhs:V,rhs:V)->V{V{x:lhs.x+rhs.x}}}"
+    eq = "impl E of PartialEq<V>{fn eq(lhs:@V,rhs:@V)->bool{*lhs.x+1==*rhs.x}}"
     ord = "impl Less of PartialOrd<V>{fn lt(lhs:V,rhs:V)->bool{lhs.x<rhs.x}}"
     indexed = "impl R of core::ops::IndexView<V,u32>{type Target=u32;fn index(self:@V,index:u32)->u32{*self.x+index}}"
     direct = "fn main()->u32 {(V{x:1}+V{x:2}).x}"

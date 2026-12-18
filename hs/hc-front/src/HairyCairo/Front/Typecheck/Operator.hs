@@ -17,6 +17,7 @@ import HairyCairo.Front.Resolve.Operator qualified as O
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Builtin (borrow, builtin, intrinsic)
+import HairyCairo.Front.Typecheck.DerivedEq qualified as DerivedEq
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
@@ -137,6 +138,13 @@ invoke env sp style op args = case (O.kind op, args) of
           in pure (if O.method op == "ne" then intrinsic sp "not" bool [same] else same)
         Nothing | types == [Named "ByteArray"], O.intrinsic op == "add" ->
           pure (intrinsic sp "byte_array_add" output primitive)
+        Nothing | O.kind op == Equality, [carrier] <- types, [a,b] <- inputs
+                , let program = Traits.programFor env
+                , not (derivedTrait program "PartialEq" carrier) -> do
+          let eq = fromMaybe op (O.binary S.BEqEq)
+              child x y = invoke env sp (Explicit []) eq [x,y]
+          same <- DerivedEq.compareAggregate program sp carrier a b child
+          pure (if O.method op == "ne" then intrinsic sp "not" bool [same] else same)
         Nothing -> pure (intrinsic sp (O.intrinsic op) output primitive)
     lookupImpl types
       -- A literal may acquire its type only from the result or a later
