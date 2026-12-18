@@ -246,6 +246,25 @@ impl Evidence<'_> {
         costs: Option<&[u8]>,
         reject_external: bool,
     ) -> Result<serde_json::Map<String, Value>> {
+        self.check_format(bytes, costs, reject_external, "hc-check/sierra-casm/v1")
+    }
+
+    pub(crate) fn verify_product_receipt(
+        &self,
+        bytes: &[u8],
+        costs: &[u8],
+        reject_external: bool,
+    ) -> Result<serde_json::Map<String, Value>> {
+        self.check_format(bytes, Some(costs), reject_external, "hc-check/sierra-casm-products/v1")
+    }
+
+    fn check_format(
+        &self,
+        bytes: &[u8],
+        costs: Option<&[u8]>,
+        reject_external: bool,
+        format: &str,
+    ) -> Result<serde_json::Map<String, Value>> {
         let verdict: Value = serde_json::from_slice(bytes).context("invalid hc-check receipt")?;
         let scopes =
             verdict["proof_scopes"].as_object().context("missing hc-check proof scopes")?;
@@ -256,7 +275,7 @@ impl Evidence<'_> {
             "invalid proof scopes in hc-check receipt"
         );
         let mut expected = json!({
-            "format": "hc-check/sierra-casm/v1", "scope": "complete", "kernel": true,
+            "format": format, "scope": "complete", "kernel": true,
             "mode": if costs.is_some() { "metered" } else { "unmetered" },
             "proof_scopes": scopes,
             "sierra_sha256": sha256_hex(self.sierra),

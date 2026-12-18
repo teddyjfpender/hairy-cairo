@@ -44,10 +44,14 @@ pub(crate) struct Options {
     /// Select the off-chain, unmetered execution model explicitly.
     #[arg(long, required_unless_present = "preserve_gas", conflicts_with = "preserve_gas")]
     no_gas: bool,
-    /// Preserve the original metered Sierra and charges. Only checked
-    /// stack and branch compaction is enabled. Requires complete lowering evidence.
+    /// Preserve the original metered Sierra and charges. Enable checked
+    /// stack and branch compaction. Requires complete lowering evidence.
     #[arg(long, requires = "costs")]
     preserve_gas: bool,
+    /// Enable a second checked lowering with a six-cell u128 product
+    /// verifier. Changes range-check consumption. Off-chain only.
+    #[arg(long, requires = "preserve_gas")]
+    compact_products: bool,
     /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
     #[arg(long, requires = "preserve_gas")]
     costs: Option<PathBuf>,
@@ -152,7 +156,9 @@ fn check_complete(
         ir: None,
     };
     let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
-    cmd.arg("sierra-casm-complete").args(names.map(|name| store.path(name)));
+    let products = stage == "products";
+    let mode = if products { "sierra-casm-products" } else { "sierra-casm-complete" };
+    cmd.arg(mode).args(names.map(|name| store.path(name)));
     if let Some(table) = costs {
         // Do not supply the cost table from the bundle. On replay a
         // fresh caller-selected table must agree with the bound receipt.
@@ -169,9 +175,17 @@ fn check_complete(
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    let scopes = evidence.verify_receipt(&output.stdout, costs, reject_external)?;
+    let scopes = if products {
+        evidence.verify_product_receipt(
+            &output.stdout,
+            costs.context("product lowering needs trusted charges")?,
+            reject_external,
+        )?
+    } else {
+        evidence.verify_receipt(&output.stdout, costs, reject_external)?
+    };
     if costs.is_some() {
-        store.put("base.receipt.json", output.stdout)?;
+        store.put(&format!("{stage}.receipt.json"), output.stdout)?;
     }
     eprintln!("{stage} Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
     Ok(())
@@ -185,7 +199,12 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
             Failure::Other(err) => err,
         })?;
     let metered = options.preserve_gas;
-    ensure!(!metered || stage == "base", "metered Sierra rewrite forbidden");
+    let products = stage == "products";
+    ensure!(!metered || stage == "base" || products, "metered Sierra rewrite forbidden");
+    if products {
+        ensure!(metered && options.compact_products, "product lowering not enabled");
+        ensure!(store.bytes("base.sierra.json")? == bytes, "metered Sierra changed");
+    }
     let entries = options
         .entry_costs
         .as_ref()
@@ -196,7 +215,15 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
         })
         .transpose()?;
     let costs = crate::checked::read_costs(options.costs.as_deref(), entries.as_ref(), target)?;
-    let code = if let Some(budgets) = &entries {
+    let code = if products {
+        let receipt: Value = serde_json::from_slice(store.bytes("base.receipt.json")?)?;
+        ensure!(
+            receipt["costs_sha256"]
+                == hc_core::sha256_hex(costs.as_deref().context("missing charge table")?),
+            "different product charges"
+        );
+        hc_compile::compiler::compile_compact_products(&program, &entries.unwrap_or_default())
+    } else if let Some(budgets) = &entries {
         hc_compile::compile_with_entry_costs(&program, budgets)
     } else {
         hc_compile::compile_with_gas(&program, metered)
@@ -204,7 +231,14 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
     .map_err(|e| anyhow!("{e}"))?;
     if metered {
         let meta = certificate::gas_meta_for(target, &program, &code, bytes);
-        store.put("base.meta.json", crate::canonical(&meta)?)?;
+        if products {
+            ensure!(
+                store.bytes("base.meta.json")? == crate::canonical(&meta)?,
+                "different metering"
+            );
+        } else {
+            store.put("base.meta.json", crate::canonical(&meta)?)?;
+        }
     }
     let casm = certificate::casm_artifact(&code, PRODUCER).map_err(anyhow::Error::msg)?;
     let cert = certificate::v1_for(target, &program, &code, certificate::Claims::Registry)
@@ -215,10 +249,12 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
         crate::checked::require_complete(&program, &cert)
             .with_context(|| format!("checking {stage} lowering"))?;
     }
-    let s = format!("{stage}.sierra.json");
+    let s = if products { "base.sierra.json".to_owned() } else { format!("{stage}.sierra.json") };
     let c = format!("{stage}.casm.json");
     let t = format!("{stage}.cert.json");
-    store.put(&s, bytes.to_vec())?;
+    if !products {
+        store.put(&s, bytes.to_vec())?;
+    }
     store.json(&c, &casm)?;
     store.json(&t, &cert)?;
     if scope == "complete" {
@@ -293,7 +329,11 @@ fn rewrite(
             ir["gas"] == true
                 && matches!(
                     cert["format"].as_str(),
-                    Some("hc-cert/casm-metered-pack/v1" | "hc-cert/casm-metered-pack/v2")
+                    Some(
+                        "hc-cert/casm-metered-pack/v1"
+                            | "hc-cert/casm-metered-pack/v2"
+                            | "hc-cert/casm-metered-pack/v3"
+                    )
                 ),
             "missing gas-preserving evidence"
         );
@@ -387,7 +427,30 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
             Err(e) => return Err(e),
         }
     }
-    let (sierra, mut current) = if chosen.is_some() {
+    if options.compact_products
+        && options.through >= Through::Product
+        && base.ir.is_some()
+        && base.program.statements.iter().any(|stmt| match stmt {
+            hc_sierra::Statement::Invoke(inv) => base
+                .program
+                .libfunc(inv.libfunc)
+                .is_some_and(|d| d.generic == "u128_mul_guarantee_verify"),
+            hc_sierra::Statement::Return(_) => false,
+        })
+    {
+        let short = lower(store, "products", source, options)?;
+        ensure!(
+            short.casm["bytecode"].as_array().context("missing products bytecode")?.len()
+                < base.casm["bytecode"].as_array().context("missing base bytecode")?.len(),
+            "product verifier did not shrink code"
+        );
+        scopes["products"] = json!(short.scope);
+        passes.push("products");
+        specialized = Some(short.ir.context("missing structured product lowering")?);
+    }
+    let (sierra, mut current) = if options.preserve_gas && specialized.is_some() {
+        ("base.sierra.json", "products.ir.json".to_owned())
+    } else if chosen.is_some() {
         ("o1.sierra.json", "o1.ir.json".to_owned())
     } else {
         ("base.sierra.json", "base.ir.json".to_owned())
@@ -424,7 +487,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     ensure!(!options.require_rewrite || !passes.is_empty(), "no checked rewrite available");
     store.json("output.casm.json", &casm)?;
     let report = json!({
-        "format": if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
+        "format": if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
         "gas":options.preserve_gas,"lowering":scopes,"rewrites":passes,
         "structured":structured,"sierra_sha256":hc_core::sha256_hex(source),
         "output_words":casm["bytecode"].as_array().context("missing bytecode")?.len(),

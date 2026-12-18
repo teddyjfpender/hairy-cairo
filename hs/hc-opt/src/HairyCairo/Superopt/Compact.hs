@@ -12,6 +12,7 @@ import Data.Maybe (mapMaybe)
 import qualified Data.Set as Set
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Superopt.Code
+import HairyCairo.Superopt.Schedule (schedule)
 
 alloc :: Integer -> Value
 alloc offset = object ["AllocSegment" .= object
@@ -85,7 +86,7 @@ meteredCompact (CasmDoc fs instructions) = do
         | IS.notMember next incoming, Just c <- fuse a b = (pc,c) : pack xs
       pack ((pc,a) : xs) = (pc,direct pc a) : pack xs
       pack [] = []
-      packed = pack old
+      packed = schedule incoming (pack old)
       starts = scanl (+) 0 (map (instrSize . snd) packed)
       limit = last starts
       labels = IM.fromDistinctAscList (zip (map fst packed <> [ending]) starts)

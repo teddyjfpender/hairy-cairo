@@ -60,6 +60,9 @@ enum Command {
         /// Replayed, gas-preserving CASM IR to compare with fresh upstream output.
         #[arg(long)]
         casm: Option<PathBuf>,
+        /// Accept a decrease in ordinary range checks. All other builtins must match.
+        #[arg(long, requires = "casm")]
+        compact_products: bool,
     },
     /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
     Standalone {
@@ -116,8 +119,9 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Contract {path,class,stock,entry_costs,scenario,casm} =>
-            contract::run(path,class,stock,entry_costs,scenario,casm),
+        Command::Contract {
+            path, class, stock, entry_costs, scenario, casm, compact_products,
+        } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products),
         Command::Standalone { path, casm, arg, expected, out } =>
             standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),

@@ -362,6 +362,7 @@ pub(super) fn run(
     costs: PathBuf,
     scenario: PathBuf,
     casm: Option<PathBuf>,
+    compact_products: bool,
 ) -> Result<()> {
     let program = load(&path)?;
     let c = Contract::new(
@@ -389,6 +390,28 @@ pub(super) fn run(
             .remove("reference_pcs");
         if let Some(img) = &image {
             let mut new = c.call(step, &mut other, Some(img)).with_context(label)?;
+            if compact_products {
+                let rc = "range_check_builtin";
+                let used = |r: &Value| -> Result<usize> {
+                    r["builtins"]
+                        .get(rc)
+                        .map(number)
+                        .transpose()
+                        .map(|v| v.unwrap_or(0))
+                };
+                let (a, b) = (used(&old)?, used(&new)?);
+                ensure!(
+                    a >= b && (a - b) % 3 == 0,
+                    "{}: unexpected range checks {a} -> {b}",
+                    label()
+                );
+                old["range_checks"] = json!([a, b]);
+                new["range_checks"] = old["range_checks"].clone();
+                // Preserve the original builtin map in the report, exposing both RC counts.
+                if a != b {
+                    new["builtins"][rc] = json!(a);
+                }
+            }
             for metric in ["steps", "memory_holes"] {
                 let a = number(&old[metric])?;
                 let b = number(&new[metric])?;

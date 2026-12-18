@@ -50,11 +50,18 @@ def build(tools, source, work, *, entries=None, must_change=False):
     extra = ["--entry-costs", entries] if entries is not None else []
     call(tools.oracle, "gas-costs", source, *extra, "-o", costs)
     flags = ["--sierra", "--preserve-gas", "--costs", costs, *extra]
+    products = getattr(tools, "compact_products", False)
+    if products:
+        flags.append("--compact-products")
     if must_change:
         flags.append("--require-rewrite")
     report = json.loads(call(tools.hc, "optimize", source, "-o", bundle, *flags, env=env))
-    require(report["format"] == "hc-offchain/metered/v1" and report["gas"] is True
-            and report["lowering"] == {"base": "complete"} and report["rewrites"] in ([], ["superopt"]),
+    short = products and "products" in report["rewrites"]
+    passes = ["products"] if short else []
+    scopes = {"base": "complete", **({"products": "complete"} if short else {})}
+    kind = "hc-offchain/products/v1" if products else "hc-offchain/metered/v1"
+    require(report["format"] == kind and report["gas"] is True
+            and report["lowering"] == scopes and report["rewrites"] in (passes, passes + ["superopt"]),
             "unexpected metered optimization route")
     require(report["sierra_sha256"] == sha256_file(source) == sha256_file(bundle / "base.sierra.json"),
             "metered Sierra changed")
@@ -63,15 +70,24 @@ def build(tools, source, work, *, entries=None, must_change=False):
             and evidence["costs_sha256"] == sha256_file(costs)
             and evidence["meta_sha256"] == sha256_file(bundle / "base.meta.json"),
             "gas evidence differs")
+    if short:
+        extra = read(bundle / "products.receipt.json")
+        require(extra["format"] == "hc-check/sierra-casm-products/v1" and extra["kernel"] is True
+                and extra["mode"] == "metered" and extra["scope"] == "complete"
+                and all(extra[k] == evidence[k] for k in ("meta_sha256", "costs_sha256", "sierra_sha256"))
+                and extra["casm_sha256"] == sha256_file(bundle / "products.casm.json")
+                and extra["certificate_sha256"] == sha256_file(bundle / "products.cert.json"),
+                "short multiplication must verify under the original metering")
+    if report["rewrites"]:
+        require(len(read(bundle / "base.casm.json")["bytecode"]) > report["output_words"],
+                "metered rewrite did not reduce bytecode")
     if not report["rewrites"]:
         require((bundle / "base.casm.json").read_bytes() == (bundle / "output.casm.json").read_bytes(),
                 "decline must return the original code")
-    else:
+    if "superopt" in report["rewrites"]:
         witness = read(bundle / "superopt.cert.json")
-        require(witness["format"] == "hc-cert/casm-metered-pack/v2" and witness["compact"]
+        require(witness["format"] == "hc-cert/casm-metered-pack/v3" and witness["compact"]
                 and witness["functions"] == [], "unexpected metered witness")
-        require(len(read(bundle / "base.casm.json")["bytecode"]) > report["output_words"],
-                "metered rewrite did not reduce bytecode")
     # Replay against a caller-selected table without any proposer or oracle.
     offline = dict(env, HC_SUPEROPT="/unavailable/superopt", HC_ORACLE="/unavailable/oracle",
                    HC_HS="/unavailable/hs")
@@ -93,24 +109,45 @@ def execute(runner, source, casm, args, budget):
     require(row["gas"] is True and row["status"] in ("panic", "success"), "invalid metered result")
     require(isinstance(row["values"], list) and isinstance(row["builtins"], dict)
             and row["steps"] > 0 and row["memory_holes"] >= 0, "invalid VM resources")
+    for key in ("gas_consumed", "gas_counter"):
+        if row.get(key) is not None:
+            row[key] = int(row[key])
     return {k: row[k] for k in ("status", "values", "gas_counter", "gas_consumed", "builtins",
                                 "steps", "memory_holes", "bytecode_len")}
 
 
-def compare(runner, source, bundle, args, budget):
+def compare(runner, source, bundle, args, budget, *, products=False, require_improvement=True):
     # The baseline is upstream's ordinary lowering executed directly,
     # without passing through our own assembler.
     old = execute(runner, source, None, args, budget)
-    new = execute(runner, source, bundle / "output.ir.json", args, budget)
+    # A byte-identical fallback may use opcodes the structured format
+    # cannot represent. Its reference trace is the only measured trace.
+    rewritten = bundle / "output.ir.json"
+    if rewritten.exists():
+        new = execute(runner, source, rewritten, args, budget)
+    else:
+        require((bundle / "base.casm.json").read_bytes() == (bundle / "output.casm.json").read_bytes(),
+                "changed unstructured code")
+        new = old
     label = f"{source}, {args}, gas {budget}"
     require(old["status"] == new["status"], f"{label}: different status")
     if old["status"] == "entry-refusal":
         return {"args": args, "budget": budget, **old}
-    for k in ("values", "gas_counter", "gas_consumed", "builtins"):
+    for k in ("values", "gas_counter", "gas_consumed"):
         require(old[k] == new[k], f"{label}: different {k}")
-    for k in ("steps", "memory_holes", "bytecode_len"):
-        require(old[k] >= new[k], f"{label}: regression in {k}")
-    return {"args": args, "budget": budget, **{k: old[k] for k in ("status", "gas_counter", "gas_consumed", "builtins")},
+    extra = {}
+    a, b = dict(old["builtins"]), dict(new["builtins"])
+    if products:
+        first = a.pop("range_check_builtin", 0)
+        last = b.pop("range_check_builtin", 0)
+        require(first >= last and (first - last) % 3 == 0, f"{label}: inconsistent product checks")
+        extra["range_checks"] = [first, last]
+    require(a == b, f"{label}: different builtins")
+    if require_improvement:
+        for k in ("steps", "memory_holes", "bytecode_len"):
+            require(old[k] >= new[k], f"{label}: regression in {k}")
+    return {"args": args, "budget": budget, **extra,
+            **{k: old[k] for k in ("status", "gas_counter", "gas_consumed", "builtins")},
             "values_sha256": sha256(json.dumps(old["values"], separators=(",", ":")).encode()).hexdigest(),
             **{k: [old[k], new[k]] for k in ("steps", "memory_holes", "bytecode_len")}}
 

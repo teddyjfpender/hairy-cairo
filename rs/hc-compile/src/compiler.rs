@@ -119,7 +119,7 @@ pub fn compile_perturbed(
     prog: &SierraProgram,
     perturbation: Perturbation,
 ) -> Compiling<CompiledProgram> {
-    compile_with(prog, true, Some(perturbation), &BTreeMap::new())
+    compile_with(prog, true, Some(perturbation), &BTreeMap::new(), false)
 }
 
 /// Per-statement annotations (upstream `StatementAnnotations`).
@@ -228,7 +228,7 @@ pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
 
 /// Compile unmetered Sierra with the AP solver alone when `gas` is false.
 pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledProgram> {
-    compile_with(prog, gas, None, &BTreeMap::new())
+    compile_with(prog, gas, None, &BTreeMap::new(), false)
 }
 
 /// Compile metered Sierra with required Const costs by function entry statement.
@@ -237,11 +237,29 @@ pub fn compile_with_entry_costs(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
+    compile_metered(prog, costs, false)
+}
+
+/// Off-chain alternative. The caller must check this against the
+/// six-range-check semantics and the original program's trusted charges.
+/// Ordinary compilation always retains the upstream verifier.
+pub fn compile_compact_products(
+    prog: &SierraProgram,
+    costs: &BTreeMap<usize, i64>,
+) -> Compiling<CompiledProgram> {
+    compile_metered(prog, costs, true)
+}
+
+fn compile_metered(
+    prog: &SierraProgram,
+    costs: &BTreeMap<usize, i64>,
+    compact_products: bool,
+) -> Compiling<CompiledProgram> {
     let starts: BTreeSet<_> = prog.functions.iter().map(|f| f.entry).collect();
     if costs.iter().any(|(k, v)| !starts.contains(k) || !(0..=i64::from(i32::MAX)).contains(v)) {
         return Err(CompileError::Metadata("invalid entry cost or statement".into()));
     }
-    compile_with(prog, true, None, costs)
+    compile_with(prog, true, None, costs, compact_products)
 }
 
 fn compile_with(
@@ -249,15 +267,20 @@ fn compile_with(
     gas: bool,
     perturbation: Option<Perturbation>,
     costs: &BTreeMap<usize, i64>,
+    compact_products: bool,
 ) -> Compiling<CompiledProgram> {
-    let reg = Registry::new(prog).map_err(CompileError::Registry)?;
+    let mut reg = Registry::new(prog).map_err(CompileError::Registry)?;
     let solve = if gas { compute_metadata } else { ap_metadata };
-    let md = if costs.is_empty() {
+    let mut md = if costs.is_empty() {
         solve(prog, &reg)
     } else {
         crate::ap_change::metadata_with_costs(prog, &reg, costs)
     }
     .map_err(CompileError::Metadata)?;
+    if compact_products {
+        reg.compact_products = true;
+        crate::ap_change::relayout(prog, &reg, &mut md).map_err(CompileError::Metadata)?;
+    }
     let mut lp = Loop {
         prog,
         reg: &reg,

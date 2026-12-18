@@ -894,7 +894,14 @@ pub fn v1_for(
                 })
                 .collect()
         };
-        let hints: Vec<Value> = match lemma(name) {
+        let proof = if name == "u128_mul_guarantee_verify"
+            && si.branches.first().is_some_and(|b| b.ap_change == ApChange::Known(10))
+        {
+            Some("HairyCairoSpec.Refine.compactVerifyMulImpl_sound")
+        } else {
+            lemma(name)
+        };
+        let hints: Vec<Value> = match proof {
             None => Vec::new(),
             Some(lemma) => hc_core::claims::hint_addresses(&hinted, si.start, si.end)
                 .iter()

@@ -944,7 +944,7 @@ fn u128_mul_guarantee_verify(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         return Err(bad());
     };
     let mut b = CasmBuilder::default();
-    let rc = input_buffer(&mut b, 8, rc0)?;
+    let rc = input_buffer(&mut b, if ctx.reg.compact_products { 5 } else { 8 }, rc0)?;
     let a = input_deref(&mut b, a0)?;
     let y = input_deref(&mut b, b0)?;
     let res_high = input_deref(&mut b, high0)?;
@@ -967,6 +967,25 @@ fn u128_mul_guarantee_verify(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     b.assert_bin_op(a0b, Mul, a0v, y)?;
     let a1b = b.tempvar();
     b.assert_bin_op(a1b, Mul, a1, y)?;
+    if ctx.reg.compact_products {
+        // B = 2^64. Y = high*B - a1*b can be negative. Its bias
+        // X = Y+B fits in u128 even for a0=B-1 and b=2^128-1.
+        // a0*b = Y*B + low. The range checks on X, high and low plus
+        // the split above turn the field equalities into exact arithmetic.
+        let high_scaled = b.tempvar();
+        b.assert_bin_op(high_scaled, Mul, res_high, u64_limit)?;
+        let middle = b.tempvar();
+        b.assert_bin_op(high_scaled, Add, middle, a1b)?;
+        let biased = b.tempvar();
+        b.assert_bin_op(biased, Add, middle, u64_limit)?;
+        let scaled = b.tempvar();
+        b.assert_bin_op(scaled, Mul, middle, u64_limit)?;
+        b.assert_bin_op(a0b, Add, scaled, res_low)?;
+        b.buffer_write_and_inc(rc, biased)?;
+        b.buffer_write_and_inc(rc, res_high)?;
+        b.buffer_write_and_inc(rc, res_low)?;
+        return build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![rc]], None)]);
+    }
     let partial_upper = b.tempvar();
     let bottom = b.tempvar();
     b.hint(

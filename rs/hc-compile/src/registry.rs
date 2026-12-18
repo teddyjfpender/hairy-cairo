@@ -559,6 +559,8 @@ pub struct Registry {
     /// Libfuncs.
     pub libfuncs: BTreeMap<LibfuncId, Libfunc>,
     entries: BTreeMap<FunctionId, usize>,
+    /// Select the off-chain, six-range-check product verifier.
+    pub(crate) compact_products: bool,
 }
 
 const FIXED: &[&str] = &[
@@ -1100,6 +1102,7 @@ impl Registry {
             circuits: circuit::layouts(p)?,
             libfuncs: BTreeMap::new(),
             entries,
+            compact_products: false,
         };
         let mut libfuncs = BTreeMap::new();
         for d in &p.libfuncs {

@@ -41,6 +41,7 @@ library
     HairyCairo.Opt.Sierra
     HairyCairo.Superopt.Code
     HairyCairo.Superopt.Compact
+    HairyCairo.Superopt.Schedule
     HairyCairo.Superopt.Driver
     HairyCairo.Superopt.Flow
     HairyCairo.Superopt.Rewrite
