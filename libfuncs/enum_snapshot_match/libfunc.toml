@@ -3,7 +3,7 @@
 id = "enum_snapshot_match"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Enum"
-notes = "enumMatch2Impl_sound and enumMatchNImpl_sound apply to snapshots of enums with 2 to 127 variants."
+notes = "Snapshots follow the same selector and payload layout. Narrow.enumMatchOneImpl_sound checks one variant. enumMatch2Impl_sound and enumMatchNImpl_sound check two to 127 variants."
 
 [upstream]
 version = "2.19.6"

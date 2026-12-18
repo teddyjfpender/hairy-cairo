@@ -36,5 +36,8 @@ except to mark them superseded.
 | [0029](0029-vm-extensions.md) | Decode packed arithmetic and BLAKE2s operations | Proposed |
 | [0030](0030-checked-superopt.md) | Check loop proposals and stack compaction before publication | Accepted |
 | [0031](0031-sorting.md) | Replace repeated adjacent sweeps with merge sort | Accepted |
+| [0032](0032-dictionary-squash.md) | Check the dictionary squash subroutine | Accepted |
 | [0033](0033-private-transfers.md) | Reduce funded transfers in a private dictionary | Accepted |
+| [0034](0034-returned-word-guarantees.md) | Check word guarantees returned to BLAKE callers | Accepted |
 | [0035](0035-cheatcode.md) | Bind a Starknet test host request and response pointers | Accepted |
+| [0036](0036-singleton-matches.md) | Check singleton matches, positive casts and discarded product limbs | Accepted |

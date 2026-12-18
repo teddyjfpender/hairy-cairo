@@ -4,7 +4,7 @@ id = "u128_guarantee_mul"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Guarantee"
 proof_scope = "deferred"
-notes = "mulWitnessImpl_sound binds both limbs to their token. Only an immediate verified consumer of that exact token is claimed. strengthen_mul and check_sound prove the unique product on either execution outcome."
+notes = "mulWitnessImpl_sound binds both limbs to their token. Verify that exact token immediately or after one claimed drop of an ordinary result limb. Chain.strengthen and check_sound establish the full product."
 
 [upstream]
 version = "2.19.6"

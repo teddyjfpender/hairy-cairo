@@ -3,7 +3,7 @@
 id = "enum_init"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Enum"
-notes = "Certified for enums with at most two variants (selector = index); jump-table enums are uncertified."
+notes = "enumInitImpl_sound covers sized enums with one to 127 variants. The checker uses the variant index up to two branches and the jump-table selector for larger enums."
 
 [upstream]
 version = "2.19.6"

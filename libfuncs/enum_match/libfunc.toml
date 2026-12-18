@@ -3,7 +3,7 @@
 id = "enum_match"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Enum"
-notes = "Certified for two-variant enums (one jnz); jump-table enums are uncertified."
+notes = "Narrow.enumMatchOneImpl_sound checks singleton enums. enumMatch2Impl_sound checks the two-way conditional and enumMatchNImpl_sound checks jump tables up to 127 variants."
 
 [upstream]
 version = "2.19.6"

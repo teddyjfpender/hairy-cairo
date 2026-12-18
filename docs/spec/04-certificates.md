@@ -53,7 +53,7 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 | Field | Meaning | Checked |
 |-------|---------|---------|
 | `pc` | First word of the statement. | Statement `i + 1` starts where statement `i`'s code ends (fallthrough adjacency, OBL-GLUE-BRANCH). |
-| `impl` | Registry implementation name (`store_temp`, `u128_overflowing_add`, `small_overflowing_add`, `overflowing_sub`, `uint_eq`, `enum_init`, `enum_match`, `felt252_binop`, `const`, `felt252_is_zero`, `jump`, `branch_align`, `rename`, `dup`, `drop`), or `function_call`, `coupon_call`, `dummy_function_call`, `return`, `uncertified`. | Must equal what the checker derives from the libfunc declaration (generic id, generic arguments, type sizes). |
+| `impl` | Implementation name from the selected claim table, a call or return, or `uncertified`. | Every claimed implementation must match the checker’s independent derivation. |
 | `align` | `branch_align` amount. | Any amount is proved sound; byte equality pins it. |
 | `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. Calls use the derived stack layout and AP checks below. A partial `uncertified` statement carries no semantic claim. |
 | `hints[k]` | `pc` and `constrained_by: {"lemma": "<Lean name>"}` (§4.4). | See OBL-GLUE-HINT below. |
@@ -143,9 +143,9 @@ Rejections name the obligation (`OBL-…`), the statement and, where relevant, t
 
 ### 4.2.1 Which statements a certificate claims
 
-Producers state `impl` exactly as the checker re-derives it, so a genuine certificate is accepted
-and any disagreement is a finding. The derivation reads only the libfunc declaration and the
-types it names:
+The original `--claims baseline` mode uses the table below. Keeping it
+stable allows the historical differential tests and forgery recipes to
+continue exercising their original inputs.
 
 | Generic libfunc | `impl` | Condition |
 |-----------------|--------|-----------|
@@ -174,9 +174,23 @@ Each hint in a claimed statement cites the lemma of its implementation,
 `enumInitImpl_sound`, `enumMatch2Impl_sound` (in that order of the table above). One entry per
 hinted instruction; `align` (for `branch_align`) is the branch's ap change.
 
-Producers: `rs/hc-oracle` (`hc-oracle cert`, from upstream's own lowering data) and `hs/hc-cert`
-(`hc-hs compile --cert-v1`, from the Haskell compiler's). On every program both produce, their
-canonical bytes are identical; `hc-conform differential` enforces it (stage `certificate`).
+### 4.2.2 Registry mode
+
+`--claims registry` uses the additional implementations listed in the
+[claim table](../../rs/hc-core/src/claim_table.rs). The [Lean registry](../../checker/HairyCairoChecker/Registry.lean)
+defines the semantics and proves that each recognized body implements its
+relation. Specializations depend on the concrete types, layout, control
+flow and verifier-supplied gas information. For example, `enum_match_single`
+requires one sized variant, and `downcast_positive` retains equal positive
+lower endpoints. The [deferred multiplication rule](../adr/0036-singleton-matches.md)
+also checks the following consumer and any intervening drop.
+
+The oracle (`hc-oracle cert`), Rust compiler (`hc compile --cert-v1`) and
+Haskell compiler (`hc-hs compile --cert-v1`) derive their claims from
+their respective lowerings. The registry tests compare their canonical
+certificate bytes and gas metadata and require complete kernel verification
+for the pinned regression floor. The [checker guide](05-lean-spec.md)
+describes which additional assumptions are reported on a complete claim.
 
 Departures from §4.1 still open: immediates and the CASM bytecode are signed decimal strings as
 upstream prints them (not `0x` hex), and the parser does not yet reject non-canonical JSON
