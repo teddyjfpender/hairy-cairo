@@ -1,4 +1,4 @@
-# 0022 Guarded integer folds for unmetered programs
+# 0023 Guarded integer folds for unmetered programs
 
 - Status: Proposed
 - Date: 2026-12-18
