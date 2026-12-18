@@ -114,3 +114,16 @@ To protect new proofs, run the same `tools/check_gas.py` command as
 Choose a fresh output path. All producer comparisons, Lean checks, negative
 controls and the existing gate must pass before the tool writes the proposal.
 Review its diff against `conformance/registry-floor.json` before adopting it.
+
+### Public corelib coverage
+
+`corelib-api.json` pins declarations parsed by `hc-syntax` on the two
+verified corelib trees, including configuration differences between gas
+modes. It also freezes the concrete examples linked to those declarations.
+A declaration without an example is untested. A positive example covers
+the recorded call and inputs only. The conformance run repeats these
+calls through both driver CLIs with the builtin and indexed corelibs and
+writes the version delta and execution evidence to
+`build/conform/corelib-api.json`. To review an upgrade, replace `--check`
+in that Makefile recipe with `--freeze` and a fresh path, then inspect both
+the declaration changes and the executable examples before changing the pin.

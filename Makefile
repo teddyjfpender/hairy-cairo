@@ -172,6 +172,8 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_cert_schema.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/cert-schema.json
 	$(PYTHON) tools/check_registry_forgeries.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/registry-forgeries.json
 	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX) --corpus $(CORPUS)
+	$(PYTHON) tools/check_corelib_api.py $(HC_SYNTAX) --check conformance/corelib-api.json \
+	  --hs $(HC_HS) --rust $(HC) --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY) --report $(SCRATCH)/corelib-api.json
 	$(PYTHON) tools/check_starknet.py $(HC_SYNTAX) --hs $(HC_HS) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_entry_costs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
 	$(PYTHON) tools/check_profiles.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) --rust $(HC) --hs $(HC_HS) --checker $(HC_CHECK)

@@ -23,6 +23,7 @@ import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump (dump, validateSpans)
 import HairyCairo.Front.Types (nameText)
 import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget, parseTarget)
+import Surface (printSurface)
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.IO.Error (tryIOError)
@@ -39,6 +40,7 @@ usage = unlines
   , "  --expand     print the root module after macro expansion"
   , "  --crate      list the source files loaded through mod declarations"
   , "  --starknet   inspect contract and component declarations in a project as JSON"
+  , "  --corelib-api [--no-gas]   indexed declarations from HC_CORELIB (no FILE)"
   ]
 
 options :: Maybe CairoTarget -> [String] -> Maybe (CairoTarget, [String])
@@ -56,6 +58,8 @@ main = do
       modes = ["--dump", "--pretty", "--tokens", "--check", "--batch", "--expand", "--crate", "--starknet"]
   case flags of
     ["--help"] -> putStr usage
+    ["--corelib-api"] | null files -> printSurface target True
+    ["--corelib-api","--no-gas"] | null files -> printSurface target False
     [] | not (null files) -> mapM_ (run target "--dump") files
     [mode] | mode `elem` modes && not (null files) -> mapM_ (run target mode) files
     _ -> die usage

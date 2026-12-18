@@ -133,6 +133,15 @@ checkBody prog base fn body = do
   Clone.constrainViews nodes
   resolveDeferred
   defaultNumbers
+  -- The 2.22 corelib adds +Felt252DictValue<T> to Felt252DictDefault.
+  -- The destination of Default::default() is usually inferred from its
+  -- enclosing expression. Check the witness after unification, including
+  -- in an unused generic body or a dictionary returned without cleanup.
+  when (indexTarget (index env') == Cairo222) $
+    forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
+      walk ty >>= \case
+        App "Felt252Dict" value -> require s "Felt252DictValue" [value]
+        _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
   obs <- obligations
   forM_ obs $ \(Obligation s trait ts) -> do

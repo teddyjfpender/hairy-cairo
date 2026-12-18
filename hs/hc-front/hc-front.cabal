@@ -114,6 +114,7 @@ executable hc-syntax
   import:         warnings
   hs-source-dirs: test/syntax
   main-is:        Driver.hs
+  other-modules:  Surface
   build-depends:  base, aeson, bytestring, containers, hc-front, hc-sierra, text
 
 test-suite hc-front-syntax-test
