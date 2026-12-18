@@ -112,6 +112,7 @@ registryOnly registry prog costTable (LongId generic args) = do
   (kind, name) <- lookup generic [(g, (k, n)) | (g, k, n) <- ClaimTable.families]
   let claimIf ok = if ok then Just (Text.pack name) else Nothing
   case kind of
+    "noArgs" -> claimIf (null args)
     "fixed" -> claimIf True
     "feltConst" | ArgValue _ : _ <- args -> claimIf True
     "feltOpConst" | ArgValue _ : _ <- args -> claimIf True

@@ -1,0 +1,171 @@
+"""Compare reported proof scopes with libfunc metadata and mutate real registry claims.
+
+Run with python3 -I tools/check_proof_scopes.py ORACLE CHECKER. The checks use fresh
+registry certificates and private copies of the canonical CASM. Every negative
+case starts from an accepted triple. Keep the historical forgery recipes fixed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra import CORPUS, ROOT, run  # noqa: E402
+
+
+def invoked_ids(program: dict) -> list[str]:
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [
+        names[s["Invocation"]["libfunc_id"]["id"]] if "Invocation" in s else ""
+        for s in program["statements"]
+    ]
+
+
+class Mutations:
+    """Exercise the instance, branch, reference and hint checks independently."""
+
+    def __init__(self, checker: Path, source: Path, work: Path, cert: dict, ids: list[str]):
+        self.casm = json.loads((source / "program.casm.json").read_bytes())
+        self.cert = cert
+        self.ids = ids
+        self.casmpath, self.certpath = work / "edited.casm.json", work / "edited.cert.json"
+        self.command = [checker, "sierra-casm", source / "program.sierra.json",
+                        self.casmpath, self.certpath, "--meta", work / "metadata.json"]
+        self.count = 0
+
+    def reject(self, name: str, reason: str, *, casm: dict | None = None, cert: dict | None = None):
+        self.casmpath.write_text(json.dumps(casm if casm is not None else self.casm))
+        self.certpath.write_text(json.dumps(cert if cert is not None else self.cert))
+        result = subprocess.run(self.command, capture_output=True)
+        if result.returncode != 1 or reason.encode() not in result.stderr:
+            raise ValueError(f"{name}: expected {reason}, got {result.returncode} {result.stderr!r}")
+        self.count += 1
+
+    def words(self, generic: str, edits: list[tuple[str, int, int]]):
+        pc = self.cert["statements"][self.ids.index(generic)]["pc"]
+        for name, offset, delta in edits:
+            asm = deepcopy(self.casm)
+            words = asm["bytecode"]
+            words[pc + offset] = str(int(words[pc + offset]) + delta)
+            self.reject(name, "OBL-GLUE-INSTANCE", casm=asm)
+
+    def system(self):
+        # sn_storage. The first storage_read has a four-cell request, gas, flag, and payload.
+        generic = "storage_read_syscall"
+        i = self.ids.index(generic)
+        stmt = self.cert["statements"][i]
+        if stmt["impl"] != "syscall_frame" or len(stmt["hints"]) != 1:
+            raise ValueError("storage_read has no certified System record")
+        self.words(generic, [
+            ("different selector", 1, 1),
+            ("write selector into another segment", 2, 1 << 16),
+            ("charge another gas cell", 3, 1),
+            ("change the request domain", 4, 1),
+            ("alias the request cells", 5, -(1 << 32)),
+            ("read data as the failure flag", 6, 1 << 32),
+            ("test another cell", 7, -1),
+            ("jump past the failure target", 8, 1),
+        ])
+        for name, branch, slot, limb in [
+            ("success gas", 0, 0, 0), ("failure gas", 1, 0, 0),
+            ("success payload", 0, 2, 0), ("revert data", 1, 2, 1),
+        ]:
+            cert = deepcopy(self.cert)
+            out = cert["statements"][i]["branches"][branch]["refs_out"]
+            out[slot][limb]["double_deref"][1] += 1
+            self.reject(name, "certificate branch disagrees", cert=cert)
+        for branch in (0, 1):
+            cert = deepcopy(self.cert)
+            out = cert["statements"][i]["branches"][branch]["refs_out"]
+            off = out[1][0]["binop"]["b"]
+            off["imm"] = str(int(off["imm"]) + 1)
+            self.reject(f"branch {branch} next System record", "certificate branch disagrees", cert=cert)
+        hint_pc = stmt["hints"][0]["pc"]
+        asm = deepcopy(self.casm)
+        hints = next(row["hints"] for row in asm["instructions"] if row["pc"] == hint_pc)
+        hints[0] = hints[0].replace("register: FP", "register: AP")
+        self.reject("handler reads another segment", "OBL-GLUE-HINT", casm=asm)
+        asm = deepcopy(self.casm)
+        rows = {row["pc"]: row for row in asm["instructions"]}
+        rows[hint_pc + 1]["hints"] = rows[hint_pc]["hints"]
+        rows[hint_pc]["hints"] = []
+        self.reject("handler runs at the branch", "OBL-GLUE-HINT", casm=asm)
+        cert = deepcopy(self.cert)
+        cert["statements"][i]["hints"] *= 2
+        self.reject("duplicate citation", "OBL-GLUE-HINT", cert=cert)
+        cert = deepcopy(self.cert)
+        cert["statements"][i + 1]["hints"].append(cert["statements"][i]["hints"].pop())
+        self.reject("citation on another statement", "OBL-GLUE-HINT", cert=cert)
+        cert = deepcopy(self.cert)
+        cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
+        self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
+
+    def arithmetic(self):
+        self.words("u128s_from_felt252", [
+            ("incorrect high limb multiplier", 5, 1),
+            ("wrong high limb limit", 8, 1),
+            ("skip the endpoint test", 10, 2),
+            ("allow a zero high limb", 21, -1),
+        ])
+        self.words("u128_safe_divmod", [
+            ("change the bound on the divisor", 9, 1),
+            ("change the bound on the quotient", 13, 1),
+            ("use the wrong final remainder", 16, -(1 << 32)),
+        ])
+
+
+def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: dict[str, str]):
+    work.mkdir()
+    sierra, casm = source / "program.sierra.json", source / "program.casm.json"
+    meta, certificate = work / "metadata.json", work / "cert.json"
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", certificate)
+    report = run(checker, "sierra-casm", sierra, casm, certificate, "--meta", meta).decode()
+    cert = json.loads(certificate.read_bytes())
+    ids = invoked_ids(json.loads(sierra.read_bytes()))
+    checked = [g for g, stmt in zip(ids, cert["statements"], strict=True)
+               if stmt["impl"] != "uncertified"]
+    expected = Counter(scopes[g] for g in checked if g in scopes)
+    match = re.search(r"proof scopes \[([^\]]+)\]", report)
+    rows = match.group(1).split(", ") if match else []
+    counts = {k: int(n) for k, n in (row.split("=") for row in rows)}
+    # Range checks are a shared VM premise, counted separately for each actual implementation.
+    counts.pop("range_check", None)
+    if counts != expected:
+        raise ValueError(f"{source.name}: proof scopes {counts} disagree with metadata {expected}")
+    trials = Mutations(checker, source, work, cert, ids)
+    if source.name == "sn_storage":
+        trials.system()
+    elif source.name == "byte_array":
+        trials.arithmetic()
+    return set(checked), trials.count
+
+
+def main(oracle: Path, checker: Path):
+    metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
+    scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
+    cases = sorted(f.parent for f in CORPUS.glob("*/program.sierra.json"))
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
+        futures = [pool.submit(check_case, oracle, checker, case, Path(tmp) / case.name, scopes)
+                   for case in cases]
+        claimed, mutations = zip(*(f.result() for f in futures))
+    missing = set(scopes).difference(*claimed)
+    if missing:
+        raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
+    if not sum(mutations):
+        raise ValueError("no negative cases ran")
+    print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs, "
+          f"{sum(mutations)} altered registry claims rejected")
+
+
+if __name__ == "__main__":
+    main(*map(Path, sys.argv[1:]))

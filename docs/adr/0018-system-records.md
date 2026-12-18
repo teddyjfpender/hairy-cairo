@@ -1,0 +1,72 @@
+# 0018 Certify the caller side of Starknet System records
+
+- Status: Proposed
+- Date: 2026-12-18
+
+## Context
+
+Starknet system calls have a CASM implementation and an external handler.
+A proof that the caller supplies a particular selector does not establish
+what the handler does with it. Previous checks on unclaimed statements
+only verified necessary structural conditions. There are 27 syscall IDs
+in the pinned Sierra version.
+
+## Decision
+
+Use the distinct registry implementation syscall_frame. The checker derives
+the selector, argument widths and result widths from the concrete generic ID.
+Reject unexpected generic parameters, invalid reference shapes and offsets
+that exceed a signed 16-bit operand. The checker requires the complete
+word sequence and the exact SystemCall hint at the computed instruction,
+including its shifted System argument. Each hint citation belongs to the
+statement containing that instruction. Duplicate and misplaced citations
+are rejected.
+
+The unconditional Lean theorem syscallFrameImpl_sound has a memory-backed
+Sierra relation. It proves that the CASM caller establishes the exact request
+in contiguous cells starting at the supplied System pointer. The request
+contains the big-endian ASCII selector, the incoming gas and every argument
+cell in order. The proof covers the updated gas read, the failure flag,
+the response grouped into Sierra values and the advanced pointer. The
+flag chooses the branch. A successful call reads its ABI-specific response.
+A failed call reads a two-cell revert span. Either branch advances only by
+the corresponding record length.
+
+SystemCall.Contract is a separate premise for a particular external handler
+at a given System pointer and external state. It requires that the segment
+following a valid request stores that handler's response to the same gas
+and arguments. Under this premise, syscall_result proves exact agreement
+with the handler, including the branch, returned gas and data. The premise
+is explicit in this theorem and absent from the unconditional record proof.
+Starknet execution, gas policy, cryptographic operations inside the handler,
+state transitions and the validity of referenced response segments all
+remain external. This proof grants no authority to run a syscall on-chain.
+
+## Reporting and verification
+
+An ID's status of certified refers to its stated refinement. The optional
+proof_scope field records these additional limits in libfunc.toml.
+
+| Scope | Established | External or separate obligation |
+| --- | --- | --- |
+| external_system | Starknet call frame | Handler response and effects |
+| external_air | Builtin record | Computation performed by the builtin |
+| allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
+| gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
+| equation | Multiplication equation for division | Interpretation as field inversion |
+
+The checker computes the counts for the actual implementations it checked,
+independently of the producer and these metadata files. It also counts uses
+of the standard range-check premise separately. A statement can contribute
+to more than one count. The summary reports hint sites checked, as the
+value of a hint can be immaterial or intentionally nondeterministic. A
+complete scope means that the whole program passed the refinement kernel
+for its stated relations, including the memory-backed ones. The common
+premises on well-typed inputs, memory, range checks and code placement still
+apply. Partial scope has the additional obligations described in ADR 0012.
+
+Run tools/check_proof_scopes.py with hc-oracle and hc-check. It checks
+the reported scopes of genuine registry certificates against the metadata
+on the corpus, then rejects changes to words, branches, argument cells,
+selector, gas, segment references, response layout, hints and citations.
+The older forgery recipes and baseline certificate bytes stay unchanged.

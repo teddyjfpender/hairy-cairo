@@ -139,6 +139,7 @@ CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|In
 # Mentioning the checker in prose is fine; linking or reaching into it is not.
 CHECKER_INTERNALS = re.compile(r"HairyCairoChecker|\.\./checker|checker/\.lake|checker/HairyCairo")
 LIBFUNC_STATUSES = {"unimplemented", "reproduced", "certified", "improved"}
+PROOF_SCOPES = {"external_system", "external_air", "allocation", "gas_metadata", "equation"}
 MIN_CORPUS = 40
 MIN_RECIPES = 200
 # Forgery classes and the obligations that must reject them (docs/spec/09 §9.3, 04 §4.3).
@@ -331,6 +332,11 @@ def check_libfuncs() -> None:
             fail("DEP-4", f"{name}: bad status {meta.get('status')!r}")
         if meta.get("status") in {"certified", "improved"} and not meta.get("lean_module"):
             fail("DEP-4", f"{name}: status {meta['status']} requires lean_module")
+        if "proof_scope" in meta and meta["proof_scope"] not in PROOF_SCOPES:
+            fail("DEP-4", f"{name}: unknown proof scope {meta['proof_scope']!r}")
+        if (name.endswith("_syscall") and meta.get("status") in {"certified", "improved"}
+                and meta.get("proof_scope") != "external_system"):
+            fail("DEP-4", f"{name}: syscall records require an external System contract")
         for data in ("cost.json", "lower_bound.json"):
             value = json.loads((directory / data).read_text())
             if "status" not in value:

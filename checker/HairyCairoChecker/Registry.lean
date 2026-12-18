@@ -20,6 +20,7 @@ import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Refine.Libfuncs.Divmod128
 import HairyCairoSpec.Refine.Libfuncs.FromFelt
 import HairyCairoSpec.Refine.Libfuncs.Interval
+import HairyCairoSpec.Refine.Libfuncs.System
 
 /-! # Registry of certified libfunc implementations
 
@@ -31,11 +32,12 @@ memories (`HairyCairoSpec.Refine.hintsConstrained`).
 The checker runs `build` and compares the result with the program byte for byte; it never trusts
 code it did not build.
 
-That theorem treats a hint as writing arbitrary memory and nothing else. Which hints the code
+That theorem treats the VM consequences of a hint as arbitrary memory writes. Which hints the code
 carries is a separate, executable fact: `Impl.hints` is upstream's hint list for the instance, and
 the checker requires the program's hints inside a certified statement to be exactly these
-(OBL-GLUE-HINT). A hint with effects beyond memory (a syscall, the dict manager, the segment
-arena) is outside the memory model, so it can never appear inside a certified statement.
+(OBL-GLUE-HINT). For SystemCall, the VM proof covers the request and response record.
+The report identifies these records separately. Relating them to a handler is conditional on
+an explicit, external SystemCall.Contract (ADR 0018). No arbitrary effectful hint is admitted.
 -/
 
 namespace HairyCairoChecker
@@ -169,6 +171,8 @@ inductive Impl where
   | wideInterval (len : Nat)
   /-- Narrow a field element to a signed or unsigned integer. -/
   | narrowInterval (shift : Nat) (len : Nat)
+  /-- Starknet System request and response layout. Handler effects stay external. -/
+  | syscallFrame (op : SystemCall)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -209,6 +213,7 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .syscallFrame op => Sierra.syscallFrame op
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
   | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
   | .uint128sFromFelt => fun _ => Sierra.uint128sFromFelt
@@ -278,6 +283,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .syscallFrame op => syscallFrameImpl op T ins
   | .narrowInterval shift len => narrowIntervalImpl shift len T ins
   | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
   | .uint128sFromFelt => uint128sFromFeltImpl T ins
@@ -374,6 +380,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | syscallFrame op => exact syscallFrameImpl_sound h
   | narrowInterval shift len => exact (narrowIntervalImpl_sound h).heap
   | wideInterval len =>
     simp only [Impl.build] at h
@@ -459,6 +466,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
   | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
   | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
   | .uint128sFromFelt => ``HairyCairoSpec.Refine.uint128sFromFeltImpl_sound
@@ -530,6 +538,14 @@ flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suff
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .syscallFrame op, _ :: r :: _ =>
+    match r.asBuffer with
+    | some (p, k) =>
+      let base := renderCell (p.shift 1)
+      let arg := if k = 0 then s!"Deref({base})" else
+        s!"BinOp(BinOpOperand \{ op: Add, a: {base}, b: Immediate(BigIntAsHex \{ value: {k} }) })"
+      [(2 + op.request, s!"Starknet(SystemCall \{ system: {arg} })")]
+    | none => []
   | .uint128sFromFelt, [_, ra] =>
     match ra.asDeref with
     | some a =>

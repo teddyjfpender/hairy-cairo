@@ -3,6 +3,7 @@
 id = "array_new"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Array"
+proof_scope = "allocation"
 notes = "`ap += 1` with the AllocSegment hint; output [ap - 1], [ap - 1]. Proved for every value the hint writes: the relation allows any pointer (the runner chooses the segment). Byte-identical to upstream on corpus programs: div_rem, match_enum, panic_path, u32_math, u64_math, u128_math; 75 corpus statements accepted when claimed (checker/test/claim_registry.py)."
 
 [upstream]

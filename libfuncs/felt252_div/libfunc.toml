@@ -3,6 +3,7 @@
 id = "felt252_div"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Arith"
+proof_scope = "equation"
 notes = "felt252DivImpl_sound proves quotient times divisor equals dividend. No primality assumption is needed for this relation."
 
 [upstream]

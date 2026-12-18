@@ -3,6 +3,7 @@
 id = "pedersen"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Segments"
+proof_scope = "external_air"
 notes = "builtinImpl_sound proves the three-cell record and pointer advance. The hash function is conditional on the external builtin segment contract."
 
 [upstream]

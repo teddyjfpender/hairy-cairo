@@ -98,9 +98,13 @@ What the M1 checker does per program:
    the builder's (`Impl.hints`: position *and* text, upstream's `Debug` rendering); every
    instruction with hints lies in a certified statement and the certificate cites exactly that
    implementation's soundness lemma; a cited hint that does not exist, or lies in glue or
-   uncertified code, is rejected. Because the builders' hints are all `TestLessThan`, a hint
-   with effects beyond memory (a system call, the dict manager) can never sit in a certified
-   statement (review finding M1-4). In a `partial` certificate, hints inside uncertified
+   uncertified code, is rejected. Citations must be unique and local to the statement.
+   A hint cannot be substituted for a different hint, even at the same pc
+   (review finding M1-4). A Starknet SystemCall hint is admitted only in a
+   proved syscall_frame with the exact request and response layout. Interpreting
+   a response as an external handler's result requires SystemCall.Contract.
+   The report identifies these records as external_system alongside the other
+   [proof scopes](../adr/0018-system-records.md). In a `partial` certificate, hints inside uncertified
    statements are outside the claim and need no entry.
 
 **What `partial` means.** The checker takes output references and AP changes of

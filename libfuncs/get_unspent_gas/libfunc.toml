@@ -3,6 +3,7 @@
 id = "get_unspent_gas"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Scalar"
+proof_scope = "gas_metadata"
 notes = "unspentGasImpl_sound proves the original counter and the counter plus the constant amount from verifier metadata. No builtin-token fetch."
 
 [upstream]

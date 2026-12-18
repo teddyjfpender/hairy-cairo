@@ -3,7 +3,8 @@
 id = "withdraw_gas"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Gas"
-notes = "Only the constant-cost form (10 words, ap change 2 on both branches). Proved: branch 0 iff gas >= k, new gas = gas - k; branch 1 iff gas < k, gas unchanged. k is upstream's gas metadata (hc-oracle gas-meta, passed as hc-check --meta), never the code or the certificate; without it the statement is not certifiable (review2 finding 1). Certified conditionally on that metadata: no checked gas solver yet (OBL-LF-COST / OBL-GLUE-GAS)."
+proof_scope = "gas_metadata"
+notes = "Only the constant-cost form (10 words, ap change 2 on both branches). Proved: branch 0 iff gas >= k, new gas = gas - k; branch 1 iff gas < k, gas unchanged. The verifier supplies k as gas metadata or derives k from local costs. The amount is bound to the Sierra file. The pricing inputs are external (ADR 0012)."
 
 [upstream]
 version = "2.19.6"

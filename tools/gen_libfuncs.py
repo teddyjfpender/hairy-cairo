@@ -2,7 +2,7 @@
 
 The id list comes from the upstream API (`CoreLibfunc::supported_ids()`, via
 `hc-oracle libfuncs`); each id's defining source file is located by searching the pinned upstream
-crate for the id's string literal. Hand-edited fields (`status`, `lean_module`, `notes`) and
+crate for the id's string literal. Hand-edited fields including optional `proof_scope` and
 measured `cost.json` / `lower_bound.json` files survive regeneration.
 
 Usage: python3 -I tools/gen_libfuncs.py --ids <ids.json>
@@ -21,7 +21,7 @@ from _common import REPO, UPSTREAM_VERSION, upstream_crate  # noqa: E402
 
 LIBFUNCS = REPO / "libfuncs"
 STATUSES = ("unimplemented", "reproduced", "certified", "improved")
-PRESERVED = ("status", "lean_module", "notes")
+PRESERVED = ("status", "lean_module", "notes", "proof_scope")
 
 
 def source_index(crate: Path, subdir: str) -> dict[str, str]:
@@ -69,6 +69,7 @@ def render_toml(entry: dict[str, str]) -> str:
             f"id = {toml_string(entry['id'])}",
             f"status = {toml_string(entry['status'])}",
             f"lean_module = {toml_string(entry['lean_module'])}",
+            *([f"proof_scope = {toml_string(entry['proof_scope'])}"] if "proof_scope" in entry else []),
             f"notes = {toml_string(entry['notes'])}",
             "",
             "[upstream]",

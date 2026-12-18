@@ -243,6 +243,8 @@ inductive Family where
   | boundedDiv
   /-- A guarantee for the inclusive interval [0, 2^32 - 1]. -/
   | verifyU32
+  /-- An ABI with no generic parameters. -/
+  | noArgs (i : Impl)
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -407,6 +409,34 @@ def families : List (String × Family) :=
    ("i32_try_from_felt252", .fixed (.narrowInterval (2 ^ 31) (2 ^ 32))),
    ("i64_try_from_felt252", .fixed (.narrowInterval (2 ^ 63) (2 ^ 64))),
    ("i128_try_from_felt252", .fixed (.narrowInterval (2 ^ 127) (2 ^ 128))),
+   -- System records are proved against the ABI. Interpreting the handler requires SystemCall.Contract.
+   ("call_contract_syscall", .noArgs (.syscallFrame ⟨"CallContract", [1, 1, 2], [2]⟩)),
+   ("deploy_syscall", .noArgs (.syscallFrame ⟨"Deploy", [1, 1, 2, 1], [1, 2]⟩)),
+   ("emit_event_syscall", .noArgs (.syscallFrame ⟨"EmitEvent", [2, 2], []⟩)),
+   ("get_block_hash_syscall", .noArgs (.syscallFrame ⟨"GetBlockHash", [1], [1]⟩)),
+   ("get_class_hash_at_syscall", .noArgs (.syscallFrame ⟨"GetClassHashAt", [1], [1]⟩)),
+   ("get_execution_info_syscall", .noArgs (.syscallFrame ⟨"GetExecutionInfo", [], [1]⟩)),
+   ("get_execution_info_v2_syscall", .noArgs (.syscallFrame ⟨"GetExecutionInfo", [], [1]⟩)),
+   ("get_execution_info_v3_syscall", .noArgs (.syscallFrame ⟨"GetExecutionInfo", [], [1]⟩)),
+   ("keccak_syscall", .noArgs (.syscallFrame ⟨"Keccak", [2], [2]⟩)),
+   ("library_call_syscall", .noArgs (.syscallFrame ⟨"LibraryCall", [1, 1, 2], [2]⟩)),
+   ("meta_tx_v0_syscall", .noArgs (.syscallFrame ⟨"MetaTxV0", [1, 1, 2, 2], [2]⟩)),
+   ("replace_class_syscall", .noArgs (.syscallFrame ⟨"ReplaceClass", [1], []⟩)),
+   ("secp256k1_add_syscall", .noArgs (.syscallFrame ⟨"Secp256k1Add", [1, 1], [1]⟩)),
+   ("secp256k1_get_point_from_x_syscall", .noArgs (.syscallFrame ⟨"Secp256k1GetPointFromX", [2, 1], [2]⟩)),
+   ("secp256k1_get_xy_syscall", .noArgs (.syscallFrame ⟨"Secp256k1GetXy", [1], [2, 2]⟩)),
+   ("secp256k1_mul_syscall", .noArgs (.syscallFrame ⟨"Secp256k1Mul", [1, 2], [1]⟩)),
+   ("secp256k1_new_syscall", .noArgs (.syscallFrame ⟨"Secp256k1New", [2, 2], [2]⟩)),
+   ("secp256r1_add_syscall", .noArgs (.syscallFrame ⟨"Secp256r1Add", [1, 1], [1]⟩)),
+   ("secp256r1_get_point_from_x_syscall", .noArgs (.syscallFrame ⟨"Secp256r1GetPointFromX", [2, 1], [2]⟩)),
+   ("secp256r1_get_xy_syscall", .noArgs (.syscallFrame ⟨"Secp256r1GetXy", [1], [2, 2]⟩)),
+   ("secp256r1_mul_syscall", .noArgs (.syscallFrame ⟨"Secp256r1Mul", [1, 2], [1]⟩)),
+   ("secp256r1_new_syscall", .noArgs (.syscallFrame ⟨"Secp256r1New", [2, 2], [2]⟩)),
+   ("send_message_to_l1_syscall", .noArgs (.syscallFrame ⟨"SendMessageToL1", [1, 2], []⟩)),
+   ("sha256_process_block_syscall", .noArgs (.syscallFrame ⟨"Sha256ProcessBlock", [1, 1], [1]⟩)),
+   ("sha512_process_block_syscall", .noArgs (.syscallFrame ⟨"Sha512ProcessBlock", [1, 1], [1]⟩)),
+   ("storage_read_syscall", .noArgs (.syscallFrame ⟨"StorageRead", [1, 1], [1]⟩)),
+   ("storage_write_syscall", .noArgs (.syscallFrame ⟨"StorageWrite", [1, 1, 1], []⟩)),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -521,6 +551,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let [lo, hi] ← d.args.mapM valueArg | none
     guard (lo == 0 && hi == 2 ^ 32 - 1)
     pure .verifyU32
+  | .noArgs i =>
+    guard d.args.isEmpty
+    pure i
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

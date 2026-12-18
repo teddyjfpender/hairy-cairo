@@ -3,6 +3,7 @@
 id = "u8_bitwise"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Segments"
+proof_scope = "external_air"
 notes = "builtinImpl_sound proves the five-cell record and pointer advance. bitwise_result yields AND, XOR, OR under the external builtin segment contract."
 
 [upstream]

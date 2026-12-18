@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .syscallFrame _ => "syscall_frame"
   | .narrowInterval _ _ => "narrow_interval"
   | .wideInterval _ => "wide_interval"
   | .uint128sFromFelt => "u128s_from_felt252"
@@ -237,6 +238,24 @@ structure Report where
   envs : Array (Option Env) := #[]
   /-- Whether the soundness kernel (`Kernel.lean`) re-checked the certificate. -/
   kernel : Bool := false
+  /-- Counts of proof scopes derived from the actual checked implementations. -/
+  scopes : List (String × Nat) := []
+
+/-- An additional assumption or a restriction on what the refinement establishes.
+Names match the optional proof_scope in the per-ID metadata. -/
+def proofScope : Impl → Option String
+  | .syscallFrame _ => some "external_system"
+  | .builtin _ => some "external_air"
+  | .arrayNew | .intoBox _ => some "allocation"
+  | .withdrawGas _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
+  | .feltDiv | .feltOpConst .div _ => some "equation"
+  | _ => none
+
+/-- Increment the named count, keeping the order of first use. -/
+def countScope (name : String) : List (String × Nat) → List (String × Nat)
+  | [] => [(name, 1)]
+  | (key, n) :: xs =>
+    if name = key then (key, n + 1) :: xs else (key, n) :: countScope name xs
 
 /-- A `function_call` to check once every function's ap change is known. -/
 structure PendingCall where
@@ -368,7 +387,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     match envs[f.entry]! with
     | none => envs := envs.set! f.entry (some e)
     | some e' => unless e == e' do throw s!"OBL-GLUE-REFS: entry {f.entry} reached twice"
-  let mut report : Report := ⟨0, 0, [], 0, 0, #[], false⟩
+  let mut report : Report := { certified := 0, glue := 0, uncertified := [], hints := 0 }
   let mut claimed : List (Nat × Nat × Option Lean.Name) := []  -- [start, end) and lemma
   let mut flows : Array Flow := Array.replicate n .ret
   let mut calls : List PendingCall := []
@@ -379,6 +398,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     let some env := envs[i]!
       | throw s!"OBL-GLUE-REFS: statement {i} has no environment (unreachable?)"
     let next := pcOf (i + 1)
+    -- Citations belong to this statement, even when two statements cite the same lemma.
+    unless cs.hints.all (fun h => cs.pc ≤ h.1 && h.1 < next) &&
+        cs.hints.eraseDups.length == cs.hints.length do
+      throw s!"OBL-GLUE-HINT: statement {i} has duplicate or misplaced hint citations"
     match p.stmts[i]! with
     | .ret args =>
       let ins ← args.mapM fun v => match env.lookup v with
@@ -512,6 +535,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           | .finalizeLocals k => finals := (i, k) :: finals
           | _ => pure ()
           report := { report with certified := report.certified + 1 }
+          if let some scope := proofScope impl then
+            report := { report with scopes := countScope scope report.scopes }
+          if comp.rcUses > 0 then
+            report := { report with scopes := countScope "range_check" report.scopes }
       -- Layout: fallthrough is adjacent; certified code fills the statement.
       unless next == cs.pc + size do
         throw s!"OBL-GLUE-BRANCH: statement {i}: next statement does not start at {cs.pc + size}"
@@ -571,8 +598,11 @@ def Report.summary (r : Report) (complete : Bool) : String :=
     else s!"{r.certified} certified (conditional on {u} uncertified statements)"
   let unclaimed := if r.unclaimed == 0 then ""
     else s!" ({r.unclaimed} of them certifiable, left unclaimed by the producer)"
+  let restrictions := if r.scopes.isEmpty then "" else
+    let entries := r.scopes.map fun (name, n) => s!"{name}={n}"
+    s!", proof scopes [{String.intercalate ", " entries}]"
   let kernel := if r.kernel then "; soundness kernel: check_sound applies" else ""
   s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified{unclaimed}, \
-    {r.hints} hints constrained{kernel}"
+    {r.hints} hint sites checked{restrictions}{kernel}"
 
 end HairyCairoChecker.V1

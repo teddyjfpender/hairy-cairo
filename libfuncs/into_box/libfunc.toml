@@ -3,6 +3,7 @@
 id = "into_box"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Segments"
+proof_scope = "allocation"
 notes = "intoBoxImpl_sound proves the complete payload at the returned pointer for any allocation. Address choice, non-nullness and freshness remain external."
 
 [upstream]

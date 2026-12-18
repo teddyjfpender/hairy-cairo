@@ -3,6 +3,7 @@
 id = "hades_permutation"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Segments"
+proof_scope = "external_air"
 notes = "builtinImpl_sound proves the six-cell record and pointer advance. The permutation is conditional on the external builtin segment contract."
 
 [upstream]
