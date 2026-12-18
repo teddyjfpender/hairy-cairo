@@ -13,15 +13,16 @@ module HairyCairo.Cli
   , usage
   ) where
 
-import Control.Monad (guard)
+import Control.Monad (guard, unless, when)
 import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
 import Data.List (nub)
 import Data.Maybe (catMaybes)
 import qualified Data.ByteString.Lazy as LBS
-import Data.Foldable (traverse_)
+import Data.Bifunctor (first)
 import qualified Data.ByteString.Lazy.Char8 as LBS8
 import Data.Digest.Pure.SHA (sha256, showDigest)
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Utf8
 import HairyCairo.Casm.Encoding (decode, encode)
 import HairyCairo.Casm.Instruction (instructionSize)
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
@@ -30,8 +31,10 @@ import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile.IR (o2Document)
 import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgramWithGas, renderCompileError)
+import HairyCairo.Cli.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
-import HairyCairo.Front (compileCairo, renderFrontError, unsupported)
+import HairyCairo.Front (compileCairoWithSources, renderFrontError, unsupported)
+import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Render (renderProgram)
@@ -39,7 +42,10 @@ import qualified HairyCairo.Sierra.Registry as Registry
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
 import HairyCairo.Sierra.Text (parseSections)
-import System.Directory (canonicalizePath)
+import HairyCairo.Sierra.Program (Program)
+import System.IO (stderr)
+import System.IO.Error (tryIOError)
+import Text.Read (readMaybe)
 
 -- | A parsed command line.
 data Command
@@ -67,6 +73,7 @@ data CairoOptions = CairoOptions
   , certificateOutput :: Maybe FilePath
   , cairoGasMeta :: Maybe FilePath
   , cairoIR :: Maybe FilePath
+  , withSources :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -93,6 +100,7 @@ usage =
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
+    , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json>"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
@@ -103,12 +111,13 @@ usage =
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
   ("compile-cairo" : src : "-o" : out : rest) -> do
-    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing) False rest
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False) False rest
     let paths = cairoPaths src out opts
     guard (length (nub paths) == length paths)
     guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing && cairoIR opts == Nothing))
     guard (metered opts || cairoGasMeta opts == Nothing)
     guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
+    guard (not (withSources opts) || (out == "-" && frontend opts == Native))
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["sierra-text", path] -> Just (SierraText path)
@@ -126,6 +135,7 @@ parseCommand = \case
 cairoOptions :: CairoOptions -> Bool -> [String] -> Maybe CairoOptions
 cairoOptions opts selected = \case
   [] -> Just opts
+  ("--with-sources" : rest) | not (withSources opts) -> cairoOptions opts {withSources = True} selected rest
   ("--frontend" : name : rest) | not selected -> do
     mode <- lookup name [("native", Native), ("upstream", Upstream)]
     cairoOptions opts {frontend = mode} True rest
@@ -160,7 +170,10 @@ instance FromJSON Artifact where
   parseJSON = withObject "CasmArtifact" $ \o -> Artifact <$> o .: "bytecode" <*> o .: "instructions"
 
 digest :: FilePath -> IO Text.Text
-digest path = Text.pack . showDigest . sha256 <$> LBS.readFile path
+digest path = digestBytes <$> LBS.readFile path
+
+digestBytes :: LBS.ByteString -> Text.Text
+digestBytes = Text.pack . showDigest . sha256
 
 -- | Why a command failed. 'Unsupported' (exit 3) means the program lies outside the subset this
 -- compiler implements; conformance runners report it separately from a failure (exit 1).
@@ -169,17 +182,9 @@ data Failure = Unsupported String | Failure String
 
 -- | Runs a command.
 runCommand :: Command -> IO (Either Failure ())
-runCommand command = case command of
-  CompileCairo src out opts -> guarded (cairoPaths src out opts)
-  Compile src out opts -> guarded (sierraPaths src out opts)
-  CertCasm src casm out -> guarded [src, casm, out]
-  _ -> execute command
-  where
-    guarded paths = do
-      absolute <- traverse canonicalizePath paths
-      if length (nub absolute) /= length paths
-        then pure (Left (Failure "input and output paths must be distinct"))
-        else execute command
+runCommand command = do
+  result <- tryIOError (execute command)
+  pure (either (Left . Failure . show) id result)
 
 cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
 cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts]
@@ -187,59 +192,73 @@ cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opt
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
 sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts]
 
+-- | Build every requested representation in memory first. In particular
+-- a refusal by the optional optimizer exporter cannot leave a Sierra file or
+-- partially overwrite an existing set of artifacts.
+compiledArtifacts :: BS.ByteString -> Program -> FilePath -> CompileOutputs -> Either Failure [ArtifactFile]
+compiledArtifacts bytes prog out (CompileOutputs cert v1 claims metaOut useGas irOut) = do
+  compiled <- case compileProgramWithGas useGas prog of
+    Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
+    Left err@(RegistryFailure (Registry.UnsupportedType _)) -> Left (Unsupported (renderCompileError err))
+    Left err -> Left (Failure (renderCompileError err))
+    Right c -> Right c
+  ir <- traverse (const (first Unsupported (o2Document prog compiled useGas))) irOut
+  artifact <- first Failure (casmArtifact compiled)
+  let encoded = Data.Aeson.encode artifact <> "\n"
+      inputSha = digestBytes (LBS.fromStrict bytes)
+      outputSha = digestBytes encoded
+      output file contents = (file,contents <> "\n")
+  m0 <- traverse (const (first Failure (encodingCertificate inputSha outputSha compiled))) cert
+  proof <- traverse (const (first Failure (v1CertificateWith claims prog compiled))) v1
+  pure $ (out,encoded) : catMaybes
+    [ output <$> irOut <*> fmap canonicalJson ir
+    , output <$> cert <*> fmap Data.Aeson.encode m0
+    , output <$> v1 <*> fmap canonicalJson proof
+    , fmap (\path -> output path (canonicalJson (gasMeta inputSha prog compiled))) metaOut
+    ]
+
+writeResult :: [FilePath] -> Either Failure [ArtifactFile] -> IO (Either Failure ())
+writeResult sources = either (pure . Left) (fmap Right . writeArtifacts sources)
+
 execute :: Command -> IO (Either Failure ())
 execute = \case
   Version -> Right () <$ putStrLn "hc-hs 0.0.0 (Cairo subset, Sierra v1, upstream cairo-lang 2.19.6)"
   CompileCairo src out opts -> do
     input <- case frontend opts of
       Native -> do
-        result <- compileCairo src (metered opts)
-        pure $ case result of
+        parsed <- compileCairoWithSources src (metered opts)
+        pure $ case parsed of
           Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
-          Right p -> Right (encodeProgram p, p)
+          Right (paths,p) -> Right (paths,encodeProgram p,p)
       Upstream -> do
         result <- compileUpstream src (metered opts)
-        pure $ either (Left . Failure) Right $ do
+        tree <- loadProjectWith (metered opts) src
+        let paths = either (const []) projectSources tree
+        pure $ first Failure $ do
           bytes <- result
           prog <- decodeProgram bytes
-          pure (bytes, prog)
+          pure (paths,bytes,prog)
     case input of
       Left err -> pure (Left err)
-      Right (bytes, prog) -> do
-        if out == "-" then BS.putStr bytes else BS.writeFile out bytes
-        traverse_ (\path -> writeFile path (renderProgram prog)) (textOutput opts)
-        case casmOutput opts of
-          Nothing -> pure (Right ())
-          Just dst -> runCommand (Compile out dst (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts)))
-  Compile sierra out (CompileOutputs cert v1 claims metaOut useGas irOut) -> do
+      Right (sources,bytes,prog)
+        | out == "-" -> do
+            BS.putStr bytes
+            when (withSources opts) (LBS8.hPutStrLn stderr ("hc-sources " <> Data.Aeson.encode sources))
+            pure (Right ())
+        | otherwise -> writeResult (src : sources) $ do
+            let base = (out,LBS.fromStrict bytes)
+                text = [(path,LBS.fromStrict (Utf8.encodeUtf8 (Text.pack (renderProgram prog))))
+                       | Just path <- [textOutput opts]]
+            extras <- case casmOutput opts of
+              Nothing -> pure []
+              Just dst -> compiledArtifacts bytes prog dst
+                (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts))
+            pure (base : text <> extras)
+  Compile sierra out opts -> do
     bytes <- BS.readFile sierra
-    let compile p = case compileProgramWithGas useGas p of
-          Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
-          Left err@(RegistryFailure (Registry.UnsupportedType _)) -> Left (Unsupported (renderCompileError err))
-          Left err -> Left (Failure (renderCompileError err))
-          Right c -> Right (p, c)
-    case either (Left . Failure) compile (readSierra bytes) of
-      Left err -> pure (Left err)
-      Right (prog, compiled) ->
-        case traverse (\path -> (,) path <$> o2Document prog compiled useGas) irOut of
-          Left reason -> pure (Left (Unsupported reason))
-          Right ir -> either (pure . Left . Failure) id $ do
-            artifact <- casmArtifact compiled
-            certificate <- traverse (const (v1CertificateWith claims prog compiled)) v1
-            pure $ do
-              LBS.writeFile out (Data.Aeson.encode artifact <> "\n")
-              traverse_ (\(path, doc) -> LBS.writeFile path (canonicalJson doc <> "\n")) ir
-              inputSha <- digest sierra
-              outputSha <- digest out
-              written <- case cert of
-                Nothing -> pure (Right ())
-                Just path -> case encodingCertificate inputSha outputSha compiled of
-                  Left err -> pure (Left (Failure err))
-                  Right v -> Right () <$ LBS.writeFile path (Data.Aeson.encode v <> "\n")
-              traverse_ (\path -> do sha <- digest sierra; LBS.writeFile path (canonicalJson (gasMeta sha prog compiled) <> "\n")) metaOut
-              case (v1, certificate) of
-                (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
-                _ -> pure written
+    writeResult [sierra] $ do
+      prog <- first Failure (readSierra bytes)
+      compiledArtifacts bytes prog out opts
   SierraText path -> do
     parsed <- readSierra <$> BS.readFile path
     case parsed of
@@ -264,16 +283,20 @@ execute = \case
       Right (Artifact bytecode placed) -> do
         -- Re-derive each size from the decoded word, so a wrong upstream size is caught by the
         -- checker rather than copied into the certificate.
-        let word (Placed pc _) = read (bytecode !! pc) :: Integer
-            size p = either (const 0) instructionSize (decode (word p))
-            canonical p = either (const False) ((== word p) . HairyCairo.Casm.Encoding.encode) (decode (word p))
-        if not (all canonical placed)
-          then pure (Left (Failure "casm artifact contains a non-canonical instruction word"))
-          else do
+        let word (Placed pc _) = case drop pc bytecode of
+              raw : _ | pc >= 0, Just value <- readMaybe raw -> do
+                ins <- first (Failure . show) (decode value)
+                unless (HairyCairo.Casm.Encoding.encode ins == value)
+                  (Left (Failure "casm artifact contains a non-canonical instruction word"))
+                pure (PlacedWord value (instructionSize ins))
+              _ -> Left (Failure ("invalid instruction at pc " <> show pc))
+        case traverse word placed of
+          Left err -> pure (Left err)
+          Right instructions -> do
             inputSha <- digest sierra
             outputSha <- digest casm
-            let cert = casmEncodingCertificate inputSha outputSha [PlacedWord (word p) (size p) | p <- placed]
-            Right () <$ LBS.writeFile out (Data.Aeson.encode cert <> "\n")
+            let cert = casmEncodingCertificate inputSha outputSha instructions
+            Right () <$ writeArtifacts [sierra,casm] [(out,Data.Aeson.encode cert <> "\n")]
 
 -- | The compiled program in the oracle's @casm.json@ shape: every field but @producer@ equals
 -- upstream's (@rs/hc-oracle/src/casm.rs@), hint renderings included.

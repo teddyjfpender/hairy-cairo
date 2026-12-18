@@ -1,6 +1,16 @@
+{-# LANGUAGE CPP #-}
+
 module Main (main) where
 
-import HairyCairo.Cli (CairoOptions (..), Frontend (..), Claims (..), Command (..), CompileOutputs (..), parseCommand)
+import Control.Exception (bracket)
+import System.Directory (createDirectory, getTemporaryDirectory, listDirectory, removeFile, removePathForcibly)
+import System.FilePath ((</>))
+import System.IO (hClose, openTempFile)
+#ifndef mingw32_HOST_OS
+import System.Posix.Files (createLink, createSymbolicLink)
+#endif
+import Test.QuickCheck (ioProperty)
+import HairyCairo.Cli (Failure (..), runCommand, CairoOptions (..), Frontend (..), Claims (..), Command (..), CompileOutputs (..), parseCommand)
 import TestKit (runTests, unit)
 
 none :: CompileOutputs
@@ -26,18 +36,23 @@ main =
     , unit "rejects a repeated certificate flag" (parseCommand ["compile", "p", "-o", "o", "--cert", "a", "--cert", "b"] == Nothing)
     , unit "native Cairo is the default" $
         parseCommand ["compile-cairo", "p", "-o", "o"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False))
     , unit "Sierra JSON to stdout" $
         parseCommand ["compile-cairo", "p", "-o", "-", "--no-gas"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False))
+    , unit "source list accompanies only native Sierra stdout" $
+        parseCommand ["compile-cairo", "p", "-o", "-", "--with-sources"] ==
+          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True))
+        && all (\args -> parseCommand (["compile-cairo","p","-o"] <> args) == Nothing)
+            [["out","--with-sources"],["-","--frontend","upstream","--with-sources"],["-","--with-sources","--with-sources"]]
     , unit "explicit upstream with outputs" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--frontend", "upstream", "--casm", "c", "--text", "t", "--cert-v1", "v", "--gas-meta", "g"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing False))
     , unit "unmetered Sierra" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--no-gas"] == Just (Compile "p" "o" none {coMetered = False})
     , unit "unmetered Cairo" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--no-gas"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False))
     , unit "rejects conflicting Cairo outputs and options" $
         all (\args -> parseCommand (["compile-cairo", "p", "-o", "o"] <> args) == Nothing)
           [ ["--frontend", "other"], ["--frontend", "native", "--frontend", "upstream"]
@@ -48,4 +63,97 @@ main =
     , unit "rejects unmetered gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--gas-meta", "g", "--no-gas"] == Nothing
     , unit "rejects unknown commands" (parseCommand ["frobnicate"] == Nothing)
+    , unit "invalid placed instruction is diagnosed before publishing a certificate" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "input.json"
+            asm = dir </> "program.casm"
+            dst = dir </> "cert.json"
+        writeFile src "{}"
+        writeFile asm "{\"bytecode\":[],\"instructions\":[{\"pc\":3,\"size\":1}]}"
+        outcome <- run ["cert-casm",src,asm,"-o",dst]
+        names <- listDirectory dir
+        pure (failed outcome && length names == 2)
+    , unit "staging preserves old outputs when a later write fails" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            dst = dir </> "main.json"
+        writeFile src simple
+        writeFile dst "existing"
+        outcome <- run ["compile-cairo",src,"-o",dst,"--text",dir </> "absent" </> "main.sierra"]
+        retained <- readFile dst
+        names <- listDirectory dir
+        pure (failed outcome && retained == "existing" && length names == 2)
+    , unit "an unrepresentable optimizer IR leaves every destination untouched" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            dst = dir </> "main.json"
+        writeFile src "use core::qm31::qm31; fn main(x: qm31) -> qm31 { x * x }"
+        writeFile dst "existing"
+        outcome <- run ["compile-cairo",src,"-o",dst,"--text",dir </> "text","--casm",dir </> "asm","--o2-ir",dir </> "ir"]
+        retained <- readFile dst
+        names <- listDirectory dir
+        pure (refused outcome && retained == "existing" && length names == 2)
+    , unit "a package output cannot replace a loaded child source" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "lib.cairo"
+            child = dir </> "sub.cairo"
+            contents = "pub fn f() -> felt252 { 13 }"
+        writeFile src "mod sub; fn main() -> felt252 { sub::f() }"
+        writeFile child contents
+        works <- run ["compile-cairo",dir,"-o",dir </> "ok.json"]
+        outcome <- run ["compile-cairo",dir,"-o",child]
+        retained <- readFile child
+        pure (works == Right () && failed outcome && retained == contents)
+    , unit "complete output set can replace existing artifacts" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            outs = map (dir </>) ["sierra","text","casm","cert","meta","ir"]
+        writeFile src simple
+        mapM_ (\dst -> writeFile dst "old") outs
+        outcome <- run (["compile-cairo",src] <> concat (zipWith (\k v -> [k,v]) ["-o","--text","--casm","--cert-v1","--gas-meta","--o2-ir"] outs))
+        contents <- mapM readFile outs
+        names <- listDirectory dir
+        pure (outcome == Right () && all ((> 3) . length) contents && length names == 7)
+#ifndef mingw32_HOST_OS
+    , unit "hard links and symbolic links cannot overwrite an input" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            hard = dir </> "hard.json"
+            sym = dir </> "sym.json"
+        writeFile src simple
+        createLink src hard
+        createSymbolicLink src sym
+        outcomes <- traverse (\dst -> run ["compile-cairo",src,"-o",dst]) [hard,sym]
+        contents <- traverse readFile [src,hard,sym]
+        pure (all failed outcomes && all (== simple) contents)
+    , unit "aliased output paths reject without writing" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            a = dir </> "a.json"
+            b = dir </> "b.json"
+        writeFile src simple
+        writeFile a "unchanged"
+        createLink a b
+        outcome <- run ["compile-cairo",src,"-o",a,"--casm",b]
+        contents <- traverse readFile [a,b]
+        pure (failed outcome && all (== "unchanged") contents)
+#endif
     ]
+
+simple :: String
+simple = "fn main(x: felt252) -> felt252 { x + 7 }"
+
+failed, refused :: Either Failure () -> Bool
+failed (Left (Failure _)) = True
+failed _ = False
+refused (Left (Unsupported _)) = True
+refused _ = False
+
+run :: [String] -> IO (Either Failure ())
+run args = case parseCommand args of
+  Just command -> runCommand command
+  Nothing -> fail "test command did not parse"
+
+sandbox :: (FilePath -> IO a) -> IO a
+sandbox = bracket create removePathForcibly
+  where
+    create = do
+      root <- getTemporaryDirectory
+      (path,h) <- openTempFile root "hc-cli-"
+      hClose h
+      removeFile path
+      createDirectory path
+      pure path

@@ -18,11 +18,13 @@ library
   hs-source-dirs:  src
   exposed-modules: HairyCairo.Cli
   other-modules:   HairyCairo.Cli.Upstream
+                   HairyCairo.Cli.Output
   build-depends:
     , aeson
     , base        >=4.18 && <5
     , bytestring
     , directory
+    , filepath
     , hc-front
     , process
     , hc-casm
@@ -31,6 +33,8 @@ library
     , hc-sierra
     , SHA
     , text
+  if !os(windows)
+    build-depends: unix
 
 executable hc-hs
   import:         warnings
@@ -43,4 +47,6 @@ test-suite hc-cli-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-cli
+  build-depends:  base, directory, filepath, hc-core:test-kit, hc-cli, QuickCheck
+  if !os(windows)
+    build-depends: unix

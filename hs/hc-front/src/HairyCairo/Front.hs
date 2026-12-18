@@ -2,7 +2,7 @@
 -- points never execute an upstream compiler, read pinned Sierra, or consult
 -- corpus fixtures. The gas flag selects the metered recursive ABI.
 module HairyCairo.Front
-  ( FrontError (..), parseCairo, compileCairo, compileSource, compileCrate
+  ( FrontError (..), parseCairo, compileCairo, compileCairoWithSources, compileSource, compileCrate
   , checkCrate, compileWithCorelib, renderFrontError, unsupported
   ) where
 
@@ -15,8 +15,8 @@ import HairyCairo.Front.Lower (lower)
 import HairyCairo.Front.Mono (monomorphise)
 import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
 import HairyCairo.Front.Resolve (Index, collect, collectWithCorelib)
-import HairyCairo.Front.Resolve.Corelib (loadCorelib)
-import HairyCairo.Front.Resolve.Project (loadProjectWith)
+import HairyCairo.Front.Resolve.Corelib (loadCorelibWithSources)
+import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
 import HairyCairo.Front.Sierra (generate)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax.Crate (Crate, sourceCrate)
@@ -41,15 +41,21 @@ compileSource source gas = do
   compileCrate (sourceCrate "program.cairo" source tree) gas
 
 compileCairo :: FilePath -> Bool -> IO (Either FrontError Program)
-compileCairo path gas = do
+compileCairo path gas = fmap snd <$> compileCairoWithSources path gas
+
+-- | Return the actual source and manifest inputs as well as the program.
+-- The CLI protects every loaded module and dependency from output collisions.
+compileCairoWithSources :: FilePath -> Bool -> IO (Either FrontError ([FilePath],Program))
+compileCairoWithSources path gas = do
   tree <- loadProjectWith gas path
   library <- lookupEnv "HC_CORELIB" >>= \case
     Nothing -> pure (Right Nothing)
-    Just _ -> fmap Just <$> loadCorelib gas
+    Just _ -> fmap Just <$> loadCorelibWithSources gas
   pure $ do
     crate <- first fromSyntax tree
     core <- library
-    maybe (compileCrate crate gas) (\idx -> compileWithCorelib idx crate gas) core
+    prog <- maybe (compileCrate crate gas) (\(_,idx) -> compileWithCorelib idx crate gas) core
+    pure (projectSources crate <> maybe [] fst core,prog)
 
 -- | Reuse a pre-indexed corelib across a batch of crates.
 compileWithCorelib :: Index -> Crate Span -> Bool -> Either FrontError Program
