@@ -50,6 +50,8 @@ library
     HairyCairo.Front.Lower
   other-modules:
     HairyCairo.Front.Typecheck.Builtin.Signature
+    HairyCairo.Front.Typecheck.Clone
+    HairyCairo.Front.Typecheck.Clone.Plan
     HairyCairo.Front.Lower.Inline
     HairyCairo.Front.Parser.Stream
     HairyCairo.Front.Resolve.Manifest

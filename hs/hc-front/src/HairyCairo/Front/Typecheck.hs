@@ -23,6 +23,7 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
+import HairyCairo.Front.Typecheck.Clone qualified as Clone
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
@@ -66,7 +67,8 @@ checkInstance table prog q args = runTC $ do
   where
     checked env sp name noPanic policy ps ret e = do
       let linear t = not (copyable prog t && droppable prog t)
-      closed <- Fields.separate prog linear ps e >>= finish prog
+      staged <- Clone.materialize env prog e
+      closed <- Fields.separate prog linear ps staged >>= finish prog
       Ownership.validateConcrete env prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
@@ -93,6 +95,10 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
+  (q, Definition ns item _) | take 1 ns /= ["core"], Map.member q (progTypes prog) ->
+    withinSource table ns $ runTC $ do
+      let env = (initial table) {declarations = progTypes prog, scope = ns}
+      Clone.validateDerive env prog (S.itemAnn item) q
   _ -> pure ()
 
 checkBody :: Program -> Env -> S.FunctionDecl Span -> S.Block Span -> TC ([Param], Ty, Expr)
@@ -108,11 +114,12 @@ checkBody prog base fn body = do
   (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
   e <- block env' body
   unify resultSite (exprTy e) ret
+  nested <- localFunctions
+  let nodes = concatMap descendants (e : map closureBody nested)
+      called = Set.fromList [q | Expr _ _ (ECall (CallFn q _) _) <- nodes]
+  Clone.constrainViews nodes
   resolveDeferred
   defaultNumbers
-  nested <- localFunctions
-  let called = Set.fromList [q | current <- e : map closureBody nested
-                               , Expr _ _ (ECall (CallFn q _) _) <- descendants current]
   mapM_ (Ownership.validateCaptures env' prog called) nested
   obs <- obligations
   forM_ obs $ \(Obligation s trait ts) -> do

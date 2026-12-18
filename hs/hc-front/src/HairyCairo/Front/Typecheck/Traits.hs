@@ -23,6 +23,7 @@ import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Typecheck.Clone.Plan qualified as Clone
 import HairyCairo.Front.Typecheck.DerivedEq qualified as DerivedEq
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Types hiding (members, result)
@@ -56,6 +57,7 @@ probe test = do
 -- share a single identity. A user-defined trait with that spelling does not.
 canonical :: QualName -> QualName
 canonical q@(QualName names)
+  | names == ["Clone"] = Clone.owner
   | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
   | (length names == 1 || take 1 names == ["core"])
   , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
@@ -177,6 +179,7 @@ witness program stack env = \case
 builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
 builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
+builtinTrait q | q == Clone.owner = True
 builtinTrait q = Operator.standard q
 
 -- Primitive implementations are selected by the same obligation solver as
@@ -254,21 +257,25 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         case ts of
           [x,y] -> unify sp x y
           _ -> pure ()
-        when ((Operator.standard trait || lastName trait == "Felt252DictValue") && any isHole ts)
+        when ((Operator.standard trait || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
           (require sp (lastName trait) ts)
         pure (GImpl trait [])
       isHole TyVar {} = True
       isHole _ = False
-      -- A derived equality candidate is viable only when every field has
-      -- its own witness. The field may use a user impl or a lexical bound,
-      -- independently of whether its layout admits structural comparison.
-      equality item = do
+      -- A derived implementation is viable only when each field's
+      -- requirements are satisfied by a builtin, user impl or lexical bound.
+      component name item = do
         t <- walk item
-        positive program env (target : stack) sp (trait, [GType t]) Nothing []
+        positive program env (target : stack) sp (name, [GType t]) Nothing []
       builtin
         | not (builtinTrait trait && given trait && null constraints) = []
         | lastName trait == "PartialEq", [GType t] <- args =
-            [mapM_ equality (nub fields) >> primitive | Just fields <- [DerivedEq.components program t]]
+            [mapM_ (component trait) (nub fields) >> primitive | Just fields <- [DerivedEq.components program t]]
+        | trait == Clone.owner, [GType t@(TyCon (QualName ["$parameter",_]) _)] <- args =
+            [component (QualName ["core","Copy"]) t >> primitive]
+        | trait == Clone.owner, [GType t] <- args =
+            [mapM_ (\(name,item) -> component (canonical (QualName [name])) item) (Clone.requirements plan)
+              >> primitive | plan <- Clone.candidates program t]
         | builtinWitness program trait args = [primitive]
         | otherwise = []
   possible <- fmap catMaybes $ forM (impls table) $ \case
@@ -565,7 +572,9 @@ dispatch env sp wanted method apply fallback = do
                 S.Param _ _ i _ : _ -> S.identText i == "self"
                 _ -> False
               eligible = if method then receiver && visible target else canonical owner == canonical target
-          pure (if eligible then Just (apply member def) else Nothing)
+          -- Clone also has a blanket Copy impl and generated candidates.
+          -- Select from all of them in the ordinary obligation solver.
+          pure (if eligible && canonical target /= Clone.owner then Just (apply member def) else Nothing)
       candidate _ = pure Nothing
       visible target =
         let imports = [lastName key | key <- Map.keys (aliases table), itemScope key == scope env]

@@ -35,6 +35,7 @@ data Trait = Trait
 traits :: [Trait]
 traits =
   [ Trait "traits" "Default" Nothing True ["T"] [static "default" []]
+  , Trait "clone" "Clone" Nothing True ["T"] [view "clone" []]
   , Trait "traits" "Felt252DictValue" Nothing True ["T"] [static "zero_default" []]
   , Trait "array" "ArrayTrait" (Just "ArrayImpl") True ["T"]
       [ static "new" [], mut "append" ["value"], mut "append_span" ["span"], mut "pop_front" []
@@ -96,6 +97,7 @@ unsnap t = t
 
 -- Nominal types with a user-defined module prefix are never core containers.
 receiverTrait :: Text -> Ty -> Maybe Text
+receiverTrait "clone" = const (Just "Clone")
 receiverTrait n = \case
   App "Array" _ -> Just (if n == "span" then "ToSpanTrait" else "ArrayTrait")
   App "Span" _ -> Just "SpanTrait"
@@ -211,7 +213,7 @@ arguments env sp method q path raw actuals
       adjusted <- case (mode,actuals) of
         (Static,_) -> pure actuals
         (_,self:rest) -> do
-          value <- if method then adjust sp mode self else pure self
+          value <- if method && trait owner /= "Clone" then adjust sp mode self else pure self
           let required = if mode == Borrow && not method then Snapshot "self" else mode
           checkReceiver env sp owner required parent value
           pure (value:rest)
@@ -246,6 +248,7 @@ checkReceiver env sp owner mode supplied expr = do
   -- on a dot call. A static call has already checked it at its call site.
   parsed <- traverse (parseType env) supplied
   case subject of
+    "Clone" -> mapM_ (unify sp caller) parsed
     "ToSpanTrait" -> do
       item <- case caller of
         App "Array" x -> pure x

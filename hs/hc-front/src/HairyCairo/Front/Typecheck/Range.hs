@@ -112,20 +112,16 @@ pop env sp t item ident = case t of
 -- Explicit trait calls have their own argument and snapshot checks.
 dispatch :: Env -> Span -> QualName -> Bool -> S.Path Span -> [S.Arg Span] -> [Expr] -> TC (Maybe Expr)
 dispatch env sp q method path raw args = case args of
-  owner : rest | name `elem` ["contains","is_empty","clone"] -> do
+  owner : rest | name `elem` ["contains","is_empty"] -> do
     t <- walk (exprTy owner)
     case peel t of
-      carrier@(App family item)
-        | range family && name `elem` ["contains","is_empty"]
-          || (range family || iterator family) && name == "clone" -> do
-            let trait = if name == "clone" then "Clone" else family <> "Trait"
-            when (method && name /= "clone" && not (visible trait))
-              (semError sp ("E0002: method requires " <> trait))
-            signature trait (if name == "clone" then carrier else item) ["item" | name == "contains"]
-            unless (method || t == TySnapshot carrier)
-              (semError sp "range method expects a snapshot")
-            let receiver = if t == carrier then borrow owner else owner
-            Just <$> inspect env sp carrier item receiver name rest
+      carrier@(App family item) | range family -> do
+        let trait = family <> "Trait"
+        when (method && not (visible trait)) (semError sp ("E0002: method requires " <> trait))
+        signature trait item ["item" | name == "contains"]
+        unless (method || t == TySnapshot carrier) (semError sp "range method expects a snapshot")
+        let receiver = if t == carrier then borrow owner else owner
+        Just <$> inspect env sp carrier item receiver name rest
       _ -> pure Nothing
   _ -> pure Nothing
   where
@@ -159,13 +155,6 @@ inspect env sp carrier item receiver name args = do
       inclusive = nameOf carrier == "RangeInclusive"
       compareValues = Operator.binary env sp
   answer <- case (name,args) of
-    ("clone",[]) -> do
-      require sp "Copy" [item]
-      let extract t e = Expr t sp (EDesnap e)
-          copyMember i t = extract t (Expr (TySnapshot t) sp (EMember saved i))
-      pure $ case members (declarations env) carrier of
-        Just fields -> new sp carrier (zipWith copyMember [0..] fields)
-        Nothing -> extract carrier saved
     ("is_empty",[])
       | inclusive -> compareValues S.BGT start end
       | otherwise -> do
