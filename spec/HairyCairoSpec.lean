@@ -71,5 +71,6 @@ import HairyCairoSpec.Opt.Poly
 import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
 import HairyCairoSpec.Opt.Power
+import HairyCairoSpec.Opt.Fold
 import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Gas.Cost
