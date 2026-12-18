@@ -8,7 +8,7 @@ use clap::Parser;
 use hc_oracle::{census, corelib};
 
 #[derive(Debug, Parser)]
-#[command(about = "Step-exact overhead census of one upstream cairo-lang 2.19.6 run")]
+#[command(version = hc_oracle::UPSTREAM_VERSION, about = "Step-exact overhead census of one upstream cairo-lang run")]
 struct Cli {
     /// The `.cairo` source.
     source: PathBuf,

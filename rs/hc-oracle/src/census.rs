@@ -2,10 +2,10 @@
 //! CASM instructions.
 //!
 //! The run is the one `SierraCasmRunner::run_function_with_starknet_context` performs
-//! (`cairo-lang-runner-2.19.6/src/lib.rs`), split into its two public halves
+//! (`cairo-lang-runner-2.22.0/src/lib.rs`), split into its two public halves
 //! (`prepare_starknet_context`, then `casm_run::run_function`) so the relocated trace is kept.
 //! Header and footer steps (the runner's entry code) are skipped exactly as
-//! `ProfilingInfo::from_trace` does (`cairo-lang-runner-2.19.6/src/profiling.rs`): the program is
+//! `ProfilingInfo::from_trace` does (`cairo-lang-runner-2.22.0/src/profiling.rs`): the program is
 //! loaded right after the last trace pc, and pcs at or past the bytecode end are the footer.
 //!
 //! Memory holes are attributed to the statement whose instruction moved `ap` past the unwritten
@@ -27,7 +27,7 @@ use crate::run::AVAILABLE_GAS;
 
 /// Compiles like [`crate::compile::cairo_to_sierra`], optionally without the automatic
 /// `withdraw_gas` the lowering inserts into every cycle of the call graph
-/// (`cairo-lang-lowering-2.19.6/src/add_withdraw_gas/mod.rs`). Without it the program is what an
+/// (`cairo-lang-lowering-2.22.0/src/add_withdraw_gas/mod.rs`). Without it the program is what an
 /// off-chain `#[executable]` gets; it is not a valid Starknet contract.
 pub fn cairo_to_sierra(
     path: &std::path::Path,

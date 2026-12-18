@@ -27,7 +27,7 @@ pub fn cairo_to_sierra(path: &Path, corelib_src: &Path) -> Result<Program> {
 
 /// [`cairo_to_sierra`]; without `gas`, compiled as upstream `cairo-run` does without
 /// `--available-gas`: no automatic `withdraw_gas` and `cfg(gas: "disabled")`
-/// (`cairo-lang-compiler-2.19.6/src/db.rs` `skip_auto_withdraw_gas`).
+/// (`cairo-lang-compiler-2.22.0/src/db.rs` `skip_auto_withdraw_gas`).
 pub fn cairo_to_sierra_with(path: &Path, corelib_src: &Path, gas: bool) -> Result<Program> {
     let mut builder = RootDatabase::builder();
     if !gas {
@@ -56,7 +56,7 @@ pub fn cairo_to_sierra_with(path: &Path, corelib_src: &Path, gas: bool) -> Resul
     result.map_err(|err| anyhow!("{err}\n{diagnostics}"))
 }
 
-/// Upstream's `setup_single_file_project` (`cairo-lang-compiler-2.19.6/src/project.rs`) with the
+/// Upstream's `setup_single_file_project` (`cairo-lang-compiler-2.22.0/src/project.rs`) with the
 /// crate rooted at [`VIRTUAL_ROOT`] and the file's content supplied as an override.
 pub(crate) fn mount_single_file(db: &mut RootDatabase, path: &Path) -> Result<CrateInput> {
     let stem = path

@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand};
 use hc_oracle::{casm, certificate, compile, corelib, libfuncs, lowered, run, sierra};
 
 #[derive(Debug, Parser)]
-#[command(about = "Upstream cairo-lang 2.19.6 as an oracle")]
+#[command(version = hc_oracle::UPSTREAM_VERSION, about = "Upstream cairo-lang as an oracle")]
 struct Cli {
     #[command(subcommand)]
     command: Command,

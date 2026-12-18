@@ -112,7 +112,11 @@ mod tests {
     /// code prefix (which the entry header calls into) changes the outcome.
     #[test]
     fn genuine_runs_as_pinned_and_a_prefix_changes_it() {
-        let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus");
+        let corpus = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .find(|dir| dir.ends_with("rs"))
+            .expect("workspace under rs")
+            .join("../conformance/corpus");
         let case = corpus.join("u32_math");
         let triple = Triple::genuine(&case).unwrap();
         let program = hc_oracle::sierra::from_json_str(&triple.sierra).unwrap();
