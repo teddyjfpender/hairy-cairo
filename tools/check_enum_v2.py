@@ -286,6 +286,28 @@ def refusals(args, work, src):
         raise ValueError("rejected enum_match_v2 certificate request wrote an artifact")
 
 
+def empty_callee(args, work):
+    """A call to a zero-variant helper pays for the call frame alone."""
+    text, src = work / "empty.sierra", work / "empty.sierra.json"
+    program = (source(0)
+               .replace("libfunc choose", "libfunc invoke = function_call<user@absurd>;\nlibfunc choose")
+               .replace("choose(tmp)", "invoke(tmp) -> (out);\nreturn(out);\nentry:\nchoose(y)")
+               + "absurd@entry(y: Choice) -> (felt252);\n")
+    text.write_text(program)
+    run(args.oracle, "assemble", text, "-o", src)
+    compare(args, work, src)
+    data = read(work / "registry.json")
+    call, = (s for s in data["statements"] if s["impl"] == "function_call")
+    branch, = call["branches"]
+    if branch["ap_change"] != 2:
+        raise ValueError("an empty match cannot allocate cells")
+    if args.checker:
+        branch["ap_change"] = 3
+        bad = work / "bad-frame.json"
+        bad.write_text(json.dumps(data))
+        run(args.checker, "sierra-casm-complete", src, work / "result.json", bad, "--no-gas", refuse=True)
+
+
 def profile_checks(oracle, checker, work):
     """Check a real metered receipt, then cross-wire one marker at a time."""
     src = HERE.parent / "conformance" / "corpus" / "loop_sum" / "program.sierra.json"
@@ -315,6 +337,7 @@ def profile_checks(oracle, checker, work):
 
 
 def synthetic(args, work):
+    empty_callee(args, work)
     results = {}
     for n in (0, 1, 2, 3, 4, 5, 7, 8, 33, 127):
         for boxed in (False, True):

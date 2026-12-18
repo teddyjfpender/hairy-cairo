@@ -210,7 +210,7 @@ private def frameStepAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
     -- Propose the same zero AP change upstream computes for a standalone
     -- uninhabited parameter match. No return or edge is added to the kernel.
     if brs.isEmpty && p.funcs.any (·.entry == i) &&
-        (sourceAt p md i).any (·.1 == .enumMatchZero) then .ret
+        (sourceAt p md i).any (fun pair => emptyMatch pair.1) then .ret
     else .invoke (fixed.getD (brs.map fun (t, _) => (t, none)))
   | none => .invoke []
 
