@@ -10,6 +10,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
+import HairyCairo.Front.Expand.Starknet (storageSelector)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
@@ -25,14 +26,31 @@ import HairyCairo.Sierra.Program (UserTypeId (..))
 storage :: [Text]
 storage = ["core","starknet","storage"]
 
-baseName, pathName, mutableName, mapName :: QualName
+baseName, pathName, pendingName, flatName, mutableName, mapName :: QualName
 baseName = QualName (storage <> ["storage_base","StorageBase"])
 pathName = QualName (storage <> ["StoragePath"])
+pendingName = QualName (storage <> ["PendingStoragePath"])
+flatName = QualName (storage <> ["storage_base","FlattenedStorage"])
 mutableName = QualName (storage <> ["Mutable"])
 mapName = QualName (storage <> ["map","Map"])
 
 handle :: QualName -> Bool -> Ty -> Ty
 handle q mutable t = TyCon q [GType (if mutable then TyCon mutableName [GType t] else t)]
+
+contents :: Ty -> (Bool,Ty)
+contents (TyCon name [GType t]) | name == mutableName = (True,t)
+contents t = (False,t)
+
+-- PendingStoragePath retains its key until the next projection, map
+-- lookup or storage access. The receiver may itself be an effectful call.
+digestOf :: Span -> QualName -> Expr -> TC Expr
+digestOf sp family value
+  | family == baseName = pure (Expr felt sp (EMember value 0))
+  | family == pendingName = once sp value $ \x ->
+      pure (intrinsic sp "pedersen" felt [digest x,Expr felt sp (EMember x 1)])
+  | otherwise = pure (digest value)
+  where
+    digest x = Expr felt sp (EMember (Expr hashState sp (EMember x 0)) 0)
 
 -- Physical fields, including substates, have priority over this implicit
 -- projection. Only plugin state declarations have an associated Storage.
@@ -46,20 +64,39 @@ project env sp state field = do
       , Just (Definition _ (S.ItemModule _ attrs _ _ _) _) <- Map.lookup (QualName ns) (items (index env))
       , any ((== ["starknet",marker]) . S.pathIdents . S.attrPath) attrs
       , let valueTy = TyCon (QualName (ns <> ["Storage"])) []
-      , Just (False, fields) <- shape (declarations env) valueTy
-      , Just member <- lookup field fields -> do
-          checkField env sp valueTy field
+      -> do
           let mutable = ty == peel ty
           when (mutable && not (Projection.isTemporary state)) $ do
             _ <- Projection.mutableRef env state
             pure ()
-          let UserTypeId selector = userTypeId (T.unpack field)
-              base = handle baseName mutable member
-              address = Expr felt sp (ELit selector)
-              value = Expr base sp (EConstruct baseName [address])
-              evaluated = if mutable then borrow state else state
-          pure (Expr base sp (ESeq evaluated value))
-    _ -> semError sp ("unknown field " <> field)
+          projectField valueTy mutable Nothing (if mutable then borrow state else state)
+    TyCon family [GType payload] | family `elem` [baseName,pathName,pendingName,flatName] -> do
+      let (mutable,valueTy) = contents payload
+          parent = if family == flatName then Nothing else Just family
+          source = if ty == peel ty then state else Expr (peel ty) sp (EDesnap state)
+      projectField valueTy mutable parent source
+    _ -> unknown
+  where
+    unknown = semError sp ("unknown field " <> field)
+    projectField valueTy@(TyCon owner _) mutable parent source
+      | Just (Definition _ (S.ItemStruct _ attrs _ _ _ members') _) <- Map.lookup owner (items (index env))
+      , any ((`elem` [["starknet","storage_node"],["storage"]]) . S.pathIdents . S.attrPath) attrs
+      , Just (False, fields) <- shape (declarations env) valueTy
+      , Just member <- lookup field fields
+      , [declaration] <- [m | m@(S.Member _ _ _ key _) <- members', S.identText key == field] = do
+          checkField env sp valueTy field
+          selector <- syntax (storageSelector declaration)
+          let key name = let UserTypeId hash = userTypeId (T.unpack name) in Expr felt sp (ELit hash)
+              construct family args = Expr (handle family mutable member) sp (EConstruct family args)
+          case parent of
+            Nothing -> do
+              let value = maybe (construct flatName []) (\name -> construct baseName [key name]) selector
+              pure (Expr (exprTy value) sp (ESeq source value))
+            Just family -> do
+              digest <- digestOf sp family source
+              let seed = Expr hashState sp (EConstruct hashName [digest])
+              pure (maybe (construct pathName [seed]) (\name -> construct pendingName [seed,key name]) selector)
+    projectField _ _ _ _ = unknown
 
 -- The map key and assigned value are evaluated in source order. A two-cell
 -- u256 write may use each twice, so bind both before executing any syscall.
@@ -74,10 +111,8 @@ dispatch env sp q method path raw (receiver : args)
   | operation `elem` ["read","write","entry"] = do
       ty <- walk (exprTy receiver)
       case peel ty of
-        TyCon family [GType payload] | family `elem` [baseName,pathName] -> do
-          let (mutable, value) = case payload of
-                TyCon name [GType t] | name == mutableName -> (True,t)
-                _ -> (False,payload)
+        TyCon family [GType payload] | family `elem` [baseName,pathName,pendingName] -> do
+          let (mutable, value) = contents payload
               writing = operation == "write"
               keyed = case value of
                 TyCon name [GType key,GType output] | name == mapName -> Just (key,output)
@@ -113,8 +148,7 @@ dispatch env sp q method path raw (receiver : args)
           let source = case ty of
                 TySnapshot inner -> Expr inner sp (EDesnap receiver)
                 _ -> receiver
-              field t x = Expr t sp (EMember x 0)
-              seed = if family == baseName then field felt source else field felt (field hashState source)
+          seed <- digestOf sp family source
           case (keyed,args) of
             (Nothing,_) | operation == "entry" -> semError sp "E0002: expected storage map"
             (Nothing,_) -> Just <$> access env sp seed value args

@@ -393,6 +393,9 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         TyFixedArray x _ -> Just [x]
         App name x | name `elem` ["Option","Array","Span"] -> Just [x]
         App2 "Result" x y -> Just [x,y]
+        Named "Call" -> Just []
+        _ | t `elem` [infoType 1 "BlockInfo",infoType 2 "ResourceBounds"] ||
+            any (\version -> t == infoType version "TxInfo") [1..3] -> Just []
         Named n | n `elem` ["felt252","bool","bytes31","ByteArray","ContractAddress","ClassHash","EthAddress","StorageAddress"]
                     || integerWidth t /= Nothing -> Just []
         TyCon q _ | Just derives <- Map.lookup q (progDerives program), Set.member "Serde" derives ->

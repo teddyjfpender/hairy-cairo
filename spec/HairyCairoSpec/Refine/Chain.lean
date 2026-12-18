@@ -144,7 +144,139 @@ theorem Continues.next {sem : ExecSem} {args xs : List Nat}
       exact ⟨_, _, _, vals, rel, .inr rest⟩
     | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
 
+/-- An ill-typed continuation can only pass a total single-exit instruction
+by reaching the successor. This is needed for calls into verifier helpers. -/
+theorem IllTyped.nextOf {sem : ExecSem} {args xs : List Nat}
+    (bad : IllTyped P H i V) (stmt : P i = some (.invoke sem args [(i+1, xs)]))
+    (typed : ∀ vs, V.get args = some vs → (sem H).pre vs) :
+    ∃ W, IllTyped P H (i+1) W := by
+  cases bad with
+  | here x vals ne =>
+    rw [stmt] at x
+    cases x
+    exact False.elim (ne (typed _ vals))
+  | @invoke _ _ _ _ _ b _ _ _ _ x _ _ _ target _ rest =>
+    rw [stmt] at x
+    cases x
+    cases b <;> simp at target
+    obtain ⟨rfl, rfl⟩ := target
+    exact ⟨_, rest⟩
+  | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
+
+/-- An exact call whose callee cannot be ill-typed has to return, even on
+a path that becomes ill-typed later in the caller. -/
+theorem Continues.call {entry : Nat} {ps args xs : List Nat}
+    (tail : Continues P H i V) (stmt : P i = some (.call entry ps args xs))
+    (safe : ∀ vs, V.get args = some vs → ¬ IllTyped P H entry (Env.ofList ps vs)) :
+    ∃ vs rets, V.get args = some vs ∧ Returns P H entry (Env.ofList ps vs) rets ∧
+      rets.length = xs.length ∧ Continues P H (i+1) ((V.drop args).setAll xs rets) := by
+  rcases tail with ⟨_, run⟩ | bad
+  · cases run with
+    | ret x _ | invoke x _ _ _ _ _ _ => rw [stmt] at x; cases x
+    | call x vals callee len rest =>
+      rw [stmt] at x
+      cases x
+      exact ⟨_, _, vals, callee, len, .inl ⟨_, rest⟩⟩
+  · cases bad with
+    | here x _ _ | invoke x _ _ _ _ _ _ => rw [stmt] at x; cases x
+    | callIn x vals callee =>
+      rw [stmt] at x
+      cases x
+      exact False.elim (safe _ vals callee)
+    | callRet x vals callee len rest =>
+      rw [stmt] at x
+      cases x
+      exact ⟨_, _, vals, callee, len, .inr rest⟩
+
 namespace Chain
+
+theorem identity_typed {x : Nat} (vs : List Value) (get : V.get [x] = some vs) :
+    identity.pre vs := by
+  simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
+    Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
+  obtain ⟨v, _, _, rfl, rfl⟩ := get
+  exact ⟨v, rfl⟩
+
+theorem restored {x : Nat} {v : Value} (h : V.get [x] = some [v]) (xs : List Nat) :
+    ((V.drop [x]).set x v).get xs = V.get xs := by
+  have actual : V.find? x = some v := by
+    simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
+      Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, read, _, rfl, eq⟩ := h
+    cases eq
+    exact read
+  have same : ((V.drop [x]).set x v).find? = V.find? := by
+    funext z
+    by_cases h : z = x
+    · subst z; simp [Env.find?_set, actual]
+    · simp [Env.find?_set, Env.find?_drop, h]
+  exact congrArg (fun f => xs.mapM f) same
+
+/-- The complete callee, including the checked store and return. -/
+def VerifyBody (P : Nat → Option PStmt) (k : TokenKind) (entry p q : Nat) : Prop :=
+  p ≠ q ∧ ∃ a b,
+    P entry = some (.invoke (fun _ => k.verifier) [p, q] [(entry+1, [a])]) ∧
+    P (entry+1) = some (.invoke (fun _ => identity) [a] [(entry+2, [b])]) ∧
+    P (entry+2) = some (.ret [b])
+
+/-- The token's factor bounds discharge the callee's only nontrivial typing
+obligation. Its successful return therefore certifies the actual product. -/
+theorem VerifyBody.sound {entry p q : Nat} {k : TokenKind} {y : Value}
+    (body : VerifyBody P k entry p q) (ready : k.Ready y) (H : RunContext) (arg : Value) :
+    let V := Env.ofList [p,q] [arg,y]
+    (¬ IllTyped P H entry V) ∧ (∀ ret, Returns P H entry V ret → k.Valid y) := by
+  obtain ⟨distinct, a, b, verify, store, done⟩ := body
+  let W := Env.ofList [p, q] [arg, y]
+  have get : W.get [p,q] = some [arg,y] := by
+    simp [W, Env.ofList, Env.setAll, Env.get, Env.find?_set, distinct]
+  have typed : ∀ vs, W.get [p,q] = some vs → k.verifier.pre vs := by
+    intro vs read
+    cases Option.some.inj (get.symm.trans read)
+    exact TokenKind.pre ready _
+  constructor
+  · intro bad
+    obtain ⟨_, bad⟩ := bad.nextOf verify typed
+    obtain ⟨_, bad⟩ := bad.nextOf store identity_typed
+    cases bad with
+    | here x _ _ | invoke x _ _ _ _ _ _ | callIn x _ _ | callRet x _ _ _ _ =>
+      rw [done] at x; cases x
+  · intro ret run
+    have tail : Continues P H entry W := .inl ⟨_, run⟩
+    obtain ⟨_, _, _, read, rel, _⟩ := tail.next verify typed
+    cases Option.some.inj (get.symm.trans read)
+    exact (TokenKind.post (k := k) rel).1
+
+/-- A verifier may be inlined or invoked through a completely checked helper. -/
+def Consumer (P : Nat → Option PStmt) (k : TokenKind) (i r t w : Nat) : Prop :=
+  P i = some (.invoke (fun _ => k.verifier) [r, t] [(i+1, [w])]) ∨
+  ∃ entry p q, P i = some (.call entry [p,q] [r,t] [w]) ∧ VerifyBody P k entry p q
+
+theorem Consumer.sound {k : TokenKind} {r t w : Nat} {y : Value}
+    (stmt : Consumer P k i r t w) (tail : Continues P H i V)
+    (hy : V.find? t = some y) (ready : k.Ready y) :
+    k.Valid y ∧ ∃ v, Continues P H (i+1) ((V.drop [r,t]).set w v) := by
+  have shape : ∀ vs, V.get [r, t] = some vs → ∃ arg, vs = [arg, y] := by
+    intro vs get
+    simp only [Env.get, List.mapM_cons, List.mapM_nil, hy, Option.bind_some,
+      Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
+    obtain ⟨arg, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
+    exact ⟨arg, rfl⟩
+  rcases stmt with direct | ⟨entry, p, q, call, body⟩
+  · obtain ⟨_, _, _, read, rel, after⟩ := tail.next direct (by
+      intro vs get
+      obtain ⟨_, rfl⟩ := shape vs get
+      exact TokenKind.pre ready _)
+    obtain ⟨_, rfl⟩ := shape _ read
+    obtain ⟨ok, v, rfl⟩ := TokenKind.post (k := k) rel
+    exact ⟨ok, v, after⟩
+  · obtain ⟨_, rets, read, run, len, after⟩ := tail.call call (by
+      intro vs get
+      obtain ⟨arg, rfl⟩ := shape vs get
+      exact (body.sound ready H arg).1)
+    obtain ⟨arg, rfl⟩ := shape _ read
+    obtain ⟨v, rfl⟩ := List.length_eq_one_iff.mp len
+    exact ⟨(body.sound ready H arg).2 _ run, v, after⟩
+
 
 theorem untouched {t : Nat} {xs : List Nat} {ys : List Value} (h : t ∉ xs) :
     (V.setAll xs ys).find? t = V.find? t := by
@@ -213,9 +345,13 @@ needed later. The input range-check variable is immaterial. -/
 inductive Checks (P : Nat → Option PStmt) (k : TokenKind) : Nat → List Nat → Prop
   /-- No pending checks. -/
   | done (i : Nat) : Checks P k i []
+  /-- A stack store rebinds the same name to the exact same value. -/
+  | save {i x : Nat} {xs : List Nat} :
+    P i = some (.invoke (fun _ => identity) [x] [(i+1,[x])]) →
+    Checks P k (i+1) xs → Checks P k i xs
   /-- The next verifier consumes one token and preserves all remaining tokens. -/
   | step {i r t w : Nat} {rest : List Nat} :
-    P i = some (.invoke (fun _ => k.verifier) [r, t] [(i+1, [w])]) →
+    Consumer P k i r t w →
     (∀ x ∈ [w, r, t], x ∉ rest) → Checks P k (i+1) rest → Checks P k i (t :: rest)
 
 variable {k : TokenKind} {xs : List Nat} {ys : List Value}
@@ -225,23 +361,15 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
     ∀ t ∈ ys, k.Valid t := by
   induction plan generalizing V ys with
   | done i => cases get; simp
+  | @save i x xs stmt _ ih =>
+    obtain ⟨_, _, _, input, ⟨_, v, rfl, rfl⟩, after⟩ := tail.next stmt identity_typed
+    exact ih after ((restored input xs).trans get) ready
   | @step i r t w rest stmt fresh _ ih =>
     simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.pure_def, Option.some.injEq] at get
     obtain ⟨y, hy, ys, hys, rfl⟩ := get
     simp only [List.forall_mem_cons] at ready ⊢
-    have shape : ∀ vs, V.get [r, t] = some vs → ∃ arg, vs = [arg, y] := by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, hy, Option.bind_some,
-        Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨arg, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
-      exact ⟨arg, rfl⟩
-    obtain ⟨b, vs, ws, inputs, rel, after⟩ := tail.next stmt (by
-      intro vs get
-      obtain ⟨r, rfl⟩ := shape vs get
-      exact TokenKind.pre ready.1 r)
-    obtain ⟨arg, rfl⟩ := shape vs inputs
-    obtain ⟨ok, v, rfl⟩ := TokenKind.post (k := k) rel
+    obtain ⟨ok, v, after⟩ := stmt.sound tail hy ready.1
     have kept := getDropped (V := V) (xs := rest) (args := [r, t])
       (fun x hx => fresh x (List.mem_cons_of_mem _ hx))
     have saved := getAfter (V := V.drop [r, t]) v (fresh w (by simp))

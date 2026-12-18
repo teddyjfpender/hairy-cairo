@@ -16,6 +16,7 @@ use hc_sierra::{
 use num_bigint::BigInt;
 
 use crate::ap_change::{Metadata, ap_metadata, compute_metadata};
+use crate::decl_cache::DeclCache;
 use crate::expression::{ApChange, CellExpr};
 use crate::invocation::{
     ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, FrameState, Intro, IntroPoint,
@@ -130,12 +131,81 @@ struct Annotation {
     env: Environment,
 }
 
+// Most statements have one forward successor. Reuse the same live slots
+// through straight-line code, with one small index per statement. A backward
+// target keeps its original state for the later convergence check.
+struct Annotations {
+    positions: Vec<usize>,
+    retained: Vec<bool>,
+    live: Vec<Option<Annotation>>,
+    vacant: Vec<usize>,
+}
+
+impl Annotations {
+    const EMPTY: usize = usize::MAX;
+
+    fn new(prog: &SierraProgram) -> Self {
+        let mut retained = vec![false; prog.statements.len()];
+        for (idx, st) in prog.statements.iter().enumerate() {
+            if let Statement::Invoke(inv) = st {
+                for b in &inv.branches {
+                    if let BranchTarget::Statement(t) = b.target
+                        && t <= idx
+                    {
+                        retained[t] = true;
+                    }
+                }
+            }
+        }
+        Self {
+            positions: vec![Self::EMPTY; retained.len()],
+            retained,
+            live: Vec::with_capacity(prog.functions.len()),
+            vacant: Vec::new(),
+        }
+    }
+
+    fn get(&self, idx: usize) -> Option<&Annotation> {
+        self.live.get(*self.positions.get(idx)?)?.as_ref()
+    }
+
+    fn insert(&mut self, idx: usize, ann: Annotation) -> Compiling<()> {
+        let Some(position) = self.positions.get_mut(idx) else {
+            return stmt_err(idx, "branch target outside program");
+        };
+        debug_assert_eq!(*position, Self::EMPTY);
+        *position = if let Some(slot) = self.vacant.pop() {
+            self.live[slot] = Some(ann);
+            slot
+        } else {
+            self.live.push(Some(ann));
+            self.live.len() - 1
+        };
+        Ok(())
+    }
+
+    fn take(&mut self, idx: usize) -> Compiling<Annotation> {
+        let slot = self.positions[idx];
+        let Some(value) = self.live.get_mut(slot) else {
+            return stmt_err(idx, "statement is unreachable or has no annotations");
+        };
+        let ann = if self.retained[idx] {
+            value.clone()
+        } else {
+            self.positions[idx] = Self::EMPTY;
+            self.vacant.push(slot);
+            value.take()
+        };
+        ann.map_or_else(|| stmt_err(idx, "missing live annotation"), Ok)
+    }
+}
+
 struct Loop<'a> {
     prog: &'a SierraProgram,
     reg: &'a Registry,
+    declarations: DeclCache<&'a crate::registry::Libfunc>,
     md: Metadata,
-    backwards: BTreeSet<usize>,
-    annotations: BTreeMap<usize, Annotation>,
+    annotations: Annotations,
     instructions: Vec<CasmInstr>,
     offset: usize,
     /// (program-wide instruction index, target).
@@ -188,27 +258,12 @@ fn compile_with(
         crate::ap_change::metadata_with_costs(prog, &reg, costs)
     }
     .map_err(CompileError::Metadata)?;
-    let backwards = prog
-        .statements
-        .iter()
-        .enumerate()
-        .filter_map(|(i, st)| match st {
-            Statement::Invoke(inv) => {
-                Some(inv.branches.iter().filter_map(move |b| match b.target {
-                    BranchTarget::Statement(t) if t < i => Some(t),
-                    _ => None,
-                }))
-            }
-            Statement::Return(_) => None,
-        })
-        .flatten()
-        .collect();
     let mut lp = Loop {
         prog,
         reg: &reg,
+        declarations: DeclCache::new(prog.libfuncs.len()),
         md,
-        backwards,
-        annotations: BTreeMap::new(),
+        annotations: Annotations::new(prog),
         instructions: Vec::with_capacity(prog.statements.len()),
         offset: 0,
         relocs: Vec::new(),
@@ -267,15 +322,6 @@ impl Loop<'_> {
         Ok(refs)
     }
 
-    fn take_annotation(&mut self, idx: usize) -> Compiling<Annotation> {
-        let ann = if self.backwards.contains(&idx) {
-            self.annotations.get(&idx).cloned()
-        } else {
-            self.annotations.remove(&idx)
-        };
-        ann.map_or_else(|| stmt_err(idx, "statement is unreachable or has no annotations"), Ok)
-    }
-
     fn take_vars(
         idx: usize,
         vars: &[VarId],
@@ -313,7 +359,7 @@ impl Loop<'_> {
     }
 
     fn statement(&mut self, idx: usize, st: &Statement) -> Compiling<()> {
-        let ann = self.take_annotation(idx)?;
+        let ann = self.annotations.take(idx)?;
         match st {
             Statement::Return(vars) => {
                 let (taken, remaining) = Self::take_vars(idx, vars, ann.refs)?;
@@ -362,9 +408,11 @@ impl Loop<'_> {
     }
 
     fn invoke(&mut self, idx: usize, inv: &Invocation, ann: Annotation) -> Compiling<()> {
-        let Some(lf) = self.reg.libfunc(inv.libfunc) else {
-            return stmt_err(idx, "undeclared libfunc");
-        };
+        let lf = *self.declarations.get_or_try_init(inv.libfunc, || {
+            self.reg
+                .libfunc(inv.libfunc)
+                .ok_or_else(|| CompileError::Statement(idx, "undeclared libfunc".into()))
+        })?;
         let (taken, remaining) = Self::take_vars(idx, &inv.args, ann.refs)?;
         check_basic_structure(idx, inv, &lf.sig)?;
         if taken.iter().map(|r| r.ty).ne(lf.sig.params.iter().copied()) {
@@ -455,7 +503,7 @@ impl Loop<'_> {
         bc: BranchChanges,
         must_set: bool,
     ) -> Compiling<()> {
-        if must_set && self.annotations.contains_key(&dst) {
+        if must_set && self.annotations.get(dst).is_some() {
             return stmt_err(src, format!("annotation for #{dst} already set by another branch"));
         }
         let mut refs = ann.refs;
@@ -698,14 +746,9 @@ fn compact_stack(
 }
 
 /// Upstream `set_or_assert` (environment and reference consistency at merges).
-fn set_or_assert(
-    anns: &mut BTreeMap<usize, Annotation>,
-    idx: usize,
-    new: Annotation,
-) -> Compiling<()> {
-    let Some(old) = anns.get(&idx) else {
-        anns.insert(idx, new);
-        return Ok(());
+fn set_or_assert(anns: &mut Annotations, idx: usize, new: Annotation) -> Compiling<()> {
+    let Some(old) = anns.get(idx) else {
+        return anns.insert(idx, new);
     };
     let tracked = matches!(new.env.ap_tracking, ApTracking::Enabled(..));
     if old.function != new.function {
@@ -750,6 +793,49 @@ fn set_or_assert(
 #[cfg(test)]
 mod tests {
     use super::{BTreeMap, BTreeSet, IntroPoint, RefValue, TypeId, VarId, compact_stack};
+
+    #[test]
+    fn forward_annotations_reuse_slots_and_loop_headers_stay_available() {
+        use super::{Annotation, Annotations, ApTracking, Environment, FrameState, set_or_assert};
+        use hc_sierra::{
+            BranchInfo, BranchTarget, FunctionId, Invocation, LibfuncId, SierraProgram, Statement,
+        };
+
+        let mut prog = SierraProgram {
+            statements: vec![Statement::Return(Vec::new()); 128],
+            ..SierraProgram::default()
+        };
+        prog.statements.push(Statement::Invoke(Invocation {
+            libfunc: LibfuncId(0),
+            args: Vec::new(),
+            branches: vec![BranchInfo { target: BranchTarget::Statement(3), results: Vec::new() }],
+        }));
+        let mut states = Annotations::new(&prog);
+        let state = |id| Annotation {
+            refs: BTreeMap::new(),
+            function: FunctionId(id),
+            convergence: true,
+            env: Environment {
+                ap_tracking: ApTracking::Disabled,
+                stack_size: 0,
+                frame: FrameState::BeforeAllocation,
+            },
+        };
+        for idx in 0..prog.statements.len() {
+            set_or_assert(&mut states, idx, state(0)).unwrap();
+            assert_eq!(states.take(idx).unwrap().function, FunctionId(0));
+            assert_eq!(states.get(idx).is_some(), idx == 3);
+        }
+        assert_eq!(states.live.len(), 2);
+        assert!(states.take(100).is_err());
+        assert!(set_or_assert(&mut states, 3, state(0)).is_ok());
+        assert!(set_or_assert(&mut states, 3, state(1)).is_err());
+        assert!(set_or_assert(&mut states, usize::MAX, state(0)).is_err());
+        let mut single = state(2);
+        single.convergence = false;
+        set_or_assert(&mut states, 100, single).unwrap();
+        assert!(set_or_assert(&mut states, 100, state(2)).is_err());
+    }
 
     #[test]
     fn stack_suffix_matches_set_for_sparse_duplicate_and_wide_slots() {

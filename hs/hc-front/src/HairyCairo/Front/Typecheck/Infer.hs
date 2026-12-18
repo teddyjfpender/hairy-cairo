@@ -429,6 +429,12 @@ typeApplication env path = do
         (semError sp ("E0006: type not found " <> nameText q))
       unless (null raw) (semError sp "EthAddress takes no type arguments")
       pure (Named n)
+    _ | q == QualName ["core","starknet","account","Call"] -> do
+      unless (null raw) (semError sp "Call takes no type arguments")
+      pure (Named n)
+    _ | Just ty <- starknetInfo q -> do
+      unless (null raw) (semError sp (n <> " takes no type arguments"))
+      pure ty
     _ | q == QualName ["core","starknet","SyscallResult"] -> case raw of
       [ty] -> (`result` array felt) <$> parseType env ty
       _ -> semError sp "expected one type argument for SyscallResult"
@@ -461,6 +467,23 @@ typeApplication env path = do
       ts <- traverse (parseType env) raw
       ctor sp n ts
 
+-- Preserve the exact record version used by the syscall. The public
+-- ResourcesBounds name still points at the v2 ResourceBounds declaration.
+starknetInfo :: QualName -> Maybe Ty
+starknetInfo q
+  | itemScope q == base = lookup n
+      [ ("ResourcesBounds",infoType 2 "ResourceBounds"), ("BlockInfo",infoType 1 "BlockInfo")
+      , ("TxInfo",infoType 3 "TxInfo"), ("ExecutionInfo",infoType 3 "ExecutionInfo") ]
+  | itemScope q == info && n `elem` ["BlockInfo","TxInfo","ExecutionInfo"] = Just (infoType 1 n)
+  | Just version <- lookup (itemScope q) [(info <> ["v2"],2),(info <> ["v3"],3)]
+  , n `elem` ["TxInfo","ExecutionInfo","ResourceBounds"] =
+      Just (infoType (if n == "ResourceBounds" then 2 else version) n)
+  | otherwise = Nothing
+  where
+    n = lastName q
+    base = ["core","starknet"]
+    info = base <> ["info"]
+
 -- Retain the defining module even without an indexed corelib. In particular,
 -- the storage-only Map<K,V> must never receive the iterator adapter's layout.
 storageType :: QualName -> Maybe (QualName,Int)
@@ -468,7 +491,7 @@ storageType q
   | n == "Map" = imported "map" 2
   | n == "Vec" = imported "vec" 1
   | n `elem` ["StorageBase","FlattenedStorage"] = imported "storage_base" 1
-  | itemScope q == storage, n `elem` ["Mutable","StoragePath","StoragePointer","StoragePointer0Offset"] = Just (q,1)
+  | itemScope q == storage, n `elem` ["Mutable","StoragePath","PendingStoragePath","StoragePointer","StoragePointer0Offset"] = Just (q,1)
   | otherwise = Nothing
   where
     n = lastName q

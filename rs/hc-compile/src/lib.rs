@@ -18,6 +18,7 @@ pub mod ap_change;
 pub mod builder;
 pub mod certificate;
 pub mod compiler;
+mod decl_cache;
 pub mod dict;
 mod edges;
 pub mod expression;

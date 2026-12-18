@@ -47,6 +47,12 @@ enum Command {
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
+    /// Decode a Sierra class into input.sierra.json and input.entries.json in a new directory.
+    ClassInputs {
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Compile a Sierra contract class using the pinned Starknet class wrapper.
     ClassCasm {
         source: PathBuf,
@@ -183,6 +189,12 @@ fn main() -> Result<()> {
         Command::Lowered { source, output, corelib } => {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
+        }
+        Command::ClassInputs { source, output } => {
+            let input = hc_oracle::backend::Trial::extract_class(&std::fs::read(source)?)?;
+            std::fs::create_dir(&output)?;
+            std::fs::write(output.join("input.sierra.json"), input.sierra)?;
+            std::fs::write(output.join("input.entries.json"), serde_json::to_vec(&input.entries)?)?;
         }
         Command::ClassCasm { source, output } => {
             let class = std::fs::read(source)?;

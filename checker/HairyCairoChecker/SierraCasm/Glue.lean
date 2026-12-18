@@ -378,16 +378,77 @@ def consumerFor : TokenKind → Impl
   | .product => .verifyMul
   | .word => .verifyU32
 
-/-- Check the next sequence of consumers against the exact token ids.
-No argument consumption or result binding can shadow a pending token. -/
+/-- Resolve only a real direct function call with a single fallthrough.
+A declaration with local libfunc semantics cannot be treated as a call. -/
+def directCallAt (p : Sierra) (md : Meta) (i : Nat) :
+    Option (SFunc × List Nat × List Nat) :=
+  match p.stmts[i]? with
+  | some (.invoke lf args [⟨none, xs⟩]) =>
+    match p.libfuncs.lookup lf with
+    | some d =>
+      if d.generic == "function_call" && (p.implFor d (metaCtx md i)).isNone then
+        (calleeOf p d).map fun f => (f, args, xs)
+      else none
+    | _ => none
+  | _ => none
+
+/-- Match a single concrete type with no generic arguments. -/
+def plainType (p : Sierra) (ty : Nat) (name : String) : Bool :=
+  (p.types.lookup ty).any fun d => d.generic == name && d.args.isEmpty
+
+/-- Require the declared result type for the helper's final stack write. -/
+def storesType (p : Sierra) (i ty : Nat) : Bool :=
+  match p.stmts[i]? with
+  | some (.invoke lf _ _) =>
+    (p.libfuncs.lookup lf).any fun d =>
+      d.generic == "store_temp" && d.args.mapM typeArg == some [ty]
+  | _ => false
+
+/-- The complete verifier function. Checking just its first statement would
+allow the callee to become ill-typed before discharging other tokens. -/
+def productBody (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (f : SFunc) : Bool :=
+  match f.params, f.rets, sourceAt p md f.entry, sourceAt p md (f.entry+1),
+      p.stmts[f.entry+2]? with
+  | [(r, rc), (t, tok)], [out], some (.verifyMul, [u,v], [⟨none, [x]⟩]),
+    some (.storeTemp, [a], [⟨none, [b]⟩]), some (.ret [z]) =>
+      (r != t && u == r && v == t && x == a && b == z) &&
+      (plainType p rc "RangeCheck" && out == rc && plainType p tok "U128MulGuarantee" &&
+        storesType p (f.entry+1) rc && mark f.entry .verifyMul && mark (f.entry+1) .storeTemp)
+  | _, _, _, _, _ => false
+
+/-- Return the range-check input, token, and range-check output for either
+the direct verifier or its fully checked out-of-line implementation. -/
+def consumerAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (i : Nat) : Option (Nat × Nat × Nat) :=
+  match sourceAt p md i with
+  | some (impl, [r,t], [⟨none, [w]⟩]) =>
+    if impl == consumerFor k && mark i impl then some (r,t,w) else none
+  | _ =>
+    match k, directCallAt p md i with
+    | .product, some (f, [r,t], [w]) => if productBody p md mark f then some (r,t,w) else none
+    | _, _ => none
+
+/-- A stack store can rebind even a live token only if it preserves the
+exact value under the same variable. -/
+def skipStore (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (i : Nat) : Nat :=
+  match sourceAt p md i with
+  | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
+    if k == .product && mark i .storeTemp && x == y then i+1 else i
+  | _ => i
+
+/-- Check the exact token IDs, allowing up to two certified stores for
+the range-check and guarantee arguments of an out-of-line verifier.
+No argument consumption or result binding may shadow a pending token. -/
 def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind) :
     Nat → List Nat → Bool
   | _, [] => true
   | i, t :: rest =>
-    match sourceAt p md i with
-    | some (impl, [r, arg], [⟨none, [w]⟩]) =>
-      impl == consumerFor k && arg == t && [w, r, t].all (fun x => !rest.contains x) &&
-        mark i impl && chainAt p md mark k (i+1) rest
+    let j := skipStore p md mark k (skipStore p md mark k i)
+    match consumerAt p md mark k j with
+    | some (r, arg, w) =>
+      arg == t && [w, r, t].all (fun x => !rest.contains x) &&
+        chainAt p md mark k (j+1) rest
     | _ => false
 
 /-- A division or multiplication can immediately discard one unused ordinary result. -/
@@ -408,7 +469,8 @@ def afterDrops (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (xs : Lis
     | some (.drop, [x], [⟨none, []⟩]) =>
       !xs.contains x && mark i .drop && afterDrops p md mark xs n (i+1)
     | some (.storeTemp, [x], [⟨none, [y]⟩]) =>
-      !xs.contains x && !xs.contains y && mark i .storeTemp && afterDrops p md mark xs n (i+1)
+      if xs.contains x then chainAt p md mark .product i xs
+      else !xs.contains x && !xs.contains y && mark i .storeTemp && afterDrops p md mark xs n (i+1)
     | some (.redepositGas k, [x], [⟨none, [y]⟩]) =>
       !xs.contains x && !xs.contains y && mark i (.redepositGas k) && afterDrops p md mark xs n (i+1)
     | some (.pricedRefund false d k counts, [x], [⟨none, [y]⟩]) =>

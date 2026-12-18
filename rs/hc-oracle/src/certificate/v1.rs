@@ -251,6 +251,52 @@ fn empty_arm(program: &Program, idx: usize) -> Option<bool> {
     )
 }
 
+/// Accept only the exact three-statement verifier, including argument order
+/// and the checker's mandatory RC store and return.
+fn product_call(program: &Program, args: &[GenericArg]) -> Option<bool> {
+    let [GenericArg::UserFunc(id)] = args else { return None };
+    let function = program.funcs.iter().find(|function| function.id == *id)?;
+    let [first, second] = function.params.as_slice() else { return None };
+    let (rc_param, rc, token_param, token) = (&first.id, &first.ty, &second.id, &second.ty);
+    let entry = function.entry_point.0;
+    let name = |ty| {
+        let ty = &program.type_declarations.iter().find(|d| &d.id == ty)?.long_id;
+        ty.generic_args.is_empty().then_some(ty.generic_id.0.as_str())
+    };
+    if rc_param == token_param
+        || function.signature.ret_types.as_slice() != std::slice::from_ref(rc)
+        || name(rc)? != "RangeCheck"
+        || name(token)? != "U128MulGuarantee"
+    {
+        return None;
+    }
+    let at = |i: usize| {
+        let Statement::Invocation(inv) = program.statements.get(i)? else { return None };
+        let [branch] = inv.branches.as_slice() else { return None };
+        let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
+        matches!(branch.target, cairo_lang_sierra::program::BranchTarget::Fallthrough).then_some((
+            long.generic_id.0.as_str(),
+            long.generic_args.as_slice(),
+            inv.args.as_slice(),
+            branch.results.as_slice(),
+        ))
+    };
+    let ("u128_mul_guarantee_verify", [], [rc_arg, token_arg], [verified]) = at(entry)? else {
+        return None;
+    };
+    let ("store_temp", [GenericArg::Type(saved)], [source], [stored]) = at(entry + 1)? else {
+        return None;
+    };
+    let Statement::Return(out) = program.statements.get(entry + 2)? else { return None };
+    Some(
+        rc_arg == rc_param
+            && token_arg == token_param
+            && source == verified
+            && saved == rc
+            && out.as_slice() == std::slice::from_ref(stored),
+    )
+}
+
 /// Supply consecutive fallthrough statements to the shared guarantee checker.
 fn paired(program: &Program, idx: usize, name: &str) -> bool {
     use hc_core::claims::Consumer;
@@ -270,6 +316,10 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
         match (id, args, inv.args.as_slice(), outputs) {
             ("branch_align", [], [], []) => Some(Consumer::Align),
             ("drop", _, [x], []) => Some(Consumer::Drop(x)),
+            ("store_temp", [GenericArg::Type(_)], [x], [y]) if x == y => Some(Consumer::Save(x)),
+            ("function_call", _, [r, t], [w]) if product_call(program, args)? => {
+                Some(Consumer::Product(r, t, w))
+            }
             ("store_temp", [GenericArg::Type(_)], [x], [y]) | ("redeposit_gas", [], [x], [y]) => {
                 Some(Consumer::Unary(x, y))
             }
