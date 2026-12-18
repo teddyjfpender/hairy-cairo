@@ -11,8 +11,9 @@
 //! the Haskell reference (`hs/hc-compile` `HairyCairo.Compile.Gas`). Orderings follow upstream
 //! exactly: they decide which merge sees which wallet first.
 //!
-//! Only what the bytes depend on is consumed by the compiler ([`GasInfo::value`]); the gas wallet
-//! upstream threads through annotations to double-check these values is not modelled.
+//! Check the solved charges by propagating the entry wallets along every
+//! branch. This enforces the upstream nonnegative balance and merge rules
+//! independently for the builtin tokens and the Const cost.
 
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::rc::Rc;
@@ -478,7 +479,21 @@ trait Context {
         idx: usize,
         target: usize,
         bc: &BranchCost,
+    ) -> Self::C {
+        let cost = self.base_charge(wallet_at, idx, bc);
+        if matches!(bc, BranchCost::Withdraw(true, _)) {
+            cost
+        } else {
+            cost.add(&wallet_at(target))
+        }
+    }
+    fn base_charge(
+        &self,
+        wallet_at: &dyn Fn(usize) -> Self::C,
+        idx: usize,
+        bc: &BranchCost,
     ) -> Self::C;
+    fn variable(&self, vars: &BTreeMap<(usize, Token), i64>, idx: usize) -> Self::C;
     fn to_map(&self, c: &Self::C) -> BTreeMap<Token, i64>;
 }
 
@@ -492,21 +507,20 @@ impl Context for PreContext {
     fn withdrawal(&self, _: usize, _: bool, wallet: &Pre, future: &Pre) -> Pre {
         future.sub(wallet)
     }
-    fn requirement(
-        &self,
-        wallet_at: &dyn Fn(usize) -> Pre,
-        _: usize,
-        target: usize,
-        bc: &BranchCost,
-    ) -> Pre {
-        let cost = match bc {
-            BranchCost::Withdraw(true, _) => return Pre::zero(),
+    fn base_charge(&self, wallet_at: &dyn Fn(usize) -> Pre, _: usize, bc: &BranchCost) -> Pre {
+        match bc {
             BranchCost::Regular(_, pre) => *pre,
             BranchCost::Function(_, entry) => wallet_at(*entry),
             BranchCost::Refund(entry) => Pre::zero().sub(&wallet_at(*entry)),
             _ => Pre::zero(),
-        };
-        cost.add(&wallet_at(target))
+        }
+    }
+    fn variable(&self, vars: &BTreeMap<(usize, Token), i64>, idx: usize) -> Pre {
+        let mut amount = Pre::zero();
+        for (&(_, token), &value) in vars.range((idx, Token::Pedersen)..(idx, Token::Const)) {
+            amount.0[token as usize] = value;
+        }
+        amount
     }
     fn to_map(&self, c: &Pre) -> BTreeMap<Token, i64> {
         PRECOST_TOKENS.into_iter().zip(c.0).filter(|(_, v)| *v != 0).collect()
@@ -537,15 +551,8 @@ impl Context for PostContext<'_> {
     fn withdrawal(&self, idx: usize, table: bool, wallet: &Post, future: &Post) -> Post {
         future.add(&self.withdraw_cost(idx, true, table)).sub(wallet)
     }
-    fn requirement(
-        &self,
-        wallet_at: &dyn Fn(usize) -> Post,
-        idx: usize,
-        target: usize,
-        bc: &BranchCost,
-    ) -> Post {
-        let cost = match bc {
-            BranchCost::Withdraw(true, table) => return self.withdraw_cost(idx, true, *table),
+    fn base_charge(&self, wallet_at: &dyn Fn(usize) -> Post, idx: usize, bc: &BranchCost) -> Post {
+        match bc {
             BranchCost::Regular(c, _) => Post(c.value()),
             BranchCost::BranchAlign => {
                 let ap = (self.ap_var)(idx);
@@ -553,12 +560,14 @@ impl Context for PostContext<'_> {
             }
             BranchCost::Function(c, entry) => wallet_at(*entry).add(&Post(c.value())),
             BranchCost::Refund(entry) => Post::zero().sub(&wallet_at(*entry)),
-            BranchCost::Withdraw(false, table) => self.withdraw_cost(idx, false, *table),
+            BranchCost::Withdraw(success, table) => self.withdraw_cost(idx, *success, *table),
             BranchCost::Redeposit | BranchCost::Unspent => {
                 Post(steps(cost_computation_steps(false, self.usage(idx))).value())
             }
-        };
-        cost.add(&wallet_at(target))
+        }
+    }
+    fn variable(&self, vars: &BTreeMap<(usize, Token), i64>, idx: usize) -> Post {
+        Post(vars.get(&(idx, Token::Const)).copied().unwrap_or(0))
     }
     fn to_map(&self, c: &Post) -> BTreeMap<Token, i64> {
         if c.0 == 0 { BTreeMap::new() } else { BTreeMap::from([(Token::Const, c.0)]) }
@@ -836,13 +845,102 @@ fn compute_costs<X: Context>(
             }
         }
     }
+    // Reuse the excess buffer after the final solve. While a target may
+    // have several predecessors, they must all supply the same wallet.
+    excess.fill(None);
+    for func in &prog.functions {
+        excess[func.entry] = Some(at(func.entry));
+    }
+    check_wallets(graph, ctx, &at, &variables, &mut excess)?;
     let function_costs = prog.functions.iter().map(|f| (f.id, ctx.to_map(&at(f.entry)))).collect();
     Ok(GasInfo { variables, function_costs })
+}
+
+/// Replay the wallet in program order as in upstream annotations.rs.
+/// Only function entry amounts and solved variables are trusted here.
+/// In particular the target of a successful withdrawal is checked against
+/// the amount actually withdrawn, not the solver's desired future wallet.
+fn check_wallets<X: Context>(
+    graph: &GasGraph,
+    ctx: &X,
+    wallet_at: &dyn Fn(usize) -> X::C,
+    variables: &BTreeMap<(usize, Token), i64>,
+    incoming: &mut [Option<X::C>],
+) -> Result<(), String> {
+    for (i, targets) in graph.targets.iter().enumerate() {
+        let available =
+            incoming[i].clone().ok_or_else(|| format!("no gas wallet at statement {i}"))?;
+        for (&target, branch) in targets.iter().zip(graph.costs[i].iter()) {
+            let base = ctx.base_charge(wallet_at, i, branch);
+            let charge = match branch {
+                BranchCost::Withdraw(true, _) => base.sub(&ctx.variable(variables, i)),
+                BranchCost::BranchAlign | BranchCost::Redeposit | BranchCost::Refund(_) => {
+                    base.add(&ctx.variable(variables, i))
+                }
+                _ => base,
+            };
+            let after = available.sub(&charge);
+            if after != after.rectify() {
+                return Err(format!("insufficient gas at statement {i} on branch to {target}"));
+            }
+            match &incoming[target] {
+                Some(other) if other != &after => {
+                    return Err(format!("inconsistent gas wallets at statement {target}"));
+                }
+                Some(_) => {}
+                None => incoming[target] = Some(after),
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CostValue, Pre, Token, cost_computation_steps};
+
+    #[test]
+    fn wallet_checks_all_paths_and_rejects_unfunded_branches() {
+        use super::{
+            BranchCost, GasGraph, Post, PostContext, PreContext, check_wallets, regular, steps,
+        };
+        use std::collections::BTreeMap;
+        use std::rc::Rc;
+        // Split, burn a different amount on each branch, then rejoin.
+        let graph = GasGraph {
+            costs: vec![
+                Rc::from([regular(steps(0)), regular(steps(1))]),
+                Rc::from([BranchCost::BranchAlign]),
+                Rc::from([BranchCost::BranchAlign]),
+                Rc::from([]),
+            ],
+            targets: vec![vec![1, 2], vec![3], vec![3], vec![]],
+            wallet_order: vec![],
+            flow_order: vec![],
+        };
+        let amount = steps(1).value();
+        let ctx = PostContext { ap_var: &|_| 0, pre: &BTreeMap::new() };
+        let replay = |initial, burn| {
+            let mut incoming = [Some(Post(initial)), None, None, None];
+            check_wallets(
+                &graph,
+                &ctx,
+                &|_| Post(0),
+                &BTreeMap::from([((1, Token::Const), burn)]),
+                &mut incoming,
+            )
+        };
+        assert!(replay(amount, amount).is_ok());
+        assert!(replay(amount, 0).unwrap_err().contains("inconsistent"));
+        assert!(replay(amount - 1, 0).unwrap_err().contains("insufficient"));
+        let mut incoming = [Some(Pre::zero()), None, None, None];
+        let vars = BTreeMap::from([((1, Token::Blake), 1)]);
+        assert!(
+            check_wallets(&graph, &PreContext, &|_| Pre::zero(), &vars, &mut incoming)
+                .unwrap_err()
+                .contains("insufficient")
+        );
+    }
 
     #[test]
     fn cost_computation_steps_follow_upstream() {

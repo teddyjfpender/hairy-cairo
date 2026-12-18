@@ -2,10 +2,9 @@
 //! upstream `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `annotations.rs` and
 //! `relocations.rs` (cited, not copied).
 //!
-//! Differences from upstream, none of which changes the bytes of an accepted program: the gas
-//! wallet upstream threads through annotations (and only ever checks against the solved gas
-//! metadata) is not modelled, and upstream panics are reported as errors. The frame state, the
-//! end-of-program and constant-segment relocations and the constant data tail are modelled.
+//! The gas solver checks wallet balances on each branch and at control-flow
+//! joins before the statement loop. Invalid programs return errors. The
+//! frame state, relocations and constant data tail are modelled.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
