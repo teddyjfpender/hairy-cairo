@@ -1,6 +1,6 @@
 """Compare reported proof scopes with libfunc metadata and mutate real registry claims.
 
-Run with python3 -I tools/check_proof_scopes.py ORACLE CHECKER [RUST HASKELL]. The checks use fresh
+Run with python3 -I tools/check_proof_scopes.py ORACLE LEGACY_ORACLE CHECKER [RUST HASKELL]. The checks use fresh
 registry certificates and private copies of the canonical CASM. Every negative
 case starts from an accepted triple. Keep the historical forgery recipes fixed.
 """
@@ -21,7 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_downcasts import LIMIT, source as field_cast_source  # noqa: E402
-from check_sierra import CASES, CORPUS, ROOT, casm as read_casm, run  # noqa: E402
+from release_corpus import HISTORICAL as CORPUS  # noqa: E402
+from check_sierra import CASES, CORPUS as CURRENT, ROOT, casm as read_casm, run  # noqa: E402
 
 
 def invoked_ids(program: dict) -> list[str]:
@@ -861,6 +862,11 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     counts.pop("range_check", None)
     if counts != expected:
         raise ValueError(f"{source.name}: proof scopes {counts} disagree with metadata {expected}")
+    # The mutations below target fixed jump tables, AP offsets, and the
+    # original three limb-verifier forms. Keep their exact source fixtures.
+    # Current enum trees have a separate threshold and path mutation suite.
+    if source.parent == CURRENT:
+        return set(checked), 0
     trials = Mutations(checker, source, work, cert, ids)
     if source.name == "sn_storage":
         trials.system()
@@ -1532,13 +1538,16 @@ def squash_offsets(oracle: Path, checker: Path, compilers: tuple[Path, ...], wor
     return trial.count
 
 
-def main(oracle: Path, checker: Path, *compilers: Path):
+def main(oracle: Path, legacy_oracle: Path, checker: Path, *compilers: Path):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
-    cases = sorted(f.parent for f in CORPUS.glob("*/program.sierra.json"))
+    cases = sorted(f.parent for root in (CORPUS, CURRENT) for f in root.glob("*/program.sierra.json"))
+    if {p.name for p in cases if p.parent == CURRENT} != {p.name for p in cases if p.parent == CORPUS}:
+        raise ValueError("both release profiles must contain the same source cases")
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
-        futures = [pool.submit(check_case, oracle, checker, case, Path(tmp) / case.name, scopes)
-                   for case in cases]
+        futures = [pool.submit(check_case, legacy_oracle if case.parent == CORPUS else oracle,
+                               checker, case, Path(tmp) / f"case_{i}", scopes)
+                   for i, case in enumerate(cases)]
         claimed, mutations = zip(*(f.result() for f in futures))
         # V2 is a direct Sierra fixture with four entry points.
         direct = Path(tmp) / "limbs"
