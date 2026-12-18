@@ -44,10 +44,10 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check libfuncs pin-corpus forge clean
+        test-hs test-lean conform bench check libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus forge clean"
+	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: fetch what the offline targets need (network: corelib archive, missing crates)
 setup:
@@ -134,6 +134,19 @@ bench: rs
 	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5 \
 	  --parity bench/parity --cairo0 bench/cairo0/results.json \
 	  --parity-out bench/results/parity-cairo0.json --checker $(HC_CHECK)
+
+## runners: the bench/o1 and bench/o2 upstream runners (o1-run, o2-run) under build/runners
+RUNNERS := build/runners
+runners:
+	cd bench/o1/runner && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --release
+	cd bench/o2/runner && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --release
+
+## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
+## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json
+FUZZ_SEEDS ?= 1000:1300
+fuzz-o2: runners hs lean
+	O2FUZZ_TARGET=$(abspath $(RUNNERS))/release HC_CHECK=$(abspath $(HC_CHECK)) \
+	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform
