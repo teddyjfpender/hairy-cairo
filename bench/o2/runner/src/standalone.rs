@@ -71,23 +71,29 @@ pub(super) fn export(
         .collect::<Result<Vec<_>>>()?;
     // As in Executable::new the first six words are ap += builtins, call rel 4,
     // jmp rel 0. The nested call skips its own two words, the two-word
-    // expected-value assertion, optional range pointer copy, and ret.
+    // expected-value assertion, output write, pointer advances and ret.
+    // The official Cairo AIR requires a public output segment. Write
+    // the actual return value and return all builtin pointers in order.
     let wrapper = if range {
         casm! {
-            ap += 1; call rel 4; jmp rel 0;
+            ap += 2; call rel 4; jmp rel 0;
             [ap] = [fp - 3], ap++;
             [ap] = (arg), ap++;
-            call rel 6;
+            call rel 9;
             [ap - 1] = (answer);
-            [ap] = [ap - 2], ap++;
+            [ap - 1] = [[fp - 4] + 0];
+            [ap] = [fp - 4] + 1, ap++;
+            [ap] = [ap - 3], ap++;
             ret;
         }
     } else {
         casm! {
-            ap += 0; call rel 4; jmp rel 0;
+            ap += 1; call rel 4; jmp rel 0;
             [ap] = (arg), ap++;
-            call rel 5;
+            call rel 8;
             [ap - 1] = (answer);
+            [ap - 1] = [[fp - 3] + 0];
+            [ap] = [fp - 3] + 1, ap++;
             ret;
         }
     };
@@ -113,7 +119,11 @@ pub(super) fn export(
         doc["code_size"] == assembly.bytecode.len() - start - 1,
         "changed code size"
     );
-    let builtins = if range { vec!["range_check"] } else { vec![] };
+    let builtins = if range {
+        vec!["output", "range_check"]
+    } else {
+        vec!["output"]
+    };
     let artifact = json!({"program":assembly,
         "entrypoints":[{"kind":"Standalone","offset":0,"builtins":builtins}]});
     // Exercise the serialized envelope with the VM in proof mode before publication.

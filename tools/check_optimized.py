@@ -210,6 +210,9 @@ def check_portfolio(args, work, env):
                 exported = output / f"{row['stage']}-{sample['input']}.executable.json"
                 if sha256(exported.read_bytes()).hexdigest() != sample["executable_sha256"]:
                     raise ValueError("wrong standalone executable")
+                entry, = json.loads(exported.read_bytes())["entrypoints"]
+                if entry["builtins"] != (["output", "range_check"] if name == "fib" else ["output"]):
+                    raise ValueError("standalone public segment layout differs")
         if result["winner"] != "power":
             raise ValueError(f"{name}: unexpected selection for long inputs")
         chosen = output / result["winner"]

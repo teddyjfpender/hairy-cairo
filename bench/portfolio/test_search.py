@@ -1,4 +1,4 @@
-"""Receipt fixtures model only the harness interface. No real proof is bundled."""
+"""Check published results and rejection of altered statements or receipts."""
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
@@ -39,6 +39,12 @@ class Portfolio(unittest.TestCase):
         self.assertIs(search.select(rows, "steps"), rows[1])
         self.assertIs(search.select(rows, "prove_ns"), rows[2])
 
+    def test_holdout(self):
+        # An overwhelming win on an excluded sample cannot change the selection.
+        rows = [{"words": 1, "samples": [{"steps": x}, {"steps": y, "holdout": True}]}
+                for x, y in [(20, 1), (10, 1000)]]
+        self.assertIs(search.select(rows, "steps"), rows[1])
+
     def test_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -47,38 +53,58 @@ class Portfolio(unittest.TestCase):
             product, oracle, exe = [root / n for n in ("product", "oracle", "exe")]
             for path in (product, oracle, exe, script):
                 path.write_text(path.name)
-            args = SimpleNamespace(stwo_zig=root, product=product, verifier=oracle, trials=3)
-            trials = []
-            for i, elapsed in enumerate([19, 3, 5], 1):
-                proof = root / f"trial-{i}.proof.json"
-                proof.write_text(str(i))
-                h = search.digest(proof)
-                verdict = root / f"trial-{i}.official.json"
-                verdict.write_text(json.dumps({"proof_sha256": h, "verified": True}))
-                trials.append(dict(index=i, phase="complete", status="qualified", backend="cpu",
-                                   timing=dict(prove_ns=elapsed), proof_sha256=h))
-            data = dict(schema="stwo-zig-cairo-benchmark-v2", status="qualified", trials=trials,
+            params = root / "params"
+            params.write_bytes(b"fixture")
+            args = SimpleNamespace(stwo_zig=root, product=product, verifier=oracle, params=params)
+            proof = root / "trial-1.proof.json"
+            verdict = root / "trial-1.official.json"
+            exe.write_text(json.dumps({"program": {"bytecode": ["0x1", "-0x1"]}}))
+            minus_one = [0, 0, 0, 0, 0, 0, 17, 2**27]
+            one = [1] + [0] * 7
+            memory = {"program": [[0, one], [1, minus_one]], "output": [[0, one]],
+                      "public_segments": {"output": {"start_ptr": {"value": 11}, "stop_ptr": {"value": 12}}}}
+            claim = {"public_memory": memory, "initial_state": {"pc": 1, "ap": 5, "fp": 5},
+                     "final_state": {"pc": 5, "ap": 11, "fp": 5}}
+            trial = dict(index=1, phase="complete", status="qualified", backend="cpu", profile="fixture",
+                         timing=dict(prove_ns=5), process=dict(wall_ns=8))
+            data = dict(schema="stwo-zig-cairo-benchmark-v2", status="qualified", trials=[trial],
                         workload=dict(kind="run-and-prove", sha256=search.digest(exe)),
-                        product_sha256=search.digest(product), oracle_sha256=search.digest(oracle),
-                        summary=dict(peak_process_rss_bytes=40))
+                        params_sha256=search.digest(params), product_sha256=search.digest(product),
+                        oracle_sha256=search.digest(oracle), summary=dict(peak_process_rss_bytes=40))
+
+            def issue():
+                proof.write_text(json.dumps({"claim": {"public_data": claim}}))
+                trial["proof_sha256"] = search.digest(proof)
+                verdict.write_text(json.dumps(dict(verified=True, proof_sha256=trial["proof_sha256"], wall_time_ns=2)))
 
             def read():
                 (root / "results.json").write_text(json.dumps(data))
-                return search.qualify(args, root, exe)
+                return search.qualify(args, root, exe, "1")
 
-            with patch.object(search, "run"), patch.object(search, "DRIVER", search.digest(script)):
+            with patch.object(search, "run"), patch.object(search, "DRIVER", search.digest(script)), \
+                    patch.object(search, "PROFILE", search.digest(params)):
+                issue()
                 self.assertEqual(read()["prove_ns"], 5)
-                for obj, key, bad in [(data, "status", "failed"), (trials[0], "backend", "metal"),
+                for obj, key, bad in [(data, "status", "failed"), (data, "params_sha256", "wrong"),
                                       (data["workload"], "sha256", "other"),
-                                      (trials[1]["timing"], "prove_ns", 0),
-                                      (trials[0], "proof_sha256", "other")]:
+                                      (trial["timing"], "prove_ns", 0), (trial, "proof_sha256", "other")]:
                     with patch.dict(obj, {key: bad}):
                         self.assertRaises(ValueError, read)
-                verdict.write_text(json.dumps({"verified": False, "proof_sha256": h}))
+                verdict.write_text(json.dumps({"verified": False, "proof_sha256": search.digest(proof)}))
                 self.assertRaises(ValueError, read)
-                verdict.write_text(json.dumps({"verified": True, "proof_sha256": h}))
+                issue()
                 proof.write_text("changed")
                 self.assertRaises(ValueError, read)
+                # A different verified proof must be rejected even after
+                # replacing every recorded digest to match its new bytes.
+                for obj, key, bad in [(memory, "output", []), (memory, "output", [[0, minus_one]]),
+                                      (memory, "program", [[0, one], [1, one]]),
+                                      (memory, "program", [[0, [True] + [0] * 7], [1, minus_one]]),
+                                      (memory, "program", [[0, one], [1, [2**32] * 8]]),
+                                      (claim["final_state"], "pc", 1), (claim["initial_state"], "ap", 4)]:
+                    with patch.dict(obj, {key: bad}):
+                        issue()
+                        self.assertRaises(ValueError, read)
 
 
 if __name__ == "__main__":

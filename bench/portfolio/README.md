@@ -41,15 +41,17 @@ Use `--reference FILE` to reuse trusted unmetered upstream Sierra. With
 The decimal input domain here is u32. Exports support a unique main at PC zero
 returning a felt, with either a felt argument or a u32 and a threaded range-check
 pointer. Each export wraps the same compiled code in a fixed-input call and a
-public result assertion. The runner checks each wrapper in cairo-vm 3.2.0 proof
+public result assertion. It also writes the return value to a public output
+segment and returns all builtin pointers. Without the output segment the VM
+can run the wrapper but the official Cairo proof statement is incomplete. The runner checks each wrapper in cairo-vm 3.2.0 proof
 mode with the all_cairo_stwo layout, without trace padding. Wrapper overhead is
 reported separately. These are benchmark statements with public inputs and outputs.
 
 ## VM evidence
 
-Recorded on 8fdbec7 plus this change, using debug builds, Cairo 2.19.6 and the
+Recorded with release compilers from b36af3f, the public output wrapper, Cairo 2.19.6 and the
 same seven runtime inputs per candidate. The short row uses only 0, 1 and 7.
-Each column sums VM steps. The fifth pipeline prefix produced duplicate IR.
+Each column sums VM steps. Unrolling and the final fold variant produced duplicate IR here.
 
 | Workload | Upstream and base | O1 | O2 | Power | Selected |
 |---|---:|---:|---:|---:|---|
@@ -65,23 +67,49 @@ See results/ for per-input data. These ratios measure VM work only.
 ## Stwo-Zig objective
 
 Use a trusted checkout of starknet-innovation/stwo-zig at
-`98a1d626598796a51f50ee7f51bde892068d25e7`. Supply its built Cairo product,
-configured VM adapter and independent official verifier. The driver is pinned
-by SHA-256. The binaries and their configuration are trusted benchmark inputs.
+`98a1d626598796a51f50ee7f51bde892068d25e7`. Build the CPU product
+and its adjacent VM adapter, plus the independent official verifier.
+The recorded build used Zig 0.15.2, a stable Rust toolchain for the
+adapter and nightly-2026-01-15 for the verifier. The older configured
+nightly failed on the locked `ruint` crate's const slice reversal.
 
 ```sh
+export STWO_ZIG="$(cd ../stwo-zig && pwd)"
+export BUILD="$PWD/build/stwo"
+(cd "$STWO_ZIG" && CARGO_TARGET_DIR="$BUILD/adapter" zig build stwo-cairo-cpu \
+  -p "$BUILD/zig" -Doptimize=ReleaseFast)
+CARGO_TARGET_DIR="$BUILD/official" cargo +nightly-2026-01-15 build --release --locked \
+  --manifest-path "$STWO_ZIG/tools/stwo-cairo-official-verifier-rs/Cargo.toml"
+export PRODUCT="$BUILD/zig/bin/stwo-cairo-cpu"
+export VERIFIER="$BUILD/official/release/stwo-cairo-official-verifier"
+export STWO_ZIG_WORKERS=6 STWO_CAIRO_PREPROCESSED_CACHE_DIR="$BUILD/public-cache"
 python3 -I bench/portfolio/search.py bench/o1/workloads/fib.cairo \
-  --out build/prove-fib --inputs 1000 32767 65536 \
-  --stwo-zig "$STWO_ZIG" --product "$PRODUCT" --verifier "$VERIFIER" --trials 3
+  --out build/prove-fib --inputs 1000 65536 --holdout 7 32767 \
+  --stwo-zig "$STWO_ZIG" --product "$PRODUCT" --verifier "$VERIFIER" --trials 4
 ```
 
-This mode ranks by the sum of per-input median prove_ns. The pinned driver
-checks program and proof hashes, canonical security settings, Zig verification
-and the official verdict. The selector rejects mixed backends and missing or
-invalid evidence. Keep the full trial directories to inspect proof bytes, peak
-RSS, timing, and backend stages. The checked-in fixtures only exercise receipt
-parsing and VM execution. No proving speedup has been measured. For performance
-claims, repeat with balanced trial order, a fixed cache policy and held-out inputs.
+The pinned revision ships a stale topology digest in its default profile.
+[Profile preparation](public_input.py) checks the reviewed hashes of the
+original manifest, the actual topology file and the pin in the Zig source.
+Reversing only the generator path and its digest must reproduce the old
+topology hash exactly. The driver copies the checked assets under the
+run directory and supplies the corrected profile explicitly. It leaves
+the checkout, security parameters and installed product unchanged.
+
+Each trial runs the pinned benchmark driver in a fresh process. It requires
+Zig verification, canonical security parameters, matching hashes and
+acceptance of the same proof bytes by the official verifier. The selector
+also compares every public program word, entry state and public result to
+the exported executable and reference answer. This checks the executable
+in the proof. The source front end, wrapper generator, benchmark tools
+and binaries are trusted inputs.
+
+Candidate order rotates by input and trial. All candidates see the same
+inputs and the same retained cache. The objective sums median `prove_ns`
+over selection inputs only. Holdout inputs never affect that ranking.
+Elapsed process time, proof bytes, official verification time and peak
+memory are separate measurements. Preserve the trial directories to
+replay proofs or inspect detailed stage timings.
 
 ## Metered compatibility
 
