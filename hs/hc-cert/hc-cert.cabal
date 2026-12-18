@@ -16,7 +16,7 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  exposed-modules: HairyCairo.Cert, HairyCairo.Cert.SierraCasm
+  exposed-modules: HairyCairo.Cert, HairyCairo.Cert.ClaimTable, HairyCairo.Cert.SierraCasm
   build-depends:
     base >=4.18 && <5, aeson, bytestring, containers, text, hc-casm, hc-compile, hc-sierra
 

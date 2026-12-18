@@ -43,7 +43,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as LBS
 import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import HairyCairo.Casm.Assembly (CasmInstr (..), instrWords, opSize)
@@ -56,6 +56,7 @@ import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, typeSize)
+import qualified HairyCairo.Cert.ClaimTable as ClaimTable
 
 -- | The M0 envelope over this compiler's own output words (not over an upstream artifact).
 encodingCertificate :: Text -> Text -> CompiledProgram -> Either String Value
@@ -90,85 +91,37 @@ data Claims
     RegistryClaims
   deriving stock (Eq, Show)
 
--- | Fully qualified soundness lemma of each implementation (§4.2.1; the registry's
--- @Impl.lemmaName@ for the registry-only names).
+-- | Fully qualified soundness lemma of each implementation: the registry's @Impl.lemmaName@, from
+-- 'ClaimTable'. A 'Baseline' certificate claims only baseline implementations, so
+-- one table serves both claim sets.
 lemmaOf :: Claims -> Text -> Maybe Text
-lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> extra)
-  where
-    extra = case claims of
-      Baseline -> []
-      RegistryClaims ->
-        [ ("passthrough", "passthroughImpl_sound")
-        , ("revoke_ap_tracking", "passthroughImpl_sound")
-        , ("struct_construct", "structConstructImpl_sound")
-        , ("struct_deconstruct", "structDeconstructImpl_sound")
-        , ("alloc_local", "allocLocalImpl_sound")
-        , ("store_local", "storeLocalImpl_sound")
-        , ("finalize_locals", "finalizeLocalsImpl_sound")
-        , ("redeposit_gas", "redepositGasImpl_sound")
-        , ("withdraw_gas", "withdrawGasImpl_sound")
-        , ("array_new", "arrayNewImpl_sound")
-        , ("uint_safe_divmod", "uintSafeDivmodImpl_sound")
-        ]
-    table =
-      [ ("felt252_binop", "felt252BinOpImpl_sound")
-      , ("const", "felt252ConstImpl_sound")
-      , ("rename", "renameImpl_sound")
-      , ("dup", "dupImpl_sound")
-      , ("drop", "dropImpl_sound")
-      , ("store_temp", "storeTempImpl_sound")
-      , ("jump", "jumpImpl_sound")
-      , ("branch_align", "branchAlignImpl_sound")
-      , ("felt252_is_zero", "felt252IsZeroImpl_sound")
-      , ("u128_overflowing_add", "u128OverflowingAddImpl_sound")
-      , ("small_overflowing_add", "smallOverflowingAddImpl_sound")
-      , ("overflowing_sub", "uintOverflowingSubImpl_sound")
-      , ("uint_eq", "uintEqImpl_sound")
-      , ("enum_init", "enumInitImpl_sound")
-      , ("enum_match", "enumMatch2Impl_sound")
-      ]
+lemmaOf _ name = Text.pack <$> lookup (Text.unpack name) ClaimTable.lemmas
 
 typeTable :: Program -> Map.Map TypeId LongId
 typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
 
--- | Generic libfuncs the registry implements without code (@build_identity@,
--- @build_update_ap_tracking@): outputs are the inputs.
-passthroughs :: [String]
-passthroughs =
-  [ "upcast", "unwrap_non_zero", "bounded_int_wrap_non_zero", "u8_to_felt252", "u16_to_felt252"
-  , "u32_to_felt252", "u64_to_felt252", "u128_to_felt252", "i8_to_felt252", "i16_to_felt252"
-  , "i32_to_felt252", "i64_to_felt252", "i128_to_felt252", "bool_to_felt252", "bytes31_to_felt252"
-  , "contract_address_to_felt252", "class_hash_to_felt252", "storage_address_to_felt252"
-  , "storage_address_from_base", "into_u96_guarantee", "qm31_from_m31", "box_forward_snapshot"
-  , "nullable_forward_snapshot", "nullable_from_box", "squashed_felt252_dict_entries"
-  , "sha256_state_handle_init", "sha256_state_handle_digest", "sha512_state_handle_init"
-  , "sha512_state_handle_digest", "disable_ap_tracking", "enable_ap_tracking"
-  ]
-
--- | The registry entries beyond the §4.2.1 baseline (the checker's @families@). The gas
--- libfuncs are certified only in their constant-cost form, so 'costTable' (the statement reads
--- upstream's builtin cost table) excludes them.
+-- | The registry entries beyond the §4.2.1 baseline: the checker's @families@, from 'ClaimTable'
+-- (generated from the one copy every producer shares, @rs/hc-core/src/claim_table.rs@). A
+-- @fixed@ family is claimed outright, so a new registry entry of that kind is claimed as soon as
+-- its row is added (and the module regenerated). The other kinds re-derive an amount from the declaration and are
+-- claimed when this producer can derive it too; the baseline kinds are 'implementationOf''s. The
+-- gas libfuncs are certified only in their constant-cost form, so 'costTable' (the statement
+-- reads upstream's builtin cost table) excludes them.
 registryOnly :: Registry -> Program -> Bool -> LongId -> Maybe Text
-registryOnly registry prog costTable (LongId generic args) = case generic of
-  _ | generic `elem` passthroughs -> Just "passthrough"
-  "revoke_ap_tracking" -> Just "revoke_ap_tracking"
-  _ | generic `elem` ["snapshot_take", "get_available_gas"] -> Just "dup"
-  _ | generic `elem` ["u8_is_zero", "u16_is_zero", "u32_is_zero", "u64_is_zero", "u128_is_zero"] -> Just "felt252_is_zero"
-  "struct_construct" -> Just "struct_construct"
-  _
-    | generic `elem` ["struct_deconstruct", "struct_snapshot_deconstruct"]
-    , ArgType t : _ <- args
-    , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog)
-    , Just _ <- traverse memberSize members ->
-        Just "struct_deconstruct"
-  "alloc_local" | ArgType t : _ <- args, Just _ <- typeSize registry t -> Just "alloc_local"
-  "store_local" -> Just "store_local"
-  "finalize_locals" -> Just "finalize_locals"
-  "redeposit_gas" | not costTable -> Just "redeposit_gas"
-  "withdraw_gas" | not costTable -> Just "withdraw_gas"
-  "array_new" -> Just "array_new"
-  _ | generic `elem` ["u8_safe_divmod", "u16_safe_divmod", "u32_safe_divmod", "u64_safe_divmod"] -> Just "uint_safe_divmod"
-  _ -> Nothing
+registryOnly registry prog costTable (LongId generic args) = do
+  (kind, name) <- lookup generic [(g, (k, n)) | (g, k, n) <- ClaimTable.families]
+  let claimIf ok = if ok then Just (Text.pack name) else Nothing
+  case kind of
+    "fixed" -> claimIf True
+    "structDeconstruct"
+      | ArgType t : _ <- args
+      , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog) ->
+          claimIf (isJust (traverse memberSize members))
+    "allocLocal" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
+    "finalizeLocals" -> claimIf True
+    "redepositGas" -> claimIf (not costTable)
+    "withdrawGas" -> claimIf (not costTable)
+    _ -> Nothing
   where
     memberSize = \case
       ArgType m -> typeSize registry m
