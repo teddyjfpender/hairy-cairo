@@ -63,6 +63,7 @@ library
     HairyCairo.Front.Lower.Numeric
     HairyCairo.Front.Lower.Circuit
     HairyCairo.Front.Lower.Effects
+    HairyCairo.Front.Lower.Placement
     HairyCairo.Front.Lower.Ownership
     HairyCairo.Front.Sierra
   build-depends:   base >=4.18 && <5, bytestring, containers, directory, filepath, hc-sierra, mtl, parsec, text
