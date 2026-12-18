@@ -2,16 +2,86 @@
 -- ap-relative values. A function has an unknown change if it is recursive,
 -- invokes a non-static primitive, or reaches another such function.
 module HairyCairo.Front.Lower.Placement
-  ( unknownCalls, unstable, placement, delayStores, joinFailures
+  ( unknownCalls, unstable, placement, delayStores, joinFailures, threadEnums
   ) where
 
+import Control.Monad (guard)
 import Data.Graph (SCC (..), stronglyConnComp)
-import Data.List (find, foldl', transpose)
+import Data.List (find, foldl', sort, transpose)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import HairyCairo.Front.Core (QualName)
 import HairyCairo.Front.Lower.IR
+
+-- | Thread a known variant through a match on a freshly joined enum.
+-- Each variant must arrive from exactly one predecessor and its payload
+-- must be consumed only by that constructor. This avoids duplicating
+-- branch bodies or concealing an illegal reuse of a linear value. Tail
+-- calls, early returns and nested matches remain in their original arms.
+threadEnums :: LFunction -> LFunction
+threadEnums fn =
+  let fused = foldr visit fn (blockOrder fn)
+      blocks = lfnBlocks fused
+      parents = Map.fromListWith (<>) [(to,[src]) | (src,LBlock _ (EndGoto to _)) <- Map.toList blocks]
+      normalize bs to = case Map.lookup to parents of
+        Nothing -> bs
+        Just preds -> combine to preds bs
+  in fused {lfnBlocks = foldl' normalize blocks (blockOrder fused)}
+  where
+    visit join current
+      | Just (LBlock [] (EndMatch (Op "enum_match" [Type t]) [tag] arms)) <- Map.lookup join blocks
+      , not (null arms)
+      , let count = useCount current
+            sources = [(bid,ss,edges) | (bid,LBlock ss (EndGoto dest edges)) <- Map.toList blocks, dest == join]
+            select (bid,ss,edges) = do
+              (Invoke (Op "enum_init" [Type u,Value k]) [payload] [v] : prefix) <- pure (reverse ss)
+              guard (u == t && lookup tag edges == Just v && count v == 1 && count payload == 1)
+              MatchArmL to [param] <- lookup k (zip [0..] arms)
+              let aliases = Map.insert param payload (Map.delete tag (Map.fromList edges))
+              pure (k,(bid,reverse prefix,to,aliases))
+      , count tag == 1, Just routes <- traverse select sources
+      , sort (map fst routes) == [0 .. toInteger (length arms)-1] =
+          current {lfnBlocks = foldl' transfer (Map.delete join blocks) (map snd routes)}
+      | otherwise = current
+      where blocks = lfnBlocks current
+    -- If every incoming edge supplies the same value, keep the original
+    -- reference through the join. Otherwise a nested split would push that
+    -- value at its inner join while a sibling pushes it at the outer one.
+    combine target preds blocks =
+      let incoming = [Map.fromList pairs | bid <- preds, Just (LBlock _ (EndGoto _ pairs)) <- [Map.lookup bid blocks]]
+          common = case incoming of
+            first : others -> Map.filterWithKey (\k v -> k /= v && all ((== Just v) . Map.lookup k) others) first
+            [] -> Map.empty
+          strip (LBlock ss (EndGoto to pairs)) = LBlock ss (EndGoto to [(d,s) | (d,s) <- pairs, Map.notMember d common])
+          strip b = b
+          reduced = foldl' (flip (Map.adjust strip)) blocks preds
+      in if Map.null common then blocks else forward common reduced target
+    forward aliases =
+      let value v = Map.findWithDefault v v aliases
+          subst (Invoke op inputs outs) = Invoke op (map value inputs) outs
+          -- A match owns its child blocks. At the next shared continuation
+          -- pass through the still-live aliases as parallel assignments.
+          -- Demand analysis removes the unused ones before stack placement.
+          descend acc block = case Map.lookup block acc of
+            Nothing -> acc
+            Just (LBlock ss end) ->
+              let update end' = Map.insert block (LBlock (map subst ss) end') acc
+              in case end of
+                EndReturn xs -> update (EndReturn (map value xs))
+                EndMatch op xs targets ->
+                  let next = update (EndMatch op (map value xs) targets)
+                  in foldl' descend next [to | MatchArmL to _ <- targets]
+                EndGoto to pairs ->
+                  let mapped = [(dst,value src) | (dst,src) <- pairs]
+                      carried = Map.withoutKeys aliases (Set.fromList (map fst pairs))
+                  in update (EndGoto to (mapped <> Map.toList carried))
+      in descend
+    transfer blocks (bid,prefix,start,aliases) =
+      let changed = forward aliases blocks start
+      in case Map.lookup start changed of
+        Just (LBlock ss end) -> Map.insert bid (LBlock (prefix <> ss) end) (Map.delete start changed)
+        Nothing -> blocks
 
 -- Share the identical return tail of failures with the same constant
 -- panic payload. Each incoming edge still runs its own drops. Only the

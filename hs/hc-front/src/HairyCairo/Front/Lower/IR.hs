@@ -3,7 +3,7 @@
 module HairyCairo.Front.Lower.IR
   ( LVar (..), BlockId (..), LVarInfo (..), LArg (..), Op (..), plain, typed
   , LStatement (..), MatchArmL (..), BlockEnd (..), LBlock (..)
-  , LFunction (..), LProgram (..), blockOrder
+  , LFunction (..), LProgram (..), blockOrder, useCount
   ) where
 
 import Data.List (foldl')
@@ -65,6 +65,16 @@ data LProgram = LProgram
   , lprogFunctions :: [LFunction]
   }
   deriving stock (Eq, Show)
+
+useCount :: LFunction -> LVar -> Int
+useCount fn = count
+  where
+    inputs (LBlock ss end) = concat [args | Invoke _ args _ <- ss] <> case end of
+      EndMatch _ xs _ -> xs
+      EndGoto _ pairs -> map snd pairs
+      EndReturn xs -> xs
+    used = Map.fromListWith (+) [(v, 1 :: Int) | block <- Map.elems (lfnBlocks fn), v <- inputs block]
+    count v = Map.findWithDefault 0 v used
 
 -- | Reverse postorder, visiting the fallthrough last. Loops are function
 -- calls by now, so all branches point forward in this order.

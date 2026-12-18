@@ -207,16 +207,6 @@ pack = traverse $ \(dst, src) -> do
   t <- ty src
   pure (Invoke (typed "store_temp" t) [src] [dst])
 
-useCount :: LFunction -> LVar -> Int
-useCount fn = count
-  where
-    inputs (LBlock ss end) = concat [args | Invoke _ args _ <- ss] <> case end of
-      EndMatch _ xs _ -> xs
-      EndGoto _ pairs -> map snd pairs
-      EndReturn xs -> xs
-    used = Map.fromListWith (+) [(v, 1 :: Int) | block <- Map.elems (lfnBlocks fn), v <- inputs block]
-    count v = Map.findWithDefault 0 v used
-
 -- A private array whose only observation is its final length need not
 -- allocate a segment. Require one use of each array and snapshot. Keep
 -- element evaluation, including calls and side effects, and only discard

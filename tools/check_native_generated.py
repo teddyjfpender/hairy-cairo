@@ -302,7 +302,79 @@ def generate(seed: int):
             let y: u256 = x.into();
             (y.low, y.high, y.try_into())
         }""", unary(0, 1, 2**128 - 1, 2**128, PRIME - 1))
+    yield Case("specialize_ref", """
+        fn step(ref n: u8, v: u8, factor: u8) -> u8 {
+            if n == 0 {
+                n = v;
+                if factor == 1 { n } else { n * factor }
+            } else { n += v; n + factor }
+        }
+        fn main(x: u8) -> (u8, u8, u8, u8) {
+            let mut n = 0;
+            let first = step(ref n, x, 1);
+            let second = step(ref n, x, 3);
+            let last = step(ref n, 1, 2);
+            (first, second, last, n)
+        }""", unary(0, 1, 2, 123, 126, 127, 128, 255))
+    yield Case("specialize_recurrence", """
+        fn series(x: felt252, n: felt252) -> felt252 {
+            if n == 0 { x } else if n == 1 { x + 1 }
+            else { series(x + 1, n - 1) + series(x * 3, n - 2) }
+        }
+        fn main(x: felt252) -> (felt252, felt252, felt252) {
+            (series(x, 0), series(x, 1), series(x, 9))
+        }""", unary(0, 1, 2, PRIME - 1))
+    yield Case("specialize_overflow", """
+        fn choose(n: u8, factor: u8, flag: felt252) -> u8 {
+            if flag == 0 { n * factor } else if n == 0 { 42 } else { n + factor }
+        }
+        fn main(x: felt252) -> u8 {
+            if x == 0 { choose(200, 2, 0) } else { choose(0, 2, x) }
+        }""", unary(0, 1, PRIME - 1))
+    yield Case("thread_match", """
+        fn main(x: felt252) -> (u32, u32) {
+            let mut count = 0;
+            let value = match x.try_into() {
+                Some(n) => {
+                    let n: u32 = n;
+                    if n == 0 { count += 2; 7 } else { count += 1; n }
+                },
+                None => { count += 3; 11 },
+            };
+            (value, count)
+        }""", unary(0, 1, 2**32 - 1, 2**32, PRIME - 1))
+    yield Case("thread_span", """
+        fn main(x: u32) -> (u32, u32, u32) {
+            let mut words = array![x, 7, 11];
+            let mut result = 0;
+            let mut i = 0;
+            while i < x {
+                match words.pop_front() {
+                    Some(v) => { if v == 7 { result += 2; } else { result += 1; } },
+                    None => { result += 9; break; },
+                };
+                i += 1;
+            };
+            (result, i, words.len())
+        }""", unary(0, 1, 2, 3, 4, 7, 2**32 - 1))
+    yield Case("thread_branch", """
+        fn main(x: felt252) -> (felt252, u32) {
+            let mut s = 0;
+            let v = if x == 0 { s = 1; Some(x + 1) } else { s = 2; None };
+            let y = match v { Some(n) => n + 4, None => x * x };
+            (y, s)
+        }""", unary(0, 1, 31, PRIME - 1))
+
     negatives = {
+        "bad_inline_policy": "#[inline(sometimes)] fn main() {}",
+        "bad_inline_repeat": "#[inline] #[inline(never)] fn main() {}",
+        "inline_recursive": "#[inline(always)] fn f(n:u32)->u32 { if n==0 {0} else {f(n-1)} } fn main()->u32 {f(3)}",
+        "moved_into_match": """
+            fn main(x: felt252) -> u32 {
+                let data = array![x];
+                let maybe = if x == 0 { Some(data) } else { None };
+                match maybe { Some(_) => data.len(), None => 0 }
+            }""",
         "bad_syntax": "fn main(x: felt252) -> felt252 { x + }",
         "wrong_result": "fn main() -> bool { 0 }",
         "negative_u8": "fn main() -> u8 { -1 }",
