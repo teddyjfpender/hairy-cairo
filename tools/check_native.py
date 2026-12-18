@@ -25,6 +25,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import sha256_file  # noqa: E402
 from check_sierra import CORPUS, ROOT, casm  # noqa: E402
+from sierra_diff import first_differences  # noqa: E402
 
 GAS = 1 << 40
 MODES = ("unmetered", "metered")
@@ -269,7 +270,11 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             raise Failed("source changed during compilation")
         results["exact"] = our.read_bytes() == base.read_bytes()
         results["without_debug_names"] = canonical(reference, False) == canonical(local, False)
-        results["renumbered"] = canonical(reference, True, keep_names=True) == canonical(local, True, keep_names=True)
+        native_ids = canonical(local, True, keep_names=True)
+        reference_ids = canonical(reference, True, keep_names=True)
+        results["renumbered"] = native_ids == reference_ids
+        if not results["renumbered"]:
+            results["first_differences"] = first_differences(native_ids, reference_ids, source)
         results["renumbered_without_names"] = canonical(reference, True) == canonical(local, True)
         stage = "execution"
         rows = []

@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+import tempfile
 from unittest import TestCase, main
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +20,43 @@ def passing(name, mode, exact=True):
     return dict(status="pass", renumbered=exact, samples=[
         native.measurement(inputs, got, ref, metered) for inputs in native.sample_inputs(name)
     ])
+
+
+class TestSourceDifferences(TestCase):
+    def test_every_section_and_utf8_source_anchor(self):
+        program = {
+            "type_declarations": [{"long_id": {"generic_args": [], "generic_id": "felt252"}}],
+            "libfunc_declarations": [{"long_id": {"generic_args": [{"Type": {"id": 0}}],
+                                                  "generic_id": "store_temp"}}],
+            "funcs": [{"id": {"debug_name": "example::sum::{loop#0}"}, "entry_point": 0}],
+            "statements": [{"Invocation": {"libfunc_id": {"id": 0}, "args": [{"id": 1}]}}, {"Return": []}]}
+        upstream = deepcopy(program)
+        upstream["type_declarations"][0]["long_id"]["generic_id"] = "u64"
+        upstream["libfunc_declarations"][0]["long_id"]["generic_id"] = "dup"
+        upstream["funcs"][0]["id"]["debug_name"] = "core::other"
+        upstream["statements"][0]["Invocation"]["args"][0]["id"] = 2
+        source = '// π fn sum()\nfn sum() { "fn sum()" }'.encode()
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "example.cairo"
+            path.write_bytes(source)
+            rows = native.first_differences(program, upstream, path)
+            self.assertEqual(rows.keys(), program.keys())
+            for row in rows.values():
+                decl = row["locations"]["native"]["declaration"]
+                self.assertEqual(decl["line"], 2)
+                self.assertEqual(decl["bytes"], [source.index(b"sum", 14), source.index(b"sum", 14)+3])
+                self.assertNotIn("declaration", row["locations"]["reference"])
+            self.assertEqual(rows["statements"]["pointer"], "/statements/0/Invocation/args/0/id")
+            self.assertEqual((rows["statements"]["native"], rows["statements"]["reference"]), (1, 2))
+            self.assertFalse(native.first_differences(program, program, path))
+            shorter = dict(program, statements=program["statements"][:1])
+            row = native.first_differences(shorter, program, path)["statements"]
+            self.assertEqual(row["pointer"], "/statements/1")
+            self.assertNotIn("native", row)
+            self.assertIsNone(row["locations"]["native"])
+            path.write_bytes(source + b"\nfn sum() {}")
+            row = native.first_differences(program, upstream, path)["funcs"]
+            self.assertNotIn("declaration", row["locations"]["native"])
 
 
 class TestNativeFloor(TestCase):
