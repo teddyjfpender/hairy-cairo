@@ -71,8 +71,16 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
                 case stringAt ["config", "override", name, "edition"] fields of
                   Nothing -> stringAt ["config", "global", "edition"] fields
                   present -> present
+              features name =
+                let flags prefix = Map.fromList [(flag, value) | (key, Scalar value) <- fields,
+                      [flag] <- [drop (length prefix) key], take (length prefix) key == prefix]
+                    global = flags ["config", "global", "experimental_features"]
+                    local = flags ["config", "override", name, "experimental_features"]
+                 in Map.keysSet (Map.filter (== "true") (local <> global))
           crates <- forM roots $ \case
-            ([name], Quoted dir) -> (name,) <$> library name (settings name) (base </> T.unpack dir </> "lib.cairo")
+            ([name], Quoted dir) -> do
+              crate <- library name (settings name) (base </> T.unpack dir </> "lib.cairo")
+              pure (name, crate {crateFeatures = features name})
             _ -> problem "expected a named Cairo crate root directory"
           case crates of
             [] -> problem "missing [crate_roots] in cairo_project.toml"
@@ -84,6 +92,12 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
           let edition = fromMaybe "2023_01" (stringAt ["package", "edition"] fields)
               entry = fromMaybe "src/lib.cairo" (stringAt ["lib", "path"] fields)
           main <- library name edition (base </> T.unpack entry)
+          features <- case lookup ["package", "experimental-features"] fields of
+            Nothing -> pure Set.empty
+            Just (Array flags) -> Set.fromList <$> forM flags (\case
+              Quoted flag -> pure flag
+              _ -> problem "expected a quoted experimental feature")
+            _ -> problem "expected an array of experimental features"
           let deps = entries "dependencies" fields
               names = nub [n | (n : _, _) <- deps, n `notElem` ["core", "starknet"]]
               localPath n = case lookup [n] deps of
@@ -92,7 +106,7 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
           libraries <- forM names $ \n -> case localPath n of
             Just dir -> (n,) <$> load active True (base </> T.unpack dir)
             Nothing -> unavailable ("expected local path dependency for " <> n)
-          pure main {crateDependencies = Map.fromList libraries}
+          pure main {crateDependencies = Map.fromList libraries, crateFeatures = features}
         "lib.cairo" -> do
           let stem = takeFileName (if isDirectory then target else base)
           library (T.pack stem) "2023_01" root

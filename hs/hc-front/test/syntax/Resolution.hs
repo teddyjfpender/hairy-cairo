@@ -1,13 +1,15 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project) where
+module Resolution (resolution, project, traits) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
-import HairyCairo.Front.Core (QualName (..))
+import Data.Set qualified as Set
+import HairyCairo.Front.Core (Program (..), QualName (..))
+import HairyCairo.Front.Mono (monomorphise)
 import HairyCairo.Front.Expand (expand, expandWith)
 import HairyCairo.Front.Parser (parseCairo)
 import HairyCairo.Front.Resolve
@@ -68,7 +70,7 @@ project dir = do
       program = "use util::exported as plus; #[cfg(test)] mod missing; mod child; fn main() {}"
       readProject = fmap (>>= expand) (loadProject dir)
   mapM_ createDirectory [src, dep, dep </> "src", core]
-  writeFile rootManifest (package "app" <> "[dependencies]\nutil = { path = 'dep' } # local\n")
+  writeFile rootManifest (package "app" <> "experimental-features = ['negative_impls']\n[dependencies]\nutil = { path = 'dep' } # local\n")
   writeFile depManifest (package "math")
   writeFile (src </> "lib.cairo") program
   writeFile (src </> "child.cairo") "use super::plus; fn f() {}"
@@ -82,7 +84,7 @@ project dir = do
         table <- first show (collectWithCorelib lib crate)
         plus <- first show (resolvePath table ["app", "child"] (Span 0 0) ["plus"])
         viaPrelude <- first show (resolvePath table ["app"] (Span 0 0) ["Hidden"])
-        pure (length (sourceRoots crate) == 2 && plus == ["math", "private", "f"]
+        pure (crateFeatures crate == Set.singleton "negative_impls" && length (sourceRoots crate) == 2 && plus == ["math", "private", "f"]
               && rootFns table == map QualName [["app", "main"], ["app", "child", "f"]]
               && viaPrelude == ["core", "Hidden"] && isJust (lookupSignature table (QualName viaPrelude))
               && Map.notMember (QualName viaPrelude) (items table))
@@ -97,3 +99,49 @@ project dir = do
   legacy <- readProject
   pure (good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
         && isLeft remote && fmap cratePackage legacy == Right (Just (Package "app" "2023_11" False)))
+
+-- The base cases here are independently compilable in cairo-lang 2.19.6.
+-- The gated cases additionally set the corresponding project feature.
+traits :: Bool
+traits = and
+  [ accepts (generic <> "fn main() -> u32 { 7_u32.id() }")
+  , accepts (generic <> "fn main() -> u32 { Identity::<u32>::id(7) }")
+  , accepts (generic <> named <> "fn main() -> u32 { invoke::<T: u32>(7) }")
+  , accepts (single <> "fn invoke<T, +Identity<T>>(x:T) -> T { x.id() }" <> entry)
+  , accepts ("trait Id<T> { fn id(self:T) -> T { self } } impl Impl<A> of Id<A> {} fn main() -> u32 { 7_u32.id() }")
+  , accepts ("trait Read<T> { fn read(self:@T) -> T; } impl Impl<A, +Copy<A>> of Read<A> { fn read(self:@A) -> A { *self } } fn main() -> u32 { 7_u32.read() }")
+  , accepts (convert <> "fn invoke<T, impl I: Convert<T>>(x:T) -> I::Out { I::convert(x) }" <> entry)
+  , accepts (convert <> "fn invoke<T, impl I: Convert<T>, +Drop<T>>(x:T, y:I::Out) -> I::Out { y } fn main() -> u32 { invoke(1_u32, 2) }")
+  , check [] (ambiguous <> named <> "fn main() -> u32 { invoke::<u32, U32>(1) + invoke::<u32, Inc>(1) }") == Right 5
+  , accepts (single <> "impl Alias = U32; fn main() -> u32 { Alias::id(9) }")
+  , rejects (generic <> "impl Alias = Generic<u32>; fn main() -> u64 { Alias::id(7_u64) }")
+  , rejects (ambiguous <> "fn main() -> u32 { 7_u32.id() }")
+  , rejects (identity <> "impl Bad of Identity<u32> {} fn main() {}")
+  , rejects (identity <> "impl Bad of Identity<u32> { fn id(self: u64) -> u64 { self } } fn main() -> u64 { 7_u64.id() }")
+  , rejects (identity <> "impl Loop<T, +Identity<T>> of Identity<T> { fn id(self:T) -> T { self } } fn main() -> u32 { 1_u32.id() }")
+  , rejects (generic <> "fn main() -> u32 { Identity::<u64>::id(7_u32) }")
+  , rejects (convert <> constrained "T")
+  , isRight (check ["associated_item_constraints"] (convert <> constrained "T"))
+  , isLeft (check ["associated_item_constraints"] (convert <> constrained "u64"))
+  , rejects (identity <> negative)
+  , isRight (check ["negative_impls"] (identity <> negative))
+  , isLeft (check ["negative_impls"] (single <> negative))
+  ]
+  where
+    identity = "trait Identity<T> { fn id(self: T) -> T; } "
+    generic = identity <> "impl Generic<T> of Identity<T> { fn id(self:T) -> T { self } } "
+    single = identity <> "impl U32 of Identity<u32> { fn id(self:u32) -> u32 { self } } "
+    ambiguous = single <> "impl Inc of Identity<u32> { fn id(self:u32) -> u32 { self + 1 } } "
+    named = "fn invoke<T, impl I:Identity<T>>(x:T) -> T { I::id(x) } "
+    convert = "trait Convert<T> { type Out; fn convert(self:T) -> Self::Out; } impl Id<A> of Convert<A> { type Out = A; fn convert(self:A) -> A { self } } "
+    entry = "fn main() -> u32 { invoke(7_u32) }"
+    constrained out = "fn invoke<T, impl I:Convert<T>[Out: " <> out <> "]>(x:T) -> T { I::convert(x) } " <> entry
+    negative = "fn invoke<T, -Identity<T>>(x:T) -> T { x } " <> entry
+    accepts = isRight . check []
+    rejects = isLeft . check []
+    check flags source = do
+      syntax <- first show (parseCairo source)
+      let crate = (sourceCrate "program.cairo" source syntax) {crateFeatures = Set.fromList flags}
+      expanded <- first show (expand crate)
+      program <- first show (collect expanded >>= monomorphise)
+      pure (length (progFns program))

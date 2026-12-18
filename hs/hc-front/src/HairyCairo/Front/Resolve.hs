@@ -100,7 +100,8 @@ collectWithCorelib library = collectProject (Just library)
 
 collectProject :: Maybe Index -> Crate Span -> Either FrontError Index
 collectProject library crate = do
-  table <- collectPackages False library crate
+  declarations <- collectPackages False library crate
+  table <- installDefaults declarations
   validateImports table
   when (null (freeFns table)) (outside unknownSpan "no non-generic free function in this crate")
   pure table
@@ -172,6 +173,7 @@ collectPackages library attached crate = do
     -- Roots are enumerated module-first, then recursively in declaration order,
     -- matching find_all_free_function_ids in the pinned Sierra generator.
     addModule unit entry scope table body = do
+      unless library (mapM_ (checkFeatures (crateFeatures unit)) body)
       declared <- foldM (add entry scope False) table body
       foldM (descend unit entry scope) declared body
 
@@ -260,6 +262,9 @@ qualified table scope = \case
 resolvePath :: Index -> [Text] -> Span -> [Text] -> Either FrontError [Text]
 resolvePath table scope sp = start Set.empty scope
   where
+    -- Compiler helper definitions are installed in the user index under
+    -- core::native. Their sibling calls must remain local with HC_CORELIB.
+    indexAt ["core", "native"] = table
     indexAt ns = case corelib table of
       Just library | packageOf ns == "core" -> library
       _ -> table
@@ -378,3 +383,80 @@ validateImports table = do
       _ -> semError sp ("wildcard target is not a module " <> T.intercalate "::" target)
   where
     external target = packageOf target == "core" && not (isJust (corelib table))
+
+-- | Impl items live under the impl's name. A default body keeps the trait's
+-- lexical scope and is instantiated with the impl's concrete trait arguments
+-- during type checking. Do this after collecting all declarations so forward
+-- references and imported trait aliases work just like local names.
+installDefaults :: Index -> Either FrontError Index
+installDefaults table = foldM install table (impls table)
+  where
+    install acc (owner@(QualName ns), Definition scope (ItemImpl sp _ _ _ _ path body) _) = do
+      target <- resolve table scope sp (pathIdents path)
+      case Map.lookup target (items table) of
+        Nothing -> pure acc -- Corelib trait signatures may be loaded separately.
+        Just (Definition traitScope (ItemTrait _ _ _ _ _ members) _) -> do
+          let required = fromMaybe [] members
+              allowed = Set.fromList (map traitItemName required)
+              qualifiedName child = QualName (ns ++ [child])
+          forM_ (fromMaybe [] body) $ \member -> case itemName member of
+            Just (name, _) | Set.notMember name allowed ->
+              semError (itemAnn member) (name <> " is not a member of " <> nameText target)
+            _ -> pure ()
+          foldM (add owner traitScope qualifiedName) acc required
+        Just _ -> semError sp ("expected a trait, found " <> nameText target)
+    install acc _ = pure acc
+    add owner traitScope qualify acc member = do
+      let q = qualify (traitItemName member)
+      case (member, Map.lookup q (items acc)) of
+        (TraitFunction a attrs fn (Just body), Nothing) ->
+          let def = Definition traitScope (ItemFunction a attrs VisDefault fn body) VisPub
+           in pure acc {items = Map.insert q def (items acc)}
+        (_, Nothing) -> semError (location member) ("missing " <> traitItemName member <> " in " <> nameText owner)
+        (TraitFunction _ _ signature _, Just (Definition _ (ItemFunction sp _ _ fn _) _)) -> do
+          let params = map (\(Param _ mods name _) -> (ModRef `elem` mods, identText name)) . fnParams
+              genericNames = map genericName . fromMaybe [] . fnGenerics
+              genericName = \case
+                GPType _ n -> Just (identText n)
+                GPConst _ n _ -> Just (identText n)
+                GPImplNamed _ n _ _ -> Just (identText n)
+                _ -> Nothing
+          unless (params signature == params fn && genericNames signature == genericNames fn
+                  && (not (fnNoPanic signature) || fnNoPanic fn))
+            (semError sp ("method does not match trait signature " <> nameText q))
+          pure acc
+        (TraitType {}, Just (Definition _ ItemTypeAlias {} _)) -> pure acc
+        (TraitConst {}, Just (Definition _ ItemConst {} _)) -> pure acc
+        (TraitImpl {}, Just (Definition _ ItemImplAlias {} _)) -> pure acc
+        _ -> semError (location member) ("incorrect trait member kind " <> nameText q)
+    location = \case
+      TraitFunction sp _ _ _ -> sp
+      TraitType sp _ _ _ -> sp
+      TraitConst sp _ _ _ -> sp
+      TraitImpl sp _ _ _ -> sp
+
+-- Experimental features belong to one crate. A local dependency enabling
+-- negative impls does not implicitly enable them in its parent project.
+checkFeatures :: Set Text -> Item Span -> Either FrontError ()
+checkFeatures flags = \case
+  ItemFunction _ _ _ fn _ -> check (fnGenerics fn)
+  ItemExternFunction _ _ _ fn -> check (fnGenerics fn)
+  ItemExternType _ _ _ _ ps -> check ps
+  ItemTrait _ _ _ _ ps body -> check ps >> mapM_ trait (fromMaybe [] body)
+  ItemImpl _ _ _ _ ps _ body -> check ps >> mapM_ (checkFeatures flags) (fromMaybe [] body)
+  ItemImplAlias _ _ _ _ ps _ -> check ps
+  ItemStruct _ _ _ _ ps _ -> check ps
+  ItemEnum _ _ _ _ ps _ -> check ps
+  ItemTypeAlias _ _ _ _ ps _ -> check ps
+  _ -> pure ()
+  where
+    trait (TraitFunction _ _ fn _) = check (fnGenerics fn)
+    trait (TraitType _ _ _ ps) = check ps
+    trait _ = pure ()
+    check ps = forM_ (fromMaybe [] ps) $ \case
+      GPImplNamed sp _ _ (Just _) -> require sp "associated_item_constraints"
+      GPImplAnonymous sp _ (Just _) -> require sp "associated_item_constraints"
+      GPNegativeImpl sp _ -> require sp "negative_impls"
+      _ -> pure ()
+    require sp feature = unless (Set.member feature flags) $
+      semError sp ("experimental feature " <> feature <> " is disabled for this crate")
