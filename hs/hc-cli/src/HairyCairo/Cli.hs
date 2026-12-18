@@ -208,6 +208,8 @@ compiledArtifacts :: BS.ByteString -> Program -> FilePath -> Maybe (Map Int Int)
 compiledArtifacts bytes prog out entries (CompileOutputs cert v1 claims metaOut useGas irOut _) = do
   when (entries /= Nothing && (not useGas || v1 /= Nothing || claims /= Baseline))
     (Left (Failure "entry costs require metering and exclude ordinary v1 certificates and claims"))
+  when ((cert /= Nothing || v1 /= Nothing) && Registry.usesSierraExtensions prog)
+    (Left (Unsupported "certificates unavailable for Sierra extensions such as enum_match_v2"))
   let compile = maybe (compileProgramWithGas useGas) compileProgramWithEntryCosts entries
   compiled <- case compile prog of
     Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
@@ -306,10 +308,14 @@ execute = \case
             , "functions" .= length (sectionFunctions p)
             ]))
   CertCasm sierra casm out -> do
+    bytes <- BS.readFile sierra
     parsed <- eitherDecodeFileStrict casm
-    case parsed of
-      Left err -> pure (Left (Failure err))
-      Right (Artifact bytecode placed) -> do
+    case (readSierra bytes, parsed) of
+      (Left err, _) -> pure (Left (Failure err))
+      (Right p, _) | Registry.usesSierraExtensions p ->
+        pure (Left (Unsupported "certificates unavailable for Sierra extensions such as enum_match_v2"))
+      (_, Left err) -> pure (Left (Failure err))
+      (_, Right (Artifact bytecode placed)) -> do
         -- Re-derive each size from the decoded word, so a wrong upstream size is caught by the
         -- checker rather than copied into the certificate.
         let word (Placed pc _) = case drop pc bytecode of
@@ -322,7 +328,7 @@ execute = \case
         case traverse word placed of
           Left err -> pure (Left err)
           Right instructions -> do
-            inputSha <- digest sierra
+            let inputSha = digestBytes (LBS.fromStrict bytes)
             outputSha <- digest casm
             let cert = casmEncodingCertificate inputSha outputSha instructions
             Right () <$ writeArtifacts [sierra,casm] [(out,Data.Aeson.encode cert <> "\n")]

@@ -143,6 +143,12 @@ libfuncCosts reg lf = case lfKind lf of
   KStructConstruct -> zero
   KStructDeconstruct _ -> zero
   KEnumInit _ _ -> zero
+  KEnumMatchV2 boxed fields -> pure $ case length fields of
+    0 -> []
+    1 -> [regular mempty]
+    2 -> replicate 2 (regular (steps (if boxed then 2 else 1)))
+    n -> [regular (steps (cells + 1 + fromEnum (i /= 0))) |
+          (i,cells) <- zip [0 :: Int ..] (enumMatchV2ApChanges boxed n)]
   KEnumMatch _ -> pure $ case length (sigBranches (lfSig lf)) of
     0 -> []
     1 -> [regular mempty]

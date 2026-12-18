@@ -94,6 +94,8 @@ data CompiledProgram = CompiledProgram
   , cpBytecode :: ![Integer]
   -- ^ As upstream prints it: immediates signed.
   , cpMetadata :: !Metadata
+  , cpUsesSierraExtensions :: !Bool
+  -- ^ Later Sierra extensions are outside the pinned certificate format.
   }
   deriving stock (Eq, Show)
 
@@ -175,7 +177,7 @@ compileUsing solve prog = do
   bytecode <- either (Left . AssemblyError) (Right . concat) (traverse instrWords relocated)
   retWord <- either (Left . AssemblyError) Right (instrWords retInstr)
   let tail' = concat [retWord <> csValues seg | (_, seg) <- csSegments consts]
-  pure (CompiledProgram relocated infos (bytecode <> tail') md)
+  pure (CompiledProgram relocated infos (bytecode <> tail') md (usesSierraExtensions prog))
   where
     relocate starts codeEnd consts relocs idx pc i = case Map.lookup (idx :: Int) relocs of
       Nothing -> Right i

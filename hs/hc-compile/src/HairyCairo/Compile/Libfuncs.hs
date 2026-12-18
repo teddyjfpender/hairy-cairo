@@ -12,7 +12,8 @@ module HairyCairo.Compile.Libfuncs
 
 import Control.Monad (foldM, forM_, unless, when)
 import Data.Maybe (fromMaybe)
-import HairyCairo.Casm.Assembly (Body (..), CasmInstr, instr)
+import HairyCairo.Casm.Assembly (Body (..), CasmInstr (..), instr)
+import HairyCairo.Casm.Hint (Hint (..))
 import HairyCairo.Casm.Builder
 import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Instruction (Register (..))
@@ -51,6 +52,7 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KStructDeconstruct t -> structDeconstruct ctx t
   KEnumInit idx n -> enumInit ctx idx n
   KEnumMatch t -> enumMatch ctx t
+  KEnumMatchV2 boxed fields -> enumMatchV2 ctx boxed fields
   KUintConst c -> constant ctx c
   KUintToFelt -> identity ctx
   KUintWideMul -> smallWideMul ctx
@@ -245,6 +247,65 @@ boxedEnum ctx fields = do
   mapM_ check offsets
   adjusted <- maybe (Left invalid) Right (cellApplyKnown (length prefix) base)
   enumDispatch ctx (CellRef Ap (-1)) prefix [[[addWithConst adjusted k]] | k <- offsets]
+
+-- Cairo 2.22 enum_match_v2 uses a balanced selection tree for three
+-- or more variants. Hints choose a path, and every leaf independently
+-- asserts the selector before exposing the right-aligned payload.
+enumMatchV2 :: Ctx -> Bool -> [TypeId] -> Result
+enumMatchV2 ctx _ [] = buildFromCasm ctx (fail' >> pure [])
+enumMatchV2 ctx boxed fields = do
+  sizes <- traverse (sized ctx) fields
+  let largest = maximum sizes
+      padding = map (largest -) sizes
+      count = length fields
+      invalid = InvalidArgument "malformed enum_match_v2 argument"
+      require = maybe (Left invalid) Right
+      adjust n = traverse (require . exprApplyKnown n)
+  (selector,prefix,payloads) <- if boxed then do
+      ptr <- one1 ctx
+      (base,offset) <- require (toDerefWithOffset ptr)
+      when (count >= 2 && (offset < -32768 || offset > 32767)) (Left invalid)
+      let readTag = instr (AssertEq (CellRef Ap 0) (ResDoubleDeref base (fromInteger offset))) True
+          payload pad = [addWithConst base (offset + 1 + toInteger pad)]
+      pure (CellRef Ap (-1), [readTag | count >= 2], map payload padding)
+    else case refCells ctx of
+      [EDeref tag : body] | length body == largest -> pure (tag, [], map (`drop` body) padding)
+      _ -> Left invalid
+  -- Shift references *per branch*. A non-power-of-two search has
+  -- different depths and can leave a payload at different AP offsets.
+  values <- sequence (zipWith adjust (enumMatchV2ApChanges boxed count) payloads)
+  let outputs = map (:[]) values
+  if count < 3
+    then enumDispatch ctx selector prefix outputs
+    else do
+      targets <- traverse target (drop 1 (invBranches (cxInvocation ctx)))
+      (code,links) <- search count targets selector 0 count (length prefix)
+      build ctx (prefix <> code) links outputs
+  where
+    target (BranchInfo (ToStatement s) _) = Right s
+    target _ = Left (InvalidArgument "expected a non-fallthrough enum branch")
+    -- Emit larger indices first, leaving variant 0 at fallthrough. A
+    -- subtree with k leaves, all jumping, has 2k leaf instructions plus
+    -- k-1 splits. Each instruction occupies two words.
+    search count targets tag lo hi pc
+      | hi - lo == 1 =
+          let checkTag = instr (AssertEq tag (ResImm (toInteger (variantSelector count lo)))) False
+          in case targets of
+            [] | lo == 0 -> Right ([checkTag],[])
+            [s] -> Right ([checkTag,instr (Jump True (Imm 0)) False], [Reloc (pc+1) (RelStatement s)])
+            _ -> Left (Internal "enum_match_v2 relocation count")
+      | otherwise = do
+          let mid = lo + (hi - lo) `div` 2
+              (left,right) = splitAt (mid - max 1 lo) targets
+              k = hi - mid
+              threshold = toInteger (variantSelector count (mid - 1))
+              choice = CellRef Ap 0
+              comparison = Hint "TestLessThanOrEqual" [("lhs",ResImm threshold),("rhs",ResDeref tag)] [("dst",choice)]
+              split = CasmInstr (Jnz choice (Imm (6 * toInteger k))) True [comparison]
+          next <- maybe (Left (InvalidArgument "enum selector AP offset overflow")) Right (cellApplyKnown 1 tag)
+          (upper,uRel) <- search count right next mid hi (pc + 1)
+          (lower,lRel) <- search count left next lo mid (pc + 3*k)
+          pure (split : upper <> lower, uRel <> lRel)
 
 enumDispatch :: Ctx -> CellRef -> [CasmInstr] -> [[[CellExpr]]] -> Result
 enumDispatch ctx selector prefix outputs = do

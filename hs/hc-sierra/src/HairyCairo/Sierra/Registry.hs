@@ -28,6 +28,8 @@ module HairyCairo.Sierra.Registry
   , Registry (..)
   , RegistryError (..)
   , supportedGenericLibfuncs
+  , usesSierraExtensions
+  , enumMatchV2ApChanges
   , buildRegistry
   , lookupType
   , lookupLibfunc
@@ -163,6 +165,8 @@ data Kind
   | KEnumInit !Int !Int
   -- ^ Variant index, variant count.
   | KEnumMatch !TypeId
+  | KEnumMatchV2 !Bool ![TypeId]
+  -- ^ Boxed input and payload types, with any snapshots applied.
   | KUintConst !Integer
   | KUintOverflowingAdd !UintWidth
   | KUintOverflowingSub !UintWidth
@@ -493,11 +497,20 @@ builtinTypes =
   , "Secp256k1Point", "Secp256r1Point", "Sha512StateHandle"
   ]
 
+-- Keep extensions introduced after the pinned 2.19.6 release out of its
+-- libfunc inventory. They have their own compatibility tests and cannot
+-- inherit existing certificate claims for similarly named operations.
+sierraExtensions :: Set String
+sierraExtensions = Set.singleton "enum_match_v2"
+
+usesSierraExtensions :: Program -> Bool
+usesSierraExtensions = any ((`Set.member` sierraExtensions) . longGeneric . ldLong) . progLibfuncs
+
 -- | Builds the registry, rejecting the first unsupported libfunc (in declaration order), then
 -- the first unsupported type.
 buildRegistry :: Program -> Either RegistryError Registry
 buildRegistry p = do
-  case find (\d -> longGeneric (ldLong d) `Set.notMember` supportedGenericLibfuncs) (progLibfuncs p) of
+  case find (\d -> longGeneric (ldLong d) `Set.notMember` (supportedGenericLibfuncs <> sierraExtensions)) (progLibfuncs p) of
     Just d -> Left (Unsupported (longGeneric (ldLong d)) (libfuncName p (ldId d)))
     Nothing -> pure ()
   types <- foldM addType Map.empty (progTypes p)
@@ -664,6 +677,19 @@ isqrt n
 -- | Upstream @get_variant_selector@.
 variantSelector :: Int -> Int -> Int
 variantSelector n i = if n <= 2 then i else (n - i) * 2 - 1
+
+-- | Cairo 2.22 allocates one AP cell per search level and one extra to
+-- read a boxed selector. An odd range puts its smaller half first.
+enumMatchV2ApChanges :: Bool -> Int -> [Int]
+enumMatchV2ApChanges boxed n
+  | n <= 2 = replicate n base
+  | otherwise = descend n base
+  where
+    base = fromEnum (boxed && n >= 2)
+    descend 1 depth = [depth]
+    descend size depth =
+      let first = size `div` 2
+      in descend first (depth + 1) <> descend (size - first) (depth + 1)
 
 -- | The cells of a @Const<...>@ type, as upstream @extract_const_value@ lays them out.
 constValues :: Registry -> TypeId -> Either String [Integer]
@@ -840,6 +866,11 @@ specialise layouts r name (LongId g args) =
     structMembers t = entry t >>= \e -> case teCore e of
       TyStruct ms -> pure ms
       _ -> bad "not a struct"
+    matchV2 = do
+      t <- single
+      entry t >>= \e -> case teCore e of
+        TyBox inner -> (,) True <$> boxedVariants inner
+        _ -> (,) False <$> boxedVariants t
     boxedVariants t = entry t >>= \e -> case teCore e of
       TySnapshot inner -> enumVariants inner >>= traverse snapshotOf
       _ -> enumVariants t
@@ -1070,6 +1101,7 @@ specialise layouts r name (LongId g args) =
           pure (KEnumInit (fromInteger i) (length vs))
         _ -> bad "expected an enum type and an index"
       "enum_match" -> KEnumMatch <$> single
+      "enum_match_v2" -> uncurry KEnumMatchV2 <$> matchV2
       "enum_snapshot_match" -> KEnumMatch <$> single
       "u128_guarantee_mul" -> noArgs >> pure KU128GuaranteeMul
       "u128_mul_guarantee_verify" -> noArgs >> pure KU128MulGuaranteeVerify
@@ -1325,6 +1357,17 @@ specialise layouts r name (LongId g args) =
           vs <- enumVariants e
           pure (nonBranch [vs !! fromInteger i] [OutVar e (Deferred DGeneric)] (SApKnown True))
         _ -> bad "expected an enum type and an index"
+      "enum_match_v2" -> do
+        t <- single
+        (boxed, fields) <- matchV2
+        let newOnly = length fields < (if boxed then 2 else 3)
+            branch ty = do
+              out <- if boxed then builtinOut <$> boxOf ty else do
+                z <- zero ty
+                pure (OutVar ty (if z then ZeroSized else PartialParam 0))
+              pure (BranchSig [out] (SApKnown newOnly))
+        bs <- traverse branch fields
+        pure (Signature [t] bs (if null bs then Nothing else Just 0))
       "enum_match" -> do
         e <- single
         vs <- enumVariants e

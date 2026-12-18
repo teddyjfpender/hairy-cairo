@@ -55,18 +55,23 @@ import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
 import HairyCairo.Sierra.Program
-import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize)
+import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize, usesSierraExtensions)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
 
 -- | The M0 envelope over this compiler's own output words (not over an upstream artifact).
 encodingCertificate :: Text -> Text -> CompiledProgram -> Either String Value
 encodingCertificate inputSha outputSha compiled = do
+  rejectExtensions (cpUsesSierraExtensions compiled)
   placed <- traverse place (cpInstructions compiled)
   pure (casmEncodingCertificate inputSha outputSha placed)
   where
     place i = instrWords i >>= \case
       (w : _) -> Right (PlacedWord w (opSize i))
       [] -> Left "an instruction assembled to no words"
+
+rejectExtensions :: Bool -> Either String ()
+rejectExtensions True = Left "certificates unavailable for Sierra extensions such as enum_match_v2"
+rejectExtensions False = Right ()
 
 -- | The format string.
 v1Format :: Text
@@ -357,6 +362,7 @@ v1Certificate = v1CertificateWith Baseline
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
 v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateWith claims prog compiled = do
+  rejectExtensions (usesSierraExtensions prog || cpUsesSierraExtensions compiled)
   registry <- either (Left . show) Right (buildRegistry prog)
   let sizeOf t = maybe (Left ("no size for parameter type " <> typeName prog t)) Right (typeSize registry t)
       function f = do

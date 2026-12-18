@@ -63,6 +63,7 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KStructDeconstruct _ -> one 0
   KEnumInit _ _ -> one 0
   KEnumMatch _ -> known (map (const 0) (sigBranches (lfSig lf)))
+  KEnumMatchV2 boxed fields -> known (enumMatchV2ApChanges boxed (length fields))
   KUintConst _ -> one 0
   KUintToFelt -> one 0
   KUintWideMul -> one 0
