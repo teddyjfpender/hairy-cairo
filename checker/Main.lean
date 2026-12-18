@@ -33,6 +33,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   function upstream emits for the original Sierra (`HairyCairoChecker/Opt/O1.lean`).
 * `hc-check casm-superopt <sierra> <old> <new> <certificate>` checks
   unmetered loop rewrites and exact stack compaction, including hints.
+  The metered format permits only stack compaction on gas-marked CASM.
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
   `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).

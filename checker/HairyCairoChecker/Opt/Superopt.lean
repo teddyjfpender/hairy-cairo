@@ -84,19 +84,33 @@ private def backEdge (d : Doc) (f : Fn) (cut : Nat) : Bool :=
     | .jump (.imm k) true | .jnz (.imm k) _ => k < 0 && (pc+k : Int) == cut
     | _ => false
 
-/-- Require a nonempty set of unique changes, exact claims for loop cuts,
-unmetered source, and a replay of every function in layout order. -/
+/-- Replay every function in layout order. Metered witnesses may only
+combine stack advances and attach increments to assertions. Loop cuts
+and all search transformations require the unmetered format. -/
 def check (s old new cert : Json) : Except String String := do
   unless (← s.getObjValAs? Nat "version") == 1 && !(s.getObjVal? "sierra_program").isOk do
     throw "expected Sierra v1"
+  let fmt ← cert.getObjValAs? String "format"
+  let metered := fmt == "hc-cert/casm-metered-pack/v1"
+  unless metered || fmt == "hc-cert/casm-superopt/v1" do throw "unknown superoptimizer format"
   let p ← V1.Sierra.parse s
-  if p.types.any (fun (_,d) => d.generic == "GasBuiltin") then throw "metered Sierra"
+  if !metered && p.types.any (fun (_,d) => d.generic == "GasBuiltin") then throw "metered Sierra"
   let a ← parseDoc old
   let b ← parseDoc new
-  validateDoc p s old a
-  validateDoc p s new b
+  validateDoc p s old a metered
+  validateDoc p s new b metered
+  if metered then
+    unless b.size < a.size do throw "no metered size reduction"
+    let starts ← old.getObjValAs? (Array Nat) "statements"
+    unless starts.size == p.stmts.size do throw "missing metered statement offsets"
+    for row in (← old.getObjValAs? (Array Json) "functions") do
+      let entry ← row.getObjValAs? Nat "entry_statement"
+      unless starts[entry]? == some (← row.getObjValAs? Nat "entry") do
+        throw "misplaced metered function"
+    if (new.getObjVal? "statements").isOk then throw "stale statement map after compaction"
   sameFunctions a b
   let fs ← cert.getObjValAs? (Array Json) "functions"
+  if metered && !fs.isEmpty then throw "metered loop rewrites disabled"
   let compact ← cert.getObjValAs? (List String) "compact"
   let loops ← fs.toList.mapM fun w => do
     let name ← w.getObjValAs? String "function"
@@ -111,7 +125,7 @@ def check (s old new cert : Json) : Except String String := do
   let all := compact ++ loops.map Prod.fst
   unless !all.isEmpty && all.eraseDups == all && all.all (fun n => (a.fnNamed? n).isSome) do
     throw "empty, duplicate or unknown change"
-  unless cert == Json.mkObj [("format",Json.str "hc-cert/casm-superopt/v1"),
+  unless cert == Json.mkObj [("format",Json.str fmt),
                              ("functions",toJson fs),("compact",toJson compact)] do
     throw "unexpected superoptimizer certificate"
   for (f,g) in a.fns.zip b.fns do

@@ -1,7 +1,7 @@
 import HairyCairoChecker.Opt.O2
 import HairyCairoChecker.SierraCasm.Sierra
 
-/-! Validation shared by unmetered loop rewrites. The certificate never
+/-! Validation shared by loop rewrites and stack compaction. The certificate never
 chooses its input programs. A block is identified by the actual functions
 and every unmodified instruction and branch is checked. -/
 
@@ -47,9 +47,13 @@ def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
       | _ => pure i
     unless same expected i' do throw s!"undeclared instruction change at {pc}"
 
-/-- Validate declared function entries against Sierra and forbid a metered flag. -/
-def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) : Except String Unit := do
-  if let .ok gas := j.getObjVal? "gas" then
+/-- Validate declared function entries against Sierra and the required gas mode.
+Only metered compaction permits a true gas marker, required on both inputs. -/
+def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) (metered : Bool := false) :
+    Except String Unit := do
+  if metered then
+    unless (← j.getObjValAs? Bool "gas") do throw "expected metered CASM"
+  else if let .ok gas := j.getObjVal? "gas" then
     unless gas == Lean.toJson false do throw "metered CASM or invalid gas flag"
   let funcs ← s.getObjValAs? (Array Json) "funcs"
   unless funcs.size == d.fns.length && p.funcs.length == d.fns.length do throw "function count differs"

@@ -74,6 +74,35 @@ pub(crate) struct Evidence<'a> {
     pub(crate) ir: Option<&'a [u8]>,
 }
 
+/// The verifier supplies the cost schedule independently of any candidate.
+pub(crate) fn read_costs(
+    path: Option<&Path>,
+    entries: Option<&BTreeMap<usize, i64>>,
+    target: CairoTarget,
+) -> Result<Option<Vec<u8>>> {
+    let costs = path
+        .map(|path| fs::read(path).with_context(|| format!("reading --costs {}", path.display())))
+        .transpose()?;
+    if let Some(table) = &costs {
+        let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
+        ensure!(doc["upstream"] == target.upstream(), "cost table does not target Cairo {target}");
+        if let Some(budgets) = entries {
+            ensure!(
+                doc["format"] == "hc-meta/gas-costs/v2"
+                    && doc["entry_costs"] == hc_core::entry::rows(budgets),
+                "entry budgets differ from --costs"
+            );
+            ensure!(canonical(&doc)? == *table, "expected canonical v2 gas costs from hc-oracle");
+        } else {
+            ensure!(
+                doc["format"] == "hc-meta/gas-costs/v1" && doc.get("entry_costs").is_none(),
+                "constrained cost tables require --entry-costs"
+            );
+        }
+    }
+    Ok(costs)
+}
+
 impl Policy {
     pub(crate) fn validate(&self, options: &Backend) -> Result<()> {
         if self.require_complete {
@@ -126,36 +155,7 @@ impl Policy {
         let casm = work.path("program.casm.json");
         let cert = work.path("program.cert.json");
         fs::write(&source, inputs.sierra)?;
-        let costs = self
-            .costs
-            .as_ref()
-            .map(|path| {
-                fs::read(path).with_context(|| format!("reading --costs {}", path.display()))
-            })
-            .transpose()?;
-        if let Some(table) = &costs {
-            let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
-            ensure!(
-                doc["upstream"] == target.upstream(),
-                "cost table does not target Cairo {target}"
-            );
-            if let Some(budgets) = entries {
-                ensure!(
-                    doc["format"] == "hc-meta/gas-costs/v2"
-                        && doc["entry_costs"] == hc_core::entry::rows(budgets),
-                    "entry budgets differ from --costs"
-                );
-                ensure!(
-                    canonical(&doc)? == *table,
-                    "expected canonical v2 gas costs from hc-oracle"
-                );
-            } else {
-                ensure!(
-                    doc["format"] == "hc-meta/gas-costs/v1" && doc.get("entry_costs").is_none(),
-                    "constrained cost tables require --entry-costs"
-                );
-            }
-        }
+        let costs = read_costs(self.costs.as_deref(), entries, target)?;
         inputs.compare_backend(&work, &source, entries, target)?;
         ensure!(fs::read(&source)? == inputs.sierra, "hc-hs changed its Sierra input");
         fs::write(&casm, inputs.casm)?;

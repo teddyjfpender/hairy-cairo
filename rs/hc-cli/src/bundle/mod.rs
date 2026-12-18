@@ -1,4 +1,4 @@
-//! An unmetered off-chain build and its independent replay. Replay only
+//! An off-chain build and its independent replay. Replay only
 //! needs the lowering backend and checker (plus the source front end for
 //! Cairo). Optimizer binaries and paths mentioned by certificates are never
 //! used when verifying a bundle.
@@ -7,7 +7,7 @@ mod propose;
 mod store;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -42,8 +42,18 @@ pub(crate) struct Options {
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
     /// Select the off-chain, unmetered execution model explicitly.
-    #[arg(long, required = true)]
+    #[arg(long, required_unless_present = "preserve_gas", conflicts_with = "preserve_gas")]
     no_gas: bool,
+    /// Preserve the original metered Sierra and charges. Only checked
+    /// stack compaction is enabled. Requires complete lowering evidence.
+    #[arg(long, requires = "costs")]
+    preserve_gas: bool,
+    /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
+    #[arg(long, requires = "preserve_gas")]
+    costs: Option<PathBuf>,
+    /// Optional Starknet entry budgets for Sierra input. Requires v2 trusted costs.
+    #[arg(long, requires_all = ["preserve_gas", "sierra"])]
+    entry_costs: Option<PathBuf>,
     /// Supply versioned Sierra JSON directly, skipping the Cairo front end.
     #[arg(long, conflicts_with = "frontend")]
     sierra: bool,
@@ -72,8 +82,8 @@ pub(crate) fn run(
     options: &Options,
     verify: bool,
 ) -> Result<(), Failure> {
-    if !options.no_gas {
-        return Err(anyhow!("optimization bundles require --no-gas").into());
+    if options.no_gas == options.preserve_gas || options.preserve_gas != options.costs.is_some() {
+        return Err(anyhow!("choose --no-gas or --preserve-gas --costs <file>").into());
     }
     let mut store = Store::open(dir, verify)?;
     let bytes = if options.sierra {
@@ -82,7 +92,7 @@ pub(crate) fn run(
         frontend_bytes(
             source,
             options.frontend.unwrap_or(Frontend::Native),
-            false,
+            options.preserve_gas,
             options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
         )?
         .bytes
@@ -127,32 +137,42 @@ fn check(store: &Store, stage: &str, files: &[&str], verdict: &str) -> Result<()
 // compared. A path-prefixed success message cannot stand in for a receipt.
 // Recreate this evidence on every replay, preserving existing v1 bundles.
 fn check_complete(
-    store: &Store,
+    store: &mut Store,
     stage: &str,
     names: [&str; 3],
     reject_external: bool,
+    costs: Option<&[u8]>,
 ) -> Result<()> {
     let [s, c, t] = names;
     let evidence = Evidence {
         sierra: store.bytes(s)?,
         casm: store.bytes(c)?,
         cert: store.bytes(t)?,
-        meta: None,
+        meta: costs.map(|_| store.bytes("base.meta.json")).transpose()?,
         ir: None,
     };
-    let output = Command::new(tool("HC_CHECK", "hc-check"))
-        .arg("sierra-casm-complete")
-        .args(names.map(|name| store.path(name)))
-        .args(["--no-gas", "--json"])
-        .output()
-        .context("cannot run hc-check (set HC_CHECK)")?;
+    let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
+    cmd.arg("sierra-casm-complete").args(names.map(|name| store.path(name)));
+    if let Some(table) = costs {
+        // Do not supply the cost table from the bundle. On replay a
+        // fresh caller-selected table must agree with the bound receipt.
+        let trusted = store.path("trusted.costs.json");
+        fs::write(&trusted, table)?;
+        cmd.arg("--meta").arg(store.path("base.meta.json")).arg("--costs").arg(trusted);
+    } else {
+        cmd.arg("--no-gas");
+    }
+    let output = cmd.arg("--json").output().context("cannot run hc-check (set HC_CHECK)")?;
     ensure!(
         output.status.success(),
         "hc-check rejected {stage} lowering ({}): {}",
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    let scopes = evidence.verify_receipt(&output.stdout, None, reject_external)?;
+    let scopes = evidence.verify_receipt(&output.stdout, costs, reject_external)?;
+    if costs.is_some() {
+        store.put("base.receipt.json", output.stdout)?;
+    }
     eprintln!("{stage} Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
     Ok(())
 }
@@ -164,13 +184,34 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
             Failure::Unsupported(why) => anyhow!("{why}"),
             Failure::Other(err) => err,
         })?;
-    let code = hc_compile::compile_with_gas(&program, false).map_err(|e| anyhow!("{e}"))?;
+    let metered = options.preserve_gas;
+    ensure!(!metered || stage == "base", "metered Sierra rewrite forbidden");
+    let entries = options
+        .entry_costs
+        .as_ref()
+        .map(|path| -> Result<_> {
+            hc_core::entry::parse(&fs::read_to_string(path)?)
+                .map_err(anyhow::Error::msg)
+                .context("invalid --entry-costs")
+        })
+        .transpose()?;
+    let costs = crate::checked::read_costs(options.costs.as_deref(), entries.as_ref(), target)?;
+    let code = if let Some(budgets) = &entries {
+        hc_compile::compile_with_entry_costs(&program, budgets)
+    } else {
+        hc_compile::compile_with_gas(&program, metered)
+    }
+    .map_err(|e| anyhow!("{e}"))?;
+    if metered {
+        let meta = certificate::gas_meta_for(target, &program, &code, bytes);
+        store.put("base.meta.json", crate::canonical(&meta)?)?;
+    }
     let casm = certificate::casm_artifact(&code, PRODUCER).map_err(anyhow::Error::msg)?;
     let cert = certificate::v1_for(target, &program, &code, certificate::Claims::Registry)
         .map_err(anyhow::Error::msg)?;
     let scope = cert["scope"].as_str().context("missing certificate scope")?.to_owned();
     ensure!(matches!(scope.as_str(), "complete" | "partial"), "unknown certificate scope");
-    if options.require_complete {
+    if options.require_complete || metered {
         crate::checked::require_complete(&program, &cert)
             .with_context(|| format!("checking {stage} lowering"))?;
     }
@@ -181,11 +222,11 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Res
     store.json(&c, &casm)?;
     store.json(&t, &cert)?;
     if scope == "complete" {
-        check_complete(store, stage, [&s, &c, &t], options.reject_external)?;
+        check_complete(store, stage, [&s, &c, &t], options.reject_external, costs.as_deref())?;
     } else {
         check(store, "sierra-casm", &[&s, &c, &t], "sierra-casm v1 (partial),")?;
     }
-    let ir = match ir::o2_document(&program, &code, false) {
+    let ir = match ir::o2_document(&program, &code, metered) {
         Ok(doc) => {
             ensure!(
                 ir::assemble_o2(&doc, PRODUCER).map_err(anyhow::Error::msg)? == casm,
@@ -238,14 +279,23 @@ fn rewrite(
     doc: &Value,
     stage: &str,
 ) -> Result<Option<Value>> {
-    let Some((ir, cert)) = propose::casm(store, sierra, old, stage)? else { return Ok(None) };
+    let metered = doc["gas"] == true;
+    ensure!(!metered || stage == "superopt", "unavailable metered stage");
+    let Some((ir, cert)) = propose::casm(store, sierra, old, stage, metered)? else {
+        return Ok(None);
+    };
     let new = format!("{stage}.ir.json");
     let proof = format!("{stage}.cert.json");
     ensure!(ir["instructions"] != doc["instructions"], "empty {stage} rewrite");
-    ensure!(
-        ir.get("gas").is_none() && ir.get("statements").is_none(),
-        "unexpected base metadata on rewrite"
-    );
+    ensure!(ir.get("statements").is_none(), "stale statement map on rewrite");
+    if metered {
+        ensure!(
+            ir["gas"] == true && cert["format"] == "hc-cert/casm-metered-pack/v1",
+            "missing gas-preserving evidence"
+        );
+    } else {
+        ensure!(ir.get("gas").is_none(), "unexpected gas metadata on rewrite");
+    }
     if stage == "superopt" {
         let size = ir["code_size"].as_u64().context("missing superoptimizer size")?;
         ensure!(
@@ -279,7 +329,9 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     // Specialized checks use the original statement map. A whole-entry
     // fold consumes that map, so never specialize its output a second time.
     let mut specialized = None;
-    if let Some(doc) = &base.ir {
+    if !options.preserve_gas
+        && let Some(doc) = &base.ir
+    {
         // This cheap filter controls proposal cost only. Both building
         // and replay re-derive the full recurrence from the source.
         let scalar =
@@ -307,7 +359,8 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         }
     }
     let mut chosen = None;
-    if specialized.is_none()
+    if !options.preserve_gas
+        && specialized.is_none()
         && options.through >= Through::O1
         && base.ir.is_some()
         && let Some(candidate) = propose::o1(store)?
@@ -337,7 +390,9 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     };
     let mut casm = base.casm;
     let mut structured = false;
-    let stages: &[(Through, &str)] = if specialized.is_some() {
+    let stages: &[(Through, &str)] = if options.preserve_gas {
+        &[(Through::Superopt, "superopt")]
+    } else if specialized.is_some() {
         &[]
     } else {
         &[
@@ -365,7 +420,8 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     ensure!(!options.require_rewrite || !passes.is_empty(), "no checked rewrite available");
     store.json("output.casm.json", &casm)?;
     let report = json!({
-        "format":"hc-offchain/v1","gas":false,"lowering":scopes,"rewrites":passes,
+        "format": if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
+        "gas":options.preserve_gas,"lowering":scopes,"rewrites":passes,
         "structured":structured,"sierra_sha256":hc_core::sha256_hex(source),
         "output_words":casm["bytecode"].as_array().context("missing bytecode")?.len(),
     });

@@ -166,7 +166,9 @@ fn validate_metadata(v: &Value, starts: &BTreeSet<usize>) -> Option<()> {
             }
         }
         Some(stmts)
-    } else if size == 5 {
+    } else if size == 5 || (size == 6 && v["gas"] == true) {
+        // Optimized metered IR retains its mode. Reusing a base
+        // statement map after changing instruction offsets is invalid.
         None
     } else {
         return None;
@@ -189,7 +191,7 @@ fn validate_metadata(v: &Value, starts: &BTreeSet<usize>) -> Option<()> {
             if f.as_object()?.len() != 5 {
                 return None;
             }
-        } else if statements.is_some() || f.as_object()?.len() != 4 {
+        } else if statements.is_some() || v["gas"] == true || f.as_object()?.len() != 4 {
             return None;
         }
     }

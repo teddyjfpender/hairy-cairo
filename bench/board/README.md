@@ -128,7 +128,11 @@ input in each row. The comparison fork at `953a81e` contributes only where
 it executes with the same result. Each table gives the actual denominator.
 The metered run uses a budget of 2⁴⁰. Rows without a reported gas counter
 are marked `unmeasured`. The gas column describes the `hairy` path. The
-strict path currently has no aggregate speedup in metered mode.
+published strict run above predates [metered stack compaction](../../docs/adr/0042-metered-compaction.md).
+On the original metered lowering the strict arm now tries this final
+pass separately. It requires the same return or panic data, observable
+gas and builtin usage, and rejects increases in steps, bytecode words or
+memory holes. A lower step count alone does not lower the gas charge.
 
 The resource comparison applies [ADR 0009](../../docs/adr/0009-cairo0-parity-north-star.md)
 to each distinct workload. It compares every builtin individually and

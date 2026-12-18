@@ -1,0 +1,232 @@
+"""Check gas-preserving bundles, including both sides of an observed withdrawal boundary."""
+
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from release_corpus import CORPUS  # noqa: E402
+
+GAS = 1 << 40
+EDGES = REPO / f"conformance/profiles/{UPSTREAM_VERSION}/transitions.json"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def call(*cmd, env=None, reject=False):
+    proc = subprocess.run(cmd, capture_output=True, env=env, timeout=180)
+    if (proc.returncode not in ((1, 2, 3) if reject else (0,)) or b"panicked at" in proc.stderr
+            or (reject and b"accepted:" in proc.stdout)):
+        raise RuntimeError(f"{cmd!r} exited {proc.returncode}: {proc.stderr.decode(errors='replace')[:800]}")
+    return proc.stderr if reject else proc.stdout
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def environment(tools):
+    env = dict(os.environ, HC_CHECK=str(tools.check.resolve()), HC_SUPEROPT=str(tools.superopt.resolve()))
+    # A metered build may never reach the unmetered search stages.
+    for name in ("OPT", "O2", "POWER", "UNROLL", "FOLD", "PRODUCT"):
+        env[f"HC_{name}"] = "/unavailable/optimizer"
+    return env
+
+
+def build(tools, source, work, *, entries=None, must_change=False):
+    env = environment(tools)
+    costs, bundle = work / "trusted.json", work / "bundle"
+    extra = ["--entry-costs", entries] if entries is not None else []
+    call(tools.oracle, "gas-costs", source, *extra, "-o", costs)
+    flags = ["--sierra", "--preserve-gas", "--costs", costs, *extra]
+    if must_change:
+        flags.append("--require-rewrite")
+    report = json.loads(call(tools.hc, "optimize", source, "-o", bundle, *flags, env=env))
+    require(report["format"] == "hc-offchain/metered/v1" and report["gas"] is True
+            and report["lowering"] == {"base": "complete"} and report["rewrites"] in ([], ["superopt"]),
+            "unexpected metered optimization route")
+    require(report["sierra_sha256"] == sha256_file(source) == sha256_file(bundle / "base.sierra.json"),
+            "metered Sierra changed")
+    evidence = read(bundle / "base.receipt.json")
+    require(evidence["mode"] == "metered" and evidence["kernel"] is True
+            and evidence["costs_sha256"] == sha256_file(costs)
+            and evidence["meta_sha256"] == sha256_file(bundle / "base.meta.json"),
+            "gas evidence differs")
+    if not report["rewrites"]:
+        require((bundle / "base.casm.json").read_bytes() == (bundle / "output.casm.json").read_bytes(),
+                "decline must return the original code")
+    else:
+        witness = read(bundle / "superopt.cert.json")
+        require(witness["format"] == "hc-cert/casm-metered-pack/v1" and witness["compact"]
+                and witness["functions"] == [], "unexpected metered witness")
+        require(len(read(bundle / "base.casm.json")["bytecode"]) > report["output_words"],
+                "metered rewrite did not reduce bytecode")
+    # Replay against a caller-selected table without any proposer or oracle.
+    offline = dict(env, HC_SUPEROPT="/unavailable/superopt", HC_ORACLE="/unavailable/oracle",
+                   HC_HS="/unavailable/hs")
+    verify = [tools.hc, "verify", bundle, "--against", source, *flags]
+    require(json.loads(call(*verify, env=offline)) == report, "different metered replay")
+    return report, bundle, verify
+
+
+def execute(runner, source, casm, args, budget):
+    argv = [value for arg in args for value in ("--arg", str(arg))]
+    if casm is not None:
+        argv += ["--casm", casm]
+    result = subprocess.run([runner, "run", source, *argv, "--available-gas", str(budget)],
+                            capture_output=True, timeout=180)
+    if result.returncode == 1 and result.stderr.strip() == b"Error: Not enough gas to call function.":
+        return {"status": "entry-refusal"}
+    require(result.returncode == 0, f"{source}, {budget}: {result.stderr[:500]!r}")
+    row = json.loads(result.stdout)
+    require(row["gas"] is True and row["status"] in ("panic", "success"), "invalid metered result")
+    require(isinstance(row["values"], list) and isinstance(row["builtins"], dict)
+            and row["steps"] > 0 and row["memory_holes"] >= 0, "invalid VM resources")
+    return {k: row[k] for k in ("status", "values", "gas_counter", "gas_consumed", "builtins",
+                                "steps", "memory_holes", "bytecode_len")}
+
+
+def compare(runner, source, bundle, args, budget):
+    # The baseline is upstream's ordinary lowering executed directly,
+    # without passing through our own assembler.
+    old = execute(runner, source, None, args, budget)
+    new = execute(runner, source, bundle / "output.ir.json", args, budget)
+    label = f"{source}, {args}, gas {budget}"
+    require(old["status"] == new["status"], f"{label}: different status")
+    if old["status"] == "entry-refusal":
+        return {"args": args, "budget": budget, **old}
+    for k in ("values", "gas_counter", "gas_consumed", "builtins"):
+        require(old[k] == new[k], f"{label}: different {k}")
+    for k in ("steps", "memory_holes", "bytecode_len"):
+        require(old[k] >= new[k], f"{label}: regression in {k}")
+    return {"args": args, "budget": budget, **{k: old[k] for k in ("status", "gas_counter", "gas_consumed", "builtins")},
+            "values_sha256": sha256(json.dumps(old["values"], separators=(",", ":")).encode()).hexdigest(),
+            **{k: [old[k], new[k]] for k in ("steps", "memory_holes", "bytecode_len")}}
+
+
+def challenge(tools, source, work, bundle, verify):
+    env = environment(tools)
+    # A forged field must be rejected even with the manifest hashes resealed.
+    original = {p.name: p.read_bytes() for p in bundle.iterdir()}
+    count = 0
+
+    def reject(file, edit, *, direct=True):
+        nonlocal count
+        changed = json.loads(original[file])
+        edit(changed)
+        data = (json.dumps(changed, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+        require(json.loads(original[file]) != changed, f"vacuous mutation of {file}")
+        manifest = json.loads(original["manifest.json"])
+        files = [file]
+        if file == "superopt.ir.json":
+            files.append("output.ir.json")
+        for f in files:
+            (bundle / f).write_bytes(data)
+            manifest["sha256"][f] = sha256(data).hexdigest()
+        (bundle / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
+        if direct:
+            msg = call(tools.check, "casm-superopt", source, bundle / "base.ir.json",
+                       bundle / "superopt.ir.json", bundle / "superopt.cert.json", reject=True)
+            require(b"rejected:" in msg, "missing Lean rejection")
+        call(*verify, env=env, reject=True)
+        for name in [*files, "manifest.json"]:
+            (bundle / name).write_bytes(original[name])
+        count += 1
+
+    cert, new, base = "superopt.cert.json", "superopt.ir.json", "base.ir.json"
+    for file in (base, new):
+        reject(file, lambda d: d.pop("gas"))
+        reject(file, lambda d: d.update(gas=False))
+        reject(file, lambda d: d.update(gas="true"))
+    reject(base, lambda d: d.update(statements=[]))
+    reject(new, lambda d: d.update(statements=read(bundle / base)["statements"]))
+    reject(new, lambda d: d["functions"][0].update(params=999))
+    reject(new, lambda d: d["instructions"][0].update(hints=[] if d["instructions"][0]["hints"] else [{}]))
+    reject(new, lambda d: d["instructions"][0].update(inc_ap=not d["instructions"][0]["inc_ap"]))
+    reject(new, lambda d: next(i["body"]["Call"] for i in d["instructions"] if "Call" in i["body"]).update(
+        target={"Immediate": "0x0"}))
+    reject(cert, lambda d: d.update(format="hc-cert/casm-superopt/v1"))
+    reject(cert, lambda d: d.update(functions=[{"function": d["compact"][0], "cut_old": 0, "cut_new": 0}]))
+    reject(cert, lambda d: d.update(allow_growth=True))
+    reject(cert, lambda d: d.update(compact=[]))
+    reject(cert, lambda d: d["compact"].append(d["compact"][0]))
+    reject("base.meta.json", lambda d: d["gas"][0].update(amount=99999999), direct=False)
+    reject("base.receipt.json", lambda d: d.update(mode="unmetered"), direct=False)
+    # The trusted table is external to the bundle, even after relocation.
+    costs = work / "trusted.json"
+    saved = costs.read_bytes()
+    for key, value in (("sierra_sha256", "0" * 64), ("upstream", "cairo-lang-unknown")):
+        table = json.loads(saved)
+        table[key] = value
+        costs.write_text(json.dumps(table))
+        call(*verify, env=env, reject=True)
+        count += 1
+    costs.write_bytes(saved)
+    call(*verify, env=env)
+    for flags in ([], ["--preserve-gas"], ["--no-gas", "--preserve-gas", "--costs", costs],
+                  ["--no-gas", "--costs", costs], ["--preserve-gas", "--costs", costs, "--through", "base",
+                                                 "--require-rewrite"]):
+        target = work / "none"
+        call(tools.hc, "optimize", source, "--sierra", "-o", target, *flags, env=env, reject=True)
+        require(not target.exists(), "published output after refusal")
+        count += 1
+    dest, proof = work / "sentinel.casm", work / "sentinel.cert"
+    for flag in ([], ["--preserve-gas", "--allow-growth"]):
+        dest.write_bytes(b"old")
+        proof.write_bytes(b"old")
+        call(tools.superopt, source, bundle / base, "-o", dest, "--cert", proof,
+             "--checker", tools.check, *flag, reject=True)
+        require(dest.read_bytes() == proof.read_bytes() == b"old", "rejected proposal changed files")
+        count += 1
+    return count
+
+
+def arguments(parser):
+    for name in ("hc", "oracle", "check", "runner", "superopt"):
+        parser.add_argument(name, type=Path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    arguments(parser)
+    tools = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="hc-metered-") as tmp:
+        work = Path(tmp)
+        source = CORPUS / "amm_swap/program.sierra.json"
+        pin = read(EDGES)["corpus/amm_swap"]
+        require(pin["sierra_sha256"] == sha256_file(source), "different transition fixture")
+        _, bundle, verify = build(tools, source, work, must_change=True)
+        changed = compare(tools.runner, source, bundle, [], GAS)
+        require(changed["steps"][1] < changed["steps"][0] and changed["gas_consumed"] is not None,
+                "expected a measured step improvement and visible gas")
+        edge = pin["reference"]
+        budgets = sorted({0, int(changed["gas_consumed"]), edge - 1, edge, edge + 1})
+        outcomes = {g: compare(tools.runner, source, bundle, [], g)["status"] for g in budgets}
+        require(outcomes[0] == "entry-refusal" and outcomes[edge - 1] == "panic" and outcomes[edge] == "success",
+                f"lost metered regression coverage {outcomes}")
+        attacks = challenge(tools, source, work, bundle, verify)
+        second = work / "entry"
+        second.mkdir()
+        entries = second / "entries.json"
+        entries.write_text('{"0":10000}')
+        _, _, check = build(tools, CORPUS / "loop_sum/program.sierra.json", second, entries=entries)
+        entries.write_text('{"0":10001}')
+        call(*check, env=environment(tools), reject=True)
+        print(f"Metered bundles: {changed['steps']} steps, {changed['bytecode_len']} words, "
+              f"unchanged gas {changed['gas_consumed']}, {len(budgets) + 1} budgets, "
+              f"{attacks + 1} negative checks including changed entry costs")
+
+
+if __name__ == "__main__":
+    main()

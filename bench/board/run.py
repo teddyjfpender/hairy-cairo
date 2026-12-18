@@ -12,6 +12,7 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
              `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
              checker accepts (or nothing is rewritten). Only accepted output is scored.
   hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
+  On untouched metered inputs the strict arm also tries checked gas-preserving stack compaction.
   Both pipelines first try hc-fold or hc-product on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, then hc-superopt, replaying each accepted change.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
@@ -339,11 +340,16 @@ def one(name, prog, mode, tools):
     else:
         row["o1"]["o1_loop"] = "not applicable"
 
-    def checked_pass(stage, sierra, casm, record, tag, before):
-        if mode != "unmetered":
+    def checked_pass(stage, sierra, casm, record, tag, before, *, preserve_gas=False):
+        if preserve_gas:
+            if mode != "metered" or stage != "superopt" or sierra != base or casm != w / "base.casm.json":
+                raise SystemExit("metered compaction requires the original metered lowering")
+        elif mode != "unmetered":
             return casm, before
         output, cert = w / f"{tag}.{stage}.casm.json", w / f"{tag}.{stage}.cert.json"
         cmd = [tools[stage], sierra, casm, "-o", output, "--cert", cert, "--checker", HC_CHECK]
+        if preserve_gas:
+            cmd.append("--preserve-gas")
         candidate = sh(cmd, ok=(0, 3))
         if candidate.returncode == 3:
             reason = candidate.stderr.strip()
@@ -354,15 +360,24 @@ def one(name, prog, mode, tools):
         replay = [HC_CHECK, f"casm-{stage}", sierra, casm, output, cert]
         if not verdict(sh(replay), cert, f"casm-{stage}").startswith("accepted"):
             raise SystemExit(f"{name}: {stage} rewrite lacks replayable evidence")
-        bad = agrees(sierra, output)
+        # The metered loop below compares the entire record with the
+        # reference input. Avoid launching the VM twice per output.
+        bad = None if preserve_gas else agrees(sierra, output)
         if bad:
             raise SystemExit(f"{name}: checker accepted a {stage} miscompile ({bad})")
         zero_range = stage == "power" and any(
             item.get("kind") == "zero_range" for item in json.loads(cert.read_bytes())["loops"])
         samples = []
         for args in inputs:
-            result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args)])))
-            prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
+            result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args), *gas_args(mode)])))
+            if preserve_gas:
+                prior = ref[tuple(args)]
+                if (not same(result, prior) or result.get("gas_consumed") != prior.get("gas_consumed")
+                        or result["memory_holes"] > prior["memory_holes"]
+                        or result["bytecode_len"] >= prior["bytecode_len"]):
+                    raise SystemExit(f"{name}: metered compaction changed the result, charges or costs on {args}")
+            else:
+                prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
             if (result.get("gas_counter") != prior.get("gas_counter") or
                     (stage == "fold" and json.loads(cert.read_bytes())["kind"] == "ledger"
                      and prior.get("gas_counter") is None)):
@@ -506,6 +521,10 @@ def one(name, prog, mode, tools):
     else:
         arms["hairy_strict"] = arms["hairy"]
         strict_source = o1
+    if mode == "metered" and strict_source == base and target == w / "base.casm.json":
+        target, arms["hairy_strict"] = checked_pass(
+            "superopt", base, target, row.get("o2_strict", row["o2"]), "metered",
+            arms["hairy_strict"], preserve_gas=True)
     profile(strict_source, target)
     row["arms"] = arms
     return finish(row, prog, mode, ref)
@@ -859,6 +878,10 @@ def release_gate(doc, programs):
                 or strict.get("gas_counter") != base.get("gas_counter")
                 or strict.get("gas_consumed") != base.get("gas_consumed")):
             problems.append(f"{key}: strict step or observable regression")
+        if mode == "metered" and (strict["builtins"] != base["builtins"]
+                                  or strict["memory_holes"] > base["memory_holes"]
+                                  or strict["bytecode_len"] > base["bytecode_len"]):
+            problems.append(f"{key}: strict metered resource regression")
         if mode == "unmetered":
             refs = {v["file"].stem for v in programs[name]["cairo0"]}
             variants = row.get("cairo0_variants", {})

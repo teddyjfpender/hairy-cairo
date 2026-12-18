@@ -70,6 +70,7 @@ class Board(unittest.TestCase):
             self.reject()
             arms[k] = saved
         for key, value in (("gas_consumed", 9), ("gas_counter", 91), ("steps", 11), ("steps", 0),
+                           ("memory_holes", 2), ("bytecode_len", 9), ("builtins", {"range_check_builtin": 1}),
                            ("status", "panic"), ("values", ["8"])):
             arms["hairy_strict"] = arms["upstream"] | {key: value}
             self.reject()

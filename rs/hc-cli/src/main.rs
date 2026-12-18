@@ -66,7 +66,7 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
-    /// Build unmetered CASM with replayable evidence for every rewrite.
+    /// Build off-chain CASM with replayable evidence for every rewrite.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
