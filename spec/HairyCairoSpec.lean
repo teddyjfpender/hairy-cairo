@@ -95,6 +95,8 @@ import HairyCairoSpec.Refine.Runner
 import HairyCairoSpec.Refine.Golden
 import HairyCairoSpec.Refine.Env
 import HairyCairoSpec.Refine.Field
+import HairyCairoSpec.Refine.Fermat
+import HairyCairoSpec.Refine.Mersenne
 import HairyCairoSpec.Refine.Quotient
 import HairyCairoSpec.Refine.Curve
 import HairyCairoSpec.Refine.Flow

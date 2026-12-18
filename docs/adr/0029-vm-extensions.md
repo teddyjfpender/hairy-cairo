@@ -44,3 +44,11 @@ selected real opcode words. These tests are outside the trust base.
 `Instr.sem_of_step` proves the connection between the decoded words
 and the assembly-level effect. Conformance with the upstream VM
 remains a modeling obligation.
+
+## Base field
+
+The checked primality certificate tests all integers from 2 to 65,537
+with a balanced tree. At least one factor in a nontrivial factorization
+of 2^31 − 1 would be in this range. The cancellation and permutation
+argument in `Refine.Fermat` now serves both the Cairo and Mersenne
+moduli. Both uses prove cancellation for their own modulus.
