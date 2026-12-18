@@ -132,6 +132,18 @@ direct predicate accepts exactly when there exists a unique accepted
 `inverse(forward(s) * keyNTT)`, with coordinate-wise multiplication.
 A valid prefix with a changed suffix fails the hinted check.
 
+[The round proof](../../spec/HairyCairoSpec/Verify/FalconRounds.lean)
+derives agreement on every 25-lane input through the 24-round schedule.
+[The tables](../../spec/HairyCairoSpec/Verify/FalconTables.lean) are
+independently derived from the rotation walk and the round-constant
+recurrence. [The sponge](../../spec/HairyCairoSpec/Verify/FalconSponge.lean)
+connects the 72-byte message framing, 136-byte rate blocks, packed state
+and big-endian words. `Sponge.common` discharges the shared stream premise
+for this model. `Sponge.direct` and `Sponge.hinted` characterize acceptance
+with the first 512 words below 61,445, compared with canonical reduction
+before the norm test. They require a finite prefix witnessing success
+and impose no retry cap. No theorem promises universal termination.
+
 [The execution-cost proof](../../spec/HairyCairoSpec/Opt/DivisionCost.lean)
 compares emitted instructions on two successful runs with the same typed
 inputs, potentially different memory and no agreement assumption on VM
@@ -140,8 +152,8 @@ minimum over mixtures of these two local division algorithms.
 
 The graph source check and the compiled-code receipts are separate
 evidence. Lean does not derive its graph from the Cairo files or prove a
-source-to-bytecode theorem for this account. The model assumes a common
-challenge function. It abstracts account initialization, failure timing,
-host behavior and transaction costs. These results establish neither
-cryptographic security, global optimality nor correctness of the SHAKE
-permutation itself.
+source-to-bytecode theorem for this account. The arithmetic theorem takes
+a common challenge as a parameter. The sponge results instantiate it for
+the transcribed SHAKE algorithm. They abstract account initialization,
+failure timing, host behavior and transaction costs. Cryptographic
+security and global optimality remain outside these results.

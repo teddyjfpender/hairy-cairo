@@ -132,6 +132,11 @@ import HairyCairoSpec.Opt.Limbs
 import HairyCairoSpec.Verify.Falcon
 import HairyCairoSpec.Verify.FalconPacking
 import HairyCairoSpec.Verify.FalconFixed
+import HairyCairoSpec.Verify.FalconLane
+import HairyCairoSpec.Verify.FalconChallenge
+import HairyCairoSpec.Verify.FalconRounds
+import HairyCairoSpec.Verify.FalconTables
+import HairyCairoSpec.Verify.FalconSponge
 import HairyCairoSpec.Opt.DivisionCost
 import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
