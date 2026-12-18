@@ -1,5 +1,6 @@
 [package]
 name = "hc-oracle"
+default-run = "hc-oracle"
 description = "The upstream oracle: wraps cairo-lang 2.19.6 to compile Cairo, lower Sierra to CASM and run with resource counts."
 version.workspace = true
 edition.workspace = true
@@ -14,6 +15,10 @@ path = "src/bin/hc-oracle.rs"
 name = "hc-census"
 path = "src/bin/hc-census.rs"
 
+[[bin]]
+name = "hc-parse-dump"
+path = "src/bin/hc-parse-dump.rs"
+
 [dependencies]
 hc-core.workspace = true
 anyhow.workspace = true
@@ -25,6 +30,7 @@ cairo-lang-compiler.workspace = true
 cairo-lang-defs.workspace = true
 cairo-lang-filesystem.workspace = true
 cairo-lang-lowering.workspace = true
+cairo-lang-parser.workspace = true
 cairo-lang-runner.workspace = true
 cairo-lang-runnable-utils.workspace = true
 cairo-lang-semantic.workspace = true
@@ -33,6 +39,7 @@ cairo-lang-sierra-gas.workspace = true
 cairo-lang-sierra-generator.workspace = true
 cairo-lang-sierra-to-casm.workspace = true
 cairo-lang-sierra-type-size.workspace = true
+cairo-lang-syntax.workspace = true
 cairo-lang-utils.workspace = true
 cairo-vm.workspace = true
 num-bigint.workspace = true
