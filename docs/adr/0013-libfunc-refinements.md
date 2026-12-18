@@ -40,3 +40,24 @@ Run make audit-axioms and tools/check_gas.py to check the trusted base,
 producer agreement and scope on the corpus. The checker continues to require
 the kernel proof for a complete certificate. Missing proofs keep a certificate
 partial even when its instructions match upstream exactly.
+
+## Control flow and memory
+
+The instruction templates assemble equations relative to entry ap. The
+lemmas in Paths, Choice and Test derive these equations from actual VM runs.
+They account for the shifts at every instruction, the steps taken and both
+branch targets. The array indexing and slicing relations prove mutually
+exclusive bounds tests for the comparison hints.
+
+For into_box the prover can pick an allocation address. The equations force
+all cells at that address to equal the input tuple. The intoBox_unbox theorem
+states that reading the same box in the write-once heap returns the input.
+Freshness and non-nullness of the allocator are outside this theorem.
+
+For bitwise, pedersen and hades_permutation, a builtin invocation exchanges
+a record of adjacent input and output cells with the VM. The refinement
+establishes the entire record and advances the pointer by its exact width.
+The builtin_result theorem requires an explicit Builtin.Contract to identify
+the returned cells with a mathematical function. The bitwise_result theorem
+uses concrete AND, XOR and OR operations. The AIR implementations of the
+builtin functions remain external, including Pedersen and Poseidon.

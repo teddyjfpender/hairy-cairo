@@ -373,6 +373,14 @@ def families : List (String × Family) :=
    ("gas_reserve_utilize", .fixed (.feltBinOp .add)),
    ("storage_address_from_base_and_offset", .fixed (.feltBinOp .add)),
    ("ec_point_unwrap", .fixed (.structDeconstruct [1, 1])),
+   ("into_box", .elemSize .intoBox),
+   ("bitwise", .fixed (.builtin .bitwise)),
+   ("u8_bitwise", .fixed (.builtin .bitwise)),
+   ("u16_bitwise", .fixed (.builtin .bitwise)),
+   ("u32_bitwise", .fixed (.builtin .bitwise)),
+   ("u64_bitwise", .fixed (.builtin .bitwise)),
+   ("pedersen", .fixed (.builtin .pedersen)),
+   ("hades_permutation", .fixed (.builtin .poseidon)),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

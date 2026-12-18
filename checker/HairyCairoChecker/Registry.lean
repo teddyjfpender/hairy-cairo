@@ -15,13 +15,15 @@ import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Libfuncs.Signed
 import HairyCairoSpec.Refine.Libfuncs.Boolean
+import HairyCairoSpec.Refine.Libfuncs.Segments
 
 /-! # Registry of certified libfunc implementations
 
 Every implementation the `sierra-casm` checker can certify, with the Lean definition that builds
 its code and output references and the Sierra relation it implements. `Impl.build_sound` is the
 whole contract: whatever `build` returns implements `sem` for every memory, so whatever values
-the hints inside the code write, the outputs are determined (`HairyCairoSpec.Refine.hintsConstrained`).
+the hints inside the code write, the results satisfy the Sierra relation. A deterministic relation also pins the outputs across
+memories (`HairyCairoSpec.Refine.hintsConstrained`).
 The checker runs `build` and compares the result with the program byte for byte; it never trusts
 code it did not build.
 
@@ -145,9 +147,13 @@ inductive Impl where
   | intDiff (L : Nat)
   /-- Product of two signed integers. -/
   | intWideMul
+  /-- Box of n cells with its full payload in the heap. -/
+  | intoBox (n : Nat)
+  /-- One input/output record in a builtin segment. -/
+  | builtin (op : Builtin)
   deriving Repr, DecidableEq
 
-/-- The Sierra relation an implementation refines, at a heap (`HeapSem`); only `unbox` reads it. -/
+/-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
 def Impl.sem : Impl → HeapSem
   | .feltBinOp op => fun _ => felt252BinOp op.fn
   | .const c => fun _ => felt252Const c
@@ -185,6 +191,8 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .builtin op => Sierra.builtin op
+  | .intoBox n => Sierra.intoBox n
   | .intWideMul => fun _ => Sierra.intWideMul
   | .intDiff L => fun _ => Sierra.intDiff L
   | .boolBinary op => fun _ => Sierra.boolBinary op
@@ -245,6 +253,8 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .builtin op => builtinImpl op ins
+  | .intoBox n => intoBoxImpl n ins
   | .intWideMul => uintWideMulImpl ins
   | .intDiff L => intDiffImpl L T ins
   | .boolBinary op => boolBinaryImpl op ins
@@ -332,6 +342,8 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | builtin op => exact builtinImpl_sound h
+  | intoBox n => exact intoBoxImpl_sound h
   | intWideMul => exact (intWideMulImpl_sound h).heap
   | intDiff L => exact (intDiffImpl_sound h).heap
   | boolBinary op => exact (boolBinaryImpl_sound h).heap
@@ -351,7 +363,8 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | feltOpConst op k => exact (feltOpConstImpl_sound h).heap
 
 /-- Hints inside built code are constrained whenever the relation ignores the heap and is
-deterministic (the relations that read the heap, `unbox`, have no hints). -/
+deterministic. Allocation choices may supply an arbitrary address. For boxes the returned
+address must store the full payload (`Sierra.intoBox_unbox`). -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
     {sem : LibfuncSem} (hsem : i.sem = fun _ => sem) (hdet : sem.Deterministic)
     (h : i.build T ins = some c) : c.HintsConstrained sem ins := by
@@ -397,6 +410,8 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .builtin _ => ``HairyCairoSpec.Refine.builtinImpl_sound
+  | .intoBox _ => ``HairyCairoSpec.Refine.intoBoxImpl_sound
   | .intWideMul => ``HairyCairoSpec.Refine.intWideMulImpl_sound
   | .intDiff _ => ``HairyCairoSpec.Refine.intDiffImpl_sound
   | .boolBinary _ => ``HairyCairoSpec.Refine.boolBinaryImpl_sound
@@ -484,6 +499,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     match rg.asDeref with
     | some g => [(0, renderWithdrawGas k g)]
     | none => []
+  | .intoBox 0, _ => []
+  | .intoBox n, _ =>
+    [(0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: {n} }), \
+      dst: {renderCell ⟨.ap, 0⟩} }))")]
   | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
   | .downcast _ Tb, [_, rv] =>
     match rv.asDeref with

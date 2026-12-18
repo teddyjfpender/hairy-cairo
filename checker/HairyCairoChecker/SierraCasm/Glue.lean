@@ -85,6 +85,8 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .builtin _ => "builtin_record"
+  | .intoBox _ => "into_box"
   | .intWideMul => "int_wide_mul"
   | .intDiff _ => "int_diff"
   | .boolBinary _ => "bool_binary"
