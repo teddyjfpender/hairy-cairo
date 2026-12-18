@@ -18,3 +18,5 @@ except to mark them superseded.
 | [0010](0010-proof-carrying-casm-off-chain.md) | Proof-carrying CASM for off-chain targets, Sierra path kept for contracts | Proposed |
 | [0011](0011-checked-quotients.md) | Checked quotients for deferred references | Proposed |
 | [0012](0012-partial-checks-and-gas.md) | Check partial bodies and solve the gas wallet from local costs | Proposed |
+| [0013](0013-libfunc-refinements.md) | Specialized libfunc refinements | Proposed |
+| [0014](0014-affine-power.md) | Checked binary powering for field loops | Proposed |
