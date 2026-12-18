@@ -206,29 +206,47 @@ fn empty_arm(program: &Program, idx: usize) -> Option<bool> {
             )
         })
     });
-    let (parent, arm) = hc_core::claims::empty_path(idx, entries, edges)?;
     let at = |i: usize| {
         let Statement::Invocation(inv) = program.statements.get(i)? else { return None };
         let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
         Some((inv, long.generic_id.0.as_str(), long.generic_args.as_slice()))
     };
     let (child, "enum_match", [GenericArg::Type(ty)]) = at(idx)? else { return None };
-    let (align, "branch_align", []) = at(idx.checked_sub(1)?)? else { return None };
-    let (outer, "enum_match", [GenericArg::Type(carrier)]) = at(parent)? else { return None };
-    let [next] = align.branches.as_slice() else { return None };
+    let [x] = child.args.as_slice() else { return None };
+    if !child.branches.is_empty() {
+        return None;
+    }
+    let step = |i| {
+        let (inv, generic, args) = at(i)?;
+        let [next] = inv.branches.as_slice() else { return None };
+        if !matches!(next.target, BranchTarget::Fallthrough)
+            || inv.args.contains(x)
+            || next.results.contains(x)
+            || (generic == "branch_align"
+                && !(args.is_empty() && inv.args.is_empty() && next.results.is_empty()))
+        {
+            return None;
+        }
+        Some(generic)
+    };
+    let origin = hc_core::claims::empty_path(idx, &entries, &edges, step)?;
+    let hc_core::claims::EmptyOrigin::Carrier(parent, arm) = origin else {
+        let mut funcs = program.funcs.iter().filter(|f| f.entry_point.0 == idx);
+        let mut params = funcs.next()?.params.iter().filter(|p| p.id == *x);
+        return Some(funcs.next().is_none() && params.next()?.ty == *ty && params.next().is_none());
+    };
+    let (outer, "enum_match" | "enum_snapshot_match", [GenericArg::Type(carrier)]) = at(parent)?
+    else {
+        return None;
+    };
     let long = &program.type_declarations.iter().find(|d| d.id == *carrier)?.long_id;
     let [GenericArg::UserType(_), fields @ ..] = long.generic_args.as_slice() else { return None };
     Some(
         long.generic_id.0 == "Enum"
-            && child.args.len() == 1
-            && child.branches.is_empty()
-            && align.args.is_empty()
-            && matches!(next.target, BranchTarget::Fallthrough)
-            && next.results.is_empty()
             && outer.args.len() == 1
             && (1..=127).contains(&fields.len())
             && fields.len() == outer.branches.len()
-            && matches!(fields.get(arm),Some(GenericArg::Type(field)) if field==ty)
+            && matches!(fields.get(arm), Some(GenericArg::Type(field)) if field == ty)
             && outer.branches.get(arm)?.results == child.args,
     )
 }

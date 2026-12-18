@@ -80,32 +80,52 @@ pub fn lemma(implementation: &str) -> Option<&'static str> {
     LEMMAS.iter().find(|(name, _)| *name == implementation).map(|(_, lemma)| *lemma)
 }
 
-/// Recover the unique carrier arm for an otherwise uninhabited selector.
-/// No function may enter the empty match or the preceding alignment directly.
-/// The caller also checks the actual types, instructions and variable IDs.
-pub fn empty_path(
+/// Where the legacy empty selector originates.
+#[derive(Debug, PartialEq, Eq)]
+pub enum EmptyOrigin {
+    /// Direct parameter of an otherwise unreachable function.
+    Parameter,
+    /// Statement and arm of an enclosing enum match.
+    Carrier(usize, usize),
+}
+
+/// Follow only unique incoming edges. The adapter identifies disjoint,
+/// single-fallthrough invocations and verifies the origin's declared type.
+pub fn empty_path<'a>(
     index: usize,
-    mut entries: impl Iterator<Item = usize>,
-    edges: impl Iterator<Item = (usize, usize, usize)>,
-) -> Option<(usize, usize)> {
-    let align = index.checked_sub(1)?;
-    if entries.any(|i| i == index || i == align) {
-        return None;
-    }
-    let mut carrier = None;
+    entries: &(impl Iterator<Item = usize> + Clone),
+    edges: &(impl Iterator<Item = (usize, usize, usize)> + Clone),
+    disjoint: impl Fn(usize) -> Option<&'a str>,
+) -> Option<EmptyOrigin> {
+    let mut site = index;
     let mut aligned = false;
-    for (i, arm, target) in edges {
-        if target == align && carrier.replace((i, arm)).is_some() {
+    loop {
+        let mut incoming = edges.clone().filter(|&(_, _, target)| target == site);
+        let edge = incoming.next();
+        if incoming.next().is_some() {
             return None;
         }
-        if target == index {
-            if aligned || i != align || arm != 0 {
-                return None;
-            }
-            aligned = true;
+        if entries.clone().any(|i| i == site) {
+            return (site == index && edge.is_none()).then_some(EmptyOrigin::Parameter);
         }
+        let (parent, arm, _) = edge?;
+        if aligned {
+            return Some(EmptyOrigin::Carrier(parent, arm));
+        }
+        if arm != 0 || site.checked_sub(1)? != parent {
+            return None;
+        }
+        match disjoint(parent)? {
+            "branch_align" => aligned = true,
+            "disable_ap_tracking"
+            | "store_temp"
+            | "redeposit_gas"
+            | "const_as_immediate"
+            | "array_append" => {}
+            _ => return None,
+        }
+        site = parent;
     }
-    carrier.filter(|_| aligned)
 }
 
 /// A single-fallthrough statement that can discharge a pending guarantee.
