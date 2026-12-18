@@ -3,8 +3,9 @@
 -- and the final address is normalized before the storage syscall.
 module HairyCairo.Front.Typecheck.Storage (project, dispatch) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Monad (forM, forM_, unless, when)
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -115,14 +116,14 @@ dispatch env sp q method path raw (receiver : args)
               seed = if family == baseName then field felt source else field felt (field hashState source)
           case (keyed,args) of
             (Nothing,_) | operation == "entry" -> semError sp "E0002: expected storage map"
-            (Nothing,_) -> Just <$> access sp seed value args
+            (Nothing,_) -> Just <$> access env sp seed value args
             (Just (key,output),k : rest) -> do
               unify sp (exprTy k) key
-              updated <- hashKey sp seed key k
+              updated <- hashKey env sp Set.empty seed key k
               if operation == "entry" then do
                 let embedded = Expr hashState sp (EConstruct hashName [updated])
                 pure (Just (Expr (handle pathName mutable output) sp (EConstruct pathName [embedded])))
-              else Just <$> access sp updated output rest
+              else Just <$> access env sp updated output rest
             _ -> semError sp "missing storage map key"
         _ -> pure Nothing
   where
@@ -137,16 +138,19 @@ hashState = TyCon hashName []
 
 -- A tuple key feeds its components successively into the same hash state.
 -- A user-defined Hash implementation cannot be assumed to be structural.
-hashKey :: Span -> Expr -> Ty -> Expr -> TC Expr
-hashKey sp seed t key
+hashKey :: Env -> Span -> Set.Set Ty -> Expr -> Ty -> Expr -> TC Expr
+hashKey env sp seen seed t key
+  | Set.member t seen || Set.size seen >= 64 = outside sp "recursive storage map key"
   | t == uint 256 = parts [uint 128,uint 128]
   | TyTuple ts <- t = parts ts
+  | Just ts <- derivedFields env "Hash" t = parts ts
   | otherwise = do
       encoded <- pack sp t key
       pure (intrinsic sp "pedersen" felt [seed,encoded])
   where
     parts types = once sp seed $ \start -> once sp key $ \input ->
-      let next acc (i,member) = acc >>= \prev -> hashKey sp prev member (Expr member sp (EMember input i))
+      let next acc (i,member) = acc >>= \prev ->
+            hashKey env sp (Set.insert t seen) prev member (Expr member sp (EMember input i))
       in foldl next (pure start) (zip [0..] types)
 
 -- Only scalar representations supplied by corelib's StorePacking
@@ -174,8 +178,42 @@ unpack sp t value
       pure (intrinsic sp "expect" t [intrinsic sp "try_into" (option t) [value],Expr felt sp (ELit (shortString msg))])
   | otherwise = outside sp ("storage unpacking for " <> tyName t)
 
-access :: Span -> Expr -> Ty -> [Expr] -> TC Expr
-access sp digest valueTy args = do
+derivedFields :: Env -> Text -> Ty -> Maybe [Ty]
+derivedFields env trait ty
+  | TyCon q _ <- ty
+  , Just (Definition _ (S.ItemStruct _ attrs _ _ _ _) _) <- Map.lookup q (items (index env))
+  , Set.member trait (attributeNames attrs) = members (declarations env) ty
+  | otherwise = Nothing
+
+-- Store derives a product by laying out each field consecutively. Retain
+-- its original type to reconstruct it after a read. The offset in a
+-- storage syscall is a u8. Unknown or recursive layouts are never guessed.
+data Layout = Cell Ty | Product Ty [(Int, Integer, Layout)]
+
+layout :: Env -> Span -> Ty -> TC Layout
+layout env sp = fmap snd . tree Set.empty 0
+  where
+    tree seen offset ty
+      | offset >= 255 = outside sp "storage product is larger than 255 cells"
+      | Set.member ty seen || Set.size seen >= 64 = outside sp "recursive storage product"
+      | ty == uint 256 = productOf [uint 128, uint 128]
+      | TyTuple ts <- ty = productOf ts
+      | TyFixedArray t k <- ty, k >= 0, k <= 255 = productOf (replicate (fromInteger k) t)
+      | Just ts <- derivedFields env "Store" ty = productOf ts
+      | otherwise = pure (offset+1,Cell ty)
+      where
+        productOf fields = do
+          let children i off (t:rest) = do
+                (next,node) <- tree (Set.insert ty seen) off t
+                (end,nodes) <- children (i+1) next rest
+                pure (end,(i,off,node) : nodes)
+              children _ off [] = pure (off,[])
+          (end,nodes) <- children 0 offset fields
+          pure (end,Product ty nodes)
+
+access :: Env -> Span -> Expr -> Ty -> [Expr] -> TC Expr
+access env sp digest valueTy args = do
+  plan <- layout env sp valueTy
   let baseTy = Named "StorageBaseAddress"
       addressTy = Named "StorageAddress"
       zero = Expr (uint 32) sp (ELit 0)
@@ -185,23 +223,25 @@ access sp digest valueTy args = do
         [pointer,Expr (uint 8) sp (ELit offset)]
       invoke name output inputs = intrinsic sp "unwrap_syscall" output
         [intrinsic sp name (result output (array felt)) inputs]
-      load pointer t i = unpack sp t (invoke "storage_read_syscall" felt [zero,address pointer i])
-      store pointer t i x = do
+      load pointer i (Cell t) = unpack sp t (invoke "storage_read_syscall" felt [zero,address pointer i])
+      load pointer _ (Product t fields) = do
+        parts <- forM fields $ \(_,off,sub) -> load pointer off sub
+        pure (Expr t sp (case t of TyCon q _ -> EConstruct q parts; _ -> ETuple parts))
+      store pointer i (Cell t) x = do
         word <- pack sp t x
         pure (invoke "storage_write_syscall" unit [zero,address pointer i,word])
+      store pointer _ (Product _ fields) x = do
+        writes <- forM fields $ \(i,off,sub) -> do
+          let ty = case sub of Cell t -> t; Product t _ -> t
+          store pointer off sub (Expr ty sp (EMember x i))
+        pure (foldr (\a b -> Expr unit sp (ESeq a b)) (Expr unit sp (ETuple [])) writes)
   case args of
-    [] | valueTy == uint 256 -> once sp base $ \pointer -> do
-          low <- load pointer (uint 128) 0
-          high <- load pointer (uint 128) 1
-          pure (Expr valueTy sp (EConstruct (QualName ["u256"]) [low,high]))
-       | otherwise -> load base valueTy 0
+    [] -> case plan of
+      Cell _ -> load base 0 plan
+      Product {} -> once sp base $ \pointer -> load pointer 0 plan
     [value] -> do
       unify sp (exprTy value) valueTy
-      if valueTy == uint 256
-        then once sp base $ \pointer -> once sp value $ \x -> do
-          let limb i = Expr (uint 128) sp (EMember x i)
-          low <- store pointer (uint 128) 0 (limb 0)
-          high <- store pointer (uint 128) 1 (limb 1)
-          pure (Expr unit sp (ESeq low high))
-        else store base valueTy 0 value
+      case plan of
+        Cell _ -> store base 0 plan value
+        Product {} -> once sp base $ \pointer -> once sp value (store pointer 0 plan)
     _ -> semError sp "unexpected storage argument count"

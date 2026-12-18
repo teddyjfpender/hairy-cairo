@@ -4,6 +4,8 @@
 module HairyCairo.Front.Typecheck.Builtin (builtin, builtinCall, intrinsic, mutableRef, borrow) where
 
 import Control.Monad (unless)
+import Data.List (findIndex)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -130,6 +132,20 @@ builtinCall method env sp q raw args = do
     (op,_) | Just (width,handle) <- lookup op [("sha256_state_handle_digest",(32,"Sha256StateHandle")),("sha512_state_handle_digest",(64,"Sha512StateHandle"))] ->
       exact op [Named handle] (box (TyFixedArray (uint width) 8))
     ("get_execution_info",[]) -> typed "execution_info" (execution 3)
+    (getter,[]) | itemScope q `elem` [["core","starknet"],["core","starknet","info"]]
+      , Just fields <- lookup getter
+          [("get_caller_address",["caller_address"]),("get_contract_address",["contract_address"])
+          ,("get_block_info",["block_info"]),("get_tx_info",["tx_info"])
+          ,("get_block_number",["block_info","block_number"])
+          ,("get_block_timestamp",["block_info","block_timestamp"])] -> do
+        unless (null raw) (semError sp "execution information takes no generic arguments")
+        let get [] value = pure value
+            get (key:rest) value
+              | App "Box" ty <- exprTy value, Just (False,fs) <- shape Map.empty ty
+              , Just i <- findIndex ((== key) . fst) fs =
+                  get rest (Expr (snd (fs !! i)) sp (EMember (intrinsic sp "unbox" ty [value]) i))
+              | otherwise = lowError sp "invalid execution information layout"
+        get fields (intrinsic sp "execution_info" (execution 3) [])
     ("get_generator_point",[]) | owner == "Secp256Trait" -> sized freshType >>= typed "secp_generator"
     ("secp256_ec_new_syscall",_) -> do
       pt <- sized freshType

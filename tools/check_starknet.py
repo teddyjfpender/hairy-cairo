@@ -291,6 +291,8 @@ pub mod Numbers {
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapWriteAccess,
         StorageMapReadAccess, StoragePathEntry, Map};
     component!(path: Counter, storage: counter, event: Count);
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Record { active:bool, pair:(u32, u256) }
     #[storage]
     struct Storage {
         #[substorage(v0)] counter: Counter::Storage,
@@ -299,6 +301,7 @@ pub mod Numbers {
         wide: u256,
         balances: Map<felt252, u64>,
         nested: Map<u32, Map<felt252, u16>>,
+        record: Record,
     }
     #[event] #[derive(Drop, starknet::Event)] enum Event { Count: Counter::Event }
     #[external(v0)]
@@ -310,9 +313,12 @@ pub mod Numbers {
         self.balances.write(33, 600);
         self.nested.entry(1).write(5, 9);
         self.nested.entry(2).write(5, 11);
+        self.record.write(Record { active:true, pair:(13, 0x200000000000000000000000000000004) });
     }
     #[external(v0)]
     pub fn read(self: @ContractState) -> (u32, i32, bool, u256, u64, u64, u16, u16) {
+        let Record { active, pair:(n, word) } = self.record.read();
+        assert(active && n == 13 && word.low == 4 && word.high == 2, 'packed fields');
         (self.counter.count.read(), self.signed.read(), self.active.read(), self.wide.read(),
         self.balances.read(33), self.balances.read(34),
         self.nested.entry(1).read(5), self.nested.entry(2).read(5))
@@ -322,6 +328,10 @@ fn main()->(u32, i32, bool, u256, u64, u64, u16, u16) {
     let mut state = Numbers::unsafe_new_contract_state();
     Numbers::write(ref state, 42);
     Numbers::read(@state)
+}
+fn environment()->(starknet::ContractAddress,starknet::ContractAddress,u64,u64,u64,felt252) {
+    (starknet::get_caller_address(), starknet::get_contract_address(), starknet::get_block_number(),
+     starknet::get_block_timestamp(), starknet::get_block_info().block_number, starknet::get_tx_info().nonce)
 }
 """
 
@@ -398,6 +408,9 @@ def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
         else:
             prime = 2**251 + 17 * 2**192 + 1
             status, output = "success", [42, prime - 17, 1, 10, 1, 600, 0, 9, 11]
+            info = json.loads(checked(oracle, "run", sierra, "--entry", "::environment"))
+            require(info["status"] == "success" and list(map(int, info["values"])) == [0] * 6,
+                    "unexpected execution-info fields")
         require(result["status"] == status and list(map(int, result["values"])) == output,
                 f"unexpected VM result on storage fixture: {result}")
     for source, message in (
