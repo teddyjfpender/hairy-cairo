@@ -3,9 +3,9 @@
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs
-the checked pipeline used 0.6652 times the upstream VM steps by geometric
-mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, ten also met all runtime resource limits
-together. Metered compatibility is the largest practical gap. At the observed execution transitions, 24 of 55 programs with visible gas counters differed in status or return data.
+the checked pipeline used 0.6398 times the upstream VM steps by geometric
+mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. All 11 also met the joint limit on steps, memory holes and every
+builtin count in the standalone VM. Only one did so with the stock runner. Metered compatibility is the largest practical gap. At the observed execution transitions, 24 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
 Cairo with our Haskell front end. The proof counts apply to pinned upstream
@@ -14,7 +14,7 @@ Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
 The full repository gate passed at `1611374`. Focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) with the changes in `8c30716`,
+[benchmark board](../../bench/board/BOARD.md) with the changes in `65b949f`,
 native gas transitions at `1611374` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry at `bc0ed62`.
 
@@ -113,25 +113,31 @@ reduces code size on 25 programs. The [sort rule](../adr/0031-sorting.md)
 reduced a 64-element array from 94,895 to 10,972 steps and from 4,161 to
 511 range checks. Both front ends produced complete base lowerings. The
 replacement added 157 words and cost seven more steps on the empty-input
-panic. The geometric mean ratio to upstream was 0.6652. In metered mode it matched
+panic. The geometric mean ratio to upstream was 0.6398. In metered mode it matched
 upstream overall. The 11 distinct Cairo 0 workloads gave a step ratio
-of 0.1197. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
+of 0.0752. The [guarded two-limb sum](../adr/0028-wide-fold.md) reduced
 the 32-term u256 example from 5,367 to 37 steps and from 1,089 to seven
-range checks. Its bytecode grew from 441 to 550 words. The [narrow product check](../adr/0024-narrow-product.md)
-reduced dictionary transfers from 8,271 to 7,247 steps against 8,063 for
-Cairo 0. Its dictionary squash lowering still has an incomplete certificate.
+range checks. Its bytecode grew from 441 to 550 words. The [guarded transfer rule](../adr/0033-private-transfers.md)
+reduced a funded batch from 8,271 to 44 steps against 8,063 for Cairo 0.
+It preserved the 1,069,200 refund, used five range checks and increased
+code size from 913 to 1,039 words. The original code handles insufficient
+funds and panics. The fallback cost up to 33 extra steps in the samples.
+At `65b949f` the original dictionary squash still lacked a complete proof.
 Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
 
 | Comparison with Cairo 0 | At or below across 11 distinct workloads |
 | --- | --- |
 | Checked VM steps | 11 |
 | Steps, memory holes and all builtins together, stock runner | 1 |
-| Same criteria, standalone unmetered VM | 10 |
+| Same criteria, standalone unmetered VM | 11 |
 
 The paired runs of the same code observed one fewer memory hole on
 every unmetered program when the runtime cost table was omitted. No
 counts are subtracted. The [range proof](../adr/0027-unsigned-range.md) removed the last range check
-from powered Fibonacci. Dictionary transfers still exceed the standalone memory-hole and range-check limits.
+from powered Fibonacci. This comparison excludes code size. The checked
+bytecode occupied 3.3967 times as many words as Cairo 0 by geometric mean.
+The 11 programs include highly specialized cases. They provide no estimate
+of an arbitrary project's speedup.
 
 The [algorithm selection experiments](../../bench/portfolio/README.md)
 choose a single program for an input distribution after replay. Binary

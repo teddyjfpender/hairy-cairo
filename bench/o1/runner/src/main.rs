@@ -161,6 +161,7 @@ fn run(path: PathBuf, args: Vec<String>, available_gas: Option<usize>, label: St
         "memory_holes": basic.n_memory_holes,
         "builtins": builtins,
         "bytecode_len": bytecode_len,
+        "gas_counter": result.gas_counter.as_ref().map(ToString::to_string),
         "gas_consumed": available_gas.zip(result.gas_counter.as_ref()).map(|(available, left)| {
             (Felt::from(available) - left).to_string()
         }),

@@ -42,12 +42,20 @@ It accepts repeated adjacent sweeps on unsigned arrays. Extra samples
 cover empty, short and odd lengths. The conformance suite also supplies
 unrelated arrays and checks every output element.
 
+[Private transfer batches](../../docs/adr/0033-private-transfers.md) can use a
+closed form when a runtime check proves that each payment can proceed. The
+comparison includes the returned gas token even with withdrawals disabled.
+For the reference input both executions refunded 1,069,200. At eight accounts,
+eight rounds and an opening balance of 88, the guard fell back and added 33
+steps. The recorded 44-step run uses the same code with an opening balance of
+100. The test suite also compares the two VMs with a sequential ledger.
+
 Where no fold applies, both paths check for a [wide product with a narrow
 factor](../../docs/adr/0024-narrow-product.md) at the original statement
 boundaries. The independent checker must accept the shorter verifier and all
 changes to branches, range-check indices, stack and hint references. A row
-labelled `specialized` runs this code directly. The dictionary transfer
-program still has a partial lowering certificate.
+labelled `specialized` runs this code directly. An accepted rewrite does
+not determine the scope of its original lowering certificate.
 
 On other unmetered inputs both paths try two further transformations on an accepted
 O2 candidate. [Binary powering](../../docs/adr/0014-affine-power.md) targets

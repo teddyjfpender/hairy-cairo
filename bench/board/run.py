@@ -99,6 +99,8 @@ def discover():
     # Keep fallback costs in the same record as reference-input wins.
     edges = {
         "array_sort": [["0"], ["1"], ["2"], ["3"], ["13"], ["33"]],
+        "dict_transfers": [["8", "8", "0"], ["8", "8", "88"], ["8", "8", "89"],
+                           ["7", "3", "100"], ["0", "0", "0"]],
         "u128_checked": [["0", "1", "0"], ["1", "0", "4294967295"], ["2", "4294967296", "0"]],
         "div12289": [["0", "0", "0"], ["1", "0", "0"], ["2", "4294967295", "1"]],
         "recurrence": [["12289", "0"], ["12289", "1"], ["4294967295", "1"]],
@@ -180,6 +182,7 @@ def shape(r):
         "builtin_instances_other": sum(v for k, v in b.items() if k != "range_check_builtin"),
         "bytecode_len": r["bytecode_len"],
         **({"gas_consumed": int(r["gas_consumed"])} if r.get("gas_consumed") is not None else {}),
+        **({"gas_counter": int(r["gas_counter"])} if r.get("gas_counter") is not None else {}),
     }
 
 
@@ -256,6 +259,8 @@ def one(name, prog, mode, tools):
                 original = shape(jline(sh([O2_RUN, "run", sierra, *argv(a), *gas_args(mode)])))
                 if r.get("gas_consumed") != original.get("gas_consumed"):
                     return f"{a}: O2 changed gas consumption"
+            if mode == "unmetered" and r.get("gas_counter") != ref[tuple(a)].get("gas_counter"):
+                return f"{a}: returned gas token differs from upstream"
             if not same(r, ref[tuple(a)]):
                 return f"{a}: {r['status']} {r['values']} != {ref[tuple(a)]['status']} {ref[tuple(a)]['values']}"
         return None
@@ -336,6 +341,10 @@ def one(name, prog, mode, tools):
         for args in inputs:
             result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args)])))
             prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
+            if (result.get("gas_counter") != prior.get("gas_counter") or
+                    (stage == "fold" and json.loads(cert.read_bytes())["kind"] == "ledger"
+                     and prior.get("gas_counter") is None)):
+                raise SystemExit(f"{name}: {stage} did not preserve the returned gas token on {args}")
             if zero_range and (prior["range_check"], result["range_check"]) != (1, 0):
                 raise SystemExit(f"{name}: zero range must eliminate exactly one check on {args}")
             def fixed_builtins(r):
@@ -415,9 +424,11 @@ def one(name, prog, mode, tools):
     # The slower generic path in the fold must remain unchanged.
     if mode == "unmetered":
         source = base.read_text()
-        for stage, marker, status in [("fold", "int_range_pop_front", "guarded"),
-                                      ("product", "u128_guarantee_mul", "specialized")]:
-            if marker not in source and not (stage == "fold" and "array_slice" in source):
+        for stage, markers, status in [
+            ("fold", ("int_range_pop_front", "array_slice", "felt252_dict_squash"), "guarded"),
+            ("product", ("u128_guarantee_mul",), "specialized"),
+        ]:
+            if not any(token in source for token in markers):
                 continue
             record = {"status": status}
             target, result = checked_pass(stage, base, w / "base.casm.json", record, "base", arms["upstream"])
@@ -699,7 +710,7 @@ def md(doc):
                                  f"{prior['range_check']} | {after['range_check']} |")
             folded = [r for r in rows if r.get("o2", {}).get("fold", {}).get("status") == "checked"]
             if folded:
-                lines += ["", "### Guarded folds and array algorithms", "",
+                lines += ["", "### Guarded algorithms", "",
                           "The reference run and the most expensive sampled change in steps use the same generated code. "
                           "The latter includes short inputs and fallbacks where available. An unsampled input may cost more.",
                           "", "| Program | Algorithm | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |",

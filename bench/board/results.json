@@ -4,7 +4,7 @@
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 125.1,
+ "elapsed_s": 142.1,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -14,15 +14,15 @@
    "geomean_steps_vs_upstream": {
     "fork": 0.935,
     "o1": 0.9605,
-    "hairy": 0.6607,
-    "hairy_strict": 0.6652
+    "hairy": 0.6354,
+    "hairy_strict": 0.6398
    },
    "geomean_steps_vs_cairo0": {
     "upstream": 1.5752,
     "fork": 1.4279,
     "o1": 1.3268,
-    "hairy": 0.1043,
-    "hairy_strict": 0.1043,
+    "hairy": 0.0785,
+    "hairy_strict": 0.0785,
     "rows": 18
    },
    "runtime_geomean_steps_vs_cairo0": {
@@ -40,7 +40,7 @@
      "steps": {
       "at_or_below": 18,
       "positive_ratios": 18,
-      "geomean_positive": 0.1043,
+      "geomean_positive": 0.0785,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -62,22 +62,21 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 17,
+      "at_or_below": 18,
       "positive_ratios": 9,
-      "geomean_positive": 0.0207,
+      "geomean_positive": 0.0117,
       "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 18,
-      "geomean_positive": 3.9025,
+      "geomean_positive": 3.9358,
       "zero_baseline_exceeded": 0
      }
     },
     "above_baseline": {
      "parity/dict_transfers": [
-      "memory_holes",
-      "range_check_builtin"
+      "memory_holes"
      ],
      "parity/felt_loop": [
       "memory_holes"
@@ -130,7 +129,7 @@
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.1197,
+      "geomean_positive": 0.0752,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
@@ -152,15 +151,15 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 10,
+      "at_or_below": 11,
       "positive_ratios": 6,
-      "geomean_positive": 0.03,
+      "geomean_positive": 0.0128,
       "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.3499,
+      "geomean_positive": 3.3967,
       "zero_baseline_exceeded": 0
      }
     },
@@ -187,8 +186,7 @@
       "memory_holes"
      ],
      "parity/dict_transfers": [
-      "memory_holes",
-      "range_check_builtin"
+      "memory_holes"
      ],
      "parity/fib_rec": [
       "memory_holes"
@@ -201,19 +199,19 @@
    "standalone_runs": 131,
    "distinct_standalone_vs_cairo0": {
     "rows": 11,
-    "at_parity": 10,
+    "at_parity": 11,
     "metrics": {
      "steps": {
       "at_or_below": 11,
       "positive_ratios": 11,
-      "geomean_positive": 0.1197,
+      "geomean_positive": 0.0752,
       "zero_baseline_exceeded": 0
      },
      "memory_holes": {
-      "at_or_below": 10,
+      "at_or_below": 11,
       "positive_ratios": 2,
       "geomean_positive": 0.127,
-      "zero_baseline_exceeded": 1
+      "zero_baseline_exceeded": 0
      },
      "pedersen_builtin": {
       "at_or_below": 11,
@@ -228,28 +226,24 @@
       "zero_baseline_exceeded": 0
      },
      "range_check_builtin": {
-      "at_or_below": 10,
+      "at_or_below": 11,
       "positive_ratios": 6,
-      "geomean_positive": 0.03,
+      "geomean_positive": 0.0128,
       "zero_baseline_exceeded": 0
      },
      "bytecode_len": {
       "at_or_below": 1,
       "positive_ratios": 11,
-      "geomean_positive": 3.3499,
+      "geomean_positive": 3.3967,
       "zero_baseline_exceeded": 0
      }
     },
-    "above_baseline": {
-     "parity/dict_transfers": [
-      "memory_holes",
-      "range_check_builtin"
-     ]
-    }
+    "above_baseline": {}
    },
    "strict_at_or_below_cairo0": 18,
    "strict_fold": [
     "parity/array_sort",
+    "parity/dict_transfers",
     "parity/div12289",
     "parity/recurrence",
     "parity/u128_checked",
@@ -258,9 +252,7 @@
     "o1/u128_checked",
     "o1/div12289"
    ],
-   "strict_product": [
-    "parity/dict_transfers"
-   ],
+   "strict_product": [],
    "strict_power": [
     "parity/felt_loop",
     "parity/fib",
@@ -304,8 +296,8 @@
     "upstream": 1.5349,
     "fork": 1.3802,
     "o1": 1.3205,
-    "hairy": 0.1197,
-    "hairy_strict": 0.1197,
+    "hairy": 0.0752,
+    "hairy_strict": 0.0752,
     "rows": 11
    },
    "strict_faster_than_upstream": 60,
@@ -318,8 +310,7 @@
     "no-rewrite": 67,
     "unsupported": 14,
     "refused": 2,
-    "guarded": 8,
-    "specialized": 1
+    "guarded": 9
    },
    "o2_loops_seen": 55,
    "o2_functions_certified": 49,
@@ -332,8 +323,8 @@
    "totals_steps": {
     "upstream": 960444,
     "o1": 918730,
-    "hairy": 731543,
-    "hairy_strict": 733761
+    "hairy": 724340,
+    "hairy_strict": 726558
    }
   },
   "metered": {
@@ -510,6 +501,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__account_multisig/base.sierra.json -o $BOARD_WORK/unmetered/corpus__account_multisig/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__account_multisig/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 2 loop function(s) checked against their tail-recursive originals, 7 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -574,7 +566,8 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 843
+     "bytecode_len": 843,
+     "gas_counter": 16200
     },
     "fork": {
      "status": "success",
@@ -606,7 +599,8 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 846
+     "bytecode_len": 846,
+     "gas_counter": 16200
     },
     "hairy": {
      "status": "success",
@@ -622,7 +616,8 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 860
+     "bytecode_len": 860,
+     "gas_counter": 16200
     },
     "hairy_strict": {
      "status": "success",
@@ -638,7 +633,8 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 860
+     "bytecode_len": 860,
+     "gas_counter": 16200
     },
     "standalone": {
      "status": "success",
@@ -654,7 +650,8 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 860
+     "bytecode_len": 860,
+     "gas_counter": 16200
     }
    },
    "ratios_steps": {
@@ -2205,7 +2202,8 @@
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 250
+     "bytecode_len": 250,
+     "gas_counter": 0
     },
     "o1": {
      "status": "success",
@@ -2219,7 +2217,8 @@
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 250
+     "bytecode_len": 250,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "success",
@@ -2233,7 +2232,8 @@
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 250
+     "bytecode_len": 250,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "success",
@@ -2247,7 +2247,8 @@
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 250
+     "bytecode_len": 250,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "success",
@@ -2261,7 +2262,8 @@
       "range_check_builtin": 4
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 250
+     "bytecode_len": 250,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -3607,6 +3609,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -3650,7 +3653,8 @@
       "range_check_builtin": 9
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 235,
+     "gas_counter": 4050
     },
     "fork": {
      "status": "success",
@@ -3678,7 +3682,8 @@
       "range_check_builtin": 9
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 235,
+     "gas_counter": 4050
     },
     "hairy": {
      "status": "success",
@@ -3692,7 +3697,8 @@
       "range_check_builtin": 9
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 235,
+     "gas_counter": 4050
     },
     "hairy_strict": {
      "status": "success",
@@ -3706,7 +3712,8 @@
       "range_check_builtin": 9
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 235,
+     "gas_counter": 4050
     },
     "standalone": {
      "status": "success",
@@ -3720,7 +3727,8 @@
       "range_check_builtin": 9
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 235,
+     "gas_counter": 4050
     }
    },
    "ratios_steps": {
@@ -3753,6 +3761,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -3796,7 +3805,8 @@
       "range_check_builtin": 98
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 516
+     "bytecode_len": 516,
+     "gas_counter": 64800
     },
     "fork": {
      "status": "success",
@@ -3824,7 +3834,8 @@
       "range_check_builtin": 98
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 516
+     "bytecode_len": 516,
+     "gas_counter": 64800
     },
     "hairy": {
      "status": "success",
@@ -3838,7 +3849,8 @@
       "range_check_builtin": 98
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 516
+     "bytecode_len": 516,
+     "gas_counter": 64800
     },
     "hairy_strict": {
      "status": "success",
@@ -3852,7 +3864,8 @@
       "range_check_builtin": 98
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 516
+     "bytecode_len": 516,
+     "gas_counter": 64800
     },
     "standalone": {
      "status": "success",
@@ -3866,7 +3879,8 @@
       "range_check_builtin": 98
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 516
+     "bytecode_len": 516,
+     "gas_counter": 64800
     }
    },
    "ratios_steps": {
@@ -3899,6 +3913,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -3942,7 +3957,8 @@
       "range_check_builtin": 393
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 482
+     "bytecode_len": 482,
+     "gas_counter": 157950
     },
     "fork": {
      "status": "success",
@@ -3970,7 +3986,8 @@
       "range_check_builtin": 393
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 482
+     "bytecode_len": 482,
+     "gas_counter": 157950
     },
     "hairy": {
      "status": "success",
@@ -3984,7 +4001,8 @@
       "range_check_builtin": 393
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 482
+     "bytecode_len": 482,
+     "gas_counter": 157950
     },
     "hairy_strict": {
      "status": "success",
@@ -3998,7 +4016,8 @@
       "range_check_builtin": 393
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 482
+     "bytecode_len": 482,
+     "gas_counter": 157950
     },
     "standalone": {
      "status": "success",
@@ -4012,7 +4031,8 @@
       "range_check_builtin": 393
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 482
+     "bytecode_len": 482,
+     "gas_counter": 157950
     }
    },
    "ratios_steps": {
@@ -4615,6 +4635,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -4662,7 +4683,8 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 12,
-     "bytecode_len": 663
+     "bytecode_len": 663,
+     "gas_counter": 85050
     },
     "fork": {
      "status": "success",
@@ -4698,7 +4720,8 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 12,
-     "bytecode_len": 663
+     "bytecode_len": 663,
+     "gas_counter": 85050
     },
     "hairy": {
      "status": "success",
@@ -4716,7 +4739,8 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 12,
-     "bytecode_len": 663
+     "bytecode_len": 663,
+     "gas_counter": 85050
     },
     "hairy_strict": {
      "status": "success",
@@ -4734,7 +4758,8 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 12,
-     "bytecode_len": 663
+     "bytecode_len": 663,
+     "gas_counter": 85050
     },
     "standalone": {
      "status": "success",
@@ -4752,7 +4777,8 @@
       "range_check_builtin": 49
      },
      "builtin_instances_other": 12,
-     "bytecode_len": 663
+     "bytecode_len": 663,
+     "gas_counter": 85050
     }
    },
    "ratios_steps": {
@@ -5227,6 +5253,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -5273,7 +5300,8 @@
       "range_check_builtin": 42
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 588
+     "bytecode_len": 588,
+     "gas_counter": 72900
     },
     "fork": {
      "status": "success",
@@ -5307,7 +5335,8 @@
       "range_check_builtin": 42
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 588
+     "bytecode_len": 588,
+     "gas_counter": 72900
     },
     "hairy": {
      "status": "success",
@@ -5324,7 +5353,8 @@
       "range_check_builtin": 42
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 588
+     "bytecode_len": 588,
+     "gas_counter": 72900
     },
     "hairy_strict": {
      "status": "success",
@@ -5341,7 +5371,8 @@
       "range_check_builtin": 42
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 588
+     "bytecode_len": 588,
+     "gas_counter": 72900
     },
     "standalone": {
      "status": "success",
@@ -5358,7 +5389,8 @@
       "range_check_builtin": 42
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 588
+     "bytecode_len": 588,
+     "gas_counter": 72900
     }
    },
    "ratios_steps": {
@@ -6043,7 +6075,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 4
+     "bytecode_len": 4,
+     "gas_counter": 0
     },
     "fork": {
      "status": "success",
@@ -6069,7 +6102,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 4
+     "bytecode_len": 4,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "success",
@@ -6082,7 +6116,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 4
+     "bytecode_len": 4,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "success",
@@ -6095,7 +6130,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 4
+     "bytecode_len": 4,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "success",
@@ -6108,7 +6144,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 4
+     "bytecode_len": 4,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -6186,7 +6223,8 @@
       "pedersen_builtin": 2
      },
      "builtin_instances_other": 2,
-     "bytecode_len": 23
+     "bytecode_len": 23,
+     "gas_counter": 0
     },
     "fork": {
      "status": "success",
@@ -6218,7 +6256,8 @@
       "pedersen_builtin": 2
      },
      "builtin_instances_other": 2,
-     "bytecode_len": 23
+     "bytecode_len": 23,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "success",
@@ -6234,7 +6273,8 @@
       "pedersen_builtin": 2
      },
      "builtin_instances_other": 2,
-     "bytecode_len": 23
+     "bytecode_len": 23,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "success",
@@ -6250,7 +6290,8 @@
       "pedersen_builtin": 2
      },
      "builtin_instances_other": 2,
-     "bytecode_len": 23
+     "bytecode_len": 23,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "success",
@@ -6266,7 +6307,8 @@
       "pedersen_builtin": 2
      },
      "builtin_instances_other": 2,
-     "bytecode_len": 23
+     "bytecode_len": 23,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -7797,7 +7839,8 @@
       "range_check_builtin": 52
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 577
+     "bytecode_len": 577,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -7827,7 +7870,8 @@
       "range_check_builtin": 51
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 564
+     "bytecode_len": 564,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -7842,7 +7886,8 @@
       "range_check_builtin": 51
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 575
+     "bytecode_len": 575,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -7857,7 +7902,8 @@
       "range_check_builtin": 52
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 595
+     "bytecode_len": 595,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -7872,7 +7918,8 @@
       "range_check_builtin": 52
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 595
+     "bytecode_len": 595,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -8899,7 +8946,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__multicall_calldata/base.sierra.json -o $BOARD_WORK/unmetered/corpus__multicall_calldata/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__multicall_calldata/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "rejected: core::array::deserialize_array_helper::<program::program::Call, program::program::CallSerde, program::program::CallDrop> (base): pc 352 of program::program::CallSerde::deserialize is reached with two ap offsets"
    },
-   "fold_declined": "unexpected result layout / unexpected result layout / no sort",
+   "fold_declined": "unexpected result layout / unexpected result layout / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -10734,7 +10781,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__range_iterator/base.sierra.json -o $BOARD_WORK/unmetered/corpus__range_iterator/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__range_iterator/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 2 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "expected two result variants / expected two result variants / no sort",
+   "fold_declined": "expected two result variants / expected two result variants / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -10907,7 +10954,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__range_signed/base.sierra.json -o $BOARD_WORK/unmetered/corpus__range_signed/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__range_signed/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 2 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "expected two result variants / expected two result variants / no sort",
+   "fold_declined": "expected two result variants / expected two result variants / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -11475,7 +11522,8 @@
       "range_check_builtin": 24
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 524
+     "bytecode_len": 524,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -11503,7 +11551,8 @@
       "range_check_builtin": 24
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 524
+     "bytecode_len": 524,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -11517,7 +11566,8 @@
       "range_check_builtin": 24
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 524
+     "bytecode_len": 524,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -11531,7 +11581,8 @@
       "range_check_builtin": 24
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 524
+     "bytecode_len": 524,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -11545,7 +11596,8 @@
       "range_check_builtin": 24
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 524
+     "bytecode_len": 524,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -11600,7 +11652,8 @@
       "range_check_builtin": 128
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 2016
+     "bytecode_len": 2016,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -11628,7 +11681,8 @@
       "range_check_builtin": 128
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 2016
+     "bytecode_len": 2016,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -11642,7 +11696,8 @@
       "range_check_builtin": 128
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 2016
+     "bytecode_len": 2016,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -11656,7 +11711,8 @@
       "range_check_builtin": 128
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 2016
+     "bytecode_len": 2016,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -11670,7 +11726,8 @@
       "range_check_builtin": 128
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 2016
+     "bytecode_len": 2016,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -12565,7 +12622,8 @@
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 536
+     "bytecode_len": 536,
+     "gas_counter": 0
     },
     "fork": {
      "status": "success",
@@ -12593,7 +12651,8 @@
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 538
+     "bytecode_len": 538,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "success",
@@ -12607,7 +12666,8 @@
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 541
+     "bytecode_len": 541,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "success",
@@ -12621,7 +12681,8 @@
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 541
+     "bytecode_len": 541,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "success",
@@ -12635,7 +12696,8 @@
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 541
+     "bytecode_len": 541,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -12690,7 +12752,8 @@
       "range_check_builtin": 1
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 118
+     "bytecode_len": 118,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -12718,7 +12781,8 @@
       "range_check_builtin": 1
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 118
+     "bytecode_len": 118,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -12732,7 +12796,8 @@
       "range_check_builtin": 1
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 118
+     "bytecode_len": 118,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -12746,7 +12811,8 @@
       "range_check_builtin": 1
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 118
+     "bytecode_len": 118,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -12760,7 +12826,8 @@
       "range_check_builtin": 1
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 118
+     "bytecode_len": 118,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -12834,7 +12901,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 149
+     "bytecode_len": 149,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -12858,7 +12926,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 149
+     "bytecode_len": 149,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -12870,7 +12939,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 149
+     "bytecode_len": 149,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -12882,7 +12952,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 149
+     "bytecode_len": 149,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -12894,7 +12965,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 149
+     "bytecode_len": 149,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -12968,7 +13040,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 241
+     "bytecode_len": 241,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -12992,7 +13065,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 241
+     "bytecode_len": 241,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -13004,7 +13078,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 241
+     "bytecode_len": 241,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -13016,7 +13091,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 241
+     "bytecode_len": 241,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -13028,7 +13104,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 241
+     "bytecode_len": 241,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -13102,7 +13179,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -13126,7 +13204,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -13138,7 +13217,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -13150,7 +13230,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -13162,7 +13243,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -13236,7 +13318,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -13260,7 +13343,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -13272,7 +13356,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -13284,7 +13369,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -13296,7 +13382,8 @@
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 448
+     "bytecode_len": 448,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -13372,7 +13459,8 @@
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 399
+     "bytecode_len": 399,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -13400,7 +13488,8 @@
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 399
+     "bytecode_len": 399,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -13414,7 +13503,8 @@
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 399
+     "bytecode_len": 399,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -13428,7 +13518,8 @@
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 399
+     "bytecode_len": 399,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -13442,7 +13533,8 @@
       "range_check_builtin": 3
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 399
+     "bytecode_len": 399,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -13609,7 +13701,7 @@
     "config": null,
     "o1_loop": "not applicable"
    },
-   "fold_declined": "unsupported input widths / unsupported input widths / no sort",
+   "fold_declined": "unsupported input widths / unsupported input widths / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -14247,6 +14339,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__tx_nonce_hash/base.sierra.json -o $BOARD_WORK/unmetered/corpus__tx_nonce_hash/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__tx_nonce_hash/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 11 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -14306,7 +14399,8 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1163
+     "bytecode_len": 1163,
+     "gas_counter": 12150
     },
     "fork": {
      "status": "success",
@@ -14340,7 +14434,8 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1168
+     "bytecode_len": 1168,
+     "gas_counter": 12150
     },
     "hairy": {
      "status": "success",
@@ -14357,7 +14452,8 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1179
+     "bytecode_len": 1179,
+     "gas_counter": 12150
     },
     "hairy_strict": {
      "status": "success",
@@ -14374,7 +14470,8 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1179
+     "bytecode_len": 1179,
+     "gas_counter": 12150
     },
     "standalone": {
      "status": "success",
@@ -14391,7 +14488,8 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1179
+     "bytecode_len": 1179,
+     "gas_counter": 12150
     }
    },
    "ratios_steps": {
@@ -17319,6 +17417,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/programs__dict_heavy/base.sierra.json -o $BOARD_WORK/unmetered/programs__dict_heavy/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/programs__dict_heavy/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 7 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "metered Sierra / metered Sierra / metered Sierra / no transfer entry",
    "o2": {
     "attempts": [
      {
@@ -17375,7 +17474,8 @@
       "range_check_builtin": 8446
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 504
+     "bytecode_len": 504,
+     "gas_counter": 3240000
     },
     "fork": {
      "status": "success",
@@ -17403,7 +17503,8 @@
       "range_check_builtin": 8446
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 506
+     "bytecode_len": 506,
+     "gas_counter": 3240000
     },
     "hairy": {
      "status": "success",
@@ -17417,7 +17518,8 @@
       "range_check_builtin": 8446
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 512
+     "bytecode_len": 512,
+     "gas_counter": 3240000
     },
     "hairy_strict": {
      "status": "success",
@@ -17431,7 +17533,8 @@
       "range_check_builtin": 8446
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 512
+     "bytecode_len": 512,
+     "gas_counter": 3240000
     },
     "standalone": {
      "status": "success",
@@ -17445,7 +17548,8 @@
       "range_check_builtin": 8446
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 512
+     "bytecode_len": 512,
+     "gas_counter": 3240000
     }
    },
    "ratios_steps": {
@@ -18274,7 +18378,8 @@
       "range_check_builtin": 515
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 548
+     "bytecode_len": 548,
+     "gas_counter": 0
     },
     "fork": {
      "status": "panic",
@@ -18302,7 +18407,8 @@
       "range_check_builtin": 515
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 548
+     "bytecode_len": 548,
+     "gas_counter": 0
     },
     "hairy": {
      "status": "panic",
@@ -18316,7 +18422,8 @@
       "range_check_builtin": 515
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 548
+     "bytecode_len": 548,
+     "gas_counter": 0
     },
     "hairy_strict": {
      "status": "panic",
@@ -18330,7 +18437,8 @@
       "range_check_builtin": 515
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 548
+     "bytecode_len": 548,
+     "gas_counter": 0
     },
     "standalone": {
      "status": "panic",
@@ -18344,7 +18452,8 @@
       "range_check_builtin": 515
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 548
+     "bytecode_len": 548,
+     "gas_counter": 0
     }
    },
    "ratios_steps": {
@@ -19184,7 +19293,7 @@
    ],
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --arg 8 --arg 8 --arg 100",
-    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --casm $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json --arg 8 --arg 8 --arg 100 --memory-profile"
+    "memory_profile": "build/runners/release/o2-run run $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json --casm $BOARD_WORK/unmetered/parity__dict_transfers/base.fold.casm.json --arg 8 --arg 8 --arg 100 --memory-profile"
    },
    "notes": [],
    "o1": {
@@ -19215,13 +19324,12 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json -o $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 12 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "metered Sierra / metered Sierra / metered Sierra",
    "o2": {
-    "status": "specialized",
-    "product": {
+    "status": "guarded",
+    "fold": {
      "status": "checked",
-     "command": "$HC_PRODUCT $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json -o $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/base.product.cert.json --checker $HC_CHECK",
-     "check": "$HC_CHECK casm-product $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.product.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.product.cert.json",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json -o $BOARD_WORK/unmetered/parity__dict_transfers/base.fold.casm.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json $BOARD_WORK/unmetered/parity__dict_transfers/base.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.fold.casm.json $BOARD_WORK/unmetered/parity__dict_transfers/base.fold.cert.json",
      "before": {
       "status": "success",
       "values": [
@@ -19236,7 +19344,8 @@
        "range_check_builtin": 1204
       },
       "builtin_instances_other": 0,
-      "bytecode_len": 913
+      "bytecode_len": 913,
+      "gas_counter": 1069200
      },
      "samples": [
       {
@@ -19255,14 +19364,15 @@
          "2928",
          "64"
         ],
-        "steps": 7247,
-        "memory_holes": 761,
-        "range_check": 820,
+        "steps": 44,
+        "memory_holes": 1,
+        "range_check": 5,
         "builtins": {
-         "range_check_builtin": 820
+         "range_check_builtin": 5
         },
         "builtin_instances_other": 0,
-        "bytecode_len": 892
+        "bytecode_len": 1039,
+        "gas_counter": 1069200
        }
       },
       {
@@ -19281,23 +19391,160 @@
          "2964",
          "64"
         ],
-        "steps": 7247,
-        "memory_holes": 761,
-        "range_check": 820,
+        "steps": 44,
+        "memory_holes": 1,
+        "range_check": 5,
         "builtins": {
-         "range_check_builtin": 820
+         "range_check_builtin": 5
         },
         "builtin_instances_other": 0,
-        "bytecode_len": 892
+        "bytecode_len": 1039,
+        "gas_counter": 1069200
+       }
+      },
+      {
+       "input": [
+        "8",
+        "8",
+        "0"
+       ],
+       "before_steps": 5711,
+       "before_range_check": 884,
+       "before_memory_holes": 1081,
+       "after": {
+        "status": "success",
+        "values": [
+         "0",
+         "0",
+         "0"
+        ],
+        "steps": 5737,
+        "memory_holes": 1081,
+        "range_check": 888,
+        "builtins": {
+         "range_check_builtin": 888
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1039,
+        "gas_counter": 291600
+       }
+      },
+      {
+       "input": [
+        "8",
+        "8",
+        "88"
+       ],
+       "before_steps": 8271,
+       "before_range_check": 1204,
+       "before_memory_holes": 761,
+       "after": {
+        "status": "success",
+        "values": [
+         "704",
+         "2496",
+         "64"
+        ],
+        "steps": 8304,
+        "memory_holes": 761,
+        "range_check": 1209,
+        "builtins": {
+         "range_check_builtin": 1209
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1039,
+        "gas_counter": 1069200
+       }
+      },
+      {
+       "input": [
+        "8",
+        "8",
+        "89"
+       ],
+       "before_steps": 8271,
+       "before_range_check": 1204,
+       "before_memory_holes": 761,
+       "after": {
+        "status": "success",
+        "values": [
+         "712",
+         "2532",
+         "64"
+        ],
+        "steps": 44,
+        "memory_holes": 1,
+        "range_check": 5,
+        "builtins": {
+         "range_check_builtin": 5
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1039,
+        "gas_counter": 1069200
+       }
+      },
+      {
+       "input": [
+        "7",
+        "3",
+        "100"
+       ],
+       "before_steps": 3152,
+       "before_range_check": 420,
+       "before_memory_holes": 277,
+       "after": {
+        "status": "success",
+        "values": [
+         "700",
+         "2632",
+         "21"
+        ],
+        "steps": 44,
+        "memory_holes": 1,
+        "range_check": 5,
+        "builtins": {
+         "range_check_builtin": 5
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1039,
+        "gas_counter": 368550
+       }
+      },
+      {
+       "input": [
+        "0",
+        "0",
+        "0"
+       ],
+       "before_steps": 156,
+       "before_range_check": 5,
+       "before_memory_holes": 10,
+       "after": {
+        "status": "success",
+        "values": [
+         "0",
+         "0",
+         "0"
+        ],
+        "steps": 189,
+        "memory_holes": 10,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 1039,
+        "gas_counter": 0
        }
       }
-     ]
+     ],
+     "kind": "ledger"
     }
    },
    "memory_profile": {
     "cost_pointer_accessed": false,
-    "standalone_holes": 760,
-    "stock_holes": 761
+    "standalone_holes": 0,
+    "stock_holes": 1
    },
    "arms": {
     "upstream": {
@@ -19314,7 +19561,8 @@
       "range_check_builtin": 1204
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 913
+     "bytecode_len": 913,
+     "gas_counter": 1069200
     },
     "fork": {
      "status": "success",
@@ -19346,7 +19594,8 @@
       "range_check_builtin": 1204
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 914
+     "bytecode_len": 914,
+     "gas_counter": 1069200
     },
     "hairy": {
      "status": "success",
@@ -19355,14 +19604,15 @@
       "2928",
       "64"
      ],
-     "steps": 7247,
-     "memory_holes": 761,
-     "range_check": 820,
+     "steps": 44,
+     "memory_holes": 1,
+     "range_check": 5,
      "builtins": {
-      "range_check_builtin": 820
+      "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 892
+     "bytecode_len": 1039,
+     "gas_counter": 1069200
     },
     "hairy_strict": {
      "status": "success",
@@ -19371,14 +19621,15 @@
       "2928",
       "64"
      ],
-     "steps": 7247,
-     "memory_holes": 761,
-     "range_check": 820,
+     "steps": 44,
+     "memory_holes": 1,
+     "range_check": 5,
      "builtins": {
-      "range_check_builtin": 820
+      "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 892
+     "bytecode_len": 1039,
+     "gas_counter": 1069200
     },
     "standalone": {
      "status": "success",
@@ -19387,14 +19638,15 @@
       "2928",
       "64"
      ],
-     "steps": 7247,
-     "memory_holes": 760,
-     "range_check": 820,
+     "steps": 44,
+     "memory_holes": 0,
+     "range_check": 5,
      "builtins": {
-      "range_check_builtin": 820
+      "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 892
+     "bytecode_len": 1039,
+     "gas_counter": 1069200
     },
     "cairo0": {
      "status": "success",
@@ -19423,18 +19675,18 @@
     "upstream": 1.0,
     "fork": 0.822,
     "o1": 0.9984,
-    "hairy": 0.8762,
-    "hairy_strict": 0.8762,
-    "standalone": 0.8762,
+    "hairy": 0.0053,
+    "hairy_strict": 0.0053,
+    "standalone": 0.0053,
     "cairo0": 0.9749
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 1.0258,
     "fork": 0.8432,
     "o1": 1.0242,
-    "hairy": 0.8988,
-    "hairy_strict": 0.8988,
-    "standalone": 0.8988,
+    "hairy": 0.0055,
+    "hairy_strict": 0.0055,
+    "standalone": 0.0055,
     "cairo0": 1.0
    }
   },
@@ -20013,7 +20265,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__fib/base.sierra.json -o $BOARD_WORK/unmetered/parity__fib/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__fib/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 1 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "expected two result variants / expected two result variants / no sort",
+   "fold_declined": "expected two result variants / expected two result variants / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -22087,7 +22339,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/o1__fib/base.sierra.json -o $BOARD_WORK/unmetered/o1__fib/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/o1__fib/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 1 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "expected two result variants / expected two result variants / no sort",
+   "fold_declined": "expected two result variants / expected two result variants / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -24312,7 +24564,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/ccc__ccc_residue/base.sierra.json -o $BOARD_WORK/unmetered/ccc__ccc_residue/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/ccc__ccc_residue/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 5 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "unsupported arithmetic bounded_int_div_rem / expected two result limbs / no sort",
+   "fold_declined": "unsupported arithmetic bounded_int_div_rem / expected two result limbs / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -24500,7 +24752,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/base.sierra.json -o $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 2 loop function(s) checked against their tail-recursive originals, 10 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
-   "fold_declined": "unexpected result layout / unexpected result layout / no sort",
+   "fold_declined": "unexpected result layout / unexpected result layout / no sort / no dictionary",
    "o2": {
     "attempts": [
      {
@@ -24778,7 +25030,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 1086,
-     "gas_consumed": 192430
+     "gas_consumed": 192430,
+     "gas_counter": 1099511435346
     },
     "fork": {
      "status": "success",
@@ -24812,7 +25065,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 1086,
-     "gas_consumed": 192430
+     "gas_consumed": 192430,
+     "gas_counter": 1099511435346
     },
     "hairy": {
      "status": "success",
@@ -24829,7 +25083,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 1086,
-     "gas_consumed": 192430
+     "gas_consumed": 192430,
+     "gas_counter": 1099511435346
     },
     "hairy_strict": {
      "status": "success",
@@ -24846,7 +25101,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 1086,
-     "gas_consumed": 192430
+     "gas_consumed": 192430,
+     "gas_counter": 1099511435346
     }
    },
    "ratios_steps": {
@@ -24927,7 +25183,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1031,
-     "gas_consumed": 384120
+     "gas_consumed": 384120,
+     "gas_counter": 1099511243656
     },
     "fork": {
      "status": "success",
@@ -24967,7 +25224,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1031,
-     "gas_consumed": 384120
+     "gas_consumed": 384120,
+     "gas_counter": 1099511243656
     },
     "hairy": {
      "status": "success",
@@ -24987,7 +25245,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1031,
-     "gas_consumed": 384120
+     "gas_consumed": 384120,
+     "gas_counter": 1099511243656
     },
     "hairy_strict": {
      "status": "success",
@@ -25007,7 +25266,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1031,
-     "gas_consumed": 384120
+     "gas_consumed": 384120,
+     "gas_counter": 1099511243656
     }
    },
    "ratios_steps": {
@@ -25225,7 +25485,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 378,
-     "gas_consumed": 138100
+     "gas_consumed": 138100,
+     "gas_counter": 1099511489676
     },
     "fork": {
      "status": "success",
@@ -25255,7 +25516,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 448,
-     "gas_consumed": 135000
+     "gas_consumed": 135000,
+     "gas_counter": 1099511492776
     },
     "hairy": {
      "status": "success",
@@ -25270,7 +25532,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 456,
-     "gas_consumed": 135000
+     "gas_consumed": 135000,
+     "gas_counter": 1099511492776
     },
     "hairy_strict": {
      "status": "success",
@@ -25285,7 +25548,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 378,
-     "gas_consumed": 138100
+     "gas_consumed": 138100,
+     "gas_counter": 1099511489676
     }
    },
    "ratios_steps": {
@@ -25516,7 +25780,8 @@
      },
      "builtin_instances_other": 54,
      "bytecode_len": 263,
-     "gas_consumed": 75982
+     "gas_consumed": 75982,
+     "gas_counter": 1099511551794
     },
     "fork": {
      "status": "success",
@@ -25550,7 +25815,8 @@
      },
      "builtin_instances_other": 54,
      "bytecode_len": 366,
-     "gas_consumed": 72782
+     "gas_consumed": 72782,
+     "gas_counter": 1099511554994
     },
     "hairy": {
      "status": "success",
@@ -25567,7 +25833,8 @@
      },
      "builtin_instances_other": 54,
      "bytecode_len": 366,
-     "gas_consumed": 72782
+     "gas_consumed": 72782,
+     "gas_counter": 1099511554994
     },
     "hairy_strict": {
      "status": "success",
@@ -25584,7 +25851,8 @@
      },
      "builtin_instances_other": 54,
      "bytecode_len": 263,
-     "gas_consumed": 75982
+     "gas_consumed": 75982,
+     "gas_counter": 1099511551794
     }
    },
    "ratios_steps": {
@@ -26235,7 +26503,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 62,
-     "gas_consumed": 2580
+     "gas_consumed": 2580,
+     "gas_counter": 1099511625196
     },
     "o1": {
      "status": "success",
@@ -26250,7 +26519,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 62,
-     "gas_consumed": 2580
+     "gas_consumed": 2580,
+     "gas_counter": 1099511625196
     },
     "hairy": {
      "status": "success",
@@ -26265,7 +26535,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 62,
-     "gas_consumed": 2580
+     "gas_consumed": 2580,
+     "gas_counter": 1099511625196
     },
     "hairy_strict": {
      "status": "success",
@@ -26280,7 +26551,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 62,
-     "gas_consumed": 2580
+     "gas_consumed": 2580,
+     "gas_counter": 1099511625196
     }
    },
    "ratios_steps": {
@@ -26338,7 +26610,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 318,
-     "gas_consumed": 17910
+     "gas_consumed": 17910,
+     "gas_counter": 1099511609866
     },
     "o1": {
      "status": "success",
@@ -26353,7 +26626,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 318,
-     "gas_consumed": 17910
+     "gas_consumed": 17910,
+     "gas_counter": 1099511609866
     },
     "hairy": {
      "status": "success",
@@ -26368,7 +26642,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 318,
-     "gas_consumed": 17910
+     "gas_consumed": 17910,
+     "gas_counter": 1099511609866
     },
     "hairy_strict": {
      "status": "success",
@@ -26383,7 +26658,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 318,
-     "gas_consumed": 17910
+     "gas_consumed": 17910,
+     "gas_counter": 1099511609866
     }
    },
    "ratios_steps": {
@@ -26481,7 +26757,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1068,
-     "gas_consumed": 204540
+     "gas_consumed": 204540,
+     "gas_counter": 1099511423236
     },
     "fork": {
      "status": "success",
@@ -26511,7 +26788,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1001,
-     "gas_consumed": 175410
+     "gas_consumed": 175410,
+     "gas_counter": 1099511452366
     },
     "hairy": {
      "status": "success",
@@ -26526,7 +26804,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1001,
-     "gas_consumed": 175410
+     "gas_consumed": 175410,
+     "gas_counter": 1099511452366
     },
     "hairy_strict": {
      "status": "success",
@@ -26541,7 +26820,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1068,
-     "gas_consumed": 204540
+     "gas_consumed": 204540,
+     "gas_counter": 1099511423236
     }
    },
    "ratios_steps": {
@@ -26647,7 +26927,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 528,
-     "gas_consumed": 316770
+     "gas_consumed": 316770,
+     "gas_counter": 1099511311006
     },
     "fork": {
      "status": "success",
@@ -26677,7 +26958,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 619,
-     "gas_consumed": 310570
+     "gas_consumed": 310570,
+     "gas_counter": 1099511317206
     },
     "hairy": {
      "status": "success",
@@ -26692,7 +26974,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 619,
-     "gas_consumed": 310570
+     "gas_consumed": 310570,
+     "gas_counter": 1099511317206
     },
     "hairy_strict": {
      "status": "success",
@@ -26707,7 +26990,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 528,
-     "gas_consumed": 316770
+     "gas_consumed": 316770,
+     "gas_counter": 1099511311006
     }
    },
    "ratios_steps": {
@@ -27298,7 +27582,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 260,
-     "gas_consumed": 69230
+     "gas_consumed": 69230,
+     "gas_counter": 1099511558546
     },
     "fork": {
      "status": "success",
@@ -27328,7 +27613,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 388,
-     "gas_consumed": 61630
+     "gas_consumed": 61630,
+     "gas_counter": 1099511566146
     },
     "hairy": {
      "status": "success",
@@ -27343,7 +27629,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399,
-     "gas_consumed": 61630
+     "gas_consumed": 61630,
+     "gas_counter": 1099511566146
     },
     "hairy_strict": {
      "status": "success",
@@ -27358,7 +27645,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 260,
-     "gas_consumed": 69230
+     "gas_consumed": 69230,
+     "gas_counter": 1099511558546
     }
    },
    "ratios_steps": {
@@ -27673,7 +27961,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 235,
-     "gas_consumed": 21520
+     "gas_consumed": 21520,
+     "gas_counter": 1099511606256
     },
     "fork": {
      "status": "success",
@@ -27703,7 +27992,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 235,
-     "gas_consumed": 21520
+     "gas_consumed": 21520,
+     "gas_counter": 1099511606256
     },
     "hairy": {
      "status": "success",
@@ -27718,7 +28008,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 235,
-     "gas_consumed": 21520
+     "gas_consumed": 21520,
+     "gas_counter": 1099511606256
     },
     "hairy_strict": {
      "status": "success",
@@ -27733,7 +28024,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 235,
-     "gas_consumed": 21520
+     "gas_consumed": 21520,
+     "gas_counter": 1099511606256
     }
    },
    "ratios_steps": {
@@ -27809,7 +28101,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 581,
-     "gas_consumed": 108550
+     "gas_consumed": 108550,
+     "gas_counter": 1099511519226
     },
     "fork": {
      "status": "success",
@@ -27839,7 +28132,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 581,
-     "gas_consumed": 108550
+     "gas_consumed": 108550,
+     "gas_counter": 1099511519226
     },
     "hairy": {
      "status": "success",
@@ -27854,7 +28148,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 581,
-     "gas_consumed": 108550
+     "gas_consumed": 108550,
+     "gas_counter": 1099511519226
     },
     "hairy_strict": {
      "status": "success",
@@ -27869,7 +28164,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 581,
-     "gas_consumed": 108550
+     "gas_consumed": 108550,
+     "gas_counter": 1099511519226
     }
    },
    "ratios_steps": {
@@ -27945,7 +28241,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 281210
+     "gas_consumed": 281210,
+     "gas_counter": 1099511346566
     },
     "fork": {
      "status": "success",
@@ -27975,7 +28272,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 281210
+     "gas_consumed": 281210,
+     "gas_counter": 1099511346566
     },
     "hairy": {
      "status": "success",
@@ -27990,7 +28288,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 281210
+     "gas_consumed": 281210,
+     "gas_counter": 1099511346566
     },
     "hairy_strict": {
      "status": "success",
@@ -28005,7 +28304,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 281210
+     "gas_consumed": 281210,
+     "gas_counter": 1099511346566
     }
    },
    "ratios_steps": {
@@ -28459,7 +28759,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 453,
-     "gas_consumed": 23650
+     "gas_consumed": 23650,
+     "gas_counter": 1099511604126
     },
     "fork": {
      "status": "success",
@@ -28489,7 +28790,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 453,
-     "gas_consumed": 23650
+     "gas_consumed": 23650,
+     "gas_counter": 1099511604126
     },
     "hairy": {
      "status": "success",
@@ -28504,7 +28806,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 453,
-     "gas_consumed": 23650
+     "gas_consumed": 23650,
+     "gas_counter": 1099511604126
     },
     "hairy_strict": {
      "status": "success",
@@ -28519,7 +28822,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 453,
-     "gas_consumed": 23650
+     "gas_consumed": 23650,
+     "gas_counter": 1099511604126
     }
    },
    "ratios_steps": {
@@ -28598,7 +28902,8 @@
      },
      "builtin_instances_other": 12,
      "bytecode_len": 740,
-     "gas_consumed": 109742
+     "gas_consumed": 109742,
+     "gas_counter": 1099511518034
     },
     "fork": {
      "status": "success",
@@ -28636,7 +28941,8 @@
      },
      "builtin_instances_other": 12,
      "bytecode_len": 740,
-     "gas_consumed": 109742
+     "gas_consumed": 109742,
+     "gas_counter": 1099511518034
     },
     "hairy": {
      "status": "success",
@@ -28655,7 +28961,8 @@
      },
      "builtin_instances_other": 12,
      "bytecode_len": 740,
-     "gas_consumed": 109742
+     "gas_consumed": 109742,
+     "gas_counter": 1099511518034
     },
     "hairy_strict": {
      "status": "success",
@@ -28674,7 +28981,8 @@
      },
      "builtin_instances_other": 12,
      "bytecode_len": 740,
-     "gas_consumed": 109742
+     "gas_consumed": 109742,
+     "gas_counter": 1099511518034
     }
    },
    "ratios_steps": {
@@ -28811,7 +29119,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 336,
-     "gas_consumed": 44570
+     "gas_consumed": 44570,
+     "gas_counter": 1099511583206
     },
     "fork": {
      "status": "success",
@@ -28845,7 +29154,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 500,
-     "gas_consumed": 42770
+     "gas_consumed": 42770,
+     "gas_counter": 1099511585006
     },
     "hairy": {
      "status": "success",
@@ -28862,7 +29172,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 518,
-     "gas_consumed": 42770
+     "gas_consumed": 42770,
+     "gas_counter": 1099511585006
     },
     "hairy_strict": {
      "status": "success",
@@ -28879,7 +29190,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 336,
-     "gas_consumed": 44570
+     "gas_consumed": 44570,
+     "gas_counter": 1099511583206
     }
    },
    "ratios_steps": {
@@ -28959,7 +29271,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 52890
+     "gas_consumed": 52890,
+     "gas_counter": 1099511574886
     },
     "fork": {
      "status": "success",
@@ -28997,7 +29310,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 52890
+     "gas_consumed": 52890,
+     "gas_counter": 1099511574886
     },
     "hairy": {
      "status": "success",
@@ -29016,7 +29330,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 52890
+     "gas_consumed": 52890,
+     "gas_counter": 1099511574886
     },
     "hairy_strict": {
      "status": "success",
@@ -29035,7 +29350,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 526,
-     "gas_consumed": 52890
+     "gas_consumed": 52890,
+     "gas_counter": 1099511574886
     }
    },
    "ratios_steps": {
@@ -29114,7 +29430,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 669,
-     "gas_consumed": 78610
+     "gas_consumed": 78610,
+     "gas_counter": 1099511549166
     },
     "fork": {
      "status": "success",
@@ -29150,7 +29467,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 669,
-     "gas_consumed": 78610
+     "gas_consumed": 78610,
+     "gas_counter": 1099511549166
     },
     "hairy": {
      "status": "success",
@@ -29168,7 +29486,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 669,
-     "gas_consumed": 78610
+     "gas_consumed": 78610,
+     "gas_counter": 1099511549166
     },
     "hairy_strict": {
      "status": "success",
@@ -29186,7 +29505,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 669,
-     "gas_consumed": 78610
+     "gas_consumed": 78610,
+     "gas_counter": 1099511549166
     }
    },
    "ratios_steps": {
@@ -29383,7 +29703,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 278,
-     "gas_consumed": 31490
+     "gas_consumed": 31490,
+     "gas_counter": 1099511596286
     },
     "fork": {
      "status": "success",
@@ -29413,7 +29734,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 278,
-     "gas_consumed": 31490
+     "gas_consumed": 31490,
+     "gas_counter": 1099511596286
     },
     "hairy": {
      "status": "success",
@@ -29428,7 +29750,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 278,
-     "gas_consumed": 31490
+     "gas_consumed": 31490,
+     "gas_counter": 1099511596286
     },
     "hairy_strict": {
      "status": "success",
@@ -29443,7 +29766,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 278,
-     "gas_consumed": 31490
+     "gas_consumed": 31490,
+     "gas_counter": 1099511596286
     }
    },
    "ratios_steps": {
@@ -29573,7 +29897,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 107,
-     "gas_consumed": 24540
+     "gas_consumed": 24540,
+     "gas_counter": 1099511603236
     },
     "fork": {
      "status": "success",
@@ -29603,7 +29928,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 160,
-     "gas_consumed": 22340
+     "gas_consumed": 22340,
+     "gas_counter": 1099511605436
     },
     "hairy": {
      "status": "success",
@@ -29618,7 +29944,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 160,
-     "gas_consumed": 22340
+     "gas_consumed": 22340,
+     "gas_counter": 1099511605436
     },
     "hairy_strict": {
      "status": "success",
@@ -29633,7 +29960,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 107,
-     "gas_consumed": 24540
+     "gas_consumed": 24540,
+     "gas_counter": 1099511603236
     }
    },
    "ratios_steps": {
@@ -29834,7 +30162,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 5,
-     "gas_consumed": 300
+     "gas_consumed": 300,
+     "gas_counter": 1099511627476
     },
     "fork": {
      "status": "success",
@@ -29862,7 +30191,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 5,
-     "gas_consumed": 300
+     "gas_consumed": 300,
+     "gas_counter": 1099511627476
     },
     "hairy": {
      "status": "success",
@@ -29876,7 +30206,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 5,
-     "gas_consumed": 300
+     "gas_consumed": 300,
+     "gas_counter": 1099511627476
     },
     "hairy_strict": {
      "status": "success",
@@ -29890,7 +30221,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 5,
-     "gas_consumed": 300
+     "gas_consumed": 300,
+     "gas_counter": 1099511627476
     }
    },
    "ratios_steps": {
@@ -29967,7 +30299,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 33,
-     "gas_consumed": 10500
+     "gas_consumed": 10500,
+     "gas_counter": 1099511617276
     },
     "fork": {
      "status": "success",
@@ -30001,7 +30334,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 33,
-     "gas_consumed": 10500
+     "gas_consumed": 10500,
+     "gas_counter": 1099511617276
     },
     "hairy": {
      "status": "success",
@@ -30018,7 +30352,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 33,
-     "gas_consumed": 10500
+     "gas_consumed": 10500,
+     "gas_counter": 1099511617276
     },
     "hairy_strict": {
      "status": "success",
@@ -30035,7 +30370,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 33,
-     "gas_consumed": 10500
+     "gas_consumed": 10500,
+     "gas_counter": 1099511617276
     }
    },
    "ratios_steps": {
@@ -30151,7 +30487,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 490,
-     "gas_consumed": 14900
+     "gas_consumed": 14900,
+     "gas_counter": 1099511612876
     },
     "fork": {
      "status": "success",
@@ -30181,7 +30518,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 677,
-     "gas_consumed": 14800
+     "gas_consumed": 14800,
+     "gas_counter": 1099511612976
     },
     "hairy": {
      "status": "success",
@@ -30196,7 +30534,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 693,
-     "gas_consumed": 14800
+     "gas_consumed": 14800,
+     "gas_counter": 1099511612976
     },
     "hairy_strict": {
      "status": "success",
@@ -30211,7 +30550,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 490,
-     "gas_consumed": 14900
+     "gas_consumed": 14900,
+     "gas_counter": 1099511612876
     }
    },
    "ratios_steps": {
@@ -30288,7 +30628,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 178,
-     "gas_consumed": 21913
+     "gas_consumed": 21913,
+     "gas_counter": 1099511605863
     },
     "fork": {
      "status": "success",
@@ -30322,7 +30663,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 178,
-     "gas_consumed": 21913
+     "gas_consumed": 21913,
+     "gas_counter": 1099511605863
     },
     "hairy": {
      "status": "success",
@@ -30339,7 +30681,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 178,
-     "gas_consumed": 21913
+     "gas_consumed": 21913,
+     "gas_counter": 1099511605863
     },
     "hairy_strict": {
      "status": "success",
@@ -30356,7 +30699,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 178,
-     "gas_consumed": 21913
+     "gas_consumed": 21913,
+     "gas_counter": 1099511605863
     }
    },
    "ratios_steps": {
@@ -30855,7 +31199,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 448,
-     "gas_consumed": 183830
+     "gas_consumed": 183830,
+     "gas_counter": 1099511443946
     },
     "fork": {
      "status": "success",
@@ -30885,7 +31230,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 448,
-     "gas_consumed": 183830
+     "gas_consumed": 183830,
+     "gas_counter": 1099511443946
     },
     "hairy": {
      "status": "success",
@@ -30900,7 +31246,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 448,
-     "gas_consumed": 183830
+     "gas_consumed": 183830,
+     "gas_counter": 1099511443946
     },
     "hairy_strict": {
      "status": "success",
@@ -30915,7 +31262,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 448,
-     "gas_consumed": 183830
+     "gas_consumed": 183830,
+     "gas_counter": 1099511443946
     }
    },
    "ratios_steps": {
@@ -31285,7 +31633,8 @@
      },
      "builtin_instances_other": 24,
      "bytecode_len": 691,
-     "gas_consumed": 265482
+     "gas_consumed": 265482,
+     "gas_counter": 1099511362294
     },
     "fork": {
      "status": "success",
@@ -31319,7 +31668,8 @@
      },
      "builtin_instances_other": 24,
      "bytecode_len": 901,
-     "gas_consumed": 264612
+     "gas_consumed": 264612,
+     "gas_counter": 1099511363164
     },
     "hairy": {
      "status": "success",
@@ -31336,7 +31686,8 @@
      },
      "builtin_instances_other": 24,
      "bytecode_len": 901,
-     "gas_consumed": 264612
+     "gas_consumed": 264612,
+     "gas_counter": 1099511363164
     },
     "hairy_strict": {
      "status": "success",
@@ -31353,7 +31704,8 @@
      },
      "builtin_instances_other": 24,
      "bytecode_len": 691,
-     "gas_consumed": 265482
+     "gas_consumed": 265482,
+     "gas_counter": 1099511362294
     }
    },
    "ratios_steps": {
@@ -31586,7 +31938,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 551,
-     "gas_consumed": 1600780
+     "gas_consumed": 1600780,
+     "gas_counter": 1099510026996
     },
     "fork": {
      "status": "success",
@@ -31616,7 +31969,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 722,
-     "gas_consumed": 1415080
+     "gas_consumed": 1415080,
+     "gas_counter": 1099510212696
     },
     "hairy": {
      "status": "success",
@@ -31631,7 +31985,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 739,
-     "gas_consumed": 1415080
+     "gas_consumed": 1415080,
+     "gas_counter": 1099510212696
     },
     "hairy_strict": {
      "status": "success",
@@ -31646,7 +32001,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 551,
-     "gas_consumed": 1600780
+     "gas_consumed": 1600780,
+     "gas_counter": 1099510026996
     }
    },
    "ratios_steps": {
@@ -31751,7 +32107,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 251,
-     "gas_consumed": 462260
+     "gas_consumed": 462260,
+     "gas_counter": 1099511165516
     },
     "fork": {
      "status": "success",
@@ -31781,7 +32138,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 329,
-     "gas_consumed": 442090
+     "gas_consumed": 442090,
+     "gas_counter": 1099511185686
     },
     "hairy": {
      "status": "success",
@@ -31796,7 +32154,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 340,
-     "gas_consumed": 442090
+     "gas_consumed": 442090,
+     "gas_counter": 1099511185686
     },
     "hairy_strict": {
      "status": "success",
@@ -31811,7 +32170,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 251,
-     "gas_consumed": 462260
+     "gas_consumed": 462260,
+     "gas_counter": 1099511165516
     }
    },
    "ratios_steps": {
@@ -32043,7 +32403,8 @@
      },
      "builtin_instances_other": 17,
      "bytecode_len": 402,
-     "gas_consumed": 134490
+     "gas_consumed": 134490,
+     "gas_counter": 1099511493286
     },
     "fork": {
      "status": "success",
@@ -32079,7 +32440,8 @@
      },
      "builtin_instances_other": 17,
      "bytecode_len": 471,
-     "gas_consumed": 134090
+     "gas_consumed": 134090,
+     "gas_counter": 1099511493686
     },
     "hairy": {
      "status": "success",
@@ -32097,7 +32459,8 @@
      },
      "builtin_instances_other": 17,
      "bytecode_len": 471,
-     "gas_consumed": 134090
+     "gas_consumed": 134090,
+     "gas_counter": 1099511493686
     },
     "hairy_strict": {
      "status": "success",
@@ -32115,7 +32478,8 @@
      },
      "builtin_instances_other": 17,
      "bytecode_len": 402,
-     "gas_consumed": 134490
+     "gas_consumed": 134490,
+     "gas_counter": 1099511493286
     }
    },
    "ratios_steps": {
@@ -32237,7 +32601,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 667,
-     "gas_consumed": 54820
+     "gas_consumed": 54820,
+     "gas_counter": 1099511572956
     },
     "fork": {
      "status": "success",
@@ -32271,7 +32636,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 790,
-     "gas_consumed": 53920
+     "gas_consumed": 53920,
+     "gas_counter": 1099511573856
     },
     "hairy": {
      "status": "success",
@@ -32288,7 +32654,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 799,
-     "gas_consumed": 53920
+     "gas_consumed": 53920,
+     "gas_counter": 1099511573856
     },
     "hairy_strict": {
      "status": "success",
@@ -32305,7 +32672,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 667,
-     "gas_consumed": 54820
+     "gas_consumed": 54820,
+     "gas_counter": 1099511572956
     }
    },
    "ratios_steps": {
@@ -32381,7 +32749,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 282,
-     "gas_consumed": 492050
+     "gas_consumed": 492050,
+     "gas_counter": 1099511135726
     },
     "fork": {
      "status": "success",
@@ -32411,7 +32780,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 282,
-     "gas_consumed": 492050
+     "gas_consumed": 492050,
+     "gas_counter": 1099511135726
     },
     "hairy": {
      "status": "success",
@@ -32426,7 +32796,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 282,
-     "gas_consumed": 492050
+     "gas_consumed": 492050,
+     "gas_counter": 1099511135726
     },
     "hairy_strict": {
      "status": "success",
@@ -32441,7 +32812,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 282,
-     "gas_consumed": 492050
+     "gas_consumed": 492050,
+     "gas_counter": 1099511135726
     }
    },
    "ratios_steps": {
@@ -32562,7 +32934,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 809,
-     "gas_consumed": 75070
+     "gas_consumed": 75070,
+     "gas_counter": 1099511552706
     },
     "fork": {
      "status": "success",
@@ -32592,7 +32965,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1154,
-     "gas_consumed": 69670
+     "gas_consumed": 69670,
+     "gas_counter": 1099511558106
     },
     "hairy": {
      "status": "success",
@@ -32607,7 +32981,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1176,
-     "gas_consumed": 69670
+     "gas_consumed": 69670,
+     "gas_counter": 1099511558106
     },
     "hairy_strict": {
      "status": "success",
@@ -32622,7 +32997,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 809,
-     "gas_consumed": 75070
+     "gas_consumed": 75070,
+     "gas_counter": 1099511552706
     }
    },
    "ratios_steps": {
@@ -32681,7 +33057,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 207,
-     "gas_consumed": 10220
+     "gas_consumed": 10220,
+     "gas_counter": 1099511617556
     },
     "fork": {
      "status": "success",
@@ -32711,7 +33088,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 207,
-     "gas_consumed": 10220
+     "gas_consumed": 10220,
+     "gas_counter": 1099511617556
     },
     "hairy": {
      "status": "success",
@@ -32726,7 +33104,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 207,
-     "gas_consumed": 10220
+     "gas_consumed": 10220,
+     "gas_counter": 1099511617556
     },
     "hairy_strict": {
      "status": "success",
@@ -32741,7 +33120,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 207,
-     "gas_consumed": 10220
+     "gas_consumed": 10220,
+     "gas_counter": 1099511617556
     }
    },
    "ratios_steps": {
@@ -32861,7 +33241,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 489,
-     "gas_consumed": 35090
+     "gas_consumed": 35090,
+     "gas_counter": 1099511592686
     },
     "fork": {
      "status": "success",
@@ -32891,7 +33272,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 644,
-     "gas_consumed": 34890
+     "gas_consumed": 34890,
+     "gas_counter": 1099511592886
     },
     "hairy": {
      "status": "success",
@@ -32906,7 +33288,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 652,
-     "gas_consumed": 34890
+     "gas_consumed": 34890,
+     "gas_counter": 1099511592886
     },
     "hairy_strict": {
      "status": "success",
@@ -32921,7 +33304,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 489,
-     "gas_consumed": 35090
+     "gas_consumed": 35090,
+     "gas_counter": 1099511592686
     }
    },
    "ratios_steps": {
@@ -33096,7 +33480,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1907,
-     "gas_consumed": 58120
+     "gas_consumed": 58120,
+     "gas_counter": 1099511569656
     },
     "fork": {
      "status": "panic",
@@ -33132,7 +33517,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 2052,
-     "gas_consumed": 57720
+     "gas_consumed": 57720,
+     "gas_counter": 1099511570056
     },
     "hairy": {
      "status": "panic",
@@ -33150,7 +33536,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 2052,
-     "gas_consumed": 57720
+     "gas_consumed": 57720,
+     "gas_counter": 1099511570056
     },
     "hairy_strict": {
      "status": "panic",
@@ -33168,7 +33555,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1907,
-     "gas_consumed": 58120
+     "gas_consumed": 58120,
+     "gas_counter": 1099511569656
     }
    },
    "ratios_steps": {
@@ -33388,7 +33776,8 @@
      },
      "builtin_instances_other": 8,
      "bytecode_len": 103,
-     "gas_consumed": 52730
+     "gas_consumed": 52730,
+     "gas_counter": 1099511575046
     },
     "fork": {
      "status": "success",
@@ -33420,7 +33809,8 @@
      },
      "builtin_instances_other": 8,
      "bytecode_len": 164,
-     "gas_consumed": 51930
+     "gas_consumed": 51930,
+     "gas_counter": 1099511575846
     },
     "hairy": {
      "status": "success",
@@ -33436,7 +33826,8 @@
      },
      "builtin_instances_other": 8,
      "bytecode_len": 164,
-     "gas_consumed": 51930
+     "gas_consumed": 51930,
+     "gas_counter": 1099511575846
     },
     "hairy_strict": {
      "status": "success",
@@ -33452,7 +33843,8 @@
      },
      "builtin_instances_other": 8,
      "bytecode_len": 103,
-     "gas_consumed": 52730
+     "gas_consumed": 52730,
+     "gas_counter": 1099511575046
     }
    },
    "ratios_steps": {
@@ -33528,7 +33920,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 169,
-     "gas_consumed": 16474
+     "gas_consumed": 16474,
+     "gas_counter": 1099511611302
     },
     "fork": {
      "status": "success",
@@ -33560,7 +33953,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 169,
-     "gas_consumed": 16474
+     "gas_consumed": 16474,
+     "gas_counter": 1099511611302
     },
     "hairy": {
      "status": "success",
@@ -33576,7 +33970,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 169,
-     "gas_consumed": 16474
+     "gas_consumed": 16474,
+     "gas_counter": 1099511611302
     },
     "hairy_strict": {
      "status": "success",
@@ -33592,7 +33987,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 169,
-     "gas_consumed": 16474
+     "gas_consumed": 16474,
+     "gas_counter": 1099511611302
     }
    },
    "ratios_steps": {
@@ -33828,7 +34224,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 170,
-     "gas_consumed": 26990
+     "gas_consumed": 26990,
+     "gas_counter": 1099511600786
     },
     "fork": {
      "status": "success",
@@ -33862,7 +34259,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 214,
-     "gas_consumed": 25890
+     "gas_consumed": 25890,
+     "gas_counter": 1099511601886
     },
     "hairy": {
      "status": "success",
@@ -33879,7 +34277,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 223,
-     "gas_consumed": 25890
+     "gas_consumed": 25890,
+     "gas_counter": 1099511601886
     },
     "hairy_strict": {
      "status": "success",
@@ -33896,7 +34295,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 170,
-     "gas_consumed": 26990
+     "gas_consumed": 26990,
+     "gas_counter": 1099511600786
     }
    },
    "ratios_steps": {
@@ -34002,7 +34402,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 144,
-     "gas_consumed": 34750
+     "gas_consumed": 34750,
+     "gas_counter": 1099511593026
     },
     "fork": {
      "status": "success",
@@ -34034,7 +34435,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 187,
-     "gas_consumed": 32650
+     "gas_consumed": 32650,
+     "gas_counter": 1099511595126
     },
     "hairy": {
      "status": "success",
@@ -34050,7 +34452,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 196,
-     "gas_consumed": 32650
+     "gas_consumed": 32650,
+     "gas_counter": 1099511595126
     },
     "hairy_strict": {
      "status": "success",
@@ -34066,7 +34469,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 144,
-     "gas_consumed": 34750
+     "gas_consumed": 34750,
+     "gas_counter": 1099511593026
     }
    },
    "ratios_steps": {
@@ -34142,7 +34546,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 169,
-     "gas_consumed": 3722080
+     "gas_consumed": 3722080,
+     "gas_counter": 1099507905696
     },
     "fork": {
      "status": "success",
@@ -34172,7 +34577,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 169,
-     "gas_consumed": 3722080
+     "gas_consumed": 3722080,
+     "gas_counter": 1099507905696
     },
     "hairy": {
      "status": "success",
@@ -34187,7 +34593,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 169,
-     "gas_consumed": 3722080
+     "gas_consumed": 3722080,
+     "gas_counter": 1099507905696
     },
     "hairy_strict": {
      "status": "success",
@@ -34202,7 +34609,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 169,
-     "gas_consumed": 3722080
+     "gas_consumed": 3722080,
+     "gas_counter": 1099507905696
     }
    },
    "ratios_steps": {
@@ -34342,7 +34750,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1027,
-     "gas_consumed": 57400
+     "gas_consumed": 57400,
+     "gas_counter": 1099511570376
     },
     "fork": {
      "status": "success",
@@ -34376,7 +34785,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1291,
-     "gas_consumed": 55400
+     "gas_consumed": 55400,
+     "gas_counter": 1099511572376
     },
     "hairy": {
      "status": "success",
@@ -34393,7 +34803,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1325,
-     "gas_consumed": 55400
+     "gas_consumed": 55400,
+     "gas_counter": 1099511572376
     },
     "hairy_strict": {
      "status": "success",
@@ -34410,7 +34821,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1027,
-     "gas_consumed": 57400
+     "gas_consumed": 57400,
+     "gas_counter": 1099511570376
     }
    },
    "ratios_steps": {
@@ -34470,7 +34882,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 610,
-     "gas_consumed": 1788786
+     "gas_consumed": 1788786,
+     "gas_counter": 1099509838990
     },
     "fork": {
      "status": "success",
@@ -34502,7 +34915,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 610,
-     "gas_consumed": 1788786
+     "gas_consumed": 1788786,
+     "gas_counter": 1099509838990
     },
     "hairy": {
      "status": "success",
@@ -34518,7 +34932,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 610,
-     "gas_consumed": 1788786
+     "gas_consumed": 1788786,
+     "gas_counter": 1099509838990
     },
     "hairy_strict": {
      "status": "success",
@@ -34534,7 +34949,8 @@
      },
      "builtin_instances_other": 2,
      "bytecode_len": 610,
-     "gas_consumed": 1788786
+     "gas_consumed": 1788786,
+     "gas_counter": 1099509838990
     }
    },
    "ratios_steps": {
@@ -34594,7 +35010,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 2181,
-     "gas_consumed": 5268295
+     "gas_consumed": 5268295,
+     "gas_counter": 1099506359481
     },
     "fork": {
      "status": "success",
@@ -34626,7 +35043,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 2181,
-     "gas_consumed": 5268295
+     "gas_consumed": 5268295,
+     "gas_counter": 1099506359481
     },
     "hairy": {
      "status": "success",
@@ -34642,7 +35060,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 2181,
-     "gas_consumed": 5268295
+     "gas_consumed": 5268295,
+     "gas_counter": 1099506359481
     },
     "hairy_strict": {
      "status": "success",
@@ -34658,7 +35077,8 @@
      },
      "builtin_instances_other": 5,
      "bytecode_len": 2181,
-     "gas_consumed": 5268295
+     "gas_consumed": 5268295,
+     "gas_counter": 1099506359481
     }
    },
    "ratios_steps": {
@@ -34757,7 +35177,8 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 332,
-     "gas_consumed": 35133
+     "gas_consumed": 35133,
+     "gas_counter": 1099511592643
     },
     "fork": {
      "status": "success",
@@ -34789,7 +35210,8 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 408,
-     "gas_consumed": 32733
+     "gas_consumed": 32733,
+     "gas_counter": 1099511595043
     },
     "hairy": {
      "status": "success",
@@ -34805,7 +35227,8 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 408,
-     "gas_consumed": 32733
+     "gas_consumed": 32733,
+     "gas_counter": 1099511595043
     },
     "hairy_strict": {
      "status": "success",
@@ -34821,7 +35244,8 @@
      },
      "builtin_instances_other": 1,
      "bytecode_len": 332,
-     "gas_consumed": 35133
+     "gas_consumed": 35133,
+     "gas_counter": 1099511592643
     }
    },
    "ratios_steps": {
@@ -35403,7 +35827,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 723,
-     "gas_consumed": 295770
+     "gas_consumed": 295770,
+     "gas_counter": 1099511332006
     },
     "fork": {
      "status": "success",
@@ -35433,7 +35858,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 769,
-     "gas_consumed": 295270
+     "gas_consumed": 295270,
+     "gas_counter": 1099511332506
     },
     "hairy": {
      "status": "success",
@@ -35448,7 +35874,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 778,
-     "gas_consumed": 295270
+     "gas_consumed": 295270,
+     "gas_counter": 1099511332506
     },
     "hairy_strict": {
      "status": "success",
@@ -35463,7 +35890,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 723,
-     "gas_consumed": 295770
+     "gas_consumed": 295770,
+     "gas_counter": 1099511332006
     }
    },
    "ratios_steps": {
@@ -35522,7 +35950,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 119,
-     "gas_consumed": 15710
+     "gas_consumed": 15710,
+     "gas_counter": 1099511612066
     },
     "fork": {
      "status": "success",
@@ -35552,7 +35981,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 119,
-     "gas_consumed": 15710
+     "gas_consumed": 15710,
+     "gas_counter": 1099511612066
     },
     "hairy": {
      "status": "success",
@@ -35567,7 +35997,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 119,
-     "gas_consumed": 15710
+     "gas_consumed": 15710,
+     "gas_counter": 1099511612066
     },
     "hairy_strict": {
      "status": "success",
@@ -35582,7 +36013,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 119,
-     "gas_consumed": 15710
+     "gas_consumed": 15710,
+     "gas_counter": 1099511612066
     }
    },
    "ratios_steps": {
@@ -35656,7 +36088,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 157,
-     "gas_consumed": 47400
+     "gas_consumed": 47400,
+     "gas_counter": 1099511580376
     },
     "fork": {
      "status": "success",
@@ -35682,7 +36115,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 157,
-     "gas_consumed": 47400
+     "gas_consumed": 47400,
+     "gas_counter": 1099511580376
     },
     "hairy": {
      "status": "success",
@@ -35695,7 +36129,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 157,
-     "gas_consumed": 47400
+     "gas_consumed": 47400,
+     "gas_counter": 1099511580376
     },
     "hairy_strict": {
      "status": "success",
@@ -35708,7 +36143,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 157,
-     "gas_consumed": 47400
+     "gas_consumed": 47400,
+     "gas_counter": 1099511580376
     }
    },
    "ratios_steps": {
@@ -35782,7 +36218,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 250,
-     "gas_consumed": 69470
+     "gas_consumed": 69470,
+     "gas_counter": 1099511558306
     },
     "fork": {
      "status": "success",
@@ -35808,7 +36245,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 250,
-     "gas_consumed": 69470
+     "gas_consumed": 69470,
+     "gas_counter": 1099511558306
     },
     "hairy": {
      "status": "success",
@@ -35821,7 +36259,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 250,
-     "gas_consumed": 69470
+     "gas_consumed": 69470,
+     "gas_counter": 1099511558306
     },
     "hairy_strict": {
      "status": "success",
@@ -35834,7 +36273,8 @@
      "builtins": {},
      "builtin_instances_other": 0,
      "bytecode_len": 250,
-     "gas_consumed": 69470
+     "gas_consumed": 69470,
+     "gas_counter": 1099511558306
     }
    },
    "ratios_steps": {
@@ -35911,7 +36351,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "fork": {
      "status": "success",
@@ -35945,7 +36386,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "hairy": {
      "status": "success",
@@ -35962,7 +36404,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "hairy_strict": {
      "status": "success",
@@ -35979,7 +36422,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     }
    },
    "ratios_steps": {
@@ -36056,7 +36500,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "fork": {
      "status": "success",
@@ -36090,7 +36535,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "hairy": {
      "status": "success",
@@ -36107,7 +36553,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     },
     "hairy_strict": {
      "status": "success",
@@ -36124,7 +36571,8 @@
      },
      "builtin_instances_other": 4,
      "bytecode_len": 510,
-     "gas_consumed": 13169402
+     "gas_consumed": 13169402,
+     "gas_counter": 1099498458374
     }
    },
    "ratios_steps": {
@@ -36200,7 +36648,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 412,
-     "gas_consumed": 223430
+     "gas_consumed": 223430,
+     "gas_counter": 1099511404346
     },
     "fork": {
      "status": "success",
@@ -36230,7 +36679,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 412,
-     "gas_consumed": 223430
+     "gas_consumed": 223430,
+     "gas_counter": 1099511404346
     },
     "hairy": {
      "status": "success",
@@ -36245,7 +36695,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 412,
-     "gas_consumed": 223430
+     "gas_consumed": 223430,
+     "gas_counter": 1099511404346
     },
     "hairy_strict": {
      "status": "success",
@@ -36260,7 +36711,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 412,
-     "gas_consumed": 223430
+     "gas_consumed": 223430,
+     "gas_counter": 1099511404346
     }
    },
    "ratios_steps": {
@@ -36457,7 +36909,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399,
-     "gas_consumed": 23120
+     "gas_consumed": 23120,
+     "gas_counter": 1099511604656
     },
     "fork": {
      "status": "success",
@@ -36487,7 +36940,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399,
-     "gas_consumed": 23120
+     "gas_consumed": 23120,
+     "gas_counter": 1099511604656
     },
     "hairy": {
      "status": "success",
@@ -36502,7 +36956,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399,
-     "gas_consumed": 23120
+     "gas_consumed": 23120,
+     "gas_counter": 1099511604656
     },
     "hairy_strict": {
      "status": "success",
@@ -36517,7 +36972,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 399,
-     "gas_consumed": 23120
+     "gas_consumed": 23120,
+     "gas_counter": 1099511604656
     }
    },
    "ratios_steps": {
@@ -36988,7 +37444,8 @@
      },
      "builtin_instances_other": 21,
      "bytecode_len": 1634,
-     "gas_consumed": 140741
+     "gas_consumed": 140741,
+     "gas_counter": 1099511487035
     },
     "fork": {
      "status": "success",
@@ -37024,7 +37481,8 @@
      },
      "builtin_instances_other": 21,
      "bytecode_len": 1634,
-     "gas_consumed": 140741
+     "gas_consumed": 140741,
+     "gas_counter": 1099511487035
     },
     "hairy": {
      "status": "success",
@@ -37042,7 +37500,8 @@
      },
      "builtin_instances_other": 21,
      "bytecode_len": 1634,
-     "gas_consumed": 140741
+     "gas_consumed": 140741,
+     "gas_counter": 1099511487035
     },
     "hairy_strict": {
      "status": "success",
@@ -37060,7 +37519,8 @@
      },
      "builtin_instances_other": 21,
      "bytecode_len": 1634,
-     "gas_consumed": 140741
+     "gas_consumed": 140741,
+     "gas_counter": 1099511487035
     }
    },
    "ratios_steps": {
@@ -37267,7 +37727,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 179,
-     "gas_consumed": 420720
+     "gas_consumed": 420720,
+     "gas_counter": 1099511207056
     },
     "fork": {
      "status": "success",
@@ -37297,7 +37758,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 179,
-     "gas_consumed": 420720
+     "gas_consumed": 420720,
+     "gas_counter": 1099511207056
     },
     "hairy": {
      "status": "success",
@@ -37312,7 +37774,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 179,
-     "gas_consumed": 420720
+     "gas_consumed": 420720,
+     "gas_counter": 1099511207056
     },
     "hairy_strict": {
      "status": "success",
@@ -37327,7 +37790,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 179,
-     "gas_consumed": 420720
+     "gas_consumed": 420720,
+     "gas_counter": 1099511207056
     }
    },
    "ratios_steps": {
@@ -37428,7 +37892,8 @@
      },
      "builtin_instances_other": 50,
      "bytecode_len": 903,
-     "gas_consumed": 203850
+     "gas_consumed": 203850,
+     "gas_counter": 1099511423926
     },
     "fork": {
      "status": "success",
@@ -37464,7 +37929,8 @@
      },
      "builtin_instances_other": 50,
      "bytecode_len": 1038,
-     "gas_consumed": 203450
+     "gas_consumed": 203450,
+     "gas_counter": 1099511424326
     },
     "hairy": {
      "status": "success",
@@ -37482,7 +37948,8 @@
      },
      "builtin_instances_other": 50,
      "bytecode_len": 1038,
-     "gas_consumed": 203450
+     "gas_consumed": 203450,
+     "gas_counter": 1099511424326
     },
     "hairy_strict": {
      "status": "success",
@@ -37500,7 +37967,8 @@
      },
      "builtin_instances_other": 50,
      "bytecode_len": 903,
-     "gas_consumed": 203850
+     "gas_consumed": 203850,
+     "gas_counter": 1099511423926
     }
    },
    "ratios_steps": {
@@ -37576,7 +38044,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 249,
-     "gas_consumed": 488150
+     "gas_consumed": 488150,
+     "gas_counter": 1099511139626
     },
     "fork": {
      "status": "success",
@@ -37606,7 +38075,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 249,
-     "gas_consumed": 488150
+     "gas_consumed": 488150,
+     "gas_counter": 1099511139626
     },
     "hairy": {
      "status": "success",
@@ -37621,7 +38091,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 249,
-     "gas_consumed": 488150
+     "gas_consumed": 488150,
+     "gas_counter": 1099511139626
     },
     "hairy_strict": {
      "status": "success",
@@ -37636,7 +38107,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 249,
-     "gas_consumed": 488150
+     "gas_consumed": 488150,
+     "gas_counter": 1099511139626
     }
    },
    "ratios_steps": {
@@ -39257,7 +39729,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 655,
-     "gas_consumed": 33757000
+     "gas_consumed": 33757000,
+     "gas_counter": 1099477870776
     },
     "fork": {
      "status": "success",
@@ -39287,7 +39760,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 755,
-     "gas_consumed": 33633350
+     "gas_consumed": 33633350,
+     "gas_counter": 1099477994426
     },
     "hairy": {
      "status": "success",
@@ -39302,7 +39776,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 761,
-     "gas_consumed": 33633350
+     "gas_consumed": 33633350,
+     "gas_counter": 1099477994426
     },
     "hairy_strict": {
      "status": "success",
@@ -39317,7 +39792,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 655,
-     "gas_consumed": 33757000
+     "gas_consumed": 33757000,
+     "gas_counter": 1099477870776
     }
    },
    "ratios_steps": {
@@ -39428,7 +39904,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 634,
-     "gas_consumed": 5548010
+     "gas_consumed": 5548010,
+     "gas_counter": 1099506079766
     },
     "fork": {
      "status": "success",
@@ -39458,7 +39935,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 689,
-     "gas_consumed": 5541810
+     "gas_consumed": 5541810,
+     "gas_counter": 1099506085966
     },
     "hairy": {
      "status": "success",
@@ -39473,7 +39951,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 689,
-     "gas_consumed": 5541810
+     "gas_consumed": 5541810,
+     "gas_counter": 1099506085966
     },
     "hairy_strict": {
      "status": "success",
@@ -39488,7 +39967,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 634,
-     "gas_consumed": 5548010
+     "gas_consumed": 5548010,
+     "gas_counter": 1099506079766
     }
    },
    "ratios_steps": {
@@ -39587,7 +40067,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 308,
-     "gas_consumed": 154770
+     "gas_consumed": 154770,
+     "gas_counter": 1099511473006
     },
     "fork": {
      "status": "success",
@@ -39619,7 +40100,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 407,
-     "gas_consumed": 147170
+     "gas_consumed": 147170,
+     "gas_counter": 1099511480606
     },
     "hairy": {
      "status": "success",
@@ -39635,7 +40117,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 407,
-     "gas_consumed": 147170
+     "gas_consumed": 147170,
+     "gas_counter": 1099511480606
     },
     "hairy_strict": {
      "status": "success",
@@ -39651,7 +40134,8 @@
      },
      "builtin_instances_other": 20,
      "bytecode_len": 308,
-     "gas_consumed": 154770
+     "gas_consumed": 154770,
+     "gas_counter": 1099511473006
     }
    },
    "ratios_steps": {
@@ -39756,7 +40240,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 225,
-     "gas_consumed": 7852470
+     "gas_consumed": 7852470,
+     "gas_counter": 1099503775306
     },
     "fork": {
      "status": "success",
@@ -39786,7 +40271,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 285,
-     "gas_consumed": 6852870
+     "gas_consumed": 6852870,
+     "gas_counter": 1099504774906
     },
     "hairy": {
      "status": "success",
@@ -39801,7 +40287,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 297,
-     "gas_consumed": 6852870
+     "gas_consumed": 6852870,
+     "gas_counter": 1099504774906
     },
     "hairy_strict": {
      "status": "success",
@@ -39816,7 +40303,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 225,
-     "gas_consumed": 7852470
+     "gas_consumed": 7852470,
+     "gas_counter": 1099503775306
     }
    },
    "ratios_steps": {
@@ -39892,7 +40380,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 405,
-     "gas_consumed": 1003690
+     "gas_consumed": 1003690,
+     "gas_counter": 1099510624086
     },
     "fork": {
      "status": "success",
@@ -39922,7 +40411,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 405,
-     "gas_consumed": 1003690
+     "gas_consumed": 1003690,
+     "gas_counter": 1099510624086
     },
     "hairy": {
      "status": "success",
@@ -39937,7 +40427,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 405,
-     "gas_consumed": 1003690
+     "gas_consumed": 1003690,
+     "gas_counter": 1099510624086
     },
     "hairy_strict": {
      "status": "success",
@@ -39952,7 +40443,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 405,
-     "gas_consumed": 1003690
+     "gas_consumed": 1003690,
+     "gas_counter": 1099510624086
     }
    },
    "ratios_steps": {
@@ -40051,7 +40543,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 135,
-     "gas_consumed": 1648090
+     "gas_consumed": 1648090,
+     "gas_counter": 1099509979686
     },
     "fork": {
      "status": "success",
@@ -40083,7 +40576,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 212,
-     "gas_consumed": 1596890
+     "gas_consumed": 1596890,
+     "gas_counter": 1099510030886
     },
     "hairy": {
      "status": "success",
@@ -40099,7 +40593,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 212,
-     "gas_consumed": 1596890
+     "gas_consumed": 1596890,
+     "gas_counter": 1099510030886
     },
     "hairy_strict": {
      "status": "success",
@@ -40115,7 +40610,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 135,
-     "gas_consumed": 1648090
+     "gas_consumed": 1648090,
+     "gas_counter": 1099509979686
     }
    },
    "ratios_steps": {
@@ -40214,7 +40710,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 152,
-     "gas_consumed": 814186
+     "gas_consumed": 814186,
+     "gas_counter": 1099510813590
     },
     "fork": {
      "status": "success",
@@ -40246,7 +40743,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 242,
-     "gas_consumed": 762986
+     "gas_consumed": 762986,
+     "gas_counter": 1099510864790
     },
     "hairy": {
      "status": "success",
@@ -40262,7 +40760,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 242,
-     "gas_consumed": 762986
+     "gas_consumed": 762986,
+     "gas_counter": 1099510864790
     },
     "hairy_strict": {
      "status": "success",
@@ -40278,7 +40777,8 @@
      },
      "builtin_instances_other": 256,
      "bytecode_len": 152,
-     "gas_consumed": 814186
+     "gas_consumed": 814186,
+     "gas_counter": 1099510813590
     }
    },
    "ratios_steps": {
@@ -40338,7 +40838,8 @@
      },
      "builtin_instances_other": 7,
      "bytecode_len": 638,
-     "gas_consumed": 15411191
+     "gas_consumed": 15411191,
+     "gas_counter": 1099496216585
     },
     "fork": {
      "status": "success",
@@ -40370,7 +40871,8 @@
      },
      "builtin_instances_other": 7,
      "bytecode_len": 638,
-     "gas_consumed": 15411191
+     "gas_consumed": 15411191,
+     "gas_counter": 1099496216585
     },
     "hairy": {
      "status": "success",
@@ -40386,7 +40888,8 @@
      },
      "builtin_instances_other": 7,
      "bytecode_len": 638,
-     "gas_consumed": 15411191
+     "gas_consumed": 15411191,
+     "gas_counter": 1099496216585
     },
     "hairy_strict": {
      "status": "success",
@@ -40402,7 +40905,8 @@
      },
      "builtin_instances_other": 7,
      "bytecode_len": 638,
-     "gas_consumed": 15411191
+     "gas_consumed": 15411191,
+     "gas_counter": 1099496216585
     }
    },
    "ratios_steps": {
@@ -40508,7 +41012,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 646,
-     "gas_consumed": 8393970
+     "gas_consumed": 8393970,
+     "gas_counter": 1099503233806
     },
     "fork": {
      "status": "success",
@@ -40540,7 +41045,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 710,
-     "gas_consumed": 8273970
+     "gas_consumed": 8273970,
+     "gas_counter": 1099503353806
     },
     "hairy": {
      "status": "success",
@@ -40556,7 +41062,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 720,
-     "gas_consumed": 8273970
+     "gas_consumed": 8273970,
+     "gas_counter": 1099503353806
     },
     "hairy_strict": {
      "status": "success",
@@ -40572,7 +41079,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 646,
-     "gas_consumed": 8393970
+     "gas_consumed": 8393970,
+     "gas_counter": 1099503233806
     }
    },
    "ratios_steps": {
@@ -40649,7 +41157,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 673,
-     "gas_consumed": 1664570
+     "gas_consumed": 1664570,
+     "gas_counter": 1099509963206
     },
     "fork": {
      "status": "success",
@@ -40681,7 +41190,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 673,
-     "gas_consumed": 1664570
+     "gas_consumed": 1664570,
+     "gas_counter": 1099509963206
     },
     "hairy": {
      "status": "success",
@@ -40697,7 +41207,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 673,
-     "gas_consumed": 1664570
+     "gas_consumed": 1664570,
+     "gas_counter": 1099509963206
     },
     "hairy_strict": {
      "status": "success",
@@ -40713,7 +41224,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 673,
-     "gas_consumed": 1664570
+     "gas_consumed": 1664570,
+     "gas_counter": 1099509963206
     }
    },
    "ratios_steps": {
@@ -40860,7 +41372,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 786,
-     "gas_consumed": 12212280
+     "gas_consumed": 12212280,
+     "gas_counter": 1099499415496
     },
     "fork": {
      "status": "success",
@@ -40896,7 +41409,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1118,
-     "gas_consumed": 12180680
+     "gas_consumed": 12180680,
+     "gas_counter": 1099499447096
     },
     "hairy": {
      "status": "success",
@@ -40914,7 +41428,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1144,
-     "gas_consumed": 12180680
+     "gas_consumed": 12180680,
+     "gas_counter": 1099499447096
     },
     "hairy_strict": {
      "status": "success",
@@ -40932,7 +41447,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 786,
-     "gas_consumed": 12212280
+     "gas_consumed": 12212280,
+     "gas_counter": 1099499415496
     }
    },
    "ratios_steps": {
@@ -41059,7 +41575,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1137,
-     "gas_consumed": 982250
+     "gas_consumed": 982250,
+     "gas_counter": 1099510645526
     },
     "fork": {
      "status": "success",
@@ -41093,7 +41610,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1189,
-     "gas_consumed": 979850
+     "gas_consumed": 979850,
+     "gas_counter": 1099510647926
     },
     "hairy": {
      "status": "success",
@@ -41110,7 +41628,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1189,
-     "gas_consumed": 979850
+     "gas_consumed": 979850,
+     "gas_counter": 1099510647926
     },
     "hairy_strict": {
      "status": "success",
@@ -41127,7 +41646,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 1137,
-     "gas_consumed": 982250
+     "gas_consumed": 982250,
+     "gas_counter": 1099510645526
     }
    },
    "ratios_steps": {
@@ -41252,7 +41772,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 335,
-     "gas_consumed": 1323260
+     "gas_consumed": 1323260,
+     "gas_counter": 1099510304516
     },
     "fork": {
      "status": "success",
@@ -41284,7 +41805,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 475,
-     "gas_consumed": 1246760
+     "gas_consumed": 1246760,
+     "gas_counter": 1099510381016
     },
     "hairy": {
      "status": "success",
@@ -41300,7 +41822,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 485,
-     "gas_consumed": 1246760
+     "gas_consumed": 1246760,
+     "gas_counter": 1099510381016
     },
     "hairy_strict": {
      "status": "success",
@@ -41316,7 +41839,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 335,
-     "gas_consumed": 1323260
+     "gas_consumed": 1323260,
+     "gas_counter": 1099510304516
     }
    },
    "ratios_steps": {
@@ -41424,7 +41948,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 81,
-     "gas_consumed": 1372370
+     "gas_consumed": 1372370,
+     "gas_counter": 1099510255406
     },
     "fork": {
      "status": "success",
@@ -41454,7 +41979,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 121,
-     "gas_consumed": 1172370
+     "gas_consumed": 1172370,
+     "gas_counter": 1099510455406
     },
     "hairy": {
      "status": "success",
@@ -41469,7 +41995,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 131,
-     "gas_consumed": 1172370
+     "gas_consumed": 1172370,
+     "gas_counter": 1099510455406
     },
     "hairy_strict": {
      "status": "success",
@@ -41484,7 +42011,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 81,
-     "gas_consumed": 1372370
+     "gas_consumed": 1372370,
+     "gas_counter": 1099510255406
     }
    },
    "ratios_steps": {
@@ -41593,7 +42121,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 106,
-     "gas_consumed": 1373240
+     "gas_consumed": 1373240,
+     "gas_counter": 1099510254536
     },
     "fork": {
      "status": "success",
@@ -41623,7 +42152,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 153,
-     "gas_consumed": 1273240
+     "gas_consumed": 1273240,
+     "gas_counter": 1099510354536
     },
     "hairy": {
      "status": "success",
@@ -41638,7 +42168,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 164,
-     "gas_consumed": 1273240
+     "gas_consumed": 1273240,
+     "gas_counter": 1099510354536
     },
     "hairy_strict": {
      "status": "success",
@@ -41653,7 +42184,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 106,
-     "gas_consumed": 1373240
+     "gas_consumed": 1373240,
+     "gas_counter": 1099510254536
     }
    },
    "ratios_steps": {
@@ -41731,7 +42263,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 41303830
+     "gas_consumed": 41303830,
+     "gas_counter": 1099470323946
     },
     "fork": {
      "status": "success",
@@ -41761,7 +42294,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 41303830
+     "gas_consumed": 41303830,
+     "gas_counter": 1099470323946
     },
     "hairy": {
      "status": "success",
@@ -41776,7 +42310,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 41303830
+     "gas_consumed": 41303830,
+     "gas_counter": 1099470323946
     },
     "hairy_strict": {
      "status": "success",
@@ -41791,7 +42326,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 41303830
+     "gas_consumed": 41303830,
+     "gas_counter": 1099470323946
     }
    },
    "ratios_steps": {
@@ -41893,7 +42429,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 103,
-     "gas_consumed": 401950
+     "gas_consumed": 401950,
+     "gas_counter": 1099511225826
     },
     "fork": {
      "status": "success",
@@ -41925,7 +42462,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 162,
-     "gas_consumed": 389150
+     "gas_consumed": 389150,
+     "gas_counter": 1099511238626
     },
     "hairy": {
      "status": "success",
@@ -41941,7 +42479,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 162,
-     "gas_consumed": 389150
+     "gas_consumed": 389150,
+     "gas_counter": 1099511238626
     },
     "hairy_strict": {
      "status": "success",
@@ -41957,7 +42496,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 103,
-     "gas_consumed": 401950
+     "gas_consumed": 401950,
+     "gas_counter": 1099511225826
     }
    },
    "ratios_steps": {
@@ -42059,7 +42599,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 106,
-     "gas_consumed": 186974
+     "gas_consumed": 186974,
+     "gas_counter": 1099511440802
     },
     "fork": {
      "status": "success",
@@ -42091,7 +42632,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 168,
-     "gas_consumed": 174174
+     "gas_consumed": 174174,
+     "gas_counter": 1099511453602
     },
     "hairy": {
      "status": "success",
@@ -42107,7 +42649,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 168,
-     "gas_consumed": 174174
+     "gas_consumed": 174174,
+     "gas_counter": 1099511453602
     },
     "hairy_strict": {
      "status": "success",
@@ -42123,7 +42666,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 106,
-     "gas_consumed": 186974
+     "gas_consumed": 186974,
+     "gas_counter": 1099511440802
     }
    },
    "ratios_steps": {
@@ -42261,7 +42805,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 171,
-     "gas_consumed": 852960
+     "gas_consumed": 852960,
+     "gas_counter": 1099510774816
     },
     "fork": {
      "status": "success",
@@ -42291,7 +42836,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 274,
-     "gas_consumed": 827360
+     "gas_consumed": 827360,
+     "gas_counter": 1099510800416
     },
     "hairy": {
      "status": "success",
@@ -42306,7 +42852,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 279,
-     "gas_consumed": 827360
+     "gas_consumed": 827360,
+     "gas_counter": 1099510800416
     },
     "hairy_strict": {
      "status": "success",
@@ -42321,7 +42868,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 171,
-     "gas_consumed": 852960
+     "gas_consumed": 852960,
+     "gas_counter": 1099510774816
     }
    },
    "ratios_steps": {
@@ -42445,7 +42993,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 311,
-     "gas_consumed": 2748240
+     "gas_consumed": 2748240,
+     "gas_counter": 1099508879536
     },
     "fork": {
      "status": "success",
@@ -42475,7 +43024,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 371,
-     "gas_consumed": 1749240
+     "gas_consumed": 1749240,
+     "gas_counter": 1099509878536
     },
     "hairy": {
      "status": "success",
@@ -42490,7 +43040,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 380,
-     "gas_consumed": 1749240
+     "gas_consumed": 1749240,
+     "gas_counter": 1099509878536
     },
     "hairy_strict": {
      "status": "success",
@@ -42505,7 +43056,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 311,
-     "gas_consumed": 2748240
+     "gas_consumed": 2748240,
+     "gas_counter": 1099508879536
     }
    },
    "ratios_steps": {
@@ -42631,7 +43183,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 481,
-     "gas_consumed": 661990
+     "gas_consumed": 661990,
+     "gas_counter": 1099510965786
     },
     "fork": {
      "status": "success",
@@ -42663,7 +43216,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 569,
-     "gas_consumed": 645990
+     "gas_consumed": 645990,
+     "gas_counter": 1099510981786
     },
     "hairy": {
      "status": "success",
@@ -42679,7 +43233,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 578,
-     "gas_consumed": 645990
+     "gas_consumed": 645990,
+     "gas_counter": 1099510981786
     },
     "hairy_strict": {
      "status": "success",
@@ -42695,7 +43250,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 481,
-     "gas_consumed": 661990
+     "gas_consumed": 661990,
+     "gas_counter": 1099510965786
     }
    },
    "ratios_steps": {
@@ -42802,7 +43358,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 82,
-     "gas_consumed": 1372370
+     "gas_consumed": 1372370,
+     "gas_counter": 1099510255406
     },
     "fork": {
      "status": "success",
@@ -42832,7 +43389,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 122,
-     "gas_consumed": 1172370
+     "gas_consumed": 1172370,
+     "gas_counter": 1099510455406
     },
     "hairy": {
      "status": "success",
@@ -42847,7 +43405,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 132,
-     "gas_consumed": 1172370
+     "gas_consumed": 1172370,
+     "gas_counter": 1099510455406
     },
     "hairy_strict": {
      "status": "success",
@@ -42862,7 +43421,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 82,
-     "gas_consumed": 1372370
+     "gas_consumed": 1372370,
+     "gas_counter": 1099510255406
     }
    },
    "ratios_steps": {
@@ -42969,7 +43529,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 1373240
+     "gas_consumed": 1373240,
+     "gas_counter": 1099510254536
     },
     "fork": {
      "status": "success",
@@ -42999,7 +43560,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 155,
-     "gas_consumed": 1273240
+     "gas_consumed": 1273240,
+     "gas_counter": 1099510354536
     },
     "hairy": {
      "status": "success",
@@ -43014,7 +43576,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 166,
-     "gas_consumed": 1273240
+     "gas_consumed": 1273240,
+     "gas_counter": 1099510354536
     },
     "hairy_strict": {
      "status": "success",
@@ -43029,7 +43592,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 108,
-     "gas_consumed": 1373240
+     "gas_consumed": 1373240,
+     "gas_counter": 1099510254536
     }
    },
    "ratios_steps": {
@@ -43166,7 +43730,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 217,
-     "gas_consumed": 850810
+     "gas_consumed": 850810,
+     "gas_counter": 1099510776966
     },
     "fork": {
      "status": "success",
@@ -43196,7 +43761,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 230,
-     "gas_consumed": 636610
+     "gas_consumed": 636610,
+     "gas_counter": 1099510991166
     },
     "hairy": {
      "status": "success",
@@ -43211,7 +43777,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 234,
-     "gas_consumed": 636610
+     "gas_consumed": 636610,
+     "gas_counter": 1099510991166
     },
     "hairy_strict": {
      "status": "success",
@@ -43226,7 +43793,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 217,
-     "gas_consumed": 850810
+     "gas_consumed": 850810,
+     "gas_counter": 1099510776966
     }
    },
    "ratios_steps": {
@@ -43348,7 +43916,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 311,
-     "gas_consumed": 2748040
+     "gas_consumed": 2748040,
+     "gas_counter": 1099508879736
     },
     "fork": {
      "status": "success",
@@ -43378,7 +43947,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 377,
-     "gas_consumed": 1809040
+     "gas_consumed": 1809040,
+     "gas_counter": 1099509818736
     },
     "hairy": {
      "status": "success",
@@ -43393,7 +43963,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 385,
-     "gas_consumed": 1809040
+     "gas_consumed": 1809040,
+     "gas_counter": 1099509818736
     },
     "hairy_strict": {
      "status": "success",
@@ -43408,7 +43979,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 311,
-     "gas_consumed": 2748040
+     "gas_consumed": 2748040,
+     "gas_counter": 1099508879736
     }
    },
    "ratios_steps": {
@@ -43531,7 +44103,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 337,
-     "gas_consumed": 1323060
+     "gas_consumed": 1323060,
+     "gas_counter": 1099510304716
     },
     "fork": {
      "status": "success",
@@ -43563,7 +44136,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 483,
-     "gas_consumed": 1297560
+     "gas_consumed": 1297560,
+     "gas_counter": 1099510330216
     },
     "hairy": {
      "status": "success",
@@ -43579,7 +44153,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 492,
-     "gas_consumed": 1297560
+     "gas_consumed": 1297560,
+     "gas_counter": 1099510330216
     },
     "hairy_strict": {
      "status": "success",
@@ -43595,7 +44170,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 337,
-     "gas_consumed": 1323060
+     "gas_consumed": 1323060,
+     "gas_counter": 1099510304716
     }
    },
    "ratios_steps": {
@@ -43696,7 +44272,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 104,
-     "gas_consumed": 401950
+     "gas_consumed": 401950,
+     "gas_counter": 1099511225826
     },
     "fork": {
      "status": "success",
@@ -43728,7 +44305,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 163,
-     "gas_consumed": 389150
+     "gas_consumed": 389150,
+     "gas_counter": 1099511238626
     },
     "hairy": {
      "status": "success",
@@ -43744,7 +44322,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 163,
-     "gas_consumed": 389150
+     "gas_consumed": 389150,
+     "gas_counter": 1099511238626
     },
     "hairy_strict": {
      "status": "success",
@@ -43760,7 +44339,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 104,
-     "gas_consumed": 401950
+     "gas_consumed": 401950,
+     "gas_counter": 1099511225826
     }
    },
    "ratios_steps": {
@@ -43861,7 +44441,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 107,
-     "gas_consumed": 186974
+     "gas_consumed": 186974,
+     "gas_counter": 1099511440802
     },
     "fork": {
      "status": "success",
@@ -43893,7 +44474,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 169,
-     "gas_consumed": 174174
+     "gas_consumed": 174174,
+     "gas_counter": 1099511453602
     },
     "hairy": {
      "status": "success",
@@ -43909,7 +44491,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 169,
-     "gas_consumed": 174174
+     "gas_consumed": 174174,
+     "gas_counter": 1099511453602
     },
     "hairy_strict": {
      "status": "success",
@@ -43925,7 +44508,8 @@
      },
      "builtin_instances_other": 64,
      "bytecode_len": 107,
-     "gas_consumed": 186974
+     "gas_consumed": 186974,
+     "gas_counter": 1099511440802
     }
    },
    "ratios_steps": {
@@ -43993,7 +44577,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 300,
-     "gas_consumed": 525666
+     "gas_consumed": 525666,
+     "gas_counter": 1099511102110
     },
     "fork": {
      "status": "success",
@@ -44037,7 +44622,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 300,
-     "gas_consumed": 525666
+     "gas_consumed": 525666,
+     "gas_counter": 1099511102110
     },
     "hairy": {
      "status": "success",
@@ -44059,7 +44645,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 300,
-     "gas_consumed": 525666
+     "gas_consumed": 525666,
+     "gas_counter": 1099511102110
     },
     "hairy_strict": {
      "status": "success",
@@ -44081,7 +44668,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 300,
-     "gas_consumed": 525666
+     "gas_consumed": 525666,
+     "gas_counter": 1099511102110
     }
    },
    "ratios_steps": {
@@ -44342,7 +44930,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 180,
-     "gas_consumed": 1032160
+     "gas_consumed": 1032160,
+     "gas_counter": 1099510595616
     },
     "fork": {
      "status": "success",
@@ -44372,7 +44961,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 277,
-     "gas_consumed": 1006560
+     "gas_consumed": 1006560,
+     "gas_counter": 1099510621216
     },
     "hairy": {
      "status": "success",
@@ -44387,7 +44977,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 286,
-     "gas_consumed": 1006560
+     "gas_consumed": 1006560,
+     "gas_counter": 1099510621216
     },
     "hairy_strict": {
      "status": "success",
@@ -44402,7 +44993,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 180,
-     "gas_consumed": 1032160
+     "gas_consumed": 1032160,
+     "gas_counter": 1099510595616
     }
    },
    "ratios_steps": {
@@ -44527,7 +45119,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 733,
-     "gas_consumed": 680090
+     "gas_consumed": 680090,
+     "gas_counter": 1099510947686
     },
     "fork": {
      "status": "success",
@@ -44561,7 +45154,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 880,
-     "gas_consumed": 670590
+     "gas_consumed": 670590,
+     "gas_counter": 1099510957186
     },
     "hairy": {
      "status": "success",
@@ -44578,7 +45172,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 898,
-     "gas_consumed": 670590
+     "gas_consumed": 670590,
+     "gas_counter": 1099510957186
     },
     "hairy_strict": {
      "status": "success",
@@ -44595,7 +45190,8 @@
      },
      "builtin_instances_other": 0,
      "bytecode_len": 733,
-     "gas_consumed": 680090
+     "gas_consumed": 680090,
+     "gas_counter": 1099510947686
     }
    },
    "ratios_steps": {
