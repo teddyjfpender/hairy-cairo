@@ -25,6 +25,7 @@ library
     HairyCairo.Sierra.Render
     HairyCairo.Sierra.Registry
     HairyCairo.Sierra.Sections
+    HairyCairo.Sierra.Target
     HairyCairo.Sierra.Text
   build-depends:   base >=4.18 && <5, aeson, bytestring, containers, crypton, parsec, text
 
