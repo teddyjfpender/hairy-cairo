@@ -169,6 +169,67 @@ def configurations() -> Iterator[Project]:
                   config='cfg_set = [["target","lib"]]\n', scarb="Scarb.toml")
 
 
+def scarb_features() -> Iterator[Project]:
+    """Compare native Scarb selection to explicit pinned Cairo cfg sets."""
+    def package(name: str) -> str:
+        return f'[package]\nname="{name}"\nversion="1.0.0"\nedition="2024_07"\n'
+
+    def config(name: str, selected: tuple[str, ...], deps: tuple[str, ...] = ()) -> str:
+        flags = [["target", "lib"]] + [["feature", flag] for flag in selected]
+        fields = f'\n[config.override.{name}]\nedition="2024_07"\ncfg_set={json.dumps(flags)}\n'
+        if deps:
+            fields += f"[config.override.{name}.dependencies]\n"
+            fields += "".join(f'{dep} = {{ discriminator = "{dep}" }}\n' for dep in deps)
+        return fields
+
+    root = package("app")
+    flags = '[features]\ndefault=["fast"]\nfast=["extra"]\nextra=["fast"]\nother=[]\n'
+    yield Project("features/default", """
+        #[cfg(feature: "other")] mod missing;
+        #[cfg(and(feature:"default",feature:"fast",feature:"extra"))] mod implementation;
+        fn main()->u32 { implementation::answer() }
+    """, (15,), {
+        "Scarb.toml": root + flags,
+        "src/implementation.cairo": "pub fn answer()->u32 { 15 }",
+    }, config=config("app", ("default", "fast", "extra")), scarb="Scarb.toml")
+    options = '[features]\ndefault=["standard"]\nstandard=[]\nfast=[]\n'
+    library = """
+        #[cfg(feature:"standard")] fn initial()->u32 { 1 }
+        #[cfg(not(feature:"standard"))] fn initial()->u32 { 0 }
+        #[cfg(feature:"fast")] fn increment()->u32 { 10 }
+        #[cfg(not(feature:"fast"))] fn increment()->u32 { 0 }
+        pub fn score()->u32 { initial()+increment() }
+    """
+    for label, setting, forwarded, selected, score in (
+        ("normal", "", False, ("default", "standard"), 1),
+        ("no_defaults", ",default-features=false", False, (), 0),
+        ("direct", ',features=["fast"]', False, ("default", "standard", "fast"), 11),
+        ("forward", ",default-features=false", True, ("fast",), 10),
+    ):
+        manifest = root + '[dependencies]\nmath={path="deps/math"' + setting + "}\n"
+        if forwarded:
+            manifest += '[features]\ndefault=["math/fast"]\n'
+        yield Project("features/" + label, "fn main()->u32 { math::score() }", (score,), {
+            "Scarb.toml": manifest, "deps/math/Scarb.toml": package("math") + options,
+            "deps/math/src/lib.cairo": library,
+        }, config=config("app", ("default",) if forwarded else (), ("math",)) + config("math", selected),
+                      scarb="Scarb.toml")
+    # Both parents select one shared package. The right edge keeps defaults.
+    # The left edge selects fast while disabling defaults on its own edge.
+    yield Project("features/diamond", "fn main()->u32 { left::read()+right::read() }", (22,), {
+        "Scarb.toml": root + '[dependencies]\nleft.path="deps/left"\nright.path="deps/right"\n',
+        "deps/math/Scarb.toml": package("math") + options,
+        "deps/math/src/lib.cairo": library,
+        "deps/left/Scarb.toml": package("left")
+            + '[dependencies]\nmath = {path="../math",features=["fast"],default-features=false}\n',
+        "deps/right/Scarb.toml": package("right") + '[dependencies]\nmath.path="../math"\n',
+        "deps/left/src/lib.cairo": "pub fn read()->u32 { math::score() }",
+        "deps/right/src/lib.cairo": "pub fn read()->u32 { math::score() }",
+    }, config=config("app", (), ("left", "right")) + config("left", (), ("math",))
+              + config("right", (), ("math",)) + config("math", ("default", "standard", "fast")),
+                  scarb="Scarb.toml")
+
+
 def workspaces() -> Iterator[Project]:
     workspace = """
         [workspace]
@@ -687,7 +748,7 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    projects = [*packages(), *workspaces(), *configurations(), *traits(), *projections(),
+    projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
                 *macros(), *fields_and_lints(), *nopanic()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]

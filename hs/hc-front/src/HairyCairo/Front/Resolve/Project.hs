@@ -30,9 +30,9 @@ loadProject = loadProjectWith True
 -- | A direct Cairo file, a directory with lib.cairo or src/lib.cairo, a Cairo
 -- project manifest, or a Scarb package or workspace with local dependencies.
 loadProjectWith :: Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
-loadProjectWith metered path = runExceptT (load Set.empty False path)
+loadProjectWith metered path = runExceptT (load Map.empty Set.empty False path)
   where
-    load ancestors dependency input = do
+    load known ancestors dependency input = do
       target <- fileIO (canonicalizePath input)
       isDirectory <- fileIO (doesDirectoryExist target)
       root <- if isDirectory then discover target else pure target
@@ -86,12 +86,14 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
             [] -> problem "missing [crate_roots] in cairo_project.toml"
             (_, main) : rest -> pure main {crateDependencies = Map.fromList rest, crateManifests = [root]}
         "Scarb.toml" -> do
-          plan <- resolveScarb root
+          plans <- if Map.member root known then pure known else resolveScarb root
+          plan <- maybe (problem ("missing Scarb package " <> T.pack root)) pure (Map.lookup root plans)
           let selected = scarbManifest plan
           when (Set.member selected ancestors) (problem ("cyclic project dependency " <> T.pack selected))
-          let cfg = InheritConfig (Set.singleton ("target", Just "lib"))
+          let flags = Set.map (\flag -> ("feature", Just flag)) (scarbEnabled plan)
+              cfg = InheritConfig (Set.insert ("target", Just "lib") flags)
           main <- library (scarbName plan) (scarbEdition plan) cfg (scarbEntry plan)
-          libraries <- traverse (load (Set.insert selected active) True) (scarbPaths plan)
+          libraries <- traverse (load plans (Set.insert selected active) True . fst) (scarbDependencies plan)
           pure main {crateDependencies = libraries, crateFeatures = scarbFeatures plan,
                      crateManifests = scarbInputs plan}
         "lib.cairo" -> do

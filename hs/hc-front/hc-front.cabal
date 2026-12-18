@@ -52,6 +52,7 @@ library
     HairyCairo.Front.Parser.Stream
     HairyCairo.Front.Resolve.Manifest
     HairyCairo.Front.Resolve.Scarb
+    HairyCairo.Front.Resolve.Features
     HairyCairo.Front.Typecheck.Nopanic
     HairyCairo.Front.Parser.Macro
     HairyCairo.Front.Syntax.Render
