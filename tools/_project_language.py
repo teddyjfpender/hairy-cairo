@@ -46,6 +46,26 @@ def traits() -> Iterator[Project]:
     yield Project("trait/qualified", generic + "fn main() -> u32 { Identity::<u32>::id(8) }", (8,))
     yield Project("trait/impl_args", generic + "fn main() -> u32 { Generic::<u32>::id(9) }", (9,))
     yield Project("trait/impl_alias", generic + "impl Alias = Generic<u32>; fn main() -> u32 { Alias::id(10) }", (10,))
+    module = """
+        mod providers {
+            pub trait Identity<T> { fn id(self:T) -> T; }
+            pub impl Generic<T> of Identity<T> { fn id(self:T) -> T { self } }
+        }
+    """
+    receiver = "fn main() -> u32 { 42_u32.id() }"
+    for label, expose in [
+        ("import", "use providers::Generic;"),
+        ("alias", "impl Alias = providers::Generic<u32>;"),
+        ("generic", "impl Alias<T> = providers::Generic<T>;"),
+        ("distinct", "impl Alias = providers::Generic<felt252>;"),
+        ("transitive", "impl Source = providers::Generic<u32>; impl Alias = Source;"),
+    ]:
+        yield Project(f"trait/open_impl_{label}", module + expose + receiver, (42,))
+    yield Project("trait/open_impl_hidden", module + receiver, error="E0002")
+    yield Project("trait/open_impl_static_type", module + """
+        impl Alias = providers::Generic<felt252>;
+        fn main()->u32 { Alias::id(42_u32) }
+    """, error="E2041")
     yield Project("trait/named", generic + named + main, (7,))
     yield Project("trait/named_type", generic + named + "fn main() -> u32 { invoke::<T: u32>(7) }", (7,))
     yield Project("trait/anonymous", single + "fn invoke<T, +Identity<T>>(x:T) -> T { x.id() }" + main, (7,))

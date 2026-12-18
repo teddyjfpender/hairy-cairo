@@ -421,6 +421,12 @@ typeApplication env path = do
       pure (bounded k k)
     _ | q == QualName ["core","sha256","u2"], null raw -> pure (bounded 0 3)
     _ | q == QualName ["core","sha512","u3"], null raw -> pure (bounded 0 7)
+    _ | q == QualName ["core","starknet","SyscallResult"] -> case raw of
+      [ty] -> (`result` array felt) <$> parseType env ty
+      _ -> semError sp "expected one type argument for SyscallResult"
+    _ | Just (canonical,arity) <- storageType q -> do
+      unless (length raw == arity) (semError sp ("incorrect type arguments for " <> n))
+      TyCon canonical . map GType <$> traverse (parseType env) raw
     _ | n == "BuiltinCosts", null raw -> pure (builtinCosts (withdrawGas (index env)))
     _ | n `elem` ["ArrayIter","SpanIter","OptionIter"] -> do
       let owner = if n == "OptionIter" then "option" else "array"
@@ -442,6 +448,22 @@ typeApplication env path = do
     _ -> do
       ts <- traverse (parseType env) raw
       ctor sp n ts
+
+-- Retain the defining module even without an indexed corelib. In particular,
+-- the storage-only Map<K,V> must never receive the iterator adapter's layout.
+storageType :: QualName -> Maybe (QualName,Int)
+storageType q
+  | n == "Map" = imported "map" 2
+  | n == "Vec" = imported "vec" 1
+  | n `elem` ["StorageBase","FlattenedStorage"] = imported "storage_base" 1
+  | itemScope q == storage, n `elem` ["Mutable","StoragePath","StoragePointer","StoragePointer0Offset"] = Just (q,1)
+  | otherwise = Nothing
+  where
+    n = lastName q
+    storage = ["core","starknet","storage"]
+    imported sub arity
+      | itemScope q `elem` [storage,storage <> [sub]] = Just (QualName (storage <> [sub,n]),arity)
+      | otherwise = Nothing
 
 ctor :: Span -> Text -> [Ty] -> TC Ty
 ctor sp n ts = do

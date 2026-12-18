@@ -16,6 +16,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, fromMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
+import Data.Text qualified as T
 import HairyCairo.Front.Core hiding (Param)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
@@ -624,16 +625,37 @@ dispatch env sp wanted method apply fallback = do
       visible target =
         let imports = [lastName key | key <- Map.keys (aliases table), itemScope key == scope env]
             names = lastName target : imports
-            local name' = resolve table (scope env) sp [name'] == Right target
-            openedTrait path = resolve table (scope env) sp path == Right target
-         in Iterator.protocol target /= Nothing || any local names || any openedTrait (Map.elems (opened env))
+            -- A visible impl (including an impl alias) opens its trait for
+            -- method lookup. It does not pin a receiver call to a specific
+            -- instantiation. Explicit Alias::method calls still bind it.
+            opens seen name'
+              | name' == target = True
+              | Set.member name' seen = False
+              | otherwise = case Map.lookup name' (items table) of
+                  Just (Definition ns (S.ItemImpl _ _ _ _ _ trait _) _) ->
+                    resolve table ns sp (S.pathIdents trait) == Right target
+                  Just (Definition ns (S.ItemImplAlias _ _ _ _ _ path) _) ->
+                    either (const False) (opens (Set.insert name' seen)) (resolve table ns sp (S.pathIdents path))
+                  _ -> False
+            openedTrait path = either (const False) (opens Set.empty) (resolve table (scope env) sp path)
+            localImpl (key,Definition ns item _) = ns == scope env && case item of
+              S.ItemImplAlias {} -> opens Set.empty key
+              S.ItemImpl {} -> itemScope key == ns && opens Set.empty key
+              _ -> False
+         in Iterator.protocol target /= Nothing || any (openedTrait . pure) names ||
+            any openedTrait (Map.elems (opened env)) || any localImpl (Map.toList (items table))
   attempts <- catMaybes <$> traverse candidate (impls table)
   results <- traverse probe attempts
   case [commit | Right commit <- results] of
     [commit] -> commit
     [] -> case [e | Left e <- results] of
       e : _ -> fallback `catchError` \failure -> throwError (if unsupported failure then e else failure)
-      _ -> fallback
+      _ | method, any (\(QualName ns,_) -> Map.member (QualName (ns <> [name])) (items table)) (impls table) ->
+            fallback `catchError` \issue -> case issue of
+              FrontError "FE-SEM-0" site detail | "unresolved call " `T.isPrefixOf` detail ->
+                semError site ("E0002: method " <> name <> " requires a visible trait")
+              _ -> throwError issue
+        | otherwise -> fallback
     _ -> semError sp ("ambiguous method " <> name)
 
 -- A parameter type can project an associated type from an omitted impl
