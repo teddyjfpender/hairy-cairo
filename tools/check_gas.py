@@ -1,6 +1,6 @@
 """Verify every gas amount and registry certificate across all producers.
 
-Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER
+Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER [--write-floor PATH]
 
 Both back ends must produce the oracle's exact metadata and registry claims. Lean
 independently solves the wallet using local costs and builtin counts from the
@@ -112,9 +112,9 @@ def negative_tests(args: list[Path | str], meta: Path, costs: Path, cert: Path) 
 
 
 def main() -> None:
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 5 and not (len(sys.argv) == 7 and sys.argv[5] == "--write-floor"):
         sys.exit(__doc__)
-    oracle, rust, haskell, checker = map(Path, sys.argv[1:])
+    oracle, rust, haskell, checker = map(Path, sys.argv[1:5])
     with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
         work = Path(tmp)
         floor = json.loads((CORPUS.parent / "registry-floor.json").read_bytes())
@@ -145,6 +145,18 @@ def main() -> None:
             run(oracle, "casm", sierra, "-o", reference)
             compare(oracle, rust, haskell, checker, target, sierra, reference)
         print(f"wallet: {len(sources)} direct Sierra controls passed, 7 malformed verifier inputs rejected")
+
+        # Only publish a stricter floor after all producers, the independent
+        # checker and the existing per-statement gates agree. The destination
+        # must be new so the caller can review the proposed update first.
+        if len(sys.argv) == 7:
+            lines = []
+            for name, row in sorted(floor.items()):
+                cert = json.loads((work / name / "cert.json").read_bytes())
+                missing = [i for i, stmt in enumerate(cert["statements"]) if stmt["impl"] == "uncertified"]
+                lines.append(f"  {json.dumps(name)}: {json.dumps(dict(row, unproved=missing))}")
+            with Path(sys.argv[6]).open("x") as output:
+                output.write("{\n" + ",\n".join(lines) + "\n}\n")
 
 
 if __name__ == "__main__":

@@ -86,3 +86,13 @@ constant folding cannot reduce them to a constant return.
 To add a program: create `corpus/<name>/program.cairo` with a `fn main()`, run
 `make pin-corpus` and `make forge`, then review the new files. Re-pinning existing programs is
 a deliberate act (an oracle upgrade) and its diff must be reviewed.
+
+### Advancing the proof coverage gate
+
+The registry floor tracks unproved statement indices for each pinned Sierra
+digest. A newly missing proof fails even if a different statement gained one.
+To protect new proofs, run the same `tools/check_gas.py` command as
+`make conform` with `--write-floor build/proposed-floor.json` appended.
+Choose a fresh output path. All producer comparisons, Lean checks, negative
+controls and the existing gate must pass before the tool writes the proposal.
+Review its diff against `conformance/registry-floor.json` before adopting it.
