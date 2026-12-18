@@ -12,7 +12,7 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
              `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
              checker accepts (or nothing is rewritten). Only accepted output is scored.
   hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
-  Both pipelines try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
+  Both pipelines first try hc-fold on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
 
@@ -21,7 +21,7 @@ of its differential set, or the script aborts. In the metered mode, the O2 step 
 consumed equal to O1's (gas-exact, measured), and each row records the composed gas relation.
 
 Usage (repository root):  python3 -I bench/board/run.py [--only SUBSTR]... [--jobs N] [--mode M]
-Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC_OPT, HC_O2, HC_POWER, HC_UNROLL, HC_CHECK, C0_PYTHON,
+Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC_OPT, HC_O2, HC_FOLD, HC_POWER, HC_UNROLL, HC_CHECK, C0_PYTHON,
 UPSTREAM_CORELIB, FORK_CORELIB) and BOARD_WORK (scratch directory).
 Writes bench/board/results.json and bench/board/BOARD.md (unless --only or --mode is given).
 """
@@ -96,9 +96,16 @@ def discover():
         if (d / "program.cairo").exists():
             ref, alts = inputs_of(d)
             progs[f"programs/{d.name}"] = {"src": d / "program.cairo", "ref": ref, "alts": alts, "cairo0": []}
+    # Keep fallback costs in the same record as reference-input wins.
+    edges = {
+        "u128_checked": [["0", "1", "0"], ["1", "0", "4294967295"], ["2", "4294967296", "0"]],
+        "div12289": [["0", "0", "0"], ["1", "0", "0"], ["2", "4294967295", "1"]],
+        "recurrence": [["12289", "0"], ["12289", "1"], ["4294967295", "1"]],
+    }
     for d in sorted((REPO / "bench/parity").iterdir()):
         if (d / "program.cairo").exists():
             ref, alts = inputs_of(d)
+            alts += edges.get(d.name, [])
             c0 = [
                 {"file": f, "inputs": []}
                 for f in (REPO / f"bench/cairo0/cairo0/{d.name}.cairo", REPO / f"bench/cairo0/cairo0/{d.name}_expert.cairo")
@@ -123,7 +130,7 @@ def show(cmd):
     # Record portable commands even when the binaries were copied aside
     # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
-    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
+    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
         if path := os.environ.get(key):
             text = text.replace(path, "$" + key)
     if C0_PYTHON:
@@ -294,7 +301,10 @@ def one(name, prog, mode, tools):
         cmd = [tools[stage], sierra, casm, "-o", output, "--cert", cert, "--checker", HC_CHECK]
         candidate = sh(cmd, ok=(0, 3))
         if candidate.returncode == 3:
-            record[stage] = {"status": "declined", "reason": candidate.stderr.strip()[-220:]}
+            reason = candidate.stderr.strip()
+            if ": rejected: " in reason:
+                reason = "rejected: " + reason.split(": rejected: ", 1)[-1]
+            record[stage] = {"status": "declined", "reason": show([reason])[-220:]}
             return casm, before
         replay = [HC_CHECK, f"casm-{stage}", sierra, casm, output, cert]
         if not verdict(sh(replay)).startswith("accepted"):
@@ -306,9 +316,12 @@ def one(name, prog, mode, tools):
         for args in inputs:
             result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args)])))
             prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
-            if result["builtins"] != prior["builtins"]:
-                raise SystemExit(f"{name}: {stage} changed builtin usage on {args}")
-            samples.append({"input": args, "before_steps": prior["steps"], "after": result})
+            def fixed_builtins(r):
+                return {k: v for k, v in r["builtins"].items() if stage != "fold" or k != "range_check_builtin"}
+            if fixed_builtins(result) != fixed_builtins(prior):
+                raise SystemExit(f"{name}: {stage} changed a preserved builtin count on {args}")
+            samples.append({"input": args, "before_steps": prior["steps"], "before_range_check": prior["range_check"],
+                            "before_memory_holes": prior["memory_holes"], "after": result})
         record[stage] = {"status": "checked", "command": show(cmd), "check": show(replay),
                            "before": before, "samples": samples}
         return output, samples[0]["after"]
@@ -357,6 +370,18 @@ def one(name, prog, mode, tools):
         nothing = all(a.get("result") == "nothing rewritten" or str(a.get("result", "")).startswith("hc-o2 refused") for a in rec["attempts"])
         rec["status"] = "no-rewrite" if nothing else "refused"
         return None, rec
+
+    # A whole-entry fold always starts from the original program. Do
+    # not let O1 or O2 change the overflow path retained by the checker.
+    if mode == "unmetered" and "int_range_pop_front" in base.read_text():
+        record = {"status": "guarded"}
+        _, result = checked_pass("fold", base, w / "base.casm.json", record, "base", arms["upstream"])
+        if record["fold"]["status"] == "checked":
+            row["o2"] = record
+            arms["hairy"] = arms["hairy_strict"] = result
+            row["arms"] = arms
+            return finish(row, prog, mode, ref)
+        row["fold_declined"] = record["fold"]["reason"].split("declined: ")[-1]
 
     res, rec = o2_arm(o1, o1_casm, "o2")
     row["o2"] = rec
@@ -452,6 +477,32 @@ def geomean(xs):
     return round(math.exp(sum(map(math.log, xs)) / len(xs)), 4) if xs else None
 
 
+def resources(group):
+    """ADR 0009. Zero baselines are counted explicitly even when a ratio is undefined."""
+    pairs = [(r["program"], r["arms"]["hairy_strict"], r["arms"]["cairo0"]) for r in group]
+    keys = {k for _, a, b in pairs for side in (a, b) for k in side["builtins"]}
+    metrics = ["steps", "memory_holes", *sorted(keys), "bytecode_len"]
+    def cost(r, metric):
+        return r["builtins"].get(metric, 0) if metric in keys else r[metric]
+    totals = {}
+    violations = {}
+    for metric in metrics:
+        values = [(cost(a, metric), cost(b, metric)) for _, a, b in pairs]
+        positive = [a/b for a, b in values if a > 0 and b > 0]
+        totals[metric] = {
+            "at_or_below": sum(a <= b for a, b in values),
+            "positive_ratios": len(positive),
+            "geomean_positive": geomean(positive),
+            "zero_baseline_exceeded": sum(b == 0 and a > b for a, b in values),
+        }
+    for name, a, b in pairs:
+        over = [k for k in metrics if k != "bytecode_len" and cost(a, k) > cost(b, k)]
+        if over:
+            violations[name] = over
+    return {"rows": len(pairs), "at_parity": len(pairs)-len(violations), "metrics": totals,
+            "above_baseline": violations}
+
+
 def summarise(rows):
     s = {}
     for mode in MODES:
@@ -488,10 +539,12 @@ def summarise(rows):
             "geomean_steps_vs_upstream": g,
             "geomean_steps_vs_cairo0": g0,
             "runtime_geomean_steps_vs_cairo0": comparison(runtime),
+            "strict_resources_vs_cairo0": resources(c0rows),
+            "distinct_resources_vs_cairo0": resources(distinct),
             "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
             **{"strict_" + stage: [r["program"] for r in rs if
                                     r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
-               for stage in ("power", "unroll")},
+               for stage in ("fold", "power", "unroll")},
             "distinct_geomean_steps_vs_cairo0": comparison(distinct),
             "strict_faster_than_upstream": sum(r["arms"]["hairy_strict"]["steps"] < r["arms"]["upstream"]["steps"] for r in rs),
             "strict_slower_than_upstream": [r["program"] for r in rs if r["arms"]["hairy_strict"]["steps"] > r["arms"]["upstream"]["steps"]],
@@ -512,7 +565,7 @@ def md(doc):
         "# Benchmark board", "",
         "Generated by `python3 -I bench/board/run.py`. See [method and limits](README.md) and [raw data](results.json).", "",
         "`hairy` allows unchecked O1 rewrites. `strict` requires checker acceptance of O1 rewrites. "
-        "Both require checker acceptance of O2, powering and unrolling and rely on the CASM lift.", "",
+        "Both require checker acceptance of O2, powering, unrolling and guarded folds. The executable lifts are trusted.", "",
         "Cells give steps / range checks / memory holes. Lower step ratios are better.", "",
     ]
     for mode in MODES:
@@ -529,15 +582,42 @@ def md(doc):
         if g0["rows"]:
             lines.append(f"On the {g0['rows']} Cairo 0 comparisons, the geometric mean step ratios were "
                          f"{g0['upstream']} for upstream, {g0['hairy']} for hairy and {g0['hairy_strict']} for strict. "
-                         f"Strict matched or beat Cairo 0 on {s['strict_at_or_below_cairo0']} rows.")
+                         f"Strict matched or beat Cairo 0 in steps on {s['strict_at_or_below_cairo0']} rows.")
             runtime = s["runtime_geomean_steps_vs_cairo0"]
             if runtime["rows"]:
                 lines += ["", f"On the {runtime['rows']} runtime-input comparisons, the strict step ratio "
                           f"was {runtime['hairy_strict']} against Cairo 0. "
-                          "The raw data includes short runs and bytecode sizes for powered and unrolled loops."]
+                          "The raw data includes short runs and bytecode sizes for powered, unrolled and folded loops."]
             distinct = s["distinct_geomean_steps_vs_cairo0"]
             lines += ["", f"Counting each of the {distinct['rows']} kernels once, using the O1 row where "
                       f"available, the strict step ratio was {distinct['hairy_strict']} against Cairo 0."]
+            cost = s["distinct_resources_vs_cairo0"]
+            lines += ["", f"The strict path met the [resource parity criterion](../../docs/adr/0009-cairo0-parity-north-star.md) "
+                      f"on {cost['at_parity']} of {cost['rows']} distinct kernels. "
+                      "This requires steps, holes and every builtin count to fit the Cairo 0 baseline together. "
+                      "Bytecode size is reported separately. Ratios use only pairs with two positive counts.",
+                      "", "| Resource | At or below | Positive pairs | Geometric mean ratio | Exceeded a zero baseline |",
+                      "|---|---:|---:|---:|---:|"]
+            for metric, stats in cost["metrics"].items():
+                lines.append(f"| {metric} | {stats['at_or_below']}/{cost['rows']} | {stats['positive_ratios']} | "
+                             f"{stats['geomean_positive'] or '—'} | {stats['zero_baseline_exceeded']} |")
+            folded = [r for r in rows if r.get("o2", {}).get("fold", {}).get("status") == "checked"]
+            if folded:
+                lines += ["", "### Guarded integer folds", "",
+                          "The reference run and the most expensive sampled change in steps use the same generated code. "
+                          "The latter includes short inputs and fallbacks where available. An unsampled input may cost more.",
+                          "", "| Program | Reference steps before → after | Words before → after | Largest sampled step change | Input | Outcome |",
+                          "|---|---:|---:|---:|---|---|"]
+                for r in folded:
+                    data = r["o2"]["fold"]
+                    def change(sample):
+                        return sample["after"]["steps"] - sample["before_steps"]
+                    worst = max(data["samples"], key=change)
+                    before, after = data["before"], r["arms"]["hairy_strict"]
+                    lines.append(f"| {r['program']} | {before['steps']} → {after['steps']} | "
+                                 f"{before['bytecode_len']} → {after['bytecode_len']} | {change(worst):+d} | "
+                                 f"{', '.join(worst['input'])} | {worst['after']['status']} |")
+                lines += ["", "### All programs"]
             lines.append("")
         lines.append(f"Strict used fewer steps than upstream on {s['strict_faster_than_upstream']} programs "
                      f"and more on {len(s['strict_slower_than_upstream'])}.")
@@ -545,7 +625,7 @@ def md(doc):
                      f"{s['hairy_worse_than_upstream']}. The checker accepted O2 changes to "
                      f"{s['o2_functions_certified']} functions in this variant.")
         lines.append("")
-        lines.append("| program | upstream | fork | o1 | hairy | strict | strict/up | Cairo 0 | strict/C0 | O2 for hairy | gas up → hairy |")
+        lines.append("| program | upstream | fork | o1 | hairy | strict | strict/up | Cairo 0 | strict/C0 | Rewrite for hairy | gas up → hairy |")
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|")
         for r in doc["rows"]:
             if r["mode"] != mode:
@@ -557,7 +637,7 @@ def md(doc):
             c = lambda k: f"{a[k]['steps']}/{a[k]['range_check']}/{a[k]['memory_holes']}" if k in a else "-"  # noqa: E731
             o2 = r.get("o2", {})
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
-            for stage in ("power", "unroll"):
+            for stage in ("fold", "power", "unroll"):
                 if o2.get(stage, {}).get("status") == "checked":
                     tag += " + " + stage
             gas = ""
@@ -584,6 +664,7 @@ def main():
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
     tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
+             "fold": os.environ.get("HC_FOLD") or cabal_bin("hc-opt:exe:hc-fold"),
              "power": os.environ.get("HC_POWER") or cabal_bin("hc-opt:exe:hc-power"),
              "unroll": os.environ.get("HC_UNROLL") or cabal_bin("hc-opt:exe:hc-unroll")}
     progs = discover()
@@ -610,8 +691,8 @@ def main():
     doc = {
         "format": "hc-board/v0",
         "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes "
-        "them; corpus programs take none (their constants are visible to every arm alike). hairy = O1 + O2 + checked unmetered powering and unrolling under "
-        "certified-or-refuse (hc-check casm-o2 accepted every scored O2 output; the casm-o2 lift is trusted, LIFT-1..7). "
+        "them. All arms can see corpus constants. Guarded unmetered folds use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under "
+        "certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. "
         "O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
         "gas": {"metered_available_gas": GAS},
         "elapsed_s": round(time.time() - t0, 1),

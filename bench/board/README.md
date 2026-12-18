@@ -23,7 +23,14 @@ candidate never contributes its timings. A row labelled `certified` refers to
 the O2 comparison only. The checker assumes the CASM lift is faithful. Complete
 Sierra-to-CASM certificates have a separate [coverage report](../../docs/milestones/BREADTH-status.md).
 
-In unmetered mode both paths try two further transformations on an accepted
+In unmetered mode both paths first try a [guarded integer fold](../../docs/adr/0023-guarded-integer-folds.md)
+on the original Sierra and CASM. This bypasses O1 and O2 for a matching
+entry. The guard can change the number of range checks. Every tested
+input must still match on other builtins, status and values, including
+panic payloads. The recorded samples include code size, short runs and
+fallback costs. A fallback enters the original code after doing extra work.
+
+On other unmetered inputs both paths try two further transformations on an accepted
 O2 candidate. [Binary powering](../../docs/adr/0014-affine-power.md) targets
 pure affine loops. [Unrolling](../../docs/adr/0017-unroll.md) combines pointer
 increments across adjacent builtin records. Each has its own Lean replay.
@@ -37,6 +44,11 @@ it executes with the same result. Each table gives the actual denominator.
 The metered run uses a budget of 2⁴⁰. Rows without a reported gas counter
 are marked `unmeasured`. The gas column describes the `hairy` path. The
 strict path currently has no aggregate speedup in metered mode.
+
+The resource comparison applies [ADR 0009](../../docs/adr/0009-cairo0-parity-north-star.md)
+to each distinct workload. It compares every builtin individually and
+retains zero baselines for pass counts. Ratios use only pairs where
+both counts are positive. Bytecode size is reported separately.
 
 The 18 Cairo 0 rows comprise 11 parameterized parity workloads and seven
 runtime-input workloads. Those seven have related parity versions. The
@@ -57,7 +69,7 @@ python3 -I bench/board/run.py
 The optional fork comparison uses `O1_RUN_FORK` and `FORK_CORELIB`. Set
 `C0_PYTHON` to the interpreter in a Cairo 0 environment for the Cairo 0 rows.
 See the [O1 runner instructions](../o1/README.md) for the external toolchains.
-The recorded commands use `HC_OPT`, `HC_O2`, `HC_POWER`, `HC_UNROLL` and
+The recorded commands use `HC_OPT`, `HC_O2`, `HC_FOLD`, `HC_POWER`, `HC_UNROLL` and
 `HC_CHECK` for the corresponding executables. The driver locates them
 automatically in a local build.
 Use `--only o1/fib` for a quick check that writes `partial.json` under

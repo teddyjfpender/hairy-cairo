@@ -1,10 +1,10 @@
 {
  "format": "hc-board/v0",
- "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them; corpus programs take none (their constants are visible to every arm alike). hairy = O1 + O2 + checked unmetered powering and unrolling under certified-or-refuse (hc-check casm-o2 accepted every scored O2 output; the casm-o2 lift is trusted, LIFT-1..7). O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
+ "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes them. All arms can see corpus constants. Guarded unmetered folds use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
  "gas": {
   "metered_available_gas": 1099511627776
  },
- "elapsed_s": 108.1,
+ "elapsed_s": 90.8,
  "summary": {
   "unmetered": {
    "programs": 131,
@@ -13,27 +13,213 @@
    ],
    "geomean_steps_vs_upstream": {
     "fork": 0.935,
-    "o1": 0.9635,
-    "hairy": 0.8557,
-    "hairy_strict": 0.8702
+    "o1": 0.9605,
+    "hairy": 0.6999,
+    "hairy_strict": 0.7047
    },
    "geomean_steps_vs_cairo0": {
     "upstream": 1.5752,
     "fork": 1.4279,
     "o1": 1.3268,
-    "hairy": 0.6514,
-    "hairy_strict": 0.7065,
+    "hairy": 0.1558,
+    "hairy_strict": 0.1558,
     "rows": 18
    },
    "runtime_geomean_steps_vs_cairo0": {
     "upstream": 2.0965,
     "fork": 1.9248,
     "o1": 1.6631,
-    "hairy": 0.6567,
-    "hairy_strict": 0.7512,
+    "hairy": 0.1076,
+    "hairy_strict": 0.1076,
     "rows": 7
    },
-   "strict_at_or_below_cairo0": 11,
+   "strict_resources_vs_cairo0": {
+    "rows": 18,
+    "at_parity": 2,
+    "metrics": {
+     "steps": {
+      "at_or_below": 17,
+      "positive_ratios": 18,
+      "geomean_positive": 0.1558,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 2,
+      "positive_ratios": 4,
+      "geomean_positive": 1.8567,
+      "zero_baseline_exceeded": 14
+     },
+     "pedersen_builtin": {
+      "at_or_below": 18,
+      "positive_ratios": 2,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "poseidon_builtin": {
+      "at_or_below": 18,
+      "positive_ratios": 2,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "range_check_builtin": {
+      "at_or_below": 14,
+      "positive_ratios": 9,
+      "geomean_positive": 0.0477,
+      "zero_baseline_exceeded": 2
+     },
+     "bytecode_len": {
+      "at_or_below": 1,
+      "positive_ratios": 18,
+      "geomean_positive": 3.8765,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {
+     "parity/array_sort": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/dict_transfers": [
+      "steps",
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/felt_loop": [
+      "memory_holes"
+     ],
+     "parity/fib": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/fib_rec": [
+      "memory_holes"
+     ],
+     "parity/pedersen_chain": [
+      "memory_holes"
+     ],
+     "parity/poseidon_chain": [
+      "memory_holes"
+     ],
+     "parity/u128_checked": [
+      "memory_holes"
+     ],
+     "parity/u256_arith": [
+      "memory_holes"
+     ],
+     "o1/felt_loop": [
+      "memory_holes"
+     ],
+     "o1/fib": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "o1/recurrence": [
+      "memory_holes"
+     ],
+     "o1/u128_checked": [
+      "memory_holes"
+     ],
+     "o1/div12289": [
+      "memory_holes"
+     ],
+     "o1/pedersen_chain": [
+      "memory_holes"
+     ],
+     "o1/poseidon_chain": [
+      "memory_holes"
+     ]
+    }
+   },
+   "distinct_resources_vs_cairo0": {
+    "rows": 11,
+    "at_parity": 0,
+    "metrics": {
+     "steps": {
+      "at_or_below": 10,
+      "positive_ratios": 11,
+      "geomean_positive": 0.2306,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 0,
+      "positive_ratios": 2,
+      "geomean_positive": 6.8947,
+      "zero_baseline_exceeded": 9
+     },
+     "pedersen_builtin": {
+      "at_or_below": 11,
+      "positive_ratios": 1,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "poseidon_builtin": {
+      "at_or_below": 11,
+      "positive_ratios": 1,
+      "geomean_positive": 1.0,
+      "zero_baseline_exceeded": 0
+     },
+     "range_check_builtin": {
+      "at_or_below": 8,
+      "positive_ratios": 6,
+      "geomean_positive": 0.1052,
+      "zero_baseline_exceeded": 1
+     },
+     "bytecode_len": {
+      "at_or_below": 1,
+      "positive_ratios": 11,
+      "geomean_positive": 3.2659,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {
+     "o1/felt_loop": [
+      "memory_holes"
+     ],
+     "o1/fib": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "o1/recurrence": [
+      "memory_holes"
+     ],
+     "o1/u128_checked": [
+      "memory_holes"
+     ],
+     "o1/div12289": [
+      "memory_holes"
+     ],
+     "o1/pedersen_chain": [
+      "memory_holes"
+     ],
+     "o1/poseidon_chain": [
+      "memory_holes"
+     ],
+     "parity/array_sort": [
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/dict_transfers": [
+      "steps",
+      "memory_holes",
+      "range_check_builtin"
+     ],
+     "parity/fib_rec": [
+      "memory_holes"
+     ],
+     "parity/u256_arith": [
+      "memory_holes"
+     ]
+    }
+   },
+   "strict_at_or_below_cairo0": 17,
+   "strict_fold": [
+    "parity/div12289",
+    "parity/recurrence",
+    "parity/u128_checked",
+    "o1/recurrence",
+    "o1/u128_checked",
+    "o1/div12289"
+   ],
    "strict_power": [
     "parity/felt_loop",
     "parity/fib",
@@ -50,36 +236,37 @@
     "upstream": 1.5349,
     "fork": 1.3802,
     "o1": 1.3205,
-    "hairy": 0.7285,
-    "hairy_strict": 0.7941,
+    "hairy": 0.2304,
+    "hairy_strict": 0.2306,
     "rows": 11
    },
-   "strict_faster_than_upstream": 42,
+   "strict_faster_than_upstream": 44,
    "strict_slower_than_upstream": [
     "corpus/generics_traits"
    ],
-   "hairy_better_than_upstream": 51,
+   "hairy_better_than_upstream": 55,
    "hairy_worse_than_upstream": 3,
-   "hairy_at_or_below_cairo0": 11,
+   "hairy_at_or_below_cairo0": 17,
    "o2_status": {
-    "certified": 45,
-    "no-rewrite": 70,
+    "certified": 42,
+    "no-rewrite": 67,
     "unsupported": 14,
-    "refused": 2
+    "refused": 2,
+    "guarded": 6
    },
    "o2_loops_seen": 61,
-   "o2_functions_certified": 55,
+   "o2_functions_certified": 54,
    "o2_loop_refusal_reasons": {
     "pc N reached with two ap offsets (N, N)": 2,
+    "recursive call to the function at N": 2,
     "unsupported instruction at pc N: jmp rel [ap + -N]": 1,
-    "the header has no test": 1,
-    "recursive call to the function at N": 1
+    "the header has no test": 1
    },
    "totals_steps": {
     "upstream": 960444,
-    "o1": 921864,
-    "hairy": 873069,
-    "hairy_strict": 889911
+    "o1": 918730,
+    "hairy": 822227,
+    "hairy_strict": 825260
    }
   },
   "metered": {
@@ -87,8 +274,8 @@
    "skipped": [],
    "geomean_steps_vs_upstream": {
     "fork": 0.9353,
-    "o1": 0.9697,
-    "hairy": 0.9435,
+    "o1": 0.9671,
+    "hairy": 0.9399,
     "hairy_strict": 1.0
    },
    "geomean_steps_vs_cairo0": {
@@ -107,7 +294,58 @@
     "hairy_strict": null,
     "rows": 0
    },
+   "strict_resources_vs_cairo0": {
+    "rows": 0,
+    "at_parity": 0,
+    "metrics": {
+     "steps": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "bytecode_len": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {}
+   },
+   "distinct_resources_vs_cairo0": {
+    "rows": 0,
+    "at_parity": 0,
+    "metrics": {
+     "steps": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "memory_holes": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     },
+     "bytecode_len": {
+      "at_or_below": 0,
+      "positive_ratios": 0,
+      "geomean_positive": null,
+      "zero_baseline_exceeded": 0
+     }
+    },
+    "above_baseline": {}
+   },
    "strict_at_or_below_cairo0": 0,
+   "strict_fold": [],
    "strict_power": [],
    "strict_unroll": [],
    "distinct_geomean_steps_vs_cairo0": {
@@ -120,26 +358,26 @@
    },
    "strict_faster_than_upstream": 0,
    "strict_slower_than_upstream": [],
-   "hairy_better_than_upstream": 48,
+   "hairy_better_than_upstream": 52,
    "hairy_worse_than_upstream": 2,
    "hairy_at_or_below_cairo0": 0,
    "o2_status": {
-    "no-rewrite": 88,
-    "certified": 27,
+    "no-rewrite": 85,
+    "certified": 30,
     "unsupported": 15,
     "refused": 2
    },
-   "o2_loops_seen": 42,
-   "o2_functions_certified": 35,
+   "o2_loops_seen": 48,
+   "o2_functions_certified": 40,
    "o2_loop_refusal_reasons": {
-    "prologue instruction is not a push: jmp rel N if [ap + N] != N, ap++; preheader: recursive": 3,
+    "prologue instruction is not a push: jmp rel N if [ap + N] != N, ap++; preheader: recursive": 4,
     "prologue instruction is not a push: jmp rel N if [ap + N] != N, ap++; preheader: unsupport": 1,
     "prologue instruction is not a push: jmp rel N if [ap + N] != N, ap++; preheader: pc N reac": 1
    },
    "totals_steps": {
     "upstream": 1344758,
-    "o1": 1305791,
-    "hairy": 1264444,
+    "o1": 1302607,
+    "hairy": 1258680,
     "hairy_strict": 1344758
    }
   }
@@ -271,7 +509,7 @@
       "370462705988",
       "0"
      ],
-     "steps": 1273,
+     "steps": 1263,
      "memory_holes": 50,
      "range_check": 22,
      "builtins": {
@@ -279,7 +517,7 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 847
+     "bytecode_len": 860
     },
     "hairy_strict": {
      "status": "success",
@@ -287,7 +525,7 @@
       "370462705988",
       "0"
      ],
-     "steps": 1273,
+     "steps": 1263,
      "memory_holes": 50,
      "range_check": 22,
      "builtins": {
@@ -295,15 +533,15 @@
       "range_check_builtin": 22
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 847
+     "bytecode_len": 860
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.023,
-    "hairy": 0.9747,
-    "hairy_strict": 0.9747
+    "hairy": 0.9671,
+    "hairy_strict": 0.9671
    }
   },
   {
@@ -659,36 +897,36 @@
      "values": [
       "1542"
      ],
-     "steps": 903,
+     "steps": 902,
      "memory_holes": 1,
      "range_check": 64,
      "builtins": {
       "range_check_builtin": 64
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 258
+     "bytecode_len": 263
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1542"
      ],
-     "steps": 903,
+     "steps": 902,
      "memory_holes": 1,
      "range_check": 64,
      "builtins": {
       "range_check_builtin": 64
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 258
+     "bytecode_len": 263
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9736,
-    "hairy": 0.8818,
-    "hairy_strict": 0.8818
+    "hairy": 0.8809,
+    "hairy_strict": 0.8809
    }
   },
   {
@@ -919,14 +1157,14 @@
       "321444502852293983355700907043632971039",
       "81985529216498975"
      ],
-     "steps": 256,
+     "steps": 255,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "bitwise_builtin": 54
      },
      "builtin_instances_other": 54,
-     "bytecode_len": 152
+     "bytecode_len": 157
     },
     "hairy_strict": {
      "status": "success",
@@ -934,22 +1172,22 @@
       "321444502852293983355700907043632971039",
       "81985529216498975"
      ],
-     "steps": 256,
+     "steps": 255,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "bitwise_builtin": 54
      },
      "builtin_instances_other": 54,
-     "bytecode_len": 152
+     "bytecode_len": 157
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9085,
-    "hairy": 0.8366,
-    "hairy_strict": 0.8366
+    "hairy": 0.8333,
+    "hairy_strict": 0.8333
    }
   },
   {
@@ -1601,20 +1839,42 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__byte_array/base.sierra.json"
    },
-   "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #373: Inconsistent references annotations: Variable [20] expression mismatch. Expected `[[ap + -24], [ap + -23]]`, got `[[ap + -25], [ap + -24]]`.",
-    "o1 --range off --loop stores not used: exit 1: Error: #361: Inconsistent references annotations: Variable [20] expression mismatch. Expected `[[ap + -27], [ap + -26]]`, got `[[ap + -28], [ap + -27]]`.",
-    "o1 --range on --loop peel not used: exit 1: Error: #471: Inconsistent references annotations: Variable [1] expression mismatch. Expected `[[ap + -25]]`, got `[[ap + -26]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #473: Inconsistent references annotations: Variable [20] expression mismatch. Expected `[[ap + -27], [ap + -26]]`, got `[[ap + -28], [ap + -27]]`."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "unmetered",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::build[110-240]",
+      "reason": "local lowering rejected the candidate: statement #373: expression mismatch for [1] at a merge"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__byte_array/base.sierra.json -o $BOARD_WORK/unmetered/corpus__byte_array/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__byte_array/o1.stores.on.cert.json --range on --loop stores --allow-metered",
+    "o1_loop": "rejected: program::program::main: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_checked",
+      "skip": [],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_r3",
+      "skip": [],
+      "result": "nothing rewritten"
+     }
+    ],
+    "loops": [],
+    "status": "no-rewrite"
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -1669,28 +1929,28 @@
      "values": [
       "13130"
      ],
-     "steps": 1650,
+     "steps": 1414,
      "memory_holes": 7,
-     "range_check": 218,
+     "range_check": 139,
      "builtins": {
-      "range_check_builtin": 218
+      "range_check_builtin": 139
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 976
+     "bytecode_len": 911
     },
     "hairy": {
      "status": "success",
      "values": [
       "13130"
      ],
-     "steps": 1650,
+     "steps": 1414,
      "memory_holes": 7,
-     "range_check": 218,
+     "range_check": 139,
      "builtins": {
-      "range_check_builtin": 218
+      "range_check_builtin": 139
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 976
+     "bytecode_len": 911
     },
     "hairy_strict": {
      "status": "success",
@@ -1710,8 +1970,8 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.7848,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.857,
+    "hairy": 0.857,
     "hairy_strict": 1.0
    }
   },
@@ -2413,36 +2673,36 @@
      "values": [
       "1490"
      ],
-     "steps": 441,
+     "steps": 440,
      "memory_holes": 1,
      "range_check": 58,
      "builtins": {
       "range_check_builtin": 58
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 196
+     "bytecode_len": 200
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1490"
      ],
-     "steps": 441,
+     "steps": 440,
      "memory_holes": 1,
      "range_check": 58,
      "builtins": {
       "range_check_builtin": 58
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 196
+     "bytecode_len": 200
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8984,
     "o1": 0.8675,
-    "hairy": 0.8004,
-    "hairy_strict": 0.8004
+    "hairy": 0.7985,
+    "hairy_strict": 0.7985
    }
   },
   {
@@ -3774,12 +4034,12 @@
       "6",
       "452915830434054619885922372292065319517972"
      ],
-     "steps": 274,
+     "steps": 272,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 193
+     "bytecode_len": 197
     },
     "hairy_strict": {
      "status": "success",
@@ -3788,20 +4048,20 @@
       "6",
       "452915830434054619885922372292065319517972"
      ],
-     "steps": 274,
+     "steps": 272,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 193
+     "bytecode_len": 197
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9808,
-    "hairy": 0.8782,
-    "hairy_strict": 0.8782
+    "hairy": 0.8718,
+    "hairy_strict": 0.8718
    }
   },
   {
@@ -4953,36 +5213,36 @@
      "values": [
       "91"
      ],
-     "steps": 118,
+     "steps": 117,
      "memory_holes": 1,
      "range_check": 5,
      "builtins": {
       "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 368
+     "bytecode_len": 378
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "91"
      ],
-     "steps": 118,
+     "steps": 117,
      "memory_holes": 1,
      "range_check": 5,
      "builtins": {
       "range_check_builtin": 5
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 368
+     "bytecode_len": 378
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0603,
-    "hairy": 1.0172,
-    "hairy_strict": 1.0172
+    "hairy": 1.0086,
+    "hairy_strict": 1.0086
    }
   },
   {
@@ -5099,7 +5359,7 @@
       "poseidon_builtin": 3
      },
      "builtin_instances_other": 5,
-     "bytecode_len": 121
+     "bytecode_len": 132
     },
     "hairy_strict": {
      "status": "success",
@@ -5114,7 +5374,7 @@
       "poseidon_builtin": 3
      },
      "builtin_instances_other": 5,
-     "bytecode_len": 121
+     "bytecode_len": 132
     }
    },
    "ratios_steps": {
@@ -6045,7 +6305,7 @@
      "values": [
       "7271647275966422122720959977524812442984819"
      ],
-     "steps": 437,
+     "steps": 435,
      "memory_holes": 8,
      "range_check": 51,
      "builtins": {
@@ -6053,14 +6313,14 @@
       "range_check_builtin": 51
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 565
+     "bytecode_len": 575
     },
     "hairy_strict": {
      "status": "panic",
      "values": [
       "7271647275966422122720959977524812442984819"
      ],
-     "steps": 439,
+     "steps": 437,
      "memory_holes": 8,
      "range_check": 52,
      "builtins": {
@@ -6068,15 +6328,15 @@
       "range_check_builtin": 52
      },
      "builtin_instances_other": 24,
-     "bytecode_len": 585
+     "bytecode_len": 595
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.7771,
     "o1": 1.0021,
-    "hairy": 0.9104,
-    "hairy_strict": 0.9146
+    "hairy": 0.9062,
+    "hairy_strict": 0.9104
    }
   },
   {
@@ -6189,39 +6449,114 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__loop_break/base.sierra.json"
    },
-   "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #105->#106: Got 'Unknown ap change' error while moving [1] introduced at #95->#96 output #0.",
-    "o1 --range off --loop stores not used: exit 1: Error: #108->#109: Got 'Unknown ap change' error while moving [1] introduced at #98->#99 output #0.",
-    "o1 --range on --loop peel not used: exit 1: Error: #203->#204: Got 'Unknown ap change' error while moving [1] introduced at #128->#129 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #206->#207: Got 'Unknown ap change' error while moving [1] introduced at #131->#132 output #0."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "unmetered",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::first_factor_pair[84-465]",
+      "reason": "local lowering rejected the candidate: statement #105: cannot apply the ap change to a reference reaching #106"
+     },
+     {
+      "applied": true,
+      "function": "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::first_factor_pair[143-321]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__loop_break/base.sierra.json -o $BOARD_WORK/unmetered/corpus__loop_break/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__loop_break/o1.stores.on.cert.json --range on --loop stores --allow-metered",
+    "o1_loop": "rejected: program::program::first_factor_pair[84-465]{2, NotSpecialized, }: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
     "attempts": [
      {
       "config": "o2",
       "skip": [],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_r3",
-      "skip": [],
-      "result": "nothing rewritten"
+      "rewritten": [
+       "program::program::first_factor_pair[143-321]",
+       "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+      ],
+      "casm_o2": "accepted: casm-o2, 2 rewritten loop function(s) checked, 9 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
      }
     ],
-    "loops": [],
-    "status": "no-rewrite"
+    "loops": [
+     {
+      "function": "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }",
+      "applied": true
+     },
+     {
+      "function": "program::program::first_factor_pair[143-321]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::first_factor_pair[143-321]",
+     "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/corpus__loop_break/o1.casm.json -o $BOARD_WORK/unmetered/corpus__loop_break/o2.o2.casm.json --cert $BOARD_WORK/unmetered/corpus__loop_break/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/corpus__loop_break/o1.stores.on.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/corpus__loop_break/o1.casm.json $BOARD_WORK/unmetered/corpus__loop_break/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__loop_break/o2.o2.cert.json",
+    "power": {
+     "status": "declined",
+     "reason": "no pure affine counter loop"
+    },
+    "unroll": {
+     "status": "declined",
+     "reason": "no eligible pointer loop"
+    }
+   },
+   "o1_strict": {
+    "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__loop_break/base.sierra.json -o $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.sierra.json --cert $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.cert.json --range off --loop stores --allow-metered",
+    "check": "$HC_CHECK o1-loop $BOARD_WORK/unmetered/corpus__loop_break/base.casm.json $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.casm.json",
+    "gas_relation": "unmetered"
+   },
+   "o2_strict": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "rewritten": [
+       "program::program::first_factor_pair[143-321]",
+       "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+      ],
+      "casm_o2": "accepted: casm-o2, 2 rewritten loop function(s) checked, 9 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
+     }
+    ],
+    "loops": [
+     {
+      "function": "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }",
+      "applied": true
+     },
+     {
+      "function": "program::program::first_factor_pair[143-321]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::first_factor_pair[143-321]",
+     "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.casm.json -o $BOARD_WORK/unmetered/corpus__loop_break/o2s.o2.casm.json --cert $BOARD_WORK/unmetered/corpus__loop_break/o2s.o2.cert.json --sierra $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/corpus__loop_break/o1-strict-1.casm.json $BOARD_WORK/unmetered/corpus__loop_break/o2s.o2.casm.json $BOARD_WORK/unmetered/corpus__loop_break/o2s.o2.cert.json",
+    "power": {
+     "status": "declined",
+     "reason": "no pure affine counter loop"
+    },
+    "unroll": {
+     "status": "declined",
+     "reason": "no eligible pointer loop"
+    }
    },
    "arms": {
     "upstream": {
@@ -6257,50 +6592,50 @@
      "values": [
       "1723"
      ],
-     "steps": 11936,
+     "steps": 10111,
      "memory_holes": 1,
      "range_check": 1306,
      "builtins": {
       "range_check_builtin": 1306
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 400
+     "bytecode_len": 379
     },
     "hairy": {
      "status": "success",
      "values": [
       "1723"
      ],
-     "steps": 11936,
+     "steps": 9413,
      "memory_holes": 1,
      "range_check": 1306,
      "builtins": {
       "range_check_builtin": 1306
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 400
+     "bytecode_len": 406
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1723"
      ],
-     "steps": 11936,
+     "steps": 9413,
      "memory_holes": 1,
      "range_check": 1306,
      "builtins": {
       "range_check_builtin": 1306
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 400
+     "bytecode_len": 426
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8378,
-    "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0
+    "o1": 0.8471,
+    "hairy": 0.7886,
+    "hairy_strict": 0.7886
    }
   },
   {
@@ -6445,36 +6780,36 @@
      "values": [
       "2646700"
      ],
-     "steps": 2806,
+     "steps": 2805,
      "memory_holes": 1,
      "range_check": 396,
      "builtins": {
       "range_check_builtin": 396
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 151
+     "bytecode_len": 155
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "2646700"
      ],
-     "steps": 2809,
+     "steps": 2808,
      "memory_holes": 1,
      "range_check": 397,
      "builtins": {
       "range_check_builtin": 397
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 172
+     "bytecode_len": 176
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9417,
-    "hairy": 0.8255,
-    "hairy_strict": 0.8264
+    "hairy": 0.8252,
+    "hairy_strict": 0.8261
    }
   },
   {
@@ -6909,14 +7244,14 @@
       "6",
       "1769226033587727198205042375580348300792617334818619441781001075533900682464"
      ],
-     "steps": 413,
+     "steps": 411,
      "memory_holes": 9,
      "range_check": 17,
      "builtins": {
       "range_check_builtin": 17
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 481
+     "bytecode_len": 483
     },
     "hairy_strict": {
      "status": "success",
@@ -6939,7 +7274,7 @@
     "upstream": 1.0,
     "fork": 0.9905,
     "o1": 1.0142,
-    "hairy": 0.9787,
+    "hairy": 0.9739,
     "hairy_strict": 1.0
    }
   },
@@ -6951,10 +7286,10 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__mutual_recursion/base.sierra.json"
    },
    "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #116->#117: Got 'Unknown ap change' error while moving [2] introduced at #109->#110 output #0.",
-    "o1 --range off --loop stores not used: exit 1: Error: #116->#117: Got 'Unknown ap change' error while moving [2] introduced at #109->#110 output #0.",
-    "o1 --range on --loop peel not used: exit 1: Error: #175->#176: Got 'Unknown ap change' error while moving [2] introduced at #141->#142 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #175->#176: Got 'Unknown ap change' error while moving [2] introduced at #141->#142 output #0."
+    "o1 --range on --loop stores: nothing rewritten",
+    "o1 --range off --loop stores: nothing rewritten",
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -7071,39 +7406,69 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__nested_arrays/base.sierra.json"
    },
-   "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #272->#273: Got 'Unknown ap change' error while moving [3] introduced at #254->#255 output #0.",
-    "o1 --range off --loop stores not used: exit 1: Error: #272->#273: Got 'Unknown ap change' error while moving [3] introduced at #254->#255 output #0.",
-    "o1 --range on --loop peel not used: exit 1: Error: #333->#334: Got 'Unknown ap change' error while moving [3] introduced at #292->#293 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #333->#334: Got 'Unknown ap change' error while moving [3] introduced at #292->#293 output #0."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "unmetered",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::trace_of_product[144-315]",
+      "reason": "local lowering rejected the candidate: statement #272: cannot apply the ap change to a reference reaching #273"
+     },
+     {
+      "applied": true,
+      "function": "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::trace_of_product[186-293]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__nested_arrays/base.sierra.json -o $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.cert.json --range on --loop stores --allow-metered",
+    "o1_loop": "accepted: o1-loop, 2 loop function(s) checked against their tail-recursive originals, 9 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
    "o2": {
     "attempts": [
      {
       "config": "o2",
       "skip": [],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_r3",
-      "skip": [],
-      "result": "nothing rewritten"
+      "rewritten": [
+       "program::program::trace_of_product[186-293]",
+       "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }"
+      ],
+      "casm_o2": "accepted: casm-o2, 2 rewritten loop function(s) checked, 9 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
      }
     ],
-    "loops": [],
-    "status": "no-rewrite"
+    "loops": [
+     {
+      "function": "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }",
+      "applied": true
+     },
+     {
+      "function": "program::program::trace_of_product[186-293]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::trace_of_product[186-293]",
+     "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/corpus__nested_arrays/o1.casm.json -o $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json --cert $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/corpus__nested_arrays/o1.stores.on.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/corpus__nested_arrays/o1.casm.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.casm.json $BOARD_WORK/unmetered/corpus__nested_arrays/o2.o2.cert.json",
+    "power": {
+     "status": "declined",
+     "reason": "no pure affine counter loop"
+    },
+    "unroll": {
+     "status": "declined",
+     "reason": "no eligible pointer loop"
+    }
    },
    "arms": {
     "upstream": {
@@ -7139,50 +7504,50 @@
      "values": [
       "189"
      ],
-     "steps": 639,
+     "steps": 594,
      "memory_holes": 1,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 625
+     "bytecode_len": 618
     },
     "hairy": {
      "status": "success",
      "values": [
       "189"
      ],
-     "steps": 639,
+     "steps": 578,
      "memory_holes": 1,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 625
+     "bytecode_len": 634
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "189"
      ],
-     "steps": 639,
+     "steps": 578,
      "memory_holes": 1,
      "range_check": 45,
      "builtins": {
       "range_check_builtin": 45
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 625
+     "bytecode_len": 634
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
-    "o1": 1.0,
-    "hairy": 1.0,
-    "hairy_strict": 1.0
+    "o1": 0.9296,
+    "hairy": 0.9045,
+    "hairy_strict": 0.9045
    }
   },
   {
@@ -7407,36 +7772,36 @@
      "values": [
       "1427"
      ],
-     "steps": 247,
+     "steps": 246,
      "memory_holes": 48,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 397
+     "bytecode_len": 408
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1427"
      ],
-     "steps": 247,
+     "steps": 246,
      "memory_holes": 48,
      "range_check": 20,
      "builtins": {
       "range_check_builtin": 20
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 397
+     "bytecode_len": 408
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8715,
     "o1": 1.0241,
-    "hairy": 0.992,
-    "hairy_strict": 0.992
+    "hairy": 0.988,
+    "hairy_strict": 0.988
    }
   },
   {
@@ -7827,7 +8192,7 @@
     },
     "unroll": {
      "status": "declined",
-     "reason": "refused: /var/folders/b6/t439mlp94rj6rzwbkbyrl5qc0000gn/T/hc-rewrite51653-1.json: rejected: program::program::main[80-149]: expected a subtraction"
+     "reason": "rejected: program::program::main[80-149]: expected a subtraction"
     }
    },
    "arms": {
@@ -8020,7 +8385,7 @@
       "poseidon_builtin": 4
      },
      "builtin_instances_other": 4,
-     "bytecode_len": 114
+     "bytecode_len": 125
     },
     "hairy_strict": {
      "status": "success",
@@ -8034,7 +8399,7 @@
       "poseidon_builtin": 4
      },
      "builtin_instances_other": 4,
-     "bytecode_len": 114
+     "bytecode_len": 125
     }
    },
    "ratios_steps": {
@@ -8185,6 +8550,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__range_iterator/base.sierra.json -o $BOARD_WORK/unmetered/corpus__range_iterator/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__range_iterator/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 2 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "expected two result variants",
    "o2": {
     "attempts": [
      {
@@ -8330,6 +8696,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/corpus__range_signed/base.sierra.json -o $BOARD_WORK/unmetered/corpus__range_signed/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/corpus__range_signed/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 2 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "expected two result variants",
    "o2": {
     "attempts": [
      {
@@ -8704,14 +9071,14 @@
       "4841163514757658042476",
       "1"
      ],
-     "steps": 354,
+     "steps": 351,
      "memory_holes": 1,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 709
+     "bytecode_len": 719
     },
     "hairy_strict": {
      "status": "success",
@@ -8720,22 +9087,22 @@
       "4841163514757658042476",
       "1"
      ],
-     "steps": 354,
+     "steps": 351,
      "memory_holes": 1,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 709
+     "bytecode_len": 719
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.9903,
-    "hairy": 0.8551,
-    "hairy_strict": 0.8551
+    "hairy": 0.8478,
+    "hairy_strict": 0.8478
    }
   },
   {
@@ -9052,7 +9419,7 @@
      "values": [
       "7542668687916785700"
      ],
-     "steps": 210,
+     "steps": 209,
      "memory_holes": 4,
      "range_check": 31,
      "builtins": {
@@ -9060,14 +9427,14 @@
       "range_check_builtin": 31
      },
      "builtin_instances_other": 1,
-     "bytecode_len": 256
+     "bytecode_len": 260
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "7542668687916785700"
      ],
-     "steps": 210,
+     "steps": 209,
      "memory_holes": 4,
      "range_check": 31,
      "builtins": {
@@ -9075,15 +9442,15 @@
       "range_check_builtin": 31
      },
      "builtin_instances_other": 1,
-     "bytecode_len": 256
+     "bytecode_len": 260
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8189,
     "o1": 0.9173,
-    "hairy": 0.8268,
-    "hairy_strict": 0.8268
+    "hairy": 0.8228,
+    "hairy_strict": 0.8228
    }
   },
   {
@@ -9634,36 +10001,36 @@
      "values": [
       "36358236379832110613604799887624062214924095"
      ],
-     "steps": 267,
+     "steps": 262,
      "memory_holes": 3,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 539
+     "bytecode_len": 541
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "36358236379832110613604799887624062214924095"
      ],
-     "steps": 267,
+     "steps": 262,
      "memory_holes": 3,
      "range_check": 6,
      "builtins": {
       "range_check_builtin": 6
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 539
+     "bytecode_len": 541
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 1.0368,
-    "hairy": 0.9816,
-    "hairy_strict": 0.9816
+    "hairy": 0.9632,
+    "hairy_strict": 0.9632
    }
   },
   {
@@ -11059,7 +11426,7 @@
       "2",
       "2689930813074318993557612584562574963120928567999388684693787537811628260365"
      ],
-     "steps": 960,
+     "steps": 957,
      "memory_holes": 53,
      "range_check": 19,
      "builtins": {
@@ -11067,7 +11434,7 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1168
+     "bytecode_len": 1179
     },
     "hairy_strict": {
      "status": "success",
@@ -11076,7 +11443,7 @@
       "2",
       "2689930813074318993557612584562574963120928567999388684693787537811628260365"
      ],
-     "steps": 960,
+     "steps": 957,
      "memory_holes": 53,
      "range_check": 19,
      "builtins": {
@@ -11084,15 +11451,15 @@
       "range_check_builtin": 19
      },
      "builtin_instances_other": 21,
-     "bytecode_len": 1168
+     "bytecode_len": 1179
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.998,
     "o1": 1.0358,
-    "hairy": 0.9826,
-    "hairy_strict": 0.9826
+    "hairy": 0.9795,
+    "hairy_strict": 0.9795
    }
   },
   {
@@ -11224,10 +11591,10 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u16_math/base.sierra.json"
    },
    "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #69: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -16]]`, got `[[ap + -15]]`.",
-    "o1 --range off --loop stores not used: exit 1: Error: #69: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -16]]`, got `[[ap + -15]]`.",
-    "o1 --range on --loop peel not used: exit 1: Error: #138: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -16]]`, got `[[ap + -15]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #138: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -16]]`, got `[[ap + -15]]`."
+    "o1 --range on --loop stores: nothing rewritten",
+    "o1 --range off --loop stores: nothing rewritten",
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -11451,7 +11818,7 @@
       "340282366920938463426481119284349108224",
       "4"
      ],
-     "steps": 1389,
+     "steps": 1388,
      "memory_holes": 92,
      "range_check": 237,
      "builtins": {
@@ -11459,7 +11826,7 @@
       "range_check_builtin": 237
      },
      "builtin_instances_other": 50,
-     "bytecode_len": 796
+     "bytecode_len": 804
     },
     "hairy_strict": {
      "status": "success",
@@ -11468,7 +11835,7 @@
       "340282366920938463426481119284349108224",
       "4"
      ],
-     "steps": 1389,
+     "steps": 1388,
      "memory_holes": 92,
      "range_check": 237,
      "builtins": {
@@ -11476,15 +11843,15 @@
       "range_check_builtin": 237
      },
      "builtin_instances_other": 50,
-     "bytecode_len": 796
+     "bytecode_len": 804
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.9528,
     "o1": 1.0021,
-    "hairy": 0.9929,
-    "hairy_strict": 0.9929
+    "hairy": 0.9921,
+    "hairy_strict": 0.9921
    }
   },
   {
@@ -11495,10 +11862,10 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/corpus__u256_divmod/base.sierra.json"
    },
    "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #56: Inconsistent references annotations: Ap tracking is disabled while trying to merge [3].",
-    "o1 --range off --loop stores not used: exit 1: Error: #56: Inconsistent references annotations: Ap tracking is disabled while trying to merge [3].",
-    "o1 --range on --loop peel not used: exit 1: Error: #120: Inconsistent references annotations: Ap tracking is disabled while trying to merge [3].",
-    "o1 --range off --loop peel not used: exit 1: Error: #120: Inconsistent references annotations: Ap tracking is disabled while trying to merge [3]."
+    "o1 --range on --loop stores: nothing rewritten",
+    "o1 --range off --loop stores: nothing rewritten",
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -12981,20 +13348,70 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__bubble_sort/base.sierra.json"
    },
-   "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #211: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -20]]`, got `[[ap + -21]]`.",
-    "o1 --range off --loop stores not used: exit 1: Error: #206: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -20]]`, got `[[ap + -21]]`.",
-    "o1 --range on --loop peel not used: exit 1: Error: #288: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -20]]`, got `[[ap + -21]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #283: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -20]]`, got `[[ap + -21]]`."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "unmetered",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::one_pass[184-438]",
+      "reason": "local lowering rejected the candidate: statement #211: expression mismatch for [2] at a merge"
+     },
+     {
+      "applied": true,
+      "function": "program::program::main[57-202]",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::lcg_values[147-292]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/unmetered/programs__bubble_sort/base.sierra.json -o $BOARD_WORK/unmetered/programs__bubble_sort/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/programs__bubble_sort/o1.stores.on.cert.json --range on --loop stores --allow-metered",
+    "o1_loop": "rejected: program::program::main[57-202] (base): call depth exceeded at the function at 485"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "rewritten": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 12 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
+     }
+    ],
+    "loops": [
+     {
+      "function": "program::program::main[57-202]",
+      "applied": false,
+      "reason": "recursive call to the function at 184"
+     },
+     {
+      "function": "program::program::lcg_values[147-292]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::lcg_values[147-292]"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/programs__bubble_sort/o1.casm.json -o $BOARD_WORK/unmetered/programs__bubble_sort/o2.o2.casm.json --cert $BOARD_WORK/unmetered/programs__bubble_sort/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/programs__bubble_sort/o1.stores.on.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/programs__bubble_sort/o1.casm.json $BOARD_WORK/unmetered/programs__bubble_sort/o2.o2.casm.json $BOARD_WORK/unmetered/programs__bubble_sort/o2.o2.cert.json",
+    "power": {
+     "status": "declined",
+     "reason": "no pure affine counter loop"
+    },
+    "unroll": {
+     "status": "declined",
+     "reason": "no eligible pointer loop"
+    }
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -13049,28 +13466,28 @@
      "values": [
       "10057"
      ],
-     "steps": 276239,
+     "steps": 275211,
      "memory_holes": 1,
-     "range_check": 17577,
+     "range_check": 17292,
      "builtins": {
-      "range_check_builtin": 17577
+      "range_check_builtin": 17292
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 507
+     "bytecode_len": 444
     },
     "hairy": {
      "status": "success",
      "values": [
       "10057"
      ],
-     "steps": 276239,
-     "memory_holes": 1,
-     "range_check": 17577,
+     "steps": 274358,
+     "memory_holes": 6,
+     "range_check": 17292,
      "builtins": {
-      "range_check_builtin": 17577
+      "range_check_builtin": 17292
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 507
+     "bytecode_len": 449
     },
     "hairy_strict": {
      "status": "success",
@@ -13090,8 +13507,8 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8237,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.9963,
+    "hairy": 0.9932,
     "hairy_strict": 1.0
    }
   },
@@ -13338,36 +13755,36 @@
      "values": [
       "784351209361992529924286308413619523468438278208861258663995048917217307909"
      ],
-     "steps": 365,
+     "steps": 364,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "ec_op_builtin": 20
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 189
+     "bytecode_len": 196
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "784351209361992529924286308413619523468438278208861258663995048917217307909"
      ],
-     "steps": 365,
+     "steps": 364,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "ec_op_builtin": 20
      },
      "builtin_instances_other": 20,
-     "bytecode_len": 189
+     "bytecode_len": 196
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.8523,
-    "hairy": 0.77,
-    "hairy_strict": 0.77
+    "hairy": 0.7679,
+    "hairy_strict": 0.7679
    }
   },
   {
@@ -13467,32 +13884,32 @@
      "values": [
       "1599119980227962044111348030683383151812559785590157610253247579008834592812"
      ],
-     "steps": 30026,
+     "steps": 30025,
      "memory_holes": 4,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 124
+     "bytecode_len": 128
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "1599119980227962044111348030683383151812559785590157610253247579008834592812"
      ],
-     "steps": 30026,
+     "steps": 30025,
      "memory_holes": 4,
      "range_check": 0,
      "builtins": {},
      "builtin_instances_other": 0,
-     "bytecode_len": 124
+     "bytecode_len": 128
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.8002,
-    "hairy": 0.6004,
-    "hairy_strict": 0.6004
+    "hairy": 0.6003,
+    "hairy_strict": 0.6003
    }
   },
   {
@@ -13503,10 +13920,10 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__fib_u128/base.sierra.json"
    },
    "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #203: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -14]]`, got `[[ap + -12]]`.",
-    "o1 --range off --loop stores not used: exit 1: Error: #203: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -14]]`, got `[[ap + -12]]`.",
-    "o1 --range on --loop peel not used: exit 1: Error: #300: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -15]]`, got `[[ap + -13]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #300: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -15]]`, got `[[ap + -13]]`."
+    "o1 --range on --loop stores: nothing rewritten",
+    "o1 --range off --loop stores: nothing rewritten",
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -13719,36 +14136,36 @@
      "values": [
       "2358627702542961939736331848492602126249704213588537153901490682686837321416"
      ],
-     "steps": 2330,
+     "steps": 2329,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "pedersen_builtin": 256
      },
      "builtin_instances_other": 256,
-     "bytecode_len": 101
+     "bytecode_len": 105
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "2358627702542961939736331848492602126249704213588537153901490682686837321416"
      ],
-     "steps": 2330,
+     "steps": 2329,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "pedersen_builtin": 256
      },
      "builtin_instances_other": 256,
-     "bytecode_len": 101
+     "bytecode_len": 105
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.9997,
     "o1": 0.836,
-    "hairy": 0.7536,
-    "hairy_strict": 0.7536
+    "hairy": 0.7532,
+    "hairy_strict": 0.7532
    }
   },
   {
@@ -13854,36 +14271,36 @@
      "values": [
       "3132302137196833110001276774462042487825531660204731606970507578994915464413"
      ],
-     "steps": 3103,
+     "steps": 3102,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "poseidon_builtin": 256
      },
      "builtin_instances_other": 256,
-     "bytecode_len": 121
+     "bytecode_len": 127
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "3132302137196833110001276774462042487825531660204731606970507578994915464413"
      ],
-     "steps": 3103,
+     "steps": 3102,
      "memory_holes": 1,
      "range_check": 0,
      "builtins": {
       "poseidon_builtin": 256
      },
      "builtin_instances_other": 256,
-     "bytecode_len": 121
+     "bytecode_len": 127
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
     "o1": 0.8693,
-    "hairy": 0.8033,
-    "hairy_strict": 0.8033
+    "hairy": 0.803,
+    "hairy_strict": 0.803
    }
   },
   {
@@ -14097,14 +14514,14 @@
       "31314731919875899294618079840534338177",
       "4090098069840308130363142576719479518"
      ],
-     "steps": 66039,
+     "steps": 66038,
      "memory_holes": 1601,
      "range_check": 19800,
      "builtins": {
       "range_check_builtin": 19800
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 636
+     "bytecode_len": 641
     },
     "hairy_strict": {
      "status": "success",
@@ -14112,14 +14529,14 @@
       "31314731919875899294618079840534338177",
       "4090098069840308130363142576719479518"
      ],
-     "steps": 66039,
+     "steps": 66038,
      "memory_holes": 1601,
      "range_check": 19800,
      "builtins": {
       "range_check_builtin": 19800
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 636
+     "bytecode_len": 641
     }
    },
    "ratios_steps": {
@@ -14138,10 +14555,10 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/unmetered/programs__u512_divmod_chain/base.sierra.json"
    },
    "notes": [
-    "o1 --range on --loop stores not used: exit 1: Error: #74: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -8]]`, got `[[ap + -10]]`.",
-    "o1 --range off --loop stores not used: exit 1: Error: #74: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -8]]`, got `[[ap + -10]]`.",
-    "o1 --range on --loop peel not used: exit 1: Error: #149: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -8]]`, got `[[ap + -10]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #149: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -8]]`, got `[[ap + -10]]`."
+    "o1 --range on --loop stores: nothing rewritten",
+    "o1 --range off --loop stores: nothing rewritten",
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -14299,6 +14716,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__array_sort/base.sierra.json -o $BOARD_WORK/unmetered/parity__array_sort/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__array_sort/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "rejected: program::program::main[232-378] (base): call depth exceeded at the function at 229"
    },
+   "fold_declined": "unexpected result layout",
    "o2": {
     "attempts": [
      {
@@ -14431,14 +14849,14 @@
       "1024",
       "1769296"
      ],
-     "steps": 94082,
+     "steps": 94080,
      "memory_holes": 2947,
      "range_check": 4161,
      "builtins": {
       "range_check_builtin": 4161
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 555
+     "bytecode_len": 563
     },
     "hairy_strict": {
      "status": "success",
@@ -14493,7 +14911,7 @@
     "upstream": 0.9404,
     "fork": 0.6842,
     "o1": 0.9374,
-    "hairy": 0.9324,
+    "hairy": 0.9323,
     "hairy_strict": 0.9404,
     "cairo0": 1.0
    }
@@ -14538,6 +14956,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__dict_transfers/base.sierra.json -o $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__dict_transfers/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 12 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "metered Sierra",
    "o2": {
     "attempts": [
      {
@@ -14719,52 +15138,150 @@
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 6 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[103-207]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/parity__div12289/base.sierra.json $BOARD_WORK/unmetered/parity__div12289/base.casm.json -o $BOARD_WORK/unmetered/parity__div12289/base.fold.casm.json --cert $BOARD_WORK/unmetered/parity__div12289/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/parity__div12289/base.sierra.json $BOARD_WORK/unmetered/parity__div12289/base.casm.json $BOARD_WORK/unmetered/parity__div12289/base.fold.casm.json $BOARD_WORK/unmetered/parity__div12289/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "44560970",
+       "1632310"
       ],
-      "casm_o2": "rejected: program::program::main[103-207]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: branch conditions differ: old 1*ehint:TestLessThan#5.dst, new 1*ehint:TestLessThan#8.dst)"
+      "steps": 10770,
+      "memory_holes": 1,
+      "range_check": 1791,
+      "builtins": {
+       "range_check_builtin": 1791
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 259
      },
-     {
-      "config": "o2",
-      "skip": [
-       "program::program::main[103-207]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[103-207]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 6 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "program::program::main[103-207]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "program::program::main[103-207]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/parity__div12289/o1.casm.json -o $BOARD_WORK/unmetered/parity__div12289/o2.o2_checked.casm.json --cert $BOARD_WORK/unmetered/parity__div12289/o2.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/parity__div12289/o1.stores.on.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/parity__div12289/o1.casm.json $BOARD_WORK/unmetered/parity__div12289/o2.o2_checked.casm.json $BOARD_WORK/unmetered/parity__div12289/o2.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+     "samples": [
+      {
+       "input": [
+        "256",
+        "16777213",
+        "12345"
+       ],
+       "before_steps": 10770,
+       "before_range_check": 1791,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "44560970",
+         "1632310"
+        ],
+        "steps": 248,
+        "memory_holes": 1,
+        "range_check": 56,
+        "builtins": {
+         "range_check_builtin": 56
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 393
+       }
+      },
+      {
+       "input": [
+        "255",
+        "16777213",
+        "12346"
+       ],
+       "before_steps": 10728,
+       "before_range_check": 1784,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "44212838",
+         "1625053"
+        ],
+        "steps": 248,
+        "memory_holes": 1,
+        "range_check": 56,
+        "builtins": {
+         "range_check_builtin": 56
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 393
+       }
+      },
+      {
+       "input": [
+        "0",
+        "0",
+        "0"
+       ],
+       "before_steps": 26,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "0",
+         "0"
+        ],
+        "steps": 6,
+        "memory_holes": 3,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 393
+       }
+      },
+      {
+       "input": [
+        "1",
+        "0",
+        "0"
+       ],
+       "before_steps": 60,
+       "before_range_check": 6,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "0",
+         "0"
+        ],
+        "steps": 15,
+        "memory_holes": 2,
+        "range_check": 3,
+        "builtins": {
+         "range_check_builtin": 3
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 393
+       }
+      },
+      {
+       "input": [
+        "2",
+        "4294967295",
+        "1"
+       ],
+       "before_steps": 79,
+       "before_range_check": 8,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "panic",
+        "values": [
+         "155785504323917466144735657540098748279"
+        ],
+        "steps": 101,
+        "memory_holes": 1,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 393
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -14819,14 +15336,14 @@
       "44560970",
       "1632310"
      ],
-     "steps": 8990,
-     "memory_holes": 3,
-     "range_check": 1791,
+     "steps": 248,
+     "memory_holes": 1,
+     "range_check": 56,
      "builtins": {
-      "range_check_builtin": 1791
+      "range_check_builtin": 56
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 268
+     "bytecode_len": 393
     },
     "hairy_strict": {
      "status": "success",
@@ -14834,14 +15351,14 @@
       "44560970",
       "1632310"
      ],
-     "steps": 8990,
-     "memory_holes": 3,
-     "range_check": 1791,
+     "steps": 248,
+     "memory_holes": 1,
+     "range_check": 56,
      "builtins": {
-      "range_check_builtin": 1791
+      "range_check_builtin": 56
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 268
+     "bytecode_len": 393
     },
     "cairo0": {
      "status": "success",
@@ -14870,16 +15387,16 @@
     "upstream": 1.0,
     "fork": 0.9525,
     "o1": 0.9294,
-    "hairy": 0.8347,
-    "hairy_strict": 0.8347,
+    "hairy": 0.023,
+    "hairy_strict": 0.023,
     "cairo0": 0.7384
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 1.3542,
     "fork": 1.2898,
     "o1": 1.2586,
-    "hairy": 1.1304,
-    "hairy_strict": 1.1304,
+    "hairy": 0.0312,
+    "hairy_strict": 0.0312,
     "cairo0": 1.0
    }
   },
@@ -14955,6 +15472,8 @@
         "0"
        ],
        "before_steps": 4013,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -14974,6 +15493,8 @@
         "5"
        ],
        "before_steps": 4009,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15117,6 +15638,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__fib/base.sierra.json -o $BOARD_WORK/unmetered/parity__fib/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__fib/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 1 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "expected two result variants",
    "o2": {
     "attempts": [
      {
@@ -15168,6 +15690,8 @@
         "1000"
        ],
        "before_steps": 3025,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15190,6 +15714,8 @@
         "999"
        ],
        "before_steps": 3022,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15538,6 +16064,8 @@
         "64"
        ],
        "before_steps": 465,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15559,6 +16087,8 @@
         "64"
        ],
        "before_steps": 465,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15765,6 +16295,8 @@
         "64"
        ],
        "before_steps": 530,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15786,6 +16318,8 @@
         "64"
        ],
        "before_steps": 530,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -15939,37 +16473,140 @@
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 4 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[59-123]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/parity__recurrence/base.sierra.json $BOARD_WORK/unmetered/parity__recurrence/base.casm.json -o $BOARD_WORK/unmetered/parity__recurrence/base.fold.casm.json --cert $BOARD_WORK/unmetered/parity__recurrence/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/parity__recurrence/base.sierra.json $BOARD_WORK/unmetered/parity__recurrence/base.casm.json $BOARD_WORK/unmetered/parity__recurrence/base.fold.casm.json $BOARD_WORK/unmetered/parity__recurrence/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "3017"
       ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 4 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "program::program::main[59-123]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2",
-    "skipped": [],
-    "rewritten": [
-     "program::program::main[59-123]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/parity__recurrence/o1.casm.json -o $BOARD_WORK/unmetered/parity__recurrence/o2.o2.casm.json --cert $BOARD_WORK/unmetered/parity__recurrence/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/parity__recurrence/o1.stores.on.sierra.json",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/parity__recurrence/o1.casm.json $BOARD_WORK/unmetered/parity__recurrence/o2.o2.casm.json $BOARD_WORK/unmetered/parity__recurrence/o2.o2.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+      "steps": 6424,
+      "memory_holes": 1,
+      "range_check": 1281,
+      "builtins": {
+       "range_check_builtin": 1281
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 133
+     },
+     "samples": [
+      {
+       "input": [
+        "17",
+        "256"
+       ],
+       "before_steps": 6424,
+       "before_range_check": 1281,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "3017"
+        ],
+        "steps": 93,
+        "memory_holes": 1,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 891
+       }
+      },
+      {
+       "input": [
+        "18",
+        "256"
+       ],
+       "before_steps": 6424,
+       "before_range_check": 1281,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "9066"
+        ],
+        "steps": 93,
+        "memory_holes": 1,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 891
+       }
+      },
+      {
+       "input": [
+        "12289",
+        "0"
+       ],
+       "before_steps": 24,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "12289"
+        ],
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 891
+       }
+      },
+      {
+       "input": [
+        "12289",
+        "1"
+       ],
+       "before_steps": 49,
+       "before_range_check": 6,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "23"
+        ],
+        "steps": 60,
+        "memory_holes": 1,
+        "range_check": 7,
+        "builtins": {
+         "range_check_builtin": 7
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 891
+       }
+      },
+      {
+       "input": [
+        "4294967295",
+        "1"
+       ],
+       "before_steps": 38,
+       "before_range_check": 2,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "panic",
+        "values": [
+         "155785504327651875780457110017927835511"
+        ],
+        "steps": 49,
+        "memory_holes": 1,
+        "range_check": 3,
+        "builtins": {
+         "range_check_builtin": 3
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 891
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -16020,28 +16657,28 @@
      "values": [
       "3017"
      ],
-     "steps": 4380,
+     "steps": 93,
      "memory_holes": 1,
-     "range_check": 1281,
+     "range_check": 10,
      "builtins": {
-      "range_check_builtin": 1281
+      "range_check_builtin": 10
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 139
+     "bytecode_len": 891
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "3017"
      ],
-     "steps": 4380,
+     "steps": 93,
      "memory_holes": 1,
-     "range_check": 1281,
+     "range_check": 10,
      "builtins": {
-      "range_check_builtin": 1281
+      "range_check_builtin": 10
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 139
+     "bytecode_len": 891
     },
     "cairo0": {
      "status": "success",
@@ -16069,16 +16706,16 @@
     "upstream": 1.0,
     "fork": 0.9203,
     "o1": 0.9608,
-    "hairy": 0.6818,
-    "hairy_strict": 0.6818,
+    "hairy": 0.0145,
+    "hairy_strict": 0.0145,
     "cairo0": 0.5996
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 1.6677,
     "fork": 1.5348,
     "o1": 1.6023,
-    "hairy": 1.1371,
-    "hairy_strict": 1.1371,
+    "hairy": 0.0241,
+    "hairy_strict": 0.0241,
     "cairo0": 1.0
    }
   },
@@ -16108,106 +16745,145 @@
     "o1_loop": "rejected: program::program::kernel: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[76-146]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json $BOARD_WORK/unmetered/parity__u128_checked/base.casm.json -o $BOARD_WORK/unmetered/parity__u128_checked/base.fold.casm.json --cert $BOARD_WORK/unmetered/parity__u128_checked/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json $BOARD_WORK/unmetered/parity__u128_checked/base.casm.json $BOARD_WORK/unmetered/parity__u128_checked/base.fold.casm.json $BOARD_WORK/unmetered/parity__u128_checked/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "8955525376095528800"
       ],
-      "casm_o2": "rejected: program::program::main[76-146]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: branch conditions differ: old 1*ecall:program::program::kernel#4.21, new 1*ehint:TestLessThanOrEqual#4.dst)"
+      "steps": 20126,
+      "memory_holes": 2701,
+      "range_check": 4201,
+      "builtins": {
+       "range_check_builtin": 4201
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 272
      },
-     {
-      "config": "o2",
-      "skip": [
-       "program::program::main[76-146]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[76-146]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 7 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "program::program::main[76-146]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "program::program::main[76-146]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/parity__u128_checked/o1.casm.json -o $BOARD_WORK/unmetered/parity__u128_checked/o2.o2_checked.casm.json --cert $BOARD_WORK/unmetered/parity__u128_checked/o2.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/parity__u128_checked/o1.stores.on.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/parity__u128_checked/o1.casm.json $BOARD_WORK/unmetered/parity__u128_checked/o2.o2_checked.casm.json $BOARD_WORK/unmetered/parity__u128_checked/o2.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
-    }
-   },
-   "o1_strict": {
-    "config": "$HC_OPT $BOARD_WORK/unmetered/parity__u128_checked/base.sierra.json -o $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.sierra.json --cert $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.cert.json --range off --loop stores --allow-metered",
-    "check": "$HC_CHECK o1-loop $BOARD_WORK/unmetered/parity__u128_checked/base.casm.json $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.casm.json",
-    "gas_relation": "unmetered"
-   },
-   "o2_strict": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[76-146]"
-      ],
-      "casm_o2": "rejected: program::program::main[76-146] (new): hint DivMod writes a known cell at pc 272"
-     },
-     {
-      "config": "o2",
-      "skip": [
-       "program::program::main[76-146]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "program::program::main[76-146]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 7 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "program::program::main[76-146]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "program::program::main[76-146]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.casm.json -o $BOARD_WORK/unmetered/parity__u128_checked/o2s.o2_checked.casm.json --cert $BOARD_WORK/unmetered/parity__u128_checked/o2s.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/parity__u128_checked/o1-strict-1.casm.json $BOARD_WORK/unmetered/parity__u128_checked/o2s.o2_checked.casm.json $BOARD_WORK/unmetered/parity__u128_checked/o2s.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+     "samples": [
+      {
+       "input": [
+        "300",
+        "1000",
+        "5"
+       ],
+       "before_steps": 20126,
+       "before_range_check": 4201,
+       "before_memory_holes": 2701,
+       "after": {
+        "status": "success",
+        "values": [
+         "8955525376095528800"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 357
+       }
+      },
+      {
+       "input": [
+        "299",
+        "1000",
+        "6"
+       ],
+       "before_steps": 20059,
+       "before_range_check": 4187,
+       "before_memory_holes": 2692,
+       "after": {
+        "status": "success",
+        "values": [
+         "8866210223407874571"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 357
+       }
+      },
+      {
+       "input": [
+        "0",
+        "1",
+        "0"
+       ],
+       "before_steps": 26,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "0"
+        ],
+        "steps": 6,
+        "memory_holes": 3,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 357
+       }
+      },
+      {
+       "input": [
+        "1",
+        "0",
+        "4294967295"
+       ],
+       "before_steps": 93,
+       "before_range_check": 15,
+       "before_memory_holes": 10,
+       "after": {
+        "status": "success",
+        "values": [
+         "18446799405351812390851096"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 357
+       }
+      },
+      {
+       "input": [
+        "2",
+        "4294967296",
+        "0"
+       ],
+       "before_steps": 126,
+       "before_range_check": 18,
+       "before_memory_holes": 35,
+       "after": {
+        "status": "panic",
+        "values": [
+         "155801121783046687566683549401418067831"
+        ],
+        "steps": 146,
+        "memory_holes": 35,
+        "range_check": 20,
+        "builtins": {
+         "range_check_builtin": 20
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 357
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -16258,28 +16934,28 @@
      "values": [
       "8955525376095528800"
      ],
-     "steps": 10830,
-     "memory_holes": 2703,
-     "range_check": 1501,
+     "steps": 38,
+     "memory_holes": 1,
+     "range_check": 2,
      "builtins": {
-      "range_check_builtin": 1501
+      "range_check_builtin": 2
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 235
+     "bytecode_len": 357
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "8955525376095528800"
      ],
-     "steps": 18030,
-     "memory_holes": 2703,
-     "range_check": 4201,
+     "steps": 38,
+     "memory_holes": 1,
+     "range_check": 2,
      "builtins": {
-      "range_check_builtin": 4201
+      "range_check_builtin": 2
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 279
+     "bytecode_len": 357
     },
     "cairo0": {
      "status": "success",
@@ -16306,16 +16982,16 @@
     "upstream": 1.0,
     "fork": 0.6273,
     "o1": 0.5977,
-    "hairy": 0.5381,
-    "hairy_strict": 0.8959,
+    "hairy": 0.0019,
+    "hairy_strict": 0.0019,
     "cairo0": 0.4776
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 2.0938,
     "fork": 1.3136,
     "o1": 1.2516,
-    "hairy": 1.1267,
-    "hairy_strict": 1.8758,
+    "hairy": 0.004,
+    "hairy_strict": 0.004,
     "cairo0": 1.0
    }
   },
@@ -16345,6 +17021,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/parity__u256_arith/base.sierra.json -o $BOARD_WORK/unmetered/parity__u256_arith/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/parity__u256_arith/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 7 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "unsupported input widths",
    "o2": {
     "attempts": [
      {
@@ -16579,6 +17256,8 @@
         "1000"
        ],
        "before_steps": 4013,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16597,6 +17276,8 @@
         "0"
        ],
        "before_steps": 13,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16615,6 +17296,8 @@
         "1"
        ],
        "before_steps": 17,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16633,6 +17316,8 @@
         "2"
        ],
        "before_steps": 21,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16651,6 +17336,8 @@
         "7"
        ],
        "before_steps": 41,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16669,6 +17356,8 @@
         "64"
        ],
        "before_steps": 269,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16809,6 +17498,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/o1__fib/base.sierra.json -o $BOARD_WORK/unmetered/o1__fib/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/o1__fib/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 1 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "expected two result variants",
    "o2": {
     "attempts": [
      {
@@ -16858,6 +17548,8 @@
         "1000"
        ],
        "before_steps": 3025,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16878,6 +17570,8 @@
         "0"
        ],
        "before_steps": 25,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16898,6 +17592,8 @@
         "1"
        ],
        "before_steps": 28,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16918,6 +17614,8 @@
         "2"
        ],
        "before_steps": 31,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16938,6 +17636,8 @@
         "7"
        ],
        "before_steps": 46,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -16958,6 +17658,8 @@
         "64"
        ],
        "before_steps": 217,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -17111,76 +17813,157 @@
     "o1_loop": "rejected: recurrence::recurrence::main[50-114]: the O1 loop does not simulate the tail-recursive function (checkLoop rejects: loop body: the paths branch differently)"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "recurrence::recurrence::main[50-114]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json $BOARD_WORK/unmetered/o1__recurrence/base.casm.json -o $BOARD_WORK/unmetered/o1__recurrence/base.fold.casm.json --cert $BOARD_WORK/unmetered/o1__recurrence/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json $BOARD_WORK/unmetered/o1__recurrence/base.casm.json $BOARD_WORK/unmetered/o1__recurrence/base.fold.casm.json $BOARD_WORK/unmetered/o1__recurrence/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "3017"
       ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 5 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "recurrence::recurrence::main[50-114]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2",
-    "skipped": [],
-    "rewritten": [
-     "recurrence::recurrence::main[50-114]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/o1__recurrence/o1.casm.json -o $BOARD_WORK/unmetered/o1__recurrence/o2.o2.casm.json --cert $BOARD_WORK/unmetered/o1__recurrence/o2.o2.cert.json --sierra $BOARD_WORK/unmetered/o1__recurrence/o1.stores.on.sierra.json",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/o1__recurrence/o1.casm.json $BOARD_WORK/unmetered/o1__recurrence/o2.o2.casm.json $BOARD_WORK/unmetered/o1__recurrence/o2.o2.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
-    }
-   },
-   "o1_strict": {
-    "config": "$HC_OPT $BOARD_WORK/unmetered/o1__recurrence/base.sierra.json -o $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.sierra.json --cert $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.cert.json --range off --loop stores --allow-metered",
-    "check": "$HC_CHECK o1-loop $BOARD_WORK/unmetered/o1__recurrence/base.casm.json $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.casm.json",
-    "gas_relation": "unmetered"
-   },
-   "o2_strict": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "recurrence::recurrence::main[50-114]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 5 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "recurrence::recurrence::main[50-114]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2",
-    "skipped": [],
-    "rewritten": [
-     "recurrence::recurrence::main[50-114]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.casm.json -o $BOARD_WORK/unmetered/o1__recurrence/o2s.o2.casm.json --cert $BOARD_WORK/unmetered/o1__recurrence/o2s.o2.cert.json --sierra $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.sierra.json",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/o1__recurrence/o1-strict-1.casm.json $BOARD_WORK/unmetered/o1__recurrence/o2s.o2.casm.json $BOARD_WORK/unmetered/o1__recurrence/o2s.o2.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+      "steps": 6406,
+      "memory_holes": 1,
+      "range_check": 1276,
+      "builtins": {
+       "range_check_builtin": 1276
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 152
+     },
+     "samples": [
+      {
+       "input": [
+        "256"
+       ],
+       "before_steps": 6406,
+       "before_range_check": 1276,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "3017"
+        ],
+        "steps": 93,
+        "memory_holes": 1,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      },
+      {
+       "input": [
+        "0"
+       ],
+       "before_steps": 23,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "17"
+        ],
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      },
+      {
+       "input": [
+        "1"
+       ],
+       "before_steps": 31,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "8142"
+        ],
+        "steps": 39,
+        "memory_holes": 1,
+        "range_check": 4,
+        "builtins": {
+         "range_check_builtin": 4
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      },
+      {
+       "input": [
+        "2"
+       ],
+       "before_steps": 56,
+       "before_range_check": 6,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "1608"
+        ],
+        "steps": 39,
+        "memory_holes": 1,
+        "range_check": 4,
+        "builtins": {
+         "range_check_builtin": 4
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      },
+      {
+       "input": [
+        "7"
+       ],
+       "before_steps": 181,
+       "before_range_check": 31,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "9263"
+        ],
+        "steps": 41,
+        "memory_holes": 1,
+        "range_check": 4,
+        "builtins": {
+         "range_check_builtin": 4
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      },
+      {
+       "input": [
+        "64"
+       ],
+       "before_steps": 1606,
+       "before_range_check": 316,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "3437"
+        ],
+        "steps": 93,
+        "memory_holes": 1,
+        "range_check": 10,
+        "builtins": {
+         "range_check_builtin": 10
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 911
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -17231,28 +18014,28 @@
      "values": [
       "3017"
      ],
-     "steps": 2840,
+     "steps": 93,
      "memory_holes": 1,
-     "range_check": 766,
+     "range_check": 10,
      "builtins": {
-      "range_check_builtin": 766
+      "range_check_builtin": 10
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 114
+     "bytecode_len": 911
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "3017"
      ],
-     "steps": 4370,
+     "steps": 93,
      "memory_holes": 1,
-     "range_check": 1276,
+     "range_check": 10,
      "builtins": {
-      "range_check_builtin": 1276
+      "range_check_builtin": 10
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 158
+     "bytecode_len": 911
     },
     "cairo0": {
      "status": "success",
@@ -17280,16 +18063,16 @@
     "upstream": 1.0,
     "fork": 0.9204,
     "o1": 0.722,
-    "hairy": 0.4433,
-    "hairy_strict": 0.6822,
+    "hairy": 0.0145,
+    "hairy_strict": 0.0145,
     "cairo0": 0.4419
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 2.2628,
     "fork": 2.0827,
     "o1": 1.6337,
-    "hairy": 1.0032,
-    "hairy_strict": 1.5436,
+    "hairy": 0.0329,
+    "hairy_strict": 0.0329,
     "cairo0": 1.0
    }
   },
@@ -17317,106 +18100,157 @@
     "o1_loop": "rejected: u128_checked::u128_checked::kernel: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "u128_checked::u128_checked::main[54-121]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json $BOARD_WORK/unmetered/o1__u128_checked/base.casm.json -o $BOARD_WORK/unmetered/o1__u128_checked/base.fold.casm.json --cert $BOARD_WORK/unmetered/o1__u128_checked/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json $BOARD_WORK/unmetered/o1__u128_checked/base.casm.json $BOARD_WORK/unmetered/o1__u128_checked/base.fold.casm.json $BOARD_WORK/unmetered/o1__u128_checked/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "8955525376095528800"
       ],
-      "casm_o2": "rejected: u128_checked::u128_checked::main[54-121]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: branch conditions differ: old 1*ecall:u128_checked::u128_checked::kernel#4.21, new 1*ehint:TestLessThanOrEqual#4.dst)"
+      "steps": 20124,
+      "memory_holes": 2701,
+      "range_check": 4201,
+      "builtins": {
+       "range_check_builtin": 4201
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 272
      },
-     {
-      "config": "o2",
-      "skip": [
-       "u128_checked::u128_checked::main[54-121]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "u128_checked::u128_checked::main[54-121]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 7 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "u128_checked::u128_checked::main[54-121]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "u128_checked::u128_checked::main[54-121]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/o1__u128_checked/o1.casm.json -o $BOARD_WORK/unmetered/o1__u128_checked/o2.o2_checked.casm.json --cert $BOARD_WORK/unmetered/o1__u128_checked/o2.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/o1__u128_checked/o1.stores.on.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/o1__u128_checked/o1.casm.json $BOARD_WORK/unmetered/o1__u128_checked/o2.o2_checked.casm.json $BOARD_WORK/unmetered/o1__u128_checked/o2.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
-    }
-   },
-   "o1_strict": {
-    "config": "$HC_OPT $BOARD_WORK/unmetered/o1__u128_checked/base.sierra.json -o $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.sierra.json --cert $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.cert.json --range off --loop stores --allow-metered",
-    "check": "$HC_CHECK o1-loop $BOARD_WORK/unmetered/o1__u128_checked/base.casm.json $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.casm.json",
-    "gas_relation": "unmetered"
-   },
-   "o2_strict": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "u128_checked::u128_checked::main[54-121]"
-      ],
-      "casm_o2": "rejected: u128_checked::u128_checked::main[54-121] (new): hint DivMod writes a known cell at pc 273"
-     },
-     {
-      "config": "o2",
-      "skip": [
-       "u128_checked::u128_checked::main[54-121]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "u128_checked::u128_checked::main[54-121]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 7 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "u128_checked::u128_checked::main[54-121]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "u128_checked::u128_checked::main[54-121]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.casm.json -o $BOARD_WORK/unmetered/o1__u128_checked/o2s.o2_checked.casm.json --cert $BOARD_WORK/unmetered/o1__u128_checked/o2s.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/o1__u128_checked/o1-strict-1.casm.json $BOARD_WORK/unmetered/o1__u128_checked/o2s.o2_checked.casm.json $BOARD_WORK/unmetered/o1__u128_checked/o2s.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+     "samples": [
+      {
+       "input": [
+        "300"
+       ],
+       "before_steps": 20124,
+       "before_range_check": 4201,
+       "before_memory_holes": 2701,
+       "after": {
+        "status": "success",
+        "values": [
+         "8955525376095528800"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      },
+      {
+       "input": [
+        "0"
+       ],
+       "before_steps": 24,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "0"
+        ],
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      },
+      {
+       "input": [
+        "1"
+       ],
+       "before_steps": 91,
+       "before_range_check": 15,
+       "before_memory_holes": 10,
+       "after": {
+        "status": "success",
+        "values": [
+         "32000096"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      },
+      {
+       "input": [
+        "2"
+       ],
+       "before_steps": 158,
+       "before_range_check": 29,
+       "before_memory_holes": 19,
+       "after": {
+        "status": "success",
+        "values": [
+         "1010067030192"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      },
+      {
+       "input": [
+        "7"
+       ],
+       "before_steps": 493,
+       "before_range_check": 99,
+       "before_memory_holes": 64,
+       "after": {
+        "status": "success",
+        "values": [
+         "91210497630672"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      },
+      {
+       "input": [
+        "64"
+       ],
+       "before_steps": 4312,
+       "before_range_check": 897,
+       "before_memory_holes": 577,
+       "after": {
+        "status": "success",
+        "values": [
+         "85364418140486144"
+        ],
+        "steps": 38,
+        "memory_holes": 1,
+        "range_check": 2,
+        "builtins": {
+         "range_check_builtin": 2
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 355
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -17467,28 +18301,28 @@
      "values": [
       "8955525376095528800"
      ],
-     "steps": 10828,
-     "memory_holes": 2703,
-     "range_check": 1501,
+     "steps": 38,
+     "memory_holes": 1,
+     "range_check": 2,
      "builtins": {
-      "range_check_builtin": 1501
+      "range_check_builtin": 2
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 236
+     "bytecode_len": 355
     },
     "hairy_strict": {
      "status": "success",
      "values": [
       "8955525376095528800"
      ],
-     "steps": 18028,
-     "memory_holes": 2703,
-     "range_check": 4201,
+     "steps": 38,
+     "memory_holes": 1,
+     "range_check": 2,
      "builtins": {
-      "range_check_builtin": 4201
+      "range_check_builtin": 2
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 280
+     "bytecode_len": 355
     },
     "cairo0": {
      "status": "success",
@@ -17517,16 +18351,16 @@
     "upstream": 1.0,
     "fork": 0.6273,
     "o1": 0.6275,
-    "hairy": 0.5381,
-    "hairy_strict": 0.8958,
+    "hairy": 0.0019,
+    "hairy_strict": 0.0019,
     "cairo0": 0.3287
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 3.0426,
     "fork": 1.9087,
     "o1": 1.9093,
-    "hairy": 1.6371,
-    "hairy_strict": 2.7257,
+    "hairy": 0.0057,
+    "hairy_strict": 0.0057,
     "cairo0": 1.0
    }
   },
@@ -17554,52 +18388,163 @@
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 6 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
    "o2": {
-    "attempts": [
-     {
-      "config": "o2",
-      "skip": [],
-      "rewritten": [
-       "div12289::div12289::main[83-194]"
+    "status": "guarded",
+    "fold": {
+     "status": "checked",
+     "command": "$HC_FOLD $BOARD_WORK/unmetered/o1__div12289/base.sierra.json $BOARD_WORK/unmetered/o1__div12289/base.casm.json -o $BOARD_WORK/unmetered/o1__div12289/base.fold.casm.json --cert $BOARD_WORK/unmetered/o1__div12289/base.fold.cert.json --checker $HC_CHECK",
+     "check": "$HC_CHECK casm-fold $BOARD_WORK/unmetered/o1__div12289/base.sierra.json $BOARD_WORK/unmetered/o1__div12289/base.casm.json $BOARD_WORK/unmetered/o1__div12289/base.fold.casm.json $BOARD_WORK/unmetered/o1__div12289/base.fold.cert.json",
+     "before": {
+      "status": "success",
+      "values": [
+       "44560970",
+       "1632310"
       ],
-      "casm_o2": "rejected: div12289::div12289::main[83-194]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: branch conditions differ: old 1*ehint:TestLessThan#5.dst, new 1*ehint:TestLessThan#8.dst)"
+      "steps": 10768,
+      "memory_holes": 1,
+      "range_check": 1791,
+      "builtins": {
+       "range_check_builtin": 1791
+      },
+      "builtin_instances_other": 0,
+      "bytecode_len": 261
      },
-     {
-      "config": "o2",
-      "skip": [
-       "div12289::div12289::main[83-194]"
-      ],
-      "result": "nothing rewritten"
-     },
-     {
-      "config": "o2_checked",
-      "skip": [],
-      "rewritten": [
-       "div12289::div12289::main[83-194]"
-      ],
-      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 6 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
-     }
-    ],
-    "loops": [
-     {
-      "function": "div12289::div12289::main[83-194]",
-      "applied": true
-     }
-    ],
-    "status": "certified",
-    "config": "o2_checked",
-    "skipped": [],
-    "rewritten": [
-     "div12289::div12289::main[83-194]"
-    ],
-    "command": "$HC_O2 --unchecked $BOARD_WORK/unmetered/o1__div12289/o1.casm.json -o $BOARD_WORK/unmetered/o1__div12289/o2.o2_checked.casm.json --cert $BOARD_WORK/unmetered/o1__div12289/o2.o2_checked.cert.json --sierra $BOARD_WORK/unmetered/o1__div12289/o1.stores.on.sierra.json --no-inline --no-dead-ret",
-    "check": "$HC_CHECK casm-o2 $BOARD_WORK/unmetered/o1__div12289/o1.casm.json $BOARD_WORK/unmetered/o1__div12289/o2.o2_checked.casm.json $BOARD_WORK/unmetered/o1__div12289/o2.o2_checked.cert.json",
-    "power": {
-     "status": "declined",
-     "reason": "no pure affine counter loop"
-    },
-    "unroll": {
-     "status": "declined",
-     "reason": "no eligible pointer loop"
+     "samples": [
+      {
+       "input": [
+        "256"
+       ],
+       "before_steps": 10768,
+       "before_range_check": 1791,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "44560970",
+         "1632310"
+        ],
+        "steps": 248,
+        "memory_holes": 1,
+        "range_check": 56,
+        "builtins": {
+         "range_check_builtin": 56
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      },
+      {
+       "input": [
+        "0"
+       ],
+       "before_steps": 24,
+       "before_range_check": 1,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "0",
+         "0"
+        ],
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "builtins": {},
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      },
+      {
+       "input": [
+        "1"
+       ],
+       "before_steps": 58,
+       "before_range_check": 6,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "1",
+         "56"
+        ],
+        "steps": 15,
+        "memory_holes": 1,
+        "range_check": 3,
+        "builtins": {
+         "range_check_builtin": 3
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      },
+      {
+       "input": [
+        "2"
+       ],
+       "before_steps": 100,
+       "before_range_check": 13,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "1367",
+         "2840"
+        ],
+        "steps": 68,
+        "memory_holes": 1,
+        "range_check": 11,
+        "builtins": {
+         "range_check_builtin": 11
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      },
+      {
+       "input": [
+        "7"
+       ],
+       "before_steps": 310,
+       "before_range_check": 48,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "success",
+        "values": [
+         "28674",
+         "33102"
+        ],
+        "steps": 176,
+        "memory_holes": 1,
+        "range_check": 38,
+        "builtins": {
+         "range_check_builtin": 38
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      },
+      {
+       "input": [
+        "257"
+       ],
+       "before_steps": 10789,
+       "before_range_check": 1793,
+       "before_memory_holes": 1,
+       "after": {
+        "status": "panic",
+        "values": [
+         "155785504323917466144735657540098748279"
+        ],
+        "steps": 10809,
+        "memory_holes": 1,
+        "range_check": 1795,
+        "builtins": {
+         "range_check_builtin": 1795
+        },
+        "builtin_instances_other": 0,
+        "bytecode_len": 394
+       }
+      }
+     ]
     }
    },
    "arms": {
@@ -17654,14 +18599,14 @@
       "44560970",
       "1632310"
      ],
-     "steps": 8988,
-     "memory_holes": 3,
-     "range_check": 1791,
+     "steps": 248,
+     "memory_holes": 1,
+     "range_check": 56,
      "builtins": {
-      "range_check_builtin": 1791
+      "range_check_builtin": 56
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 271
+     "bytecode_len": 394
     },
     "hairy_strict": {
      "status": "success",
@@ -17669,14 +18614,14 @@
       "44560970",
       "1632310"
      ],
-     "steps": 8988,
-     "memory_holes": 3,
-     "range_check": 1791,
+     "steps": 248,
+     "memory_holes": 1,
+     "range_check": 56,
      "builtins": {
-      "range_check_builtin": 1791
+      "range_check_builtin": 56
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 271
+     "bytecode_len": 394
     },
     "cairo0": {
      "status": "success",
@@ -17705,16 +18650,16 @@
     "upstream": 1.0,
     "fork": 0.9525,
     "o1": 0.9768,
-    "hairy": 0.8347,
-    "hairy_strict": 0.8347,
+    "hairy": 0.023,
+    "hairy_strict": 0.023,
     "cairo0": 0.4297
    },
    "ratios_steps_vs_cairo0": {
     "upstream": 2.3272,
     "fork": 2.2166,
     "o1": 2.2732,
-    "hairy": 1.9425,
-    "hairy_strict": 1.9425,
+    "hairy": 0.0536,
+    "hairy_strict": 0.0536,
     "cairo0": 1.0
    }
   },
@@ -17794,6 +18739,8 @@
         "64"
        ],
        "before_steps": 465,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -17814,6 +18761,8 @@
         "0"
        ],
        "before_steps": 17,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -17832,6 +18781,8 @@
         "1"
        ],
        "before_steps": 24,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -17852,6 +18803,8 @@
         "2"
        ],
        "before_steps": 31,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -17872,6 +18825,8 @@
         "7"
        ],
        "before_steps": 66,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18075,6 +19030,8 @@
         "64"
        ],
        "before_steps": 530,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18095,6 +19052,8 @@
         "0"
        ],
        "before_steps": 18,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18113,6 +19072,8 @@
         "1"
        ],
        "before_steps": 26,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18133,6 +19094,8 @@
         "2"
        ],
        "before_steps": 34,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18153,6 +19116,8 @@
         "7"
        ],
        "before_steps": 74,
+       "before_range_check": 0,
+       "before_memory_holes": 1,
        "after": {
         "status": "success",
         "values": [
@@ -18573,6 +19538,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/ccc__ccc_residue/base.sierra.json -o $BOARD_WORK/unmetered/ccc__ccc_residue/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/ccc__ccc_residue/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 1 loop function(s) checked against their tail-recursive originals, 5 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "unsupported arithmetic bounded_int_div_rem",
    "o2": {
     "attempts": [
      {
@@ -18735,6 +19701,7 @@
     "config": "$HC_OPT $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/base.sierra.json -o $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.sierra.json --cert $BOARD_WORK/unmetered/ccc__ccc_transfer_batch/o1.stores.on.cert.json --range on --loop stores --allow-metered",
     "o1_loop": "accepted: o1-loop, 2 loop function(s) checked against their tail-recursive originals, 10 function(s) word for word; the lift (Opt/Exec.lean) is trusted"
    },
+   "fold_declined": "unexpected result layout",
    "o2": {
     "attempts": [
      {
@@ -18831,14 +19798,14 @@
       "496",
       "1248"
      ],
-     "steps": 4422,
+     "steps": 4421,
      "memory_holes": 484,
      "range_check": 383,
      "builtins": {
       "range_check_builtin": 383
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 587
+     "bytecode_len": 593
     },
     "hairy_strict": {
      "status": "success",
@@ -18847,22 +19814,22 @@
       "496",
       "1248"
      ],
-     "steps": 4422,
+     "steps": 4421,
      "memory_holes": 484,
      "range_check": 383,
      "builtins": {
       "range_check_builtin": 383
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 587
+     "bytecode_len": 593
     }
    },
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.7738,
     "o1": 0.9826,
-    "hairy": 0.893,
-    "hairy_strict": 0.893
+    "hairy": 0.8928,
+    "hairy_strict": 0.8928
    }
   },
   {
@@ -20552,18 +21519,42 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/corpus__byte_array/base.sierra.json --available-gas 1099511627776"
    },
-   "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #536: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -28]]`, got `[[ap + -29]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #540: Inconsistent references annotations: Variable [2] expression mismatch. Expected `[[ap + -31]]`, got `[[ap + -32]]`."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "gas-monotone",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::build[110-240]",
+      "reason": "local lowering rejected the candidate: statement #536: expression mismatch for [2] at a merge"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/metered/corpus__byte_array/base.sierra.json -o $BOARD_WORK/metered/corpus__byte_array/o1.peel.on.sierra.json --cert $BOARD_WORK/metered/corpus__byte_array/o1.peel.on.cert.json --range on --loop peel --allow-metered",
+    "o1_loop": "rejected: program::program::main: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_checked",
+      "skip": [],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_r3",
+      "skip": [],
+      "result": "nothing rewritten"
+     }
+    ],
+    "loops": [],
+    "status": "no-rewrite"
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -20620,30 +21611,30 @@
      "values": [
       "13130"
      ],
-     "steps": 1858,
+     "steps": 1622,
      "memory_holes": 7,
-     "range_check": 259,
+     "range_check": 180,
      "builtins": {
-      "range_check_builtin": 259
+      "range_check_builtin": 180
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 1068,
-     "gas_consumed": 204540
+     "bytecode_len": 1001,
+     "gas_consumed": 175410
     },
     "hairy": {
      "status": "success",
      "values": [
       "13130"
      ],
-     "steps": 1858,
+     "steps": 1622,
      "memory_holes": 7,
-     "range_check": 259,
+     "range_check": 180,
      "builtins": {
-      "range_check_builtin": 259
+      "range_check_builtin": 180
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 1068,
-     "gas_consumed": 204540
+     "bytecode_len": 1001,
+     "gas_consumed": 175410
     },
     "hairy_strict": {
      "status": "success",
@@ -20664,19 +21655,19 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8089,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.873,
+    "hairy": 0.873,
     "hairy_strict": 1.0
    },
    "gas_relation": {
-    "o1": "identity",
+    "o1": "gas-monotone",
     "o2": "gas-exact",
-    "composed": "gas-exact",
+    "composed": "gas-monotone",
     "gas_consumed": {
      "upstream": 204540,
      "fork": 163110,
-     "o1": 204540,
-     "hairy": 204540,
+     "o1": 175410,
+     "hairy": 175410,
      "hairy_strict": 204540
     }
    }
@@ -25612,18 +26603,63 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/corpus__loop_break/base.sierra.json --available-gas 1099511627776"
    },
-   "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #268->#269: Got 'Unknown ap change' error while moving [2] introduced at #170->#171 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #272->#273: Got 'Unknown ap change' error while moving [2] introduced at #174->#175 output #0."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "gas-monotone",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::first_factor_pair[84-465]",
+      "reason": "local lowering rejected the candidate: statement #268: cannot apply the ap change to a reference reaching #269"
+     },
+     {
+      "applied": true,
+      "function": "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::first_factor_pair[143-321]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/metered/corpus__loop_break/base.sierra.json -o $BOARD_WORK/metered/corpus__loop_break/o1.peel.on.sierra.json --cert $BOARD_WORK/metered/corpus__loop_break/o1.peel.on.cert.json --range on --loop peel --allow-metered",
+    "o1_loop": "rejected: program::program::first_factor_pair[84-465]{2, NotSpecialized, }: has no loop, but its code differs from upstream's (O1-RANGE is not checked)"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "rewritten": [
+       "program::program::first_factor_pair[143-321]",
+       "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+      ],
+      "casm_o2": "accepted: casm-o2, 2 rewritten loop function(s) checked, 10 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
+     }
+    ],
+    "loops": [
+     {
+      "function": "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }",
+      "applied": true
+     },
+     {
+      "function": "program::program::first_factor_pair[143-321]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::first_factor_pair[143-321]",
+     "program::program::first_factor_pair[143-321]{NotSpecialized, 2, NotSpecialized, }"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/metered/corpus__loop_break/o1.casm.json -o $BOARD_WORK/metered/corpus__loop_break/o2.o2.casm.json --cert $BOARD_WORK/metered/corpus__loop_break/o2.o2.cert.json --sierra $BOARD_WORK/metered/corpus__loop_break/o1.peel.on.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/metered/corpus__loop_break/o1.casm.json $BOARD_WORK/metered/corpus__loop_break/o2.o2.casm.json $BOARD_WORK/metered/corpus__loop_break/o2.o2.cert.json"
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -25680,30 +26716,30 @@
      "values": [
       "1723"
      ],
-     "steps": 14627,
+     "steps": 12770,
      "memory_holes": 1,
      "range_check": 1974,
      "builtins": {
       "range_check_builtin": 1974
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 551,
-     "gas_consumed": 1600780
+     "bytecode_len": 722,
+     "gas_consumed": 1415080
     },
     "hairy": {
      "status": "success",
      "values": [
       "1723"
      ],
-     "steps": 14627,
-     "memory_holes": 1,
+     "steps": 10930,
+     "memory_holes": 113,
      "range_check": 1974,
      "builtins": {
       "range_check_builtin": 1974
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 551,
-     "gas_consumed": 1600780
+     "bytecode_len": 739,
+     "gas_consumed": 1415080
     },
     "hairy_strict": {
      "status": "success",
@@ -25724,19 +26760,19 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8676,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.873,
+    "hairy": 0.7472,
     "hairy_strict": 1.0
    },
    "gas_relation": {
-    "o1": "identity",
+    "o1": "gas-monotone",
     "o2": "gas-exact",
-    "composed": "gas-exact",
+    "composed": "gas-monotone",
     "gas_consumed": {
      "upstream": 1600780,
      "fork": 1407180,
-     "o1": 1600780,
-     "hairy": 1600780,
+     "o1": 1415080,
+     "hairy": 1415080,
      "hairy_strict": 1600780
     }
    }
@@ -26408,8 +27444,8 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/corpus__mutual_recursion/base.sierra.json --available-gas 1099511627776"
    },
    "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #260->#261: Got 'Unknown ap change' error while moving [2] introduced at #205->#206 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #260->#261: Got 'Unknown ap change' error while moving [2] introduced at #205->#206 output #0."
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -26543,18 +27579,63 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/corpus__nested_arrays/base.sierra.json --available-gas 1099511627776"
    },
-   "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #410->#411: Got 'Unknown ap change' error while moving [4] introduced at #350->#351 output #0.",
-    "o1 --range off --loop peel not used: exit 1: Error: #410->#411: Got 'Unknown ap change' error while moving [4] introduced at #350->#351 output #0."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "gas-monotone",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::trace_of_product[144-315]",
+      "reason": "local lowering rejected the candidate: statement #410: cannot apply the ap change to a reference reaching #411"
+     },
+     {
+      "applied": true,
+      "function": "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::trace_of_product[186-293]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/metered/corpus__nested_arrays/base.sierra.json -o $BOARD_WORK/metered/corpus__nested_arrays/o1.peel.on.sierra.json --cert $BOARD_WORK/metered/corpus__nested_arrays/o1.peel.on.cert.json --range on --loop peel --allow-metered",
+    "o1_loop": "rejected: program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }: the O1 loop does not simulate the tail-recursive function (checkLoop rejects: the state map uses external values)"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "rewritten": [
+       "program::program::trace_of_product[186-293]",
+       "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }"
+      ],
+      "casm_o2": "accepted: casm-o2, 2 rewritten loop function(s) checked, 10 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
+     }
+    ],
+    "loops": [
+     {
+      "function": "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }",
+      "applied": true
+     },
+     {
+      "function": "program::program::trace_of_product[186-293]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2",
+    "skipped": [],
+    "rewritten": [
+     "program::program::trace_of_product[186-293]",
+     "program::program::trace_of_product[186-293]{NotSpecialized, NotSpecialized, 0, NotSpecialized, NotSpecialized, NotSpecialized, }"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/metered/corpus__nested_arrays/o1.casm.json -o $BOARD_WORK/metered/corpus__nested_arrays/o2.o2.casm.json --cert $BOARD_WORK/metered/corpus__nested_arrays/o2.o2.cert.json --sierra $BOARD_WORK/metered/corpus__nested_arrays/o1.peel.on.sierra.json",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/metered/corpus__nested_arrays/o1.casm.json $BOARD_WORK/metered/corpus__nested_arrays/o2.o2.casm.json $BOARD_WORK/metered/corpus__nested_arrays/o2.o2.cert.json"
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -26611,30 +27692,30 @@
      "values": [
       "189"
      ],
-     "steps": 709,
+     "steps": 655,
      "memory_holes": 1,
      "range_check": 61,
      "builtins": {
       "range_check_builtin": 61
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 809,
-     "gas_consumed": 75070
+     "bytecode_len": 1154,
+     "gas_consumed": 69670
     },
     "hairy": {
      "status": "success",
      "values": [
       "189"
      ],
-     "steps": 709,
-     "memory_holes": 1,
+     "steps": 658,
+     "memory_holes": 94,
      "range_check": 61,
      "builtins": {
       "range_check_builtin": 61
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 809,
-     "gas_consumed": 75070
+     "bytecode_len": 1176,
+     "gas_consumed": 69670
     },
     "hairy_strict": {
      "status": "success",
@@ -26655,19 +27736,19 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 1.0,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.9238,
+    "hairy": 0.9281,
     "hairy_strict": 1.0
    },
    "gas_relation": {
-    "o1": "identity",
+    "o1": "gas-monotone",
     "o2": "gas-exact",
-    "composed": "gas-exact",
+    "composed": "gas-monotone",
     "gas_consumed": {
      "upstream": 75070,
      "fork": 75070,
-     "o1": 75070,
-     "hairy": 75070,
+     "o1": 69670,
+     "hairy": 69670,
      "hairy_strict": 75070
     }
    }
@@ -31249,8 +32330,8 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/corpus__u16_math/base.sierra.json --available-gas 1099511627776"
    },
    "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #177: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -19]]`, got `[[ap + -18]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #177: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -19]]`, got `[[ap + -18]]`."
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -33164,18 +34245,92 @@
    "commands": {
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/programs__bubble_sort/base.sierra.json --available-gas 1099511627776"
    },
-   "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #354: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -23]]`, got `[[ap + -24]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #349: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -23]]`, got `[[ap + -24]]`."
-   ],
+   "notes": [],
    "o1": {
-    "applied": false,
-    "gas_relation": "identity",
-    "loops": [],
-    "config": null,
-    "o1_loop": "not applicable"
+    "applied": true,
+    "gas_relation": "gas-monotone",
+    "loops": [
+     {
+      "applied": false,
+      "function": "program::program::one_pass[184-438]",
+      "reason": "local lowering rejected the candidate: statement #354: expression mismatch for [3] at a merge"
+     },
+     {
+      "applied": true,
+      "function": "program::program::main[57-202]",
+      "reason": "applied"
+     },
+     {
+      "applied": true,
+      "function": "program::program::lcg_values[147-292]",
+      "reason": "applied"
+     }
+    ],
+    "config": "$HC_OPT $BOARD_WORK/metered/programs__bubble_sort/base.sierra.json -o $BOARD_WORK/metered/programs__bubble_sort/o1.peel.on.sierra.json --cert $BOARD_WORK/metered/programs__bubble_sort/o1.peel.on.cert.json --range on --loop peel --allow-metered",
+    "o1_loop": "rejected: program::program::main[57-202] (base): call depth exceeded at the function at 633"
    },
    "o2": {
+    "attempts": [
+     {
+      "config": "o2",
+      "skip": [],
+      "rewritten": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "casm_o2": "rejected: program::program::lcg_values[147-292]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: assertions differ)"
+     },
+     {
+      "config": "o2",
+      "skip": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_checked",
+      "skip": [],
+      "rewritten": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "casm_o2": "rejected: program::program::lcg_values[147-292]: the new loop does not simulate the old one under the witness's state map (checkLoop rejects: loop body: assertions differ)"
+     },
+     {
+      "config": "o2_checked",
+      "skip": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "result": "nothing rewritten"
+     },
+     {
+      "config": "o2_r3",
+      "skip": [],
+      "rewritten": [
+       "program::program::lcg_values[147-292]"
+      ],
+      "casm_o2": "accepted: casm-o2, 1 rewritten loop function(s) checked, 13 function(s) word for word; the lift (Opt/Exec.lean, LIFT-1..6) is trusted"
+     }
+    ],
+    "loops": [
+     {
+      "function": "program::program::main[57-202]",
+      "applied": false,
+      "reason": "prologue instruction is not a push: jmp rel 7 if [ap + 0] != 0, ap++; preheader: recursive call to the function at 232"
+     },
+     {
+      "function": "program::program::lcg_values[147-292]",
+      "applied": true
+     }
+    ],
+    "status": "certified",
+    "config": "o2_r3",
+    "skipped": [],
+    "rewritten": [
+     "program::program::lcg_values[147-292]"
+    ],
+    "command": "$HC_O2 --unchecked $BOARD_WORK/metered/programs__bubble_sort/o1.casm.json -o $BOARD_WORK/metered/programs__bubble_sort/o2.o2_r3.casm.json --cert $BOARD_WORK/metered/programs__bubble_sort/o2.o2_r3.cert.json --sierra $BOARD_WORK/metered/programs__bubble_sort/o1.peel.on.sierra.json --no-exit-dup --no-bound --no-inline --no-mid-copies --no-ptr --no-dead-ret",
+    "check": "$HC_CHECK casm-o2 $BOARD_WORK/metered/programs__bubble_sort/o1.casm.json $BOARD_WORK/metered/programs__bubble_sort/o2.o2_r3.casm.json $BOARD_WORK/metered/programs__bubble_sort/o2.o2_r3.cert.json"
+   },
+   "o2_strict": {
     "attempts": [
      {
       "config": "o2",
@@ -33232,30 +34387,30 @@
      "values": [
       "10057"
      ],
-     "steps": 319224,
+     "steps": 318187,
      "memory_holes": 1,
-     "range_check": 26210,
+     "range_check": 25925,
      "builtins": {
-      "range_check_builtin": 26210
+      "range_check_builtin": 25925
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 655,
-     "gas_consumed": 33757000
+     "bytecode_len": 755,
+     "gas_consumed": 33633350
     },
     "hairy": {
      "status": "success",
      "values": [
       "10057"
      ],
-     "steps": 319224,
-     "memory_holes": 1,
-     "range_check": 26210,
+     "steps": 317444,
+     "memory_holes": 14,
+     "range_check": 25925,
      "builtins": {
-      "range_check_builtin": 26210
+      "range_check_builtin": 25925
      },
      "builtin_instances_other": 0,
-     "bytecode_len": 655,
-     "gas_consumed": 33757000
+     "bytecode_len": 761,
+     "gas_consumed": 33633350
     },
     "hairy_strict": {
      "status": "success",
@@ -33276,19 +34431,19 @@
    "ratios_steps": {
     "upstream": 1.0,
     "fork": 0.8474,
-    "o1": 1.0,
-    "hairy": 1.0,
+    "o1": 0.9968,
+    "hairy": 0.9944,
     "hairy_strict": 1.0
    },
    "gas_relation": {
-    "o1": "identity",
+    "o1": "gas-monotone",
     "o2": "gas-exact",
-    "composed": "gas-exact",
+    "composed": "gas-monotone",
     "gas_consumed": {
      "upstream": 33757000,
      "fork": 28880050,
-     "o1": 33757000,
-     "hairy": 33757000,
+     "o1": 33633350,
+     "hairy": 33633350,
      "hairy_strict": 33757000
     }
    }
@@ -33800,8 +34955,8 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/programs__fib_u128/base.sierra.json --available-gas 1099511627776"
    },
    "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #387: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -18]]`, got `[[ap + -16]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #387: Inconsistent references annotations: Variable [3] expression mismatch. Expected `[[ap + -18]]`, got `[[ap + -16]]`."
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
@@ -34556,8 +35711,8 @@
     "upstream": "build/runners/release/o1-run run $BOARD_WORK/metered/programs__u512_divmod_chain/base.sierra.json --available-gas 1099511627776"
    },
    "notes": [
-    "o1 --range on --loop peel not used: exit 1: Error: #185: Inconsistent references annotations: Variable [4] expression mismatch. Expected `[[ap + -11]]`, got `[[ap + -13]]`.",
-    "o1 --range off --loop peel not used: exit 1: Error: #185: Inconsistent references annotations: Variable [4] expression mismatch. Expected `[[ap + -11]]`, got `[[ap + -13]]`."
+    "o1 --range on --loop peel: nothing rewritten",
+    "o1 --range off --loop peel: nothing rewritten"
    ],
    "o1": {
     "applied": false,
