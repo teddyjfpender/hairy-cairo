@@ -159,6 +159,11 @@ def compare(args, work, env, mode, name, source):
     inputs = [None] if name not in LOOPS else [0, 1, 3, 4, 7, 17, LOOPS[name]]
     if name == "div12289":
         inputs += [255, 257]
+    zero_range = "power" in built["rewrites"] and any(
+        item.get("kind") == "zero_range"
+        for item in json.loads((dest / "power.cert.json").read_bytes())["loops"])
+    if name == "fib" and not zero_range:
+        raise ValueError(f"{name} {mode}: lost the typed unsigned range specialization")
     rows = []
     for n in inputs:
         cmd = [args.runner, "run", sierra]
@@ -179,9 +184,11 @@ def compare(args, work, env, mode, name, source):
         if name in LOOPS and n == LOOPS[name] and profile["standalone_holes"] is None:
             raise ValueError(f"{name}: missing standalone measurement")
         rc = {}
-        if "fold" in built["rewrites"]:
+        if "fold" in built["rewrites"] or zero_range:
             rc = {label: r["builtins"].pop("range_check_builtin", 0)
                   for label, r in (("before_rc", ref), ("after_rc", got))}
+        if zero_range and rc != {"before_rc": 1, "after_rc": 0}:
+            raise ValueError(f"{name} {mode} {n}: expected exactly one eliminated range check: {rc}")
         if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed")):
             raise ValueError(f"execution differs on {name} {mode} {n}: {ref} vs {got}")
         rows.append({"n": n, "before": ref["steps"], "after": got["steps"], **profile, **rc})
