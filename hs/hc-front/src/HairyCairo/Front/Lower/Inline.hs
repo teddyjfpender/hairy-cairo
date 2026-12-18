@@ -145,4 +145,3 @@ inlineCalls simplify sizes fns
               expanded <- visit (rename key body)
               pure (simplify (foldl' bindValue expanded (reverse supplied)))
         _ -> pure e
-
