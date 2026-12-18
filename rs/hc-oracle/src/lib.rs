@@ -17,6 +17,7 @@ pub mod compile;
 pub mod corelib;
 pub mod gas_costs;
 pub mod libfuncs;
+pub mod lowered;
 pub mod run;
 pub mod sierra;
 
