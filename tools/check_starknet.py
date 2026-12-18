@@ -484,6 +484,66 @@ def execute_events(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
         run(syntax, "--expand", src, "E2200")
 
 
+PACKED = """#[starknet::contract]
+pub mod App {
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+    use starknet::storage_access::StorePacking;
+    #[derive(Copy, Drop)]
+    struct Tick { n: u32 }
+    impl TickPack of StorePacking<Tick, felt252> {
+        fn pack(value: Tick) -> felt252 { value.n.into() + 11 }
+        fn unpack(value: felt252) -> Tick { Tick { n:(value-11).try_into().unwrap() } }
+    }
+    #[derive(Copy, Drop)]
+    struct Wrapped<T> { item: T }
+    impl WrappedPack<T> of StorePacking<Wrapped<T>, T> {
+        fn pack(value: Wrapped<T>) -> T { value.item }
+        fn unpack(value: T) -> Wrapped<T> { Wrapped { item:value } }
+    }
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Record { weight: u8, pair: Wrapped<(u16,u32)>, tick: Tick }
+    #[storage] struct Storage { record: Record }
+    #[external(v0)]
+    pub fn test(ref self: ContractState)->(u8,u16,u32,u32) {
+        self.record.write(Record {weight: 7,pair: Wrapped {item:(41,83)},tick:Tick{n:17}});
+        let Record {weight,pair,tick}=self.record.read();
+        let (a,b)=pair.item;
+        (weight,a,b,tick.n)
+    }
+}
+use starknet::SyscallResultTrait;
+fn main()->(u8,u16,u32,u32,felt252,felt252,felt252,felt252) {
+    let mut state=App::unsafe_new_contract_state();
+    let (a,b,c,d)=App::test(ref state);
+    let slot=starknet::storage_access::storage_base_address_from_felt252(selector!("record"));
+    let inspect = |i:u8| {
+        let address = starknet::storage_access::storage_address_from_base_and_offset(slot, i);
+        starknet::syscalls::storage_read_syscall(0, address).unwrap_syscall()
+    };
+    (a,b,c,d,inspect(0),inspect(1),inspect(2),inspect(3))
+}
+"""
+
+
+def execute_packing(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Read raw cells as well as typed values so matching pack/unpack errors cannot cancel."""
+    src = tmp / "packed.cairo"
+    src.write_text(PACKED, encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    result = json.loads(checked(oracle, "run", sierra))
+    require(result["status"] == "success" and list(map(int, result["values"])) == [7, 41, 83, 17, 7, 41, 83, 28],
+            f"incorrect packed representation or field offsets: {result}")
+    for bad, message in (
+        ("fn unpack(value: u32) -> Tick { Tick { n:value } }", "expected core::felt252"),
+        ("fn read(value: felt252) -> Tick { Tick { n:0 } }", "invalid StorePacking method"),
+    ):
+        src.write_text(re.sub(r"fn unpack\(value: felt252\).*", bad, PACKED), encoding="utf-8")
+        sierra.unlink(missing_ok=True)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        require(p.returncode > 0 and message in p.stderr and not sierra.exists(),
+                f"expected packing rejection {message}: {p.stderr.strip()}")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -540,9 +600,10 @@ def main() -> None:
             execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
             execute_events(args.syntax, args.hs, args.oracle, Path(d))
+            execute_packing(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
             print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
-                  "and 4 invalid accesses passed")
+                  "and 6 invalid accesses and packing signatures passed")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:

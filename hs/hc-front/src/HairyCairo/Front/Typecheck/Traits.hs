@@ -5,7 +5,7 @@
 module HairyCairo.Front.Typecheck.Traits
   ( bindCall, complete, dispatch, functionScope, instanceParams, selectImpl
   , programFor, parameterType, projectTypes, validateSignatures, operatorImpl, projection, abstractContext
-  , protocol, deferredCast, deferredDefault, selectOverload
+  , protocol, deferredCast, deferredDefault, selectOverload, selectOutput
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -67,6 +67,7 @@ canonical q@(QualName names)
   | names == ["Clone"] = Clone.owner
   | names == ["Serde"] = QualName ["core","serde","Serde"]
   | names == ["core","starknet","Event"] = QualName ["core","starknet","event","Event"]
+  | names == ["core","starknet","StorePacking"] = QualName ["core","starknet","storage_access","StorePacking"]
   | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
   | (length names == 1 || take 1 names == ["core"])
   , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
@@ -202,6 +203,20 @@ projectTypes :: Env -> Span -> QualName -> [Ty] -> [Text] -> TC [Ty]
 projectTypes env sp trait inputs fields = do
   selected <- positive (programFor env) env [] sp (canonical trait,map GType inputs) Nothing []
   traverse (projection env sp selected) fields
+
+-- | Infer the second argument of a binary trait from the first, retaining
+-- the concrete implementation and its generic instantiation for dispatch.
+selectOutput :: Env -> Span -> QualName -> Ty -> TC (Maybe (QualName,[GenericArgC],Ty))
+selectOutput env sp trait input = do
+  output <- freshType
+  let target = (canonical trait, [GType input,GType output])
+  search (programFor env) env [] sp target Nothing [] >>= \case
+    Nothing -> pure Nothing
+    Just (GImpl q args) -> do
+      closed <- mapArgsM (close sp) args
+      ty <- close sp output
+      pure (Just (q,closed,ty))
+    _ -> outside sp ("unresolved implementation of " <> nameText trait)
 
 projection :: Env -> Span -> GenericArgC -> Text -> TC Ty
 projection env sp selected field = do
