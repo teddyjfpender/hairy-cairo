@@ -249,6 +249,7 @@ families =
   , ("u256_sqrt", "noArgs", "u256_sqrt")
   , ("u128_to_u32_guarantees", "noArgs", "u128_to_u32_guarantees")
   , ("u256_safe_divmod", "noArgs", "u256_safe_divmod")
+  , ("u512_safe_divmod_by_u256", "noArgs", "u512_safe_divmod_by_u256")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -328,6 +329,7 @@ lemmas =
   , ("u256_is_zero", "HairyCairoSpec.Refine.doubleIsZeroImpl_sound")
   , ("u256_safe_divmod", "HairyCairoSpec.Refine.doubleDivImpl_sound")
   , ("u256_sqrt", "HairyCairoSpec.Refine.doubleRootImpl_sound")
+  , ("u512_safe_divmod_by_u256", "HairyCairoSpec.Refine.quadDivImpl_sound")
   , ("uint_eq", "HairyCairoSpec.Refine.uintEqImpl_sound")
   , ("uint_safe_divmod", "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound")
   , ("uint_sqrt", "HairyCairoSpec.Refine.uintSqrtImpl_sound")

@@ -519,6 +519,7 @@ def families : List (String × Family) :=
    ("u256_sqrt", .noArgs .doubleRoot),
    ("u128_to_u32_guarantees", .noArgs .wordWitness),
    ("u256_safe_divmod", .noArgs .doubleDiv),
+   ("u512_safe_divmod_by_u256", .noArgs .quadDiv),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

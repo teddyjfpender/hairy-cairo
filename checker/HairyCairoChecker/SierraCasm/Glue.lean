@@ -86,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .quadDiv => "u512_safe_divmod_by_u256"
   | .doubleDiv => "u256_safe_divmod"
   | .wordWitness => "u128_to_u32_guarantees"
   | .doubleRoot => "u256_sqrt"
@@ -267,7 +268,7 @@ structure Report where
 /-- An additional assumption or a restriction on what the refinement establishes.
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
-  | .mulWitness | .wordWitness | .doubleDiv => some "deferred"
+  | .mulWitness | .wordWitness | .doubleDiv | .quadDiv => some "deferred"
   | .syscallFrame _ => some "external_system"
   | .builtin _ | .byteReverse => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
@@ -326,6 +327,7 @@ def deferredAt (p : Sierra) (md : Meta) (i : Nat) :
   | some (.mulWitness, args, brs) => some (productDeferred, args, brs)
   | some (.wordWitness, args, brs) => some (wordDeferred, args, brs)
   | some (.doubleDiv, args, brs) => some (doubleDivDeferred, args, brs)
+  | some (.quadDiv, args, brs) => some (quadDivDeferred, args, brs)
   | _ => none
 
 /-- Exactly the verifier for this kind of token. -/

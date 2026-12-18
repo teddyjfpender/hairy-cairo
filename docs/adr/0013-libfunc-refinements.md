@@ -250,3 +250,20 @@ The kernel checks the source variable identities, and a partial claim
 also requires the intervening drop and the verifier to be claimed.
 Together these obligations prove natural quotient and remainder, with
 canonical u128 limbs, for every 256-bit input and nonzero divisor.
+
+## Four-limb division
+
+For u512_safe_divmod_by_u256 the same comparison and cross-product
+proofs apply at different allocation offsets. The 74-word implementation
+adds two middle columns, each a sum of four partial limbs and an incoming
+carry. A pair of range checks forces each outgoing carry below four.
+All five low products are deferred. The order of their Sierra tokens
+differs from the order of the hints. The source check requires all five
+tokens to be verified in reverse result order, without overwriting a
+pending token. The strong relation proves the exact 512-bit quotient,
+256-bit remainder and all five products.
+
+A regression reorders two consumers in a valid Sierra program. All
+three producers leave that division unclaimed and the checker rejects
+a partial certificate claiming the division. Other regressions remove
+each consumer and alter the individual carry and branch constraints.

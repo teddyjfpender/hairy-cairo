@@ -324,6 +324,7 @@ v1CertificateWith claims prog compiled = do
     paired idx generic = case generic of
       "u128_guarantee_mul" -> check 2 1 False productVerifier
       "u256_safe_divmod" -> check 3 1 True productVerifier
+      "u512_safe_divmod_by_u256" -> check 3 5 True productVerifier
       "u128_to_u32_guarantees" -> check 0 4 False
         (LongId "bounded_int_guarantee_verify" [ArgValue 0, ArgValue (2 ^ (32 :: Int) - 1)])
       _ -> True

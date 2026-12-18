@@ -36,6 +36,7 @@ import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.Words
 import HairyCairoSpec.Refine.Libfuncs.DoubleDiv
+import HairyCairoSpec.Refine.Libfuncs.QuadDiv
 
 /-! # Registry of certified libfunc implementations
 
@@ -232,6 +233,8 @@ inductive Impl where
   | wordWitness
   /-- Unsigned 256-bit division with one multiplication guarantee. -/
   | doubleDiv
+  /-- Unsigned 512-bit division with five multiplication guarantees. -/
+  | quadDiv
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -272,6 +275,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .quadDiv => fun _ => Sierra.quadDivWitness
   | .doubleDiv => fun _ => Sierra.doubleDivWitness
   | .wordWitness => fun _ => Sierra.wordWitness
   | .doubleRoot => fun _ => Sierra.doubleRoot
@@ -364,6 +368,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .quadDiv => quadDivImpl ins
   | .doubleDiv => doubleDivImpl ins
   | .wordWitness => wordWitnessImpl ins
   | .doubleRoot => doubleRootImpl ins
@@ -497,6 +502,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | quadDiv => intro _; exact (quadDivImpl_sound h).heap
   | doubleDiv => intro _; exact (doubleDivImpl_sound h).heap
   | wordWitness => intro _; exact (wordWitnessImpl_sound h).heap
   | doubleRoot => intro _; exact (doubleRootImpl_sound h).heap
@@ -616,6 +622,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .quadDiv => ``HairyCairoSpec.Refine.quadDivImpl_sound
   | .doubleDiv => ``HairyCairoSpec.Refine.doubleDivImpl_sound
   | .wordWitness => ``HairyCairoSpec.Refine.wordWitnessImpl_sound
   | .doubleRoot => ``HairyCairoSpec.Refine.doubleRootImpl_sound
@@ -821,6 +828,19 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       sqrt1: {renderCell (tmp 1)}, remainder_low: {renderCell (tmp 2)}, \
       remainder_high: {renderCell (tmp 3)}, \
       sqrt_mul_2_minus_remainder_ge_u128: {renderCell (tmp 4)} }))")]
+  | .quadDiv, [_, [.deref x, .deref y, .deref z, .deref w], [.deref d, .deref e]] =>
+    let mul := fun i (b : CellRef) j => renderWideMul ((tmp i).shift 19) (b.shift 19)
+      ((tmp (j+1)).shift 19) ((tmp j).shift 19)
+    [(0, s!"Core(Core(Uint512DivModByUint256 \{ dividend0: Deref({renderCell x}), \
+      dividend1: Deref({renderCell y}), dividend2: Deref({renderCell z}), \
+      dividend3: Deref({renderCell w}), divisor0: Deref({renderCell d}), \
+      divisor1: Deref({renderCell e}), quotient0: {renderCell (tmp 0)}, \
+      quotient1: {renderCell (tmp 1)}, quotient2: {renderCell (tmp 2)}, \
+      quotient3: {renderCell (tmp 3)}, remainder0: {renderCell (tmp 4)}, \
+      remainder1: {renderCell (tmp 5)} }))"),
+     (18, mul 0 d 9), (18, mul 1 d 11), (18, mul 0 e 13), (18, mul 1 e 15), (18, mul 2 d 17),
+     (47, renderOrder ((tmp 2).shift 37) (e.shift 37) (tmp 1)),
+     (59, renderOrder ((tmp 3).shift 38) (d.shift 38) (tmp 0))]
   | .doubleDiv, [_, [.deref x, .deref y], [.deref d, .deref e]] =>
     [(0, s!"Core(Core(Uint256DivMod \{ dividend0: Deref({renderCell x}), \
       dividend1: Deref({renderCell y}), divisor0: Deref({renderCell d}), \

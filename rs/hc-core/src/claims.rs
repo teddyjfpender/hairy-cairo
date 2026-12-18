@@ -81,6 +81,7 @@ pub fn paired<'a, T: Eq + 'a>(
         "u128_guarantee_mul" => (2, 1, false, false),
         "u128_to_u32_guarantees" => (0, 4, true, false),
         "u256_safe_divmod" => (3, 1, false, true),
+        "u512_safe_divmod_by_u256" => (3, 5, false, true),
         _ => return true,
     };
     let Some(outputs) = results.filter(|xs| xs.len() == offset + count) else {

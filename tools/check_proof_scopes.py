@@ -442,6 +442,31 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
             cert["scope"] = "partial"
             cert["statements"][i+j].update(impl="uncertified", hints=[])
             trials.reject(f"omit division obligation {j}", "OBL-GLUE-HINT", cert=cert)
+    elif source.name == "u512_divmod":
+        name = "u512_safe_divmod_by_u256"
+        trials.words(name, [
+            ("allocate fewer product cells", 8, -1),
+            ("ignore high remainder", 10, 1),
+            ("weaken strict low remainder", 13, -1),
+            ("unconstrain the low carry", 22, -(1 << 32)),
+            ("omit a low product", 25, 1 << 32),
+            ("change first middle radix", 29, 1),
+            ("allow four in the first middle carry", 32, -1),
+            ("duplicate a middle term", 36, 1 << 32),
+            ("change second middle radix", 40, 1),
+            ("allow four in the second middle carry", 43, -1),
+            ("skip a final cross term", 46, 2),
+            ("weaken top factor constraint", 68, -1),
+            ("reconstruct wrong top product", 72, 1 << 32),
+        ])
+        i = ids.index(name)
+        if ids[i + 1:i + 7] != ["drop", *["u128_mul_guarantee_verify"] * 5]:
+            raise ValueError("unexpected u512_divmod structure")
+        for j in range(1, 7):
+            cert = deepcopy(trials.cert)
+            cert["scope"] = "partial"
+            cert["statements"][i+j].update(impl="uncertified", hints=[])
+            trials.reject(f"omit long division obligation {j}", "OBL-GLUE-HINT", cert=cert)
     elif source.name == "u128_math":
         trials.product()
     elif source.name == "byte_array":
@@ -501,6 +526,41 @@ def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     return trial.count
 
 
+def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path):
+    """A valid program verifies all the products in a different order.
+
+    The current theorem requires the exact reverse-order chain. Check the
+    producers refuse the stronger claim even when all five verifiers exist.
+    """
+    program = json.loads((CORPUS / "u512_divmod/program.sierra.json").read_bytes())
+    ids = invoked_ids(program)
+    name = "u512_safe_divmod_by_u256"
+    i = ids.index(name)
+    first, second = (program["statements"][i+j]["Invocation"]["args"] for j in (2, 3))
+    first[1], second[1] = second[1], first[1]
+    sierra, casm = work / "program.sierra.json", work / "program.casm.json"
+    cert, meta = work / "cert.json", work / "metadata.json"
+    sierra.write_text(json.dumps(program))
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    for compiler in compilers:
+        generated = work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", work / "compiled.casm",
+            "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes():
+            raise ValueError(f"{compiler}: different handling of the reordered checks")
+    report = run(checker, "sierra-casm", sierra, casm, cert, "--meta", meta)
+    data = json.loads(cert.read_bytes())
+    if (data["statements"][i]["impl"] != "uncertified" or data["scope"] != "partial"
+            or b"left unclaimed" in report):
+        raise ValueError(f"reordered division treated as certifiable: {report!r}")
+    trial = Mutations(checker, work, work, data, ids)
+    data["statements"][i]["impl"] = name
+    trial.reject("claim reordered division", "OBL-GLUE-HINT", cert=data)
+    return trial.count
+
+
 def main(oracle: Path, checker: Path, *compilers: Path):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
@@ -510,6 +570,7 @@ def main(oracle: Path, checker: Path, *compilers: Path):
                    for case in cases]
         claimed, mutations = zip(*(f.result() for f in futures))
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
+        delayed += reordered_checks(oracle, checker, compilers, Path(tmp))
     missing = set(scopes).difference(*claimed)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
