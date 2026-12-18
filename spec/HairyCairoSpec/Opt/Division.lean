@@ -249,4 +249,17 @@ theorem division_refine (a b m n : Nat) (hm : 0 < m) (hu : m < 2^32)
   unfold q
   rw [division_safe a b m n hm hn hr hx, eq, ← residue_sum a b m n, Nat.add_sub_cancel_left]
 
+/-- The original endpoints determine twice the linear total. -/
+theorem endpoint_total (a b n : Nat) :
+    (a*(n-1)+b+b)*n = (triangular n*a+n*b)*2 := by
+  have := congrArg (· * a) (triangular_twice n)
+  grind
+
+/-- A one-element range needs no guards beyond the typed input. -/
+theorem singleton (a b m : Nat) (hb : b < 2^32) (hm : 0 < m) :
+    checkedDiv a b m 1 = some (b/m, b%m) := by
+  have hq := Nat.lt_of_le_of_lt (Nat.div_le_self b m) hb
+  have hr := Nat.lt_of_le_of_lt (Nat.mod_le b m) hb
+  simp [checkedDiv, hm, hb, hq, hr, guard]
+
 end HairyCairoSpec.Opt.Fold

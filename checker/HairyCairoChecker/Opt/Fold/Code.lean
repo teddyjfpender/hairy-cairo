@@ -106,6 +106,20 @@ private def square (p : Plan) (n : CellR) (step base : Input) (bias scale : Nat)
   let answer ← fresh ⟨.assert num (.bin true (ap 0) (.imm 6)),true,[]⟩
   emit (result (advance p (← get).rc) (.imm 0) (.cell answer))
 
+-- Immediate-divisor specialization. The extra comparison cell uses
+-- the constant gap from the divisor to 2^128.
+private def fixedDiv (p : Plan) (x : Int) (m : Nat) (k : Int) : List Ins :=
+  let ptr := arg p 0
+  let hint := Json.mkObj [("DivMod", Json.mkObj [
+    ("lhs",readCell (ap x)), ("rhs",rhs m),
+    ("quotient",cell (ap 0)), ("remainder",cell (ap 1))])]
+  [⟨.assert (ap 2) (.bin true (ap 0) (.imm m)),true,[hint]⟩,
+   ⟨.assert (ap (x-1)) (.bin false (ap 1) (.cell (ap 0))),true,[]⟩,
+   ⟨.assert (ap (-2)) (.dd ptr k),true,[]⟩,
+   eq (ap (-2)) (.dd ptr (k+1)),
+   push (.bin false (ap (-2)) (.imm (2^128 - (m : Int)))),
+   eq (ap (-1)) (.dd ptr (k+2))]
+
 -- There are four new cells per constrained division. The quotient q and
 -- remainder r are allocated by the hint. The product and shifted remainder
 -- then occupy the next two cells. All inputs below are AP-relative offsets.
@@ -141,6 +155,10 @@ private def euclid : List Ins :=
   body ++ [⟨.jnz (.imm (-(words body : Int))) (rel 35 32),false,[]⟩]
 
 private def division (p : Plan) (n : CellR) (step base : Input) (m : Nat) : Gen Unit := do
+  -- A singleton needs no sum or multiply guard. Its only argument is b.
+  let prior ← add n (-1)
+  emit (skip prior ([push (operand p base)] ++ fixedDiv p (-1) m 0 ++
+    result (advance p 3) (.cell (ap (-6))) (.cell (ap (-6)))))
   let (a,b,top) ← linear p n step base (min m ((2^32-1)/m) + 1)
   let twice ← mul (← plus top b) n
   let total ← fresh ⟨.assert twice (.bin true (ap 0) (.imm 2)),true,[]⟩

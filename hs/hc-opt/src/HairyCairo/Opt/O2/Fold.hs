@@ -164,6 +164,19 @@ divHint x divisor = object ["DivMod" .= object
   ["lhs" .= object ["Deref" .= cellJSON x], "rhs" .= divisor,
    "quotient" .= cellJSON (ap 0), "remainder" .= cellJSON (ap 1)]]
 
+-- Immediate divisor. The quotient and remainder are four and three
+-- cells behind the final AP respectively.
+fixedDiv :: Plan -> Int -> Integer -> Int -> [Instr]
+fixedDiv p x m offset =
+  let ptr = arg p 0
+   in [ Instr (BAssert (ap 2) (RBin OMul (ap 0) (DImm m))) True [divHint (ap x) (immJSON m)]
+      , Instr (BAssert (ap (x-1)) (RBin OAdd (ap 1) (DCell (ap 0)))) True []
+      , Instr (BAssert (ap (-2)) (RDD ptr offset)) True []
+      , plain (BAssert (ap (-2)) (RDD ptr (offset+1)))
+      , push (RBin OAdd (ap (-2)) (DImm (bound128-m)))
+      , plain (BAssert (ap (-1)) (RDD ptr (offset+2)))
+      ]
+
 -- Assert x = q*m+r, q and r in u128, r + (2^128-m) in u128.
 divide :: Slot -> Slot -> Slot -> Slot -> Int -> Gen (Slot, Slot)
 divide x m gap rc k = do
@@ -210,6 +223,10 @@ euclid =
 
 division :: Plan -> Cell -> Input -> Input -> Integer -> Gen ()
 division p n step base m = do
+  prior <- add n (-1)
+  let singleton = [push (operand p base)] <> fixedDiv p (-1) m 0
+                  <> result (pointer p 3) (RCell (ap (-6))) (RCell (ap (-6)))
+  emit (skip prior singleton)
   (a,b,top) <- linear p n step base (min m (div ((2 ^ (32 :: Int))-1) m) + 1)
   twice <- plus top b >>= flip mul n
   total <- fresh (Instr (BAssert twice (RBin OMul (ap 0) (DImm 2))) True [])
