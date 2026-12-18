@@ -60,6 +60,28 @@ class Mutations:
             words[pc + offset] = str(int(words[pc + offset]) + delta)
             self.reject(name, "OBL-GLUE-INSTANCE", casm=asm)
 
+    def blake(self, suffix: str):
+        for op, direction in (("compress", 1), ("finalize", -1)):
+            generic = f"blake2s_{op}{suffix}"
+            self.words(generic, [
+                ("toggle the final-block flag", 0, direction << 63),
+                ("use an incorrect block counter", 0, -1),
+                ("use a different chaining value", 0, 1 << 16),
+                ("read another message", 0, 1 << 32),
+                ("omit the AP increment", 0, -(1 << 59)),
+            ])
+            i = self.ids.index(generic)
+            pc = self.cert["statements"][i]["pc"]
+            for name, old, new in [("short result", "value: 8", "value: 7"),
+                                   ("dangling box", "offset: 0", "offset: 1")]:
+                asm = deepcopy(self.casm)
+                hints = next(r["hints"] for r in asm["instructions"] if r["pc"] == pc)
+                hints[0] = hints[0].replace(old, new)
+                self.reject(name, "OBL-GLUE-HINT", casm=asm)
+            cert = deepcopy(self.cert)
+            cert["statements"][i]["branches"][0]["refs_out"][0][0]["deref"]["off"] -= 1
+            self.reject("unrelated result pointer", "certificate branch disagrees", cert=cert)
+
     def packed(self):
         for field in ("m31", "qm31"):
             for op in ("add", "sub", "mul", "div"):
@@ -722,7 +744,10 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
             cert["scope"] = "partial"
             cert["statements"][i+j].update(impl="uncertified", hints=[])
             trials.reject(f"omit consumer {j} of four", "OBL-GLUE-HINT", cert=cert)
+    elif source.name == "blake_blocks":
+        trials.blake("")
     elif source.name == "blake_guarantees":
+        trials.blake("_guarantees")
         i = ids.index("u128_to_u32_guarantees")
         cert = deepcopy(trials.cert)
         for generic, statement in zip(ids, cert["statements"], strict=True):

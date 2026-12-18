@@ -69,3 +69,16 @@ Cairo prime. Uniqueness of the digit decomposition recovers the stricter
 2^31 − 1 bound from the input. The argument uses no assumption about
 the three division hints. The hostile cases in check_proof_scopes.py
 also try changed opcodes, operands, radices, bounds, hints and outputs.
+
+## Refinement of BLAKE2s
+
+The four BLAKE2s relations require only the shape of the three input
+arguments. In particular they do not assume that the message contains
+16 valid words. The extended opcode establishes this for every run
+through the instruction, including the two guarantee-consuming variants.
+The output address depends on the allocation hint. Two successful
+allocations for the same inputs produce identical eight-word contents,
+as proved by Blake2s.same_contents. The allocation scope leaves address
+choice, non-nullness and freshness external. In the tests, changing any
+operand, the final-block flag, the AP update, the allocation size or its
+destination, or the output pointer causes rejection.

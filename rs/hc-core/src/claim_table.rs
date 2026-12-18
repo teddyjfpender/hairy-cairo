@@ -298,6 +298,10 @@ pub const FAMILIES: &[(&str, &str, &str)] = &[
     ("qm31_div", "noArgs", "packed_binary"),
     ("qm31_pack", "noArgs", "qm31_pack"),
     ("qm31_unpack", "noArgs", "qm31_unpack"),
+    ("blake2s_compress", "noArgs", "blake2s"),
+    ("blake2s_compress_guarantees", "noArgs", "blake2s"),
+    ("blake2s_finalize", "noArgs", "blake2s"),
+    ("blake2s_finalize_guarantees", "noArgs", "blake2s"),
     ("array_len", "unitElem", "array_len"),
 ];
 
@@ -313,6 +317,7 @@ pub const LEMMAS: &[(&str, &str)] = &[
     ("array_pop_front", "HairyCairoSpec.Refine.arrayPopFrontImpl_sound"),
     ("array_slice", "HairyCairoSpec.Refine.arraySliceImpl_sound"),
     ("array_snapshot_pop_back", "HairyCairoSpec.Refine.arrayPopBackImpl_sound"),
+    ("blake2s", "HairyCairoSpec.Refine.blakeImpl_sound"),
     ("bool_binary", "HairyCairoSpec.Refine.boolBinaryImpl_sound"),
     ("bool_not_impl", "HairyCairoSpec.Refine.boolNotImpl_sound"),
     ("bounded_div_rem", "HairyCairoSpec.Refine.rangedDivmodImpl_sound"),

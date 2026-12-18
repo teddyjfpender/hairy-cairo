@@ -51,6 +51,7 @@ import HairyCairoSpec.Refine.Libfuncs.Evaluate
 import HairyCairoSpec.Refine.Libfuncs.Failure
 import HairyCairoSpec.Refine.Libfuncs.ModInverse
 import HairyCairoSpec.Refine.Libfuncs.Packed
+import HairyCairoSpec.Refine.Libfuncs.Blake
 
 /-! # Registry of certified libfunc implementations
 
@@ -301,6 +302,8 @@ inductive Impl where
   | qmPack
   /-- Recover four reduced M31 coefficients from a packed element. -/
   | qmUnpack
+  /-- Ten BLAKE2s compression rounds with the opcode-specific final mask. -/
+  | blake (last : Bool)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -341,6 +344,7 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .blake last => (Sierra.Blake2s.update last).atRun
   | .qmUnpack => fun _ => Sierra.Qm.unpack
   | .qmPack => fun _ => Sierra.Qm.pack
   | .qmBinary scalar op => fun _ => Sierra.Qm.binary scalar op
@@ -460,6 +464,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .blake last => blakeImpl last ins
   | .qmUnpack => qmUnpackImpl ins
   | .qmPack => qmPackImpl ins
   | .qmBinary _ op => qmBinaryImpl op ins
@@ -621,6 +626,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | blake last => intro _; exact blakeImpl_sound h
   | qmUnpack => intro _; exact (qmUnpackImpl_sound h).heap
   | qmPack => intro _; exact (qmPackImpl_sound h).heap
   | qmBinary scalar op => intro _; exact (qmBinaryImpl_sound scalar h).heap
@@ -767,6 +773,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .blake _ => ``HairyCairoSpec.Refine.blakeImpl_sound
   | .qmUnpack => ``HairyCairoSpec.Refine.qmUnpackImpl_sound
   | .qmPack => ``HairyCairoSpec.Refine.qmPackImpl_sound
   | .qmBinary _ _ => ``HairyCairoSpec.Refine.qmBinaryImpl_sound
@@ -915,6 +922,11 @@ def priceTest (k : Nat) (counts : List Nat) (table gas : CellRef)
     | .imm n => renderWithdrawGas n.toNat g
     | .deref c => renderCellTest "TestLessThanOrEqual" (c.shift acc.2.next) g
   ((if runtime then 5 else 0) + codeSize (acc.1.emit saved), hint)
+
+/-- An allocation hint writes the box pointer to AP. -/
+def renderAllocation (n : Nat) : List (Nat × String) :=
+    [(0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: {n} }), \
+      dst: {renderCell ⟨.ap, 0⟩} }))")]
 
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
@@ -1141,9 +1153,8 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | some g => [(0, renderWithdrawGas k g)]
     | none => []
   | .intoBox 0, _ => []
-  | .intoBox n, _ =>
-    [(0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: {n} }), \
-      dst: {renderCell ⟨.ap, 0⟩} }))")]
+  | .intoBox n, _ => renderAllocation n
+  | .blake _, _ => renderAllocation 8
   | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
   | .downcast _ Tb, [_, rv] =>
     match rv.asDeref with

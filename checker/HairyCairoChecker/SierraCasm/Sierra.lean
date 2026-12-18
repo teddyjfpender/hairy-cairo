@@ -649,6 +649,10 @@ def families : List (String × Family) :=
    ("qm31_div", .noArgs (.qmBinary false .div)),
    ("qm31_pack", .noArgs .qmPack),
    ("qm31_unpack", .noArgs .qmUnpack),
+   ("blake2s_compress", .noArgs (.blake false)),
+   ("blake2s_compress_guarantees", .noArgs (.blake false)),
+   ("blake2s_finalize", .noArgs (.blake true)),
+   ("blake2s_finalize_guarantees", .noArgs (.blake true)),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
