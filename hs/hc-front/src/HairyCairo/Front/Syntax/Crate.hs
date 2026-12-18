@@ -9,6 +9,7 @@ module HairyCairo.Front.Syntax.Crate
   , sourceCrate
   , loadCrate
   , loadCrateWith
+  , loadCrateFor
   , parseFile
   , sourcePosition
   , sourcePath
@@ -25,9 +26,10 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8', encodeUtf8)
-import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
+import HairyCairo.Front.Parser (SyntaxError (..), parseCairoFor)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Literal (decodeString)
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
 import System.Directory (canonicalizePath, doesDirectoryExist)
 import System.FilePath (isAbsolute, splitDirectories, splitDrive, takeDirectory, (</>), (<.>))
 import System.IO.Error (tryIOError)
@@ -53,6 +55,8 @@ data Crate a = Crate
   , crateManifests :: [FilePath]
     -- | Automatic gas withdrawal can add a panic exit on recursive paths.
   , crateMetered :: Bool
+    -- | Also applies to generated tokens, file modules and local dependencies.
+  , crateTarget :: CairoTarget
   }
   deriving stock (Eq, Show, Functor, Foldable, Traversable)
 
@@ -77,7 +81,7 @@ compilerConfig = InheritConfig Set.empty
 
 singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
 singleFileCrate path root =
-  Crate path root Map.empty Map.empty Nothing Map.empty Set.empty compilerConfig Nothing Map.empty [] True
+  Crate path root Map.empty Map.empty Nothing Map.empty Set.empty compilerConfig Nothing Map.empty [] True defaultCairoTarget
 
 sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
 sourceCrate path text root = (singleFileCrate path root) {crateSources = Map.singleton [] text}
@@ -110,7 +114,7 @@ located path text err = err {errMessage = sourcePosition path text (errSpan err)
 
 -- | Read bytes directly to preserve CRLFs and byte-exact source offsets.
 parseFile :: FilePath -> IO (Either SyntaxError (SyntaxFile Span))
-parseFile path = runExceptT (snd <$> readSource (Span 0 0) path)
+parseFile path = runExceptT (snd <$> readSource defaultCairoTarget (Span 0 0) path)
 
 type Load = ExceptT SyntaxError IO
 
@@ -121,13 +125,13 @@ fileIO location action = ExceptT $ do
     Left ex -> Left (SyntaxError "FE-SYN-6" location (T.pack (show ex)))
     Right value -> Right value
 
-readSource :: Span -> FilePath -> Load (Text, SyntaxFile Span)
-readSource location path = do
+readSource :: CairoTarget -> Span -> FilePath -> Load (Text, SyntaxFile Span)
+readSource target location path = do
   bytes <- fileIO location (BS.readFile path)
   source <- case decodeUtf8' bytes of
     Left _ -> throwError (SyntaxError "FE-SYN-6" location (T.pack path <> ": invalid UTF-8"))
     Right text -> pure text
-  case parseCairo source of
+  case parseCairoFor target source of
     Left err -> throwError (located path source err)
     Right file -> pure (source, file)
 
@@ -137,15 +141,18 @@ loadCrate :: FilePath -> IO (Either SyntaxError (Crate Span))
 loadCrate = loadCrateWith (const True)
 
 loadCrateWith :: ([Attribute Span] -> Bool) -> FilePath -> IO (Either SyntaxError (Crate Span))
-loadCrateWith enabled source = runExceptT $ do
+loadCrateWith = loadCrateFor defaultCairoTarget
+
+loadCrateFor :: CairoTarget -> ([Attribute Span] -> Bool) -> FilePath -> IO (Either SyntaxError (Crate Span))
+loadCrateFor target enabled source = runExceptT $ do
   let origin = Span 0 0
   directory <- fileIO origin (doesDirectoryExist source)
   let path = if directory then source </> "lib.cairo" else source
   canonical <- fileIO origin (canonicalizePath path)
-  (text, root) <- readSource origin path
+  (text, root) <- readSource target origin path
   let base = takeDirectory canonical
   (modules, sources) <- gather base base [] (Set.singleton canonical) (Map.empty, Map.singleton [] text) (fileItems root)
-  pure (singleFileCrate path root) {crateModules = modules, crateSources = sources}
+  pure (singleFileCrate path root) {crateModules = modules, crateSources = sources, crateTarget = target}
   where
     -- Default module names use the logical module directory. A #[path(...)]
     -- override is relative to the directory defining the parent module, even
@@ -167,7 +174,7 @@ loadCrateWith enabled source = runExceptT $ do
               throwError (SyntaxError "FE-SYN-6" a ("cyclic file module " <> T.pack path))
             when (Map.member key files) $
               throwError (SyntaxError "FE-SYN-6" a ("duplicate file module " <> T.intercalate "::" key))
-            (text, file) <- readSource a canonical
+            (text, file) <- readSource target a canonical
             let updated = (Map.insert key (canonical, file) files, Map.insert key text sources)
             nested (Set.insert canonical ancestors) updated (fileItems file)
       _ -> pure state

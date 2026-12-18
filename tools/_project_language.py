@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterator
 
+from _common import UPSTREAM_VERSION
+
 
 @dataclass(frozen=True)
 class Project:
@@ -463,6 +465,7 @@ def nopanic() -> Iterator[Project]:
     yield Project("nopanic/box", "fn main()->u32 nopanic { BoxTrait::new(3).unbox() }", (3,))
     yield Project("nopanic/auto_snapshot", "fn main()->u32 nopanic { let b=BoxTrait::new(3_u32); *b.as_snapshot().unbox() }", (3,))
     yield Project("nopanic/snapshot", "fn main()->u32 nopanic { let a=3_u32; *(@a) }", (3,))
+    external = "#[allow(extern_outside_corelib)] extern fn" if UPSTREAM_VERSION == "2.22.0" else "extern fn"
     yield Project("nopanic/extern", """
         extern fn felt252_add(a:felt252,b:felt252)->felt252 nopanic;
         extern fn felt252_sub(a:felt252,b:felt252)->felt252 nopanic;
@@ -470,7 +473,7 @@ def nopanic() -> Iterator[Project]:
         fn main()->(felt252,felt252,felt252) nopanic {
             (felt252_add(2,3), felt252_sub(8,3), felt252_mul(2,3))
         }
-    """, (5, 5, 6))
+    """.replace("extern fn", external), (5, 5, 6))
     yield Project("nopanic/assign", """
         fn swap(ref x:felt252, ref y:felt252) nopanic { let t=x; x=y; y=t; }
         fn main()->(felt252,felt252) nopanic { let mut x=7; let mut y=2; swap(ref x, ref y); (x,y) }

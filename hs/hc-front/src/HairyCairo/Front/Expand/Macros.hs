@@ -20,7 +20,7 @@ import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupport
 import HairyCairo.Front.Expand.Hygiene (generatedTokens)
 import HairyCairo.Front.Expand.Match
 import HairyCairo.Front.Expand.Starknet qualified as Starknet
-import HairyCairo.Front.Parser (SyntaxError (..), parseTokens, treeTokens)
+import HairyCairo.Front.Parser (SyntaxError (..), parseTokensFor, treeTokens)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
@@ -97,8 +97,8 @@ inline registry scope locals prefix site path tree = lookupRule registry scope p
     let table = definitions registry
         keys = Map.keys (items table) <> Map.keys (aliases table)
         blocked = locals <> Set.fromList [lastName q | q <- keys, itemScope q == scope]
-    output <- instantiate site marker rules tree
-    Just <$> generatedTokens site prefix blocked Map.empty output
+    output <- instantiate (indexTarget table) site marker rules tree
+    Just <$> generatedTokens (indexTarget table) site prefix blocked Map.empty output
 
 expandItems :: Macros -> Crate Span -> Expansion (Crate Span)
 expandItems registry crate = do
@@ -121,7 +121,7 @@ expandItems registry crate = do
         pure [ItemModule sp attrs vis n (Just children)]
       ItemInlineMacro sp _ path tree -> lookupRule registry ns path >>= \case
         Nothing | pathIdents path == ["expose"], TTNode _ _ children <- tree ->
-          fileItems <$> parseTokens (concatMap treeTokens children)
+          fileItems <$> parseTokensFor (crateTarget crate) (concatMap treeTokens children)
         Nothing | pathIdents path == ["component"] ->
           invalid sp "E0006: component! requires a #[starknet::contract] module"
         Nothing -> unsupported sp ("unresolved item macro " <> T.intercalate "::" (pathIdents path))
@@ -129,9 +129,9 @@ expandItems registry crate = do
           unless (Set.member "user_defined_inline_macros" (crateFeatures crate)) $
             invalid sp "user_defined_inline_macros is disabled for this crate"
           let prefix = marker <> "_item_" <> decimal (spanStart sp) <> "_"
-          output <- instantiate sp marker rules tree
+          output <- instantiate (crateTarget crate) sp marker rules tree
           let slots = sections output
-              parse names body = generatedTokens sp prefix Set.empty names body >>= fmap fileItems . parseTokens
+              parse names body = generatedTokens (crateTarget crate) sp prefix Set.empty names body >>= fmap fileItems . parseTokensFor (crateTarget crate)
           private <- concat <$> traverse (parse Map.empty) [body | (False, body) <- slots]
           let hidden = Map.fromList [(name, prefix <> name) | item <- private, Just (name, _) <- [itemName item]]
           concat <$> forM slots (\(_, body) -> parse hidden body)

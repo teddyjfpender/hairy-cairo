@@ -3,7 +3,7 @@ module Main (main) where
 import Data.Either (isLeft, isRight)
 import Data.Foldable (toList)
 import Data.Text (Text)
-import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget)
+import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
 import TestKit (Test, runTests, unit)
@@ -113,6 +113,16 @@ main = runTests
       (all (matchTarget Cairo222) [True,False])
   , unit "Cairo 2.19 preserves the legacy value and snapshot match signatures"
       (all (matchTarget Cairo219) [True,False])
+  , unit "target grammar validates all declarative macro parameters and negative constants"
+      (all (\source -> isRight (parseCairoFor Cairo219 source) && isLeft (parseCairoFor Cairo222 source))
+        ["type T = Foo<-0x>;", "type T = Foo<-1_>;", "macro m { ($a:expr $b) => { $a }; }"])
+  , unit "extern warnings respect target and enclosing module allow attributes"
+      (let declaration = "extern type X; fn main()->u32 {1}"
+           attr = "#[allow(extern_outside_corelib)] "
+           accepts t s = isRight (compileSourceFor t s True)
+       in accepts Cairo219 declaration && not (accepts Cairo222 declaration)
+          && not (accepts Cairo219 (attr <> declaration)) && accepts Cairo222 (attr <> declaration)
+          && accepts Cairo222 (attr <> "mod nested { extern type X; } fn main()->u32 {1}"))
   , emits "dense integer dispatch uses a range-checked enum"
       ("fn main(x: u8) -> u8 { match x { 4 => 12, 0 => 11, 2 => 9, 1 => 8, "
       <> "5 => 7, 3 => 3, 6 => 1, _ => 0 } }")

@@ -15,20 +15,22 @@ import Data.Text.Foreign (lengthWord8)
 import HairyCairo.Front.Expand (expand, expandWithReport)
 import HairyCairo.Front.Expand.Starknet qualified as Starknet
 import HairyCairo.Front.Lexer (lexCairo)
-import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
+import HairyCairo.Front.Parser (SyntaxError (..), parseCairoFor)
 import HairyCairo.Front.Pretty (pretty)
-import HairyCairo.Front.Resolve.Project (loadProject)
+import HairyCairo.Front.Resolve.Project (loadProjectFor)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump (dump, validateSpans)
 import HairyCairo.Front.Types (nameText)
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget, parseTarget)
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.IO.Error (tryIOError)
 
 usage :: String
 usage = unlines
-  [ "Usage: hc-syntax [MODE] FILE ...         (- reads UTF-8 from stdin)"
+  [ "Usage: hc-syntax [--target-cairo VERSION] [MODE] FILE ...         (- reads UTF-8 from stdin)"
+  , "  --target-cairo 2.22.0|2.19.6   select the grammar for all source and macro input"
   , "  --dump       canonical syntax tree (default)"
   , "  --pretty     canonical Cairo source"
   , "  --tokens     token kinds, spellings and UTF-8 byte spans"
@@ -39,40 +41,49 @@ usage = unlines
   , "  --starknet   inspect contract and component declarations in a project as JSON"
   ]
 
+options :: Maybe CairoTarget -> [String] -> Maybe (CairoTarget, [String])
+options selected [] = Just (maybe defaultCairoTarget id selected, [])
+options Nothing ("--target-cairo":version:more) = parseTarget version >>= \target -> options (Just target) more
+options _ ("--target-cairo":_) = Nothing
+options selected (arg:more) = do
+  (target, rest) <- options selected more
+  pure (target, arg:rest)
+
 main :: IO ()
 main = do
-  args <- getArgs
+  (target,args) <- getArgs >>= maybe (die usage) pure . options Nothing
   let (flags, files) = partition (\x -> take 2 x == "--") args
       modes = ["--dump", "--pretty", "--tokens", "--check", "--batch", "--expand", "--crate", "--starknet"]
   case flags of
     ["--help"] -> putStr usage
-    [] | not (null files) -> mapM_ (run "--dump") files
-    [mode] | mode `elem` modes && not (null files) -> mapM_ (run mode) files
+    [] | not (null files) -> mapM_ (run target "--dump") files
+    [mode] | mode `elem` modes && not (null files) -> mapM_ (run target mode) files
     _ -> die usage
 
-run :: String -> FilePath -> IO ()
-run "--starknet" path = do
-  loaded <- loadProject path
+run :: CairoTarget -> String -> FilePath -> IO ()
+run target "--starknet" path = do
+  loaded <- loadProjectFor target True path
   (report,_) <- either (diagnose path) pure (loaded >>= expandWithReport True)
   LBS.putStr (encode (inventory report) <> "\n")
-run "--crate" path = do
-  crate <- loadCrate path >>= either (diagnose path) pure
+run target "--crate" path = do
+  crate <- loadCrateFor target (const True) path >>= either (diagnose path) pure
   putStrLn (crateRoot crate)
   forM_ (Map.elems (crateModules crate)) (putStrLn . fst)
-run mode path = do
+run target mode path = do
   bytes <- tryIOError (if path == "-" then BS.getContents else BS.readFile path)
     >>= either (die . ("[FE-SYN-6] " <>) . show) pure
   source <- either (const (die ("[FE-SYN-6] " <> path <> ": invalid UTF-8"))) pure (decodeUtf8' bytes)
   if mode == "--tokens"
     then either (diagnose path) (mapM_ print) (lexCairo source)
-    else case parseCairo source of
+    else case parseCairoFor target source of
       Left _ | mode == "--batch" -> putStrLn "!"
       Left err -> diagnose path err
       Right file -> case mode of
         "--pretty" -> output (pretty file)
-        "--expand" -> either (diagnose path) (output . pretty . crateFile) (expand (sourceCrate path source file))
-        "--check" -> check path source file
-        "--batch" -> check path source file >> output (dump file)
+        "--expand" -> either (diagnose path) (output . pretty . crateFile)
+          (expand (sourceCrate path source file) {crateTarget = target})
+        "--check" -> check target path source file
+        "--batch" -> check target path source file >> output (dump file)
         _ -> output (dump file)
 
 output :: Text -> IO ()
@@ -112,10 +123,10 @@ inventory report = object
       , "impl" .= Starknet.bindingImpl value
       ]
 
-check :: FilePath -> Text -> SyntaxFile Span -> IO ()
-check path source file = do
+check :: CairoTarget -> FilePath -> Text -> SyntaxFile Span -> IO ()
+check target path source file = do
   either (diagnose path) pure (validateSpans (lengthWord8 source) file)
-  case parseCairo (pretty file) of
+  case parseCairoFor target (pretty file) of
     Left e -> diagnose path e {errId = "INV-SYN-2", errMessage = "reparse failed: " <> errMessage e}
     Right again -> unless ((() <$ file) == (() <$ again)) $
       die ("[INV-SYN-2] " <> path <> ": printing changed the syntax tree")

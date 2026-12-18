@@ -4,7 +4,9 @@
 module HairyCairo.Front.Parser.Stream
   ( Parser
   , runParser
-  , runPrefix
+  , runParserFor
+  , runPrefixFor
+  , parserTarget
   , current
   , peek
   , lookahead
@@ -33,11 +35,12 @@ import Control.Monad (ap, when, void)
 import Data.Text (Text)
 import HairyCairo.Front.Syntax (Ident (..))
 import HairyCairo.Front.Syntax.Token
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
 
 -- Byte offset after the last token, count of original tokens consumed and
 -- remaining stream. Keeping the count avoids repeatedly measuring the tail
 -- while matching long lists of expression fragments.
-data Cursor = Cursor !Int !Int [Token]
+data Cursor = Cursor !CairoTarget !Int !Int [Token]
 
 newtype Parser a = Parser {step :: Cursor -> Either SyntaxError (a, Cursor)}
 
@@ -57,33 +60,39 @@ instance Monad Parser where
 
 -- | A declarative macro's expr fragment ends at the first token that the
 -- grammar did not consume. Only this prefix interface permits trailing tokens.
-runPrefix :: Parser a -> [Token] -> Either SyntaxError (a, Int)
-runPrefix p ts = do
-  (value, Cursor _ count _) <- step p (Cursor 0 0 ts)
+runPrefixFor :: CairoTarget -> Parser a -> [Token] -> Either SyntaxError (a, Int)
+runPrefixFor target p ts = do
+  (value, Cursor _ _ count _) <- step p (Cursor target 0 0 ts)
   pure (value, count)
 
 -- | Accept either a lexer stream or a slice of macro tokens with no EOF marker.
 -- A stray EOF in the middle of a stream must never truncate a macro expansion.
 runParser :: Parser a -> [Token] -> Either SyntaxError a
-runParser p ts = do
-  (x, Cursor _ _ rest) <- step p (Cursor 0 0 ts)
+runParser = runParserFor defaultCairoTarget
+
+runParserFor :: CairoTarget -> Parser a -> [Token] -> Either SyntaxError a
+runParserFor target p ts = do
+  (x, Cursor _ _ _ rest) <- step p (Cursor target 0 0 ts)
   case rest of
     [] -> pure x
     [Token TEndOfFile _ _] -> pure x
     t : _ -> Left (SyntaxError "FE-SYN-2" (tokSpan t) "unexpected trailing tokens")
 
 current :: Parser Token
-current = Parser $ \s@(Cursor n _ ts) ->
+current = Parser $ \s@(Cursor _ n _ ts) ->
   let t = case ts of
         [] -> Token TEndOfFile "" (Span n n)
         next : _ -> next
    in Right (t, s)
 
+parserTarget :: Parser CairoTarget
+parserTarget = Parser $ \s@(Cursor target _ _ _) -> Right (target,s)
+
 peek :: Parser TokenKind
 peek = tokKind <$> current
 
 lookahead :: Parser (TokenKind, TokenKind)
-lookahead = Parser $ \s@(Cursor _ _ ts) ->
+lookahead = Parser $ \s@(Cursor _ _ _ ts) ->
   let pair = case ts of
         a : b : _ -> (tokKind a, tokKind b)
         [a] -> (tokKind a, TEndOfFile)
@@ -91,18 +100,18 @@ lookahead = Parser $ \s@(Cursor _ _ ts) ->
    in Right (pair, s)
 
 advance :: Parser Token
-advance = Parser $ \s@(Cursor _ count ts) -> case ts of
-  t : rest | tokKind t /= TEndOfFile -> Right (t, Cursor (spanEnd (tokSpan t)) (count + 1) rest)
+advance = Parser $ \s@(Cursor target _ count ts) -> case ts of
+  t : rest | tokKind t /= TEndOfFile -> Right (t, Cursor target (spanEnd (tokSpan t)) (count + 1) rest)
   _ -> step (unexpected "a token") s
 
 -- | In specific grammar positions the scanner's longest match splits into
 -- two ASCII punctuation marks, e.g. a generic '>' and an assignment '='.
 splitToken :: TokenKind -> TokenKind -> TokenKind -> Parser ()
-splitToken fused left right = Parser $ \s@(Cursor n count ts) -> case ts of
+splitToken fused left right = Parser $ \s@(Cursor target n count ts) -> case ts of
   Token k _ (Span a b) : rest | k == fused ->
     let first = Token left (tokenKindText left) (Span a (min (a + 1) b))
         second = Token right (tokenKindText right) (Span (min (a + 1) b) b)
-     in Right ((), Cursor n (count - 1) (first : second : rest))
+     in Right ((), Cursor target n (count - 1) (first : second : rest))
   _ -> Right ((), s)
 
 consume :: TokenKind -> Parser Bool
@@ -127,7 +136,7 @@ position :: Parser Int
 position = spanStart . tokSpan <$> current
 
 through :: Int -> Parser Span
-through start = Parser $ \s@(Cursor end _ _) -> Right (Span start (max start end), s)
+through start = Parser $ \s@(Cursor _ end _ _) -> Right (Span start (max start end), s)
 
 -- | Attach the range of all tokens consumed by the enclosed production.
 located :: Parser (Span -> a) -> Parser a

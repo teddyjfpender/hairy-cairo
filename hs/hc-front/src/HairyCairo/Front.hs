@@ -4,7 +4,7 @@
 module HairyCairo.Front
   ( FrontError (..), parseCairo, compileCairo, compileCairoWithSources, compileCairoWithEstimator, compileSource, compileCrate
   , checkCrate, compileWithCorelib, renderFrontError, unsupported
-  , CairoTarget (..), defaultCairoTarget, compileSourceFor, compileCairoFor, compileCairoWithEstimatorFor
+  , CairoTarget (..), defaultCairoTarget, parseCairoFor, compileSourceFor, compileCairoFor, compileCairoWithEstimatorFor
   ) where
 
 import Data.Bifunctor (first)
@@ -12,15 +12,15 @@ import Data.Text (Text)
 import HairyCairo.Front.Core qualified as Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Expand (expandWith)
-import HairyCairo.Front.Lower (lower, lowerFor)
+import HairyCairo.Front.Lower (lowerFor)
 import HairyCairo.Front.Mono (monomorphise)
-import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
+import HairyCairo.Front.Parser (SyntaxError (..), parseCairo, parseCairoFor)
 import HairyCairo.Front.Resolve (Index, collect, collectWithCorelib)
-import HairyCairo.Front.Resolve.Corelib (loadCorelibWithSources)
-import HairyCairo.Front.Resolve.Project (loadProjectWith, projectSources)
+import HairyCairo.Front.Resolve.Corelib (loadCorelibWithSourcesFor)
+import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
 import HairyCairo.Front.Sierra (generate)
 import HairyCairo.Front.Syntax (Span)
-import HairyCairo.Front.Syntax.Crate (Crate, sourceCrate)
+import HairyCairo.Front.Syntax.Crate (Crate (crateTarget), sourceCrate)
 import HairyCairo.Sierra.Program (Program)
 import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 import System.Environment (lookupEnv)
@@ -35,15 +35,15 @@ checkWith :: Bool -> Crate Span -> Either FrontError Core.Program
 checkWith gas crate = first fromSyntax (expandWith gas crate) >>= collect >>= monomorphise
 
 compileCrate :: Crate Span -> Bool -> Either FrontError Program
-compileCrate crate gas = checkWith gas crate >>= lower gas >>= generate
+compileCrate crate gas = checkWith gas crate >>= lowerFor (crateTarget crate) Nothing gas >>= generate
 
 compileSource :: Text -> Bool -> Either FrontError Program
 compileSource = compileSourceFor defaultCairoTarget
 
 compileSourceFor :: CairoTarget -> Text -> Bool -> Either FrontError Program
 compileSourceFor target source gas = do
-  tree <- first fromSyntax (parseCairo source)
-  checkWith gas (sourceCrate "program.cairo" source tree) >>= lowerFor target Nothing gas >>= generate
+  tree <- first fromSyntax (parseCairoFor target source)
+  compileCrate (sourceCrate "program.cairo" source tree) {crateTarget = target} gas
 
 compileCairo :: FilePath -> Bool -> IO (Either FrontError Program)
 compileCairo = compileCairoFor defaultCairoTarget
@@ -65,10 +65,10 @@ compileCairoWithEstimator = compileCairoWithEstimatorFor defaultCairoTarget
 compileCairoWithEstimatorFor :: CairoTarget -> Maybe (Program -> Maybe [Int]) -> FilePath -> Bool
                              -> IO (Either FrontError ([FilePath],Program))
 compileCairoWithEstimatorFor target estimator path gas = do
-  tree <- loadProjectWith gas path
+  tree <- loadProjectFor target gas path
   library <- lookupEnv "HC_CORELIB" >>= \case
     Nothing -> pure (Right Nothing)
-    Just _ -> fmap Just <$> loadCorelibWithSources gas
+    Just _ -> fmap Just <$> loadCorelibWithSourcesFor target gas
   pure $ do
     crate <- first fromSyntax tree
     core <- library
@@ -82,4 +82,4 @@ compileCairoWithEstimatorFor target estimator path gas = do
 compileWithCorelib :: Index -> Crate Span -> Bool -> Either FrontError Program
 compileWithCorelib idx crate gas = do
   expanded <- first fromSyntax (expandWith gas crate)
-  collectWithCorelib idx expanded >>= monomorphise >>= lower gas >>= generate
+  collectWithCorelib idx expanded >>= monomorphise >>= lowerFor (crateTarget crate) Nothing gas >>= generate

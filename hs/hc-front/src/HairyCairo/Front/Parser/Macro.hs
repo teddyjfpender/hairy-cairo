@@ -10,6 +10,7 @@ import Data.Maybe (isJust)
 import HairyCairo.Front.Parser.Stream
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Token
+import HairyCairo.Sierra.Target (CairoTarget (..))
 
 delimiters :: Delim -> (TokenKind, TokenKind)
 delimiters = \case
@@ -68,25 +69,27 @@ macroRules = wrapped TLBrace TRBrace (manyUntil TRBrace rule)
   where
     rule = located $ do
       lhs <- group element
-      checkFirstParameter True (snd lhs)
+      checkParameters True (snd lhs)
       expect TMatchArrow
       rhs <- wrapped TLBrace TRBrace (manyUntil TRBrace element)
-      checkFirstParameter False rhs
+      checkParameters False rhs
       expect TSemicolon
       pure (\a -> MacroRule a lhs rhs)
 
--- The pinned parser clears its rule/expansion context on encountering the first
--- parameter, even in a nested group. Expansion checks all bindings separately.
-checkFirstParameter :: Bool -> [MacroElement Span] -> Parser ()
-checkFirstParameter _ [] = pure ()
-checkFirstParameter lhs (e : es) = case e of
+-- Cairo 2.19 clears the rule context after the first parameter. As of
+-- 2.22 all nested groups retain it through the end of the rule.
+checkParameters :: Bool -> [MacroElement Span] -> Parser ()
+checkParameters _ [] = pure ()
+checkParameters lhs (e : es) = case e of
   MEParam a _ kind
     | lhs && not (isJust kind) -> reject "FE-SYN-5" a "missing matcher kind"
     | not lhs && isJust kind -> reject "FE-SYN-5" a "unexpected kind in expansion"
-    | otherwise -> pure ()
-  MESubtree _ _ children -> checkFirstParameter lhs (children ++ es)
-  MERepetition _ children _ _ -> checkFirstParameter lhs (children ++ es)
-  METoken {} -> checkFirstParameter lhs es
+    | otherwise -> parserTarget >>= \case
+        Cairo219 -> pure ()
+        Cairo222 -> checkParameters lhs es
+  MESubtree _ _ children -> checkParameters lhs (children ++ es)
+  MERepetition _ children _ _ -> checkParameters lhs (children ++ es)
+  METoken {} -> checkParameters lhs es
 
 element :: Parser (MacroElement Span)
 element = located $ peek >>= \case
