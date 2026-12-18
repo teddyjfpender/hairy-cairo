@@ -1,9 +1,10 @@
 //! `hc`: the production compiler's command line.
 //!
-//! Each subcommand has a Haskell twin in `hc-hs` with byte-identical output, which `hc-conform`
+//! Sierra compilation has a Haskell twin in `hc-hs` with byte-identical output, which `hc-conform`
 //! uses for differential testing. `compile` exits 3 when the program lies outside the supported
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
+mod bundle;
 mod output;
 
 use std::collections::BTreeMap;
@@ -55,6 +56,26 @@ enum Command {
         casm: Option<PathBuf>,
         #[command(flatten)]
         options: Backend,
+    },
+    /// Build unmetered CASM with replayable evidence for every rewrite.
+    Optimize {
+        /// Cairo file, project, or versioned Sierra JSON with --sierra.
+        source: PathBuf,
+        /// New directory for the executable, inputs and evidence.
+        #[arg(short = 'o')]
+        out: PathBuf,
+        #[command(flatten)]
+        options: bundle::Options,
+    },
+    /// Check an optimization bundle against an independently supplied source.
+    Verify {
+        /// Directory written by hc optimize.
+        bundle: PathBuf,
+        /// Trusted Cairo file, project, or versioned Sierra JSON with --sierra.
+        #[arg(long)]
+        against: PathBuf,
+        #[command(flatten)]
+        options: bundle::Options,
     },
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
@@ -122,13 +143,8 @@ struct FrontInput {
     sources: Vec<PathBuf>,
 }
 
-/// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
-fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput, Failure> {
-    let (var, command, subcommand) = match mode {
-        Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
-        Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
-    };
-    let exe = std::env::var_os(var).map_or_else(
+fn tool(var: &str, command: &str) -> PathBuf {
+    std::env::var_os(var).map_or_else(
         || {
             if let Ok(mut sibling) = std::env::current_exe() {
                 sibling.set_file_name(command);
@@ -139,7 +155,16 @@ fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput
             PathBuf::from(command)
         },
         PathBuf::from,
-    );
+    )
+}
+
+/// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
+fn frontend_bytes(source: &Path, mode: Frontend, gas: bool) -> Result<FrontInput, Failure> {
+    let (var, command, subcommand) = match mode {
+        Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
+        Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
+    };
+    let exe = tool(var, command);
     if matches!(mode, Frontend::Upstream) {
         let version = Process::new(&exe)
             .arg("version")
@@ -285,6 +310,10 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::CompileCairo { source, out, frontend, text, casm, options } => {
             compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
+        }
+        Command::Optimize { source, out, options } => bundle::run(&source, &out, &options, false)?,
+        Command::Verify { bundle, against, options } => {
+            bundle::run(&against, &bundle, &options, true)?;
         }
         Command::AssembleIr { path, out } => {
             let bytes =

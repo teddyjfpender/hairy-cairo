@@ -43,6 +43,38 @@ checker replay establishes whether an optimisation is accepted.
 The [benchmark board](bench/board/BOARD.md) measures checked
 rewrites and records their limits.
 
+## Build and verify optimized code
+
+For off-chain use, the Rust driver can run the Haskell optimizer and require
+a Lean check on every selected rewrite. Build the tools as above. Choose a
+new output directory for each build.
+
+```sh
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
+export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
+export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
+export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+src=bench/o1/workloads/felt_loop.cairo
+rs/target/release/hc optimize "$src" --no-gas --require-complete --require-rewrite -o build/loop
+rs/target/release/hc verify build/loop --against "$src" --no-gas --require-complete --require-rewrite
+build/runners/release/o2-run run build/loop/base.sierra.json --casm build/loop/output.ir.json --arg 1000
+```
+
+The executable is `output.casm.json`. The runner uses the same instructions in
+`output.ir.json`. The [bundle format](docs/adr/0020-checked-builds.md)
+records every accepted pass and each lowering's proof scope. Replay needs
+the checker, the compiler and your own trusted source. Pass `--sierra` to
+both commands to start from versioned Sierra JSON, or `--frontend upstream`
+to explicitly use the pinned Cairo front end.
+
+Without `--require-complete`, a partial certificate leaves its unproved
+statements as assumptions. Without `--require-rewrite`, the driver can keep
+the original code, including for programs with constant data segments or
+extended opcodes that lack structured IR. The driver requires `--no-gas`.
+Use ordinary compilation for metered code.
+
 ## What verification covers
 
 **Read the scope in the checker verdict.** The whole-program Lean theorem

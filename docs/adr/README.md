@@ -24,3 +24,5 @@ except to mark them superseded.
 | [0017](0017-unroll.md) | Unrolling unmetered loops that use builtins | Accepted |
 | [0018](0018-system-records.md) | Certify the caller side of Starknet System records | Proposed |
 | [0019](0019-optimizer-layout.md) | Validate the executable layout before lifting CASM | Accepted |
+| [0020](0020-checked-builds.md) | Replayable off-chain compiler output | Accepted |
+| [0021](0021-priced-gas.md) | Bind builtin counts to verifier-supplied gas prices | Proposed |
