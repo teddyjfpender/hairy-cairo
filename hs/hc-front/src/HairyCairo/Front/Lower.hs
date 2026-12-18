@@ -413,6 +413,17 @@ intrinsic op gs t raw xs = do
       oneEffect bs name = do
         [v] <- effect bs (plain name) xs [t]
         pure v
+      -- Iterator::next mutates its one-field wrapper separately on
+      -- success and exhaustion. Rebuild inside the split so a following
+      -- match can branch on the pop result without first boxing an Option.
+      popReceiver wrapper value = do
+        owner <- ref
+        case firstTy of
+          App tag _ | tag == wrapper -> do
+            [field] <- deconstruct value
+            inner <- varType field
+            pure (inner,field,\next -> construct firstTy [next] >>= setVar owner)
+          _ -> pure (firstTy,value,setVar owner)
       arrayInput = arraySnapshot firstTy
       unwrap a failArm = enumCase a [pure, failArm]
   case (op,t,xs) of
@@ -515,13 +526,13 @@ intrinsic op gs t raw xs = do
       split [rc] (typed "array_slice" item) [sa,i,len]
         [ ([TySnapshot (array item)], construct t), ([], const (panic "Index out of bounds"))]
     ("array_pop_front",App "Option" item,[a]) -> do
-      v <- ref
-      split [] (typed "array_pop_front" item) [a]
+      (_,current,replace) <- popReceiver "ArrayIter" a
+      split [] (typed "array_pop_front" item) [current]
         [ ([array item,box item], \vs -> do
              [a',b] <- pure vs
-             setVar v a'
+             replace a'
              one (typed "unbox" item) [b] item >>= some)
-        , ([array item], \vs -> do [a'] <- pure vs; setVar v a'; none)]
+        , ([array item], \vs -> do [a'] <- pure vs; replace a'; none)]
     ("array_pop_front_consume",App "Option" pair,[a]) | App "Array" item <- firstTy ->
       split [] (typed op item) [a]
         [ ([array item,box item], \vs -> do
@@ -530,10 +541,10 @@ intrinsic op gs t raw xs = do
              construct pair [a',x] >>= some)
         , ([], const none)]
     (_,App "Option" snap,[a]) | op `elem` ["span_pop_front","span_pop_back"] -> do
-      (item,sa) <- arrayInput a
-      v <- ref
+      (spanTy,current,update) <- popReceiver "SpanIter" a
+      (item,sa) <- arraySnapshot spanTy current
       let lib = if op == "span_pop_front" then "array_snapshot_pop_front" else "array_snapshot_pop_back"
-          replace sa' = construct firstTy [sa'] >>= setVar v
+          replace sa' = construct spanTy [sa'] >>= update
           arr = TySnapshot (array item)
       split [] (typed lib item) [sa]
         [ ([arr,box snap], \vs -> do
