@@ -499,6 +499,18 @@ numeric :: Text -> Ty -> [LVar] -> Build LVar
 numeric op t xs = case (op,xs) of
   ("eq",[a,b]) -> equal a b
   ("ne",[a,b]) -> equal a b >>= invert
+  ("byte_index_inc",[index]) ->
+    checkedStep "add" (bounded 0 30) (0,30) index (unitValue >>= enum t 1) (enum t 0)
+  ("byte_count",[full,partial]) -> do
+    -- The two bounded operations do not overflow even when the final
+    -- length would fail its usize conversion.
+    let maximumFull = (2 ^ (32 :: Int) - 1) * 31
+        len = bounded 0 maximumFull
+        size = bounded 0 (maximumFull + 30)
+    width <- literalValue (bounded 31 31) 31
+    whole <- one (Op "bounded_int_mul" [Type usize,Type (bounded 31 31)]) [full,width] len
+    total <- one (Op "bounded_int_add" [Type (bounded 0 30),Type len]) [partial,whole] size
+    convert usize total pure (panic "Option::unwrap failed.")
   ("lt",[a,b]) -> less a b
   ("gt",[a,b]) -> less b a
   ("ge",[a,b]) -> less a b >>= invert

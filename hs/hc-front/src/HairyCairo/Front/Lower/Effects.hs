@@ -146,7 +146,7 @@ effects e = case exprKind e of
         check = (math && integer && not checkedStep && (op /= "wide_mul" || ty `elem` [uint 128,uint 256]))
              || (op `elem` ["array_get","array_at"] && isNothing (arrayFront op args))
              || op `elem` ["withdraw_gas","int_range_try_new","array_slice","array_try_slice","u512_div","inv_mod","div_mod_n","mul_mod_n","bounded_int_div_rem","multi_pop_back","multi_pop_front"
-                          ,"append_byte","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
+                          ,"append_byte","byte_count","byte_array_at","byte_at","storage_base_address_from_felt252","gas_reserve_create"]
              || (op == "try_into" && case (exprTy e,args) of
                    (App "Option" (App "NonZero" _),_) -> False
                    (App "Option" (TySnapshot (App "Box" (TyFixedArray _ _))),[Expr (App "Span" _) _ _]) -> False
@@ -170,7 +170,7 @@ effects e = case exprKind e of
         canPanic = (arithmetic && integer && not safeDivisor) || (op == "div" && ty == Named "qm31")
           || (op == "div_rem" && case integerWidth ty of Just (True,_) -> True; _ -> False)
           || op `elem` ["circuit_next","circuit_done","execution_info","secp_generator","withdraw_gas","panic_with_felt252","assert","unwrap","unwrap_err","unwrap_syscall","expect","array_at","array_slice"
-                       ,"nullable_deref","byte_at","byte_array_at","append_byte"]
+                       ,"nullable_deref","byte_at","byte_array_at","append_byte","byte_count"]
     in (Set.fromList builtins, canPanic)
   _ -> (mempty, False)
 

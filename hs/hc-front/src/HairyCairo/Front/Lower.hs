@@ -167,6 +167,14 @@ expression (Expr ty sp kind) = at sp $ case kind of
     , wrapper == op, Just c <- constantExpr x -> do
         ptr <- one (Op "const_as_box" [Type c,Value 0]) [] (box item)
         if op == "Box" then pure ptr else one (typed "nullable_from_box" item) [ptr] ty
+  -- A literal fallback has no observable side effects. Pass the two
+  -- continuations straight to TryInto and avoid boxing an Option here.
+  EIntrinsic "unwrap_or" _ [Expr _ _ (EIntrinsic "try_into" _ [x]), Expr _ _ (ELit n)]
+    | nameOf (exprTy x) /= "Span" -> case literalTry ty x of
+        Just answer -> literalValue ty (maybe n id answer)
+        Nothing -> do
+          v <- expression x
+          convert ty v pure (literalValue ty n)
   EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
     v <- expression value
     enumCase v [pure,const (expression fallback)]
@@ -563,7 +571,7 @@ intrinsic op gs t raw xs = do
     ("default",Named "ByteArray",[]) -> do
       dataWords <- arrayOf (Named "bytes31") []
       pending <- literalValue felt 0
-      len <- literalValue usize 0
+      len <- literalValue (bounded 0 30) 0
       construct t [dataWords,pending,len]
     ("default",Named "Formatter",[]) -> do
       buf <- intrinsic "default" [] (Named "ByteArray") [] []

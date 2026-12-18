@@ -101,7 +101,7 @@ build prog s method t q = do
       _ -> desnap (App "Span" u) (snap i)
     fields = shape (progTypes prog) t
     each xs f = zipWith f [0 ..] (map snd xs)
-    scalar = t == felt || nameOf t `elem` ["bytes31","ContractAddress","ClassHash","StorageAddress"]
+    scalar = t == felt || nameOf t `elem` ["bytes31","ContractAddress","ClassHash","StorageAddress","BoundedInt"]
       || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
     write bad = case t of
       App n u | n `elem` ["Array","Span"] ->
@@ -147,6 +147,23 @@ build prog s method t q = do
             body = branch unit (op "eq" bool [count,lit felt 0]) breakLoop (seqE append advance)
         in pure $ bind 2 (readChild felt 4) (bind 3 (op "array_new" (array u) [])
                   (seqE (loop body) (some value)))
+      -- ByteArray's partial word must fit the declared byte count.
+      -- Consume all three fields before checking this invariant.
+      Named "ByteArray" ->
+        let wordsTy = array (Named "bytes31")
+            lenTy = bounded 0 30
+            dataWords = ident wordsTy 4
+            pending = ident felt 5
+            size = ident lenTy 6
+            size32 = op "upcast" usize [size]
+            word = op "into" (uint 256) [pending]
+            bound = match (uint 256) size32
+              ([MatchArmC (PLit n) (lit (uint 256) (256 ^ n)) | n <- [0..29]] <>
+               [MatchArmC PWild (lit (uint 256) (256 ^ (30 :: Int)))])
+            valid = op "lt" bool [word,bound]
+            value = Expr t s (ETuple [dataWords,pending,size])
+        in pure $ bind 4 (readChild wordsTy 7) (bind 5 (readChild felt 8) (bind 6 (readChild lenTy 9)
+             (branch (option t) valid (some value) none)))
       Named "felt252" -> pure (some next)
       Named "bool" -> pure (some (op "ne" bool [next,lit felt 0]))
       _ | scalar -> pure (op "try_into" (option t) [next])

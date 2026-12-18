@@ -552,6 +552,34 @@ def generate(seed: int):
             panic!("{}", value);
         }""", tuple((2**(8*n) - 1, n) for n in (0, 1, 7, 8, 9, 15, 16, 22, 30, 31))
                  + ((0, 32), (0, 2**32 - 1)))
+    yield Case("bytearray_pending_decode", """
+        fn main(word: felt252, len: felt252) -> (bool, usize) {
+            let mut s = array![0, word, len, 7].span();
+            let value = Serde::<ByteArray>::deserialize(ref s);
+            (value.is_some(), s.len())
+        }""", ((0, 0), (1, 0), (255, 1), (256, 1), (65535, 2), (65536, 2),
+               (2**240-1, 30), (2**240, 30), (1, 31), (1, PRIME-1), (PRIME-1, 30)))
+    yield Case("bytearray_pending_data", """
+        fn main(first: felt252, word: felt252) -> (bool, usize) {
+            let mut s = array![1, first, word, 2, 7].span();
+            let value = Serde::<ByteArray>::deserialize(ref s);
+            (value.is_some(), s.len())
+        }""", ((0, 0), (2**248-1, 65535), (2**248, 2), (PRIME-1, 0), (0, 65536)))
+    yield Case("bytearray_index_extreme", """
+        fn main(i: u32) -> Option<u8> {
+            let text: ByteArray = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789";
+            text.at(i)
+        }""", unary(0, 1, 30, 31, 32, 34, 35, 36, 2**32-1))
+    yield Case("bytearray_loop_entry", """
+        fn main(n: u32) -> (u32, u8) {
+            let mut text: ByteArray = "abcd";
+            let mut i = 0;
+            while i < n {
+                text.append_byte((i % 26).try_into().unwrap());
+                i += 1;
+            };
+            (text.len(), text[0])
+        }""", unary(0, 1, 26, 27, 28, 58, 59))
     yield Case("bytearray_join", """
         fn main(n: usize) -> (bool, bool, usize, u8, u8) {
             let mut left: ByteArray = "xyz";

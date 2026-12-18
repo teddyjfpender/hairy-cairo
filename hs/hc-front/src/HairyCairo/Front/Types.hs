@@ -252,7 +252,7 @@ shape types = \case
   App2 "Zip" x y -> Just (False, [("a",x),("b",y)])
   App2 "Peekable" t item -> Just (False, [("iter",t),("peeked",option (option item))])
   App2 "Chain" x y -> Just (True, [("Both",TyTuple [x,y]),("Second",y)])
-  Named "ByteArray" -> Just (False, [("data", array (Named "bytes31")), ("pending_word", felt), ("pending_word_len", usize)])
+  Named "ByteArray" -> Just (False, [("data", array (Named "bytes31")), ("pending_word", felt), ("pending_word_len", bounded 0 30)])
   t | Just fields' <- executionFields t -> Just (False, fields')
   TyCon q as ->
     let specialize vs ms = map (fmap (substitute (Map.fromList (zip vs (typedArgs as))))) ms

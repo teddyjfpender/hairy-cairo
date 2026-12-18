@@ -317,7 +317,7 @@ expression env raw = case raw of
         -- They are not source literals of the otherwise opaque bytes31 type.
         full = [Expr wordTy s (ELit (shortStringBytes w)) | w <- ws]
     pending <- number s felt (shortStringBytes remBytes)
-    size <- number s usize (toInteger (BS.length remBytes))
+    size <- number s (bounded 0 30) (toInteger (BS.length remBytes))
     target <- stringLiteral s
     pure (Expr target s (EConstruct (QualName ["ByteArray"]) [intrinsic s "array_init" (array wordTy) full, pending, size]))
   S.EFalse _ -> pure (truth False)

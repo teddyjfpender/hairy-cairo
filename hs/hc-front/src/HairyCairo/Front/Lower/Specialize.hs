@@ -15,12 +15,13 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Numeric (literalTry)
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Registry (primeP)
 
-type Known = Map VarId Integer
-data Fact = Scalar Integer | EmptyArray
+type Known = Map VarId Fact
+data Fact = Scalar Integer | EmptyArray | Product [(Ty,Fact)]
   deriving stock (Eq, Ord)
 type Choice = [Maybe Fact]
 type Request = (QualName,Choice)
@@ -37,7 +38,7 @@ invalidate e known = foldl' remove known (descendants e)
     remove m _ = m
 
 scalar :: Ty -> Bool
-scalar t | t == felt = True
+scalar t | t == felt || t == bounded 0 30 = True
 scalar t = case integerWidth t of
   Just (_,w) -> w <= 128
   Nothing -> False
@@ -49,7 +50,21 @@ literal _ = Nothing
 -- Checked integer expressions fold only when the exact result fits in
 -- the target type. A failing expression keeps its normal panic path.
 arithmetic :: Expr -> Expr
+arithmetic (Expr t sp (EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [a])]))
+  | scalar t, Just (Just n) <- literalTry t a = Expr t sp (ELit n)
+arithmetic (Expr t sp (EIntrinsic "upcast" _ [Expr src _ (ELit n)]))
+  | nameOf src == "BoundedInt", Just (lo,hi) <- integerRange src, Just (lo',hi') <- integerRange t
+  , lo' <= lo, lo <= n, n <= hi, hi <= hi' = Expr t sp (ELit (if t == felt then n `mod` primeP else n))
+arithmetic (Expr t sp (EIntrinsic "bounded_int_div_rem" _ [Expr lhs _ (ELit x), Expr (App "NonZero" rhs) _ (ELit y)]))
+  | TyTuple [qTy,rTy] <- t, y > 0, x >= 0
+  , let (q,r) = x `quotRem` y
+        fits ty n = case integerRange ty of
+          Just (lo,hi) -> lo <= n && n <= hi
+          Nothing -> False
+  , fits lhs x, fits rhs y, fits qTy q, fits rTy r =
+      Expr t sp (ETuple [Expr qTy sp (ELit q), Expr rTy sp (ELit r)])
 arithmetic (Expr t sp (EIntrinsic "into" _ [a]))
+  | t == Named "bytes31", Just (Just n) <- literalTry t a = Expr t sp (ELit n)
   | t == felt, Just (_,w) <- integerWidth (exprTy a), w <= 128
   , Just n <- literal a = Expr t sp (ELit (n `mod` primeP))
 arithmetic e@(Expr t sp (EIntrinsic op _ [a,b]))
@@ -108,7 +123,7 @@ foldScalars = simplify Map.empty
 -- never into the RHS or through an unproved control-flow join.
 afterWrite :: Expr -> Known -> Known
 afterWrite (Expr _ _ (EAssign v rhs)) known
-  | Just n <- literal rhs = Map.insert v n known
+  | Just n <- literal rhs = Map.insert v (Scalar n) known
 afterWrite (Expr _ _ (ESeq first second)) known =
   afterWrite second (afterWrite first known)
 afterWrite (Expr _ _ (EIf test yes no)) known =
@@ -136,15 +151,34 @@ continuations alternatives known =
       EMatch _ arms -> all (\(MatchArmC _ x) -> terminal x) arms
       _ -> False
 
+-- A linear product still has to be unpacked. Propagate only facts
+-- about the individual fields, preserving the original binding.
+bindFact :: Pattern -> Fact -> Known -> Known
+bindFact (PBind v) value = Map.insert v value
+bindFact (PTuple ps) (Product fs) = bindFields ps fs
+bindFact (PStruct _ ps) (Product fs) = bindFields ps fs
+bindFact _ _ = id
+
+bindFields :: [Pattern] -> [(Ty,Fact)] -> Known -> Known
+bindFields ps fs known = foldl' (\acc (p,(_,value)) -> bindFact p value acc) known (zip ps fs)
+
+knownValue :: Known -> Expr -> Maybe Fact
+knownValue known (Expr _ _ (EVar v)) = Map.lookup v known
+knownValue _ (Expr (App "NonZero" t) _ (ELit n))
+  | n > 0, nameOf t == "BoundedInt" = Just (Scalar n)
+knownValue _ (Expr t _ (ELit n)) | nameOf t == "BoundedInt" = Just (Scalar n)
+knownValue facts (Expr _ _ (ETuple es))
+  | not (null es), all ((== "BoundedInt") . nameOf . exprTy) es =
+      Product <$> traverse (\e -> (,) (exprTy e) <$> knownValue facts e) es
+knownValue _ e = Scalar <$> literal e
+
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of
-  EVar v | Just n <- Map.lookup v known -> e {exprKind = ELit n}
+  EVar v | Just (Scalar n) <- Map.lookup v known -> e {exprKind = ELit n}
   ELet p rhs body ->
     let value = simplify known rhs
         next = afterWrite value known
-        facts = case (p,literal value) of
-          (PBind v, Just n) -> Map.insert v n next
-          _ -> next
+        facts = maybe next (\fact -> bindFact p fact next) (knownValue known value)
     in e {exprKind = ELet p value (simplify facts body)}
   ESeq before after ->
     let first = simplify known before
@@ -152,8 +186,20 @@ simplify known e = arithmetic $ case exprKind e of
   -- If any child mutates a binding, don't assume its old value within
   -- siblings. EAssign reads its RHS before writing the destination.
   EAssign v rhs -> e {exprKind = EAssign v (simplify known rhs)}
-  EMatch x arms -> e {exprKind = EMatch (simplify known x)
-     [MatchArmC p (simplify (invalidate x known) body) | MatchArmC p body <- arms]}
+  EMatch x arms ->
+    let test = simplify known x
+        choose k v = case [Expr (exprTy e) (exprSpan x) (ELet pat v body)
+                          | MatchArmC (PVariant _ index pat) body <- arms, k == index] of
+          [branch] -> Just (simplify known branch)
+          _ -> Nothing
+        normal = e {exprKind = EMatch test
+          [MatchArmC p (simplify (invalidate x known) body) | MatchArmC p body <- arms]}
+    in case exprKind test of
+      EIntrinsic "byte_index_inc" _ [len] | Just n <- literal len ->
+        let selected = if n == 30 then choose 1 (Expr unit (exprSpan x) (ETuple []))
+                       else choose 0 (len {exprKind = ELit (n+1)})
+        in maybe normal id selected
+      _ -> normal
   EIf cond yes no ->
     let next = invalidate cond known
         test = simplify known cond
@@ -170,13 +216,16 @@ instantiateFn fn choice =
   let body = fnBody fn
       sp = exprSpan body
       bound = [(p,value) | (p,Just value) <- zip (fnParams fn) choice]
-      facts = Map.fromList [(paramVar p,n) | (p,Scalar n) <- bound]
+      facts = Map.fromList [(paramVar p,value) | (p,value) <- bound]
       spelling (Scalar n) = decimal n
       spelling EmptyArray = "array![]"
+      spelling (Product fs) = "{ " <> T.intercalate ", " (map (spelling . snd) fs) <> " }"
+      materialize (t,value) = Expr t sp $ case value of
+        Scalar n -> ELit n
+        EmptyArray -> EIntrinsic "array_new" [] []
+        Product fs -> ETuple (map materialize fs)
       initVar (p,value) rest =
-        let rhs = Expr (paramTy p) sp $ case value of
-              Scalar n -> ELit n
-              EmptyArray -> EIntrinsic "array_new" [] []
+        let rhs = materialize (paramTy p,value)
             assign = Expr unit sp (EAssign (paramVar p) rhs)
         in Expr (exprTy rest) sp (ESeq assign rest)
       name = QualName [nameText (fnName fn) <> "{" <>
@@ -211,10 +260,19 @@ siteValues previous fn = case previous of
     -- Moving a segment allocation into a specialised body is valid only
     -- when its sole use passes ownership directly to that call.
     count = useCount fn
-    own ss = Map.fromList [(v,Scalar n)
-              | Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v] <- ss
-              , scalar t]
-          <> Map.fromList [(v,EmptyArray) | Invoke (Op "array_new" _) [] [v] <- ss, count v == 1]
+    own = foldl' collect Map.empty
+    collect table (Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v])
+      | scalar t = Map.insert v (Scalar n) table
+    collect table (Invoke (Op "array_new" _) [] [v])
+      | count v == 1 = Map.insert v EmptyArray table
+    collect table (Invoke (Op "struct_construct" [Type t]) fields [v])
+      | t `elem` [Named "ByteArray", Named "Formatter"], count v == 1
+      , let field x = (,) <$> (lvarTy <$> Map.lookup x (lfnVars fn)) <*> Map.lookup x table
+      , Just parts <- traverse field fields = Map.insert v (Product parts) table
+    collect table (Invoke (Op "struct_deconstruct" [Type t]) [arg] [v])
+      | t == Named "Formatter", count v == 1
+      , Just (Product [(_,value)]) <- Map.lookup arg table = Map.insert v value table
+    collect table _ = table
     facts = foldl' expand Map.empty (blockOrder fn)
     expand table bid = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> table
@@ -307,10 +365,16 @@ specializeCalls measure lower fns base =
             block bid b = b {lblockStmts = map (rewrite parent (lfnName f) (values bid)) (lblockStmts b)}
             changed = f {lfnBlocks = Map.mapWithKey block (lfnBlocks f)}
             old = useCount f
-            new = useCount changed
-            keep (Invoke (Op "array_new" _) [] [v]) = old v /= 1 || new v /= 0
-            keep _ = True
-            prune b = b {lblockStmts = filter keep (lblockStmts b)}
-        in (changed {lfnBlocks = Map.map prune (lfnBlocks changed)},panics)
+            prune test current =
+              let new = useCount current
+                  keep (Invoke op _ [v]) | test op = old v /= 1 || new v /= 0
+                  keep _ = True
+                  remove b = b {lblockStmts = filter keep (lblockStmts b)}
+              in current {lfnBlocks = Map.map remove (lfnBlocks current)}
+            dropFields = prune (== typed "struct_deconstruct" (Named "Formatter")) changed
+            dropWrapper = prune (== typed "struct_construct" (Named "Formatter")) dropFields
+            dropProducts = prune (== typed "struct_construct" (Named "ByteArray")) dropWrapper
+            dropArrays = prune (\(Op op _) -> op == "array_new") dropProducts
+        in (dropArrays,panics)
       helpers = [visit (Just key) body | (key,body) <- Map.toAscList fresh]
   in if Map.null fresh then Nothing else Just (map (visit Nothing) base <> helpers)

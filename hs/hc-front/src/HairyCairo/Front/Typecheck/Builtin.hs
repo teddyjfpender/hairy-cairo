@@ -282,6 +282,10 @@ builtinCall method env sp q raw args = do
               | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
               | otherwise -> notSupported
         _ -> notSupported
+    ("byte_index_inc",_) | scope env == ["core","native"] ->
+      exact n [bounded 0 30] (option (bounded 0 30))
+    ("byte_count",_) | scope env == ["core","native"] ->
+      exact n [usize,bounded 0 30] usize
     ("append_word", [a,b,c]) -> do
       unifyList sp [a,b,c] [Named "ByteArray",felt,usize]
       byRef "append_word" unit
