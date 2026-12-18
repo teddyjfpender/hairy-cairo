@@ -3,8 +3,14 @@
 //! Cairo). Optimizer binaries and paths mentioned by certificates are never
 //! used when verifying a bundle.
 
+mod branches;
+mod hash_cse;
+mod inline;
+mod narrow;
 mod propose;
 mod store;
+pub(crate) mod traces;
+mod widths;
 
 use std::fs;
 use std::path::{Path, PathBuf};

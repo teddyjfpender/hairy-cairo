@@ -48,3 +48,4 @@ except to mark them superseded.
 | [0042](0042-metered-compaction.md) | Check stack compaction against the original metered program | Accepted |
 | [0043](0043-metered-products.md) | Check a smaller unsigned product under the original gas schedule | Accepted |
 | [0044](0044-metered-division.md) | Check biased singleton division under the original gas schedule | Accepted |
+| [0045](0045-repriced-sierra.md) | Review changed Sierra programs and rederive entry costs | Accepted |

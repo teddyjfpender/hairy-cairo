@@ -59,6 +59,14 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Repackage a versioned Sierra program with the original class ABI and entry points.
+    ClassRepack {
+        source: PathBuf,
+        sierra: PathBuf,
+        /// New contract class file. Existing paths are refused.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
@@ -165,6 +173,21 @@ fn write(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
 }
 
+fn repack(source: &Path, input: &Path, output: &Path) -> Result<()> {
+    use std::io::Write;
+
+    ensure!(output != source && output != input, "output must be distinct from both inputs");
+    ensure!(!output.try_exists()?, "output already exists: {}", output.display());
+    let original =
+        std::fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?)?;
+    // Exclusive creation also rejects dangling symlinks and concurrent writers.
+    std::fs::File::create_new(output)
+        .with_context(|| format!("creating {}", output.display()))?
+        .write_all(&bytes)
+        .with_context(|| format!("writing {}", output.display()))
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -197,9 +220,9 @@ fn main() -> Result<()> {
             std::fs::write(output.join("input.entries.json"), serde_json::to_vec(&input.entries)?)?;
         }
         Command::ClassCasm { source, output } => {
-            let class = std::fs::read(source)?;
-            write(&output, &hc_oracle::backend::recompile_class(&class)?)?;
+            write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
+        Command::ClassRepack { source, sierra, output } => repack(&source, &sierra, &output)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;
             let config = (!no_gas)

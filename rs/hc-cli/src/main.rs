@@ -66,6 +66,8 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
+    /// Remove redundant Sierra jumps, with a new cost schedule and explicit replay.
+    OptimizeSierra(bundle::traces::Options),
     /// Build off-chain CASM with replayable evidence for every rewrite.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
@@ -475,6 +477,7 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, text, casm, options } => {
             compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
         }
+        Command::OptimizeSierra(options) => bundle::traces::run(&options)?,
         Command::Optimize { source, out, options } => bundle::run(&source, &out, &options, false)?,
         Command::Verify { bundle, against, options } => {
             bundle::run(&against, &bundle, &options, true)?;

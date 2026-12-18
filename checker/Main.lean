@@ -218,6 +218,11 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
+        | hc-check sierra-narrow <source> <candidate> <cert> \
+        | hc-check sierra-inline <source> <candidate> <cert> \
+        | hc-check sierra-branches <source> <candidate> <cert> \
+        | hc-check sierra-hash <source> <candidate> <cert> \
+        | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
@@ -273,6 +278,26 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-so", old, new, cert] =>
       match Opt.checkSo (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-narrow", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraNarrow.check (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-inline", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraInline.check (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-branches", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraBranches.check (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-hash", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraHash.check (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-traces", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraTraces.check (← readJson old) (← readJson new) (← readJson cert) with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-o2", old, new, cert] =>

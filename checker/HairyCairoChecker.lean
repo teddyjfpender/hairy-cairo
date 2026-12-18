@@ -18,6 +18,12 @@ import HairyCairoChecker.Opt.Unroll
 import HairyCairoChecker.Opt.O1
 import HairyCairoChecker.Opt.So
 import HairyCairoChecker.Opt.Superopt
+import HairyCairoChecker.Opt.SierraTraces
+import HairyCairoChecker.Opt.SierraInline
+import HairyCairoChecker.Opt.SierraBranches
+import HairyCairoChecker.Opt.SierraHash
+import HairyCairoChecker.Opt.SierraWidths
+import HairyCairoChecker.Opt.SierraNarrow
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoChecker.Opt.Concrete
