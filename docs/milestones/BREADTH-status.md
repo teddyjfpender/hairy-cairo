@@ -5,7 +5,7 @@
 The strongest result is in off-chain execution. Across 131 unmetered programs
 the checked pipeline used 0.6398 times the upstream VM steps by geometric
 mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. All 11 also met the joint limit on steps, memory holes and every
-builtin count in the standalone VM. Only one did so with the stock runner. Metered compatibility is the largest practical gap. At the observed execution transitions, 24 of 55 programs with visible gas counters differed in status or return data.
+builtin count in the standalone VM. Only one did so with the stock runner. Metered compatibility is the largest practical gap. At the observed execution transitions, 19 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
 Cairo with our Haskell front end. The proof counts apply to pinned upstream
@@ -15,7 +15,7 @@ or on-chain readiness.
 
 The full repository gate passed at `1611374`. Focused runs cover the
 [benchmark board](../../bench/board/BOARD.md) with the changes in `65b949f`,
-native gas transitions at `1611374` and [strict publication](../../README.md#choose-the-verification-policy)
+native gas transitions at `05279d7` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry at `bc0ed62`.
 
 ## Source compatibility
@@ -34,22 +34,22 @@ return or panic data to the upstream source compilation.
 | Native unmetered corpus | 99/99 executable outputs matched, including eleven panics |
 | Unsupported unmetered source | Both rejected `boxed_enum_gas` because the reserve API is disabled |
 | Runtime-input workloads | Seven programs, 51 input vectors per mode, all matched |
-| Equal gas and adjacent budget probes when a counter is visible | 31/55 metered corpus programs |
-| Matching runtime resource counts at `1611374` | 50/99 unmetered and 56/100 metered |
-| Sierra equal after declaration renumbering in both modes at `1611374` | 31 corpus programs |
+| Equal gas and adjacent budget probes when a counter is visible | 36/55 metered corpus programs |
+| Matching runtime resource counts at `05279d7` | 57/99 unmetered and 63/100 metered |
+| Sierra equal after declaration renumbering in both modes at `05279d7` | 40 corpus programs |
 | Byte-identical native Sierra in both modes | 0 corpus programs |
-| Project and trait cases | 187 execution, 194 diagnostic and one mode-dependent case agreed at `1611374` |
-| Generated programs, seed 21906 | 1,970 VM comparisons including 338 panics, plus 66 rejection checks |
+| Project and trait cases | 203 execution, 242 diagnostic and one mode-dependent case agreed at `7723c55` |
+| Generated programs, seed 21906 | 2,108 VM comparisons including 360 panics, plus 70 rejection checks |
 | Pinned Scarb workspace | 19 upstream modules and a consumer, 42 VM comparisons, four complete lowerings, 24 expected refusals |
 | Pinned corelib parser | 165/165 files accepted |
 | Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 | Parser cross-checks | 2,209 compiler fixtures, 4,409 mutations and 800 operator pairs matched |
 
 The ordinary comparison uses a starting budget of 2⁴⁰. Of 55 cases with
-visible meters, 31 matched on spend and each adjacent probe. Seven
+visible meters, 36 matched on spend and each adjacent probe. Seven
 cases differed in status or return data near [observed spend](../../bench/portfolio/results/gas.json).
 The stronger [execution transition test](../../bench/portfolio/results/transitions.json)
-found differences on 24. Withdrawals can require gas that a program later
+found differences on 19. Withdrawals can require gas that a program later
 returns. For example, `byte_array` succeeded at 212,670 upstream.
 Native execution panicked at that budget and succeeded at 225,640.
 The previously divergent `array_ops` now succeeded at 141,640 on both paths.
@@ -58,7 +58,10 @@ for the tested inputs. The corpus tests use the actual inputs in
 the test suite. They do not establish type checking of all of corelib,
 support for arbitrary Scarb plugins or compatibility with every Cairo
 project. `--frontend upstream` selects the explicit pinned front end for
-users who need its Sierra or its gas behaviour.
+users who need its Sierra or its gas behaviour. The Rust driver's
+`--frontend compare` policy withholds output on any difference other than
+concrete declaration numbering. The policy was checked across 213
+executable cases from both gas modes and the seven runtime workloads.
 
 ## Backends and verification
 
@@ -90,8 +93,8 @@ the only gap is the dictionary squash at zero-based statement 209 of 423.
 | u128 to u32 guarantees escaping a helper | 4 |
 | Test cheatcodes | 3 |
 
-Native Sierra can contain different calls. At `1611374` its certificates
-were complete for 86 of 100 metered programs and 85 of 99 unmetered programs.
+Native Sierra can contain different calls. At `7723c55` its certificates
+were complete for 88 of 100 metered programs and 87 of 99 unmetered programs.
 These figures describe the lowering of each emitted Sierra program. Partial
 certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
 states the hypotheses and the ill-typed invocation alternative for a complete
