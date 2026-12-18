@@ -3,20 +3,25 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
+import Data.Aeson (Value, encode, object, (.=))
 import Data.ByteString qualified as BS
+import Data.ByteString.Lazy qualified as LBS
 import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import Data.Text.Foreign (lengthWord8)
-import HairyCairo.Front.Expand (expand)
+import HairyCairo.Front.Expand (expand, expandWithReport)
+import HairyCairo.Front.Expand.Starknet qualified as Starknet
 import HairyCairo.Front.Lexer (lexCairo)
 import HairyCairo.Front.Parser (SyntaxError (..), parseCairo)
 import HairyCairo.Front.Pretty (pretty)
+import HairyCairo.Front.Resolve.Project (loadProject)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump (dump, validateSpans)
+import HairyCairo.Front.Types (nameText)
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.IO.Error (tryIOError)
@@ -31,13 +36,14 @@ usage = unlines
   , "  --batch      check invariants, print dumps or ! on parse errors"
   , "  --expand     print the root module after macro expansion"
   , "  --crate      list the source files loaded through mod declarations"
+  , "  --starknet   inspect contract and component declarations in a project as JSON"
   ]
 
 main :: IO ()
 main = do
   args <- getArgs
   let (flags, files) = partition (\x -> take 2 x == "--") args
-      modes = ["--dump", "--pretty", "--tokens", "--check", "--batch", "--expand", "--crate"]
+      modes = ["--dump", "--pretty", "--tokens", "--check", "--batch", "--expand", "--crate", "--starknet"]
   case flags of
     ["--help"] -> putStr usage
     [] | not (null files) -> mapM_ (run "--dump") files
@@ -45,6 +51,10 @@ main = do
     _ -> die usage
 
 run :: String -> FilePath -> IO ()
+run "--starknet" path = do
+  loaded <- loadProject path
+  (report,_) <- either (diagnose path) pure (loaded >>= expandWithReport True)
+  LBS.putStr (encode (inventory report) <> "\n")
 run "--crate" path = do
   crate <- loadCrate path >>= either (diagnose path) pure
   putStrLn (crateRoot crate)
@@ -67,6 +77,39 @@ run mode path = do
 
 output :: Text -> IO ()
 output text = BS.putStr (encodeUtf8 (text <> "\n"))
+
+inventory :: Starknet.Report -> Value
+inventory report = object
+  [ "stage" .= ("source-expansion" :: Text)
+  , "contracts" .= map unit (filter Starknet.unitContract (Starknet.units report))
+  , "components" .= map unit (filter (not . Starknet.unitContract) (Starknet.units report))
+  , "interfaces" .= map iface (Starknet.interfaces report)
+  ]
+  where
+    unit value = object
+      [ "name" .= nameText (Starknet.unitName value)
+      , "storage" .= Starknet.unitStorage value
+      , "events" .= Starknet.unitEvents value
+      , "bindings" .= map binding (Starknet.unitBindings value)
+      , "entries" .= map entry (Starknet.unitEntries value)
+      ]
+    iface value = object
+      [ "name" .= nameText (Starknet.interfaceName value)
+      , "entries" .= map entry (Starknet.interfaceEntries value)
+      ]
+    entry value = object
+      [ "name" .= Starknet.entryName value
+      , "kind" .= Starknet.entryKind value
+      , "origin" .= nameText (Starknet.entryOrigin value)
+      , "selector" .= show (Starknet.entrySelector value)
+      , "view" .= Starknet.entryReadOnly value
+      ]
+    binding value = object
+      [ "target" .= nameText (Starknet.bindingTarget value)
+      , "storage" .= Starknet.bindingSlot value
+      , "event" .= Starknet.bindingEvent value
+      , "impl" .= Starknet.bindingImpl value
+      ]
 
 check :: FilePath -> Text -> SyntaxFile Span -> IO ()
 check path source file = do

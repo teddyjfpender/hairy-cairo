@@ -2,7 +2,7 @@
 -- can emit further declarations, so repeat collection until no invocation
 -- remains. Unused function bodies stay unevaluated in a corelib-only index.
 module HairyCairo.Front.Expand.Macros
-  ( Macros, prepare, inline, generatedPrefix
+  ( Macros, prepare, inline, generatedPrefix, definitions
   ) where
 
 import Control.Monad (forM, forM_, unless, when)
@@ -19,6 +19,7 @@ import HairyCairo.Front.Expand.Attributes (configure)
 import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupported)
 import HairyCairo.Front.Expand.Hygiene (generatedTokens)
 import HairyCairo.Front.Expand.Match
+import HairyCairo.Front.Expand.Starknet qualified as Starknet
 import HairyCairo.Front.Parser (SyntaxError (..), parseTokens, treeTokens)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax
@@ -69,11 +70,11 @@ prepare metered input = configure metered input >>= go (0 :: Int)
       if pending indexed
         then expandItems registry indexed >>= configure metered >>= go (depth + 1)
         else pure (registry, indexed)
-    pending unit = any (any invocation . fileItems) (crateFile unit : map snd (Map.elems (crateModules unit)))
+    pending unit = any (any (invocation False) . fileItems) (crateFile unit : map snd (Map.elems (crateModules unit)))
                    || any pending (crateDependencies unit)
-    invocation ItemInlineMacro {} = True
-    invocation (ItemModule _ _ _ _ (Just body)) = any invocation body
-    invocation _ = False
+    invocation inContract item@ItemInlineMacro {} = not (inContract && Starknet.componentMacro item)
+    invocation _ (ItemModule _ attrs _ _ (Just body)) = any (invocation (Starknet.contract attrs)) body
+    invocation _ _ = False
 
 lookupRule :: Macros -> [Text] -> Path Span -> Expansion (Maybe (Text, [MacroRule Span]))
 lookupRule registry scope path
@@ -107,18 +108,22 @@ expandItems registry crate = do
   pure crate {crateFile = top, crateModules = nested, crateDependencies = deps}
   where
     file key (SyntaxFile sp body) =
-      inSourceFile crate key (SyntaxFile sp <$> declarations (cratePrefix crate ++ key) body)
-    declarations ns body = do
-      expanded <- concat <$> traverse (declaration ns) body
+      inSourceFile crate key (SyntaxFile sp <$> declarations False (cratePrefix crate ++ key) body)
+    declarations inContract ns body = do
+      let expand item | inContract && Starknet.componentMacro item = pure [item]
+                      | otherwise = declaration ns item
+      expanded <- concat <$> traverse expand body
       when (length expanded > 65536) (invalid (fileAnn (crateFile crate)) "too many generated items")
       pure expanded
     declaration ns = \case
       ItemModule sp attrs vis n (Just body) -> do
-        children <- declarations (ns ++ [identText n]) body
+        children <- declarations (Starknet.contract attrs) (ns ++ [identText n]) body
         pure [ItemModule sp attrs vis n (Just children)]
       ItemInlineMacro sp _ path tree -> lookupRule registry ns path >>= \case
         Nothing | pathIdents path == ["expose"], TTNode _ _ children <- tree ->
           fileItems <$> parseTokens (concatMap treeTokens children)
+        Nothing | pathIdents path == ["component"] ->
+          invalid sp "E0006: component! requires a #[starknet::contract] module"
         Nothing -> unsupported sp ("unresolved item macro " <> T.intercalate "::" (pathIdents path))
         Just (marker, rules) -> do
           unless (Set.member "user_defined_inline_macros" (crateFeatures crate)) $

@@ -1,6 +1,6 @@
 -- | Expand a Cairo crate before type checking (§15.1). Declarations are
 -- indexed first so imported macros and forward references are order-independent.
-module HairyCairo.Front.Expand (expand, expandWith) where
+module HairyCairo.Front.Expand (expand, expandWith, expandWithReport) where
 
 import Control.Monad (foldM, when)
 import Data.Map.Strict qualified as Map
@@ -14,6 +14,7 @@ import HairyCairo.Front.Expand.Builtin (builtin)
 import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupported)
 import HairyCairo.Front.Expand.Hygiene (patternNames)
 import HairyCairo.Front.Expand.Macros
+import HairyCairo.Front.Expand.Starknet qualified as Starknet
 import HairyCairo.Front.Parser (parseExprTokens, parseStatementTokens, treeTokens)
 import HairyCairo.Front.Resolve (cratePrefix)
 import HairyCairo.Front.Syntax
@@ -34,9 +35,13 @@ expand :: Crate Span -> Expansion (Crate Span)
 expand = expandWith True
 
 expandWith :: Bool -> Crate Span -> Expansion (Crate Span)
-expandWith gas crate = do
+expandWith gas crate = snd <$> expandWithReport gas crate
+
+expandWithReport :: Bool -> Crate Span -> Expansion (Starknet.Report, Crate Span)
+expandWithReport gas crate = do
   (macros, prepared) <- prepare gas crate
-  expandConfigured macros prepared {crateMetered = gas}
+  (report, wired) <- Starknet.inspect (definitions macros) prepared
+  (report,) <$> expandConfigured macros wired {crateMetered = gas}
 
 expandConfigured :: Macros -> Crate Span -> Expansion (Crate Span)
 expandConfigured macros crate = do

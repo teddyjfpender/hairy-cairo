@@ -1,0 +1,299 @@
+-- | Starknet's item macros run in their enclosing module. A component
+-- binding depends on declarations which can follow it, and on aliases in
+-- other files of the same Scarb dependency graph. Resolve the entire group
+-- before emitting any of its state projections.
+module HairyCairo.Front.Expand.Starknet
+  ( inspect, contract, componentMacro, Unit (..), Binding (..), Entry (..)
+  , Interface (..), Report (..)
+  ) where
+
+import Control.Monad (forM, forM_, unless, when)
+import Data.Bifunctor (first)
+import Data.List (find, nub)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes, fromMaybe, isJust)
+import Data.Set qualified as Set
+import Data.Text (Text)
+import Data.Text qualified as T
+import HairyCairo.Front.Core (QualName (..))
+import HairyCairo.Front.Diagnostic (FrontError (..))
+import HairyCairo.Front.Expand.Attributes (itemAttributes)
+import HairyCairo.Front.Expand.Construct (Expansion, invalid, unsupported)
+import HairyCairo.Front.Expand.Starknet.Generate qualified as Generate
+import HairyCairo.Front.Parser (SyntaxError (..), parseArgTokens, treeTokens)
+import HairyCairo.Front.Resolve
+import HairyCairo.Front.Syntax
+import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Front.Types (lastName, nameText)
+import HairyCairo.Sierra.Assembly (userTypeId)
+import HairyCairo.Sierra.Program (UserTypeId (..))
+
+data Binding = Binding
+  { bindingSite :: Span
+  , bindingPath :: [Text]
+  , bindingTarget :: QualName
+  , bindingSlot :: Text
+  , bindingEvent :: Text
+  , bindingImpl :: Text
+  } deriving stock (Eq,Show)
+
+data Entry = Entry
+  { entryName :: Text
+  , entryKind :: Text
+  , entryOrigin :: QualName
+  , entrySelector :: Integer
+  , entryReadOnly :: Bool
+  } deriving stock (Eq,Show)
+
+data Unit = Unit
+  { unitName :: QualName
+  , unitContract :: Bool
+  , unitStorage :: [Text]
+  , unitEvents :: [Text]
+  , unitBindings :: [Binding]
+  , unitEntries :: [Entry]
+  } deriving stock (Eq,Show)
+
+data Interface = Interface
+  { interfaceName :: QualName
+  , interfaceEntries :: [Entry]
+  } deriving stock (Eq,Show)
+
+data Report = Report
+  { units :: [Unit]
+  , interfaces :: [Interface]
+  } deriving stock (Eq,Show)
+
+instance Semigroup Report where
+  Report xs is <> Report ys js = Report (xs <> ys) (is <> js)
+
+instance Monoid Report where
+  mempty = Report [] []
+
+has :: [Text] -> [Attribute a] -> Bool
+has key = any ((== key) . pathIdents . attrPath)
+
+contract, component :: [Attribute a] -> Bool
+contract = has ["starknet","contract"]
+component = has ["starknet","component"]
+
+componentMacro :: Item a -> Bool
+componentMacro (ItemInlineMacro _ _ path _) = pathIdents path == ["component"]
+componentMacro _ = False
+
+plugin :: Span -> Text -> Expansion a
+plugin sp msg = invalid sp ("E2200: Starknet plugin: " <> msg)
+
+identifier :: [Attribute Span] -> Text -> Maybe Text
+identifier attrs name = do
+  Attribute _ _ (Just [Arg _ [] (ArgUnnamed (EPath p))]) <-
+    find ((== [name]) . pathIdents . attrPath) attrs
+  case pathIdents p of
+    [key] -> Just key
+    _ -> Nothing
+
+resolveHere :: Index -> [Text] -> Span -> [Text] -> Expansion QualName
+resolveHere table ns sp = first syntax . resolve table ns sp
+  where
+    syntax (FrontError code site msg) = SyntaxError code site msg
+
+-- Only parenthesized, positional named arguments are recognized by this
+-- plugin. Keep the path as written for generated references, and its
+-- resolved identity for checking event payloads through imported aliases.
+parseBinding :: Index -> [Text] -> Span -> TokenTree Span -> Expansion Binding
+parseBinding table ns sp tree = do
+  args <- case tree of
+    TTNode _ DParen children -> case parseArgTokens (concatMap treeTokens children) of
+      Right [a,b,c] -> pure [(a,"path"),(b,"storage"),(c,"event")]
+      _ -> malformed
+    _ -> malformed
+  values <- forM args $ \(Arg at mods arg,label) -> do
+    expr <- case arg of
+      ArgNamed _ name value | null mods, identText name == label -> pure value
+      _ -> plugin at ("expected " <> label <> ": <value> in component!")
+    case expr of
+      EPath path -> pure path
+      _ -> plugin (exprAnn expr) ("component! argument " <> label <> " must be a path")
+  case values of
+    [p,slot,event] -> do
+      let names = pathIdents p
+      when (any (isJust . segGenerics) (pathSegments p)) $
+        invalid (pathAnn p) "E2017: a component module takes no generic arguments"
+      storage <- simple "storage" slot
+      variant <- simple "event" event
+      target <- resolveHere table ns (pathAnn p) names
+      case Map.lookup target (items table) of
+        Just (Definition _ (ItemModule _ attrs _ _ _) _) | component attrs -> pure ()
+        _ -> invalid (pathAnn p) ("E0006: expected a #[starknet::component] module at " <> nameText target)
+      let generated = "HasComponentImpl_" <> lastName (QualName names)
+      pure (Binding sp names target storage variant generated)
+    _ -> malformed
+  where
+    malformed = plugin sp "expected component!(path: module, storage: member, event: variant)"
+    simple label path = case pathSegments path of
+      [Segment _ name Nothing] | not (pathDollar path) -> pure (identText name)
+      _ -> plugin (pathAnn path) ("component! argument " <> label <> " must be a simple identifier")
+
+data Layout = Layout
+  { storageFields :: [Member Span]
+  , substates :: [(Text,[Text])]
+  , eventTags :: [Variant Span]
+  , defaultEvent :: Bool
+  }
+
+layout :: Bool -> Span -> [Item Span] -> Expansion Layout
+layout isContract sp body = do
+  let structs = [(a,attrs,fields) | ItemStruct a attrs _ key _ fields <- body, identText key == "Storage"]
+      label = if isContract then "contract" else "component"
+  fields <- case structs of
+    [(a,attrs,fields)] -> do
+      unless (has ["storage"] attrs) (plugin a "Storage must be annotated with #[storage]")
+      pure fields
+    _ -> plugin sp ("a " <> label <> " must define a Storage struct")
+  slots <- fmap catMaybes $ forM fields $ \(Member a attrs _ name ty) ->
+    if not (has ["substorage"] attrs) then pure Nothing else do
+      unless (identifier attrs "substorage" == Just "v0") (plugin a "only #[substorage(v0)] is supported")
+      case ty of
+        EPath p | "Storage" : owner <- reverse (pathIdents p) ->
+          pure (Just (identText name,reverse owner))
+        _ -> plugin a "#[substorage] requires a type ending in ::Storage"
+  forM_ body $ \item -> case itemName item of
+    Just (name,_) | name /= "Event", has ["event"] (itemAttributes item) ->
+      plugin (itemAnn item) "a type annotated with #[event] must be named Event"
+    _ -> pure ()
+  let events = [(a,attrs,vs) | ItemEnum a attrs _ name _ vs <- body, identText name == "Event"] <>
+               [(a,attrs,[]) | ItemStruct a attrs _ name _ _ <- body, identText name == "Event"]
+  tags <- case events of
+    [] -> pure []
+    [(a,attrs,vs)] -> do
+      unless (has ["event"] attrs) (plugin a "Event must be annotated with #[event]")
+      unless (Set.member "Event" (attributeNames attrs) || any eventImpl body)
+        (invalid a "E2311: missing starknet::Event implementation for Event")
+      pure vs
+    _ -> invalid sp "E2118: duplicate Event declaration"
+  pure (Layout fields slots tags (null events))
+  where
+    eventImpl (ItemImpl _ _ _ _ _ path _) = lastName (QualName (pathIdents path)) == "Event"
+    eventImpl _ = False
+
+bindings :: Index -> [Text] -> Layout -> [Item Span] -> Expansion [Binding]
+bindings table ns storage body = do
+  links <- sequence [parseBinding table ns sp tree | item@(ItemInlineMacro sp _ _ tree) <- body, componentMacro item]
+  forM_ links $ \binding -> do
+    let slot = bindingSlot binding
+        event = bindingEvent binding
+        sp = bindingSite binding
+    unless (isJust (lookup slot (substates storage))) $
+      plugin sp (slot <> " is not a #[substorage(v0)] member of Storage")
+    case [ty | Variant _ _ name ty <- eventTags storage, identText name == event] of
+      [Just (EPath path)] -> do
+        actual <- resolveEvent path
+        let QualName target = bindingTarget binding
+        unless (actual == QualName (target <> ["Event"]))
+          (invalid (pathAnn path) ("E2041: event payload must be " <> nameText (bindingTarget binding) <> "::Event"))
+      [] -> plugin sp (event <> " is not a nested variant of the contract Event enum")
+      _ -> invalid sp "E2041: expected the component event as payload"
+  forM_ (zip links (scanl (flip Set.insert) Set.empty (map bindingImpl links))) $ \(link,seen) ->
+    when (Set.member (bindingImpl link) seen)
+      (invalid (bindingSite link) ("E2118: duplicate component implementation " <> bindingImpl link))
+  pure links
+  where
+    -- The component plugin synthesizes an empty Event when none is
+    -- declared. Resolve its module first so the generated name is legal.
+    resolveEvent path = case reverse (pathIdents path) of
+      "Event" : rest@(_ : _) -> do
+        QualName owner <- resolveHere table ns (pathAnn path) (reverse rest)
+        pure (QualName (owner <> ["Event"]))
+      names -> resolveHere table ns (pathAnn path) (reverse names)
+
+-- Interface function selectors are hashes of the entry point name alone.
+-- Their owner and the originating implementation remain separate metadata.
+entry :: QualName -> Text -> FunctionDecl Span -> Entry
+entry origin kind fn =
+  let name = identText (fnName fn)
+      UserTypeId hash = userTypeId (T.unpack name)
+      selector = if name `elem` ["__default__","__l1_default__"] then 0 else hash
+      view = case fnParams fn of
+        Param _ _ _ (Just (EUnary _ UAt _)) : _ -> True
+        _ -> False
+  in Entry name kind origin selector view
+
+entries :: Index -> [Text] -> [Item Span] -> Expansion [Entry]
+entries table ns body = concat <$> traverse scan body
+  where
+    scan = \case
+      ItemFunction _ attrs _ fn _ -> pure (method (QualName ns) False attrs fn)
+      ItemImpl _ attrs _ name _ _ methods ->
+        pure (implementation (QualName (ns <> [identText name])) attrs (fromMaybe [] methods))
+      ItemImplAlias a attrs _ _ _ path | identifier attrs "abi" == Just "embed_v0" -> do
+        -- #[embeddable_as] introduces a new name beside the generic
+        -- component implementation. It may be imported under a local alias.
+        q <- case reverse (pathIdents path) of
+          key : rest@(_ : _) -> do
+            QualName owner <- resolveHere table ns a (reverse rest)
+            pure (QualName (owner <> [key]))
+          names -> resolveHere table ns a (reverse names)
+        let possible = [(actual,methods)
+              | (actual,Definition _ (ItemImpl _ as _ _ _ _ (Just methods)) _) <- impls table
+              , actual == q || (itemScope actual == itemScope q && identifier as "embeddable_as" == Just (lastName q))]
+        case possible of
+          [(real,methods)] -> pure (implementation real attrs methods)
+          [] -> unsupported a ("unresolved embedded Starknet implementation " <> nameText q)
+          _ -> invalid a ("E2118: ambiguous embedded implementation " <> nameText q)
+      _ -> pure []
+    implementation owner attrs methods =
+      let embedded = identifier attrs "abi" == Just "embed_v0"
+          exposed = embedded || identifier attrs "abi" == Just "per_item"
+      in [e | exposed, ItemFunction _ as _ fn _ <- methods, e <- method owner embedded as fn]
+    method owner embedded attrs fn
+      | has ["constructor"] attrs = [entry owner "constructor" fn]
+      | has ["l1_handler"] attrs = [entry owner "l1_handler" fn]
+      | embedded || has ["external"] attrs = [entry owner "external" fn]
+      | otherwise = []
+
+-- Consume component! after the ordinary declaration macros have settled.
+-- The report is a source-level inventory. It does not assert that the body
+-- of any entry point has been compiled or that a class was produced.
+inspect :: Index -> Crate Span -> Expansion (Report,Crate Span)
+inspect table crate = do
+  (top,rootFile) <- file [] (crateFile crate)
+  nested <- Map.traverseWithKey (\key (name,contents) -> fmap (name,) <$> file key contents) (crateModules crate)
+  deps <- traverse (inspect table) (crateDependencies crate)
+  let report = top <> foldMap fst nested <> foldMap fst deps
+  pure (report,crate {crateFile = rootFile, crateModules = Map.map snd nested, crateDependencies = Map.map snd deps})
+  where
+    file key (SyntaxFile sp body) = inSourceFile crate key $ do
+      (report,expanded) <- declarations (cratePrefix crate <> key) body
+      pure (report,SyntaxFile sp expanded)
+    declarations ns body = do
+      changes <- traverse (declaration ns) body
+      pure (foldMap fst changes,concatMap snd changes)
+    declaration ns item = case item of
+      ItemModule sp attrs vis key children | contract attrs || component attrs -> do
+        when (contract attrs && component attrs)
+          (plugin sp "a module cannot be both a contract and a component")
+        let name = ns <> [identText key]
+        body <- maybe (plugin sp "a Starknet module requires an inline body") pure children
+        storage <- layout (contract attrs) sp body
+        links <- bindings table name storage body
+        exposed <- if contract attrs then entries table name body else pure []
+        let record = Unit (QualName name) (contract attrs)
+              [identText field | Member _ _ _ field _ <- storageFields storage]
+              [identText tag | Variant _ _ tag _ <- eventTags storage] links exposed
+        let labels = map entrySelector exposed
+        when (length (nub labels) /= length labels) (plugin sp "duplicate Starknet entry point selector")
+        (inner,decls) <- declarations name (filter (not . componentMacro) body)
+        generated <- Generate.state sp (contract attrs) (defaultEvent storage) (substates storage)
+        attached <- concat <$> traverse (\link -> Generate.binding (bindingSite link)
+          (bindingPath link) (bindingImpl link) (bindingSlot link) (bindingEvent link)) links
+        pure (Report [record] [] <> inner,[ItemModule sp attrs vis key (Just (decls <> generated <> attached))])
+      ItemModule sp attrs vis key (Just body) -> do
+        (inner,decls) <- declarations (ns <> [identText key]) body
+        pure (inner,[ItemModule sp attrs vis key (Just decls)])
+      ItemTrait sp attrs vis key params methods | has ["starknet","interface"] attrs -> do
+        let name = QualName (ns <> [identText key])
+            actions = [fn | TraitFunction _ _ fn _ <- fromMaybe [] methods]
+            iface = Interface name (map (entry name "external") actions)
+        generated <- Generate.interface sp vis key params actions
+        pure (Report [] [iface],item:generated)
+      _ -> pure (mempty,[item])
