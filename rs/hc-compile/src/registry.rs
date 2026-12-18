@@ -146,6 +146,10 @@ pub enum CoreType {
     EcState,
     /// `Sha256StateHandle`.
     Sha256StateHandle,
+    /// `Felt252Dict<T>`, `Felt252DictEntry<T>`: one pointer.
+    Felt252Dict,
+    /// `SquashedFelt252Dict<T>`: start and end.
+    SquashedFelt252Dict,
 }
 
 /// A declared type.
@@ -330,6 +334,14 @@ pub enum Kind {
     ArrayMultiPopFront(usize),
     /// `u128_byte_reverse`.
     U128ByteReverse,
+    /// `felt252_dict_new<T>`.
+    DictNew,
+    /// `felt252_dict_squash<T>`.
+    DictSquash,
+    /// `felt252_dict_entry_get<T>`.
+    DictEntryGet,
+    /// `felt252_dict_entry_finalize<T>`.
+    DictEntryFinalize,
 }
 
 /// Upstream `OutputVarReferenceInfo`.
@@ -533,6 +545,10 @@ pub fn supported_generic(g: &str) -> bool {
         "sha256_state_handle_init",
         "sha256_state_handle_digest",
         "array_snapshot_multi_pop_front",
+        "felt252_dict_new",
+        "felt252_dict_squash",
+        "felt252_dict_entry_get",
+        "felt252_dict_entry_finalize",
     ];
     FIXED.contains(&g)
         || uint_op(g).is_some_and(|(w, op)| {
@@ -780,6 +796,8 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("EcPoint", []) => CoreType::EcPoint,
         ("EcState", []) => CoreType::EcState,
         ("Sha256StateHandle", []) => CoreType::Sha256StateHandle,
+        ("Felt252Dict" | "Felt252DictEntry", [Type(_)]) => CoreType::Felt252Dict,
+        ("SquashedFelt252Dict", [Type(_)]) => CoreType::SquashedFelt252Dict,
         _ => return Err(RegistryError::UnsupportedType(name.to_owned())),
     })
 }
@@ -795,8 +813,9 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::BoundedInt(..)
         | CoreType::Bytes31
         | CoreType::Nullable(_)
-        | CoreType::Sha256StateHandle => Some(1),
-        CoreType::Array | CoreType::EcPoint => Some(2),
+        | CoreType::Sha256StateHandle
+        | CoreType::Felt252Dict => Some(1),
+        CoreType::Array | CoreType::EcPoint | CoreType::SquashedFelt252Dict => Some(2),
         CoreType::EcState => Some(3),
         CoreType::NonZero(t) | CoreType::Snapshot(t) | CoreType::Uninitialized(t) => dep(t),
         CoreType::U128MulGuarantee => Some(4),
@@ -1355,6 +1374,18 @@ impl Specializer<'_> {
                     // `build_identity`, no cost, no ap change: an integer's `to_felt252`.
                     "sha256_state_handle_init" | "sha256_state_handle_digest" => Kind::UintToFelt,
                     _ => Kind::U128ByteReverse,
+                }
+            }
+            "felt252_dict_new"
+            | "felt252_dict_squash"
+            | "felt252_dict_entry_get"
+            | "felt252_dict_entry_finalize" => {
+                self.single()?;
+                match g {
+                    "felt252_dict_new" => Kind::DictNew,
+                    "felt252_dict_squash" => Kind::DictSquash,
+                    "felt252_dict_entry_get" => Kind::DictEntryGet,
+                    _ => Kind::DictEntryFinalize,
                 }
             }
             "array_snapshot_multi_pop_front" => {
@@ -2157,6 +2188,44 @@ impl Specializer<'_> {
                     ],
                     fallthrough: Some(0),
                 }
+            }
+            // Upstream `extensions/modules/felt252_dict.rs`.
+            "felt252_dict_new" => {
+                let t = self.single()?;
+                let sa = self.concrete("SegmentArena", vec![])?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                non_branch(vec![sa], vec![out(sa, Deferred), out(dict, Deferred)], Known(false))
+            }
+            "felt252_dict_squash" => {
+                let t = self.single()?;
+                let rc = self.range_check()?;
+                let gb = self.concrete("GasBuiltin", vec![])?;
+                let sa = self.concrete("SegmentArena", vec![])?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let squashed = self.concrete("SquashedFelt252Dict", vec![GenericArg::Type(t)])?;
+                non_branch(
+                    vec![rc, gb, sa, dict],
+                    vec![
+                        out(rc, NewTempVar(0)),
+                        out(gb, NewTempVar(1)),
+                        out(sa, NewTempVar(2)),
+                        out(squashed, NewTempVar(3)),
+                    ],
+                    SierraApChange::Unknown,
+                )
+            }
+            "felt252_dict_entry_get" => {
+                let t = self.single()?;
+                let f = self.felt()?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let entry = self.concrete("Felt252DictEntry", vec![GenericArg::Type(t)])?;
+                non_branch(vec![dict, f], vec![out(entry, Deferred), out(t, Deferred)], Known(true))
+            }
+            "felt252_dict_entry_finalize" => {
+                let t = self.single()?;
+                let dict = self.concrete("Felt252Dict", vec![GenericArg::Type(t)])?;
+                let entry = self.concrete("Felt252DictEntry", vec![GenericArg::Type(t)])?;
+                non_branch(vec![entry, t], vec![out(dict, SameAsParam(0))], Known(true))
             }
             "u128_byte_reverse" => {
                 let bw = self.concrete("Bitwise", vec![])?;

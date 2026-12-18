@@ -18,6 +18,7 @@ import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile.ApChange (Metadata (..))
+import HairyCairo.Compile.Dict (dictEntryFinalize, dictEntryGet, dictNew, dictSquash)
 import HairyCairo.Compile.Gas (Token (..), precostTokens, tokenOffset)
 import HairyCairo.Compile.Invocation
 import qualified Data.Map.Strict as Map
@@ -109,6 +110,10 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KNullableFromBox -> identity ctx
   KMatchNullable -> matchNullable ctx
   KBytes31TryFromFelt -> unsignedTryFromFelt ctx 248
+  KDictNew -> dictNew ctx
+  KDictSquash -> dictSquash ctx
+  KDictEntryGet -> dictEntryGet ctx
+  KDictEntryFinalize -> dictEntryFinalize ctx
 
 -- Reference-only libfuncs ----------------------------------------------------------------------
 

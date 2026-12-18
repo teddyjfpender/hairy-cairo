@@ -161,6 +161,13 @@ libfuncCosts reg lf = case lfKind lf of
   KSyscall _ _ _ argSize -> let c = regular (steps (100 + 5 + argSize)) in pure [c, c]
   KArrayMultiPopFront _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
   KU128ByteReverse -> pure [builtin TBitwise 4 (steps 24)]
+  -- Upstream @core_libfunc_cost_base@ with @SEGMENT_ARENA_ALLOCATION_COST@ (8 steps),
+  -- @DICT_SQUASH_FIXED_COST@ (57 steps, 3 range checks) and @DICT_SQUASH_UNIQUE_KEY_COST@ (46
+  -- steps, 6 range checks).
+  KDictNew -> pure [regular (steps (9 + 8))]
+  KDictSquash -> pure [regular (rcs 57 3)]
+  KDictEntryGet -> pure [regular (rcs (1 + 46) 6)]
+  KDictEntryFinalize -> pure [regular (steps 1)]
   KEcStateInit -> pure [regular (steps 7)]
   KEcStateAddMul -> pure [builtin TEcOp 1 (steps 5)]
   KEcStateFinalize -> pure [regular (steps 12), regular (steps 6)]

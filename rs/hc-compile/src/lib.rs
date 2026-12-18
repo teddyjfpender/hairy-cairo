@@ -18,6 +18,7 @@ pub mod ap_change;
 pub mod builder;
 pub mod certificate;
 pub mod compiler;
+pub mod dict;
 pub mod expression;
 pub mod gas;
 pub mod invocation;

@@ -118,6 +118,10 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::Syscall(selector, ins, outs, _) => syscall(ctx, selector, ins, outs),
         Kind::ArrayMultiPopFront(popped) => array_multi_pop_front(ctx, *popped),
         Kind::U128ByteReverse => u128_byte_reverse(ctx),
+        Kind::DictNew => crate::dict::dict_new(ctx),
+        Kind::DictSquash => crate::dict::dict_squash(ctx),
+        Kind::DictEntryGet => crate::dict::dict_entry_get(ctx),
+        Kind::DictEntryFinalize => crate::dict::dict_entry_finalize(ctx),
     }
 }
 
@@ -126,7 +130,7 @@ fn ref_cells(ctx: &Ctx<'_>) -> Vec<Vec<CellExpr>> {
 }
 
 /// Exactly `n` single-cell arguments.
-fn singles(ctx: &Ctx<'_>, n: usize) -> Invoked<Vec<CellExpr>> {
+pub(crate) fn singles(ctx: &Ctx<'_>, n: usize) -> Invoked<Vec<CellExpr>> {
     if ctx.refs.len() != n {
         return Err(InvocationError::InvalidArgument(format!("expected {n} arguments")));
     }
@@ -150,7 +154,7 @@ fn unmet<T>() -> Built<T> {
 }
 
 /// `deref x;`
-fn input_deref(b: &mut CasmBuilder, e: &CellExpr) -> Built<Var> {
+pub(crate) fn input_deref(b: &mut CasmBuilder, e: &CellExpr) -> Built<Var> {
     match e.to_deref() {
         Some(c) => Ok(b.add_var(CellExpr::Deref(c))),
         None => unmet(),
@@ -167,7 +171,7 @@ fn input_deref_or_imm(b: &mut CasmBuilder, e: &CellExpr) -> Built<Var> {
 }
 
 /// `buffer(slack) x;`
-fn input_buffer(b: &mut CasmBuilder, slack: i64, e: &CellExpr) -> Built<Var> {
+pub(crate) fn input_buffer(b: &mut CasmBuilder, slack: i64, e: &CellExpr) -> Built<Var> {
     match e.to_buffer(slack) {
         Some(x) => Ok(b.add_var(x)),
         None => unmet(),

@@ -37,13 +37,17 @@ module HairyCairo.Casm.Builder
   , label
   , fail'
   , markUnreachable
+  , call
+  , ret
+  , rescope
+  , resetSteps
   , currApChange
   , getAdjusted
   , stateAdjusted
   , internal
   ) where
 
-import Control.Monad (unless, when)
+import Control.Monad (foldM, unless, when)
 import Control.Monad.State.Strict (StateT, get, gets, lift, modify', put, runStateT)
 import Data.Foldable (toList)
 import Data.Int (Int16)
@@ -459,6 +463,73 @@ fail' = do
   let c = CellRef Fp (-1)
   push (AssertEq c (ResBinOp OpAdd c (Imm 1))) False
   markUnreachable
+
+-- | Upstream @State::validate_finality@: every allocation has had its @ap++@.
+validateFinality :: Casm ()
+validateFinality = do
+  s <- gets bMain
+  unless (bsApChange s >= bsAllocated s) (internal "not enough instructions to update ap")
+
+-- | @call L;@ (upstream @CasmBuilder::call@): every @ap@-based variable is passed to the called
+-- function's state, rebased to @fp@ past the two cells the call pushes, and dropped from the
+-- caller's; @fp@-based variables stay with the caller; immediates go to both; a binary
+-- expression mixing the two registers is dropped from both. The caller continues with a fresh
+-- frame accounting (@ap@ change and allocations reset).
+call :: String -> Casm ()
+call lbl = do
+  validateFinality
+  s <- gets bMain
+  let apChange = bsApChange s
+      classify = \case
+        EDeref c -> byReg c
+        EDoubleDeref c _ -> byReg c
+        EImm _ -> (True, True)
+        EBinOp _ a (Deref c)
+          | cellReg a == cellReg c -> byReg c
+          | otherwise -> (False, False)
+        EBinOp _ _ (Imm _) -> (True, True)
+      byReg c = if cellReg c == Ap then (True, False) else (False, True)
+      toFp = \case
+        EDeref c -> EDeref (onFp c)
+        EDoubleDeref c k -> EDoubleDeref (onFp c) k
+        EImm v -> EImm v
+        EBinOp op a b -> EBinOp op (onFp a) (case b of Deref c -> Deref (onFp c); i -> i)
+      onFp (CellRef _ k) = CellRef Fp k
+      split (fn, mn) (v, e) = do
+        let (toFunction, toMain) = classify e
+        fn' <-
+          if toFunction
+            then case exprApplyKnown (apChange + 2) e of
+              Just e' -> pure (Map.insert v (toFp e') fn)
+              Nothing -> internal "ap adjustment overflow"
+            else pure fn
+        pure (fn', if toMain then Map.insert v e mn else mn)
+  (functionVars, mainVars) <- foldM split (Map.empty, Map.empty) (Map.toList (bsVars s))
+  pushLabeled lbl (Call True (Imm 0)) False
+  modifyMain (\st -> st {bsVars = mainVars, bsAllocated = 0, bsApChange = 0})
+  setOrTestLabel lbl emptyState {bsVars = functionVars}
+  where
+    cellReg (CellRef r _) = r
+
+-- | @ret;@
+ret :: Casm ()
+ret = do
+  validateFinality
+  push Ret False
+  markUnreachable
+
+-- | @rescope { new = value, ... };@ (upstream @CasmBuilder::rescope@): only the listed variables
+-- survive, each holding the adjusted value of its source, and the frame accounting restarts.
+rescope :: [(Var, Var)] -> Casm ()
+rescope pairs = do
+  validateFinality
+  values <- traverse (\(new, value) -> (new,) <$> getAdjusted value) pairs
+  modifyMain (\st -> st {bsVars = Map.fromList values, bsApChange = 0, bsAllocated = 0})
+
+-- | Upstream @reset_steps@ (the @#{ steps = 0; }@ of @casm_build_extend!@): the step count only
+-- matters to the read-only label intersection, which it must match.
+resetSteps :: Casm ()
+resetSteps = modifyMain (\st -> st {bsSteps = 0})
 
 -- | Marks the current point unreachable.
 markUnreachable :: Casm ()

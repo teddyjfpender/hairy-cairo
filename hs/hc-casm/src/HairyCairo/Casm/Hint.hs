@@ -125,6 +125,112 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
       , memory dst <> " = __boxed_segment"
       , "__boxed_segment += " <> int size
       ]
+  ("AllocFelt252Dict", [ptr], []) ->
+    let a = address ptr
+     in Just . block $
+          [ "if '__dict_manager' not in globals():"
+          , "    from starkware.cairo.common.dict import DictManager"
+          , "    __dict_manager = DictManager()"
+          , ""
+          , "if '__segment_index_to_arena_index' not in globals():"
+          , "    # A map from the relocatable value segment index to the index in the"
+          , "    # arena."
+          , "    __segment_index_to_arena_index = {}"
+          , ""
+          , "# " <> a <> " is the address of the next SegmentArenaBuiltin."
+          , "# memory[" <> a <> " - 2] is the number of allocated segments."
+          , "index = memory[" <> a <> " - 2]"
+          , ""
+          , "segment_start = __dict_manager.new_default_dict("
+          , "    segments, 0, temp_segment=index > 0"
+          , ")"
+          , ""
+          , "# Update '__segment_index_to_arena_index'."
+          , "__segment_index_to_arena_index[segment_start.segment_index] = index"
+          , ""
+          , "# Update 'SegmentInfo::start'."
+          , "# memory[" <> a <> " - 3] is the address of the segment arena infos"
+          , "# segment. index * 3 is added to get the address of the new SegmentInfo."
+          , "memory[memory[" <> a <> " - 3] + index * 3] = segment_start"
+          ]
+  ("Felt252DictEntryInit", [ptr, key], []) ->
+    Just . block $
+      [ "dict_tracker = __dict_manager.get_tracker(" <> address ptr <> ")"
+      , "dict_tracker.current_ptr += 3"
+      , "memory[" <> address ptr <> " + 1] = dict_tracker.data[" <> int key <> "]"
+      ]
+  ("Felt252DictEntryUpdate", [ptr, v], []) ->
+    Just . block $
+      [ "dict_tracker = __dict_manager.get_tracker(" <> address ptr <> ")"
+      , "dict_tracker.data[memory[" <> address ptr <> " - 3]] = " <> int v
+      ]
+  ("GetSegmentArenaIndex", [end], [idx]) ->
+    Just . block $
+      [ memory idx <> " = __segment_index_to_arena_index["
+      , "    " <> address end <> ".segment_index"
+      , "]"
+      ]
+  ("InitSquashData", [accesses, ptrDiff, n], [bigKeys, firstKey]) ->
+    Just . block $
+      [ "dict_access_size = 3"
+      , "address = " <> address accesses
+      , "assert " <> int ptrDiff <> " % dict_access_size == 0, 'Accesses array size must be divisible by DictAccess.SIZE'"
+      , "n_accesses = " <> int n
+      , "if '__squash_dict_max_size' in globals():"
+      , "    assert n_accesses <= __squash_dict_max_size, f'squash_dict() can only be used with n_accesses<={__squash_dict_max_size}. ' f'Got: n_accesses={n_accesses}.'"
+      , "# A map from key to the list of indices accessing it."
+      , "access_indices = {}"
+      , "for i in range(n_accesses):"
+      , "    key = memory[address + dict_access_size * i]"
+      , "    access_indices.setdefault(key, []).append(i)"
+      , "# Descending list of keys."
+      , "keys = sorted(access_indices.keys(), reverse=True)"
+      , "# Are the keys used bigger than range_check bound."
+      , memory bigKeys <> " = 1 if keys[0] >= range_check_builtin.bound else 0"
+      , memory firstKey <> " = key = keys.pop()"
+      ]
+  ("GetCurrentAccessIndex", [rc], []) ->
+    Just . block $
+      [ "current_access_indices = sorted(access_indices[key])[::-1]"
+      , "current_access_index = current_access_indices.pop()"
+      , "memory[" <> address rc <> "] = current_access_index"
+      ]
+  ("ShouldSkipSquashLoop", [], [dst]) -> Just (memory dst <> " = 0 if current_access_indices else 1")
+  ("GetCurrentAccessDelta", [], [dst]) ->
+    Just . block $
+      [ "new_access_index = current_access_indices.pop()"
+      , memory dst <> " = new_access_index - current_access_index - 1"
+      , "current_access_index = new_access_index"
+      ]
+  ("ShouldContinueSquashLoop", [], [dst]) -> Just (memory dst <> " = 1 if current_access_indices else 0")
+  -- Upstream's @formatdoc!@ here starts without an empty line.
+  ("GetNextDictKey", [], [dst]) ->
+    Just ("assert len(keys) > 0, 'No keys left but remaining_accesses > 0.'\n" <> memory dst <> " = key = keys.pop()\n")
+  ("AssertLeFindSmallArcs", [rc, a, b], []) ->
+    let r = address rc
+     in Just . block $
+          [ "import itertools"
+          , ""
+          , "from starkware.cairo.common.math_utils import assert_integer"
+          , "assert_integer(" <> int a <> ")"
+          , "assert_integer(" <> int b <> ")"
+          , "a = " <> int a <> " % PRIME"
+          , "b = " <> int b <> " % PRIME"
+          , "assert a <= b, f'a = {a} is not less than or equal to b = {b}.'"
+          , ""
+          , "# Find an arc less than PRIME / 3, and another less than PRIME / 2."
+          , "lengths_and_indices = [(a, 0), (b - a, 1), (PRIME - 1 - b, 2)]"
+          , "lengths_and_indices.sort()"
+          , "assert lengths_and_indices[0][0] <= PRIME // 3 and lengths_and_indices[1][0] <= PRIME // 2"
+          , "excluded = lengths_and_indices[2][1]"
+          , ""
+          , "memory[" <> r <> " + 1], memory[" <> r <> " + 0] = ("
+          , "    divmod(lengths_and_indices[0][0], 3544607988759775765608368578435044694))"
+          , "memory[" <> r <> " + 3], memory[" <> r <> " + 2] = ("
+          , "    divmod(lengths_and_indices[1][0], 5316911983139663648412552867652567041))"
+          ]
+  ("AssertLeIsFirstArcExcluded", [], [dst]) -> Just (memory dst <> " = 1 if excluded != 0 else 0")
+  ("AssertLeIsSecondArcExcluded", [], [dst]) -> Just (memory dst <> " = 1 if excluded != 1 else 0")
   ("LinearSplit", [v, sc, mx], [x, y]) ->
     Just . block $
       [ "(value, scalar) = (" <> int v <> ", " <> int sc <> ")"

@@ -29,11 +29,7 @@ fn expected_identical() -> Vec<String> {
 }
 
 /// Programs outside the subset and the first unsupported libfunc each names.
-const DECLINED: [(&str, &str); 3] = [
-    ("circuit_modmul", "try_into_circuit_modulus"),
-    ("dict_entry", "felt252_dict_new"),
-    ("dict_felt", "felt252_dict_new"),
-];
+const DECLINED: [(&str, &str); 1] = [("circuit_modmul", "try_into_circuit_modulus")];
 
 fn without_producer(mut v: Value) -> Value {
     v.as_object_mut().expect("artifact is an object").remove("producer");

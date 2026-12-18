@@ -169,6 +169,9 @@ pub fn libfunc_ap_changes(
         Kind::U128ByteReverse => vec![Known(16)],
         Kind::EcStateInit => vec![Known(7)],
         Kind::EcStateFinalize => known(&[11, 3]),
+        Kind::DictNew => vec![Known(6)],
+        Kind::DictSquash => vec![LibApChange::Unknown],
+        Kind::DictEntryGet | Kind::DictEntryFinalize => vec![Known(0)],
     })
 }
 

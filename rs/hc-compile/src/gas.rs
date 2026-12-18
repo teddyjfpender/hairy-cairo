@@ -284,6 +284,13 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::EcStateInit => r(steps(7)),
         Kind::EcStateAddMul => vec![builtin(Token::EcOp, 1, steps(5))],
         Kind::EcStateFinalize => two(steps(12), steps(6)),
+        // Upstream `core_libfunc_cost_base` with `SEGMENT_ARENA_ALLOCATION_COST` (8 steps),
+        // `DICT_SQUASH_FIXED_COST` (57 steps, 3 range checks) and `DICT_SQUASH_UNIQUE_KEY_COST`
+        // (46 steps, 6 range checks).
+        Kind::DictNew => r(steps(9 + 8)),
+        Kind::DictSquash => r(rcs(57, 3)),
+        Kind::DictEntryGet => r(rcs(1 + 46, 6)),
+        Kind::DictEntryFinalize => r(steps(1)),
     })
 }
 
