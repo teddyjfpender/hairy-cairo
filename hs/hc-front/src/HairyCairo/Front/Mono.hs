@@ -11,6 +11,7 @@ import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
 import Data.Set qualified as Set
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Lint (lintCore)
 import HairyCairo.Front.Core.Traversal (captures, children, descendants, mapChildren, written)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (install)
@@ -64,7 +65,9 @@ monomorphise user = do
                                 , key' <- tickets t]
                   closed f = f {fnBody = specialise (fnBody f)}
               build emitted (locals <> known) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
-  build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+  assembled <- build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+  lintCore assembled
+  pure assembled
   where
     specialise expr =
       let e = runIdentity (mapChildren (Identity . specialise) expr)

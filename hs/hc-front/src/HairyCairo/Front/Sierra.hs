@@ -1,7 +1,7 @@
 -- | Generate a version-1 Sierra program directly from linear SSA. Concrete
 -- types are interned by long id after their dependencies. The last check
 -- independently specialises every invocation with hc-sierra's registry.
-module HairyCairo.Front.Sierra (generate, referenceInfo) where
+module HairyCairo.Front.Sierra (generate, referenceInfo, signatureInfo) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
@@ -44,7 +44,15 @@ initialTables (LProgram ds fns) =
 -- stores. Registry construction requires declarations and signatures
 -- only, independent of final statement IDs, ownership or branch layout.
 referenceInfo :: LProgram -> Either FrontError (Map Op [[R.RefInfo]])
-referenceInfo program@(LProgram _ fns) = do
+referenceInfo program = do
+  (_,signatures) <- signatureInfo Set.empty program
+  pure (fmap (map (map R.ovRef . R.brVars) . R.sigBranches) signatures)
+
+-- | Specialise the operation table without emitting any statements.
+-- The final IR checker can request the concrete layout of each live SSA
+-- annotation, including copy snapshots and arrays with tuple layouts.
+signatureInfo :: Set Ty -> LProgram -> Either FrontError (Map Ty S.TypeId,Map Op R.Signature)
+signatureInfo annotations program@(LProgram _ fns) = do
   let ops (LBlock ss end) = [op | Invoke op _ _ <- ss] <> case end of
         EndMatch op _ _ -> [op]
         _ -> []
@@ -52,14 +60,15 @@ referenceInfo program@(LProgram _ fns) = do
       collect = do
         signatures <- traverse (signature 0) fns
         ids <- traverse internOp (Map.fromSet id used)
+        traverse_ internType annotations
         pure (signatures,ids)
   ((fs,ids),ts) <- runStateT collect (initialTables program)
   let proto = S.Program (reverse (types ts)) (reverse (libs ts)) Seq.empty fs (names ts)
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry proto)
-  let refs i = case R.lookupLibfunc registry i of
-        Just lib -> pure [map R.ovRef (R.brVars br) | br <- R.sigBranches (R.lfSig lib)]
+  let lookupSig i = case R.lookupLibfunc registry i of
+        Just lib -> pure (R.lfSig lib)
         Nothing -> lowError unknownSpan "missing reference signature"
-  traverse refs ids
+  (known ts,) <$> traverse lookupSig ids
 
 generate :: LProgram -> Either FrontError S.Program
 generate raw@(LProgram _ fns) = do

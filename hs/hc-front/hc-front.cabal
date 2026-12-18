@@ -34,6 +34,7 @@ library
     HairyCairo.Front.Expand.Starknet
     -- semantics (fe-sem)
     HairyCairo.Front.Core
+    HairyCairo.Front.Core.Lint
     HairyCairo.Front.Types
     HairyCairo.Front.Diagnostic
     HairyCairo.Front.Resolve
@@ -49,6 +50,7 @@ library
     HairyCairo.Front.Typecheck.Builtin
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower
+    HairyCairo.Front.Lower.Lint
   other-modules:
     HairyCairo.Front.Expand.Starknet.Event
     HairyCairo.Front.Expand.Starknet.Generate
@@ -126,4 +128,5 @@ test-suite hc-front-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-front, hc-sierra, text
+  other-modules:  CoreLint, LowerLint
+  build-depends:  base, containers, hc-core:test-kit, hc-front, hc-sierra, text

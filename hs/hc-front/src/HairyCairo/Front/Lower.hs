@@ -20,6 +20,7 @@ import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, withdrawalArms)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
+import HairyCairo.Front.Lower.Lint (lintLowered)
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Placement (joinTails, threadEnums, threadProducts)
 import HairyCairo.Front.Lower.Specialize (foldBounded, foldScalars, specializeCalls)
@@ -68,7 +69,9 @@ lowerFor target estimate metered core = do
     Just bodies -> assemble bodies
     Nothing | expanded == progFns p -> pure checked
             | otherwise -> assemble ordinary
-  reachable (progRoots p) final
+  live <- reachable (progRoots p) final
+  lintLowered p live
+  pure live
 
 -- Replace only implicit value and snapshot matches. An explicit extern
 -- such as enum_boxed_match must retain the libfunc named in the source.

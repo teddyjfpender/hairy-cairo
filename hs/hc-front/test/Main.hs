@@ -1,11 +1,13 @@
 module Main (main) where
 
+import CoreLint qualified
 import Data.Either (isLeft, isRight)
 import Data.Foldable (toList)
 import Data.Text (Text)
 import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
+import LowerLint qualified
 import TestKit (Test, runTests, unit)
 
 emits :: String -> Text -> [String] -> Test
@@ -82,7 +84,7 @@ recursiveWithdrawal arms automatic =
                && ("withdraw_gas" `elem` operations p) == automatic
 
 main :: IO ()
-main = runTests
+main = runTests $ CoreLint.tests <> LowerLint.tests <>
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
   , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
   , unit "Cairo 2.19.6 loop debug spans include function-relative UTF-8 trivia" (case compileSourceFor Cairo219

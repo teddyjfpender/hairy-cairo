@@ -12,6 +12,7 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Lint (lintEffects)
 import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
@@ -133,7 +134,9 @@ inferEffects metered p = do
     let (bs, canPanic) = Map.findWithDefault (mempty, False) (fnName f) solved
     when (fnNoPanic f && canPanic) (semError (exprSpan (fnBody f)) ("nopanic function may panic: " <> nameText (fnName f)))
     pure f {fnBody = withGas f, fnImplicits = filter (`Set.member` bs) (precedence f), fnNoPanic = not canPanic}
-  pure p {progFns = annotated}
+  let explicit = p {progFns = annotated}
+  lintEffects effects explicit
+  pure explicit
   where
     cyclic (CyclicSCC _) = True
     cyclic _ = False
