@@ -41,6 +41,8 @@ import qualified Data.Aeson.Encoding as Encoding
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as LBS
+import qualified Data.IntMap.Strict as IntMap
+import qualified Data.IntSet as IntSet
 import Data.List (nub, sortOn)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
@@ -100,7 +102,14 @@ data Claims
 -- 'ClaimTable'. A 'Baseline' certificate claims only baseline implementations, so
 -- one table serves both claim sets.
 lemmaOf :: Claims -> Text -> Maybe Text
-lemmaOf _ name = Text.pack <$> lookup (Text.unpack name) ClaimTable.lemmas
+lemmaOf _ name = Map.lookup name lemmas
+
+lemmas :: Map.Map Text Text
+lemmas = Map.fromListWith (flip const)
+  [(Text.pack impl, Text.pack lemma) | (impl, lemma) <- ClaimTable.lemmas]
+
+families :: Map.Map String (String, String)
+families = Map.fromListWith (flip const) [(g, (k, n)) | (g, k, n) <- ClaimTable.families]
 
 typeTable :: Program -> Map.Map TypeId LongId
 typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
@@ -111,9 +120,9 @@ typeTable prog = Map.fromList [(tdId d, tdLong d) | d <- progTypes prog]
 -- its row is added (and the module regenerated). The other kinds re-derive an amount from the declaration and are
 -- claimed when this producer can derive it too; the baseline kinds are 'implementationOf''s. The
 -- 'costTable' flag selects the gas implementation that reads the runtime price table.
-registryOnly :: Registry -> Program -> Bool -> LongId -> Maybe Text
-registryOnly registry prog costTable (LongId generic args) = do
-  (kind, name) <- lookup generic [(g, (k, n)) | (g, k, n) <- ClaimTable.families]
+registryOnly :: Registry -> Map.Map TypeId LongId -> Bool -> LongId -> Maybe Text
+registryOnly registry types costTable (LongId generic args) = do
+  (kind, name) <- Map.lookup generic families
   let claimIf ok = if ok then Just (Text.pack name) else Nothing
   case kind of
     "noArgs" -> claimIf (null args)
@@ -132,7 +141,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "qmConst" -> claimIf True
     "structDeconstruct"
       | ArgType t : _ <- args
-      , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog) ->
+      , Just (LongId "Struct" (_ : members)) <- Map.lookup t types ->
           claimIf (isJust (traverse memberSize members))
     "allocLocal" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
     "localBox" | ArgType t : _ <- args -> claimIf (maybe False (> 0) (typeSize registry t))
@@ -185,7 +194,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
     "downcast"
       | [ArgType src, ArgType dst] <- args
-      , Just (LongId "felt252" []) <- Map.lookup src (typeTable prog)
+      , Just (LongId "felt252" []) <- Map.lookup src types
       , Just (tl, tu) <- rangeOf dst
       , tl < tu && tu - tl < primeP `mod` (2 ^ (128 :: Int) - 1) -> Just "downcast_field"
     "downcast"
@@ -224,8 +233,8 @@ registryOnly registry prog costTable (LongId generic args) = do
     constCells fuel c
       | fuel <= 0 = Nothing
       | otherwise = do
-          LongId "Const" (ArgType ty : rest) <- Map.lookup c (typeTable prog)
-          LongId tg _ <- Map.lookup ty (typeTable prog)
+          LongId "Const" (ArgType ty : rest) <- Map.lookup c types
+          LongId tg _ <- Map.lookup ty types
           n <- case (tg, rest) of
             ("NonZero", [ArgType a]) -> constCells (fuel - 1) a
             ("NonZero", _) -> Nothing
@@ -246,14 +255,14 @@ registryOnly registry prog costTable (LongId generic args) = do
     memberSize = \case
       ArgType m -> typeSize registry m
       _ -> Nothing
-    variants t = case Map.lookup t (typeTable prog) of
+    variants t = case Map.lookup t types of
       Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
     -- Upstream's @Range::from_type_info@, half-open, for signed and unsigned integers and @BoundedInt@.
     signed :: Int -> Maybe (Integer, Integer)
     signed n = Just (negate (2 ^ n), 2 ^ n)
     rangeOf :: TypeId -> Maybe (Integer, Integer)
-    rangeOf t = case Map.lookup t (typeTable prog) of
+    rangeOf t = case Map.lookup t types of
       Just (LongId "u8" []) -> Just (0, 2 ^ (8 :: Int))
       Just (LongId "u16" []) -> Just (0, 2 ^ (16 :: Int))
       Just (LongId "u32" []) -> Just (0, 2 ^ (32 :: Int))
@@ -268,8 +277,8 @@ registryOnly registry prog costTable (LongId generic args) = do
       _ -> Nothing
 
 -- | The implementation a certificate claims for a libfunc (§4.2.1), if any.
-implementationOf :: Registry -> Program -> LongId -> Maybe Text
-implementationOf registry prog (LongId generic args) = case generic of
+implementationOf :: Registry -> Map.Map TypeId LongId -> LongId -> Maybe Text
+implementationOf registry types (LongId generic args) = case generic of
   _ | generic `elem` ["felt252_add", "felt252_sub", "felt252_mul"] -> Just "felt252_binop"
   "felt252_const" | ArgValue _ : _ <- args -> Just "const"
   "const_as_immediate"
@@ -292,7 +301,6 @@ implementationOf registry prog (LongId generic args) = case generic of
   "function_call" -> Just "function_call"
   _ -> Nothing
   where
-    types = typeTable prog
     (width, suffix) = break (== '_') generic
     small = ["u8", "u16", "u32", "u64"]
     unsigned = small <> ["u128"]
@@ -377,9 +385,9 @@ v1CertificateWith claims prog compiled = do
             param start size = [object ["deref" .= cellJson Fp off] | off <- [start .. start + size - 1]]
         entry <- case claims of
           Baseline -> Right []
-          RegistryClaims -> case drop (fnEntry f) (cpStatements compiled) of
-            s : _ -> Right ["entry_pc" .= siStart s]
-            [] -> Left ("function " <> functionName prog (fnId f) <> ": no entry statement")
+          RegistryClaims -> case IntMap.lookup (fnEntry f) offsets of
+            Just pc -> Right ["entry_pc" .= pc]
+            Nothing -> Left ("function " <> functionName prog (fnId f) <> ": no entry statement")
         pure (object (["params" .= zipWith param starts sizes] <> entry))
   functions <- traverse function (progFunctions prog)
   let exports = [idx | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
@@ -405,6 +413,8 @@ v1CertificateWith claims prog compiled = do
       ]
   where
     decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
+    types = typeTable prog
+    offsets = IntMap.fromDistinctAscList (zip [0 ..] (map siStart (cpStatements compiled)))
     -- Every pending token must survive until its prescribed consumer.
     adjacent i = case statementAt prog i of
       Just (Invoke inv) | [BranchInfo Fallthrough ws] <- invBranches inv ->
@@ -463,7 +473,7 @@ v1CertificateWith claims prog compiled = do
           _ -> False
     encodedTypes ts = ArgValue (fromIntegral (length ts)) : map ArgType ts
     claim registry boxes idx long = case claims of
-      Baseline -> implementationOf registry prog long
+      Baseline -> implementationOf registry types long
       RegistryClaims
         | not (paired idx (longGeneric long))
         , not (boxes && longGeneric long == "u128_to_u32_guarantees") -> Nothing
@@ -472,12 +482,21 @@ v1CertificateWith claims prog compiled = do
         , [f] <- filter ((== fid) . fnId) (progFunctions prog)
         , flag /= 0 || Map.lookup fid (mdFunctionApChange (cpMetadata compiled)) == Just 0
         , sig == concatMap encodedTypes [fnParamTypes f, fnRetTypes f] -> Just "dummy_function_call"
-        | otherwise -> maybe (registryOnly registry prog (costTable idx) long)
-            Just (implementationOf registry prog long)
+        | otherwise -> maybe (registryOnly registry types (costTable idx) long)
+            Just (implementationOf registry types long)
     -- The statement reads upstream's builtin cost table (a pre-cost token is charged).
     costTable idx = any (\t -> gasValue (mdGas (cpMetadata compiled)) idx t > 0) precostTokens
     instrs = cpInstructions compiled
+    -- Index each hinted instruction once. A certificate reports one entry
+    -- per instruction, even when that instruction carries several hints.
     pcs = scanl (+) 0 (map opSize instrs)
+    hintPcs = IntSet.fromDistinctAscList [pc | (pc, i) <- zip pcs instrs, not (null (instrHints i))]
+    hintsWithin start end
+      | start >= end = []
+      | otherwise =
+          let (beforeEnd, _) = IntSet.split end hintPcs
+              (_, atStart, rest) = IntSet.splitMember start beforeEnd
+          in [start | atStart] ++ IntSet.toAscList rest
     statement registry boxes (idx, si) = do
       name <- case statementAt prog idx of
         Just (Return _) -> Right "return"
@@ -486,7 +505,7 @@ v1CertificateWith claims prog compiled = do
           Nothing -> Left ("statement " <> show idx <> ": undeclared libfunc")
         Nothing -> Left ("statement " <> show idx <> ": missing")
       let branches = [branch b | name /= "return", b <- siBranches si]
-          hinted = [pc | (pc, i) <- zip pcs instrs, siStart si <= pc, pc < siEnd si, not (null (instrHints i))]
+          hinted = hintsWithin (siStart si) (siEnd si)
           hints = case lemmaOf claims name of
             Nothing -> []
             Just lemma -> [object ["pc" .= pc, "constrained_by" .= object ["lemma" .= lemma]] | pc <- hinted]

@@ -2,7 +2,7 @@
 
 module Main (main) where
 
-import Data.Aeson (Value (..), encode, object, (.=))
+import Data.Aeson (Value (..), encode, object, toJSON, (.=))
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
@@ -202,6 +202,27 @@ v1CoversCode name =
       Just (Array a) -> Just (foldr (:) [] a)
       _ -> Nothing
 
+-- Independently rescan this small example's instructions. In particular,
+-- a hint at a shared start PC belongs to the nonempty statement only.
+hintRanges :: IO Bool
+hintRanges = do
+  bytes <- BS.readFile (corpusDir </> "u128_math" </> "program.sierra.json")
+  pure $ case (decodeProgram bytes, compileSierraJson bytes) of
+    (Right prog, Right c)
+      | Right (Object cert) <- v1CertificateWith RegistryClaims prog c
+      , Just (Array ss) <- KeyMap.lookup "statements" cert ->
+          let instrs = cpInstructions c
+              pcs = scanl (+) 0 (map opSize instrs)
+              hints = [pc | (pc, i) <- zip pcs instrs, not (null (instrHints i))]
+              expected s = [toJSON pc | pc <- hints, siStart s <= pc, pc < siEnd s]
+              actual (Object s) | Just (Array hs) <- KeyMap.lookup "hints" s =
+                traverse hintPc (foldr (:) [] hs)
+              actual _ = Nothing
+              hintPc (Object h) = KeyMap.lookup "pc" h
+              hintPc _ = Nothing
+          in not (null hints) && traverse actual (foldr (:) [] ss) == Just (map expected (cpStatements c))
+    _ -> False
+
 main :: IO ()
 main =
   runTests $
@@ -210,6 +231,7 @@ main =
         _ -> False
     , unit "words are emitted as decimal strings" $
         "\"2345108766317314046\"" `isInfixOf` LBS8.unpack (encode (casmEncodingCertificate "a" "b" [PlacedWord 2345108766317314046 1]))
+    , unit "registry hints follow half-open statement intervals" (ioProperty hintRanges)
     , unit "hc-check accepts every subset program's certificates" (ioProperty acceptedByChecker)
     , unit "registry claims: every supported corpus program accepted, nothing certifiable left unclaimed" (ioProperty registryClaims)
     ]
