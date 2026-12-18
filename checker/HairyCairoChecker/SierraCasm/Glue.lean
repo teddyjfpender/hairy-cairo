@@ -65,6 +65,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .eq => "uint_eq"
   | .enumInit _ _ => "enum_init"
   | .enumMatch _ _ _ => "enum_match"
+  | .enumMatchZero => "enum_match_empty"
   | .enumMatchOne _ => "enum_match_single"
   | .passthrough => "passthrough"
   | .revokeAp => "revoke_ap_tracking"
@@ -302,6 +303,7 @@ structure Report where
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
   | .mulWitness | .wordWitness | .doubleDiv | .quadDiv | .inverse => some "deferred"
+  | .enumMatchZero => some "external_empty_enum"
   | .syscallFrame _ => some "external_system"
   | .diagnostic _ => some "external_debug"
   | .cheatcode _ => some "external_cheatcode"
@@ -432,6 +434,39 @@ def inversionMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i :
     alignedAt p md mark (i+1) xs 2 8 && alignedAt p md mark j ys 1 2
   | some (.inverse, _, _) => false
   | _ => true
+
+/-- A unique incoming Sierra edge, excluding every direct function entry. -/
+private def soleIncoming (p : Sierra) (target : Nat) : Option (Nat × Nat × SBranch) := do
+  guard (!p.funcs.any (·.entry == target))
+  let mut result := none
+  for i in [:p.stmts.size] do
+    if let some (.invoke _ _ bs) := p.stmts[i]? then
+      for (b, k) in bs.zipIdx do
+        if b.target.getD (i+1) == target then
+          guard result.isNone
+          result := some (i, k, b)
+  result
+
+/-- Only a certified carrier match can supply the uninhabited payload.
+This checks provenance, not runtime typing of arbitrary caller data. -/
+private def emptyArm (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) :
+    Option Unit := do
+  let .invoke child [x] [] ← p.stmts[i]? | none
+  let [ty] ← (← p.libfuncs.lookup child).args.mapM typeArg | none
+  let (align, _, edge) ← soleIncoming p i
+  let (.branchAlign n, [], [⟨none, []⟩]) ← sourceAt p md align | none
+  guard (edge.results.isEmpty && mark align (.branchAlign n))
+  let (parent, k, arm) ← soleIncoming p align
+  guard (arm.results == [x])
+  let .invoke lf [_] bs ← p.stmts[parent]? | none
+  let d ← p.libfuncs.lookup lf
+  guard (d.generic == "enum_match")
+  let [carrier] ← d.args.mapM typeArg | none
+  let user :: fields := (← p.types.lookup carrier).args | none
+  guard ((user.getObjVal? "UserType").isOk && fields.length == bs.length)
+  guard ((fields[k]? >>= typeArg) == some ty)
+  let (op, _, _) ← sourceAt p md parent
+  guard (mark parent op)
 
 /-- Source-level shape and variable checks. A partial certificate must
 also mark each required statement as certified. -/
@@ -682,8 +717,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         let impl? := match available with
           | some impl => if cs.impl == "uncertified" && !cert.complete then none else some impl
           | none => none
-        if impl?.isNone && available.isSome &&
-            pairedAt p md i then
+        if impl?.isNone && available.isSome && pairedAt p md i &&
+            (available != some .enumMatchZero || (emptyArm p md (fun _ _ => true) i).isSome) then
           report := { report with unclaimed := report.unclaimed + 1 }
         match impl? with
         | none =>
@@ -704,7 +739,10 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           size := next - cs.pc
           report := { report with uncertified := report.uncertified ++ [(i, decl.generic)] }
         | some impl =>
-          unless pairedMarked p md (fun j op => cert.stmts[j]?.any (·.impl == op.certName)) i do
+          let marked := fun j (op : Impl) => cert.stmts[j]?.any (·.impl == op.certName)
+          if impl == .enumMatchZero && (emptyArm p md marked i).isNone then
+            throw s!"OBL-GLUE-EMPTY: statement {i} requires a unique certified carrier arm"
+          unless pairedMarked p md marked i do
             -- An escaping word check is permitted only under the complete
             -- kernel, which verifies transport and every receiving call.
             unless cert.complete && impl == .wordWitness && !pairedAt p md i do

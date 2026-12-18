@@ -762,6 +762,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .enumMatch =>
     let ty ← d.args.head? >>= typeArg
     match ← p.enumVariants ty with
+    | [] =>
+      guard (d.generic == "enum_match" && d.args.length == 1)
+      let decl ← p.types.lookup ty
+      let [user] := decl.args | none
+      guard (user.getObjVal? "UserType").isOk
+      pure .enumMatchZero
     | [n] => pure (.enumMatchOne n)
     | [s₀, s₁] => pure (.enumMatch (max s₀ s₁) s₀ s₁)
     | sizes =>
@@ -956,6 +962,7 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
     -- `enum_match`: the table offsets come from the code, the relation does not use them.
     congr 1; funext x; congr 1; funext sizes
     split
+    · rfl
     · simp [Impl.sem]
     · simp [Impl.sem]
     · by_cases hg : 2 < sizes.length ∧ sizes.length ≤ 127 <;> simp [hg, guard, Function.comp_def, Impl.sem]
