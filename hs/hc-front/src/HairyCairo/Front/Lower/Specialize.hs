@@ -108,7 +108,30 @@ afterWrite (Expr _ _ (EAssign v rhs)) known
   | Just n <- literal rhs = Map.insert v n known
 afterWrite (Expr _ _ (ESeq first second)) known =
   afterWrite second (afterWrite first known)
+afterWrite (Expr _ _ (EIf test yes no)) known =
+  continuations [yes,no] (invalidate test known)
+afterWrite (Expr _ _ (EMatch test arms)) known =
+  continuations [body | MatchArmC _ body <- arms] (invalidate test known)
 afterWrite e known = invalidate e known
+
+-- A tail call introduced for continue cannot mutate variables on the
+-- fall-through path. Intersect facts only across branches which actually
+-- reach the next statement. The condition itself always runs.
+continuations :: [Expr] -> Known -> Known
+continuations alternatives known =
+  case [afterWrite branch known | branch <- alternatives, not (terminal branch)] of
+    [] -> Map.empty
+    first : rest -> foldl' common first rest
+  where
+    common xs ys = Map.filterWithKey (\key value -> Map.lookup key ys == Just value) xs
+    terminal e = case exprKind e of
+      EReturn _ -> True
+      EPanic _ -> True
+      ESeq a b -> terminal a || terminal b
+      ELet _ a b -> terminal a || terminal b
+      EIf _ a b -> terminal a && terminal b
+      EMatch _ arms -> all (\(MatchArmC _ x) -> terminal x) arms
+      _ -> False
 
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of

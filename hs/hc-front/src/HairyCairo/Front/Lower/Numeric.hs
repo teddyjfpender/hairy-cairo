@@ -109,7 +109,7 @@ unitStep _ _ = Nothing
 literalDivisor :: Text -> [Expr] -> Maybe (Expr, LVar -> Build LVar)
 literalDivisor op [x, Expr t _ (ELit n)]
   | op `elem` ["div","mod"], t == exprTy x
-  , Just (False,w) <- integerWidth t, w <= 128, n > 0, n < 2 ^ w =
+  , Just (False,w) <- integerWidth t, w <= 256, n > 0, n < 2 ^ w =
       Just (x, \v -> do
         d <- literalValue (nonzero t) n
         (q,r) <- divmodValue v d
@@ -238,15 +238,23 @@ convert target v ok no = do
       ok word
     (Named "u256", Named "felt252") -> do
       [lo,hi] <- deconstruct v
-      -- Compare the full 256-bit value with P before reducing it in felt252.
-      bound <- literalValue u256 primeP
-      fits <- less v bound
-      branchBool fits (do
-        l <- one (plain "u128_to_felt252") [lo] felt
-        h <- one (plain "u128_to_felt252") [hi] felt
-        radix <- literalValue felt (2 ^ (128 :: Int))
-        top <- binaryOp "felt252_mul" felt h radix
-        binaryOp "felt252_add" felt l top >>= ok) no
+      -- P = highBound * 2^128 + 1. A high limb equal to the bound
+      -- admits exactly the zero low limb. Check both before entering
+      -- the field so neither P nor an overflowing word can wrap to 0.
+      let base = 2 ^ (128 :: Int)
+      highBound <- literalValue u128 (primeP `div` base)
+      let within capture = split [] (plain "u128_eq") [hi,highBound]
+            [ ([],const (capture True))
+            , ([],const (zeroCase lo (capture True) (const (capture False)))) ]
+          joinLimbs = do
+            h <- one (plain "u128_to_felt252") [hi] felt
+            l <- one (plain "u128_to_felt252") [lo] felt
+            radix <- literalValue felt base
+            top <- binaryOp "felt252_mul" felt h radix
+            binaryOp "felt252_add" felt top l >>= ok
+      split [rc] (plain "u128_overflowing_sub") [highBound,hi]
+        [ ([u128],const (splitCondition within joinLimbs no))
+        , ([u128],const no) ]
     (Named "u256", _) | Just _ <- integerWidth target -> do
       [lo,hi] <- deconstruct v
       zeroCase hi (convert target lo ok no) (const no)

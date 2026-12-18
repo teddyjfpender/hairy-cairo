@@ -7,11 +7,11 @@ module HairyCairo.Front.Lower.Placement
 
 import Control.Monad (guard)
 import Data.Graph (SCC (..), stronglyConnComp)
-import Data.List (find, foldl', sort, sortOn, transpose)
+import Data.List (find, foldl', nub, sort, sortOn, transpose)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
-import HairyCairo.Front.Core (Program, QualName, Ty (..))
+import HairyCairo.Front.Core (Program, QualName (..), Ty (..))
 import HairyCairo.Front.Types (copyable, droppable)
 import HairyCairo.Front.Lower.IR
 
@@ -147,19 +147,33 @@ threadEnums raw =
         Just (LBlock ss end) -> Map.insert bid (LBlock (prefix <> ss) end) (Map.delete start changed)
         Nothing -> blocks
 
--- Share the identical return tail of failures with the same constant
--- panic payload. Each incoming edge still runs its own drops. Only the
--- differing builtin outputs must be passed to the shared block.
+-- Share an identical failure tail, including panic-time dictionary
+-- cleanup, after alpha-renaming. Branch-specific drops still run on
+-- their own edge. Compare every operand, result and free variable type
+-- before merging. The latter can include an implicit or a live dictionary.
 joinFailures :: LFunction -> LFunction
 joinFailures fn = foldl' merge fn (Map.elems groups)
   where
     groups = Map.fromListWith (<>)
-      [ ((callee,result),[(bid,ss,reverse prefix,tagged)])
+      [ (shape,[(bid,ss,outs,inputs)])
       | (bid,LBlock ss (EndReturn outs)) <- Map.toList (lfnBlocks fn)
-      , [Invoke (Op "function_call" [UserFn callee]) [] [code],
-         Invoke (Op "enum_init" [Type result,Value 1]) [inner] [tagged]] <- [ss]
-      , inner == code, final:prefix <- [reverse outs], final == tagged]
-    merge current arms@((_,ss,_,tagged):_:_) =
+      , Invoke (Op "function_call" _) [] [payload] : rest <- [ss]
+      , Invoke (Op "enum_init" [Type _,Value 1]) [inner] [tagged] : cleanup <- [reverse rest]
+      , inner == payload, lastReturn : _ <- [reverse outs], lastReturn == tagged
+      , all destructor cleanup
+      , let defined = Set.fromList (concat [vs | Invoke _ _ vs <- ss])
+            used = nub (concat [vs | Invoke _ vs _ <- ss] <> outs)
+            inputs = filter (`Set.notMember` defined) used
+            ids = Map.fromList (zip (inputs <> concat [vs | Invoke _ _ vs <- ss]) [0 :: Int ..])
+            index v = Map.lookup v ids
+            shape = ([lvarTy <$> Map.lookup v (lfnVars fn) | v <- inputs],
+                     [(op,map index args,map index results) | Invoke op args results <- ss], map index outs)]
+    destructor (Invoke (Op "function_call" [UserFn q]) _ _) =
+      case q of
+        QualName ["core","dict","Felt252DictImpl",_,"squash"] -> True
+        _ -> False
+    destructor _ = False
+    merge current arms@((_,ss,outs,inputs):_:_) =
       let oldVars = lfnVars current
           oldBlocks = lfnBlocks current
           target = case Map.lookupMax oldBlocks of
@@ -168,13 +182,16 @@ joinFailures fn = foldl' merge fn (Map.elems groups)
           next = case Map.lookupMax oldVars of
             Just (LVar n,_) -> n+1
             Nothing -> 0
-          columns = transpose [vs | (_,_,vs,_) <- arms]
+          columns = transpose [vs | (_,_,_,vs) <- arms]
           dests = [if all (== x) xs then x else LVar i | (x:xs,i) <- zip columns [next..]]
           info = Map.fromList [(dst,v) | (x:_,dst) <- zip columns dests, dst /= x
                                            , Just v <- [Map.lookup x oldVars]]
           edge args = EndGoto target [(dst,src) | (dst,src) <- zip dests args, dst /= src]
-          jumps = Map.fromList [(bid,LBlock [] (edge args)) | (bid,_,args,_) <- arms]
-          shared = LBlock ss (EndReturn (dests <> [tagged]))
+          jumps = Map.fromList [(bid,LBlock [] (edge vs)) | (bid,_,_,vs) <- arms]
+          names = Map.fromList (zip inputs dests)
+          value v = Map.findWithDefault v v names
+          statements = [Invoke op (map value args) results | Invoke op args results <- ss]
+          shared = LBlock statements (EndReturn (map value outs))
       in current {lfnVars = oldVars <> info, lfnBlocks = Map.insert target shared (jumps <> oldBlocks)}
     merge current _ = current
 
@@ -234,7 +251,8 @@ defer body = delay productValue barrier (map snd (sortOn fst scheduled))
     -- one. The dependency test in delay still protects each snapshot.
     productValue (Invoke (Op "struct_construct" _) inputs _) = not (null inputs)
     productValue _ = False
-    barrier (Invoke (Op op _) _ _) = op /= "snapshot_take"
+    barrier (Invoke (Op "function_call" [UserFn (QualName ["core","dict","Felt252DictImpl",_,"squash"])]) _ _) = False
+    barrier (Invoke (Op op _) _ _) = op `notElem` ["snapshot_take","felt252_dict_squash"]
     end = length body
     (_,scheduled) = foldr schedule (Map.empty,[]) (zip [0..] body)
     schedule (pos,stmt@(Invoke (Op op _) args outs)) (uses,rest) =

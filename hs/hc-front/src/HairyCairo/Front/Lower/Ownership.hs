@@ -430,7 +430,7 @@ boxedProjection fn =
 
 -- A deferred expression can be consumed by structure-preserving operations.
 -- Individual numeric and pointer operands also permit selected reference
--- forms. Calls and squash take a fully packed stack in argument order.
+-- forms. Calls take a fully packed stack in argument order.
 data Ref = Direct | Pending R.DeferredKind
   deriving stock (Eq)
 
@@ -438,7 +438,7 @@ type RefTable = Map Op [[R.RefInfo]]
 
 needsStore :: Text -> Int -> Ty -> Ref -> Bool
 needsStore name index t ref
-  | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = True
+  | name `elem` ["function_call", "circuit_failure_guarantee_verify"] = True
   | ref == Direct || reinterpret name = False
   | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct",
                  "struct_snapshot_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = False

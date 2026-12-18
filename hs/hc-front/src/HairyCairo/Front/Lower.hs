@@ -43,7 +43,8 @@ lowerWithEstimator estimate metered core = do
       assemble pairs = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers metered p (concat requests)
-        LProgram (progTypes p) <$> linearise p (fns <> helpers)
+        validators <- squashHelpers metered p fns
+        LProgram (progTypes p) <$> linearise p (fns <> helpers <> validators)
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
   -- remove their only use of an argument. Inlining an empty function must
@@ -92,7 +93,24 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
     v <- expression value
     enumCase v [answer positive,answer (not positive)]
   ECall (CallFn q []) args -> arguments args >>= functionCall True q args
-  _ -> expression e
+  _ -> do
+    f <- currentFn
+    expression (finalRead [paramVar p | p <- fnParams f, paramRef p] e)
+
+-- A final dictionary read on the last evaluated path of a scalar
+-- expression can consume the dictionary before any remaining arithmetic.
+-- This shares the validation cost between success and checked failure.
+-- Only skip trailing literals. A ref parameter still belongs to its caller.
+finalRead :: [VarId] -> Expr -> Expr
+finalRead retained e = case exprKind e of
+  EIntrinsic "dict_get" gs args@(Expr _ _ (ERef v) : _) | v `notElem` retained ->
+    e {exprKind = EIntrinsic "dict_final_read" gs args}
+  EIntrinsic op gs [x,y] | op `elem` ["add","sub","mul","div","mod"] ->
+    let terms = case exprKind y of
+          ELit _ -> [finalRead retained x,y]
+          _ -> [x,finalRead retained y]
+    in e {exprKind = EIntrinsic op gs terms}
+  _ -> e
 
 emitResult :: Expr -> Build LVar
 emitResult e = tailExpression e >>= finish
@@ -177,6 +195,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
           _ -> do
             v <- expression x
             convert ty v pure (panic "Option::unwrap failed.")
+  EIntrinsic "poseidon_finalize" _ [state] | Just words' <- poseidonInputs state ->
+    poseidonDigest words'
   EIntrinsic n _ args | Just a <- arrayFront n args -> do
     (item,sa) <- expression a >>= arraySnapshot (exprTy a)
     let arr = TySnapshot (array item)
@@ -190,6 +210,49 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EIntrinsic n _ args | Just (x,step) <- unitStep n args -> expression x >>= step
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
   _ -> failAt "unresolved call or loop after monomorphisation"
+
+-- A chain starting at the public empty state has a known absorption
+-- position. State supplied by a caller still uses the dynamic flag.
+poseidonInputs :: Expr -> Maybe [Expr]
+poseidonInputs = collect []
+  where
+    collect acc (Expr _ _ (EIntrinsic "poseidon_new" _ [])) = Just acc
+    collect acc (Expr _ _ (EIntrinsic "poseidon_update" _ [state,x])) = collect (x:acc) state
+    collect _ _ = Nothing
+
+-- Absorb two words at a time, evaluating each source expression at its
+-- original position. The final partial pair contains the one-word padding.
+poseidonDigest :: [Expr] -> Build LVar
+poseidonDigest = absorb Nothing
+  where
+    permute a b c = do
+      [x,y,z] <- effect [Named "Poseidon"] (plain "hades_permutation") [a,b,c] [felt,felt,felt]
+      pure (x,y,z)
+    add a b = one (plain "felt252_add") [a,b] felt
+    absorb prev (x:y:rest) = do
+      a <- expression x
+      first <- maybe (pure a) (\(s,_,_) -> add s a) prev
+      b <- expression y
+      second <- maybe (pure b) (\(_,s,_) -> add s b) prev
+      lastWord <- maybe (literalValue felt 0) (\(_,_,s) -> pure s) prev
+      next <- permute first second lastWord
+      absorb (Just next) rest
+    absorb prev tail' = do
+      (x,y) <- case tail' of
+        [lastInput] -> do
+          a <- expression lastInput
+          first <- maybe (pure a) (\(s,_,_) -> add s a) prev
+          padding <- literalValue felt 1
+          second <- maybe (pure padding) (\(_,s,_) -> add s padding) prev
+          pure (first,second)
+        _ -> do
+          padding <- literalValue felt 1
+          first <- maybe (pure padding) (\(s,_,_) -> add s padding) prev
+          second <- maybe (literalValue felt 0) (\(_,s,_) -> pure s) prev
+          pure (first,second)
+      z <- maybe (literalValue felt 0) (\(_,_,s) -> pure s) prev
+      (out,_,_) <- permute x y z
+      pure out
 
 -- A comparison in control position can transfer directly to its true
 -- and false successors. A boolean used as a value still has its enum ABI.
@@ -439,7 +502,7 @@ intrinsic op gs t raw xs = do
         [ ([],const none)
         , ([firstTy,item],\vs -> do [next,x] <- pure vs; setVar v next; some x)]
     ("withdraw_gas",_,[]) -> split [rc,gas] (plain "withdraw_gas") []
-      [([], const unitValue), ([], const (panic "Out of gas"))]
+      [([], const unitValue), ([], const outOfGas)]
     ("get_builtin_costs",_,[]) -> one (plain op) [] t
     ("disabled_builtin_costs",_,[]) -> construct t []
     ("disabled_withdraw_gas",_,_) -> unitValue >>= some
@@ -460,13 +523,18 @@ intrinsic op gs t raw xs = do
     ("array_init",App "Array" item,_) -> arrayOf item xs
     ("array_new",App "Array" item,[]) -> arrayOf item []
     ("default",App "Felt252Dict" item,[]) -> do
-      unless (item `elem` [uint 8,uint 16,uint 32,uint 64,uint 128,felt,bool]) (refuse ("dictionary value " <> tyName item))
+      unless (dictValue item)
+        (refuse ("dictionary value " <> tyName item))
       [d] <- effect [Named "SegmentArena"] (typed "felt252_dict_new" item) [] [t]
       pure d
-    (_,_,d : key : rest) | op `elem` ["dict_get","dict_insert","dict_entry"], App "Felt252Dict" item <- firstTy -> do
+    (_,_,d : key : rest) | op `elem` ["dict_get","dict_final_read","dict_insert","dict_entry"], App "Felt252Dict" item <- firstTy -> do
       [entry,old] <- invoke (typed "felt252_dict_entry_get" item) [d,key] [App "Felt252DictEntry" item,item]
       case (op,rest) of
         ("dict_entry",[]) -> construct t [entry,old]
+        ("dict_final_read",[]) -> do
+          finished <- one (typed "felt252_dict_entry_finalize" item) [entry,old] firstTy
+          _ <- squashDict item finished
+          pure old
         _ -> do
           who <- ref
           val <- case rest of
@@ -476,9 +544,7 @@ intrinsic op gs t raw xs = do
           one (typed "felt252_dict_entry_finalize" item) [entry,val] firstTy >>= setVar who
           if op == "dict_get" then pure old else unitValue
     ("dict_finalize",App "Felt252Dict" item,_) -> one (typed "felt252_dict_entry_finalize" item) xs t
-    ("dict_squash",App "SquashedFelt252Dict" item,_) -> do
-      [v] <- effect [rc,gas,Named "SegmentArena"] (typed "felt252_dict_squash" item) xs [t]
-      pure v
+    ("dict_squash",App "SquashedFelt252Dict" item,[d]) -> squashDict item d
     ("dict_entries",_,_) | App "SquashedFelt252Dict" item <- firstTy ->
       one (typed "squashed_felt252_dict_entries" item) xs t
     ("default",App "Array" item,[]) -> arrayOf item []
@@ -575,7 +641,7 @@ intrinsic op gs t raw xs = do
     ("match_nullable",App "FromNullableResult" item,[a]) -> split [] (typed "match_nullable" item) [a]
       [([], const (unitValue >>= enum t 0)), ([box item], \vs -> do [b] <- pure vs; enum t 1 b)]
     ("nullable_deref",_,[a]) -> split [] (typed "match_nullable" t) [a]
-      [([], const (panic "Nullable is null")), ([box t], \vs -> one (typed "unbox" t) vs t)]
+      [([], const (panic "Attempted to deref null value")), ([box t], \vs -> one (typed "unbox" t) vs t)]
     (_,_,_) | Just name <- T.stripPrefix "circuit_" op -> circuit name t xs
     ("u128_byte_reverse",_,_) -> oneEffect [Named "Bitwise"] op
     (_,_,_) | op `elem` ["sha256_state_handle_init","sha256_state_handle_digest","sha512_state_handle_init","sha512_state_handle_digest"] ->

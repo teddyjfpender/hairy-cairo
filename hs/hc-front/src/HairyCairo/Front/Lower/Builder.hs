@@ -6,8 +6,8 @@ module HairyCairo.Front.Lower.Builder
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, splitCondition, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
-  , arrayOf, panic, panicLiteral, panicFelt, panicArray, propagatePanic, functionCall, takeRef
-  , typesOf, outputs, returns
+  , arrayOf, panic, panicLiteral, panicFelt, panicArray, outOfGas, propagatePanic, functionCall, takeRef
+  , typesOf, outputs, returns, squashDict, squashHelpers
   ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
@@ -430,6 +430,11 @@ panicLiteral n = panicCall (Just n) []
 panicFelt :: LVar -> Build a
 panicFelt code = panicCall Nothing [code]
 
+-- On a failed withdrawal the pending destructors run before constructing
+-- the failure payload. The latter therefore needs no local across squash.
+outOfGas :: Build a
+outOfGas = cleanup [] >> panicLiteral (shortString "Out of gas")
+
 lowerPanicHelpers :: Bool -> Program -> [Maybe Integer] -> Either FrontError [LFunction]
 lowerPanicHelpers _ _ [] = pure []
 lowerPanicHelpers gasEnabled p requests = forM (nub (requests <> [Nothing])) $ \request -> do
@@ -514,16 +519,60 @@ track consumed created = do
   let added = Set.fromList [v | (v,t) <- zip created ts, resource t]
   modify' (\s -> s {resources = added <> (resources s Set.\\ Set.fromList consumed)})
 
+-- The corelib squash method is #[inline(never)]. Share its sizeable
+-- validator across explicit calls, implicit destruction and panic cleanup.
+-- Each supported dictionary value type selects its own corelib witness.
+squashName :: Ty -> QualName
+squashName item =
+  let impl | item == felt = "core::Felt252Felt252DictValue"
+           | item == bool = "core::BoolFelt252DictValue"
+           | App "Nullable" t <- item = "core::nullable::NullableFelt252DictValue" <> genericName [GType t]
+           | Just (False,w) <- integerWidth item = "core::integer::U" <> decimal w <> "Felt252DictValue"
+           | otherwise = tyName item
+  in QualName ["core","dict","Felt252DictImpl","<" <> tyName item <> ", " <> impl <> ">","squash"]
+
+squashDict :: Ty -> LVar -> Build LVar
+squashDict item v = do
+  [out] <- effect [rc,Named "SegmentArena",gas] (Op "function_call" [UserFn (squashName item)])
+                  [v] [App "SquashedFelt252Dict" item]
+  pure out
+
+squashHelpers :: Bool -> Program -> [LFunction] -> Either FrontError [LFunction]
+squashHelpers gasEnabled prog fs = traverse helper (Set.toAscList items)
+  where
+    items = Set.fromList
+      [item | f <- fs, LBlock ss _ <- Map.elems (lfnBlocks f)
+            , Invoke (Op "function_call" [UserFn q]) [_,_,_,d] _ <- ss
+            , Just (LVarInfo (App "Felt252Dict" item) _) <- [Map.lookup d (lfnVars f)]
+            , q == squashName item]
+    helper item = do
+      let v = VarId 0
+          args = [Param v (App "Felt252Dict" item) False]
+          out = App "SquashedFelt252Dict" item
+          body = Expr out unknownSpan (EIntrinsic "dict_squash" [] [])
+          declaration = FnDecl (squashName item) [] [] args [] Map.empty out
+                        [rc,Named "SegmentArena",gas] True InlineNever body
+      fst <$> lowerFn gasEnabled prog declaration (getVar v >>= squashPrimitive item)
+
+squashPrimitive :: Ty -> LVar -> Build LVar
+squashPrimitive item v = do
+  [out] <- effect [rc,gas,Named "SegmentArena"] (typed "felt252_dict_squash" item)
+                  [v] [App "SquashedFelt252Dict" item]
+  pure out
+
 cleanup :: [LVar] -> Build ()
 cleanup returned = do
   live <- gets resources
   forM_ (Set.toAscList (live Set.\\ Set.fromList returned)) $ \v -> varType v >>= \case
     App "Felt252Dict" item -> squash item v
     App "Felt252DictEntry" item -> do
-      def <- if item == bool then boolValue False else literalValue item 0
+      def <- case item of
+        App "Nullable" t -> one (typed "null" t) [] item
+        _ | item == bool -> boolValue False
+          | otherwise -> literalValue item 0
       one (typed "felt252_dict_entry_finalize" item) [v,def] (App "Felt252Dict" item) >>= squash item
     _ -> failAt "invalid tracked dictionary"
   where
     squash item v = do
-      [_] <- effect [rc, gas, Named "SegmentArena"] (typed "felt252_dict_squash" item) [v] [App "SquashedFelt252Dict" item]
+      _ <- squashDict item v
       pure ()

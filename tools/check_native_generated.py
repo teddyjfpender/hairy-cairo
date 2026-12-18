@@ -661,6 +661,117 @@ def generate(seed: int):
             balances.insert(k + 1, balances.get(k) + 1);
             balances.get(k + 1)
         }""", ((0, 0), (PRIME - 1, 15), (9, 2**64 - 1)))
+    yield Case("dict_nullable", """
+        use core::nullable::{FromNullableResult, match_nullable};
+
+        fn read(v: Nullable<u32>) -> u32 {
+            match match_nullable(v) {
+                FromNullableResult::Null => 99,
+                FromNullableResult::NotNull(value) => value.unbox(),
+            }
+        }
+        fn main(k: felt252, x: u32) -> (u32, u32, u32) {
+            let mut slots: Felt252Dict<Nullable<u32>> = Default::default();
+            slots.insert(k, NullableTrait::new(x));
+            let old = read(slots.get(k));
+            let missing = read(slots.get(k + 1));
+            slots.insert(k, Default::default());
+            (old, missing, read(slots.get(k)))
+        }""", ((0, 0), (1, 9), (PRIME - 1, 2**32 - 1)))
+    yield Case("dict_nullable_entry", """
+        use core::dict::Felt252DictEntryTrait;
+        fn main(x: u32) -> u32 {
+            let mut slots: Felt252Dict<Nullable<u32>> = Default::default();
+            slots.insert(1, NullableTrait::new(x));
+            let (entry, old) = slots.entry(1);
+            let n = old.deref() + 1;
+            slots = entry.finalize(NullableTrait::new(n));
+            slots.get(1).deref()
+        }""", unary(0, 1, 7, 2**32 - 1))
+    yield Case("dict_nullable_cleanup", """
+        fn main(x: u32) -> u32 {
+            let mut slots: Felt252Dict<Nullable<u32>> = Default::default();
+            slots.insert(1, NullableTrait::new(x));
+            let (_, old) = slots.entry(1);
+            old.deref()
+        }""", unary(0, 7, 2**32 - 1))
+    yield Case("dict_nullable_squash", """
+        use core::dict::SquashedFelt252DictTrait;
+        fn main(k: felt252) -> u32 {
+            let mut slots: Felt252Dict<Nullable<u32>> = Default::default();
+            slots.insert(1, NullableTrait::new(9));
+            slots.insert(k, Default::default());
+            slots.squash().into_entries().len()
+        }""", unary(0, 1, 2, PRIME - 1))
+    yield Case("dict_linear_payload", """
+        fn main() -> u32 {
+            let mut slots: Felt252Dict<Nullable<Array<u32>>> = Default::default();
+            slots.insert(1, NullableTrait::new(array![1_u32]));
+            77
+        }""", ((),))
+    yield Case("dict_linear_get", """
+        fn main() -> u32 {
+            let mut slots: Felt252Dict<Nullable<Array<u32>>> = Default::default();
+            slots.insert(1, NullableTrait::new(array![1_u32]));
+            let _ = slots.get(1);
+            77
+        }""", (), False)
+    yield Case("dict_null_deref", """
+        fn main() -> u32 {
+            let missing: Nullable<u32> = Default::default();
+            missing.deref()
+        }""", ((),))
+    yield Case("dict_ref_last", """
+        fn inc(ref slots: Felt252Dict<u32>) -> u32 { slots.get(1) + 1 }
+        fn main(x: u32) -> (u32, u32) {
+            let mut slots: Felt252Dict<u32> = Default::default();
+            slots.insert(1, x);
+            let first = inc(ref slots);
+            (first, slots.get(1))
+        }""", unary(0, 1, 2**32 - 1))
+    yield Case("dict_final_arithmetic", """
+        fn main(x: u32) -> u32 {
+            let mut slots: Felt252Dict<u32> = Default::default();
+            slots.insert(1, x);
+            slots.get(1) * 3 + 2
+        }""", unary(0, 1, (2**32 - 1) // 3, 2**32 - 1))
+    yield Case("dict_invalid_value", """
+        fn main() {
+            let mut invalid: Felt252Dict<u256> = Default::default();
+            invalid.insert(1, 3);
+        }""", (), False)
+    yield Case("poseidon_static", """
+        use core::poseidon::PoseidonTrait;
+        use core::hash::{HashStateTrait, HashStateExTrait};
+        fn main(a: felt252, b: felt252) -> (felt252, felt252, felt252, felt252) {
+            (PoseidonTrait::new().finalize(),
+             PoseidonTrait::new().update(a).finalize(),
+             PoseidonTrait::new().update_with(a).update_with(b).finalize(),
+             PoseidonTrait::new().update(a).update(b).update(1).update(0).update(a).finalize())
+        }""", ((0, 0), (1, 2), (PRIME - 1, PRIME - 2)))
+    yield Case("poseidon_effects", """
+        use core::poseidon::PoseidonTrait;
+        use core::hash::HashStateTrait;
+        fn tick(ref n: u32) -> felt252 { n += 1; n.into() }
+        fn main(mut n: u32) -> (u32, felt252) {
+            let out = PoseidonTrait::new()
+                .update(tick(ref n)).update(tick(ref n))
+                .update(tick(ref n)).update(tick(ref n)).finalize();
+            (n, out)
+        }""", unary(0, 9, 2**32 - 5, 2**32 - 3, 2**32 - 1))
+    words = (0, 1, 2**128 - 1, 2**128, PRIME - 2, PRIME - 1, PRIME,
+             PRIME + 1, PRIME + 2**128 - 1, 2**256 - 1)
+    for suffix, result, tail in (("option", "Option<felt252>", ""),
+                                 ("unwrap", "felt252", ".unwrap()")):
+        yield Case(f"wide_modulus_{suffix}", f"""
+            fn main(low: u128, high: u128) -> {result} {{
+                u256 {{ low, high }}.try_into(){tail}
+            }}""", tuple((x % 2**128, x // 2**128) for x in words))
+    yield Case("wide_literal_division", """
+        fn main(low: u128, high: u128) -> (u256, u256) {
+            let n = u256 { low, high };
+            (n / 18446744073709551617, n % 170141183460469231731687303715884105731)
+        }""", tuple((x % 2**128, x // 2**128) for x in words))
     yield Case("wide_cast", """
         fn main(x: felt252) -> (u128, u128, Option<felt252>) {
             let y: u256 = x.into();
@@ -769,6 +880,18 @@ def generate(seed: int):
             let y = 0 * tick(ref x) + (x + 1) * 0;
             (x, y)
         }""", unary(0, 1, 253, 254, 255))
+    yield Case("specialize_continue", """
+        fn main(n: u32) -> u32 {
+            let mut i = 0_u32;
+            let mut acc = 0_u32;
+            while i < n {
+                i += 1;
+                if i == 2 { acc += 31; continue; }
+                if i == 5 { return acc; }
+                acc += i;
+            };
+            acc
+        }""", unary(0, 1, 2, 3, 4, 5, 6, 2**32 - 1))
     yield Case("specialize_continuation", """
         use core::testing::{get_available_gas, get_unspent_gas};
         fn main() -> (u64, u128, u128) {
