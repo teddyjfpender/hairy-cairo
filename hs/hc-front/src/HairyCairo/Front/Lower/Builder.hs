@@ -2,7 +2,7 @@
 -- block cursor, not mutable target memory. Each branch starts from the same
 -- input environment. A join names new SSA values only where branches differ.
 module HairyCairo.Front.Lower.Builder
-  ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, findFn
+  ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
@@ -34,6 +34,7 @@ data Cursor = Cursor BlockId [LStatement] (Map Key LVar)
 
 data Context = Context
   { program :: Program
+  , metered :: Bool
   , function :: FnDecl
   , location :: Span
   , nextBlock :: !Int
@@ -73,6 +74,9 @@ typesOf = gets (progTypes . program)
 currentFn :: Build FnDecl
 currentFn = gets function
 
+isMetered :: Build Bool
+isMetered = gets metered
+
 findFn :: QualName -> Build FnDecl
 findFn name = do
   p <- source
@@ -99,14 +103,14 @@ outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f | not (void
 returns :: FnDecl -> [Ty]
 returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
 
-lowerFn :: Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
-lowerFn prog f action = do
+lowerFn :: Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
+lowerFn gasEnabled prog f action = do
   let entry = BlockId 0
       ps = fnImplicits f <> map paramTy (fnParams f)
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] Map.empty (Cursor entry [] inputs)
+      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] Map.empty (Cursor entry [] inputs)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -350,9 +354,9 @@ panic msg = panicCall (Just (shortString msg)) []
 panicFelt :: LVar -> Build a
 panicFelt code = panicCall Nothing [code]
 
-lowerPanicHelpers :: Program -> [Maybe Integer] -> Either FrontError [LFunction]
-lowerPanicHelpers _ [] = pure []
-lowerPanicHelpers p requests = forM (nub (requests <> [Nothing])) $ \request -> do
+lowerPanicHelpers :: Bool -> Program -> [Maybe Integer] -> Either FrontError [LFunction]
+lowerPanicHelpers _ _ [] = pure []
+lowerPanicHelpers gasEnabled p requests = forM (nub (requests <> [Nothing])) $ \request -> do
   let q = panicName request
       message = VarId 0
       params = case request of
@@ -361,7 +365,7 @@ lowerPanicHelpers p requests = forM (nub (requests <> [Nothing])) $ \request -> 
       f = FnDecl q [] [] params panicData [] True InlineNever (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
   when (any ((== q) . fnName) (progFns p))
     (lowError unknownSpan ("duplicate core panic helper " <> nameText q))
-  fmap fst $ lowerFn p f $ case request of
+  fmap fst $ lowerFn gasEnabled p f $ case request of
     Just n -> do
       v <- literalValue felt n
       one (Op "function_call" [UserFn (panicName Nothing)]) [v] panicData

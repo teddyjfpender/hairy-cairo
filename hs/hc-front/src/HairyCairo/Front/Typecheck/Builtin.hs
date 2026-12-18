@@ -3,6 +3,7 @@
 -- the target of Into/TryInto can be fixed by uses several statements later.
 module HairyCairo.Front.Typecheck.Builtin (builtin, intrinsic, mutableRef, borrow) where
 
+import Control.Monad (unless)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -88,8 +89,15 @@ builtin env sp q raw args = do
     ("u128_byte_reverse", _) -> exact n [uint 128] (uint 128)
     (op,_) | Just width <- lookup op [("compute_sha256_byte_array",32),("compute_sha512_byte_array",64)] ->
       exact op [TySnapshot (Named "ByteArray")] (TyFixedArray (uint width) 8)
-    (op,_) | Just width <- lookup op [("compute_sha256_u32_array",32),("compute_sha512_u64_array",64)] ->
-      exact op [array (uint width),uint width,uint 32] (TyFixedArray (uint width) 8)
+    ("compute_sha256_u32_array",_) ->
+      exact n [array (uint 32),uint 32,usize] (TyFixedArray (uint 32) 8)
+    (op,_) | Just (name,width,upper) <- lookup op
+                [ ("compute_sha256_u32_array_safe",("compute_sha256_u32_array",32,3))
+                , ("compute_sha512_u64_array",("compute_sha512_u64_array",64,7))]
+           , [input,tailWord,count] <- args -> do
+      unifyList sp tys [array (uint width),uint width,bounded 0 upper]
+      pure (intrinsic sp name (TyFixedArray (uint width) 8)
+            [input,tailWord,intrinsic sp "upcast" usize [count]])
     (op,_) | Just (width,handle) <- lookup op [("sha256_state_handle_init",(32,"Sha256StateHandle")),("sha512_state_handle_init",(64,"Sha512StateHandle"))] ->
       exact op [box (TyFixedArray (uint width) 8)] (Named handle)
     (op,_) | Just (width,handle) <- lookup op [("sha256_state_handle_digest",(32,"Sha256StateHandle")),("sha512_state_handle_digest",(64,"Sha512StateHandle"))] ->
@@ -188,9 +196,10 @@ builtin env sp q raw args = do
     (op, [App "Span" a]) | op `elem` ["pop_front","pop_back"] -> byRef ("span_" <> op) (option (TySnapshot a))
     ("pop_front", [App "Array" a]) -> byRef "array_pop_front" (option a)
     ("pop_front_consume", [t@(App "Array" a)]) -> typed "array_pop_front_consume" (option (TyTuple [t, a]))
-    ("multi_pop_back", [App "Span" a]) | [k] <- raw -> do
+    (operation, [App "Span" a]) | operation `elem` ["multi_pop_back","multi_pop_front"], [k] <- raw -> do
       amount <- constInteger env k
-      byRef "multi_pop_back" (option (TySnapshot (box (TyFixedArray a amount))))
+      unless (amount >= 1 && amount <= 32767) (outside sp "invalid multi-pop width")
+      byRef operation (option (TySnapshot (box (TyFixedArray a amount))))
     ("panic_with_byte_array", [a]) -> do
       unify sp a (TySnapshot (Named "ByteArray"))
       pure (Expr never sp (EPanic (intrinsic sp "format_panic_data" (array felt) args)))
@@ -254,14 +263,17 @@ builtin env sp q raw args = do
           _ -> notSupported
         _ -> semError sp "bounded div_rem requires two operand types"
       unifyList sp [a,b] [lhs,nonzero rhs]
-      declared <- projectTypes env sp (QualName ["core","internal","bounded_int","DivRemHelper"])
-                    [lhs,rhs] ["DivT","RemT"]
       case (integerRange lhs,integerRange rhs) of
         (Just (lo,hi),Just (rlo,rhi)) | lo >= 0, rlo >= 0, rhi > 0 -> do
           let qTy = bounded (lo `quot` rhi) (hi `quot` max rlo 1)
               rTy = bounded 0 (rhi - 1)
-          unifyList sp declared [qTy,rTy]
-          typed "bounded_int_div_rem" (TyTuple declared)
+          -- Internally supplied library routines instantiate the primitive
+          -- directly. Source calls need a matching associated-type witness.
+          unless (scope env == ["core","native"]) $ do
+            declared <- projectTypes env sp (QualName ["core","internal","bounded_int","DivRemHelper"])
+                          [lhs,rhs] ["DivT","RemT"]
+            unifyList sp declared [qTy,rTy]
+          typed "bounded_int_div_rem" (TyTuple [qTy,rTy])
         _ -> semError sp "bounded div_rem requires nonnegative ranges and a nonzero divisor"
     ("div_rem", [a,b]) -> unify sp b (nonzero a) >> typed "div_rem" (TyTuple [a,a])
     ("felt252_div", _) -> exact "felt252_div" [felt, nonzero felt] felt

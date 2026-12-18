@@ -37,12 +37,12 @@ lowerWithEstimator estimate metered core = do
   typedProgram <- derive core
   p <- inferEffects metered (liftLoops typedProgram)
   let compile fn = do
-        (lowered,panics) <- lowerFn p fn (tailExpression (fnBody fn))
+        (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
         let shared = joinFailures (threadEnums (threadProducts p lowered))
         pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
       assemble pairs = do
         let (fns,requests) = unzip pairs
-        helpers <- lowerPanicHelpers p (concat requests)
+        helpers <- lowerPanicHelpers metered p (concat requests)
         LProgram (progTypes p) <$> linearise p (fns <> helpers)
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
@@ -127,8 +127,14 @@ expression (Expr ty sp kind) = at sp $ case kind of
     | nonzero t == ty, Just (False,_) <- integerWidth t, n > 0 -> literalValue ty n
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | nameOf (exprTy x) /= "Span" -> do
-        v <- expression x
-        convert ty v pure (panic "Option::unwrap failed.")
+        gasEnabled <- isMetered
+        -- Fusing a user-written TryInto removes a charged range check.
+        -- Keep the source operation when gas is observable.
+        case narrowDivision ty x of
+          Just (arg,divide) | not gasEnabled -> expression arg >>= divide
+          _ -> do
+            v <- expression x
+            convert ty v pure (panic "Option::unwrap failed.")
   EIntrinsic n _ args | Just (x,divide) <- literalDivisor n args -> expression x >>= divide
   EIntrinsic n _ args | Just (x,step) <- unitStep n args -> expression x >>= step
   EIntrinsic n gs args -> arguments args >>= intrinsic n gs ty args
@@ -399,12 +405,13 @@ intrinsic op gs t raw xs = do
              replace sa'
              one (typed "unbox" snap) [b] snap >>= some)
         , ([arr], \vs -> do [sa'] <- pure vs; replace sa'; none)]
-    ("multi_pop_back",App "Option" out@(TySnapshot (App "Box" popped)),[a]) -> do
+    (_,App "Option" out@(TySnapshot (App "Box" popped)),[a])
+        | op `elem` ["multi_pop_back","multi_pop_front"] -> do
       (item,sa) <- arrayInput a
       v <- ref
       let replace sa' = construct firstTy [sa'] >>= setVar v
           arr = TySnapshot (array item)
-      split [rc] (typed "array_snapshot_multi_pop_back" popped) [sa]
+      split [rc] (typed ("array_snapshot_" <> op) popped) [sa]
         [ ([arr,out], \vs -> do [sa',b] <- pure vs; replace sa'; some b)
         , ([arr], \vs -> do [sa'] <- pure vs; replace sa'; none)]
     ("try_into",App "Option" out@(TySnapshot (App "Box" popped)),[a]) | App "Span" _ <- firstTy -> do

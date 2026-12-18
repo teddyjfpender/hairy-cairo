@@ -349,6 +349,57 @@ def generate(seed: int):
             panic!("{}", value);
         }""", tuple((2**(8*n) - 1, n) for n in (0, 1, 7, 8, 9, 15, 16, 22, 30, 31))
                  + ((0, 32), (0, 2**32 - 1)))
+    for bits in (256, 512):
+        width = bits // 8
+        boundary = bits // 4 - bits // 32
+        yield Case(f"sha{bits}_bytes", f"""
+            fn main(n: usize) -> [u{width}; 8] {{
+                let mut msg: ByteArray = "";
+                for i in 0..n {{
+                    let byte: u8 = ((i * 137 + 53) % 256).try_into().unwrap();
+                    msg.append_byte(byte);
+                }};
+                core::sha{bits}::compute_sha{bits}_byte_array(@msg)
+            }}""", unary(0, 1, 3, 4, 7, 8, 15, 16, 17, 30, 31, 32, 46, 47, 48,
+                         61, 62, 63, 64, boundary - 1, boundary, boundary + 1, 127, 128, 129))
+    yield Case("sha256_tail", """
+        fn main(last: u32, len: usize) -> [u32; 8] {
+            let words = array![0xdead_beef_u32, 0x12345678];
+            core::sha256::compute_sha256_u32_array(words, last, len)
+        }""", tuple((2**32 - 1, n) for n in range(5)) + ((0, 2), (0xaabbcc, 3)))
+    yield Case("sha256_bounded", """
+        fn main(last: u32) -> [u32; 8] {
+            let len: core::sha256::u2 = 2;
+            core::sha256::compute_sha256_u32_array_safe(array![], last, len)
+        }""", unary(0, 0x1234, 2**32 - 1))
+    yield Case("sha512_tail", """
+        fn main(last: u64) -> [u64; 8] {
+            let len: core::sha512::u3 = 7;
+            core::sha512::compute_sha512_u64_array(array![0xdeadbeef], last, len)
+        }""", unary(0, 0x1234, 2**64 - 1))
+    yield Case("multi_pop_both", """
+        fn main(n: usize) -> (u32, usize) {
+            let mut a = array![];
+            for i in 0..n { a.append(i); };
+            let mut s = a.span();
+            let x = match s.multi_pop_front::<2>() {
+                Some(b) => { let [v, w] = (*b).unbox(); 10 * v + w },
+                None => 100,
+            };
+            let y = match s.multi_pop_back::<3>() {
+                Some(b) => { let [p, _, q] = (*b).unbox(); 3 * p + q },
+                None => 17,
+            };
+            (x + y, s.len())
+        }""", unary(0, 1, 2, 3, 4, 5, 6, 12))
+    yield Case("narrow_division", """
+        fn main(a: u128, b: u32) -> (u8, u16, u8, u8) {
+            let last = (a % 256).try_into().unwrap();
+            let top = (b / 65536).try_into().unwrap();
+            let zero = (b % 1).try_into().unwrap();
+            let checked = (b % 257).try_into().unwrap();
+            (last, top, zero, checked)
+        }""", ((0, 0), (255, 1), (256, 256), (mask, 65536), (mask, 2**32 - 1)))
     yield Case("short_circuit", """
         fn bump(ref n: u32) -> bool { n += 1; n < 7 }
         fn main(mut n: u32) -> (bool, bool, u32) {
@@ -509,6 +560,14 @@ def generate(seed: int):
              get(BoxTrait::new(Num::Zero)), second - first)
         }""", unary(0, 1, 100, 2**64 - 1))
     negatives = {
+        "sha512_wrong_tail_type": """
+            fn main(n: u32) -> [u64; 8] {
+                core::sha512::compute_sha512_u64_array(array![], 0, n)
+            }""",
+        "sha256_excess_tail": """
+            fn main() -> [u32; 8] {
+                core::sha256::compute_sha256_u32_array_safe(array![], 0, 4)
+            }""",
         "bad_inline_policy": "#[inline(sometimes)] fn main() {}",
         "bad_inline_repeat": "#[inline] #[inline(never)] fn main() {}",
         "inline_recursive": "#[inline(always)] fn f(n:u32)->u32 { if n==0 {0} else {f(n-1)} } fn main()->u32 {f(3)}",
