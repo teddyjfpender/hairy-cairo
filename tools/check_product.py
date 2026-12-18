@@ -138,7 +138,7 @@ def exercise(args, folder, name, expr, arity, samples):
     for values in samples:
         flags = [k for x in values for k in ("--arg", str(x))]
         old, new = [json.loads(run(args.vm, "run", s, "--casm", doc, *flags)) for doc in (a, b)]
-        for k in ("status", "values", "gas_consumed", "memory_holes"):
+        for k in ("status", "values", "gas_consumed", "gas_counter", "memory_holes"):
             require(new[k] == old[k], f"{name}{values}: different {k}")
         steps = old["steps"] - new["steps"]
         before, after = (dict(r["builtins"]) for r in (old, new))

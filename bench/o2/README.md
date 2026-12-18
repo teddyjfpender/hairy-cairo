@@ -154,5 +154,8 @@ Neither execution adjusts holes after measurement.
 Use `--standalone` to select the latter runtime directly. Both options
 require unmetered Sierra with no gas withdrawals or explicit builtin
 price lookup. Dictionary and syscall programs may still have a gas token.
+The runner reports `gas_counter` as a decimal string when the function
+returns a token, even if `gas_consumed` is null. This makes the numerical
+effect of a dictionary refund observable in an unmetered differential run.
 The paired measurement compares that token too. This is a comparison of
 VM layouts and resource counts, with no change to the verified artifact.

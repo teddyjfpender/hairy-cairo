@@ -344,6 +344,9 @@ fn run(
         "builtins": builtins,
         "bytecode_len": bytecode_len,
         "gas": available_gas.is_some(),
+        // A private dictionary may refund gas even in a program built
+        // without withdrawals. Expose that ABI value for differential tests.
+        "gas_counter": gas_counter.as_ref().map(ToString::to_string),
         "gas_consumed": available_gas.zip(gas_counter.as_ref()).map(|(available, left)| {
             (Felt::from(available) - left).to_string()
         }),
