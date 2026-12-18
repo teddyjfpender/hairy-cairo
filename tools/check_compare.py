@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("oracle", "hc", "hs", "native", "work"):
         parser.add_argument(key, type=lambda path: Path(path).resolve())
-    parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "3")))
     parser.add_argument("--full", action="store_true", help="recompile every executable case")
     args = parser.parse_args()
     env = dict(os.environ, HC_HS=str(args.hs), HC_ORACLE=str(args.oracle))

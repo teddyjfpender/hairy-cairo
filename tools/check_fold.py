@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -228,7 +229,7 @@ def mutations(check, loc, docs):
         run(check, "casm-fold", *paths, expect=1)
         paths[idx].unlink()
 
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         list(pool.map(reject, enumerate(edits)))
     return len(edits)
 
@@ -317,7 +318,7 @@ def main():
     if len(sys.argv) != 6:
         sys.exit("check_fold.py HC ORACLE O2_RUN CHECK FOLD")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
-    with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(3) as pool:
+    with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         rows = list(pool.map(lambda item: exercise(bins, Path(temp), item), cases()))
     tests, panics, changes, full = map(sum, zip(*rows))
     print(f"fold: {tests} VM comparisons including {panics} panics, {full} full-width counts, {changes} mutations rejected")

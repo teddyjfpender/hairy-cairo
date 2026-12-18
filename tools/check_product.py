@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -177,7 +178,7 @@ def main():
         ("dict", None, 3, [(0, 0, 0), (1, 0, 11), (3, 7, 0), (8, 8, 100), (8, 8, 101),
                            (5, 9, 37), (4, 5, R-1), (7, 20, 15), (12, 29, 124)]),
         ("limit", "x * 18446744073709551616 + y", 2, []), ("general", "x * y", 2, [])]
-    with tempfile.TemporaryDirectory(prefix="hc-product-") as tmp, ThreadPoolExecutor(3) as pool:
+    with tempfile.TemporaryDirectory(prefix="hc-product-") as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         counts = sum(pool.map(lambda task: exercise(args, Path(tmp)/task[0], *task), tasks), Counter())
     require(all(counts[k] for k in ("success", "panic", "refused", "rejected")), "missing test class")
     print("product:", dict(counts))

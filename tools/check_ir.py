@@ -103,7 +103,7 @@ def main():
     bins = [Path(x).resolve() for x in sys.argv[1:]]
     sources = {p.parent.name: p for p in sorted(CORPUS.glob("*/program.sierra.json"))}
     sources.update({"loop-" + p.stem: p for p in sorted((ROOT / "bench/o1/workloads").glob("*.cairo"))})
-    with tempfile.TemporaryDirectory(prefix="hc-ir-") as tmp, ThreadPoolExecutor(4) as pool:
+    with tempfile.TemporaryDirectory(prefix="hc-ir-") as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         work = Path(tmp)
         # Rust calls the native Haskell front end for Cairo sources.
         os.environ["HC_HS"] = str(bins[1])

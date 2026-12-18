@@ -20,6 +20,16 @@ CARGO_OFFLINE ?= --offline
 CABAL   := cabal
 LAKE    := lake
 
+# make -j1 check HC_CHECK_JOBS=1 limits inner pools as well as Make.
+ifneq ($(strip $(HC_CHECK_JOBS)),)
+export HC_CHECK_JOBS
+export CARGO_BUILD_JOBS ?= $(HC_CHECK_JOBS)
+export RUST_TEST_THREADS ?= $(HC_CHECK_JOBS)
+export RAYON_NUM_THREADS ?= $(HC_CHECK_JOBS)
+export LEAN_NUM_THREADS ?= $(HC_CHECK_JOBS)
+CABAL_JOBS := -j$(HC_CHECK_JOBS)
+endif
+
 # GHC 9.6.6's rts points at the Command Line Tools SDK, whose stubs the Xcode linker cannot read
 # on this machine; link Haskell with the Command Line Tools instead (see hs/README.md).
 HS_ENV :=
@@ -73,8 +83,8 @@ setup:
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o2/runner/Cargo.toml
 	cd spec && $(LAKE) --version
-	cd hs && ( $(HS_ENV) $(CABAL) build --offline --only-dependencies all || \
-	  { $(HS_ENV) $(CABAL) update && $(HS_ENV) $(CABAL) build --only-dependencies all; } )
+	cd hs && ( $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --offline --only-dependencies all || \
+	  { $(HS_ENV) $(CABAL) update && $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --only-dependencies all; } )
 	@command -v hlint >/dev/null || echo "note: hlint not installed (optional)"
 	@command -v ormolu >/dev/null || echo "note: ormolu not installed (optional)"
 
@@ -93,7 +103,7 @@ audit-axioms: lean
 
 ## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
 hs:
-	cd hs && $(HS_ENV) $(CABAL) build --offline all
+	cd hs && $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --offline all
 
 ## rs: build the Rust workspace (release binaries are what conform and bench run)
 rs:
@@ -127,7 +137,7 @@ test-rs: rs check-corelib
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
-	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
+	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test $(CABAL_JOBS) --offline all
 
 test-lean: lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
@@ -149,6 +159,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
 	$(PYTHON) tools/test_external_proofs.py
+	$(PYTHON) bench/ecosystem/test_ecosystem.py
 	$(PYTHON) bench/backend/test_run.py
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
@@ -175,9 +186,9 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_budgets.py $(RUNNERS)/release/o2-run $(SCRATCH)/native.json \
 	  $(SCRATCH)/native-programs --floor $(PROFILE)/transitions.json --out $(SCRATCH)/transitions.json
 	$(PYTHON) tools/test_budgets.py
-	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs 4
-	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs 3
-	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs 2
+	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs $(or $(HC_CHECK_JOBS),4)
+	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs $(or $(HC_CHECK_JOBS),3)
+	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
 	$(PYTHON) tools/check_product.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_PRODUCT)

@@ -1,6 +1,7 @@
 """Check mirrored transfers against both a sequential ledger and the unmodified VM."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 import json
 from pathlib import Path
 from random import Random
@@ -152,7 +153,7 @@ def main():
     bins = [Path(p).resolve() for p in sys.argv[1:]]
     tests = [(7, 1, True), (35, 2, False), (12345, 37, True), (1, 0, False),
              (0, 2, True), (65539, 1, False), (2**32-1, 2**32-1, True)]
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(3) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         root = Path(tmp)
         jobs = [pool.submit(exercise, bins, root, *sample) for sample in tests]
         invalid = controls(bins[3], bins[1], root)

@@ -16,6 +16,7 @@ import tempfile
 import tomllib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 from pathlib import Path
 
@@ -2110,7 +2111,7 @@ def main(oracle: Path, legacy_oracle: Path, checker: Path, *compilers: Path):
     cases = sorted(f.parent for root in (CORPUS, CURRENT) for f in root.glob("*/program.sierra.json"))
     if {p.name for p in cases if p.parent == CURRENT} != {p.name for p in cases if p.parent == CORPUS}:
         raise ValueError("both release profiles must contain the same source cases")
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         futures = [pool.submit(check_case, legacy_oracle if case.parent == CORPUS else oracle,
                                checker, case, Path(tmp) / f"case_{i}", scopes)
                    for i, case in enumerate(cases)]

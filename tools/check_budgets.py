@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import os
 from functools import cache
 import json
 from pathlib import Path
@@ -112,7 +113,7 @@ def main() -> None:
     parser.add_argument("work", type=Path, help="the --work directory used by check_native.py")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--floor", type=Path)
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     args = parser.parse_args()
     data = json.loads(args.report.read_bytes())
     cases = sorted(f"corpus/{p.parent.name}" for p in CORPUS.glob("*/program.cairo"))

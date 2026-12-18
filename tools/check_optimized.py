@@ -657,7 +657,7 @@ def main():
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--corpus", type=Path, help="verify and use a materialized copy of the release corpus")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()

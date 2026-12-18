@@ -344,7 +344,7 @@ def main():
     for binary in ("oracle", "rust", "hs", "checker", "vm"):
         parser.add_argument(binary, type=Path)
     parser.add_argument("--only", action="append")
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--report", type=Path)
     parser.add_argument("--strict", action="store_true",
                         help="require all executions or paired gas API rejection, O1 runtime resources "

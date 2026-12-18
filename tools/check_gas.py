@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -165,7 +166,7 @@ def main() -> None:
         cases = sorted(CORPUS.glob("*/program.sierra.json"))
         if set(floor) != {s.parent.name for s in cases}:
             raise ValueError("registry floor must cover exactly the pinned corpus")
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
             results = list(pool.map(test, cases))
         complete, rows, statements, unproved = map(sum, zip(*results))
         print(f"wallet: {rows} amounts on {len(cases)} Cairo cases match all producers and the Lean solver")

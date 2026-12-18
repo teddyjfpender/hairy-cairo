@@ -379,7 +379,7 @@ def section_b(tools, scratch: Path) -> int:
                     problems.append(f"BAD {case} {table} {name}: {result}")
         return problems
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         problems = [p for row in pool.map(check_case, sorted(cases)) for p in row]
     count = sum(map(len, cases.values()))
     print(f"B  {count} unclaimed mutations and {len(cases)} genuine controls per claim table "

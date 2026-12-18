@@ -1,6 +1,7 @@
 """Differential tests of the sort recognizer, full result buffers and fallback."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 from itertools import product
 import json
@@ -131,7 +132,7 @@ def main():
     if len(sys.argv) != 6:
         sys.exit("check_sort.py HC ORACLE O2_RUN CHECK FOLD")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
-    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(3) as pool:
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         root = Path(tmp)
         tests = [(8, 5), (16, 6), (32, 11), (64, 13), (128, 8)]
         jobs = [pool.submit(test_width, bins, root, *pair) for pair in tests]
