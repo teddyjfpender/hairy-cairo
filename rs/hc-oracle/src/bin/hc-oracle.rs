@@ -15,7 +15,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a .cairo file or cairo_project.toml directory to Sierra JSON (-o - for stdout).
+    /// Compile a .cairo file or `cairo_project.toml` directory to Sierra JSON (-o - for stdout).
     Compile {
         source: PathBuf,
         #[arg(short, long)]
