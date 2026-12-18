@@ -2,7 +2,7 @@
 
 -- | Run an untrusted CASM pass and require the separate verifier to accept
 -- the exact bytes we emit. Refusal leaves both output files untouched.
-module HairyCairo.Opt.O2.Checked (runChecked, runPlanned, withScratch, verdict) where
+module HairyCairo.Opt.O2.Checked (runChecked, runPlanned, runLocalPlan, withScratch, verdict) where
 
 import Control.Exception (bracket)
 import Control.Monad (unless)
@@ -34,13 +34,21 @@ withScratch dir bytes act =
 
 -- | The verifier stage must return its own positive verdict.
 runChecked :: String -> (Program -> CasmDoc -> Either String (CasmDoc, Value)) -> IO ()
-runChecked name pass = runPass name $ \_ _ prog doc -> pure (pass prog doc)
+runChecked name pass = runPass name $ \_ _ _ prog doc -> pure (pass prog doc)
 
 -- | Extract a plan from the Sierra source. Neither the plan nor the
 -- resulting CASM is accepted until a fresh comparison against both inputs.
 runPlanned :: String -> (Value -> CasmDoc -> Either String CasmDoc) -> IO ()
-runPlanned name pass = runPass name $ \checker sierra _ doc -> do
-  (code, msg, err) <- readProcessWithExitCode checker ["plan-" <> name, sierra] ""
+runPlanned = runWithPlan False
+
+-- | Plan a local rewrite that also needs the original instruction stream.
+runLocalPlan :: String -> (Value -> CasmDoc -> Either String CasmDoc) -> IO ()
+runLocalPlan = runWithPlan True
+
+runWithPlan :: Bool -> String -> (Value -> CasmDoc -> Either String CasmDoc) -> IO ()
+runWithPlan local name pass = runPass name $ \checker sierra input _ doc -> do
+  let args = ["plan-" <> name, sierra] <> [input | local]
+  (code, msg, err) <- readProcessWithExitCode checker args ""
   unless (code == ExitSuccess) (abort (if code == ExitFailure 3 then 3 else 2) err)
   pure $ do
     w <- eitherDecodeStrict' (encodeUtf8 (T.pack msg))
@@ -54,7 +62,7 @@ verdict path stage code msg err =
     Just v | code == ExitSuccess && ("accepted: " <> stage <> ",") `isPrefixOf` v -> (True, v)
     _ -> (False, msg <> err)
 
-runPass :: String -> (FilePath -> FilePath -> Program -> CasmDoc -> IO (Either String (CasmDoc, Value))) -> IO ()
+runPass :: String -> (FilePath -> FilePath -> FilePath -> Program -> CasmDoc -> IO (Either String (CasmDoc, Value))) -> IO ()
 runPass name pass = do
   let tool = "hc-" <> name
       stage = "casm-" <> name
@@ -71,7 +79,7 @@ runPass name pass = do
   prog <- readProgramFile sierra >>= either (abort 2) pure
   doc <- eitherDecodeFileStrict input >>= either (abort 2) pure
   inputDoc <- either (abort 2) pure (decodeDoc doc)
-  (result, witness) <- pass checker sierra prog inputDoc >>= either (abort 3) pure
+  (result, witness) <- pass checker sierra input prog inputDoc >>= either (abort 3) pure
   let output = encode (encodeDoc (tool <> " 1") result) <> "\n"
       proof = encode witness <> "\n"
   dir <- getTemporaryDirectory

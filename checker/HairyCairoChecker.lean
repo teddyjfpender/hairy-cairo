@@ -12,6 +12,7 @@ import HairyCairoChecker.Opt.Casm
 import HairyCairoChecker.Opt.Exec
 import HairyCairoChecker.Opt.O2
 import HairyCairoChecker.Opt.Fold.Check
+import HairyCairoChecker.Opt.Product.Check
 import HairyCairoChecker.Opt.Power
 import HairyCairoChecker.Opt.Unroll
 import HairyCairoChecker.Opt.O1

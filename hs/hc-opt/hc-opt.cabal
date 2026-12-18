@@ -29,6 +29,7 @@ library
     HairyCairo.Opt.O2.Rewrite
     HairyCairo.Opt.O2.Checked
     HairyCairo.Opt.O2.Fold
+    HairyCairo.Opt.O2.Product
     HairyCairo.Opt.O2.Unroll
     HairyCairo.Opt.Range
     HairyCairo.Opt.Repr
@@ -91,4 +92,10 @@ executable hc-fold
   import:         warnings
   hs-source-dirs: app
   main-is:        Fold.hs
+  build-depends:  base, hc-opt
+
+executable hc-product
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Product.hs
   build-depends:  base, hc-opt

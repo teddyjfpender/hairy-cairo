@@ -19,6 +19,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   `hc-cert/casm-o2/v0` certificate (`hc-o2`) for the O2 rewrite of upstream's CASM
   (`HairyCairoChecker/Opt/O2.lean`). In the certificate form above, its `inputs.casm` and
   `inputs.optimised` are read relative to the certificate.
+* `hc-check plan-product <sierra> <old>` locates a narrow multiplication and its verifier.
+* `hc-check casm-product <sierra> <old> <new> <cert>` checks the product and its transport.
 * `hc-check plan-fold <sierra>` extracts a candidate unmetered integer transition.
 * `hc-check casm-fold <sierra> <old> <new> <cert>` checks a guarded integer fold.
 * `hc-check casm-power <sierra> <old> <new> <cert>` checks an unmetered power rewrite.
@@ -166,6 +168,8 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--costs <c> | --no-gas] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
+        | hc-check plan-product <sierra> <old> \
+        | hc-check casm-product <sierra> <old> <new> <cert> \
         | hc-check plan-fold <sierra> \
         | hc-check casm-fold <sierra> <old> <new> <cert> \
         | hc-check casm-unroll <sierra> <old> <new> <cert> \
@@ -181,6 +185,14 @@ def main (args : List String) : IO UInt32 := do
         IO.println (Json.mkObj (sized.map fun (k, n) => (k, Json.num n))).compress
         return 0
       | .error e => IO.eprintln s!"{s}: {e}"; return 1
+    | ["plan-product", s, old] =>
+      match Opt.Product.plan (← readJson s) (← readJson old) with
+      | .ok plan => IO.println plan.compress; return 0
+      | .error reason => IO.eprintln s!"{s}: declined: {reason}"; return 3
+    | ["casm-product", s, old, new, cert] =>
+      match Opt.Product.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["plan-fold", s] =>
       match Opt.Fold.plan (← readJson s) with
       | .ok plan => IO.println plan.json.compress; return 0
