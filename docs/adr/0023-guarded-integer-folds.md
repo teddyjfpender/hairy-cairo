@@ -41,6 +41,16 @@ The descent law and all intermediate divisor and operand bounds are in
 hint requires a field equation, both outputs in the range check segment,
 and a third cell proving the residue is below the divisor.
 
+For a u32 affine recurrence modulo a constant, the input guard checks
+the seed. The largest possible product plus offset must fit in u32 for
+every residue. Square the transition modulo the divisor at compile time.
+Every low bit either applies its power or leaves the state alone. The two
+arms enforce zero and one, and the final quotient must be zero. This chain
+represents at most 32 bits, so its field equations cannot wrap. Reducing
+after each three updates bounds the temporary by the fourth power of
+the divisor, which is below 2^128. See the [bit trace, bounds and
+refinement](../../spec/HairyCairoSpec/Opt/Recurrence.lean).
+
 The checker extracts candidate plans with `hc-check plan-fold`. This
 command alone accepts no rewrite. The separate `hc-check casm-fold` stage
 repeats the extraction from Sierra and checks the entire proposed entry
