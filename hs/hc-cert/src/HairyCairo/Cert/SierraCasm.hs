@@ -541,14 +541,35 @@ v1CertificateFor target claims prog compiled = do
                 , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
                 , x `elem` ordinary && x `notElem` ts -> verify verifier (idx + 2) ts
               _ -> verify verifier (idx + 1) ts
+        saved i = case adjacent i of
+          Just (inv, [y])
+            | [x] <- invArgs inv
+            , x == y
+            , Just (LongId "store_temp" [ArgType _]) <- Map.lookup (invLibfunc inv) decls -> i + 1
+          _ -> i
+        productCall (LongId "function_call" [ArgUserFunc fid])
+          | [f] <- filter ((== fid) . fnId) (progFunctions prog)
+          , [(r, rc), (t, token)] <- fnParams f
+          , r /= t && fnRetTypes f == [rc]
+          , Map.lookup rc types == Just (LongId "RangeCheck" [])
+          , Map.lookup token types == Just (LongId "U128MulGuarantee" [])
+          , Just (op, [x]) <- adjacent (fnEntry f)
+          , invArgs op == [r,t] && Map.lookup (invLibfunc op) decls == Just productVerifier
+          , Just (save, [y]) <- adjacent (fnEntry f + 1)
+          , invArgs save == [x] && Map.lookup (invLibfunc save) decls == Just (LongId "store_temp" [ArgType rc])
+          , Just (Return [y]) == statementAt prog (fnEntry f + 2) = True
+        productCall _ = False
         verify _ _ [] = True
-        verify verifier i (t : rest) = case adjacent i of
-          Just (inv, [w])
-            | [r, arg] <- invArgs inv
-            , arg == t && all (`notElem` rest) [r, t, w]
-            , Map.lookup (invLibfunc inv) decls == Just verifier ->
-                verify verifier (i + 1) rest
-          _ -> False
+        verify verifier i (t : rest) =
+          let j = if verifier == productVerifier then saved (saved i) else i
+           in case adjacent j of
+                Just (inv, [w])
+                  | [r, arg] <- invArgs inv
+                  , arg == t && all (`notElem` rest) [r, t, w]
+                  , Just op <- Map.lookup (invLibfunc inv) decls
+                  , op == verifier || (verifier == productVerifier && productCall op) ->
+                      verify verifier (j + 1) rest
+                _ -> False
     encodedTypes ts = ArgValue (fromIntegral (length ts)) : map ArgType ts
     claim registry boxes idx long = case claims of
       Baseline -> implementationOf registry types long

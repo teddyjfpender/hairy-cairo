@@ -135,6 +135,8 @@ pub enum Consumer<'a, T> {
     Align,
     /// A discarded ordinary result before checking the product tokens.
     Drop(&'a T),
+    /// A stack write preserving the same binding.
+    Save(&'a T),
     /// A disjoint unary store or redeposit on an inversion branch.
     Unary(&'a T, &'a T),
     /// Range-check argument, guarantee, and range-check result.
@@ -191,7 +193,7 @@ pub fn paired_inverse<'a, T: Eq + 'a>(
         let mut index = i + 1;
         loop {
             match step(index) {
-                Some(Consumer::Drop(x)) if !tokens.contains(x) => {}
+                Some(Consumer::Drop(x) | Consumer::Save(x)) if !tokens.contains(x) => {}
                 Some(Consumer::Unary(x, y)) if !tokens.contains(x) && !tokens.contains(y) => {}
                 _ => break,
             }
@@ -211,6 +213,16 @@ fn verify<'a, T: Eq + 'a>(
 ) -> bool {
     while let Some((token, rest)) = if reverse { tokens.split_last() } else { tokens.split_first() }
     {
+        // An out-of-line product verifier receives two stack arguments.
+        // Identity stores may rebind the pointer and/or the very same token.
+        if !word {
+            for _ in 0..2 {
+                if !matches!(step(index), Some(Consumer::Save(_))) {
+                    break;
+                }
+                index += 1;
+            }
+        }
         let (rc, arg, out) = match step(index) {
             Some(Consumer::Word(r, t, w)) if word => (r, t, w),
             Some(Consumer::Product(r, t, w)) if !word => (r, t, w),
