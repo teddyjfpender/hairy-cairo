@@ -26,6 +26,7 @@ pub const UPSTREAM: &str = "cairo-lang-2.19.6";
 /// The digest binds them to the exact input bytes. The verifier chooses which input to trust.
 pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8]) -> Value {
     let mut rows = Vec::new();
+    let mut token_usages = Vec::new();
     for (idx, stmt) in prog.statements.iter().enumerate() {
         let Statement::Invoke(inv) = stmt else { continue };
         let Some(id) = prog.libfunc(inv.libfunc) else { continue };
@@ -35,12 +36,20 @@ pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8])
         ) {
             let amount = compiled.metadata.gas.value(idx, crate::gas::Token::Const);
             rows.push(json!({"statement": idx, "amount": amount}));
+            let usages = crate::gas::PRECOST_TOKENS.map(|t| compiled.metadata.gas.value(idx, t));
+            if usages.iter().any(|v| *v != 0) {
+                token_usages.push(json!({"statement": idx, "usages": usages}));
+            }
         }
     }
-    json!({
+    let mut meta = json!({
         "format": "hc-meta/gas/v1", "upstream": UPSTREAM,
         "sierra_sha256": hc_core::digest::sha256_hex(source), "gas": rows
-    })
+    });
+    if !token_usages.is_empty() {
+        meta["token_usages"] = Value::Array(token_usages);
+    }
+    meta
 }
 
 /// Which statements a certificate claims.

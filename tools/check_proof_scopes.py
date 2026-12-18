@@ -122,6 +122,64 @@ class Mutations:
             words[pc + 2*i] = str(int(words[pc + 2*i]) + 1)
             self.reject(f"change table jump {i}", "OBL-GLUE-BRANCH", casm=asm, cert=cert)
 
+    def prices(self, oracle: Path, work: Path):
+        """The F-GAS baseline leaves this operation explicitly unchecked.
+
+        An independent amount from either verifier input suffices to reject
+        corruption. Altering the builtin counts must fail even when the new
+        count would charge the same number of steps as the original.
+        """
+        checker, _, sierra, _, _, _, meta = self.command
+        baseline, costs = work / "base.json", work / "costs.json"
+        run(oracle, "cert", sierra, "-o", baseline)
+        run(oracle, "gas-costs", sierra, "-o", costs)
+        i = self.ids.index("withdraw_gas_all")
+        target = self.cert["statements"][i]
+        pc = target["pc"] + 2
+        asm = deepcopy(self.casm)
+        asm["bytecode"][pc] = str(int(asm["bytecode"][pc]) - 1)
+        self.casmpath.write_text(json.dumps(asm))
+        args = [checker, "sierra-casm", sierra, self.casmpath, baseline]
+        result = subprocess.run(args, capture_output=True)
+        if result.returncode == 0:
+            unpaid = re.search(rb"unchecked gas at statements (\[[^\]]+\])", result.stdout)
+            if not unpaid or i not in json.loads(unpaid.group(1)):
+                raise ValueError("missing unchecked gas warning on a legacy partial certificate")
+        elif result.returncode != 1:
+            raise ValueError(f"failed to check legacy gas case: {result.stderr!r}")
+
+        def reject_price(*opts, reason):
+            result = subprocess.run([*args, *opts], capture_output=True)
+            if result.returncode != 1 or reason.encode() not in result.stderr:
+                raise ValueError(f"expected {reason} for gas change, got {result.stderr!r}")
+            self.count += 1
+
+        reject_price("--meta", meta, reason="OBL-LF-COST")
+        reject_price("--costs", costs, reason="OBL-LF-COST")
+        self.casmpath.write_text(json.dumps(self.casm))
+        self.certpath.write_text(json.dumps(self.cert))
+        args[-1] = self.certpath
+        run(*args, "--costs", costs)
+        run(*args, "--meta", meta, "--costs", costs)
+        supplied = json.loads(meta.read_bytes())
+        usage = supplied["token_usages"][0]
+        if usage != {"statement": i, "usages": [0, 1, 0, 0, 0, 0, 0]}:
+            raise ValueError("unexpected Poseidon charge")
+        edited = work / "edited.meta.json"
+        for rows, reason in [
+            (None, "OBL-META-SOLVE"),
+            ([dict(usage, usages=[1, 0, 0, 0, 0, 0, 0])], "OBL-META-SOLVE"),
+            ([dict(usage, usages=[0, 1])], "OBL-META-BIND"),
+            ([dict(usage, usages=[0]*7)], "OBL-META-BIND"),
+            ([dict(usage, statement=0)], "OBL-META-BIND"),
+            ([usage, usage], "OBL-META-BIND"),
+        ]:
+            data = dict(supplied, token_usages=rows)
+            if rows is None:
+                del data["token_usages"]
+            edited.write_text(json.dumps(data))
+            reject_price("--meta", edited, "--costs", costs, reason=reason)
+
     def signed(self):
         generic = "i8_overflowing_add_impl"
         i = self.ids.index(generic)
@@ -200,6 +258,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.jump_table()
     elif source.name == "i8_math":
         trials.signed()
+    elif source.name in ("hash_mix", "poseidon_hash"):
+        trials.prices(oracle, work)
     return set(checked), trials.count
 
 

@@ -62,7 +62,18 @@ def parseMeta (j : Json) (sierraDigest : String) : Except String V1.Meta := do
   let gas ← rows.toList.mapM fun r => do
     pure ((← r.getObjValAs? Nat "statement"), (← r.getObjValAs? Nat "amount"))
   unless (gas.map Prod.fst).Nodup do throw "OBL-META-BIND: duplicate statement"
-  pure { gas }
+  let usages ← match j.getObjVal? "token_usages" with
+    | .error _ => pure []
+    | .ok rows => do
+      let entries ← rows.getArr?
+      entries.toList.mapM fun r => do
+        let i ← r.getObjValAs? Nat "statement"
+        let u ← r.getObjValAs? (Array Nat) "usages"
+        unless (gas.lookup i).isSome && u.size == 7 && u.any (· != 0) do
+          throw s!"OBL-META-BIND: invalid builtin counts at statement {i}"
+        pure (i, u.toList)
+  unless (usages.map Prod.fst).Nodup do throw "OBL-META-BIND: duplicate token row"
+  pure { gas, usages }
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
@@ -81,7 +92,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let supplied ← mj.mapM (fun j => parseMeta j sdigest)
-    let md ← match unmetered, kj, supplied with
+    let md : V1.Meta ← match unmetered, kj, supplied with
       | true, none, none => pure { gas := ← Gas.amountRows p (fun _ => pure 0) }
       | true, _, _ => throw "cannot mix unmetered and metered verification"
       | false, none, _ => pure (supplied.getD {})
@@ -91,9 +102,17 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           unless (t.stmts[i]?.map (·.align)) == some ap do
             throw s!"OBL-META-SOLVE: alignment differs at statement {i}"
         let solved ← Gas.solveMeta p table sdigest
+        let usages := table.usages.filter fun row => row.2.any (· != 0)
         if let some ext := supplied then
           let _ ← Gas.checkAmounts solved ext.gas
-        pure { gas := solved }
+          unless usages.length == ext.usages.length &&
+              usages.all (fun (i, u) => ext.usages.lookup i == some u) do
+            throw "OBL-META-SOLVE: builtin counts disagree with the local cost table"
+        pure { gas := solved, usages }
+    if !md.usages.isEmpty then
+      let actions ← Gas.amountRows p (fun _ => pure 0)
+      unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
+        throw "OBL-META-BIND: builtin counts at a non-gas statement"
     let r ← V1.check p c t md
     let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
       else match meta? with

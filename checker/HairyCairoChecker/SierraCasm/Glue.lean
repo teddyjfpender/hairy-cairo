@@ -288,10 +288,13 @@ The semantics under these amounts remains the subject of the soundness theorem. 
 structure Meta where
   /-- `(statement, amount)`. -/
   gas : List (Nat × Nat) := []
+  /-- Nonzero builtin usage vectors, in upstream precost order. Only
+  verifier input can select which tokens contribute to the price. -/
+  usages : List (Nat × List Nat) := []
   deriving Inhabited
 
-/-- The context the *meaning* of statement `i` depends on: the metadata's gas amount only. -/
-def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i⟩
+/-- The context the *meaning* of statement `i` depends on. Only verifier amounts and counts enter it. -/
+def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD []⟩
 
 /-- The Sierra invocation derived without any layout input from a certificate. -/
 def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × List SBranch) := do
@@ -321,12 +324,13 @@ metadata. -/
 def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
   | some cs =>
-    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256, md.gas.lookup i⟩
-  | none => ⟨0, [], [], md.gas.lookup i⟩
+    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256, md.gas.lookup i, (md.usages.lookup i).getD []⟩
+  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD []⟩
 
 theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
-    (implCtx md c cert i).gas = (metaCtx md i).gas := by
-  unfold implCtx metaCtx; split <;> rfl
+    (implCtx md c cert i).gas = (metaCtx md i).gas ∧
+    (implCtx md c cert i).tokens = (metaCtx md i).tokens := by
+  unfold implCtx metaCtx; split <;> exact ⟨rfl, rfl⟩
 
 /-- The statements a function's body reaches from its entry (a `function_call` falls through). -/
 def Sierra.body (p : Sierra) (entry : Nat) : List Nat := Id.run do
@@ -510,7 +514,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
         match impl? with
         | none =>
           unless cs.impl == "uncertified" do
-            if ["withdraw_gas", "redeposit_gas", "get_unspent_gas"].contains decl.generic &&
+            if ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"].contains decl.generic &&
                 (md.gas.lookup i).isNone then
               throw s!"OBL-LF-COST: statement {i}: `{decl.generic}` is claimed, but the checker \
                 has no upstream gas amount for it (pass upstream's metadata: hc-check --meta)"
@@ -645,8 +649,12 @@ def Report.summary (r : Report) (complete : Bool) : String :=
   let restrictions := if r.scopes.isEmpty then "" else
     let entries := r.scopes.map fun (name, n) => s!"{name}={n}"
     s!", proof scopes [{String.intercalate ", " entries}]"
+  let gas := r.uncertified.filter fun (_, g) =>
+    ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"].contains g
+  let unpaid := if gas.isEmpty then "" else
+    s!", unchecked gas at statements {gas.map Prod.fst}"
   let kernel := if r.kernel then "; soundness kernel: check_sound applies" else ""
   s!"accepted: sierra-casm v1 ({scope}), {certified}, {r.glue} glue, {u} uncertified{unclaimed}, \
-    {r.hints} hint sites checked{restrictions}{kernel}"
+    {r.hints} hint sites checked{restrictions}{unpaid}{kernel}"
 
 end HairyCairoChecker.V1

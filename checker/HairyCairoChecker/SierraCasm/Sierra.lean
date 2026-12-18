@@ -470,7 +470,7 @@ metadata knows.
   (`implFor_sem`), so the artifact cannot choose what a statement means through them. Any value
   is sound for the per-statement proofs, and byte equality with the program, or equality with
   the builder's output references, pins it.
-* `gas` is the one amount that changes a statement's *meaning* (`withdraw_gas k`,
+* `gas` and `tokens` determine the statement's *meaning* (`withdraw_gas k`,
   `redeposit_gas k`). It never comes from the artifact: it is upstream's gas metadata for the
   statement (`Meta`, an explicit input of the checker), and without it the gas libfuncs are not
   certifiable. -/
@@ -483,6 +483,8 @@ structure ImplCtx where
   code : List Int
   /-- Upstream's constant gas amount for the statement (`Meta.gas`), when the checker has it. -/
   gas : Option Nat := none
+  /-- A nonzero seven-element token usage vector or an empty list for no charge. -/
+  tokens : List Nat := []
 
 /-- The registry implementation for a libfunc, re-derived from its declaration; amounts only the
 metadata knows come from `ctx` (see `ImplCtx`). -/
@@ -540,8 +542,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   -- The amounts come from upstream's metadata only (`ImplCtx.gas`), never from the code or the
   -- certificate: the builder then emits the code and output references for that amount, and
   -- byte equality (or reference equality) rejects any other.
-  | .redepositGas => .redepositGas <$> ctx.gas
-  | .withdrawGas => .withdrawGas <$> ctx.gas
+  | .redepositGas => do
+    guard ctx.tokens.isEmpty
+    .redepositGas <$> ctx.gas
+  | .withdrawGas => do
+    guard ctx.tokens.isEmpty
+    .withdrawGas <$> ctx.gas
   | .downcast =>
     let src ← d.args[0]? >>= typeArg
     let dst ← d.args[1]? >>= typeArg
@@ -567,7 +573,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     guard ([a, b, c, d].all fun v => 0 ≤ v && v < 2 ^ 31 - 1)
     pure (.const (a + 2 ^ 36 * (b + 2 ^ 36 * (c + 2 ^ 36 * d))))
   | .feltOpConst op => .feltOpConst op <$> (d.args.head? >>= valueArg)
-  | .unspentGas => .unspentGas <$> ctx.gas
+  | .unspentGas => do
+    guard ctx.tokens.isEmpty
+    .unspentGas <$> ctx.gas
   | .boundedDiv =>
     let [lhs, rhs] ← d.args.mapM typeArg | none
     let (lo, hi) ← p.rangeOf lhs
@@ -603,12 +611,13 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure i
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
-amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and
+amount and builtin counts give implementations with the same semantics: `align`, `outs` and
 `code` only fix layout. -/
-theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx} (h : ctx.gas = ctx'.gas) :
+theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
+    (h : ctx.gas = ctx'.gas ∧ ctx.tokens = ctx'.tokens) :
     (p.implFor d ctx).map Impl.sem = (p.implFor d ctx').map Impl.sem := by
   unfold Sierra.implFor
-  rw [h]
+  rw [h.1, h.2]
   rcases families.lookup d.generic with _ | fam
   · rfl
   · cases fam <;> simp [Impl.sem, Function.comp_def, Option.map_bind]

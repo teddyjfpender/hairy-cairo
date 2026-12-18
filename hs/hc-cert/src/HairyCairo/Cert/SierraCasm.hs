@@ -350,24 +350,33 @@ gasMetaFormat :: Text
 gasMetaFormat = "hc-meta/gas/v1"
 
 -- | This compiler's own gas metadata in the shape of @hc-oracle gas-meta@: the constant amount of
--- each withdrawal, redeposit or unspent gas query. The checker trusts only upstream's; this one
+-- each withdrawal, redeposit or unspent gas query and its nonzero builtin counts.
+-- The checker trusts only its verifier input. This file
 -- exists so that the two can be compared (the Haskell gas solver against upstream's) and so that
 -- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
 -- checker recomputes and compares (OBL-META-BIND).
 gasMeta :: Text -> Program -> CompiledProgram -> Value
 gasMeta sierraSha prog compiled =
-  object
+  object $
     [ "format" .= gasMetaFormat
     , "upstream" .= ("cairo-lang-2.19.6" :: Text)
     , "sierra_sha256" .= sierraSha
-    , "gas" .=
-        [ object ["statement" .= idx, "amount" .= gasValue (mdGas (cpMetadata compiled)) idx TConst]
-        | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
-        , Just (LongId g _) <- [Map.lookup (invLibfunc inv) decls]
-        , g `elem` ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"]
-        ]
-    ]
+    , "gas" .= [object ["statement" .= idx, "amount" .= usage idx TConst] | idx <- actions]
+    ] ++ ["token_usages" .= priced | not (null priced)]
   where
+    usage = gasValue (mdGas (cpMetadata compiled))
+    actions =
+      [ idx
+      | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
+      , Just (LongId g _) <- [Map.lookup (invLibfunc inv) decls]
+      , g `elem` ["withdraw_gas", "withdraw_gas_all", "redeposit_gas", "get_unspent_gas"]
+      ]
+    priced =
+      [ object ["statement" .= idx, "usages" .= counts]
+      | idx <- actions
+      , let counts = map (usage idx) precostTokens
+      , any (/= 0) counts
+      ]
     decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
 
 apChangeJson :: ApChange -> Value

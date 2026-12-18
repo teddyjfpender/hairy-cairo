@@ -117,7 +117,13 @@ the whole-program soundness kernel. Its assumptions are listed in the
 For gas, the verifier supplies amounts via `--meta`, local costs via `--costs`,
 or both. The latter option runs the Lean wallet solver. Both inputs must
 match the exact Sierra file. When both are supplied, the amounts must agree
-with the solved wallet. See [ADR 0012](../adr/0012-partial-checks-and-gas.md).
+with the solved wallet. The metadata may carry a sparse `token_usages`
+array matching the nonzero builtin counts in the cost table. Every row
+contains `statement` and `usages`, a seven-element vector in upstream
+precost order. Omitted rows mean zero usage. An unclaimed gas action is
+reported as unchecked even when its constants pass structural tests.
+See [ADR 0012](../adr/0012-partial-checks-and-gas.md) and
+[ADR 0021](../adr/0021-priced-gas.md).
 
 Rejections name the obligation (`OBL-…`), the statement and, where relevant, the pc.
 

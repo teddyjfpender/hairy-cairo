@@ -11,8 +11,6 @@ import Control.Monad (filterM, forM, unless)
 import Data.Char (isDigit)
 import Data.Digest.Pure.SHA (sha256, showDigest)
 import Data.List (isInfixOf, isPrefixOf, sort)
-import qualified Data.Map.Strict as Map
-import Data.Foldable (toList)
 import qualified Data.Text as Text
 import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1Certificate, v1CertificateWith, v1Format)
@@ -20,7 +18,6 @@ import HairyCairo.Casm.Assembly (CasmInstr (..), opSize)
 import HairyCairo.Casm.Hint (renderHintDebug)
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..), compileSierraJson)
 import HairyCairo.Sierra.Json (decodeProgram)
-import HairyCairo.Sierra.Program (Invocation (..), LibfuncDecl (..), LongId (..), Program (..), Statement (..))
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, getTemporaryDirectory, listDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -108,10 +105,8 @@ findOracle = do
 -- * @hc-check --meta program.gas-meta.json@ accepts the certificate in file mode, with this
 --   compiler's gas metadata given by the verifier (the certificate never names it, review 3
 --   finding 2);
--- * the checker reports no statement it could certify that the certificate leaves unclaimed,
---   other than the gas statements that read upstream's cost table (the registry does not
---   certify that form; the checker's count includes them). A new registry entry on the checker
---   side makes this fail until the producers' claim tables adopt it;
+-- * every statement available under those verified constant and builtin amounts is claimed.
+--   New registry entries require matching producer support.
 -- * when @hc-oracle@ is built, upstream's gas metadata equals this compiler's and the oracle's
 --   @--claims registry@ certificate equals this one byte for byte.
 --
@@ -149,9 +144,8 @@ registryClaims =
           LBS.writeFile cert (canonicalJson v <> "\n")
           (code, out, err) <- readProcessWithExitCode bin ["--meta", dir </> "program.gas-meta.json", cert] ""
           let unclaimed = countBefore " of them certifiable, left unclaimed" out
-              costTable = costTableGas prog v
               accepted = code == ExitSuccess
-              claimsAll = unclaimed == costTable
+              claimsAll = unclaimed == 0
           oracleOk <- case oracle of
             Nothing -> pure True
             Just o -> do
@@ -167,7 +161,7 @@ registryClaims =
               pure ok
           putStr (out <> err)
           unless claimsAll $
-            putStrLn (name <> ": the checker can certify " <> show unclaimed <> " unclaimed statements, " <> show costTable <> " of them cost-table gas: update the claim tables")
+            putStrLn (name <> ": the checker can certify " <> show unclaimed <> " unclaimed statements: update the claim tables")
           pure (accepted && claimsAll && oracleOk, "(complete)" `isInfixOf` out)
     -- The number printed just before @marker@, or 0.
     countBefore marker out = go "" out
@@ -176,14 +170,6 @@ registryClaims =
           | marker `isPrefixOf` rest = read ('0' : reverse (takeWhile isDigit before)) :: Int
           | ch : more <- rest = go (ch : before) more
           | otherwise = 0
-    -- Gas statements left uncertified: the cost-table forms.
-    costTableGas prog v =
-      let decls = Map.fromList [(ldId d, longGeneric (ldLong d)) | d <- progLibfuncs prog]
-          gens = [case st of Invoke inv -> Map.lookup (invLibfunc inv) decls; _ -> Nothing | st <- toList (progStatements prog)]
-          impls = case v of
-            Object o | Just (Array a) <- KeyMap.lookup "statements" o -> [case x of Object so -> KeyMap.lookup "impl" so; _ -> Nothing | x <- toList a]
-            _ -> []
-       in length [() | (Just g, Just (String "uncertified")) <- zip gens impls, g `elem` ["withdraw_gas", "redeposit_gas", "get_unspent_gas"]]
 
 -- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
 -- its code size is the program's code.

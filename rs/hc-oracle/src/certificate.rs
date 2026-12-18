@@ -31,7 +31,8 @@ pub const FORMAT: &str = "hc-cert/sierra-casm/v1-draft";
 pub const GAS_META_FORMAT: &str = "hc-meta/gas/v1";
 
 /// Upstream's gas metadata for the checker (`hc-check --meta`): for each withdrawal,
-/// redeposit or unspent gas query, the constant amount upstream's gas solver assigns it
+/// redeposit or unspent gas query, the builtin counts in precost order (omitted when
+/// all zero) and the constant amount upstream's gas solver assigns it
 /// (`gas_info.variable_values[(idx, CostTokenType::Const)]`, 0 when absent, exactly as
 /// `token_usages` reads it in `cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs`).
 ///
@@ -45,6 +46,7 @@ pub fn gas_meta(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
         RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
     let values = &builder.metadata().gas_info.variable_values;
     let mut gas = Vec::new();
+    let mut token_usages = Vec::new();
     for (idx, statement) in program.statements.iter().enumerate() {
         let Statement::Invocation(invocation) = statement else { continue };
         let generic = program
@@ -65,13 +67,31 @@ pub fn gas_meta(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
             .unwrap_or(0);
         let amount = u64::try_from(amount).context("negative gas amount")?;
         gas.push(json!({ "statement": idx, "amount": amount }));
+        let usages: Vec<i64> = CostTokenType::iter_precost()
+            .map(|t| {
+                values
+                    .get(&(cairo_lang_sierra::program::StatementIdx(idx), *t))
+                    .copied()
+                    .unwrap_or(0)
+            })
+            .collect();
+        if usages.iter().any(|v| *v < 0) {
+            return Err(anyhow!("negative builtin count at statement {idx}"));
+        }
+        if usages.iter().any(|v| *v != 0) {
+            token_usages.push(json!({ "statement": idx, "usages": usages }));
+        }
     }
-    Ok(json!({
+    let mut result = json!({
         "format": GAS_META_FORMAT,
         "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
         "sierra_sha256": hc_core::digest::sha256_hex(sierra_bytes),
         "gas": gas,
-    }))
+    });
+    if !token_usages.is_empty() {
+        result["token_usages"] = Value::Array(token_usages);
+    }
+    Ok(result)
 }
 
 /// Builds the oracle certificate of `program` (canonicalise with `hc_core::to_canonical`).
