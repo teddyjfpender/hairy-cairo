@@ -63,13 +63,15 @@ data O2Options = O2Options
   -- ^ O2-PTR: pointer increments folded into dereference offsets
   , o2Range :: !Bool
   -- ^ O2-RANGE: an entry's @int_range_try_new(0, end)@ test dropped by @end@'s unsigned type
+  , o2DeadRet :: !Bool
+  -- ^ O2-DEADRET: return cells the only caller never reads are not pushed
   , o2ParamTypes :: !(Map.Map String [String])
   -- ^ Sierra parameter types (generic ids) per function name, from @--sierra@; O2-RANGE needs them
   }
   deriving stock (Eq, Show)
 
 defaultO2Options :: O2Options
-defaultO2Options = O2Options True True True True True True True True True True True Map.empty
+defaultO2Options = O2Options True True True True True True True True True True True True Map.empty
 
 type P a = Either String a
 
@@ -980,12 +982,17 @@ o2ProgramMap opts doc0 = do
   let mI = Map.fromList mapI
       map0 = [(old, maybe mid snd (Map.lookupGE mid mI)) | (old, mid) <- mapR]
       inlines = ranges <> inlines0
-  (doc', reports, map1) <- if o2Loops opts then loopPass opts doc else pure (doc, [], identityMap doc)
+  (docL, reports, map1) <- if o2Loops opts then loopPass opts doc else pure (doc, [], identityMap doc)
+  -- O2-DEADRET touches only functions O2 already rewrote (so it never costs a function that
+  -- would otherwise stay word for word upstream's, and keep its sierra-casm/v1 claims)
+  let touched = Set.fromList ([lrFunction r | r@(LoopReport _ (Right _)) <- reports] <> map irCaller inlines)
+  (doc', deadRets, map2) <- if o2DeadRet opts then deadRetProgram touched docL else pure (docL, [], identityMap docL)
   let m1 = Map.fromList map1
-      through mid = case Map.lookupGE mid m1 of
-        Just (_, x) -> x
-        Nothing -> sum (map instrSize (docInstrs doc'))
-  pure (doc', reports, [(old, through mid) | (old, mid) <- map0], inlines)
+      m2 = Map.fromList map2
+      thru m d x = case Map.lookupGE x m of
+        Just (_, y) -> y
+        Nothing -> sum (map instrSize (docInstrs d))
+  pure (doc', reports, [(old, thru m2 doc' (thru m1 docL mid)) | (old, mid) <- map0], inlines <> deadRets)
   where
     identityMap d = let pcs = scanl (+) 0 (map instrSize (docInstrs d)) in zip pcs pcs
 
@@ -1642,3 +1649,143 @@ rangeSite p lastTy f p1 = do
         Just (String t) -> t == "0x100000000000000000000000000000000"
         _ -> False
       _ -> False
+
+-- * Dead return cells (O2-DEADRET)
+
+-- | O2-DEADRET: a function with one call site in the program and no fixed ap change (a rewritten
+-- loop: its caller already reads only cells pushed after the call, or the callee's return cells
+-- right below ap) returns only the return cells that caller reads. Every @ret@ of the callee must
+-- be preceded by exactly its return pushes (a straight line, no jump into it); the dead pushes are
+-- deleted and the kept ones re-addressed; the caller's references to return cells are
+-- re-addressed. Refused if any @ret@ or @call@ of the caller consumes a return cell by position.
+-- Only applied when both functions are already rewritten by O2 (@touched@).
+deadRetProgram :: Set.Set String -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+deadRetProgram touched doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+  where
+    go n doc acc m
+      | n >= 8 = pure (doc, reverse acc, Map.toList m)
+      | otherwise = do
+          let p = mkProg doc
+              calls = [(pc, pc + fromInteger k) | (pc, i) <- Map.toList (pMap p), BCall (DImm k) True <- [iBody i]]
+              sites =
+                [ (c, g)
+                | g <- pFuncs p
+                , Set.member (fName g) touched
+                , [c] <- [[c | (c, e) <- calls, e == fEntry g]]
+                , Just caller <- [funcOf p c]
+                , Set.member (fName caller) touched
+                , fName caller /= fName g
+                ]
+          case [x | Right x <- [deadRetSite p c g | (c, g) <- sites]] of
+            [] -> pure (doc, reverse acc, Map.toList m)
+            (doc', r, step') : _ ->
+              let sm = Map.fromList step'
+                  move x = case Map.lookupGE x sm of
+                    Just (_, y) -> y
+                    Nothing -> sum (map instrSize (docInstrs doc'))
+               in go (n + 1) doc' (r : acc) (Map.map move m)
+
+funcOf :: Prog -> Int -> Maybe Func
+funcOf p pc = case [f | f <- pFuncs p, fEntry f <= pc] of
+  [] -> Nothing
+  fs -> Just (foldr1 (\a b -> if fEntry a >= fEntry b then a else b) fs)
+
+deadRetSite :: Prog -> Int -> Func -> P (CasmDoc, InlineReport, [(Int, Int)])
+deadRetSite p c g = do
+  let r = fReturns g
+      delta = apDelta p []
+  when (either (const False) (const True) (delta (fEntry g))) (Left "the callee has a fixed ap change")
+  caller <- maybe (Left "no caller function") Right (funcOf p c)
+  let (lo, hi) = funcRange p (fEntry caller)
+      unknownAt i pc = case iBody i of
+        BCall (DImm k) True -> either (const True) (const False) (delta (pc + fromInteger k))
+        _ -> False
+      succs pc ap
+        | pc < lo || pc >= hi = Left "leaves the caller"
+        | otherwise = instrAt p pc >>= \i -> if unknownAt i pc then pure [] else step p delta pc ap
+  fall <- fallOf p c
+  seg <- reachPairs' succs (const False) fall 0
+  let apsAt = Map.fromListWith Set.union [(q, Set.singleton a) | (q, a) <- seg]
+  when (any ((> 1) . Set.size) (Map.elems apsAt)) (Left "caller code after the call has two ap offsets")
+  -- which return cells the caller reads; positional consumers must not reach them
+  usedL <- forM (Map.toList apsAt) $ \(q, as) -> do
+    let a = Set.findMin as
+    i <- instrAt p q
+    cells <- instrCells i
+    let poss = [a + j | Cell AP j <- cells]
+    when (any (< negate r) poss) (Left "the caller reads below the return cells")
+    let window n = [a - n .. a - 1]
+        overlaps n = any (\x -> x >= negate r && x < 0) (window n)
+    case iBody i of
+      BRet | overlaps (fReturns caller) -> Left "the caller returns a return cell by position"
+      BCall (DImm k) True | overlaps (maybe 1000 fParams (lookupFunc p (q + fromInteger k))) -> Left "the caller passes a return cell by position"
+      BCall _ _ -> Left "indirect call"
+      _ -> pure [x + r | x <- poss, x < 0]
+  let used = Set.fromList (concat usedL)
+      dead = [u | u <- [0 .. r - 1], not (Set.member u used)]
+      r' = r - length dead
+  when (null dead) (Left "every return cell is read")
+  -- the callee's rets: each preceded by its r return pushes in a straight line
+  let (glo, ghi) = funcRange p (fEntry g)
+      gPcs = [q | q <- Map.keys (pMap p), q >= glo, q < ghi]
+      targets = Set.fromList [t | q <- Map.keys (pMap p), Just i <- [Map.lookup q (pMap p)], Just t <- [targetOf q i]]
+      rets = [q | q <- gPcs, Just i <- [Map.lookup q (pMap p)], iBody i == BRet]
+  blocks <- forM rets $ \rp -> do
+    let before = reverse (takeWhile (< rp) gPcs)
+        block = reverse (take r before)
+    unless (length block == r) (Left "a ret without its return pushes")
+    forM_ (drop 1 block <> [rp]) $ \q -> when (Set.member q targets) (Left "a jump into the return pushes")
+    forM_ block $ \q -> do
+      i <- instrAt p q
+      cells <- instrCells i
+      unless (iIncAp i && null (iHints i) && Cell AP 0 `elem` cells && all (\case Cell AP j -> j <= 0; _ -> True) cells) (Left "a return push is not a plain push")
+      f' <- fallOf p q
+      unless (f' `elem` (drop 1 block <> [rp])) (Left "return pushes are not a straight line")
+      case iBody i of
+        BJump _ _ -> Left "jump in the return pushes"
+        BJnz _ _ -> Left "jnz in the return pushes"
+        BCall _ _ -> Left "call in the return pushes"
+        _ -> pure ()
+    pure block
+  -- re-address: in a block, push i (ap = s + i) reading [ap + j]: a cell before the block keeps its
+  -- address; a block cell m (kept) moves to m - #dead below m
+  let deadSet = Set.fromList dead
+      newIdx u = u - length (filter (< u) dead)
+  rewrites <- fmap concat . forM blocks $ \block -> forM (zip [0 ..] block) $ \(ix, q) -> do
+    i <- instrAt p q
+    if Set.member ix deadSet then pure (q, Nothing) else do
+      let apNew = newIdx ix
+          mv = \case
+            Cell AP j
+              | ix + j < 0 -> Right (Cell AP (j + (ix - apNew)))
+              | Set.member (ix + j) deadSet -> Left "a kept return push reads a dead one"
+              | otherwise -> Right (Cell AP (newIdx (ix + j) - apNew))
+            x -> Right x
+      cells <- instrCells i
+      mapM_ mv cells
+      i' <- mapInstrCells (either (const (Cell AP 0)) id . mv) i
+      pure (q, Just i')
+  -- the caller: a read of return cell u at post-call offset a becomes newIdx u - r' relative
+  callerFix <- forM (Map.toList apsAt) $ \(q, as) -> do
+    let a = Set.findMin as
+        mv = \case
+          Cell AP j | a + j < 0 -> Cell AP (newIdx (a + j + r) - r' - a)
+          x -> x
+    i <- instrAt p q
+    i' <- mapInstrCells mv i
+    pure (q, Just i')
+  let rw = Map.fromList (rewrites <> callerFix)
+      items =
+        [ case Map.lookup q rw of
+            Just Nothing -> (Just (LOld q), Nothing, Nothing)
+            Just (Just i') -> (Just (LOld q), Just i', LOld <$> targetOf q i)
+            Nothing -> (Just (LOld q), Just i, LOld <$> targetOf q i)
+        | (q, i) <- Map.toList (pMap p)
+        ]
+  (CasmDoc fs out, labels) <- relocateL p items
+  let fs' = [if fName f == fName g then f {fReturns = r'} else f | f <- fs]
+  pure
+    ( CasmDoc fs' out
+    , InlineReport "dead-return" (fName caller) c (fName g) (negate (length dead)) (length callerFix) (length [() | (_, Nothing) <- rewrites]) 0
+    , [(old, new) | (LOld old, new) <- Map.toList labels]
+    )

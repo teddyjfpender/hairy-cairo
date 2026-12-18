@@ -4,7 +4,7 @@
 -- an UNCHECKED @hc-cert/casm-o2/v0@ certificate out, a JSON report on stdout.
 --
 -- > hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <program.sierra.json>]
--- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--no-range] [--v1 <in-v1.json> <out-v1.json>]
+-- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--no-range] [--no-dead-ret] [--v1 <in-v1.json> <out-v1.json>]
 --
 -- Exit 0 written; 2 usage or I/O error; 3 refused (nothing written).
 module HairyCairo.Opt.O2.Driver
@@ -54,6 +54,7 @@ parse ("--no-loops" : r) a = parse r a {aOpts = (aOpts a) {o2Loops = False}}
 parse ("--no-mid-copies" : r) a = parse r a {aOpts = (aOpts a) {o2MidCopies = False}}
 parse ("--no-ptr" : r) a = parse r a {aOpts = (aOpts a) {o2Ptr = False}}
 parse ("--no-range" : r) a = parse r a {aOpts = (aOpts a) {o2Range = False}}
+parse ("--no-dead-ret" : r) a = parse r a {aOpts = (aOpts a) {o2DeadRet = False}}
 parse (f : r) a | Nothing <- aIn a, take 1 f /= "-" = parse r a {aIn = Just f}
 parse (x : _) _ = Left ("unexpected argument " <> x)
 
@@ -83,7 +84,7 @@ main = do
   args <- either (die' 2) pure (parse argv (Args Nothing Nothing Nothing Nothing defaultO2Options Nothing))
   (input, out, cert) <- case (aIn args, aOut args, aCert args) of
     (Just i, Just o, Just c) -> pure (i, o, c)
-    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--no-range]"
+    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--no-range] [--no-dead-ret]"
   bytes <- BS.readFile input
   doc <- either (die' 2) pure (eitherDecodeStrict' bytes >>= decodeDoc)
   types <- case aSierra args of
