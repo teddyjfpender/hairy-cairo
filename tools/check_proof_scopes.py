@@ -1175,7 +1175,7 @@ def positive_cast() -> str:
 
 
 def checked_sample(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
-                   program: str) -> tuple[Mutations, bytes]:
+                   program: str, *, partial: bool = False) -> tuple[Mutations, bytes]:
     """Compare all three producers and check the metered proof before mutation."""
     work.mkdir()
     text, sierra = work / "program.sierra", work / "program.sierra.json"
@@ -1194,8 +1194,10 @@ def checked_sample(oracle: Path, checker: Path, compilers: tuple[Path, ...], wor
             "--target-cairo", data["upstream"].removeprefix("cairo-lang-"))
         if generated.read_bytes() != cert.read_bytes() or read_casm(compiled) != read_casm(asm):
             raise ValueError(f"{compiler}: different claims or CASM for {work.name}")
-    report = run(checker, "sierra-casm-complete", sierra, asm, cert, "--meta", meta, "--costs", costs)
-    if data["scope"] != "complete" or b"check_sound applies" not in report:
+    mode = "sierra-casm" if partial else "sierra-casm-complete"
+    report = run(checker, mode, sierra, asm, cert, "--meta", meta, "--costs", costs)
+    expected = "partial" if partial else "complete"
+    if data["scope"] != expected or (b"check_sound applies" in report) == partial:
         raise ValueError(f"unverified {work.name}: {report!r}")
     ids = invoked_ids(json.loads(sierra.read_bytes()))
     return Mutations(checker, work, work, data, ids), report
@@ -1433,6 +1435,185 @@ def check_call_products(oracle: Path, checker: Path, compilers: tuple[Path, ...]
     return count
 
 
+def tuple_inverse(extra_stores: int = 0) -> str:
+    """Pack both failure products into one tuple. Each split lives in its own helper."""
+    types = "".join(declared_type(name, name, linear=True)
+                    for name in ("RangeCheck", "U128MulGuarantee"))
+    types += declared_type("u128", "u128")
+    types += declared_type("U", "Struct<ut@core::integer::u256, u128, u128>")
+    types += declared_type("NZ", "NonZero<U>")
+    types += "type Unit = Struct<ut@Tuple> [storable: true, drop: true, dup: true, zero_sized: true];\n"
+    for name, fields in (("Pair", "U128MulGuarantee, U128MulGuarantee"),
+                         ("One", "U128MulGuarantee"), ("Head", "U128MulGuarantee, One"),
+                         ("Tail", "U128MulGuarantee, Unit")):
+        types += declared_type(name, f"Struct<ut@Tuple, {fields}>", linear=True)
+    verified = "\n".join(f"verify(rc{i}, g{i}) -> (rc{i+1});" for i in range(8))
+    padding = "save_pair(pair) -> (pair);\n" * extra_stores
+    return types + f"""
+libfunc inv = u256_guarantee_inv_mod_n;
+libfunc discard = drop<NZ>;
+libfunc verify = u128_mul_guarantee_verify;
+libfunc align = branch_align;
+libfunc store = store_temp<RangeCheck>;
+libfunc save = store_temp<U128MulGuarantee>;
+libfunc save_pair = store_temp<Pair>;
+libfunc save_one = store_temp<One>;
+libfunc save_head = store_temp<Head>;
+libfunc save_tail = store_temp<Tail>;
+libfunc pair_up = struct_construct<Pair>;
+libfunc wrap = struct_construct<One>;
+libfunc cons_h = struct_construct<Head>;
+libfunc cons_t = struct_construct<Tail>;
+libfunc empty = struct_construct<Unit>;
+libfunc unpair = struct_deconstruct<Pair>;
+libfunc unwrap = struct_deconstruct<One>;
+libfunc head = struct_deconstruct<Head>;
+libfunc tail = struct_deconstruct<Tail>;
+libfunc skip = drop<Unit>;
+libfunc check_pair = function_call<user@demo::pair>;
+libfunc split_pair = function_call<user@demo::split_pair>;
+libfunc check_one = function_call<user@demo::one>;
+libfunc split_one = function_call<user@demo::split_one>;
+libfunc check_unit = function_call<user@demo::unit>;
+libfunc check_token = function_call<user@demo::token>;
+
+inv(rc, a, b) {{ fallthrough(rc0, answer, g0, g1, g2, g3, g4, g5, g6, g7) miss(r0, h0, h1) }};
+align() -> ();
+discard(answer) -> ();
+{verified}
+store(rc8) -> (out);
+return(out);
+miss:
+align() -> ();
+pair_up(h0, h1) -> (packed);
+store(r0) -> (r0);
+save_pair(packed) -> (packed);
+check_pair(r0, packed) -> (r1);
+store(r1) -> (end);
+return(end);
+pair_entry:
+{padding}save_pair(pair) -> (pair);
+split_pair(pair) -> (view);
+head(view) -> (left, next);
+store(ptr) -> (ptr);
+save_one(next) -> (next);
+check_one(ptr, next) -> (ptr1);
+save(left) -> (left);
+check_token(ptr1, left) -> (ptr2);
+return(ptr2);
+split_pair_entry:
+unpair(both) -> (fst, snd);
+wrap(snd) -> (right);
+cons_h(fst, right) -> (list);
+save_head(list) -> (list);
+return(list);
+one_entry:
+save_one(one) -> (one);
+split_one(one) -> (last);
+tail(last) -> (item, unit);
+check_unit(unit) -> ();
+store(raw) -> (raw);
+save(item) -> (item);
+check_token(raw, item) -> (result);
+return(result);
+split_one_entry:
+unwrap(single) -> (value);
+empty() -> (nil);
+cons_t(value, nil) -> (singleton);
+save_tail(singleton) -> (singleton);
+return(singleton);
+unit_entry:
+skip(nothing) -> ();
+return();
+token_entry:
+verify(source, token) -> (updated);
+store(updated) -> (saved);
+return(saved);
+
+demo::main@0(rc: RangeCheck, a: U, b: NZ) -> (RangeCheck);
+demo::pair@pair_entry(ptr: RangeCheck, pair: Pair) -> (RangeCheck);
+demo::split_pair@split_pair_entry(both: Pair) -> (Head);
+demo::one@one_entry(raw: RangeCheck, one: One) -> (RangeCheck);
+demo::split_one@split_one_entry(single: One) -> (Tail);
+demo::unit@unit_entry(nothing: Unit) -> ();
+demo::token@token_entry(source: RangeCheck, token: U128MulGuarantee) -> (RangeCheck);
+"""
+
+
+def check_tuple_inverse(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
+    def trial_for(name: str, extra: int = 0, partial: bool = False) -> Mutations:
+        trial, report = checked_sample(oracle, checker, compilers, root / name,
+                                       tuple_inverse(extra), partial=partial)
+        impl = "uncertified" if partial else "u256_guarantee_inv_mod_n"
+        if trial.cert["statements"][0]["impl"] != impl or (b"deferred=1" in report) == partial:
+            raise ValueError(f"unexpected verification of {name}: {report!r}")
+        return trial
+
+    trial = trial_for("tuple_inverse")
+    if len(trial.ids) != 52 or trial.ids[14] != "struct_construct" or trial.ids[49] != "u128_mul_guarantee_verify":
+        raise ValueError("tuple inversion test changed layout")
+    # No intermediate helper step is optional, including the drop of a zero-cell unit.
+    for site in [14, 15, 16, *(i for i in range(20, 52) if trial.ids[i] not in ("", "function_call"))]:
+        edited = deepcopy(trial.cert)
+        edited["scope"] = "partial"
+        edited["statements"][site].update(impl="uncertified", hints=[])
+        trial.reject(f"omit tuple-helper step {site}", "OBL-GLUE-HINT", cert=edited)
+
+    for attack in ("duplicate", "wrong pointer", "renamed pair", "alias input", "wrong pair type",
+                   "wrong result type", "bad split", "duplicate field", "recursive split", "lost return",
+                   "lost product", "wrong unit", "wrong verifier", "repeated parameter", "unit width"):
+        source = json.loads(trial.command[2].read_bytes())
+        stmts, funcs = source["statements"], source["funcs"]
+
+        def step(i: int) -> dict:
+            return stmts[i]["Invocation"]
+
+        if attack == "duplicate":
+            step(14)["args"][1] = step(14)["args"][0]
+        elif attack == "wrong pointer":
+            step(17)["args"].reverse()
+        elif attack == "renamed pair":
+            step(16)["branches"][0]["results"] = step(15)["args"]
+        elif attack == "alias input":
+            step(25)["args"][1] = step(25)["args"][0]
+        elif attack == "wrong pair type":
+            ty = funcs[3]["params"][1]["ty"]
+            funcs[1]["params"][1]["ty"] = funcs[1]["signature"]["param_types"][1] = ty
+        elif attack == "wrong result type":
+            funcs[1]["signature"]["ret_types"][0] = source["type_declarations"][2]["id"]
+        elif attack == "bad split":
+            step(29)["libfunc_id"] = step(42)["libfunc_id"]
+        elif attack == "duplicate field":
+            step(31)["args"][1] = step(31)["args"][0]
+        elif attack == "recursive split":
+            step(29)["libfunc_id"] = step(21)["libfunc_id"]
+        elif attack == "lost return":
+            stmts[33]["Return"] = step(29)["args"]
+        elif attack == "lost product":
+            step(27)["args"][1] = step(25)["args"][1]
+        elif attack == "wrong unit":
+            step(37)["args"] = step(39)["args"]
+        elif attack == "wrong verifier":
+            step(49)["args"].reverse()
+        elif attack == "repeated parameter":
+            funcs[3]["params"][1]["id"] = funcs[3]["params"][0]["id"]
+        else:
+            # Replace the unit member in Tail by another product.
+            fields = source["type_declarations"][-1]["long_id"]["generic_args"]
+            fields[2] = fields[1]
+        reject_source(trial, source, "tuple helper " + attack, "OBL-GLUE-HINT")
+
+    # This helper executes 35 steps, counting both calls to the leaf verifier.
+    # All producers agree on the limit. Over it, a forged complete claim fails.
+    at_limit = trial_for("tuple_inverse_limit", 29)
+    over_limit = trial_for("tuple_inverse_over", 30, partial=True)
+    edited = deepcopy(over_limit.cert)
+    edited["scope"] = "complete"
+    edited["statements"][0] = at_limit.cert["statements"][0]
+    over_limit.reject("over-budget tuple helper", "OBL-GLUE-HINT", cert=edited)
+    return trial.count + over_limit.count
+
+
 def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
     """Reach both sides of each bounded division rule, and the largest legal denominator."""
     def check(name: str, program: str) -> tuple[Mutations, bytes]:
@@ -1453,6 +1634,7 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         program = split_number(False).replace("u16", "i64").replace("i8", target)
         cases.append(("two_sided_" + name, program, "downcast_both", offsets))
     count = check_call_products(oracle, checker, compilers, root)
+    count += check_tuple_inverse(oracle, checker, compilers, root)
     for name, program, impl, offsets in cases:
         trial, _ = check(name, program)
         first = trial.cert["statements"][0]

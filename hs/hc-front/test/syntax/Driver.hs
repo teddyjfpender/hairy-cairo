@@ -99,6 +99,7 @@ inventory report = object
   where
     unit value = object
       [ "name" .= nameText (Starknet.unitName value)
+      , "dependency" .= Starknet.unitDependency value
       , "storage" .= Starknet.unitStorage value
       , "events" .= Starknet.unitEvents value
       , "bindings" .= map binding (Starknet.unitBindings value)
@@ -112,6 +113,7 @@ inventory report = object
       [ "name" .= Starknet.entryName value
       , "kind" .= Starknet.entryKind value
       , "origin" .= nameText (Starknet.entryOrigin value)
+      , "wrapper" .= fmap nameText (Starknet.entryWrapper value)
       , "selector" .= show (Starknet.entrySelector value)
       , "view" .= Starknet.entryReadOnly value
       , "inputs" .= Starknet.entryInputs value

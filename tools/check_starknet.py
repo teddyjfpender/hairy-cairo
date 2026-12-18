@@ -3,16 +3,20 @@
 Usage:
   python3 -I tools/check_starknet.py PATH_TO_HC_SYNTAX
   python3 -I tools/check_starknet.py PATH_TO_HC_SYNTAX --project PATH --contracts TARGET/dev
+  python3 -I tools/check_starknet.py PATH_TO_HC_SYNTAX --project PATH --compile-project --hs HC_HS --oracle HC_ORACLE
 
-The optional comparison checks selectors, ABI names, mutability, and event
-bindings. It does not compile contract bodies or compare Sierra or CASM.
-Only the caller's source project and existing class artifacts are read.
+--contracts compares selectors, ABI names, mutability, and events to existing
+Scarb artifacts. --compile-project separately checks native ordinary Sierra
+wrappers and compares two CASM compilers on the same native Sierra. This does
+not build deployable classes or establish equivalence to Scarb's Sierra.
+Set HC_SCARB_METADATA only for trusted offline Scarb metadata.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -22,6 +26,8 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import UPSTREAM_VERSION, upstream_crate  # noqa: E402
 
+TARGET = ("--target-cairo", UPSTREAM_VERSION)
+
 
 def require(ok: bool, message: str) -> None:
     if not ok:
@@ -29,7 +35,7 @@ def require(ok: bool, message: str) -> None:
 
 
 def run(binary: Path, mode: str, path: Path, error: str | None = None) -> str:
-    p = subprocess.run([binary, mode, path], capture_output=True, text=True, timeout=120)
+    p = subprocess.run([binary, *TARGET, mode, path], capture_output=True, text=True, timeout=120)
     if error:
         require(p.returncode > 0 and error in p.stderr and not p.stdout,
                 f"{path}: expected {error}, got exit {p.returncode}, {p.stderr.strip()}")
@@ -374,20 +380,53 @@ fn environment()->(starknet::ContractAddress,starknet::ContractAddress,u64,u64,u
 """
 
 
-def checked(*args: str | Path) -> str:
-    proc = subprocess.run(args, capture_output=True, text=True, timeout=120)
+def checked(*args: str | Path, timeout: int = 120) -> str:
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     require(proc.returncode == 0, f"{args[0]} {args[1]} failed: {proc.stderr.strip()}")
     return proc.stdout
 
 
-def compile_program(hs: Path, oracle: Path, src: Path, tmp: Path, flags: tuple[str, ...] = ()) -> Path:
+def compile_program(hs: Path, oracle: Path, src: Path, tmp: Path, flags: tuple[str, ...] = (),
+                    *, timeout: int = 120) -> Path:
     sierra, casm, upstream = [tmp / name for name in ("program.json", "local.json", "reference.json")]
-    checked(hs, "compile-cairo", src, "-o", sierra, "--casm", casm, "--frontend", "native", *flags)
-    checked(oracle, "casm", sierra, "-o", upstream, *flags)
+    checked(hs, "compile-cairo", src, "-o", sierra, "--casm", casm, "--frontend", "native",
+            *TARGET, *flags, timeout=timeout)
+    checked(oracle, "casm", sierra, "-o", upstream, *flags, timeout=timeout)
     actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
     for field in ("instructions", "bytecode"):
         require(expected[field] == actual[field], f"{src}: CASM {field} mismatch")
     return sierra
+
+
+def check_wrappers(report: dict, program: dict) -> int:
+    """Check the exact generated paths, including local names of embedded impl aliases."""
+    root = Counter(e["wrapper"] for u in report["contracts"] if not u["dependency"] for e in u["entries"])
+    optional = Counter(e["wrapper"] for u in report["contracts"] if u["dependency"] for e in u["entries"])
+    require(bool(root), "no contract entry points found in the root package")
+    wrappers = [fn for fn in program["funcs"] if "::__wrapper__" in fn["id"]["debug_name"]]
+    actual = Counter(fn["id"]["debug_name"] for fn in wrappers)
+    require(root <= actual <= root + optional,
+            f"missing wrappers {list(root - actual)}, unexpected wrappers {list(actual - root - optional)}")
+    for fn in wrappers:
+        signature = fn["signature"]
+        args, outputs = ([ty["debug_name"] for ty in signature[side]] for side in ("param_types", "ret_types"))
+        span = "core::array::Span::<core::felt252>"
+        require(args and outputs and args[-1] == span and outputs[-1] == f"core::panics::PanicResult::<({span},)>"
+                and args[:-1] == outputs[:-1] and {"GasBuiltin", "System"} <= set(args[:-1]),
+                f"{fn['id']['debug_name']}: unexpected wrapper signature {signature}")
+    return len(wrappers)
+
+
+def compile_project(hs: Path, oracle: Path, src: Path, report: dict, tmp: Path) -> None:
+    sierra = compile_program(hs, oracle, src, tmp, timeout=900)
+    program = json.loads(sierra.read_text(encoding="utf-8"))
+    count = check_wrappers(report, program)
+    print(f"Native ordinary Sierra: {len(program['funcs'])} functions, {count} verified wrapper signatures, "
+          f"{len(program['statements'])} statements")
+    del program
+    artifact = json.loads((tmp / "local.json").read_text(encoding="utf-8"))
+    print(f"CASM on native Sierra matches cairo-lang {UPSTREAM_VERSION} for "
+          f"{len(artifact['instructions'])} instructions and {len(artifact['bytecode'])} bytecode words")
 
 
 def execute_wrappers(hs: Path, oracle: Path, tmp: Path) -> None:
@@ -571,7 +610,7 @@ def execute_packing(hs: Path, oracle: Path, tmp: Path) -> None:
     ):
         src.write_text(re.sub(r"fn unpack\(value: felt252\).*", bad, PACKED), encoding="utf-8")
         sierra.unlink(missing_ok=True)
-        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra, *TARGET], capture_output=True, text=True, timeout=120)
         require(p.returncode > 0 and message in p.stderr and not sierra.exists(),
                 f"expected packing rejection {message}: {p.stderr.strip()}")
 
@@ -722,7 +761,8 @@ fn main()->(u32,u32) { App::test() }
 def execute_embedded(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
     src = tmp / "embedded.cairo"
     src.write_text(EMBEDDED, encoding="utf-8")
-    contract, = inventory(syntax, src)["contracts"]
+    report = inventory(syntax, src)
+    contract, = report["contracts"]
     require([(e["name"], e["view"]) for e in contract["entries"]] == [("assign", False), ("current", True)],
             "embedded ABI did not preserve the component methods")
     check_expansion(syntax, src, ["pub impl CounterImpl", "HasComponent::get_component_mut",
@@ -732,6 +772,12 @@ def execute_embedded(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
     for text in (EMBEDDED, renamed):
         src.write_text(text, encoding="utf-8")
         sierra = compile_program(hs, oracle, src, tmp)
+        program = json.loads(sierra.read_text(encoding="utf-8"))
+        if text == EMBEDDED:
+            check_wrappers(report, program)
+        else:
+            require(not any("::__wrapper__" in fn["id"]["debug_name"] for fn in program["funcs"]),
+                    "exposed a local implementation alias without #[abi(embed_v0)]")
         result = json.loads(checked(oracle, "run", sierra))
         require(result["status"] == "success" and list(map(int, result["values"])) == [72, 19],
                 f"incorrect embedded component call {result}")
@@ -863,7 +909,7 @@ def execute_direct_store(hs: Path, oracle: Path, tmp: Path) -> None:
     ):
         src.write_text(DIRECT_STORAGE.replace(old, new), encoding="utf-8")
         sierra.unlink(missing_ok=True)
-        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra], capture_output=True, text=True, timeout=120)
+        p = subprocess.run([hs, "compile-cairo", src, "-o", sierra, *TARGET], capture_output=True, text=True, timeout=120)
         require(p.returncode > 0 and diagnostic in p.stderr and not sierra.exists(),
                 f"expected Store rejection {diagnostic}: {p.stderr.strip()}")
 
@@ -960,7 +1006,7 @@ def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     ):
         src.write_text(source, encoding="utf-8")
         sierra.unlink(missing_ok=True)
-        p = subprocess.run([hs, "compile-cairo", project, "-o", sierra], capture_output=True, text=True, timeout=120)
+        p = subprocess.run([hs, "compile-cairo", project, "-o", sierra, *TARGET], capture_output=True, text=True, timeout=120)
         require(p.returncode > 0 and message in p.stderr and not sierra.exists(),
                 f"expected storage rejection {message}: {p.stderr.strip()}")
 
@@ -969,6 +1015,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("syntax", type=Path)
     parser.add_argument("--project", type=Path)
+    parser.add_argument("--compile-project", action="store_true",
+                        help="compile all native project roots, inspect wrappers and cross-check CASM")
     parser.add_argument("--contracts", type=Path, help="Scarb profile directory containing artifact manifests")
     parser.add_argument("--hs", type=Path, help="hc-hs for storage execution checks")
     parser.add_argument("--oracle", type=Path, help="hc-oracle for CASM and VM checks")
@@ -977,6 +1025,9 @@ def main() -> None:
         parser.error("--contracts requires --project")
     if bool(args.oracle) != bool(args.hs):
         parser.error("use --hs and --oracle together")
+    if args.compile_project and not (args.project and args.hs):
+        parser.error("--compile-project requires --project, --hs and --oracle")
+    metadata = os.environ.pop("HC_SCARB_METADATA", None)
     with tempfile.TemporaryDirectory(prefix="hc-starknet-") as d:
         passed, rejected = pinned(args.syntax, Path(d))
         extra = package(args.syntax, Path(d))
@@ -997,6 +1048,8 @@ def main() -> None:
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")
     if args.project:
+        if metadata is not None:
+            os.environ["HC_SCARB_METADATA"] = metadata
         report = inventory(args.syntax, args.project)
         units = report["contracts"]
         counts = [sum(len(unit[k]) for unit in units) for k in ("bindings", "storage", "events", "entries")]
@@ -1007,6 +1060,9 @@ def main() -> None:
             compare(report, args.contracts)
             print(f"{len(units)} Scarb classes match entry point selectors, ABI names, argument order and mutability, "
                   "event variants and component payloads")
+        if args.compile_project:
+            with tempfile.TemporaryDirectory(prefix="hc-starknet-project-") as d:
+                compile_project(args.hs, args.oracle, args.project, report, Path(d))
 
 
 if __name__ == "__main__":
