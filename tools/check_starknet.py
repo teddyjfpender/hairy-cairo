@@ -746,6 +746,65 @@ def execute_component_dependency(syntax: Path, hs: Path, oracle: Path, tmp: Path
         run(syntax, "--expand", src, "E2200")
 
 
+NESTED_STORAGE = """#[starknet::contract]
+pub mod Tables {
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess, StorageMapWriteAccess,
+        StorageMapReadAccess, StoragePathEntry, Map};
+    use starknet::storage_access::{storage_base_address_from_felt252, storage_address_from_base};
+    use starknet::syscalls::storage_read_syscall;
+    use starknet::SyscallResultTrait;
+    #[starknet::storage_node]
+    struct Row {
+        #[rename("size")] count: u64,
+        entries: Map<u32, u32>,
+    }
+    #[starknet::storage_node]
+    struct Container {
+        #[flat] row: Row,
+        child: Row,
+    }
+    #[storage] struct Storage {
+        #[rename("cells")] rows: Map<u32, Container>,
+        first: Row,
+    }
+    pub fn run() -> (u64, u64, u32, u64, u64, felt252) {
+        let mut state = unsafe_new_contract_state();
+        let row = state.rows.entry(7);
+        row.row.count.write(29);
+        row.child.count.write(11);
+        row.child.entries.write(2, 73);
+        state.first.count.write(51);
+        let k = core::pedersen::pedersen(selector!("cells"), 7);
+        let key = core::pedersen::pedersen(k, selector!("size"));
+        let slot = storage_address_from_base(storage_base_address_from_felt252(key));
+        let value = storage_read_syscall(0, slot).unwrap_syscall();
+        (row.row.count.read(), row.child.count.read(), row.child.entries.read(2),
+         state.rows.entry(8).row.count.read(), state.first.count.read(), value)
+    }
+}
+fn main() -> (u64, u64, u32, u64, u64, felt252) { Tables::run() }
+"""
+
+
+def execute_storage_nodes(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
+    """Also read via the independently derived raw slot so a consistent wrong hash fails."""
+    src = tmp / "nodes.cairo"
+    src.write_text(NESTED_STORAGE, encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    result = json.loads(checked(oracle, "run", sierra))
+    require(result["status"] == "success" and list(map(int, result["values"])) == [29, 11, 73, 0, 51, 29],
+            f"incorrect nested storage path {result}")
+    for old, new in (
+        ("struct Row", "#[derive(starknet::Store)] struct Row"),
+        ("struct Row", "#[starknet::storage_node] struct Row"),
+        ("#[flat]", '#[flat] #[rename("extra")]'),
+        ("#[flat]", "#[flat(1)]"),
+        ('#[rename("size")]', "#[rename(count)]"),
+    ):
+        src.write_text(NESTED_STORAGE.replace(old, new), encoding="utf-8")
+        run(syntax, "--starknet", src, "E2200")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -806,6 +865,7 @@ def main() -> None:
             execute_component_dependency(args.syntax, args.hs, args.oracle, Path(d))
             execute_hash(args.hs, args.oracle, Path(d))
             execute_packing(args.hs, args.oracle, Path(d))
+            execute_storage_nodes(args.syntax, args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
             print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
                   "and 6 invalid accesses and packing signatures passed")

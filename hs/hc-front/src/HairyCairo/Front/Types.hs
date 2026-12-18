@@ -225,8 +225,12 @@ shape types = \case
   TyCon (QualName ["core","gas","BuiltinCosts"]) [] -> Just (False, [])
   TyCon (QualName ["core","starknet","storage","storage_base","StorageBase"]) [_] ->
     Just (False, [("__base_address__",felt)])
+  TyCon (QualName ["core","starknet","storage","storage_base","FlattenedStorage"]) [_] ->
+    Just (False, [])
   TyCon (QualName ["core","starknet","storage","StoragePath"]) [_] ->
     Just (False, [("__hash_state__",TyCon (QualName ["core","pedersen","HashState"]) [])])
+  TyCon (QualName ["core","starknet","storage","PendingStoragePath"]) [_] ->
+    Just (False, [("__hash_state__",TyCon (QualName ["core","pedersen","HashState"]) []),("__pending_key__",felt)])
   TyCon (QualName ["core","pedersen","HashState"]) [] -> Just (False, [("state",felt)])
   Named "u256" -> Just (False, [("low", uint 128), ("high", uint 128)])
   Named "u384" -> Just (False, [("limb" <> decimal k, u96) | k <- [0 .. 3 :: Int]])
@@ -329,7 +333,7 @@ meets ds program = go Set.empty
            in case t of
               TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
               TyCon (QualName ("core":"starknet":"storage":ns)) _ | Just _ <- program ->
-                ns `elem` [["storage_base","StorageBase"],["StoragePath"],["StoragePointer"],["StoragePointer0Offset"],
+                ns `elem` [["storage_base","StorageBase"],["StoragePath"],["PendingStoragePath"],["StoragePointer"],["StoragePointer0Offset"],
                             ["storage_base","FlattenedStorage"]] && tr `elem` ["Copy","Drop"]
               App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
               App "Box" x -> rec x

@@ -491,7 +491,7 @@ storageType q
   | n == "Map" = imported "map" 2
   | n == "Vec" = imported "vec" 1
   | n `elem` ["StorageBase","FlattenedStorage"] = imported "storage_base" 1
-  | itemScope q == storage, n `elem` ["Mutable","StoragePath","StoragePointer","StoragePointer0Offset"] = Just (q,1)
+  | itemScope q == storage, n `elem` ["Mutable","StoragePath","PendingStoragePath","StoragePointer","StoragePointer0Offset"] = Just (q,1)
   | otherwise = Nothing
   where
     n = lastName q
