@@ -12,6 +12,7 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Expand.Starknet (storageSelector)
+import HairyCairo.Front.Library (helperName)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
@@ -356,7 +357,7 @@ materialize :: Env -> Span -> Text -> Ty -> [Expr] -> TC ExprKind
 materialize env sp op valueTy args = do
   plan <- layout env sp valueTy
   let width (Cell t)
-        | t `elem` [felt,bool] || packingError t /= Nothing = pure 1
+        | t `elem` [felt,bool,Named "ByteArray"] || packingError t /= Nothing = pure 1
         | otherwise = outside sp ("storage size for " <> tyName t)
       width (Optional _ child) = (+1) <$> width child
       width (Packed _ _ _ child) = width child
@@ -388,11 +389,13 @@ transfer sp mode domain base start plan args = do
       success x = case mode of
         Unwrap -> x
         Propagate -> Expr (outcome (exprTy x)) sp (EEnumVariant resultName 0 x)
+      checked output raw = case mode of
+        Unwrap -> intrinsic sp "unwrap_syscall" output [raw]
+        Propagate -> raw
       invoke name output inputs =
-        let raw = intrinsic sp name (result output failure) (domain : inputs)
-        in case mode of
-          Unwrap -> intrinsic sp "unwrap_syscall" output [raw]
-          Propagate -> raw
+        checked output (intrinsic sp name (result output failure) (domain : inputs))
+      byteArray name output inputs = checked output
+        (Expr (result output failure) sp (ECall (CallFn (helperName name) []) (domain : inputs)))
       -- Bind a successful component before accessing its successor. A
       -- failed cell skips all remaining cells and preserves the error array.
       continue input next = case mode of
@@ -415,6 +418,7 @@ transfer sp mode domain base start plan args = do
       -- indices. Only the tag is written for None, leaving the payload alone.
       opt = QualName ["Option"]
       bit n = Expr felt sp (ELit n)
+      load pointer i (Cell t@(Named "ByteArray")) = pure (byteArray "storage_bytes_read" t [address pointer i])
       load pointer i (Cell t) = continue (invoke "storage_read_syscall" felt [address pointer i]) $ \word ->
         success <$> unpack sp t word
       load pointer i (Packed t (QualName path) params sub) = do
@@ -439,6 +443,7 @@ transfer sp mode domain base start plan args = do
           gather saved ((_,off,sub):rest) = do
             value <- load pointer off sub
             continue value $ \x -> gather (x:saved) rest
+      store pointer i (Cell (Named "ByteArray")) x = pure (byteArray "storage_bytes_write" unit [address pointer i,x])
       store pointer i (Cell t) x = do
         word <- pack sp t x
         pure (invoke "storage_write_syscall" unit [address pointer i,word])

@@ -36,6 +36,27 @@ later type failure in the caller. The final arithmetic relation follows
 for all products, including the five obligations of wide division.
 No external assumption or additional certificate field is needed.
 
+### Tuple helpers on the failure branch of modular inversion
+
+The failure arm can pass both guarantees in one struct. The checker
+requires the typed pair construction, both stack stores and a direct
+call. It derives the source of each helper from Sierra, including the
+nested split, unit drop and product-verifier calls. It admits only
+single-fallthrough operations, direct calls and returns. The complete
+replay has an instruction budget of 64 shared across calls. Exceeding
+the budget declines the claim.
+
+`TupleChecks.run_sound` interprets a symbolic variable as an opaque
+range-check argument or an ordered list of whole four-cell products.
+Struct operations concatenate those cells and separate them only at
+proved boundaries. A unit has zero cells. Every call transfers the
+actual arguments to the actual parameter environment and receives
+only the callee's proven return values. Reads consume their bindings,
+so a duplicate argument cannot stand in for a second check. An
+accepted return must carry just the range-check argument and have
+verified both original products exactly once. Every intermediate
+libfunc must be certified, including in a partial certificate.
+
 ## Evidence
 
 `tools/check_proof_scopes.py` compares the three certificate producers

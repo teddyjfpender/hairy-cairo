@@ -126,7 +126,12 @@ threadEnums raw =
       in if Map.null common then blocks else forward common reduced target
     forward aliases =
       let value v = Map.findWithDefault v v aliases
-          subst (Invoke op inputs outs) = Invoke op (map value inputs) outs
+          -- snapshot_take preserves its linear receiver under the input
+          -- ID. Forward that output together with the input, otherwise
+          -- the next use of the receiver looks like a second consumption.
+          -- All fresh outputs retain their own identities.
+          subst (Invoke op inputs outs) =
+            Invoke op (map value inputs) [if v `elem` inputs then value v else v | v <- outs]
           -- A match owns its child blocks. At the next shared continuation
           -- pass through the still-live aliases as parallel assignments.
           -- Demand analysis removes the unused ones before stack placement.
