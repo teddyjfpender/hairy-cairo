@@ -669,7 +669,11 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           report := { report with uncertified := report.uncertified ++ [(i, decl.generic)] }
         | some impl =>
           unless pairedMarked p md (fun j op => cert.stmts[j]?.any (·.impl == op.certName)) i do
-            throw s!"OBL-GLUE-HINT: statement {i} requires its exact sequence of guarantee checks"
+            -- An escaping word check is permitted only under the complete
+            -- kernel, which verifies transport and every receiving call.
+            unless cert.complete && impl == .wordWitness && !pairedAt p md i do
+              throw s!"OBL-GLUE-HINT: statement {i} requires its exact sequence of guarantee checks"
+            report := { report with scopes := countScope "external_boxed_guarantee" report.scopes }
           unless cs.impl == impl.certName do
             throw s!"statement {i}: impl `{cs.impl}`, expected `{impl.certName}`"
           let jumpTo := sbranches.findSome? (·.target)

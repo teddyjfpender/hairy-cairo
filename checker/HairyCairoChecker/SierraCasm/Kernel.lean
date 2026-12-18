@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.Glue
+import HairyCairoChecker.SierraCasm.Messages
 import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
@@ -47,155 +47,6 @@ def instAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) :
     | some decl => (p.implFor decl (implCtx md c cert i)).map fun impl => (impl, args, brs)
     | none => none
   | _ => none
-
-/-- Branch targets and results as the semantics takes them. -/
-def branchTargets (i : Nat) (brs : List SBranch) : List (Nat × List Nat) :=
-  brs.map fun b => (b.target.getD (i + 1), b.results)
-
-/-- **The Sierra meaning of statement `i`.** A return; the relation of the registry
-implementation the declaration derives (`Sierra.implFor`, `Impl.sem`); or, for
-a call declaration with its single fall-through branch, a call of `f` (its entry statement and
-parameter variables, from the program). It depends on the program and on upstream's metadata
-`md` only (the gas amounts, `metaCtx`): nothing the compiler under check writes, code or
-certificate, can change what a statement means. `none` for anything else. -/
-def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
-  match p.stmts[i]? with
-  | some (.ret args) => some (.ret args)
-  | some (.invoke lf args brs) =>
-    match p.libfuncs.lookup lf with
-    | some decl =>
-      match p.implFor decl (metaCtx md i) with
-      | some impl => some (.invoke impl.sem args (branchTargets i brs))
-      | none =>
-        match calleeOf p decl, brs with
-        | some f, [⟨none, xs⟩] => some (.call f.entry (f.params.map (·.1)) args xs)
-        | _, _ => none
-    | none => none
-  | none => none
-
-/-- Replace the witness relation only when the source is an inversion. -/
-def withInversion (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
-  match sourceAt p md i with
-  | some (.inverse, args, brs) =>
-    some (.invoke (fun _ => Sierra.guaranteedInverse) args (branchTargets i brs))
-  | _ => meaning p md i
-
-/-- The final Sierra relation includes the arithmetic result at every
-producer, even when its local proof requires deferred verifiers. -/
-def strictMeaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
-  match deferredAt p md i with
-  | some (d, args, brs) =>
-    some (.invoke (fun _ => d.strong) args (branchTargets i brs))
-  | none => withInversion p md i
-
-theorem meaning_of_sourceAt {p : Sierra} {md : Meta} {i : Nat}
-    {impl : Impl} {args : List Nat} {brs : List SBranch}
-    (h : sourceAt p md i = some (impl, args, brs)) :
-    meaning p md i = some (.invoke impl.sem args (branchTargets i brs)) := by
-  unfold sourceAt at h
-  obtain ⟨stmt, hs, h⟩ := Option.bind_eq_some_iff.mp h
-  cases stmt with
-  | ret => cases h
-  | invoke lf xs bs =>
-    obtain ⟨decl, hd, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨imp, hi, he⟩ := Option.bind_eq_some_iff.mp h
-    cases he
-    simp only [meaning, hs, hd, hi]
-
-theorem meaning_of_deferredAt {p : Sierra} {md : Meta} {i : Nat}
-    {d : Deferred} {args : List Nat} {brs : List SBranch}
-    (h : deferredAt p md i = some (d, args, brs)) :
-    meaning p md i = some (.invoke (fun _ => d.weak) args (branchTargets i brs)) := by
-  unfold deferredAt at h
-  split at h
-  all_goals first | cases h; done | rename_i _ _ actual; cases h; exact meaning_of_sourceAt actual
-
-theorem consumerFor_sem (k : TokenKind) :
-    (consumerFor k).sem = fun _ => k.verifier := by cases k <;> rfl
-
-theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {k : TokenKind} {i : Nat} {ts : List Nat}
-    (h : chainAt p md mark k i ts = true) : Chain.Checks (meaning p md) k i ts := by
-  induction ts generalizing i with
-  | nil => exact .done _
-  | cons t rest ih =>
-    rw [chainAt] at h
-    split at h
-    case h_2 => cases h
-    rename_i impl r arg w src
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨rfl, rfl⟩, fresh⟩, _⟩, tail⟩ := h
-    have actual := meaning_of_sourceAt src
-    rw [consumerFor_sem] at actual
-    exact .step actual (by simpa [List.all_eq_true] using fresh) (ih tail)
-
-theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {k : TokenKind} {i : Nat} {ts : List Nat}
-    {ordinary : List Nat} (h : afterDrop p md mark k i ts ordinary = true) : Chain.Plan (meaning p md) k i ts := by
-  unfold afterDrop at h
-  split at h
-  case h_2 => cases h
-  rename_i x src
-  simp only [Bool.and_eq_true] at h
-  exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
-
-theorem afterDrops_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {i n : Nat} {xs : List Nat} (h : afterDrops p md mark xs n i = true) :
-    Chain.AfterDrops (meaning p md) xs i := by
-  induction n generalizing i with
-  | zero => exact .now (chainAt_sound h)
-  | succ n ih =>
-    rw [afterDrops] at h
-    split at h
-    · rename_i x src
-      simp only [Bool.and_eq_true] at h
-      exact .drop (by simpa using h.1.1) (meaning_of_sourceAt src) (ih h.2)
-    · exact .now (chainAt_sound h)
-
-theorem alignedAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {i n count : Nat} {xs : List Nat}
-    (h : alignedAt p md mark i xs n count = true) :
-    Chain.AlignedProducts (meaning p md) i xs n := by
-  unfold alignedAt at h
-  split at h
-  case h_2 => cases h
-  rename_i k source
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.1.2, meaning_of_sourceAt source, afterDrops_sound h.2⟩
-
-theorem inversionMarked_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool} {i : Nat}
-    (base : deferredAt p md i = none)
-    (h : inversionMarked p md mark i = true) :
-    StrengthensAt (meaning p md) (strictMeaning p md) i := by
-  unfold inversionMarked at h
-  split at h
-  · rename_i args xs j ys src
-    obtain ⟨yes, no⟩ := Bool.and_eq_true _ _ |>.mp h
-    apply Chain.strengthen_inverse (args := args) (j := j) (xs := xs) (ys := ys)
-      (meaning_of_sourceAt src) (alignedAt_sound yes) (alignedAt_sound no)
-    simp only [strictMeaning, base, withInversion, src]
-    rfl
-  · cases h
-  · rename_i other
-    refine Or.inl ?_
-    simp only [strictMeaning, base, withInversion]
-
-theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
-    (h : pairedAt p md i = true) :
-    StrengthensAt (meaning p md) (strictMeaning p md) i := by
-  unfold pairedAt pairedMarked at h
-  split at h
-  · rename_i pair
-    exact inversionMarked_sound pair h
-  · rename_i d args xs pair
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    apply Chain.strengthen (d := d) (xs := xs) (args := args)
-      (meaning_of_deferredAt pair) h.1.2
-    · rcases h.2 with direct | ⟨_, drop⟩
-      · exact Or.inl (chainAt_sound direct)
-      · exact afterDrop_sound drop
-    · simp only [strictMeaning, pair]; rfl
-  · cases h
 
 /-- The implementation the checker builds from the artifact's layout means what `meaning` says. -/
 theorem meaning_of_instAt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {i : Nat}
@@ -545,7 +396,7 @@ def entryOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (O
 /-- **The kernel, calls included.** -/
 def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
   let frms := frmsOf p c cert md envs
-  (List.range p.stmts.size).all (pairedAt p md) &&
+  Messages.linked p md &&
   (List.range p.stmts.size).all (stmtOkCB p c cert md envs frms) &&
     pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
     p.funcs.length == cert.params.length &&
@@ -864,7 +715,7 @@ def CheckSoundFor (semantics : Sierra → Meta → Nat → Option PStmt) : Prop 
         (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
       IllTyped (semantics p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
-/-- Whole-program correctness with all checked witness relations strengthened. -/
+/-- Whole-program correctness with all in-frame witness checks discharged. -/
 def CheckSound : Prop := CheckSoundFor strictMeaning
 
 /-- The local statement semantics for call-free programs. -/
@@ -1045,15 +896,34 @@ exists outside the statement array. -/
 theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} (h : kernelC p c cert md envs = true) :
     Strengthens (meaning p md) (strictMeaning p md) := by
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
-  intro i
-  by_cases hi : i < p.stmts.size
-  · exact pairedAt_sound (h.1.1.1.1 i hi)
-  · have empty : p.stmts[i]? = none := Array.getElem?_eq_none (by omega)
-    exact Or.inl (by simp [strictMeaning, deferredAt, withInversion, sourceAt, empty])
+  simp only [kernelC, Bool.and_eq_true] at h
+  exact Messages.strengthens h.1.1.1.1
 
-/-- The original whole-program theorem followed by discharge of all deferred
-checks. The strengthened semantics applies to both execution outcomes. -/
+/-- A successful Sierra execution from the checked result recovers every
+canonical word. A recipient invoking an exporting entry directly must
+check its returned block. All calls internal to the program discharge
+this premise using the receiving BLAKE instruction. -/
+theorem check_settles {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value} {vs : List Refine.Value}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
+    (run : Returns (strictMeaning p md) H i V vs)
+    (recipient : Messages.tracked p md i = true → Boxed.Checked H vs) :
+    Returns (arithmeticMeaning p md) H i V vs := by
+  have h := (check_kernelC hcheck hcomplete).1
+  simp only [kernelC, Bool.and_eq_true] at h
+  exact (Messages.links h.1.1.1.1).settle run recipient
+
+/-- Entry into an ordinary caller recovers the full arithmetic
+postcondition without any assumption on the returned block. -/
+theorem check_caller {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value} {vs : List Refine.Value}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
+    (run : Returns (strictMeaning p md) H i V vs) (ordinary : Messages.tracked p md i = false) :
+    Returns (arithmeticMeaning p md) H i V vs :=
+  check_settles hcheck hcomplete run (by simp [ordinary])
+
+/-- Whole-program refinement includes immediate deferred checks on both
+outcomes. Returned tokens are governed by check_settles on success. -/
 theorem check_sound : CheckSound := by
   intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
     hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc

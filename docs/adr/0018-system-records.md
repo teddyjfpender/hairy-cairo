@@ -61,7 +61,8 @@ proof_scope field records these additional limits in libfunc.toml.
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
 | gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
-| deferred | Exact output after a checked consumer | Discharged by the whole-program kernel under ADR 0013 |
+| deferred | Exact output after a checked consumer | Immediate discharge under ADR 0013 or returned group under ADR 0034 |
+| external_boxed_guarantee | Word groups in a returned block | Direct entry needs a checked returned block for canonical bounds. A successful in-program caller supplies this proof under ADR 0034. |
 
 The checker computes the counts for the actual implementations it checked,
 independently of the producer and these metadata files. It also counts uses

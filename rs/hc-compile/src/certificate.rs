@@ -110,6 +110,46 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
     hc_core::claims::paired(name, at(idx).map(|(_, xs)| xs), |delta| step(idx + delta))
 }
 
+/// Adapt Sierra into the shared, source-only boxed word checker.
+fn boxed_words(program: &SierraProgram, sites: &[usize]) -> bool {
+    use hc_core::claims::MessageStep::{Branch, Call, Invoke, Return};
+    use hc_sierra::BranchTarget::{Fallthrough, Statement as Target};
+    let entries = program.functions.iter().map(|f| f.entry).collect::<Vec<_>>();
+    let steps = program
+        .statements
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let inv = match s {
+                Statement::Return(xs) => return Some(Return(xs.as_slice())),
+                Statement::Invoke(inv) => inv,
+            };
+            let long = program.libfunc(inv.libfunc)?;
+            let name = long.generic.as_str();
+            if let [branch] = inv.branches.as_slice()
+                && matches!(branch.target, Fallthrough)
+            {
+                if matches!(name, "function_call" | "coupon_call" | "dummy_function_call") {
+                    let GenericArg::UserFunc(id) = long.args.first()? else { return None };
+                    let f = program.functions.iter().find(|f| f.id == *id)?;
+                    return Some(Call(f.entry, branch.results.as_slice()));
+                }
+                return Some(Invoke(name, inv.args.as_slice(), branch.results.as_slice()));
+            }
+            let targets = inv
+                .branches
+                .iter()
+                .map(|b| match b.target {
+                    Fallthrough => i + 1,
+                    Target(j) => j,
+                })
+                .collect();
+            Some(Branch(targets))
+        })
+        .collect::<Option<Vec<_>>>();
+    steps.is_some_and(|steps| hc_core::claims::boxed_words(sites, &entries, &steps))
+}
+
 /// A dummy declaration is for size estimation. Claim only the subcase
 /// that also describes the real target signature and ap change.
 fn registry_call(
@@ -518,6 +558,7 @@ pub fn v1_with(
     }
     let mut statements = Vec::with_capacity(compiled.statements.len());
     let mut complete = true;
+    let mut exports = Vec::new();
     for (idx, si) in compiled.statements.iter().enumerate() {
         let name = match prog.statements.get(idx) {
             Some(Statement::Return(_)) => "return",
@@ -535,7 +576,10 @@ pub fn v1_with(
                         Claims::Baseline => None,
                         Claims::Registry => registry_call(prog, compiled, long)
                             .or_else(|| registry_only(&reg, prog, long, cost_table()))
-                            .filter(|name| paired(prog, idx, name)),
+                            .filter(|name| {
+                                paired(prog, idx, name)
+                                    || hc_core::claims::defer_word(name, idx, &mut exports)
+                            }),
                     })
                     .unwrap_or("uncertified")
             }
@@ -573,6 +617,15 @@ pub fn v1_with(
             entry["align"] = ap_change(b.ap_change);
         }
         statements.push(entry);
+    }
+    // Exported guarantees require the complete kernel. A partial
+    // certificate must also withhold these statements and their hints.
+    if !exports.is_empty() && (!complete || !boxed_words(prog, &exports)) {
+        complete = false;
+        for idx in exports {
+            statements[idx]["impl"] = json!("uncertified");
+            statements[idx]["hints"] = json!([]);
+        }
     }
     let code_size = compiled.statements.last().map_or(0, |s| s.end);
     Ok(json!({

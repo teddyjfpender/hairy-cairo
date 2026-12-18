@@ -60,6 +60,34 @@ class Mutations:
             words[pc + offset] = str(int(words[pc + offset]) + delta)
             self.reject(name, "OBL-GLUE-INSTANCE", casm=asm)
 
+    def boxed_words(self):
+        sites = [i for i, g in enumerate(self.ids) if g == "u128_to_u32_guarantees"]
+        if len(sites) != 4 or self.cert["scope"] != "complete":
+            raise ValueError("expected four linked split groups and both caller paths")
+        for i in sites:
+            stmt = self.cert["statements"][i]
+            pc = stmt["pc"]
+            if stmt["impl"] != "u128_to_u32_guarantees" or len(stmt["hints"]) != 1:
+                raise ValueError("missing word-group evidence")
+            for off in (3, 6, 9):
+                edited = deepcopy(self.casm)
+                edited["bytecode"][pc+off] = str(2**32 - 1)
+                self.reject(f"alter split radix {i}/{off}", "OBL-GLUE-INSTANCE", casm=edited)
+            for limb in range(4):
+                edited = deepcopy(self.cert)
+                edited["statements"][i]["branches"][0]["refs_out"][limb][0]["deref"]["off"] += 1
+                self.reject("change exported word", "certificate branch disagrees", cert=edited)
+            edited = deepcopy(self.casm)
+            row = next(r for r in edited["instructions"] if r["pc"] == pc)
+            row["hints"][0] = row["hints"][0].replace("4294967296", "4294967295")
+            self.reject("wrong split hint divisor", "OBL-GLUE-HINT", casm=edited)
+        self.words("store_local", [(f"copy incorrect limb {k}", k, 1 << 32) for k in range(16)])
+        for index in (9, 10, 11, 12, 20, 26):
+            edited = deepcopy(self.cert)
+            edited["scope"] = "partial"
+            edited["statements"][index].update(impl="uncertified", hints=[])
+            self.reject("claim an export without the complete kernel", "OBL-GLUE-HINT", cert=edited)
+
     def blake(self, suffix: str):
         for op, direction in (("compress", 1), ("finalize", -1)):
             generic = f"blake2s_{op}{suffix}"
@@ -821,6 +849,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     checked = [g for g, stmt in zip(ids, cert["statements"], strict=True)
                if stmt["impl"] != "uncertified"]
     expected = Counter(scopes[g] for g in checked if g in scopes)
+    if source.name == "blake_guarantees":
+        expected["external_boxed_guarantee"] = 4
     for stmt in cert["statements"]:
         if stmt["impl"] in {"get_builtin_costs", "withdraw_gas_priced", "priced_refund"}:
             expected["runtime_return"] += 1
@@ -861,13 +891,7 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.blake("")
     elif source.name == "blake_guarantees":
         trials.blake("_guarantees")
-        i = ids.index("u128_to_u32_guarantees")
-        cert = deepcopy(trials.cert)
-        for generic, statement in zip(ids, cert["statements"], strict=True):
-            if generic == "u128_to_u32_guarantees" and statement["impl"] != "uncertified":
-                raise ValueError("cross-function guarantee must stay unclaimed")
-        cert["statements"][i]["impl"] = "u128_to_u32_guarantees"
-        trials.reject("claim an unverified split", "OBL-GLUE-HINT", cert=cert)
+        trials.boxed_words()
     elif source.name == "qm31_ops":
         trials.packed()
     elif source.name == "integer_sqrt":
@@ -1017,6 +1041,86 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     elif source.name in ("gas_with_builtins", "pedersen_hash"):
         trials.runtime(source.name)
     return set(checked), trials.count
+
+
+def boxed_variant(oracle: Path, checker: Path, compilers: tuple[Path, ...],
+                  work: Path, variant: str) -> int:
+    """Legitimate Sierra variants of the returning guarantee helper.
+
+    Each invalid transport must cause all producers to decline all four
+    exported groups. Replacing the omitted claims must still fail in the
+    complete kernel, even with exact CASM, hint strings and citations.
+    """
+    work.mkdir()
+    program = json.loads((CORPUS / "blake_guarantees/program.sierra.json").read_bytes())
+    stmts, funcs = program["statements"], program["funcs"]
+    ids = invoked_ids(program)
+    splits = [i for i, name in enumerate(ids) if name == "u128_to_u32_guarantees"]
+    calls = [i for i, name in enumerate(ids) if name == "function_call"]
+    if splits != [3, 5, 7, 8] or calls != [16, 23] or funcs[1]["entry_point"] != 14:
+        raise ValueError("unexpected guarantee helper structure")
+    if variant.startswith("swap_"):
+        first = int(variant[5:])
+        words = stmts[9]["Invocation"]["args"]
+        words[first], words[first+1] = words[first+1], words[first]
+    elif variant == "unused":
+        # No in-program recipient verifies any block.
+        del stmts[14:]
+        del funcs[1:]
+    elif variant == "unconsumed":
+        # A third caller simply re-exports the pending result.
+        extra = deepcopy(funcs[0])
+        extra["entry_point"] = len(stmts)
+        extra["id"]["id"] += 1000
+        extra["id"]["debug_name"] = "unsettled"
+        funcs.append(extra)
+        temp, call = deepcopy(stmts[15:17])
+        temp["Invocation"]["args"][0]["id"] = 0
+        stmts.extend([temp, call, {"Return": call["Invocation"]["branches"][0]["results"]}])
+    elif variant in {"interleaved", "other_message"}:
+        # The first block is held live across the next call.
+        program["statements"] = stmts[:17] + stmts[21:24] + stmts[17:21] + stmts[24:]
+        if variant == "other_message":
+            # Both messages are valid. Neither has its expected consumer.
+            stmts[20]["Invocation"]["args"][2]["id"] = 7
+            stmts[26]["Invocation"]["args"][2]["id"] = 2
+    elif variant == "extra_counter_store":
+        # A transparent extra store leaves the pending message untouched.
+        stmts.insert(26, deepcopy(stmts[25]))
+    else:
+        raise ValueError(variant)
+    sierra, casm = work / "program.sierra.json", work / "program.casm.json"
+    cert, meta = work / "cert.json", work / "metadata.json"
+    sierra.write_text(json.dumps(program))
+    run(oracle, "cert", sierra, "--claims", "registry", "-o", cert)
+    run(oracle, "casm", sierra, "-o", casm)
+    run(oracle, "gas-meta", sierra, "-o", meta)
+    for compiler in compilers:
+        generated = work / "compiled.json"
+        run(compiler, "compile", sierra, "-o", work / "compiled.casm",
+            "--cert-v1", generated, "--claims", "registry")
+        if generated.read_bytes() != cert.read_bytes():
+            raise ValueError(f"{compiler}: different handling of {variant}")
+    report = run(checker, "sierra-casm", sierra, casm, cert, "--meta", meta)
+    data = json.loads(cert.read_bytes())
+    scope = b"external_boxed_guarantee="
+    if variant == "extra_counter_store":
+        if data["scope"] != "complete" or scope + b"4" not in report:
+            raise ValueError(f"legitimate message path lost: {report!r}")
+        return 0
+    if (data["scope"] != "partial" or scope in report
+            or any(data["statements"][i]["impl"] != "uncertified" for i in splits)):
+        raise ValueError(f"{variant}: unverified message claim: {report!r}")
+    trial = Mutations(checker, work, work, data, invoked_ids(program))
+    data["scope"] = "complete"
+    for i in splits:
+        stmt = data["statements"][i]
+        stmt.update(impl="u128_to_u32_guarantees", hints=[{
+            "pc": stmt["pc"],
+            "constrained_by": {"lemma": "HairyCairoSpec.Refine.wordWitnessImpl_sound"},
+        }])
+    trial.reject(f"force settlement on {variant}", "OBL-SOUND", cert=data)
+    return trial.count
 
 
 def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path):
@@ -1314,6 +1418,10 @@ def main(oracle: Path, checker: Path, *compilers: Path):
                               "wrong_types", "wrong_ap")]
         delayed += sum(f.result() for f in calls)
         delayed += squash_offsets(oracle, checker, compilers, Path(tmp) / "offsets")
+        boxes = [pool.submit(boxed_variant, oracle, checker, compilers, Path(tmp) / v, v)
+                 for v in ("swap_0", "swap_4", "swap_8", "swap_12", "unused", "unconsumed",
+                           "interleaved", "other_message", "extra_counter_store")]
+        delayed += sum(f.result() for f in boxes)
     missing = set(scopes).difference(*claimed, direct_ids)
     if missing:
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")

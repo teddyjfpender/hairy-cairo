@@ -116,7 +116,10 @@ What the M1 checker does per program:
    a response as an external handler's result requires SystemCall.Contract.
    The report identifies these records as external_system alongside the other
    [proof scopes](../adr/0018-system-records.md). In a `partial` certificate, hints inside uncertified
-   statements are outside the claim and need no entry.
+   statements are outside the claim and need no entry. Exporting four-word
+   guarantees to a BLAKE caller requires the whole-program kernel. Partial
+   certificates must omit those claims. See [ADR 0034](../adr/0034-returned-word-guarantees.md)
+   for the distinction between direct entry and a checked caller.
 
 **What `partial` means.** The checker takes output references and AP changes of
 uncertified statements from the certificate. It validates necessary structural

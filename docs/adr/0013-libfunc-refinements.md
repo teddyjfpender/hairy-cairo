@@ -232,9 +232,10 @@ pointer shape and advance, derived from the actual code.
 The four words of u128_to_u32_guarantees illustrate the distinction.
 The three divisions by 2^32 give field equations. Once all four tokens
 are verified in order, the u32 bounds turn the equations into the unique
-natural decomposition of the input. All three producers agree to leave
-the split unclaimed when the tokens cross a call, as in blake_guarantees.
-The partial checker rejects a claim if any required consumer is missing.
+natural decomposition of the input. The separate [BLAKE transfer
+proof](0034-returned-word-guarantees.md) permits a returned box when
+the complete kernel checks every receiving call. The partial checker
+rejects exported claims and requires all immediate verifiers.
 
 ## Two-limb division
 

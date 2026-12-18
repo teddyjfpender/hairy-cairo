@@ -155,3 +155,97 @@ fn verify<'a, T: Eq + 'a>(
     }
     true
 }
+
+/// Only split words can postpone their verification across a function
+/// return. All provisional sites must later pass [`boxed_words`] together.
+pub fn defer_word(name: &str, site: usize, exports: &mut Vec<usize>) -> bool {
+    if name != "u128_to_u32_guarantees" {
+        return false;
+    }
+    exports.push(site);
+    true
+}
+
+/// Sierra control flow and operand identities needed for checking the
+/// export of four-word guarantee groups. A simple operation has exactly
+/// one fallthrough. Call targets are statement indices.
+#[derive(Debug)]
+pub enum MessageStep<'a, T> {
+    /// The returned variables.
+    Return(&'a [T]),
+    /// A libfunc, its arguments and the results bound on the next step.
+    Invoke(&'a str, &'a [T], &'a [T]),
+    /// The resolved callee entry and the results in the caller.
+    Call(usize, &'a [T]),
+    /// All targets of any other branching instruction.
+    Branch(Vec<usize>),
+}
+
+fn packed<T: Eq>(steps: &[MessageStep<'_, T>], site: usize) -> bool {
+    use MessageStep::{Invoke, Return};
+    let Some(Invoke("u128_to_u32_guarantees", _, tokens)) = steps.get(site) else { return false };
+    if tokens.len() != 4 {
+        return false;
+    }
+    for index in site + 1..=site + 7 {
+        match steps.get(index) {
+            Some(Invoke("dup" | "u128_to_u32_guarantees", args, outs))
+                if args.iter().chain(*outs).all(|t| !tokens.contains(t)) => {}
+            Some(Invoke("struct_construct", args, [tuple])) => {
+                return args.len() == 16
+                    && args.iter().enumerate().all(|(k, x)| !args[..k].contains(x))
+                    && args.chunks_exact(4).any(|part| part == *tokens)
+                    && matches!(steps.get(index + 1..index + 5), Some([
+                        Invoke("store_local", [_, payload], [local]),
+                        Invoke("local_into_box", [source], [pointer]),
+                        Invoke("store_temp", [operand], [result]),
+                        Return([returned]),
+                    ]) if tuple == payload && local == source && pointer == operand && result == returned);
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn consumed<T: Eq>(steps: &[MessageStep<'_, T>], i: usize, results: &[T]) -> bool {
+    use MessageStep::Invoke;
+    let [token] = results else { return false };
+    for step in steps.iter().skip(i + 1).take(8) {
+        match step {
+            Invoke(
+                "blake2s_compress_guarantees" | "blake2s_finalize_guarantees",
+                [_, _, msg],
+                [_],
+            ) => return token == msg,
+            Invoke("const_as_immediate" | "const_as_box" | "store_temp", args, outs)
+                if !args.contains(token) && !outs.contains(token) => {}
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Check the whole-program condition of Messages.linked. No edge from an
+/// ordinary function can enter an exporting function except via a call
+/// whose continuation consumes the actual box as the BLAKE message.
+pub fn boxed_words<T: Eq>(
+    sites: &[usize],
+    entries: &[usize],
+    steps: &[MessageStep<'_, T>],
+) -> bool {
+    use MessageStep::{Branch, Call, Invoke, Return};
+    let owner = |i| entries.iter().copied().filter(|e| *e <= i).max().unwrap_or(0);
+    let exports = sites.iter().map(|&i| owner(i)).collect::<Vec<_>>();
+    let tracked = |i| exports.contains(&owner(i));
+    sites.iter().all(|&i| packed(steps, i))
+        && exports.iter().all(|e| steps.iter().any(|s| matches!(s, Call(j, _) if j == e)))
+        && steps.iter().enumerate().all(|(i, s)| match s {
+            Return(_) => true,
+            Branch(targets) => tracked(i) || targets.iter().all(|&t| !tracked(t)),
+            Invoke(..) => tracked(i) || !tracked(i + 1),
+            Call(entry, results) => {
+                (tracked(i) || !tracked(i + 1)) && (!tracked(*entry) || consumed(steps, i, results))
+            }
+        })
+}

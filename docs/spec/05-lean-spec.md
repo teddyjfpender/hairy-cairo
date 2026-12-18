@@ -82,6 +82,8 @@ The following modules implement the executable checks.
 | `Registry.lean` | Each `Impl` specifies a Sierra relation, a builder, a proof and its expected hint text. |
 | `SierraCasm/Glue.lean` | Match the generated words, exit destinations, ap changes, references, hint positions and citations. Count every conditional proof scope. |
 | `SierraCasm/Shape.lean` | Reject structurally inconsistent unclaimed statements, including impossible branches or illegal hints. Passing this check adds no certified statements. |
+| `SierraCasm/Guarantees.lean` | Derive the source meaning and check immediate verifier sequences. |
+| `SierraCasm/Messages.lean` | Check word-group exports and every corresponding caller path. |
 | `SierraCasm/Kernel.lean` | Check the whole annotation, its entry conditions and all deferred pairings. Prove `check_sound_local` and `check_sound`. |
 | `SierraCasm/Closed.lean` | Reject partial certificates in strict mode and prove typed and Core refinements under the corresponding Lean witnesses. |
 | `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
@@ -127,8 +129,14 @@ For `u128_to_u32_guarantees` the producer's equations reconstruct the
 input modulo the Cairo prime. Four consecutive verifiers of the exact
 tokens then establish their u32 bounds. The strong theorem proves the
 unique little-endian natural decomposition. The consumers must preserve
-all pending variables. A split whose words cross a call before verification
-is left unclaimed.
+all pending variables. A [returned BLAKE message](../adr/0034-returned-word-guarantees.md)
+can also discharge the obligation. The kernel verifies the packing sequence
+and every call to the exporting function. On a successful ordinary caller
+`check_caller` strengthens the field equations at the producer to the
+canonical decomposition in `arithmeticMeaning`. At direct entry into
+the packing helper, `check_settles` requires a checked output block for
+the same result. The receipt lists `external_boxed_guarantee`. Exported
+tokens on an ill-typed path retain their field equations only.
 
 External operations have a different boundary. The theorem fixes a
 builtin or syscall record in the actual heap, including its pointer

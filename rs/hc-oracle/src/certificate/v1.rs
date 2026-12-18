@@ -217,6 +217,47 @@ fn paired(program: &Program, idx: usize, name: &str) -> bool {
     hc_core::claims::paired(name, at(idx).map(|(_, xs)| xs), |delta| step(idx + delta))
 }
 
+/// Adapt Sierra into the shared, source-only boxed word checker.
+fn boxed_words(program: &Program, sites: &[usize]) -> bool {
+    use cairo_lang_sierra::program::BranchTarget;
+    use hc_core::claims::MessageStep::{Branch, Call, Invoke, Return};
+    let entries = program.funcs.iter().map(|f| f.entry_point.0).collect::<Vec<_>>();
+    let steps = program
+        .statements
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let inv = match s {
+                Statement::Return(xs) => return Some(Return(xs.as_slice())),
+                Statement::Invocation(inv) => inv,
+            };
+            let long =
+                &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
+            let name = long.generic_id.0.as_str();
+            if let [branch] = inv.branches.as_slice()
+                && matches!(branch.target, BranchTarget::Fallthrough)
+            {
+                if matches!(name, "function_call" | "coupon_call" | "dummy_function_call") {
+                    let GenericArg::UserFunc(id) = long.generic_args.first()? else { return None };
+                    let f = program.funcs.iter().find(|f| f.id == *id)?;
+                    return Some(Call(f.entry_point.0, branch.results.as_slice()));
+                }
+                return Some(Invoke(name, inv.args.as_slice(), branch.results.as_slice()));
+            }
+            let targets = inv
+                .branches
+                .iter()
+                .map(|b| match b.target {
+                    BranchTarget::Fallthrough => i + 1,
+                    BranchTarget::Statement(StatementIdx(j)) => j,
+                })
+                .collect();
+            Some(Branch(targets))
+        })
+        .collect::<Option<Vec<_>>>();
+    steps.is_some_and(|steps| hc_core::claims::boxed_words(sites, &entries, &steps))
+}
+
 /// A dummy declaration is for size estimation. Claim only the subcase
 /// that also describes the real target signature and ap change.
 fn registry_call(
@@ -575,6 +616,7 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
 
     let mut statements = Vec::with_capacity(program.statements.len());
     let mut complete = true;
+    let mut exports = Vec::new();
     for (idx, (statement, debug)) in program.statements.iter().zip(info).enumerate() {
         let (name, branches) = match (statement, &debug.additional_kind_info) {
             (Statement::Return(_), StatementKindDebugInfo::Return(_)) => ("return", Vec::new()),
@@ -591,7 +633,10 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
                             .or_else(|| {
                                 registry_only(&types, &declaration.long_id, cost_table(idx))
                             })
-                            .filter(|name| paired(program, idx, name)),
+                            .filter(|name| {
+                                paired(program, idx, name)
+                                    || hc_core::claims::defer_word(name, idx, &mut exports)
+                            }),
                     })
                     .unwrap_or("uncertified");
                 let branches = invoke
@@ -632,6 +677,15 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
         statements.push(entry);
     }
 
+    // Exported guarantees require the complete kernel. A partial
+    // certificate must also withhold these statements and their hints.
+    if !exports.is_empty() && (!complete || !boxed_words(program, &exports)) {
+        complete = false;
+        for idx in exports {
+            statements[idx]["impl"] = json!("uncertified");
+            statements[idx]["hints"] = json!([]);
+        }
+    }
     let code_size = info.last().map_or(0, |s| s.end_offset);
     let inputs: serde_json::Map<String, Value> =
         INPUTS.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect();

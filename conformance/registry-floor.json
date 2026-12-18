@@ -6,7 +6,7 @@
   "bitwise_ops": {"sha256": "4565f6329e0ef1608d47958d8b9e446b3494e207936c5c2f354ac1c5b3ab4ee2", "unproved": []},
   "bitwise_u256": {"sha256": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff", "unproved": []},
   "blake_blocks": {"sha256": "929a5132d8dd3a3623d88cd04a631f2eeffbe599281f1c70884f2e6234b62192", "unproved": []},
-  "blake_guarantees": {"sha256": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff", "unproved": [3, 5, 7, 8]},
+  "blake_guarantees": {"sha256": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff", "unproved": []},
   "boolean_ops": {"sha256": "c3c2a3d5a79cc4d82ed017d7f40dea7b517d4088e494052e54a199383cc8333e", "unproved": []},
   "bounded_guarantees": {"sha256": "3639da34adddd98e8dc9b240fb69bbe62ed7363618b06fd0c0fba4f5b15137d9", "unproved": []},
   "bounded_nonzero": {"sha256": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843", "unproved": []},

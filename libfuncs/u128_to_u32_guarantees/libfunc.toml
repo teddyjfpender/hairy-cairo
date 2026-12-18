@@ -4,7 +4,7 @@ id = "u128_to_u32_guarantees"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Words"
 proof_scope = "deferred"
-notes = "wordWitnessImpl_sound checks the three division equations. Four consecutive verifiers of the exact tokens in order prove the unique little-endian decomposition. Other uses remain unclaimed."
+notes = "wordWitnessImpl_sound checks the three division equations. Four consecutive verifiers of the exact tokens in order prove the unique little-endian decomposition. A complete program may instead export a block to checked BLAKE callers. Direct entry requires the external_boxed_guarantee condition of ADR 0034. Other uses remain unclaimed."
 
 [upstream]
 version = "2.19.6"

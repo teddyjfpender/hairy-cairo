@@ -41,7 +41,7 @@ import qualified Data.Aeson.Encoding as Encoding
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as LBS
-import Data.List (sortOn)
+import Data.List (nub, sortOn)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
@@ -291,6 +291,64 @@ implementationOf registry prog (LongId generic args) = case generic of
       Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
 
+-- Mirror the interprocedural checks in SierraCasm.Messages. The claims
+-- require an ordered tuple and a real recipient on every call path.
+boxedWords :: Program -> Map.Map LibfuncId LongId -> [Int] -> Bool
+boxedWords prog decls sites =
+  all packed sites && all (\e -> any (calls e) rows) exports && all linked rows
+  where
+    rows = zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
+    functions = progFunctions prog
+    owner i = maximum (0 : [fnEntry f | f <- functions, fnEntry f <= i])
+    exports = map owner sites
+    tracked i = owner i `elem` exports
+    call inv = case Map.lookup (invLibfunc inv) decls of
+      Just (LongId op (ArgUserFunc fid : _))
+        | op `elem` ["function_call", "coupon_call", "dummy_function_call"]
+        , [f] <- filter ((== fid) . fnId) functions -> Just (fnEntry f)
+      _ -> Nothing
+    calls e (_, Invoke inv) = call inv == Just e
+    calls _ _ = False
+    linked (_, Return _) = True
+    linked (i, Invoke inv) = all edge (invBranches inv) && case call inv of
+      Just entry | tracked entry -> case invBranches inv of
+        [BranchInfo Fallthrough [token]] -> consumer token (i + 1) (i + 8)
+        _ -> False
+      _ -> True
+      where
+        edge branch = tracked i || not (tracked (target (biTarget branch)))
+        target Fallthrough = i + 1
+        target (ToStatement t) = t
+    simple i = do
+      Invoke inv <- statementAt prog i
+      [BranchInfo Fallthrough outs] <- pure (invBranches inv)
+      LongId op _ <- Map.lookup (invLibfunc inv) decls
+      pure (op, invArgs inv, outs)
+    packed i = case simple i of
+      Just ("u128_to_u32_guarantees", _, xs) | length xs == 4 -> transfer xs (i + 1) (i + 7)
+      _ -> False
+    transfer xs i end = i <= end && case simple i of
+      Just ("struct_construct", args, [a])
+        | length args == 16
+        , nub args == args
+        , any (\k -> take 4 (drop k args) == xs) [0,4,8,12]
+        , Just ("store_local", [_, a'], [b]) <- simple (i + 1)
+        , Just ("local_into_box", [b'], [c]) <- simple (i + 2)
+        , Just ("store_temp", [c'], [d]) <- simple (i + 3)
+        , Just (Return [d']) <- statementAt prog (i + 4) ->
+            a == a' && b == b' && c == c' && d == d'
+      Just (op, args, outs)
+        | op `elem` ["dup", "u128_to_u32_guarantees"]
+        , all (`notElem` xs) (args ++ outs) -> transfer xs (i + 1) end
+      _ -> False
+    consumer token i end = i <= end && case simple i of
+      Just (op, [_, _, msg], [_])
+        | op `elem` ["blake2s_compress_guarantees", "blake2s_finalize_guarantees"] -> msg == token
+      Just (op, args, outs)
+        | op `elem` ["const_as_immediate", "const_as_box", "store_temp"]
+        , token `notElem` (args ++ outs) -> consumer token (i + 1) end
+      _ -> False
+
 -- | The v1 certificate of a compilation under the 'Baseline' claims.
 v1Certificate :: Program -> CompiledProgram -> Either String Value
 v1Certificate = v1CertificateWith Baseline
@@ -312,7 +370,14 @@ v1CertificateWith claims prog compiled = do
             [] -> Left ("function " <> functionName prog (fnId f) <> ": no entry statement")
         pure (object (["params" .= zipWith param starts sizes] <> entry))
   functions <- traverse function (progFunctions prog)
-  statements <- traverse (statement registry) (zip [0 :: Int ..] (cpStatements compiled))
+  let exports = [idx | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
+                     , Just (LongId "u128_to_u32_guarantees" []) <- [Map.lookup (invLibfunc inv) decls]
+                     , not (paired idx "u128_to_u32_guarantees")]
+      allow = claims == RegistryClaims && not (null exports) && boxedWords prog decls exports
+      emit boxes = traverse (statement registry boxes) (zip [0 :: Int ..] (cpStatements compiled))
+  first <- emit allow
+  -- A partial certificate has no whole-program kernel to settle a returned box.
+  statements <- if allow && "uncertified" `elem` map fst first then emit False else pure first
   let complete = "uncertified" `notElem` map fst statements
   pure $
     object
@@ -333,6 +398,7 @@ v1CertificateWith claims prog compiled = do
       Just (Invoke inv) | [BranchInfo Fallthrough ws] <- invBranches inv ->
         Just (inv, ws)
       _ -> Nothing
+    paired :: Int -> String -> Bool
     paired idx generic = case generic of
       "u128_guarantee_mul" -> check 2 1 False productVerifier
       "u256_safe_divmod" -> check 3 1 True productVerifier
@@ -381,10 +447,11 @@ v1CertificateWith claims prog compiled = do
                 verify verifier (i + 1) rest
           _ -> False
     encodedTypes ts = ArgValue (fromIntegral (length ts)) : map ArgType ts
-    claim registry idx long = case claims of
+    claim registry boxes idx long = case claims of
       Baseline -> implementationOf registry prog long
       RegistryClaims
-        | not (paired idx (longGeneric long)) -> Nothing
+        | not (paired idx (longGeneric long))
+        , not (boxes && longGeneric long == "u128_to_u32_guarantees") -> Nothing
         | LongId "coupon_call" [ArgUserFunc _] <- long -> Just "coupon_call"
         | LongId "dummy_function_call" (ArgUserFunc fid : ArgValue flag : sig) <- long
         , [f] <- filter ((== fid) . fnId) (progFunctions prog)
@@ -396,11 +463,11 @@ v1CertificateWith claims prog compiled = do
     costTable idx = any (\t -> gasValue (mdGas (cpMetadata compiled)) idx t > 0) precostTokens
     instrs = cpInstructions compiled
     pcs = scanl (+) 0 (map opSize instrs)
-    statement registry (idx, si) = do
+    statement registry boxes (idx, si) = do
       name <- case statementAt prog idx of
         Just (Return _) -> Right "return"
         Just (Invoke inv) -> case Map.lookup (invLibfunc inv) decls of
-          Just long -> Right (fromMaybe "uncertified" (claim registry idx long))
+          Just long -> Right (fromMaybe "uncertified" (claim registry boxes idx long))
           Nothing -> Left ("statement " <> show idx <> ": undeclared libfunc")
         Nothing -> Left ("statement " <> show idx <> ": missing")
       let branches = [branch b | name /= "return", b <- siBranches si]
