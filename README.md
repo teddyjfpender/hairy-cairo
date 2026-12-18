@@ -11,6 +11,10 @@ uses the same front end via `hc-hs` and then performs its own CASM lowering.
 `--frontend upstream` explicitly selects the pinned compiler. Neither backend
 links the upstream compiler.
 
+**Experimental.** For gas-sensitive builds, select `--frontend upstream`.
+The native front end matches ordinary corpus results but can change whether a
+program succeeds under a tight gas budget. See the [measured transitions](bench/portfolio/README.md#metered-compatibility).
+
 ## Run a program
 
 After `make setup` and `make hs rs lean runners`, run these commands from the
@@ -141,7 +145,7 @@ Differential tests compare the two implementations against each other and the up
 | Tree   | Language | Role |
 | ------ | -------- | ---- |
 | `hs/`  | Haskell  | Cairo front end, Sierra backend, optimiser and certificate producer |
-| `rs/`  | Rust     | Production CLI, Sierra backend, separate reference oracle and benchmark tools |
+| `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
 The pinned upstream oracle is `cairo-lang` 2.19.6, used as a cargo dependency and never

@@ -139,7 +139,12 @@ conform: rs hs lean runners check-corelib
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_ir.py $(HC) $(HC_HS) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_native.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
-	  --strict --report $(SCRATCH)/native.json
+	  --strict --gas-boundaries --work $(SCRATCH)/native-programs --report $(SCRATCH)/native.json
+	$(PYTHON) bench/portfolio/gas.py $(SCRATCH)/native.json --floor bench/portfolio/results/gas.json \
+	  --out $(SCRATCH)/gas.json
+	$(PYTHON) tools/check_budgets.py $(RUNNERS)/release/o2-run $(SCRATCH)/native.json \
+	  $(SCRATCH)/native-programs --floor bench/portfolio/results/transitions.json --out $(SCRATCH)/transitions.json
+	$(PYTHON) tools/test_budgets.py
 	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs 4
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs 3
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs 2

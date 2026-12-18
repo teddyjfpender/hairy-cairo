@@ -1,0 +1,132 @@
+"""Locate and compare actual gas transitions, separately from final spend.
+
+A withdrawal may need more gas than an execution eventually consumes. Each
+reported positive boundary is witnessed by adjacent VM runs. No monotonicity
+is assumed for Cairo programs that observe or branch on the remaining gas.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import sha256_file  # noqa: E402
+from check_native import GAS, CORPUS, Failed, invoke  # noqa: E402
+
+
+def transition(matches, spend: int) -> int:
+    """Return one adjacent false-to-true edge or zero if the ordinary output is already present."""
+    if type(spend) is not int or not 0 <= spend <= GAS:
+        raise ValueError("invalid initial gas spend")
+    if not matches(GAS):
+        raise ValueError("upper budget did not reproduce the ordinary run")
+    if matches(0):
+        return 0
+    low, high = 0, max(1, spend)
+    while not matches(high):
+        low, high = high, min(GAS, 2 * high)
+    while high > low + 1:
+        midpoint = (low + high) // 2
+        if matches(midpoint):
+            high = midpoint
+        else:
+            low = midpoint
+    if matches(high - 1) or not matches(high):
+        raise ValueError("unwitnessed transition")
+    return high
+
+
+def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
+    upstream = CORPUS / name.split("/")[1] / "program.sierra.json"
+    native = work / "metered" / name / "native.json"
+    sample, = row["samples"]
+    if sample["inputs"] or row["status"] != "pass" or not row["measured_gas"]:
+        raise ValueError(f"{name}: expected a passing metered ::main with no inputs")
+    primary = (sample["status"], sample["values"])
+
+    @cache
+    def run(program: Path, budget: int):
+        try:
+            obj = json.loads(invoke(vm, "run", program, "--available-gas", str(budget)))
+        except Failed as error:
+            if str(error) == f"{vm.name}: Error: Not enough gas to call function.":
+                return "entry-refusal", [], None
+            raise
+        if (obj["gas"] is not True or obj["status"] not in ("success", "panic")
+                or not isinstance(obj["values"], list)):
+            raise ValueError(f"{name}: invalid VM response")
+        used = obj["gas_consumed"]
+        if not isinstance(used, str) or not used.isascii() or not used.isdecimal():
+            raise ValueError(f"{name}: invalid gas counter at {budget}")
+        return obj["status"], obj["values"], int(used)
+
+    def locate(program: Path, spend: int) -> int:
+        if run(program, GAS) != (*primary, spend):
+            raise ValueError(f"{name}: stale native report or VM inputs")
+        return transition(lambda budget: run(program, budget)[:2] == primary, spend)
+
+    local, reference = (locate(program, spend)
+                        for program, spend in zip((native, upstream), sample["gas"], strict=True))
+    budgets = sorted({max(0, edge + delta) for edge in (local, reference) for delta in (-1, 0, 1)})
+    changes, counters = [], []
+    for budget in budgets:
+        left, right = run(native, budget), run(upstream, budget)
+        if left[:2] != right[:2]:
+            changes.append(budget)
+        if left[2] != right[2]:
+            counters.append(budget)
+    return {"sierra_sha256": sha256_file(upstream), "native": local, "reference": reference,
+            "budgets": budgets, "changed_status_or_values": changes, "changed_gas": counters}
+
+
+def check_floor(actual: dict, baseline: dict) -> None:
+    if actual.keys() != baseline.keys():
+        raise ValueError("budget case set changed, review every newly visible or missing gas counter")
+    for name, row in actual.items():
+        old = baseline[name]
+        if row["sierra_sha256"] != old["sierra_sha256"] or row["reference"] != old["reference"]:
+            raise ValueError(f"{name}: upstream Sierra or observed transition changed")
+        if old["native"] == old["reference"] and row["native"] != row["reference"]:
+            raise ValueError(f"{name}: lost matching transition")
+        if row["native"] > max(old["native"], old["reference"]):
+            raise ValueError(f"{name}: increased gas needed to recover the ordinary output")
+        for metric in ("changed_status_or_values", "changed_gas"):
+            if not old[metric] and row[metric]:
+                raise ValueError(f"{name}: new difference in {metric}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("vm", type=Path)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("work", type=Path, help="the --work directory used by check_native.py")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--floor", type=Path)
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    data = json.loads(args.report.read_bytes())
+    cases = sorted(f"corpus/{p.parent.name}" for p in CORPUS.glob("*/program.cairo"))
+    names = [name for name in cases if data[name]["metered"]["measured_gas"]]
+    if not names:
+        raise ValueError("no visible counters")
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        def check(name):
+            return name, measure(args.vm, args.work, name, data[name]["metered"])
+        results = dict(pool.map(check, names))
+    values = list(results.values())
+    print(f"budget transitions: {len(values)} metered programs, "
+          f"{sum(len(r['budgets']) for r in values)} matched-budget comparisons, "
+          f"{sum(r['native'] == r['reference'] for r in values)} equal boundaries, "
+          f"{sum(bool(r['changed_status_or_values']) for r in values)} programs differ in outcome")
+    if args.floor:
+        check_floor(results, json.loads(args.floor.read_bytes()))
+    args.out.write_text(json.dumps(results, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

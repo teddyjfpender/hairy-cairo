@@ -1,5 +1,6 @@
 """Summarize observed metered corpus gas boundaries without hiding missing counters."""
 
+import argparse
 from collections import Counter
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ def summarize(data):
             continue
         sample, = row["samples"]
         native, reference = sample["gas"]
-        if not isinstance(native, int) or not isinstance(reference, int):
+        if any(type(value) is not int or value < 0 for value in (native, reference)):
             raise ValueError(f"{name}: invalid gas counters")
         deltas["higher" if native > reference else "lower" if native < reference else "equal"] += 1
         probes = sample["budgets"]
@@ -27,7 +28,8 @@ def summarize(data):
             raise ValueError(f"{name}: missing or repeated budget")
         changed = [b["budget"] for b in probes if b["native"][:2] != b["reference"][:2]]
         parity = native == reference and all(b["native"] == b["reference"] for b in probes)
-        if parity != (row["same_gas"] and row["same_boundaries"]):
+        if (row["same_gas"] != (native == reference)
+                or row["same_boundaries"] != all(b["native"] == b["reference"] for b in probes)):
             raise ValueError(f"{name}: inconsistent gas verdict")
         out[name] = dict(native=native, reference=reference, probes=len(probes),
                          changed_status_or_values=changed, parity=parity)
@@ -40,5 +42,36 @@ def summarize(data):
     return out
 
 
+def check_floor(current, baseline):
+    if current.keys() != baseline.keys():
+        raise ValueError("changed set of metered cases, review each missing or new counter")
+    for name, row in current.items():
+        previous = baseline[name]
+        if row["reference"] != previous["reference"]:
+            raise ValueError(f"{name}: pinned reference spend changed")
+        if previous["parity"] and (not row["parity"] or row["native"] != row["reference"]):
+            raise ValueError(f"{name}: lost gas or boundary parity")
+        if not previous["changed_status_or_values"] and row["changed_status_or_values"]:
+            raise ValueError(f"{name}: introduced a gas-dependent output difference")
+        if row["native"] > max(previous["native"], row["reference"]):
+            raise ValueError(f"{name}: increased gas spend above the reference")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--floor", type=Path)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    data = summarize(json.loads(args.report.read_bytes()))
+    if args.floor:
+        check_floor(data, json.loads(args.floor.read_bytes()))
+    text = json.dumps(data, indent=2)
+    if args.out:
+        args.out.write_text(text + "\n")
+    else:
+        print(text)
+
+
 if __name__ == "__main__":
-    print(json.dumps(summarize(json.loads(Path(sys.argv[1]).read_bytes())), indent=2))
+    main()

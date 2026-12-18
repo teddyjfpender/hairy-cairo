@@ -7,14 +7,10 @@
     "parity": false
   },
   "corpus/amm_swap": {
-    "native": 544370,
+    "native": 348450,
     "reference": 384120,
     "probes": 6,
-    "changed_status_or_values": [
-      544369,
-      544370,
-      544371
-    ],
+    "changed_status_or_values": [],
     "parity": false
   },
   "corpus/array_ops": {
@@ -50,33 +46,29 @@
     "parity": false
   },
   "corpus/byte_array": {
-    "native": 219650,
+    "native": 217810,
     "reference": 204540,
     "probes": 6,
     "changed_status_or_values": [
-      219649,
-      219650,
-      219651
+      217809,
+      217810,
+      217811
     ],
     "parity": false
   },
   "corpus/bytes31_ops": {
-    "native": 366540,
+    "native": 309500,
     "reference": 316770,
-    "probes": 6,
-    "changed_status_or_values": [
-      366539,
-      366540,
-      366541
-    ],
-    "parity": false
-  },
-  "corpus/closures": {
-    "native": 68770,
-    "reference": 69230,
     "probes": 6,
     "changed_status_or_values": [],
     "parity": false
+  },
+  "corpus/closures": {
+    "native": 69230,
+    "reference": 69230,
+    "probes": 3,
+    "changed_status_or_values": [],
+    "parity": true
   },
   "corpus/dict_entries": {
     "native": 20820,
@@ -121,14 +113,10 @@
     "parity": true
   },
   "corpus/erc20_supply_u256": {
-    "native": 67050,
+    "native": 62050,
     "reference": 52890,
     "probes": 6,
-    "changed_status_or_values": [
-      67049,
-      67050,
-      67051
-    ],
+    "changed_status_or_values": [],
     "parity": false
   },
   "corpus/erc20_transfer": {
@@ -196,13 +184,13 @@
     "parity": false
   },
   "corpus/keccak_u256": {
-    "native": 295762,
+    "native": 284352,
     "reference": 265482,
     "probes": 6,
     "changed_status_or_values": [
       265482,
       265483,
-      295761
+      284351
     ],
     "parity": false
   },
@@ -214,11 +202,11 @@
     "parity": false
   },
   "corpus/loop_sum": {
-    "native": 462830,
+    "native": 462260,
     "reference": 462260,
-    "probes": 6,
+    "probes": 3,
     "changed_status_or_values": [],
-    "parity": false
+    "parity": true
   },
   "corpus/merkle_claim": {
     "native": 133470,
@@ -239,11 +227,11 @@
     "parity": false
   },
   "corpus/mutual_recursion": {
-    "native": 492150,
+    "native": 492050,
     "reference": 492050,
-    "probes": 6,
+    "probes": 3,
     "changed_status_or_values": [],
-    "parity": false
+    "parity": true
   },
   "corpus/nested_arrays": {
     "native": 81100,
@@ -271,16 +259,13 @@
     "parity": false
   },
   "corpus/panic_message": {
-    "native": 508550,
+    "native": 91840,
     "reference": 58120,
     "probes": 6,
     "changed_status_or_values": [
-      58119,
-      58120,
-      58121,
-      508549,
-      508550,
-      508551
+      91839,
+      91840,
+      91841
     ],
     "parity": false
   },
@@ -335,24 +320,24 @@
     "parity": false
   },
   "corpus/sha256_words": {
-    "native": 1839976,
+    "native": 1795496,
     "reference": 1788786,
     "probes": 6,
     "changed_status_or_values": [
-      1839975,
-      1839976,
-      1839977
+      1795495,
+      1795496,
+      1795497
     ],
     "parity": false
   },
   "corpus/sha512_block": {
-    "native": 5537655,
+    "native": 5012915,
     "reference": 5268295,
     "probes": 6,
     "changed_status_or_values": [
-      5537654,
-      5537655,
-      5537656
+      5268294,
+      5268295,
+      5268296
     ],
     "parity": false
   },
@@ -401,25 +386,17 @@
     "parity": false
   },
   "corpus/sn_secp256k1": {
-    "native": 13173502,
+    "native": 13168062,
     "reference": 13169402,
     "probes": 6,
-    "changed_status_or_values": [
-      13173501,
-      13173502,
-      13173503
-    ],
+    "changed_status_or_values": [],
     "parity": false
   },
   "corpus/sn_secp256r1": {
-    "native": 13173502,
+    "native": 13168062,
     "reference": 13169402,
     "probes": 6,
-    "changed_status_or_values": [
-      13173501,
-      13173502,
-      13173503
-    ],
+    "changed_status_or_values": [],
     "parity": false
   },
   "corpus/sn_storage": {
@@ -451,24 +428,20 @@
     "parity": true
   },
   "corpus/u256_checked_math": {
-    "native": 248900,
+    "native": 203400,
     "reference": 203850,
     "probes": 6,
-    "changed_status_or_values": [
-      248899,
-      248900,
-      248901
-    ],
+    "changed_status_or_values": [],
     "parity": false
   },
   "corpus/u256_divmod": {
-    "native": 570950,
+    "native": 499750,
     "reference": 488150,
     "probes": 6,
     "changed_status_or_values": [
-      570949,
-      570950,
-      570951
+      499749,
+      499750,
+      499751
     ],
     "parity": false
   }

@@ -5,8 +5,7 @@
 The strongest result is in off-chain execution. Across 131 unmetered programs
 the checked pipeline used 0.7040 times the upstream VM steps by geometric
 mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, seven also met all runtime resource limits
-together. Metered compatibility is the largest practical gap. In 21 programs,
-a budget near an observed gas cost changed status or return data.
+together. Metered compatibility is the largest practical gap. At the observed execution transitions, 36 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
 Cairo with our Haskell front end. The proof counts apply to pinned upstream
@@ -14,10 +13,10 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `b36af3f`. Focused runs cover the
-[benchmark board](../../bench/board/BOARD.md) using `c6c0cd8` and its board update, project checks at
-`dbb2630`, gas thresholds at `757bb7b` and the
-[per-statement proof floor](../../conformance/registry-floor.json) at `2271d73`.
+The full repository gate passed at `729394f`. Focused runs cover the
+[benchmark board](../../bench/board/BOARD.md) using `c6c0cd8` and its board update,
+native gas transitions at `66e39f4`, [strict publication](../../README.md#choose-the-verification-policy)
+at `9377841` and the pinned Scarb examples at `1cd436f`.
 
 ## Source compatibility
 
@@ -35,22 +34,26 @@ return or panic data to the upstream source compilation.
 | Native unmetered corpus | 99/99 executable outputs matched, including eleven panics |
 | Unsupported unmetered source | Both rejected `boxed_enum_gas` because the reserve API is disabled |
 | Runtime-input workloads | Seven programs, 51 input vectors per mode, all matched |
-| Equal gas and adjacent budget probes when a counter is visible | 15/55 metered corpus programs |
-| Matching runtime resource counts at the full gate | 34/99 unmetered and 36/100 metered |
-| Sierra equal after declaration renumbering in both modes at the full gate | 20 corpus programs |
+| Equal gas and adjacent budget probes when a counter is visible | 18/55 metered corpus programs |
+| Matching runtime resource counts at `66e39f4` | 35/99 unmetered and 39/100 metered |
+| Sierra equal after declaration renumbering in both modes at `66e39f4` | 21 corpus programs |
 | Byte-identical native Sierra in both modes | 0 corpus programs |
-| Project and trait cases | 117 output cases and 115 diagnostic cases agreed in both modes |
-| Generated programs, seed 21906 | 1,036 VM comparisons including 166 panics, plus 46 rejection checks |
+| Project and trait cases | 128 execution, 135 diagnostic and one mode-dependent case agreed at the full gate |
+| Generated programs, seed 21906 | 1,532 VM comparisons including 314 panics, plus 50 rejection checks |
+| Pinned Scarb workspace | 19 upstream modules and a consumer, 42 VM comparisons, four complete lowerings, seven expected refusals |
 | Pinned corelib parser | 165/165 files accepted |
 | Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 | Parser cross-checks | 2,209 compiler fixtures, 4,409 mutations and 800 operator pairs matched |
 
-The gas difference matters to programs that read gas or approach a budget
-limit. The ordinary comparison uses a starting budget of 2⁴⁰. Separate
-[budget probes](../../bench/portfolio/results/gas.json) test one below,
-at and one above both observed amounts. Across 285 probes, 15 programs
-matched all gas counters and outcomes. The other 40 used different gas,
-including the 21 with at least one different outcome. The corpus tests use the actual inputs in
+The ordinary comparison uses a starting budget of 2⁴⁰. Of 55 cases with
+visible meters, 18 matched on spend and every sampled budget. Fifteen
+cases differed in status or return data near [observed spend](../../bench/portfolio/results/gas.json).
+The stronger [execution transition test](../../bench/portfolio/results/transitions.json)
+found differences on 36. Withdrawals can require gas that a program later
+returns. For example, `account_multisig` succeeded at 227,681 upstream.
+Native execution panicked at that budget and succeeded at 242,111.
+These are [witnessed transitions](../../bench/portfolio/README.md#metered-compatibility)
+for the tested inputs. The corpus tests use the actual inputs in
 the test suite. They do not establish type checking of all of corelib,
 support for arbitrary Scarb plugins or compatibility with every Cairo
 project. `--frontend upstream` selects the explicit pinned front end for
@@ -68,12 +71,12 @@ does not prove all its specializations.
 | Metric on the pinned upstream Sierra | Result |
 | --- | --- |
 | Generic libfunc IDs with an exercised lowering | 287/287 |
-| Generic IDs with a proved specialization in the catalogue | 249/287 |
-| Complete whole-program certificates | 81/100 |
-| Statements left unproved in the registry certificates | 118/26,612 |
+| Generic IDs with a proved specialization in the catalogue | 251/287 |
+| Complete whole-program certificates | 82/100 |
+| Statements left unproved in the registry certificates | 116/26,612 |
 | Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
-The registry counts apply to the pinned inputs. Native Sierra can contain
+The registry counts at `9377841` apply to the pinned inputs. Strict mode published all 82 complete lowerings and withheld the 18 partial ones. Native Sierra can contain
 a different set of calls and have a different certificate scope. Partial
 certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
 states the hypotheses and the ill-typed invocation alternative for a complete
@@ -132,13 +135,14 @@ bin=rs/target/release
 hs="$(cd hs && cabal list-bin --offline hc-hs)"
 check=checker/.lake/build/bin/hc-check
 python3 -I tools/check_sierra.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check"
-python3 -I tools/check_gas.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check"
+python3 -I tools/check_gas.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" --check-driver
 python3 -I tools/check_proof_scopes.py "$bin/hc-oracle" "$check" "$bin/hc" "$hs"
 python3 -I tools/check_native.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" \
     build/runners/release/o2-run --strict --report build/conform/native.json
 python3 -I tools/check_native.py "$bin/hc-oracle" "$bin/hc" "$hs" "$check" \
-    build/runners/release/o2-run --strict --gas-boundaries --metered-corpus --report build/gas.json
+    build/runners/release/o2-run --strict --gas-boundaries --metered-corpus --work build/gas-cases --report build/gas.json
 python3 -I bench/portfolio/gas.py build/gas.json
-git grep -h '^status =' 2271d73 -- 'libfuncs/*/libfunc.toml' | sort | uniq -c
+python3 -I tools/check_budgets.py build/runners/release/o2-run build/gas.json build/gas-cases --out build/transitions.json
+git grep -h '^status =' 9377841 -- 'libfuncs/*/libfunc.toml' | sort | uniq -c
 python3 -I bench/board/run.py
 ```

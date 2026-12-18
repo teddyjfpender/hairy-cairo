@@ -149,21 +149,32 @@ python3 -I bench/portfolio/replay.py build/prove-fib --verifier "$VERIFIER"
 ```sh
 python3 -I tools/check_native.py rs/target/release/hc-oracle rs/target/release/hc \
   "$HC_HS" "$HC_CHECK" build/runners/release/o2-run --metered-corpus --strict \
-  --gas-boundaries --report build/gas-comparison.json
+  --gas-boundaries --work build/gas-cases --report build/gas-comparison.json
 python3 -I bench/portfolio/gas.py build/gas-comparison.json > build/gas-summary.json
+python3 -I tools/check_budgets.py build/runners/release/o2-run build/gas-comparison.json \
+  build/gas-cases --out build/transitions.json
 ```
 
-At the 757bb7b integration checkpoint, the ordinary budget matched on
-status and values for 100/100 cases. Of 55 with measured gas, 35 used
-more, five used less and 15 matched. Probing one below, at and one above
-each observed consumption amount gave 285 distinct case/budget pairs.
-In 21 programs at least one pair changed status or return data. The 15
-matching gas amounts also matched on all probes. These samples cover
-only some out-of-gas thresholds. See [the results](results/gas.json).
-Add `--require-gas-parity` to fail on differences. The gate currently rejects
-this corpus. Gas metadata agreement on identical Sierra is a separate check.
+The 66e39f4 checkpoint returned matching status and values on all 100 ordinary
+runs at a budget of 2⁴⁰. Of the 55 visible gas counters, native used more gas
+on 27, less on ten and the same amount on 18. Two tests explore tighter budgets.
 
-Opt.Bounds proves local arithmetic rules and a withdrawal trace concatenation
-law, linked to Sierra withdrawGas. A metered rewrite still needs an invariant
-for each loop, matching failure behaviour, and a proof for the range-check
-pointer. This search deliberately requires unmetered execution.
+* [Final spend](results/gas.json) compares one below, at and one above each
+  observed consumption. Across 276 case and budget pairs, 15 programs differed
+  in status or return values. These probes can all panic even when both
+  implementations agree on spend. For example, both versions of `loop_sum`
+  spent 462,260 gas and needed 465,270 to reach the observed success.
+* [Execution transitions](results/transitions.json) start with that ordinary
+  result, then bracket and bisect until two adjacent VM runs witness a switch
+  back to it. The tool probes both programs at one below, at and one above
+  each observed transition. Across 273 case and budget pairs, 36 programs
+  had different outcomes. The transitions coincided on 19 and all outcomes
+  and counters coincided on 18. A program can observe gas or branch on it,
+  so this method establishes local transitions. Other transitions may exist.
+
+`make conform` compares each program against both reviewed reports. It
+rejects missing measured cases, lost matches, new programs with divergent
+outcomes and increases above both historical and upstream costs.
+`--require-gas-parity` on `check_native.py` is stricter about final spend
+and its neighbours and currently rejects this corpus. Gas metadata agreement
+on identical Sierra is a separate check.
