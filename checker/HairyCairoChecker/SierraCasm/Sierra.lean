@@ -213,7 +213,7 @@ def families : List (String × Family) :=
    ("store_local", .fixed .storeLocal), ("finalize_locals", .finalizeLocals),
    ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas),
    -- Arrays.
-   ("array_new", .fixed .arrayNew),
+   ("array_new", .fixed .arrayNew), ("array_append", .fixed .arrayAppend),
    -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
    ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
    ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64)))]

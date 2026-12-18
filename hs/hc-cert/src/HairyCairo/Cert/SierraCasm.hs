@@ -109,6 +109,7 @@ lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> ex
         , ("withdraw_gas", "withdrawGasImpl_sound")
         , ("array_new", "arrayNewImpl_sound")
         , ("uint_safe_divmod", "uintSafeDivmodImpl_sound")
+        , ("array_append", "arrayAppendImpl_sound")
         ]
     table =
       [ ("felt252_binop", "felt252BinOpImpl_sound")
@@ -167,6 +168,7 @@ registryOnly registry prog costTable (LongId generic args) = case generic of
   "redeposit_gas" | not costTable -> Just "redeposit_gas"
   "withdraw_gas" | not costTable -> Just "withdraw_gas"
   "array_new" -> Just "array_new"
+  "array_append" -> Just "array_append"
   _ | generic `elem` ["u8_safe_divmod", "u16_safe_divmod", "u32_safe_divmod", "u64_safe_divmod"] -> Just "uint_safe_divmod"
   _ -> Nothing
   where

@@ -82,6 +82,8 @@ inductive Impl where
   | arrayNew
   /-- `uN_safe_divmod` with `limit = 2^N`, `N ≤ 64` (`KnownSmallRhs`). -/
   | divmod (L : Nat)
+  /-- `array_append<T>`. -/
+  | arrayAppend
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -112,6 +114,7 @@ def Impl.sem : Impl → LibfuncSem
   | .withdrawGas k => Sierra.withdrawGas k
   | .arrayNew => Sierra.arrayNew
   | .divmod L => uintSafeDivmod L
+  | .arrayAppend => Sierra.arrayAppend
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -145,6 +148,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .withdrawGas k => withdrawGasImpl k T ins
   | .arrayNew => arrayNewImpl ins
   | .divmod L => if L ≤ 2 ^ 64 then uintSafeDivmodImpl ins else none
+  | .arrayAppend => arrayAppendImpl ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -195,6 +199,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     · rename_i hL
       exact uintSafeDivmodImpl_sound hL h
     · cases h
+  | arrayAppend => exact arrayAppendImpl_sound h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -229,6 +234,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .withdrawGas _ => ``HairyCairoSpec.Refine.withdrawGasImpl_sound
   | .arrayNew => ``HairyCairoSpec.Refine.arrayNewImpl_sound
   | .divmod _ => ``HairyCairoSpec.Refine.uintSafeDivmodImpl_sound
+  | .arrayAppend => ``HairyCairoSpec.Refine.arrayAppendImpl_sound
 
 /-! ## Hints
 

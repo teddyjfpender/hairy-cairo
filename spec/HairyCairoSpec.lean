@@ -29,6 +29,7 @@ import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
 import HairyCairoSpec.Refine.Implements
 import HairyCairoSpec.Refine.Exec
+import HairyCairoSpec.Refine.Block
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Control
 import HairyCairoSpec.Refine.Libfuncs.Mem
