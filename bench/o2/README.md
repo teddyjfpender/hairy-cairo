@@ -11,10 +11,11 @@ the caller, stated in the certificate), and stops returning cells the only calle
 Design: [07-optimiser.o2-addendum](../../docs/spec/07-optimiser.o2-addendum.md). Certificates:
 [04-certificates.o2-addendum](../../docs/spec/04-certificates.o2-addendum.md).
 
-**Off-chain only (ADR 0010 path C). Nothing here is certified.** The `casm-o2` certificates are
-UNCHECKED. The O1 step before them is UNCHECKED too. A checked `sierra-casm/v1` certificate covers
-only the code O2 did not touch, and only on three workloads. Unmetered programs only: there is no
-gas batching.
+**Off-chain only (ADR 0010 path C).** The Round 5 driver requires `--checker <hc-check>`
+or `HC_CHECK` and retries weaker rewrites after rejection. Pass `--unchecked` explicitly for
+raw experimental output. Acceptance of an O2 rewrite assumes a faithful CASM lift and covers
+only that step. The seven-workload results below predate the gate. See the
+[benchmark board](../board/README.md) for the current metered and unmetered comparison.
 
 ## Pipeline
 
@@ -23,7 +24,7 @@ bench/o1/workloads/W.cairo
   -> o1-run sierra                    (upstream 2.19.6)            W.sierra.json
   -> hc-opt --range on --loop stores  (O1, UNCHECKED)              W.o1.sierra.json
   -> o2-run casm                      (upstream Sierra->CASM)      W.o1.casm.json   (o2-casm/v0)
-  -> hc-o2 --sierra W.o1.sierra.json [--no-…] --cert C [--v1 IN OUT]  (O2)   W.o2.casm.json + C (casm-o2/v0)
+  -> hc-o2 --checker hc-check --sierra W.o1.sierra.json [--no-…] --cert C [--v1 IN OUT]  (O2)   W.o2.casm.json + C (casm-o2/v0)
   -> o2-run run W.o1.sierra.json --casm W.o2.casm.json --arg n
 ```
 
@@ -93,7 +94,7 @@ The differential inputs pass on every arm: n in {0, 1, 2, 7, 64}, and for div122
 
 ### Certificates
 
-- Each `hc-o2` run writes `hc-cert/casm-o2/v0` with every obligation UNCHECKED, now including
+- The historical raw runs used `hc-cert/casm-o2/v0` with every obligation UNCHECKED, including
   OBL-O2-EXITDUP, -BOUND, -COPY, -PTR (per loop, when used) and OBL-O2-INLINE, -RANGE, -DEADRET
   (per site, listed under `inlined`). O2-RANGE's type assumption is in `assumptions`.
 - On felt_loop, pedersen_chain and poseidon_chain, `hc-check sierra-casm` accepts the
