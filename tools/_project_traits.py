@@ -9,6 +9,28 @@ from _project_language import Project
 
 def nested_equality() -> Iterator[Project]:
     """Make structural equality disagree with every handwritten comparison."""
+    yield Project("protocol/serde_return", """
+        #[derive(Drop, Serde)] struct Measurement { sample:u32 }
+        fn decode<T, +Serde<T>>(ref input: Span<felt252>) -> T {
+            Serde::deserialize(ref input).unwrap()
+        }
+        fn main()->(u32,u64) {
+            let mut input = array![7,19].span();
+            let first: Measurement = decode(ref input);
+            (first.sample,decode(ref input))
+        }
+    """, (7, 19))
+    yield Project("protocol/ordering", """
+        use core::cmp::{min, max, minmax};
+        fn step(ref n:u32)->u32 { n+=1; n }
+        fn main()->(u32,u32,u32,u256,u64,bool,bool) {
+            let mut n=0;
+            let (x,y)=minmax(step(ref n),step(ref n));
+            let a:starknet::ContractAddress=19.try_into().unwrap();
+            let b:starknet::ContractAddress=0x100000000000000000000000000000007.try_into().unwrap();
+            (x,y,n,min::<u256>(a:27,b:5),max(101,3),a<b,b<=a)
+        }
+    """, (1, 2, 2, 5, 0, 101, 1, 0), indexed=True)
     point = "#[derive(Copy, Drop)] struct Point { n:u32 }\n"
     shifted = point + """
         impl Shifted of PartialEq<Point> {

@@ -265,7 +265,15 @@ witness program stack env = \case
                                           boundTraits = Set.insert (fst target) (boundTraits env)}
   S.GPImplAnonymous sp path constraints -> do
     target <- goal env path
-    selected <- positive program env stack sp target Nothing (fromMaybe [] constraints)
+    -- A generic decoder can return T without taking any T argument.
+    -- Anonymous evidence has no associated items to project here. Delay
+    -- Serde until the return context has fixed T, then require the very
+    -- same concrete implementation as for a typed call.
+    selected <- case target of
+      (trait,[GType t]) | trait == QualName ["core","serde","Serde"], null stack
+        , Nothing <- constraints, not (Set.null (freeTypes t)) ->
+          require sp "Serde" [t] >> pure (GImpl trait [])
+      _ -> positive program env stack sp target Nothing (fromMaybe [] constraints)
     pure (rememberFunction env selected) {boundTraits = Set.insert (fst target) (boundTraits env)}
   S.GPNegativeImpl sp path -> do
     target@(trait, args) <- goal env path
@@ -317,6 +325,7 @@ builtinWitness program q args = case (lastName q, args) of
         Named "felt252" -> tr `elem` ["Add", "Sub", "Mul", "Neg"]
         Named "bool" -> tr `elem` ["Not", "BitAnd", "BitOr", "BitXor"]
         Named "EcPoint" -> tr `elem` ["Add", "Sub", "Neg"]
+        Named "ContractAddress" -> tr == "PartialOrd"
         Named "ByteArray" -> tr == "Add"
         Named "qm31" -> tr `elem` ["Add", "Sub", "Mul", "Div", "Neg"]
         TySnapshot t -> tr == "PartialOrd" && copyable program t && primitive tr t
