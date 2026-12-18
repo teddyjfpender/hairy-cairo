@@ -13,6 +13,7 @@ import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Traversal (captures, descendants)
 import HairyCairo.Front.Derive (derive)
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.Builder
@@ -51,8 +52,10 @@ lowerFor target estimate metered core = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers metered p (concat requests)
         validators <- squashHelpers metered p fns
-        selected <- traverse (selectEnums target) (fns <> helpers <> validators)
-        LProgram (progTypes p) <$> linearise p selected
+        products <- multiplicationHelpers metered p fns
+        selected <- traverse (selectEnums target)
+          (fns <> helpers <> validators <> map (threadProducts p) products)
+        LProgram (progTypes p) <$> linearise metered p selected
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
   -- remove their only use of an argument. Inlining an empty function must
@@ -64,7 +67,7 @@ lowerFor target estimate metered core = do
   let measured trial = either (const Nothing) price (assemble trial)
       specialized = case estimate of
         Nothing -> Nothing
-        Just _ -> specializeCalls measured compile expanded ordinary
+        Just _ -> specializeCalls p measured compile expanded ordinary
   final <- case specialized of
     Just bodies -> assemble bodies
     Nothing | expanded == progFns p -> pure checked
@@ -135,9 +138,12 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
 -- A final dictionary read on the last evaluated path of a scalar
 -- expression can consume the dictionary before any remaining arithmetic.
 -- This shares the validation cost between success and checked failure.
--- Only skip trailing literals. A ref parameter still belongs to its caller.
+-- In a tuple or record, exclude every binding still needed by a later
+-- field. A ref parameter always remains the caller's property.
 finalRead :: [VarId] -> Expr -> Expr
 finalRead retained e = case exprKind e of
+  ETuple fields -> e {exprKind = ETuple (lastReads fields)}
+  EConstruct name fields -> e {exprKind = EConstruct name (lastReads fields)}
   EIntrinsic "dict_get" gs args@(Expr _ _ (ERef v) : _) | v `notElem` retained ->
     e {exprKind = EIntrinsic "dict_final_read" gs args}
   EIntrinsic op gs [x,y] | op `elem` ["add","sub","mul","div","mod"] ->
@@ -146,6 +152,9 @@ finalRead retained e = case exprKind e of
           _ -> [x,finalRead retained y]
     in e {exprKind = EIntrinsic op gs terms}
   _ -> e
+  where
+    lastReads = snd . foldr field (retained,[])
+    field x (later,rest) = (Map.keys (captures x) <> later,finalRead later x : rest)
 
 emitResult :: Expr -> Build LVar
 emitResult e = tailExpression e >>= finish
@@ -189,6 +198,15 @@ expression (Expr ty sp kind) = at sp $ case kind of
   ECall target@(CallFn _ []) args -> arguments args >>= functionCall False target args
   ECall target@(CallCoupon _ []) args -> arguments args >>= functionCall False target args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  -- With a literal message the predicate is already in control position.
+  -- Use the source comparison's actual branches and constant panic helper.
+  -- A computed message must still run eagerly, even when the predicate holds.
+  EIntrinsic "assert" _ [check,Expr _ _ (ELit n)] ->
+    condition check unitValue (panicLiteral n)
+  -- A constant short-string panic goes through the corelib's shared
+  -- wrapper. Even its off-path call and return are part of the charged
+  -- maximum for an unmetered helper inside a metered caller.
+  EIntrinsic "panic_with_felt252" _ [Expr _ _ (ELit n)] -> panicLiteral n
   EIntrinsic "fixed_span" _ [Expr _ _ (ESnapshot arr)]
     | ty'@(TyFixedArray item k) <- exprTy arr, k > 0, Just c <- constantExpr arr -> do
         ds <- typesOf
@@ -212,6 +230,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
     enumCase v [pure,const (expression fallback)]
   EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] | Just test <- withdrawal value ->
     test unitValue (panicLiteral n)
+  EIntrinsic "unwrap" _ [Expr (App "Option" _) _ (EEnumVariant _ 1 (Expr _ _ (ETuple [])))] ->
+    panic "Option::unwrap failed."
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic op _ args)] | pointTest op -> do
     values <- arguments args
     testPoint op ty values pure (panic "Option::unwrap failed.")
@@ -394,6 +414,18 @@ matchExpression lowerArm value arms = case (exprKind value, arms) of
         failed (PWild,Expr _ _ (EIntrinsic "panic_with_felt252" _ [Expr _ _ (ELit n)])) = panicLiteral n
         failed other = arm other
     in test (arm yes) (failed no)
+  -- Both arms can resume with the same Span binding. Join the changed
+  -- snapshot and Option first, then rewrap the Span once as in corelib.
+  -- A loop-exit arm instead takes the direct path below, where the
+  -- variant can be forwarded separately to each successor.
+  (EIntrinsic op _ [Expr spanTy@(App "Span" item) _ (ERef owner)], _)
+    | op `elem` ["span_pop_front","span_pop_back"]
+    , all (\(MatchArmC _ body) -> not (any leaves (descendants body))) arms -> do
+        current <- getVar owner
+        (_,sa) <- arraySnapshot spanTy current
+        [rest,tag] <- popSpan op item sa (\v -> pure [v])
+        construct spanTy [rest] >>= setVar owner
+        matchValue lowerArm tag arms
   (EIntrinsic "int_range_pop_front" _ [Expr range@(App "IntRange" t) _ (ERef iter)],
    [MatchArmC (PVariant _ 0 p) body, MatchArmC (PVariant _ 1 PWild) stop]) -> do
     current <- getVar iter
@@ -406,6 +438,10 @@ matchExpression lowerArm value arms = case (exprKind value, arms) of
             lowerArm body)
       ]
   _ -> expression value >>= \v -> matchValue lowerArm v arms
+  where
+    leaves (Expr _ _ (EReturn _)) = True
+    leaves (Expr _ _ (EPanic _)) = True
+    leaves _ = False
 
 matchValue :: (Expr -> Build LVar) -> LVar -> [MatchArmC] -> Build LVar
 matchValue lowerArm v arms = do
@@ -495,6 +531,26 @@ arraySnapshot firstTy a = case firstTy of
   TySnapshot (App "Span" item) -> do [sa] <- deconstruct a; pure (item,sa)
   TySnapshot (App "Array" item) -> pure (item,a)
   _ -> refuse ("array receiver " <> tyName firstTy)
+
+-- The input snapshot is returned on exhaustion. The receiver callback
+-- either rewraps each outgoing value or requests a shared SSA parameter.
+popSpan :: Text -> Ty -> LVar -> (LVar -> Build [LVar]) -> Build [LVar]
+popSpan op item sa receive =
+  let lib = if op == "span_pop_front" then "array_snapshot_pop_front" else "array_snapshot_pop_back"
+      arr = TySnapshot (array item)
+      snap = TySnapshot item
+      tag = option snap
+  in splitResults [] (typed lib item) [sa]
+       [ ([arr,box snap], \vs -> do
+            [sa',b] <- pure vs
+            prefix <- receive sa'
+            payload <- one (typed "unbox" snap) [b] snap >>= enum tag 0
+            pure (prefix <> [payload]))
+       , ([arr], \vs -> do
+            [sa'] <- pure vs
+            prefix <- receive sa'
+            absent <- unitValue >>= enum tag 1
+            pure (prefix <> [absent]))]
 
 -- Fixed-size arrays use the tuple layout. A single boxed snapshot backs
 -- the entire span, including elements with nontrivial snapshot layouts.
@@ -660,18 +716,11 @@ intrinsic op gs t raw xs = do
              x <- one (typed "unbox" item) [b] item
              construct pair [a',x] >>= some)
         , ([], const none)]
-    (_,App "Option" snap,[a]) | op `elem` ["span_pop_front","span_pop_back"] -> do
+    (_,App "Option" _,[a]) | op `elem` ["span_pop_front","span_pop_back"] -> do
       (spanTy,current,update) <- popReceiver "SpanIter" a
       (item,sa) <- arraySnapshot spanTy current
-      let lib = if op == "span_pop_front" then "array_snapshot_pop_front" else "array_snapshot_pop_back"
-          replace sa' = construct spanTy [sa'] >>= update
-          arr = TySnapshot (array item)
-      split [] (typed lib item) [sa]
-        [ ([arr,box snap], \vs -> do
-             [sa',b] <- pure vs
-             replace sa'
-             one (typed "unbox" snap) [b] snap >>= some)
-        , ([arr], \vs -> do [sa'] <- pure vs; replace sa'; none)]
+      [out] <- popSpan op item sa (\sa' -> construct spanTy [sa'] >>= update >> pure [])
+      pure out
     (_,App "Option" out@(TySnapshot (App "Box" popped)),[a])
         | op `elem` ["multi_pop_back","multi_pop_front"] -> do
       (item,sa) <- arrayInput a

@@ -395,6 +395,7 @@ forwardProducts prog fn = substituteValues removed (Map.fromList pairs) fn
     uses = useCount fn
     code = concatMap lblockStmts (lfnBlocks fn)
     accept (TyTuple _) = True
+    accept (App "Span" _) = True
     accept t = t == uint 256
     packs = Map.fromList
       [(v,(t,args)) | Invoke (Op "struct_construct" [Type t]) args [v] <- code
@@ -687,18 +688,32 @@ pushCopies direct immediate = go direct
         _ -> stmt : go known rest
 
 -- Reuse the stack arguments already packed by every predecessor of a
--- join. All incoming edges must push the same variables. Place the
--- next call or continuation's prefix at the top of that stack. An intervening
--- stack effect, a duplicate, or a live-through prefix falls back to the
--- ordinary materialisation path.
-joinStacks :: ((LVar,LVar) -> (Int,LVar)) -> LFunction -> Demand -> Map BlockId ([LVar],[LVar],Int)
-joinStacks rank fn demand = foldr visit Map.empty (blockOrder fn)
+-- join. In a metered program, preserve each block's transfer order.
+-- Helpers with no GasBuiltin of their own are charged to their callers.
+-- As in KnownStack.compute_on_stack_prefix_size upstream, only a
+-- contiguous suffix already in position can satisfy the next push.
+-- Reordering predecessors to remove a store changes both branch costs
+-- and the budget at which the next withdrawal succeeds.
+joinStacks :: Bool -> ((LVar,LVar) -> (Int,LVar)) -> LFunction -> Demand -> Map BlockId ([LVar],[LVar],Int)
+joinStacks metered rank fn demand = foldr visit Map.empty (blockOrder fn)
   where
     incoming = Map.fromListWith (<>)
       [(to,[Set.fromList [dst | (dst,src) <- bindings demand to pairs, dst /= src]])
       | LBlock _ (EndGoto to pairs) <- Map.elems (lfnBlocks fn)]
+    transparent (Invoke (Op "struct_construct" [Type t]) [] _) = metered && t == unit
+    transparent (Invoke (Op "enum_init" _) _ _) = metered
     transparent (Invoke (Op op _) _ _) =
       op `elem` ["disable_ap_tracking","enable_ap_tracking","store_local","const_as_immediate"]
+    placementOrder vars args
+      | metered =
+          let order = sortOn (\v -> rank (v,v)) (Set.toAscList vars)
+              suffix = case args of
+                firstVar : _ -> dropWhile (/= firstVar) order
+                [] -> []
+          in (order, if take (length suffix) args == suffix then suffix else [])
+      | otherwise =
+          let prefix = takeWhile (`Set.member` vars) args
+          in (Set.toAscList (vars Set.\\ Set.fromList prefix) <> prefix, prefix)
     visit bid plans = case Map.findWithDefault [] bid incoming of
       vars:rest
         | not (Set.null vars) && all (== vars) rest
@@ -706,21 +721,22 @@ joinStacks rank fn demand = foldr visit Map.empty (blockOrder fn)
         , let (prologue,body) = span transparent ss
         , let args = case (body,end) of
                 (Invoke (Op name _) inputs _ : _,_) | isCall name -> inputs
+                ([], EndReturn outs) | metered -> outs
                 ([], EndGoto to pairs) ->
                   let pending = [(dst,src) | (dst,src) <- bindings demand to pairs, dst /= src]
                   in case Map.lookup to plans of
                     Just (order,_,_) -> [src | dst <- order, Just src <- [lookup dst pending]]
                     Nothing -> map snd (sortOn rank pending)
                 _ -> []
-        , let prefix = takeWhile (`Set.member` vars) args
+        , let (orderToPush,prefix) = placementOrder vars args
         , let top = Set.fromList prefix
         , not (null prefix) && Set.size top == length prefix
         , all (\(Invoke _ inputs outs) -> all (`Set.notMember` top) (inputs <> outs)) prologue ->
-          Map.insert bid (Set.toAscList (vars Set.\\ top) <> prefix, prefix, length prologue) plans
+          Map.insert bid (orderToPush,prefix,length prologue) plans
       _ -> plans
 
-linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
-linearise prog fns = do
+linearise :: Bool -> Program -> [LFunction] -> Either FrontError [LFunction]
+linearise metered prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
         let unpacked = forwardProducts prog (unpackResults raw)
@@ -741,7 +757,7 @@ linearise prog fns = do
   signatures <- referenceInfo (LProgram (progTypes prog) ready)
   let check fn =
         let annotate (FrontError code sp msg) = FrontError code sp (nameText (lfnName fn) <> ": " <> msg)
-        in first annotate (lineariseFn prog signatures (shareDeferred signatures fn))
+        in first annotate (lineariseFn metered prog signatures (shareDeferred signatures fn))
   traverse check ready
 
 transferRank :: LFunction -> (LVar,LVar) -> (Int,LVar)
@@ -754,11 +770,11 @@ transferRank fn =
                  , Just i <- elemIndex t paramTypes -> (i,dst)
        _ -> (length paramTypes,dst)
 
-lineariseFn :: Program -> RefTable -> LFunction -> Either FrontError LFunction
-lineariseFn prog signatures fn = do
+lineariseFn :: Bool -> Program -> RefTable -> LFunction -> Either FrontError LFunction
+lineariseFn metered prog signatures fn = do
   let d = demandOf fn
       counts = useCount fn
-      joins = joinStacks stackRank fn d
+      joins = joinStacks metered stackRank fn d
       forms = referenceForms signatures fn
       dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (fst (demandOrder (const False) stackRank fn))
       stackRank = transferRank fn
@@ -831,7 +847,10 @@ lineariseFn prog signatures fn = do
                   Just (Invoke (Op previousOp _) _ returned) ->
                     (isCall previousOp || previousOp `elem` ["into_box","const_as_box"]) && returned == values
                   _ -> False
-            stores <- if onStack then pure [] else pack (zip values values)
+                packed = case Map.lookup bid joins of
+                  Just (_,stack,position) | position == length ss, take (length stack) values == stack -> length stack
+                  _ -> 0
+            stores <- if onStack then pure [] else pack (drop packed (zip values values))
             pure (dups <> stores, EndReturn values)
           EndMatch op args arms -> do
             (dups, values) <- consume prog (survivors d arms) args

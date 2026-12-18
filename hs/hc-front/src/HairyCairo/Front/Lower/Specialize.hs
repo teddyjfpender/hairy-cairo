@@ -216,6 +216,14 @@ knownValue facts (Expr _ _ (ETuple es))
       Product <$> traverse (\e -> (,) (exprTy e) <$> knownValue facts e) es
 knownValue _ e = Scalar <$> literal e
 
+-- A known wide zero is a product of zero limbs. Only remove a read of
+-- the original Copy value. Neither operand's effects, including a
+-- user-defined addition, can disappear through this rule.
+wideZero :: Known -> Expr -> Bool
+wideZero facts (Expr t _ (EVar v))
+  | t == uint 256 = Map.lookup v facts == Just (Product (replicate 2 (uint 128, Scalar 0)))
+wideZero _ _ = False
+
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of
   EVar v | Just (Scalar n) <- Map.lookup v known -> e {exprKind = ELit n}
@@ -230,6 +238,27 @@ simplify known e = arithmetic $ case exprKind e of
   -- If any child mutates a binding, don't assume its old value within
   -- siblings. EAssign reads its RHS before writing the destination.
   EAssign v rhs -> e {exprKind = EAssign v (simplify known rhs)}
+  -- A specialized empty array is allocated in the prologue. A failed
+  -- pop leaves it unchanged and returns None, even when the caller
+  -- catches the failure. Do not fold iterators, projections or calls
+  -- whose receiver could itself evaluate code.
+  EIntrinsic "array_pop_front" _ [Expr (App "Array" t) _ (ERef v)]
+    | exprTy e == option t, Map.lookup v known == Just EmptyArray ->
+        e {exprKind = EEnumVariant (QualName ["Option"]) 1 (Expr unit (exprSpan e) (ETuple []))}
+  EIntrinsic "unwrap" gs [x] ->
+    e {exprKind = EIntrinsic "unwrap" gs [simplify known x]}
+  -- An expression in an operand can inspect a fact on entry, before
+  -- its own reference arguments are mutated. Keep invalidating every
+  -- write in the other operand regardless of evaluation order.
+  EIntrinsic op gs [x,y] | op `elem` ["add","sub","mul","div","mod"] ->
+    let leftFacts = invalidate y known
+        rightFacts = invalidate x known
+        a = simplify leftFacts x
+        b = simplify rightFacts y
+    in case op of
+      "add" | wideZero leftFacts a -> b
+      _ | op `elem` ["add","sub"], wideZero rightFacts b -> a
+      _ -> e {exprKind = EIntrinsic op gs [a,b]}
   EMatch x arms ->
     let test = simplify known x
         choose k v = case [Expr (exprTy e) (exprSpan x) (ELet pat v body)
@@ -296,8 +325,8 @@ work f = length [() | Expr _ _ node <- descendants (fnBody f), relevant node]
 -- continuations retain facts through single-entry arms only. A join ends
 -- that propagation: commoned constants can correspond to distinct writes
 -- to the same reference in the original branches.
-siteValues :: Maybe Request -> LFunction -> BlockId -> Map LVar Fact
-siteValues previous fn = case previous of
+siteValues :: Program -> Maybe Request -> LFunction -> BlockId -> Map LVar Fact
+siteValues prog previous fn = case previous of
   Nothing -> const (foldMap (own . lblockStmts) (lfnBlocks fn))
   Just _ -> \bid -> Map.findWithDefault Map.empty bid facts
   where
@@ -305,12 +334,19 @@ siteValues previous fn = case previous of
     -- when its sole use passes ownership directly to that call.
     count = useCount fn
     own = foldl' collect Map.empty
+    limb (GType (TyCon (QualName ["Const"]) [GType t,GConst (ConstInt n)]))
+      | t == uint 128 = Just (t,Scalar n)
+    limb _ = Nothing
     collect table (Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v])
       | scalar t = Map.insert v (Scalar n) table
+    collect table (Invoke (Op "const_as_immediate" [Type (TyCon (QualName ["Const"]) (GType t : parts))]) [] [v])
+      | t == uint 256, length parts == 2, Just fields <- traverse limb parts =
+          Map.insert v (Product fields) table
     collect table (Invoke (Op "array_new" _) [] [v])
       | count v == 1 = Map.insert v EmptyArray table
     collect table (Invoke (Op "struct_construct" [Type t]) fields [v])
-      | t `elem` [Named "ByteArray", Named "Formatter"], count v == 1
+      | not (null fields), count v == 1
+      , t `elem` [Named "ByteArray", Named "Formatter"] || (copyable prog t && droppable prog t)
       , let field x = (,) <$> (lvarTy <$> Map.lookup x (lfnVars fn)) <*> Map.lookup x table
       , Just parts <- traverse field fields = Map.insert v (Product parts) table
     collect table (Invoke (Op "struct_deconstruct" [Type t]) [arg] [v])
@@ -332,7 +368,8 @@ siteValues previous fn = case previous of
 site :: Map QualName FnDecl -> Map QualName (Set.Set QualName)
      -> Maybe Request -> QualName -> Map LVar Fact -> LStatement -> Maybe Request
 site declarations cycles previous caller values (Invoke (Op "function_call" [UserFn q]) args _)
-  | q /= caller, Just fn <- Map.lookup q declarations =
+  | q /= caller, Set.notMember q (Map.findWithDefault Set.empty caller cycles)
+  , Just fn <- Map.lookup q declarations =
       let literals = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
           unchanged x y = if x == y then x else Nothing
           choice = case previous of
@@ -347,9 +384,9 @@ dynamic choice args =
   let (fixed,actual) = splitAt (length args - length choice) args
   in fixed <> [v | (v,Nothing) <- zip actual choice]
 
-specializeCalls :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lowered)
+specializeCalls :: Program -> ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lowered)
                 -> [FnDecl] -> [Lowered] -> Maybe [Lowered]
-specializeCalls measure lower fns base =
+specializeCalls prog measure lower fns base =
   let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, fnInline fn /= InlineNever]
       -- A specialized outer loop may expose constants at an inner
       -- loop's entry. Propagate them down the call graph, stopping on
@@ -359,10 +396,11 @@ specializeCalls measure lower fns base =
                               let component = Set.fromList names, name <- names]
       request = site declarations cycles
       requests parent f =
-        let values = siteValues parent f
+        let values = siteValues prog parent f
         in Set.fromList [key | (bid,LBlock ss _) <- Map.toList (lfnBlocks f), s <- ss,
                           Just key <- [request parent (lfnName f) (values bid) s]]
-      incoming = foldMap (requests Nothing . fst) base
+      baseSites = Map.fromList [(lfnName f,requests Nothing f) | (f,_) <- base]
+      incoming = foldMap id baseSites
       enumerate seen acc todo = case Set.minView (todo Set.\\ seen) of
         Nothing -> acc
         Just (key@(q,choice),rest) ->
@@ -376,37 +414,55 @@ specializeCalls measure lower fns base =
                 in next (Map.insert key (generated',panics) acc) (rest <> more)
             _ -> next acc rest
       proposed = enumerate Set.empty Map.empty incoming
-      -- The estimator is optional. A failed provisional build is never a
-      -- reason to keep an unmeasured body.
-      trial = base <> Map.elems proposed
-      sizes = case measure trial of
-        Just ns | length ns >= length trial ->
-          Map.fromList [(lfnName f,n) | ((f,_),n) <- zip trial ns]
-        _ -> Map.empty
-      profitable (q,_) (candidate,_) = case (Map.lookup q sizes, Map.lookup (lfnName candidate) sizes) of
+      childSites = Map.mapWithKey (\key -> requests (Just key) . fst) proposed
+      -- A specialized outer loop can expose new constant arguments to
+      -- an inner loop. Price both versions of the caller *after* choosing
+      -- these callees, or their argument stores distort the 80% test.
+      -- Self calls only narrow the current facts and need no size test.
+      -- Other calls inside a recursive component are excluded by site.
+      dependencies key@(q,_) =
+        let outgoing = Map.findWithDefault Set.empty q baseSites
+                    <> Map.findWithDefault Set.empty key childSites
+        in Set.filter ((/= q) . fst) outgoing
+      sizesFor chosen =
+        let trial = map (visit chosen Nothing) base
+                 <> [visit chosen (Just key) body | (key,body) <- Map.toAscList proposed]
+        in case measure trial of
+          Just ns | length ns >= length trial ->
+            Just (Map.fromList [(lfnName f,n) | ((f,_),n) <- zip trial ns])
+          _ -> Nothing
+      profitable sizes (q,_) (candidate,_) = case (Map.lookup q sizes, Map.lookup (lfnName candidate) sizes) of
         (Just original,Just reduced) -> reduced > 0 && 10 * reduced < 8 * original
         _ -> False
+      decide chosen pending =
+        let keys = Map.keysSet pending
+            ready = Map.filterWithKey (\key _ -> Set.disjoint keys (dependencies key)) pending
+        in if Map.null ready then chosen else case sizesFor chosen of
+          Nothing -> Set.empty
+          Just sizes ->
+            let winners = Map.keysSet (Map.filterWithKey (profitable sizes) ready)
+            in decide (chosen <> winners) (Map.difference pending ready)
       -- Apply the size threshold to an ordinary call. Once its body is
       -- selected, the recursive calls inside it can retain the surviving
       -- subset of the same facts even when that smaller subset would not
       -- have justified specializing an independent call.
-      accepted = Map.keysSet (Map.filterWithKey profitable proposed)
-      selected parent key@(q,_) = (fst <$> parent) == Just q || Set.member key accepted
+      accepted = decide Set.empty proposed
+      selected chosen parent key@(q,_) = (fst <$> parent) == Just q || Set.member key chosen
       reachable visited pending = case Set.minView (pending Set.\\ visited) of
         Nothing -> visited
-        Just (key,rest) -> case Map.lookup key proposed of
+        Just (key,rest) -> case Map.lookup key childSites of
           Nothing -> reachable visited rest
-          Just (f,_) -> reachable (Set.insert key visited) (rest <> Set.filter (selected (Just key)) (requests (Just key) f))
+          Just next -> reachable (Set.insert key visited) (rest <> Set.filter (selected accepted (Just key)) next)
       fresh = Map.restrictKeys proposed (reachable Set.empty (incoming `Set.intersection` accepted))
-      rewrite parent q values s@(Invoke _ args outs)
+      rewrite chosen parent q values s@(Invoke _ args outs)
         | Just key@(_,choice) <- request parent q values s
-        , selected parent key
-        , Just (target,_) <- Map.lookup key fresh =
+        , selected chosen parent key
+        , Just (target,_) <- Map.lookup key proposed =
             Invoke (Op "function_call" [UserFn (lfnName target)]) (dynamic choice args) outs
         | otherwise = s
-      visit parent (f,panics) =
-        let values = siteValues parent f
-            block bid b = b {lblockStmts = map (rewrite parent (lfnName f) (values bid)) (lblockStmts b)}
+      visit chosen parent (f,panics) =
+        let values = siteValues prog parent f
+            block bid b = b {lblockStmts = map (rewrite chosen parent (lfnName f) (values bid)) (lblockStmts b)}
             changed = f {lfnBlocks = Map.mapWithKey block (lfnBlocks f)}
             old = useCount f
             prune test current =
@@ -417,8 +473,11 @@ specializeCalls measure lower fns base =
               in current {lfnBlocks = Map.map remove (lfnBlocks current)}
             dropFields = prune (== typed "struct_deconstruct" (Named "Formatter")) changed
             dropWrapper = prune (== typed "struct_construct" (Named "Formatter")) dropFields
-            dropProducts = prune (== typed "struct_construct" (Named "ByteArray")) dropWrapper
+            productDef (Op "struct_construct" [Type t]) =
+              t == Named "ByteArray" || (copyable prog t && droppable prog t)
+            productDef _ = False
+            dropProducts = prune productDef dropWrapper
             dropArrays = prune (\(Op op _) -> op == "array_new") dropProducts
         in (dropArrays,panics)
-      helpers = [visit (Just key) body | (key,body) <- Map.toAscList fresh]
-  in if Map.null fresh then Nothing else Just (map (visit Nothing) base <> helpers)
+      helpers = [visit accepted (Just key) body | (key,body) <- Map.toAscList fresh]
+  in if Map.null fresh then Nothing else Just (map (visit accepted Nothing) base <> helpers)

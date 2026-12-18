@@ -62,7 +62,7 @@ collapseRelays fn = foldr visit fn (blockOrder fn)
     arms = Set.fromList [to | LBlock _ (EndMatch _ _ cases) <- Map.elems (lfnBlocks fn),
                               MatchArmL to _ <- cases]
     canForward (LBlock [] (EndMatch (Op op _) _ _)) = op `elem` ["enum_match","ec_point_is_zero"]
-    canForward (LBlock ss (EndReturn _)) = hashTail ss
+    canForward (LBlock ss (EndReturn outs)) = hashTail ss || emptyVariant ss outs
     canForward _ = False
     visit bid current
       | bid /= lfnEntry fn, Set.notMember bid arms
@@ -162,13 +162,22 @@ hashTail :: [LStatement] -> Bool
 hashTail [Invoke (Op n _) _ _] = n `elem` ["pedersen","hades_permutation"]
 hashTail _ = False
 
+-- A group of failed checked operations can all return the same None
+-- constructor. Merge only genuinely empty payloads. Distinct partially
+-- evaluated fields and cleanup operations stay on their own paths.
+emptyVariant :: [LStatement] -> [LVar] -> Bool
+emptyVariant [Invoke (Op "struct_construct" [Type (TyTuple [])]) [] [payload],
+              Invoke (Op "enum_init" [Type _,Value _]) [inner] [tag]] outs =
+  inner == payload && take 1 (reverse outs) == [tag]
+emptyVariant _ _ = False
+
 joinTails :: LFunction -> LFunction
 joinTails fn = collapseRelays (foldl' merge fn (Map.elems groups))
   where
     groups = Map.fromListWith (<>)
       [ (shape,[(bid,ss,outs,inputs)])
       | (bid,LBlock ss (EndReturn outs)) <- Map.toList (lfnBlocks fn)
-      , hashTail ss || panicTail ss outs
+      , hashTail ss || emptyVariant ss outs || panicTail ss outs
       , let defined = Set.fromList (concat [vs | Invoke _ _ vs <- ss])
             used = nub (concat [vs | Invoke _ vs _ <- ss] <> outs)
             inputs = filter (`Set.notMember` defined) used
@@ -330,12 +339,15 @@ placement extended unknown needed fn
             paths to = Set.filter (\b -> b /= to && Set.member to (reach b)) allIds
             eligible to = Set.member to needed && Set.member to shared
               && all known (paths to) && closed bid to (paths to)
-      -- A region may have several consecutive joins. The extended
-      -- strategy keeps tracking through the last known-AP join.
+      -- A region may have consecutive or disjoint joins. A multi-arm
+      -- match can send some branches to a common failure and the
+      -- others to a common continuation. When both need an AP-relative
+      -- value, track up to each join and close at the combined frontier.
       , Just join <- if extended then find eligible (reverse order) else find (`Set.member` shared) order
       , eligible join
-      , let region = paths join =
-          ( Set.insert join (covered <> region)
+      , let joins = if extended then Set.filter eligible shared else Set.singleton join
+            region = foldMap paths joins =
+          ( covered <> region <> joins
           , Set.insert bid enable
           , Set.insert join (disable <> frontier bid join region))
       | otherwise = acc

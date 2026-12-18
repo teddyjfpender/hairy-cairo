@@ -4,8 +4,8 @@
 module HairyCairo.Front.Lower.Builder
   ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
-  , invoke, effect, one, split, splitResults, splitCondition, enumCase, branchBool, finish, halt
-  , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
+  , invoke, effect, one, split, splitResults, splitCondition, withFallback, enumCase, branchBool, finish, halt
+  , construct, deconstruct, enum, literalValue, constantExpr, constantOf, unitValue, boolValue, snapshot
   , arrayOf, panic, panicLiteral, panicFelt, panicArray, outOfGas, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns, squashDict, squashHelpers
   ) where
@@ -43,6 +43,7 @@ data Context = Context
   , location :: Span
   , nextBlock :: !Int
   , variables :: !(Map LVar LVarInfo)
+  , immediateTypes :: !(Map LVar Ty)
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
@@ -121,7 +122,8 @@ lowerFn gasEnabled prog f action = do
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] (Cursor entry [] inputs Map.empty)
+      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty mempty
+        (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -187,6 +189,10 @@ halt end = do
 invoke :: Op -> [LVar] -> [Ty] -> Build [LVar]
 invoke op args tys = do
   outs <- traverse freshVar tys
+  case (op,args,outs) of
+    (Op "const_as_immediate" [Type ty],[],[v]) ->
+      modify' (\s -> s {immediateTypes = Map.insert v ty (immediateTypes s)})
+    _ -> pure ()
   track args outs
   changeCursor (\(Cursor b ss env cache) -> Cursor b (Invoke op args outs : ss) env cache)
   pure outs
@@ -276,7 +282,16 @@ exitFields act = (do
 -- itself runs once in the merged environment, without a temporary bool
 -- or a second dispatch. Nested conditions save the outer list of edges.
 splitCondition :: ((Bool -> Build LVar) -> Build LVar) -> Build LVar -> Build LVar -> Build LVar
-splitCondition tests yes no = do
+splitCondition tests yes no = splitPaths tests [(True,yes),(False,no)] False
+
+-- Several checks may select the same fallback, while the ordinary path
+-- continues computing a value. Keep each incoming implicit state, merge
+-- only at the shared fallback, then join its value to the normal result.
+withFallback :: (Build LVar -> Build LVar) -> Build LVar -> Build LVar
+withFallback attempt fallback = splitPaths (\choose -> attempt (choose False)) [(False,fallback)] True
+
+splitPaths :: ((Bool -> Build LVar) -> Build LVar) -> [(Bool,Build LVar)] -> Bool -> Build LVar
+splitPaths tests alternatives keepResult = do
   start <- gets cursor
   site <- gets location
   parent <- gets conditions
@@ -290,9 +305,9 @@ splitCondition tests yes no = do
   paths <- gets (reverse . conditions)
   modify' (\s -> s {conditions = parent, location = site})
   case residual of
-    Just _ -> failAt "conditional did not select a successor"
-    Nothing -> pure ()
-  exits <- fmap catMaybes $ forM [(True,yes),(False,no)] $ \(chosen,act) ->
+    Just _ | not keepResult -> failAt "conditional did not select a successor"
+    _ -> pure ()
+  exits <- forM alternatives $ \(chosen,act) ->
     case [edge | (side,edge) <- paths, side == chosen] of
       [] -> pure Nothing
       incoming -> do
@@ -300,7 +315,7 @@ splitCondition tests yes no = do
         [] <- mergeExits start incoming
         exitOf act
   modify' (\s -> s {location = site})
-  [out] <- mergeExits start exits
+  [out] <- mergeExits start (catMaybes (residual : exits))
   pure out
 
 mergeExits :: Cursor -> [Exit] -> Build [LVar]
@@ -345,6 +360,12 @@ snapshot v = do
 construct :: Ty -> [LVar] -> Build LVar
 construct t args = one (typed "struct_construct" t) args t
 
+-- An SSA identity is unique throughout the function. This reverse map
+-- records facts about a value already in scope and is never used to
+-- introduce a value across a merge or from an unrelated branch.
+constantOf :: LVar -> Build (Maybe Ty)
+constantOf v = gets (Map.lookup v . immediateTypes)
+
 deconstruct :: LVar -> Build [LVar]
 deconstruct v = do
   t <- varType v
@@ -362,8 +383,18 @@ deconstruct v = do
     case Map.lookup key cache of
       Just values -> pure values
       Nothing -> do
-        values <- splitFields
-        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key values cache))
+        -- Constant folding runs on the projected limbs. A full word
+        -- still passed to another function keeps its single Const.
+        immediate <- constantOf v
+        let component (GType c@(TyCon (QualName ["Const"]) (GType u : _))) = Just (u,c)
+            component _ = Nothing
+        values <- case immediate of
+          Just (TyCon (QualName ["Const"]) (GType u : parts))
+            | u == t, t `elem` [uint 256,uint 512]
+            , Just fields <- traverse component parts, map fst fields == ts ->
+                traverse (\(ty,c) -> one (typed "const_as_immediate" c) [] ty) fields
+          _ -> splitFields
+        changeCursor (\(Cursor b ss env current) -> Cursor b ss env (Map.insert key values current))
         pure values
 
 enum :: Ty -> Int -> LVar -> Build LVar

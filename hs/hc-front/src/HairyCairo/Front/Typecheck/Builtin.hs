@@ -257,7 +257,7 @@ builtinCall method env sp q raw args = do
     ("len", [t]) | peel t == Named "ByteArray" -> bySnap "byte_array_len" usize
     ("len", [t]) -> asCollection t >> arr "array_len" usize
     ("is_empty", [t]) -> asCollection t >> arr "is_empty" bool
-    ("at", [t, k]) | peel t == Named "bytes31" -> unify sp k usize >> typed "byte_at" (uint 8)
+    ("at", [t, k]) | peel t == Named "bytes31" -> unify sp k usize >> bySnap "byte_at" (uint 8)
     ("at", [t, k]) | peel t == Named "ByteArray" -> unify sp k usize >> bySnap "byte_array_at" (option (uint 8))
     (op, [t, k]) | op `elem` ["get", "at"], nameOf t /= "Felt252Dict" -> do
       a <- asCollection t
