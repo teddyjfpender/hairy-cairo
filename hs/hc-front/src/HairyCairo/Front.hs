@@ -49,7 +49,7 @@ compileCairoWithSources :: FilePath -> Bool -> IO (Either FrontError ([FilePath]
 compileCairoWithSources = compileCairoWithEstimator Nothing
 
 -- | When supplied, the callback returns CASM word counts in Sierra function
--- order. The pure entry points keep the general loop if no estimator is set.
+-- order. The pure entry points keep the general function if no estimator is set.
 compileCairoWithEstimator :: Maybe (Program -> Maybe [Int]) -> FilePath -> Bool
                           -> IO (Either FrontError ([FilePath],Program))
 compileCairoWithEstimator estimator path gas = do

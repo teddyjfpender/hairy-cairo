@@ -22,7 +22,7 @@ import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Placement (joinFailures)
-import HairyCairo.Front.Lower.Specialize (specializeLoops)
+import HairyCairo.Front.Lower.Specialize (specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
@@ -32,7 +32,7 @@ lower :: Bool -> Program -> Either FrontError LProgram
 lower = lowerWithEstimator Nothing
 
 -- The frontend depends only on hc-sierra. An outer driver may supply a
--- backend size measurement to enable profitable loop specialization.
+-- backend size measurement to enable profitable call specialization.
 lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
 lowerWithEstimator estimate metered core = do
   typedProgram <- derive core
@@ -57,7 +57,7 @@ lowerWithEstimator estimate metered core = do
         LProgram (progTypes p) <$> linearise p (fns <> ordered)
   lowered <- case estimate of
     Nothing -> traverse compile (progFns p)
-    Just measure -> specializeLoops (either (const Nothing) measure . assemble) compile loops (progFns p)
+    Just measure -> specializeCalls (either (const Nothing) measure . assemble) compile loops (progFns p)
   assemble lowered
 
 -- Mutable references are read immediately before invocation, after evaluating

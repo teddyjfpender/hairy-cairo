@@ -1,15 +1,14 @@
--- | Specialise the first invocation of a lifted loop when primitive initial
--- values are known. A specialised body calls the original loop on all back
--- edges. Neither source evaluation order nor the ABI of reference results
--- changes, and specialization never recursively produces more instances.
-module HairyCairo.Front.Lower.Specialize (specializeLoops) where
+-- | Measured scalar argument specialization. A function can have one
+-- candidate per distinct literal tuple at its incoming call sites. A
+-- recursive continuation may retain only a strict subset of those facts,
+-- so changing counters cannot generate an unbounded sequence of instances.
+module HairyCairo.Front.Lower.Specialize (specializeCalls) where
 
-import Control.Monad (forM)
 import Data.Functor.Identity (Identity (..))
 import Data.List (foldl')
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (catMaybes, isNothing)
+import Data.Maybe (isNothing)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -18,9 +17,11 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (descendants, mapChildren)
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Registry (primeP)
 
 type Known = Map VarId Integer
 type Choice = [Maybe Integer]
+type Request = (QualName,Choice)
 type Lowered = (LFunction, [Maybe Integer])
 
 -- Drop a propagated fact as soon as the variable may have been mutated.
@@ -34,6 +35,7 @@ invalidate e known = foldl' remove known (descendants e)
     remove m _ = m
 
 scalar :: Ty -> Bool
+scalar t | t == felt = True
 scalar t = case integerWidth t of
   Just (_,w) -> w <= 128
   Nothing -> False
@@ -51,10 +53,13 @@ arithmetic e@(Expr t sp (EIntrinsic op _ [a,b]))
             "add" -> Just (x+y)
             "sub" -> Just (x-y)
             "mul" -> Just (x*y)
-            "div" | x >= 0 && y > 0 -> Just (x `quot` y)
-            "mod" | x >= 0 && y > 0 -> Just (x `rem` y)
+            "div" | t /= felt && x >= 0 && y > 0 -> Just (x `quot` y)
+            "mod" | t /= felt && x >= 0 && y > 0 -> Just (x `rem` y)
             _ -> Nothing
       in case (op,literal a,literal b) of
+          (_,Just x,Just y)
+            | Just z <- evaluate x y
+            , t == felt -> Expr t sp (ELit (z `mod` primeP))
           (_,Just x,Just y)
             | Just z <- evaluate x y
             , Just (lo,hi) <- integerRange t, lo <= z && z <= hi -> Expr t sp (ELit z)
@@ -65,6 +70,25 @@ arithmetic e@(Expr t sp (EIntrinsic op _ [a,b]))
           ("mul",_,Just 1) -> a
           _ -> e
 arithmetic e = e
+
+-- The condition can disappear only when both operands are pure constants.
+-- Field equality must normalize even for negative literal spellings.
+knownCondition :: Expr -> Maybe Bool
+knownCondition (Expr _ _ (EIntrinsic "not" _ [x])) = not <$> knownCondition x
+knownCondition (Expr _ _ (EIntrinsic "is_zero" _ [x])) = (== 0) <$> literal x
+knownCondition (Expr _ _ (EIntrinsic op _ [a,b])) | exprTy a == exprTy b = do
+  x <- literal a
+  y <- literal b
+  let same = if exprTy a == felt then (x-y) `mod` primeP == 0 else x == y
+  case op of
+    "eq" -> Just same
+    "ne" -> Just (not same)
+    "lt" -> Just (x < y)
+    "le" -> Just (x <= y)
+    "gt" -> Just (x > y)
+    "ge" -> Just (x >= y)
+    _ -> Nothing
+knownCondition _ = Nothing
 
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of
@@ -84,14 +108,17 @@ simplify known e = arithmetic $ case exprKind e of
      [MatchArmC p (simplify (invalidate x known) body) | MatchArmC p body <- arms]}
   EIf cond yes no ->
     let next = invalidate cond known
-    in e {exprKind = EIf (simplify known cond) (simplify next yes) (simplify next no)}
+        test = simplify known cond
+    in case knownCondition test of
+      Just takeYes -> simplify next (if takeYes then yes else no)
+      Nothing -> e {exprKind = EIf test (simplify next yes) (simplify next no)}
   _ -> runIdentity (mapChildren (Identity . simplify (invalidate e known)) e)
 
 -- A closed literal input needs no stack space at the specialised call
 -- site. Initialise the corresponding Core variable so any earlier return
 -- still returns the original value for a ref parameter.
-instantiateLoop :: FnDecl -> Choice -> FnDecl
-instantiateLoop fn choice =
+instantiateFn :: FnDecl -> Choice -> FnDecl
+instantiateFn fn choice =
   let body = fnBody fn
       sp = exprSpan body
       bound = [(p,n) | (p,Just n) <- zip (fnParams fn) choice]
@@ -104,61 +131,84 @@ instantiateLoop fn choice =
         T.concat [maybe "NotSpecialized" decimal x <> ", " | x <- choice] <> "}"]
   in fn {fnName = name, fnBody = foldr initVar (simplify facts body) bound}
 
--- The CLI prices all candidate bodies in one provisional Sierra program.
--- Skip the extra compilation when no arithmetic was actually eliminated.
-arithmeticCount :: FnDecl -> Int
-arithmeticCount f = length [() | Expr _ _ (EIntrinsic op _ _) <- descendants (fnBody f)
-                               , op `elem` ["add","sub","mul","div","mod"]]
+-- Skip the provisional compilation unless specialization removed some
+-- work. The actual profitability decision uses lowered body sizes.
+work :: FnDecl -> Int
+work f = length [() | Expr _ _ node <- descendants (fnBody f), relevant node]
+  where
+    relevant EIf {} = True
+    relevant (EIntrinsic op _ _) = op `elem` ["add","sub","mul","div","mod"]
+    relevant _ = False
 
--- Take literals from SSA definitions, not source spellings. A user call
--- whose argument merely happens to be a constant at run time is unaffected.
-site :: Map QualName FnDecl -> LFunction -> LStatement -> Maybe (QualName,Choice)
-site loops caller (Invoke (Op "function_call" [UserFn q]) args _)
-  | q /= lfnName caller, Just fn <- Map.lookup q loops =
+-- Collect constants from SSA definitions. The lowered call still receives
+-- all implicit arguments and reference results retain their original ABI.
+site :: Map QualName FnDecl -> Maybe Request -> LFunction -> LStatement -> Maybe Request
+site declarations previous caller (Invoke (Op "function_call" [UserFn q]) args _)
+  | q /= lfnName caller, Just fn <- Map.lookup q declarations =
       let values = Map.fromList [(v,n) | LBlock ss _ <- Map.elems (lfnBlocks caller)
                          , Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v] <- ss
                          , scalar t]
-          choice = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
-      in if all isNothing choice then Nothing else Just (q,choice)
-site _ _ _ = Nothing
+          literals = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
+          unchanged x y = if x == y then x else Nothing
+          choice = case previous of
+            Just (base,old) | base == q -> zipWith unchanged literals old
+            Just _ -> []
+            Nothing -> literals
+      in if all isNothing choice || Just (q,choice) == previous then Nothing else Just (q,choice)
+site _ _ _ _ = Nothing
 
 dynamic :: Choice -> [LVar] -> [LVar]
 dynamic choice args =
   let (fixed,actual) = splitAt (length args - length choice) args
   in fixed <> [v | (v,Nothing) <- zip actual choice]
 
-specializeLoops :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lowered)
+specializeCalls :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lowered)
                 -> Set QualName -> [FnDecl] -> Either FrontError [Lowered]
-specializeLoops measure lower loops fns = do
+specializeCalls measure lower loops fns = do
   base <- traverse lower fns
-  let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, Set.member (fnName fn) loops]
-      requests = Set.fromList [key | (f,_) <- base, LBlock ss _ <- Map.elems (lfnBlocks f)
-                                  , s <- ss, Just key <- [site declarations f s]]
-  proposed <- fmap catMaybes $ forM (Set.toList requests) $ \key@(q,choice) ->
-    case Map.lookup q declarations of
-      Just f | let candidate = instantiateLoop f choice
-             , arithmeticCount candidate < arithmeticCount f -> do
-                 (generated,panics) <- lower candidate
-                 let generated' = generated {lfnParams = dynamic choice (lfnParams generated)}
-                 pure (Just (key,(generated',panics)))
-      _ -> pure Nothing
-  -- An unavailable measurement is never a reason to keep a new body.
-  let trial = base <> map snd proposed
+  let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, fnInline fn /= InlineNever]
+      requests parent f = Set.fromList
+        [key | LBlock ss _ <- Map.elems (lfnBlocks f), s <- ss, Just key <- [site declarations parent f s]]
+      incoming = foldMap (requests Nothing . fst) base
+      enumerate seen acc todo = case Set.minView (todo Set.\\ seen) of
+        Nothing -> acc
+        Just (key@(q,choice),rest) ->
+          let next = enumerate (Set.insert key seen)
+          in case Map.lookup q declarations of
+            Just f | let candidate = instantiateFn f choice, work candidate < work f
+                   , Right (generated,panics) <- lower candidate ->
+                let generated' = generated {lfnParams = dynamic choice (lfnParams generated)}
+                    more = requests (Just key) generated'
+                in next (Map.insert key (generated',panics) acc) (rest <> more)
+            _ -> next acc rest
+      proposed = enumerate Set.empty Map.empty incoming
+      -- The estimator is optional. A failed provisional build is never a
+      -- reason to keep an unmeasured body.
+      trial = base <> Map.elems proposed
       sizes = case measure trial of
         Just ns | length ns >= length trial ->
           Map.fromList [(lfnName f,n) | ((f,_),n) <- zip trial ns]
         _ -> Map.empty
-      profitable ((q,_),(candidate,_)) = case (Map.lookup q sizes, Map.lookup (lfnName candidate) sizes) of
+      profitable (q,_) (candidate,_) = case (Map.lookup q sizes, Map.lookup (lfnName candidate) sizes) of
         (Just original,Just reduced) -> reduced > 0 && 10 * reduced < 8 * original
         _ -> False
-      fresh = Map.fromList (filter profitable proposed)
-      rewrite f s@(Invoke _ args outs)
-        | Just key@(_,choice) <- site declarations f s
+      accepted = Map.filterWithKey profitable proposed
+      reachable visited pending = case Set.minView (pending Set.\\ visited) of
+        Nothing -> visited
+        Just (key,rest) -> case Map.lookup key accepted of
+          Nothing -> reachable visited rest
+          Just (f,_) -> reachable (Set.insert key visited) (rest <> requests (Just key) f)
+      fresh = Map.restrictKeys accepted (reachable Set.empty incoming)
+      rewrite parent f s@(Invoke _ args outs)
+        | Just key@(_,choice) <- site declarations parent f s
         , Just (target,_) <- Map.lookup key fresh =
             Invoke (Op "function_call" [UserFn (lfnName target)]) (dynamic choice args) outs
         | otherwise = s
-      visit f b = b {lblockStmts = map (rewrite f) (lblockStmts b)}
-      assemble (f,panics) =
-        [body | ((q,_),body) <- Map.toAscList fresh, q == lfnName f]
-        <> [(f {lfnBlocks = fmap (visit f) (lfnBlocks f)},panics)]
-  pure (if Map.null fresh then base else concatMap assemble base)
+      visit parent (f,panics) =
+        let block b = b {lblockStmts = map (rewrite parent f) (lblockStmts b)}
+        in (f {lfnBlocks = fmap block (lfnBlocks f)},panics)
+      helpers = [(q, visit (Just key) body) | (key@(q,_),body) <- Map.toDescList fresh]
+      assemble pair@(f,_) =
+        [body | (q,body) <- helpers, q == lfnName f, Set.member q loops] <> [visit Nothing pair]
+      other = [body | (q,body) <- helpers, Set.notMember q loops]
+  pure (if Map.null fresh then base else concatMap assemble base <> other)

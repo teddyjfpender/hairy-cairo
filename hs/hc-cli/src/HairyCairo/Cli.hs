@@ -220,11 +220,13 @@ compiledArtifacts bytes prog out (CompileOutputs cert v1 claims metaOut useGas i
 writeResult :: [FilePath] -> Either Failure [ArtifactFile] -> IO (Either Failure ())
 writeResult sources = either (pure . Left) (fmap Right . writeArtifacts sources)
 
--- Compile all proposed loop specializations in one pass. Per-function
--- statement boundaries exclude the data segment and the driver wrapper.
-functionSizes :: Bool -> Program -> Maybe [Int]
-functionSizes useGas program = do
-  compiled <- either (const Nothing) Just (compileProgramWithGas useGas program)
+-- Price candidate bodies without gas metadata, as cairo-lang-compiler's
+-- estimate_code_size does even when the final compilation is metered.
+-- Keep the Sierra gas operations. Per-function statement boundaries
+-- exclude both the data segment and the driver wrapper.
+functionSizes :: Program -> Maybe [Int]
+functionSizes program = do
+  compiled <- either (const Nothing) Just (compileProgramWithGas False program)
   let infos = cpStatements compiled
       starts = map fnEntry (progFunctions program)
       counts = zipWith (-) (drop 1 starts <> [length infos]) starts
@@ -239,7 +241,7 @@ execute = \case
   CompileCairo src out opts -> do
     input <- case frontend opts of
       Native -> do
-        parsed <- compileCairoWithEstimator (Just (functionSizes (metered opts))) src (metered opts)
+        parsed <- compileCairoWithEstimator (Just functionSizes) src (metered opts)
         pure $ case parsed of
           Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
           Right (paths,p) -> Right (paths,encodeProgram p,p)
