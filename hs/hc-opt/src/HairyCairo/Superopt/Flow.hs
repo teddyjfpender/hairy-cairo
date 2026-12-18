@@ -4,7 +4,7 @@
 -- the per-iteration @ap@ advance @K@, reachability and dominators.
 --
 -- Everything here is analysis; nothing is trusted: a rewrite planned from a wrong analysis is
--- rejected by @hc-check casm-so@ (certified-or-refuse).
+-- rejected by @hc-check casm-superopt@ (certified-or-refuse).
 module HairyCairo.Superopt.Flow
   ( Flow (..)
   , analyse
@@ -18,6 +18,7 @@ module HairyCairo.Superopt.Flow
   ) where
 
 import Control.Monad (foldM)
+import qualified Data.Map.Lazy as Lazy
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import HairyCairo.Opt.O2.Casm
@@ -59,9 +60,20 @@ calleeArity p l = fParams . fcFunc <$> fnAtLabel p l
 
 -- | A function's @ap@ change (the same at every @ret@), callees analysed recursively.
 apChange :: Program -> Int -> Int -> P Int
-apChange _ 0 _ = Left "call depth exceeded"
-apChange p depth l = do
-  f <- maybe (Left ("call to label " <> show l <> ", not a function entry")) Right (fnAtLabel p l)
+apChange p depth = query (levels depth)
+  where
+    -- Each depth shares one lazy result per entry. Acyclic code may call
+    -- the same function exponentially many times at runtime. Analyse its
+    -- body at most once per depth, including any refusal. Keep the depth
+    -- in the key so that a deep call cannot reuse a shallow success.
+    entries = Map.fromList [(l, f) | f <- pgFns p, Item (l : _) _ _ : _ <- [fcItems f]]
+    levels n
+      | n <= 0 = Lazy.map (const (Left "call depth exceeded")) entries
+      | otherwise = Lazy.map (solve (query (levels (n - 1)))) entries
+    query memo l = maybe (Left ("call to non-entry label " <> show l)) id (Map.lookup l memo)
+
+solve :: (Int -> P Int) -> FnCode -> P Int
+solve change f = do
   let its = Map.fromList (zip [0 ..] (fcItems f))
       idx = Map.fromList [(lb, i) | (i, it) <- Map.toList its, lb <- itLabels it]
   let go [] seen rets = pure (seen, rets)
@@ -70,7 +82,7 @@ apChange p depth l = do
                 | otherwise -> Left (fName (fcFunc f) <> ": an instruction is reached with two ap offsets")
         Nothing -> do
           it <- maybe (Left "falls off the function") Right (Map.lookup i its)
-          es <- edges p depth idx i it t
+          es <- edges change idx i it t
           case es of
             Nothing -> go rest (Map.insert i t seen) (t : rets)
             Just nexts -> go (nexts <> rest) (Map.insert i t seen) rets
@@ -80,23 +92,37 @@ apChange p depth l = do
     ds -> Left (fName (fcFunc f) <> " has ap changes " <> show ds)
 
 -- | Successors with their @t@; 'Nothing' at a @ret@.
-edges :: Program -> Int -> Map.Map Int Int -> Int -> Item -> Int -> P (Maybe [(Int, Int)])
-edges p depth idx i it t = do
+edges :: (Int -> P Int) -> Map.Map Int Int -> Int -> Item -> Int -> P (Maybe [(Int, Int)])
+edges change idx i it t = do
   let ins = itInstr it
       inc = if iIncAp ins then 1 else 0
+      advance n = do
+        next <- checkedOffset n
+        pure (Just [(i + 1, next)])
+      checkedOffset n =
+        let next = toInteger t + n
+         in if next < 0 || next > toInteger (maxBound :: Int)
+              then Left "unrepresentable ap change"
+              else pure (fromInteger next)
       tgt = case itTarget it of
         Just l -> maybe (Left ("target label " <> show l <> " outside the function")) Right (Map.lookup l idx)
         Nothing -> Left "absolute or indirect control flow"
   case iBody ins of
-    BAssert {} -> pure (Just [(i + 1, t + inc)])
-    BAddAp (RImm k) -> pure (Just [(i + 1, t + inc + fromInteger k)])
-    BAddAp _ -> Left "ap += with a non-constant operand"
-    BJump _ _ -> do j <- tgt; pure (Just [(j, t + inc)])
-    BJnz _ _ -> do j <- tgt; pure (Just [(i + 1, t + inc), (j, t + inc)])
+    BAssert {} -> advance inc
+    BAddAp (RImm k) | k >= 0 -> advance (inc + k)
+    BAddAp _ -> Left "ap += requires a non-negative constant"
+    BJump _ _ -> do
+      j <- tgt
+      next <- checkedOffset inc
+      pure (Just [(j, next)])
+    BJnz _ _ -> do
+      j <- tgt
+      next <- checkedOffset inc
+      pure (Just [(i + 1, next), (j, next)])
     BCall _ _ -> do
       l <- maybe (Left "indirect call") Right (itTarget it)
-      d <- apChange p (depth - 1) l
-      pure (Just [(i + 1, t + 2 + d)])
+      d <- change l
+      advance (2 + toInteger d)
     BRet -> pure Nothing
 
 -- | Analyses one function as a loop: 'Left' when it has no single back-edge target or the loop
@@ -111,7 +137,8 @@ analyse p (FnCode f its0) = do
     [] -> Left (fName f <> ": no loop")
     cs -> Left (fName f <> ": " <> show (length cs) <> " back-edge targets")
   -- loop segment
-  let walk [] seen ks calls = pure (seen, ks, calls)
+  let change = apChange p 31
+      walk [] seen ks calls = pure (seen, ks, calls)
       walk ((i, t) : rest) seen ks calls
         | i == cut && Map.member cut seen = walk rest seen (t : ks) calls
         | otherwise = case Map.lookup i seen of
@@ -119,11 +146,11 @@ analyse p (FnCode f its0) = do
                     | otherwise -> Left (fName f <> ": index " <> show i <> " reached with t " <> show t' <> " and " <> show t)
             Nothing -> do
               it <- maybe (Left (fName f <> ": falls off the function")) Right (Map.lookup i its)
-              es <- edges p 32 idx i it t
+              es <- edges change idx i it t
               calls' <- case iBody (itInstr it) of
                 BCall _ _ -> do
                   l <- maybe (Left "indirect call") Right (itTarget it)
-                  d <- apChange p 31 l
+                  d <- change l
                   ar <- maybe (Left "callee") Right (calleeArity p l)
                   pure (Map.insert i (ar, d) calls)
                 _ -> pure calls

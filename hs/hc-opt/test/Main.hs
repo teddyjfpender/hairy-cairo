@@ -13,11 +13,32 @@ import O2Check (o1CheckTests, o2CheckTests)
 import Gate (gateTests)
 import Data.Aeson (eitherDecodeStrict')
 import qualified Data.ByteString as BS
-import HairyCairo.Opt.O2.Casm (CasmDoc, decodeDoc)
+import HairyCairo.Opt.O2.Casm (CasmDoc, decodeDoc, Func (..), Body (..), DoI (..), Instr (..), Res (..))
+import HairyCairo.Superopt.Code (Program (..), FnCode (..), Item (..))
+import HairyCairo.Superopt.Flow (apChange)
 import HairyCairo.Opt.O2.Loop (LoopReport (..), defaultO2Options, o2Program)
 
 table :: CostTable
 table = CostTable (Weight 3 False) (Weight 1 False) (Map.fromList [("range_check", Weight 2 True)])
+
+-- A compact call graph with 2^26 paths, plus controls for the same
+-- analysis on exact depth boundaries, recursion and large AP operands.
+callTree :: Int -> Program
+callTree height = Program [node n | n <- [0 .. height]] (height + 1)
+  where
+    ret = Instr BRet False []
+    call n = Item [] (Instr (BCall (DImm 0) True) False []) (Just (n - 1))
+    node n = FnCode (Func (show n) n 0 0 Nothing)
+      (if n == 0 then [Item [n] ret Nothing]
+       else [(call n) {itLabels = [n]}, call n, Item [] ret Nothing])
+
+rejects :: Either String a -> Bool
+rejects (Left _) = True
+rejects _ = False
+
+entryWith :: Item -> Program
+entryWith item = Program [FnCode (Func "start" 0 0 0 Nothing)
+  [item, Item [] (Instr BRet False []) Nothing]] 1
 
 main :: IO ()
 main = do
@@ -28,7 +49,15 @@ main = do
   fz <- fuzzTests
   gt <- gateTests
   runTests $
-    [ unit "empty run costs nothing" (cells (estimate table emptyReport) == 0)
+    [ unit "AP analysis shares repeated callees" $
+        apChange (callTree 26) 27 26 == Right (4 * (2 ^ (26 :: Int) - 1))
+    , unit "AP analysis refuses calls beyond its depth" $
+        rejects (apChange (callTree 5) 5 5)
+    , unit "AP analysis refuses a call to itself" $
+        rejects (apChange (entryWith (Item [0] (Instr (BCall (DImm 0) True) False []) (Just 0))) 31 0)
+    , unit "AP analysis refuses an overflowing increment" $
+        rejects (apChange (entryWith (Item [0] (Instr (BAddAp (RImm (2 ^ (90 :: Int)))) False []) Nothing)) 1 0)
+    , unit "empty run costs nothing" (cells (estimate table emptyReport) == 0)
     , unit "uncalibrated weights are reported" (not (allCalibrated (estimate table emptyReport)))
     , unit "unknown builtins are listed, not guessed" $
         unknownBuiltins (estimate table emptyReport {builtins = Map.fromList [("poseidon", 1)]}) == ["poseidon"]

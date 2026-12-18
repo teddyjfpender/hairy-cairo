@@ -55,6 +55,7 @@ library
     , hc-sierra
     , process
     , scientific
+    , SHA
     , text
     , transformers
     , vector

@@ -11,6 +11,7 @@ module HairyCairo.Superopt.Driver
 import Data.Aeson (Value (..), eitherDecodeStrict', encode, object, (.=))
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.Digest.Pure.SHA (bytestringDigest, sha256)
 import Data.List (nub)
 import HairyCairo.Opt.O2.Rewrite (sizeOf)
 import qualified Data.Map.Strict as Map
@@ -91,7 +92,8 @@ superopt opts accept doc0 = case fromDoc doc0 of
       case assemble (prune (cFunction c) (cProgram c)) of
         Left e -> tryAll cuts fuel p applied ((cRule c, cFunction c, cWhat c, e) : refused) seen cs
         Right (d, pcMap) -> do
-          let key = show d
+          -- Only the search retains this digest. Replay checks the full code.
+          let key = BL.toStrict (bytestringDigest (sha256 (encode (encodeDoc "" d))))
           if Set.member key seen
             then tryAll cuts fuel p applied refused seen cs
             else do
@@ -145,7 +147,8 @@ main = do
   r <- superopt (aOpts args) accept doc >>= either (die' 3 . ("refused: " <>)) pure
   let changed = [f | (_,f,_) <- srApplied r]
   (result, addresses, packed) <- either (die' 3) pure (compact changed (srDoc r))
-  let moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [lookup middle addresses]]
+  let relocation = Map.fromList addresses
+      moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [Map.lookup middle relocation]]
       cert = certificate (srCuts r) (srApplied r) moved packed
   when ((null packed && null changed) || result == doc) (die' 3 "no checked improvement")
   final <- accept result cert

@@ -2,7 +2,7 @@
 
 -- | Candidate rewrites of a loop function's body segment. Each candidate removes at least one
 -- executed instruction on every path through it and adds none (measured cost: steps; ADR 0004),
--- so the driver needs no weights: it applies a candidate only if @hc-check casm-so@ accepts the
+-- so the driver needs no weights: it applies a candidate only if @hc-check casm-superopt@ accepts the
 -- result (certified-or-refuse) and repeats until nothing applies.
 --
 -- * SO-THREAD: a @jmp@ to a @jmp@, or to a @jnz@ whose condition a dominating instruction set to
