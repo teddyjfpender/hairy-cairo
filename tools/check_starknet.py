@@ -546,7 +546,8 @@ def execute_packing(hs: Path, oracle: Path, tmp: Path) -> None:
 
 CUSTOM_HASH = """#[starknet::contract]
 pub mod App {
-    use starknet::storage::{Map, StorageMapReadAccess, StorageMapWriteAccess};
+    use starknet::storage::{Map, StoragePath, StoragePathEntry, StoragePointerReadAccess,
+                           StoragePointerWriteAccess};
     use core::hash::{Hash, HashStateTrait};
     #[derive(Copy, Drop)]
     struct Key { x: u32, y: u32 }
@@ -559,8 +560,13 @@ pub mod App {
     #[external(v0)]
     pub fn test(ref self: ContractState) -> (u64, u64) {
         let key = Key { x: 9, y: 27 };
-        self.accounts.write(key, 43);
-        (self.accounts.read(key), self.accounts.read(Key { x: 27, y: 9 }))
+        let mut cached: Option<(StoragePath, StoragePath)> = None;
+        if key.x != key.y {
+            cached = Some((self.accounts.entry(key), self.accounts.entry(Key { x:27, y:9 })));
+        }
+        let (here, other) = cached.unwrap();
+        here.write(43);
+        (here.read(), other.read())
     }
 }
 use starknet::SyscallResultTrait;

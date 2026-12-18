@@ -428,8 +428,12 @@ typeApplication env path = do
       [ty] -> (`result` array felt) <$> parseType env ty
       _ -> semError sp "expected one type argument for SyscallResult"
     _ | Just (canonical,arity) <- storageType q -> do
-      unless (length raw == arity) (semError sp ("incorrect type arguments for " <> n))
-      TyCon canonical . map GType <$> traverse (parseType env) raw
+      -- A bare path in a local annotation can receive its value type
+      -- later, e.g. Option<(StoragePath, StoragePath)> initialized to None.
+      args <- if null raw && n == "StoragePath" then (:[]) <$> freshType
+              else traverse (parseType env) raw
+      unless (length args == arity) (semError sp ("incorrect type arguments for " <> n))
+      pure (TyCon canonical (map GType args))
     _ | n == "BuiltinCosts", null raw -> pure (builtinCosts (withdrawGas (index env)))
     _ | n `elem` ["ArrayIter","SpanIter","OptionIter"] -> do
       let owner = if n == "OptionIter" then "option" else "array"
