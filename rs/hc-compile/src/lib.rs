@@ -19,6 +19,7 @@ pub mod builder;
 pub mod certificate;
 pub mod compiler;
 pub mod dict;
+mod edges;
 pub mod expression;
 pub mod gas;
 pub mod invocation;
