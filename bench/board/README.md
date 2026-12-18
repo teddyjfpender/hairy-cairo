@@ -8,6 +8,49 @@ results are counted separately. The report records `cairo_version`, the corelib
 tree digest and the corpus manifest digest. Older reports without a version
 were run on 2.19.6.
 
+## Cairo 2.22.0 results
+
+These [measurements](BOARD.md) use the checked optimizer through
+`71bb48e`. Each row starts from upstream Sierra. At the published
+reference inputs the strict path changed the VM step counts as follows.
+
+| Comparison | Fewer steps | Equal | More steps |
+| --- | ---: | ---: | ---: |
+| Unmetered vs upstream | 65 | 66 | 0 |
+| Unmetered vs the comparison fork | 47 | 47 | 37 |
+| Unmetered vs supplied Cairo 0 variants | 18 | 0 | 0 |
+| Metered vs upstream | 0 | 132 | 0 |
+| Metered vs the comparison fork | 0 | 74 | 58 |
+
+The unmetered geometric mean step ratio to upstream was **0.6021**.
+Upstream could not compile `boxed_enum_gas` in this mode. The strict
+metered path matched the upstream step counts and all 86 reported gas
+measurements. The other 46 cases had no measured gas consumption. The
+run used a single budget of 2⁴⁰ for each metered input.
+
+The seven runtime-input kernels used **0.1074** times the supplied
+Cairo 0 steps by geometric mean. The two hash chains were much closer.
+Pedersen took 417 steps against 463 and Poseidon took 482 against 529.
+For the separate recursive Fibonacci example at 20, changing the
+algorithm cut 177,712 upstream steps to 63. Recursive Cairo 0 took
+177,713. See the proof scope below.
+
+**Costs and limits.** Compared with upstream, the strict unmetered
+program used more bytecode words on 46 rows and more memory holes on
+three. Relative to Cairo 0, all 11 distinct kernels used larger
+bytecode, with geometric mean size ratio 3.5626. Only two met the
+joint step, hole and builtin criterion in the stock VM. The other nine
+exceeded a zero-hole baseline. A separate VM run without the runtime
+cost table met that joint criterion on all 11.
+
+Short inputs and fallbacks can lose steps. For example, the payment
+batch fallback cost 33 extra steps with eight accounts, eight rounds
+and a starting balance of 88. See the [sampled changes](BOARD.md#checked-algorithms).
+The board reports geometric means of positive per-row ratios rounded
+to four decimal places. Counts use the raw integers, including zeroes.
+These comparisons do not establish a speedup on arbitrary inputs,
+a reduction in proving time or a metered speedup.
+
 ## Reading the results
 
 | Variant | How the board selects it |
