@@ -124,6 +124,10 @@ conform: rs hs lean runners
 	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX)
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_ir.py $(HC) $(HC_HS) $(RUNNERS)/release/o2-run
+	$(PYTHON) tools/check_native.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
+	  --strict --report $(SCRATCH)/native.json
+	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --jobs 4
+	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs 3
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \

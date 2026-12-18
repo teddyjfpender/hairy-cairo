@@ -1,0 +1,229 @@
+"""Measure native Cairo fidelity from source. No fallback to the pinned front end.
+
+The oracle produces the independent reference and validates the native Sierra.
+Both local backends must match its CASM. All available outputs are compared
+by running ::main in the pinned VM. Unmetered and metered scores are separate.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra import CORPUS, ROOT, casm  # noqa: E402
+
+GAS = 1 << 40
+MODES = ("unmetered", "metered")
+LOOPS = {
+    "fib": 1000, "felt_loop": 1000, "recurrence": 256, "u128_checked": 300,
+    "div12289": 256, "pedersen_chain": 64, "poseidon_chain": 64,
+}
+
+
+class Failed(Exception):
+    """An unexpected failure at a named stage."""
+
+
+def invoke(*cmd: str | Path, native: bool = False) -> bytes:
+    # Native compilation must work even when HC_ORACLE is unusable.
+    env = dict(os.environ, HC_ORACLE="/nonexistent/hc-oracle") if native else None
+    try:
+        p = subprocess.run(cmd, capture_output=True, env=env, timeout=45)
+    except subprocess.TimeoutExpired as error:
+        raise Failed(f"{Path(cmd[0]).name}: timeout") from error
+    if p.returncode:
+        lines = p.stderr.decode("utf-8", errors="replace").strip().splitlines()
+        reason = " ".join(lines[:2])[:380] if lines else f"exit {p.returncode}"
+        raise Failed(f"{Path(cmd[0]).name}: {reason}")
+    return p.stdout
+
+
+def canonical(doc: dict, renumber: bool, *, keep_names: bool = False) -> dict:
+    """Optionally abstract concrete declaration IDs or drop debug names.
+
+    Keep declaration order, type flags, user type hashes, variable IDs, entry
+    points, branch targets and all signatures. No string or expression folding.
+    """
+    maps = {kind: {row["id"]["id"]: i for i, row in enumerate(doc[key])}
+            for kind, key in (("t", "type_declarations"), ("l", "libfunc_declarations"), ("f", "funcs"))}
+
+    def walk(x, kind=None):
+        if isinstance(x, list):
+            return [walk(y, kind) for y in x]
+        if not isinstance(x, dict):
+            return x
+        if isinstance(x.get("id"), int):
+            num = x["id"]
+            out = dict(x)
+            if not keep_names:
+                out.pop("debug_name", None)
+            if renumber and kind:
+                out["id"] = maps[kind][num]
+            return out
+        kinds = {"type_declarations": "t", "libfunc_declarations": "l", "funcs": "f",
+                 "Type": "t", "UserFunc": "f", "Libfunc": "l", "param_types": "t",
+                 "ret_types": "t", "libfunc_id": "l", "ty": "t", "id": kind}
+        return {k: walk(v, kinds.get(k)) for k, v in x.items() if keep_names or k != "debug_name"}
+
+    return walk(doc)
+
+
+def evaluate(args, source: Path, case: str, mode: str, work: Path):
+    here = work / mode / case
+    here.mkdir(parents=True, exist_ok=True)
+    flags = ["--no-gas"] if mode == "unmetered" else []
+    base = here / "base.json"
+    our = here / "native.json"
+    ref_casm = here / "oracle.casm"
+    results = {}
+    stage = "frontend"
+    try:
+        invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, native=True)
+        local = json.loads(our.read_bytes())
+        stage = "validate"
+        invoke(args.oracle, "casm", our, "-o", ref_casm, *flags)
+        stage = "backend"
+        meta = here / "meta.json"
+        if mode == "metered":
+            invoke(args.oracle, "gas-meta", our, "-o", meta)
+        receipt = None
+        for idx, binary in enumerate([args.rust, args.hs]):
+            out = here / f"local{idx}.casm"
+            cert = here / f"local{idx}.cert"
+            local_meta = here / f"local{idx}.meta"
+            extras = ["--gas-meta", local_meta] if mode == "metered" else []
+            invoke(binary, "compile-sierra", our, "-o", out, "--cert-v1", cert, "--claims", "registry",
+                   *flags, *extras, native=True)
+            if extras and meta.read_bytes() != local_meta.read_bytes():
+                raise Failed(f"{binary.name} gas metadata differs on native Sierra")
+            if casm(out) != casm(ref_casm):
+                raise Failed(f"{binary.name} generated different CASM")
+            if receipt is not None and receipt != cert.read_bytes():
+                raise Failed("local registry certificates differ")
+            receipt = cert.read_bytes()
+        stage = "checker"
+        metadata = ["--meta", meta] if mode == "metered" else ["--no-gas"]
+        invoke(args.checker, "sierra-casm", our, ref_casm, cert, *metadata)
+        results["scope"] = json.loads(receipt)["scope"]
+
+        stage = "reference"
+        if mode == "metered" and case.startswith("corpus/"):
+            base = source.with_suffix(".sierra.json")
+        else:
+            invoke(args.oracle, "compile", source, "-o", base, *flags)
+        reference = json.loads(base.read_bytes())
+        results["exact"] = our.read_bytes() == base.read_bytes()
+        results["without_debug_names"] = canonical(reference, False) == canonical(local, False)
+        results["renumbered"] = canonical(reference, True, keep_names=True) == canonical(local, True, keep_names=True)
+        results["renumbered_without_names"] = canonical(reference, True) == canonical(local, True)
+        stage = "execution"
+        samples = [[]]
+        if case.startswith("o1/"):
+            ns = [0, 1, 2, 7, 21, 63, LOOPS[source.stem]]
+            if source.stem == "div12289":
+                ns += [255, 257]
+            samples = [[str(n)] for n in ns]
+        rows = []
+        for inputs in samples:
+            def execute(sierra):
+                gas = ["--available-gas", str(GAS)] if mode == "metered" else []
+                argv = [v for a in inputs for v in ["--arg", a]]
+                return json.loads(invoke(args.vm, "run", sierra, *argv, *gas))
+            ref = execute(base)
+            got = execute(our)
+            if (got["status"], got["values"]) != (ref["status"], ref["values"]):
+                stage = "mismatch"
+                raise Failed(f"args {inputs}: {got['status']} {got['values']} vs {ref['status']} {ref['values']}")
+            rows.append({"inputs": inputs, "status": got["status"], "values": got["values"],
+                         "steps": [got["steps"], ref["steps"]],
+                         "gas": [got["gas_consumed"], ref["gas_consumed"]]})
+        results.update(status="pass", samples=rows)
+        if mode == "metered":
+            results["same_gas"] = all(r["gas"][0] == r["gas"][1] for r in rows)
+            results["measured_gas"] = any(r["gas"][1] is not None for r in rows)
+    except (Failed, KeyError, ValueError) as error:
+        reason = str(error).replace(str(ROOT) + "/", "").replace(str(work), "$WORK")
+        # A paired refusal is scored separately from an execution match. Verify
+        # the precise unavailable API against a fresh, independent compilation.
+        if stage == "frontend" and mode == "unmetered" and "unavailable with gas disabled" in reason:
+            ref = subprocess.run([args.oracle, "compile", source, "-o", base, *flags],
+                                 capture_output=True, timeout=45)
+            if (ref.returncode == 1 and b"error[E0006]" in ref.stderr and
+                    any(k in reason and k.encode() in ref.stderr for k in
+                        ("gas_reserve_create", "gas_reserve_utilize"))):
+                stage = "both_reject"
+        results.update(status=stage, error=reason)
+    return results
+
+
+def report(rows):
+    for family in sorted({name.split("/")[0] for name in rows}):
+        rs = [row for name, row in rows.items() if name.startswith(family + "/")]
+        for mode in MODES:
+            status = Counter(row[mode]["status"] for row in rs)
+            print(f"{family} {mode}: {status['pass']}/{len(rs)} passed {dict(sorted(status.items()))}")
+        metered = [r["metered"] for r in rs if r["metered"]["status"] == "pass" and
+                   r["metered"].get("measured_gas")]
+        print(f"  same measured gas: {sum(r['same_gas'] for r in metered)}/{len(metered)}")
+        print(f"  both modes: {sum(r['level'] >= 2 for r in rs)}, "
+              f"renumbered: {sum(r['level'] >= 3 for r in rs)}, "
+              f"renumbered without names: {sum(all(r[m].get('renumbered_without_names') for m in MODES) for r in rs)}, "
+              f"byte-identical: {sum(r['level'] == 4 for r in rs)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for binary in ("oracle", "rust", "hs", "checker", "vm"):
+        parser.add_argument(binary, type=Path)
+    parser.add_argument("--only", action="append")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--strict", action="store_true",
+                        help="require every case to run or have the same disabled gas API rejection")
+    parser.add_argument("--work", type=Path)
+    args = parser.parse_args()
+    cases = {"corpus/" + path.parent.name: path for path in sorted(CORPUS.glob("*/program.cairo"))}
+    cases.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in sorted(LOOPS)})
+    if args.only:
+        cases = {name: path for name, path in cases.items() if any(s in name for s in args.only)}
+    if not cases:
+        parser.error("no cases")
+    with tempfile.TemporaryDirectory(prefix="hc-native-") as tmp:
+        work = args.work or Path(tmp)
+        def check(item):
+            case, source = item
+            row = {mode: evaluate(args, source, case, mode, work) for mode in MODES}
+            level = 0
+            if row["unmetered"]["status"] == "pass":
+                level = 1
+                if row["metered"]["status"] == "pass":
+                    level = 2
+                    if all(row[m]["renumbered"] for m in MODES):
+                        level = 3
+                        if all(row[m]["exact"] for m in MODES):
+                            level = 4
+            row["level"] = level
+            return case, row
+
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            rows = dict(pool.map(check, cases.items()))
+    report(rows)
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")
+    errors = [f"{name} {m}: {r[m].get('error')}" for name, r in rows.items() for m in MODES
+              if r[m]["status"] not in ("pass", "both_reject") and
+              (args.strict or r[m]["status"] in ("mismatch", "backend", "checker"))]
+    if errors:
+        sys.exit("\n".join(errors))
+
+
+if __name__ == "__main__":
+    main()
