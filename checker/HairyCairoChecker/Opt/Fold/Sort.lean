@@ -66,7 +66,8 @@ private def step (p : Sierra) (m : Mode) (d : Decl) (args : List V) : Except Str
     | .unit, some 1 => return {out := [.set]}
     | .pair, some 0 => return {out := [.success]}
     | _, _ => throw "wrong enum variant"
-  | "enum_match", [.outFlag] =>
+  | "enum_match", [.outFlag] | "enum_match_v2", [.outFlag] =>
+    unless binaryMatch p d == some (0, 0) do throw "expected boolean match"
     return {out := [.unit], arm := m.branch.toNat, event := some "test"}
   | "array_snapshot_pop_front", [.input] =>
     if m.hasNext then return {out := [.tail,.boxed], event := some "pop"}
