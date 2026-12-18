@@ -55,6 +55,7 @@ library
     HairyCairo.Front.Resolve.Scarb
     HairyCairo.Front.Resolve.Features
     HairyCairo.Front.Resolve.Operator
+    HairyCairo.Front.Resolve.Source
     HairyCairo.Front.Typecheck.Nopanic
     HairyCairo.Front.Typecheck.Operator
     HairyCairo.Front.Typecheck.Match
