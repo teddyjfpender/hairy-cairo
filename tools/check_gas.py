@@ -1,6 +1,6 @@
 """Verify every gas amount and registry certificate across all producers.
 
-Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER [--write-floor PATH]
+Usage: python3 -I tools/check_gas.py ORACLE RUST HASKELL CHECKER [--write-floor PATH | --check-driver]
 
 Both back ends must produce the oracle's exact metadata and registry claims. Lean
 independently solves the wallet using local costs and builtin counts from the
@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_sierra import CASES, CORPUS, casm, circuit_v2, run  # noqa: E402
+from check_strict import check_driver  # noqa: E402
 
 
 def check_floor(sierra: Path, data: dict, floor: dict) -> None:
@@ -36,7 +37,8 @@ def check_floor(sierra: Path, data: dict, floor: dict) -> None:
 
 
 def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
-            sierra: Path, reference: Path, floor: dict | None = None) -> tuple[bool, int, int, int]:
+            sierra: Path, reference: Path, floor: dict | None = None,
+            strict_driver: bool = False) -> tuple[bool, int, int, int]:
     meta, cert, costs = [work / f"{k}.json" for k in ("meta", "cert", "costs")]
     run(oracle, "gas-meta", sierra, "-o", meta)
     run(oracle, "gas-costs", sierra, "-o", costs)
@@ -67,6 +69,8 @@ def compare(oracle: Path, rust: Path, haskell: Path, checker: Path, work: Path,
             attempt = subprocess.run(strict, capture_output=True)
             if attempt.returncode != 1 or b"OBL-COMPLETE" not in attempt.stderr:
                 raise ValueError(f"{sierra}: complete-only policy failed to reject a partial proof")
+    if strict_driver:
+        check_driver(rust, haskell, checker, work, sierra, reference, cert, meta, costs, complete)
     rows = json.loads(meta.read_bytes())["gas"]
     if work.name == "loop_sum":
         run(*args, "--costs", costs)
@@ -139,7 +143,8 @@ def negative_tests(args: list[Path | str], meta: Path, costs: Path, cert: Path) 
 
 
 def main() -> None:
-    if len(sys.argv) != 5 and not (len(sys.argv) == 7 and sys.argv[5] == "--write-floor"):
+    strict_driver = sys.argv[5:] == ["--check-driver"]
+    if len(sys.argv) != 5 and not strict_driver and not (len(sys.argv) == 7 and sys.argv[5] == "--write-floor"):
         sys.exit(__doc__)
     oracle, rust, haskell, checker = map(Path, sys.argv[1:5])
     with tempfile.TemporaryDirectory(prefix="hc-wallet-") as tmp:
@@ -149,7 +154,8 @@ def main() -> None:
         def test(source: Path):
             target = work / source.parent.name
             target.mkdir()
-            return compare(oracle, rust, haskell, checker, target, source, source.with_name("program.casm.json"), floor)
+            return compare(oracle, rust, haskell, checker, target, source,
+                           source.with_name("program.casm.json"), floor, strict_driver)
 
         cases = sorted(CORPUS.glob("*/program.sierra.json"))
         if set(floor) != {s.parent.name for s in cases}:
@@ -159,6 +165,8 @@ def main() -> None:
         complete, rows, statements, unproved = map(sum, zip(*results))
         print(f"wallet: {rows} amounts on {len(cases)} Cairo cases match all producers and the Lean solver")
         print(f"registry: {complete}/{len(cases)} complete, {unproved}/{statements} statements unproved")
+        if strict_driver:
+            print(f"strict driver: {complete} matching outputs, {len(cases)-complete} partial lowerings withheld")
         sources = {p.stem: p.read_text() for p in CASES.glob("*.sierra")}
         sources["circuit_v2"] = circuit_v2()
         sources["circuit_v2_failure"] = sources["circuit_v2"].replace(", 7919>", ", 16>")
@@ -170,7 +178,7 @@ def main() -> None:
             sierra, reference = target / "program.sierra.json", target / "program.casm.json"
             run(oracle, "assemble", source, "-o", sierra)
             run(oracle, "casm", sierra, "-o", reference)
-            compare(oracle, rust, haskell, checker, target, sierra, reference)
+            compare(oracle, rust, haskell, checker, target, sierra, reference, strict_driver=strict_driver)
         print(f"wallet: {len(sources)} direct Sierra controls passed, 7 malformed verifier inputs rejected")
 
         # Only publish a stricter floor after all producers, the independent

@@ -1,14 +1,14 @@
 # rs — Rust implementation
 
-The production compiler (eventually Scarb and language-server compatible) and the upstream oracle.
+The Rust compiler driver, independent Sierra backend and pinned upstream oracle.
 
 | Crate | Role | May link upstream? |
 |-------|------|--------------------|
 | `hc-core` | resource reports, certificate envelope, canonical JSON, digests | no |
 | `hc-sierra` | Sierra program model: textual section reader and versioned-JSON reader | no |
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`); assembly-level instructions, operands and hints with upstream's renderings | no |
-| `hc-compile` | the production Sierra→CASM compiler on the M1 subset (the subset `hs/hc-compile` supports) and its `hc-cert/sierra-casm/v1` certificate; byte-identical to the oracle and to Haskell on every program it accepts | no |
-| `hc-cli` | `hc`: `compile`, `sierra-sections`, `decode`, `version` | no |
+| `hc-compile` | Sierra→CASM lowering, gas and AP metadata, structured CASM and `hc-cert/sierra-casm/v1` certificates | no |
+| `hc-cli` | `hc` drives `compile-cairo`, `compile`, `optimize`, `verify` and `assemble-ir` | no |
 | `hc-oracle` | wraps cairo-lang `=2.19.6`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids, the oracle's Sierra→CASM certificate | yes |
 | `hc-conform` | pin/verify corpus, staged differential tests, forgery generation and rejection | yes (via `hc-oracle`) |
 | `hc-bench` | benchmark harness and scoreboard (`hc-scoreboard/v0`) | yes (via `hc-oracle`) |
@@ -31,6 +31,19 @@ hc-conform forgeries --checker <hc-check> --scratch <dir> [--envelopes <dir>]...
                      [--recipes <dir> --corpus <dir>]
 hc-bench --programs <dir>... --cost-table <table.json> --out <scoreboard.json> [--repeat N]
 ```
+
+For [complete verification](../README.md#choose-the-verification-policy), add
+`--require-complete` and either `--costs FILE` or `--no-gas`. The driver selects
+registry claims, compares both backends, validates any structured output by
+reassembly and checks the Lean receipt before publishing. `--receipt FILE`
+saves that receipt. `--cert-v1 FILE` and `--gas-meta FILE` keep the evidence
+for replay. The driver installs the receipt last. Each rename replaces one
+file, so readers should verify the generation's hashes before using it.
+
+The compiler locates trusted tools through explicit `HC_HS`, `HC_CHECK` and
+`HC_ORACLE` settings, then sibling executables, then the search path.
+Metered compilation uses the cost file supplied by the verifier. The driver
+only invokes the oracle for an explicit upstream Cairo front end.
 
 See `conformance/README.md` for the differential stages and PENDING semantics, and
 `conformance/forgeries/README.md` for the recipe format.

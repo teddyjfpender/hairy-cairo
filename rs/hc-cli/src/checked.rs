@@ -1,0 +1,215 @@
+//! Complete-only publication. The second backend and checker get private snapshots.
+//! No output path requested by the caller is passed to either subprocess.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, ensure};
+use hc_core::sha256_hex;
+use serde_json::{Value, json};
+
+use crate::scratch::Scratch;
+use crate::{Backend, ClaimsArg, canonical, tool};
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Policy {
+    /// Require matching hc-hs output and complete Lean verification of Sierra to CASM.
+    /// Metered builds require --costs. Sierra input must be versioned JSON.
+    #[arg(long)]
+    pub(crate) require_complete: bool,
+    /// Trusted local gas costs for this exact Sierra JSON (hc-oracle gas-costs).
+    #[arg(long, requires = "require_complete", conflicts_with = "no_gas")]
+    costs: Option<PathBuf>,
+    /// Also publish the byte-bound hc-check verification receipt.
+    #[arg(long, requires = "require_complete")]
+    pub(crate) receipt: Option<PathBuf>,
+    /// Refuse any proof scope marked external_* (e.g. System or dictionary records).
+    #[arg(long, requires = "require_complete")]
+    reject_external: bool,
+}
+
+pub(crate) struct Evidence<'a> {
+    pub(crate) sierra: &'a [u8],
+    pub(crate) casm: &'a [u8],
+    pub(crate) cert: &'a [u8],
+    pub(crate) meta: Option<&'a [u8]>,
+    pub(crate) ir: Option<&'a [u8]>,
+}
+
+impl Policy {
+    pub(crate) fn validate(&self, options: &Backend) -> Result<()> {
+        if self.require_complete {
+            ensure!(
+                !matches!(options.claims, Some(ClaimsArg::Baseline)),
+                "--require-complete requires registry claims"
+            );
+            ensure!(
+                options.no_gas || self.costs.is_some(),
+                "metered --require-complete requires --costs from a trusted source"
+            );
+        }
+        Ok(())
+    }
+
+    pub(crate) fn protect(&self, sources: &mut Vec<PathBuf>) {
+        if self.require_complete {
+            sources.extend(self.costs.iter().cloned());
+            sources.extend(std::env::current_exe());
+            for path in [tool("HC_HS", "hc-hs"), tool("HC_CHECK", "hc-check")] {
+                if path.is_file() {
+                    sources.push(path);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn publish(
+        &self,
+        sources: &[PathBuf],
+        mut files: Vec<crate::output::Artifact>,
+        root: Option<&Path>,
+    ) -> Result<()> {
+        // Readers can see individual renames. Install the new receipt last so that
+        // concurrent readers can reject any mixed generation by comparing hashes.
+        if let Some(receipt) = &self.receipt {
+            files.sort_by_key(|(path, _)| path == receipt);
+        }
+        crate::output::write(sources, files, root)
+    }
+
+    pub(crate) fn check(&self, inputs: &Evidence<'_>) -> Result<Vec<u8>> {
+        let work = Scratch::new(&std::env::temp_dir())?;
+        let source = work.path("program.sierra.json");
+        let casm = work.path("program.casm.json");
+        let cert = work.path("program.cert.json");
+        fs::write(&source, inputs.sierra)?;
+        let costs = self
+            .costs
+            .as_ref()
+            .map(|path| {
+                fs::read(path).with_context(|| format!("reading --costs {}", path.display()))
+            })
+            .transpose()?;
+        inputs.compare_backend(&work, &source)?;
+        ensure!(fs::read(&source)? == inputs.sierra, "hc-hs changed its Sierra input");
+        fs::write(&casm, inputs.casm)?;
+        fs::write(&cert, inputs.cert)?;
+        let mut checker = Command::new(tool("HC_CHECK", "hc-check"));
+        checker.arg("sierra-casm-complete").arg(&source).arg(casm).arg(cert);
+        match (inputs.meta, &costs) {
+            (Some(meta), Some(table)) => {
+                let gas = work.path("gas.json");
+                let local = work.path("costs.json");
+                fs::write(&gas, meta)?;
+                fs::write(&local, table)?;
+                checker.arg("--meta").arg(gas).arg("--costs").arg(local);
+            }
+            (None, None) => {
+                checker.arg("--no-gas");
+            }
+            _ => anyhow::bail!("inconsistent verification gas inputs"),
+        }
+        let output =
+            checker.arg("--json").output().context("cannot run hc-check (set HC_CHECK)")?;
+        ensure!(
+            output.status.success(),
+            "hc-check rejected Sierra-to-CASM evidence ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        let scopes = inputs.verify_receipt(&output.stdout, costs.as_deref())?;
+        if self.reject_external {
+            for name in scopes.keys() {
+                ensure!(!name.starts_with("external_"), "--reject-external refuses {name}");
+            }
+        }
+        eprintln!("Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
+        Ok(output.stdout)
+    }
+}
+
+impl Evidence<'_> {
+    fn compare_backend(&self, work: &Scratch, source: &Path) -> Result<()> {
+        let casm = work.path("hs.casm.json");
+        let cert = work.path("hs.cert.json");
+        let gas = work.path("hs.gas.json");
+        let ir = work.path("hs.ir.json");
+        let mut hs = Command::new(tool("HC_HS", "hc-hs"));
+        hs.arg("compile")
+            .arg(source)
+            .arg("-o")
+            .arg(&casm)
+            .arg("--cert-v1")
+            .arg(&cert)
+            .args(["--claims", "registry"]);
+        if self.meta.is_some() {
+            hs.arg("--gas-meta").arg(&gas);
+        } else {
+            hs.arg("--no-gas");
+        }
+        if self.ir.is_some() {
+            hs.arg("--o2-ir").arg(&ir);
+        }
+        let output = hs.output().context("cannot run independent hc-hs backend (set HC_HS)")?;
+        ensure!(
+            output.status.success(),
+            "hc-hs failed to reproduce the lowering ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        compare_json(self.casm, &casm, "CASM")?;
+        ensure!(fs::read(cert)? == self.cert, "hc-hs registry certificate differs");
+        if let Some(meta) = self.meta {
+            ensure!(fs::read(gas)? == meta, "hc-hs gas metadata differs");
+        }
+        if let Some(doc) = self.ir {
+            compare_json(doc, &ir, "structured CASM")?;
+        }
+        Ok(())
+    }
+
+    fn verify_receipt(
+        &self,
+        bytes: &[u8],
+        costs: Option<&[u8]>,
+    ) -> Result<serde_json::Map<String, Value>> {
+        let verdict: Value = serde_json::from_slice(bytes).context("invalid hc-check receipt")?;
+        let scopes =
+            verdict["proof_scopes"].as_object().context("missing hc-check proof scopes")?;
+        ensure!(
+            scopes
+                .iter()
+                .all(|(key, count)| !key.is_empty() && count.as_u64().is_some_and(|n| n > 0)),
+            "invalid proof scopes in hc-check receipt"
+        );
+        let mut expected = json!({
+            "format": "hc-check/sierra-casm/v1", "scope": "complete", "kernel": true,
+            "mode": if costs.is_some() { "metered" } else { "unmetered" },
+            "proof_scopes": scopes,
+            "sierra_sha256": sha256_hex(self.sierra),
+            "casm_sha256": sha256_hex(self.casm),
+            "certificate_sha256": sha256_hex(self.cert),
+        });
+        if let (Some(meta), Some(table)) = (self.meta, costs) {
+            expected["meta_sha256"] = json!(sha256_hex(meta));
+            expected["costs_sha256"] = json!(sha256_hex(table));
+        }
+        // Byte equality also rejects duplicate keys, multiple verdicts and trailing text.
+        ensure!(
+            bytes == canonical(&expected)?,
+            "hc-check receipt does not match the verified inputs"
+        );
+        Ok(scopes.clone())
+    }
+}
+
+fn compare_json(rust: &[u8], path: &Path, kind: &str) -> Result<()> {
+    let mut expected: Value = serde_json::from_slice(rust)?;
+    let hs: Value =
+        serde_json::from_slice(&fs::read(path).with_context(|| format!("hc-hs omitted {kind}"))?)?;
+    ensure!(expected["producer"] == "hc 0.0.0", "unexpected Rust {kind} producer");
+    expected["producer"] = json!("hc-hs 0.0.0");
+    ensure!(expected == hs, "hc-hs {kind} differs");
+    Ok(())
+}

@@ -8,6 +8,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |
+| `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
+| `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
 | `fetch_corelib.py` | downloads and verifies the v2.19.6 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |

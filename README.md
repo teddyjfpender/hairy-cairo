@@ -20,17 +20,37 @@ VM.
 
 ```sh
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 mkdir -p build/example
 rs/target/release/hc compile-cairo conformance/corpus/loop_sum/program.cairo \
-  -o build/example/main.sierra.json --casm build/example/main.casm.json \
-  --o2-ir build/example/main.ir.json --cert-v1 build/example/proof.json --gas-meta build/example/gas.json
+  -o build/example/main.sierra.json
 rs/target/release/hc-oracle gas-costs build/example/main.sierra.json \
   -o build/example/costs.json
-checker/.lake/build/bin/hc-check sierra-casm build/example/main.sierra.json \
+rs/target/release/hc compile build/example/main.sierra.json -o build/example/main.casm.json \
+  --require-complete --costs build/example/costs.json --receipt build/example/receipt.json \
+  --o2-ir build/example/main.ir.json --cert-v1 build/example/proof.json --gas-meta build/example/gas.json
+"$HC_CHECK" sierra-casm-complete build/example/main.sierra.json \
   build/example/main.casm.json build/example/proof.json \
-  --costs build/example/costs.json --meta build/example/gas.json
+  --costs build/example/costs.json --meta build/example/gas.json --json
 build/runners/release/o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
 ```
+
+## Choose the verification policy
+
+For a build that must pass verification, use Rust's `hc compile --require-complete`
+with versioned Sierra JSON, or `hc compile-cairo --casm FILE --require-complete`.
+The driver compares the Rust and Haskell lowerings, including hints and certificates.
+It withholds all new output until the Lean kernel accepts every statement and returns
+a [receipt](docs/adr/0025-receipts.md) matching the exact input and output bytes.
+Metered builds need trusted `--costs` for the precise Sierra input. For unmetered
+off-chain code, select `--no-gas`. Ordinary compilation permits partial certificates.
+
+The guarantee starts at Sierra. A complete proof can depend on runtime contracts.
+The driver prints the scope counts and records them when given `--receipt FILE`.
+Add `--reject-external` to refuse the scopes named `external_*`, including
+syscalls and host diagnostics. [Typing, memory and range-check assumptions](checker/README.md#soundness)
+still apply. Trust the selected executables and cost authority. Re-run the checker
+on the original inputs to confirm any unsigned receipt.
 
 Use `compile-sierra` on either CLI for a textual `.sierra` or versioned
 `.sierra.json` input. Add `--claims registry` to request the full set of

@@ -5,7 +5,9 @@
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
 mod bundle;
+mod checked;
 mod output;
+mod scratch;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +20,7 @@ use clap::{Parser, Subcommand};
 const EXIT_UNSUPPORTED: u8 = 3;
 
 #[derive(Debug, Parser)]
-#[command(name = "hc", about = "hairy-cairo production compiler")]
+#[command(name = "hc", version, about = "hairy-cairo compiler (experimental)")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -118,6 +120,8 @@ struct Backend {
     /// Which statements to claim. Defaults to baseline on Sierra, registry on Cairo.
     #[arg(long, value_enum)]
     claims: Option<ClaimsArg>,
+    #[command(flatten)]
+    policy: checked::Policy,
 }
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
@@ -214,15 +218,30 @@ fn compile_cairo(
     casm: Option<&Path>,
     options: &Backend,
 ) -> Result<(), Failure> {
+    options.policy.validate(options)?;
     let cert = options.cert_v1.as_deref();
     let meta = options.gas_meta.as_deref();
     let ir = options.o2_ir.as_deref();
     if casm.is_none()
-        && (cert.is_some() || ir.is_some() || meta.is_some() || options.claims.is_some())
+        && (cert.is_some()
+            || ir.is_some()
+            || meta.is_some()
+            || options.claims.is_some()
+            || options.policy.require_complete)
     {
-        return Err(anyhow!("--cert-v1, --gas-meta, --o2-ir and --claims require --casm").into());
+        return Err(anyhow!(
+            "backend options including --cert-v1 and --require-complete require --casm"
+        )
+        .into());
     }
-    let FrontInput { bytes, sources } = frontend_bytes(source, frontend, !options.no_gas)?;
+    let FrontInput { bytes, mut sources } = frontend_bytes(source, frontend, !options.no_gas)?;
+    options.policy.protect(&mut sources);
+    if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
+        let oracle = tool("HC_ORACLE", "hc-oracle");
+        if oracle.is_file() {
+            sources.push(oracle);
+        }
+    }
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
     let mut files = match casm {
         Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry)?,
@@ -234,13 +253,17 @@ fn compile_cairo(
     let root = (matches!(frontend, Frontend::Upstream) && source.is_dir()).then_some(source);
     if out == Path::new("-") {
         use std::io::Write;
-        output::write(&sources, files, root)?;
+        options.policy.publish(&sources, files, root)?;
         std::io::stdout().lock().write_all(&bytes).context("writing Sierra JSON")?;
     } else {
         files.push((out.to_path_buf(), bytes));
-        output::write(&sources, files, root)?;
+        options.policy.publish(&sources, files, root)?;
     }
     Ok(())
+}
+
+fn canonical(value: &serde_json::Value) -> Result<Vec<u8>> {
+    Ok((hc_core::to_canonical(value)? + "\n").into_bytes())
 }
 
 fn compile(
@@ -250,9 +273,9 @@ fn compile(
     options: &Backend,
     default_claims: ClaimsArg,
 ) -> Result<Vec<output::Artifact>, Failure> {
-    let cert = options.cert_v1.as_deref();
-    let gas_meta = options.gas_meta.as_deref();
-    let claims = options.claims.unwrap_or(default_claims);
+    let strict = options.policy.require_complete;
+    let claims =
+        options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
     let compiled = match hc_compile::compile_with_gas(program, !options.no_gas) {
         Ok(ok) => ok,
         Err(e) if e.is_unsupported() => return Err(Failure::Unsupported(e.to_string())),
@@ -268,33 +291,59 @@ fn compile(
     } else {
         None
     };
-    let certificate = match cert {
-        Some(_) => {
-            let claims = match claims {
-                ClaimsArg::Baseline => hc_compile::certificate::Claims::Baseline,
-                ClaimsArg::Registry => hc_compile::certificate::Claims::Registry,
-            };
-            Some(
-                hc_compile::certificate::v1_with(program, &compiled, claims)
-                    .map_err(|e| anyhow!("{e}"))?,
+    let certificate = if strict || options.cert_v1.is_some() {
+        let claims = match claims {
+            ClaimsArg::Baseline => hc_compile::certificate::Claims::Baseline,
+            ClaimsArg::Registry => hc_compile::certificate::Claims::Registry,
+        };
+        let cert = hc_compile::certificate::v1_with(program, &compiled, claims)
+            .map_err(|e| anyhow!("{e}"))?;
+        if strict && cert["scope"] != "complete" {
+            return Err(anyhow!(
+                "OBL-COMPLETE: --require-complete refuses partial Sierra-to-CASM evidence"
             )
+            .into());
         }
-        None => None,
+        Some(canonical(&cert)?)
+    } else {
+        None
     };
-    let bytes_out = serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n";
-    let mut files = vec![(out.to_owned(), bytes_out.into_bytes())];
-    if let (Some(path), Some(doc)) = (&options.o2_ir, ir) {
-        let text = hc_core::to_canonical(&doc).map_err(|e| anyhow!("{e}"))?;
-        files.push((path.clone(), (text + "\n").into_bytes()));
+    let metadata = if options.gas_meta.is_some() || (strict && !options.no_gas) {
+        Some(canonical(&hc_compile::certificate::gas_meta(program, &compiled, bytes))?)
+    } else {
+        None
+    };
+    let ir_bytes = ir.as_ref().map(canonical).transpose()?;
+    let mut casm = serde_json::to_vec(&artifact).map_err(anyhow::Error::from)?;
+    casm.push(b'\n');
+    let mut files = Vec::new();
+    if strict {
+        if let Some(doc) = &ir {
+            let rebuilt =
+                hc_compile::ir::assemble_o2(doc, "hc 0.0.0").map_err(anyhow::Error::msg)?;
+            if rebuilt != artifact {
+                return Err(anyhow!("structured CASM round-trip differs from lowering").into());
+            }
+        }
+        let evidence = checked::Evidence {
+            sierra: bytes,
+            casm: &casm,
+            cert: certificate.as_deref().context("missing registry certificate")?,
+            meta: metadata.as_deref(),
+            ir: ir_bytes.as_deref(),
+        };
+        let receipt = options.policy.check(&evidence)?;
+        if let Some(path) = &options.policy.receipt {
+            files.push((path.clone(), receipt));
+        }
     }
-    if let Some(path) = gas_meta {
-        let meta = hc_compile::certificate::gas_meta(program, &compiled, bytes);
-        let text = hc_core::to_canonical(&meta).map_err(|e| anyhow!("{e}"))?;
-        files.push((path.to_path_buf(), (text + "\n").into_bytes()));
-    }
-    if let (Some(path), Some(c)) = (cert, certificate) {
-        let text = hc_core::to_canonical(&c).map_err(|e| anyhow!("{e}"))?;
-        files.push((path.to_path_buf(), (text + "\n").into_bytes()));
+    files.push((out.to_owned(), casm));
+    for (dst, data) in
+        [(&options.o2_ir, ir_bytes), (&options.gas_meta, metadata), (&options.cert_v1, certificate)]
+    {
+        if let (Some(path), Some(data)) = (dst, data) {
+            files.push((path.clone(), data));
+        }
     }
     Ok(files)
 }
@@ -302,11 +351,19 @@ fn compile(
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         Command::Compile { sierra, out, options } => {
+            options.policy.validate(&options)?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
-            let program = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
+            let program = if options.policy.require_complete {
+                hc_sierra::parse_json(&bytes)
+                    .map_err(|e| anyhow!("--require-complete needs versioned Sierra JSON: {e}"))?
+            } else {
+                hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?
+            };
             let files = compile(&bytes, &program, &out, &options, ClaimsArg::Baseline)?;
-            output::write(&[sierra], files, None)?;
+            let mut sources = vec![sierra];
+            options.policy.protect(&mut sources);
+            options.policy.publish(&sources, files, None)?;
         }
         Command::CompileCairo { source, out, frontend, text, casm, options } => {
             compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
@@ -348,7 +405,7 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (production Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
+                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
             );
         }
     }
