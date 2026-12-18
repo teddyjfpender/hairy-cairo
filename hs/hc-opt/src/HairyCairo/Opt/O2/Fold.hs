@@ -11,6 +11,7 @@ import Control.Monad.Trans.State.Strict (State, execState, get, gets, modify', p
 import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Numeric (showHex)
+import Text.Read (readMaybe)
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Merge (mergeProgram)
 import HairyCairo.Opt.O2.Rewrite (sizeOf)
@@ -23,10 +24,20 @@ data Rule
   | Ledger Int Int Integer Integer
   | Merge
   | Recurrence Input Integer Integer Integer
+  | SecondOrder Integer Integer Integer Integer Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
 
 parseInput :: Value -> Parser Input
 parseInput = withObject "input" $ \x -> (Param <$> x .: "param") <|> (Constant <$> x .: "constant")
+
+-- Field elements in this plan use canonical decimal text because
+-- a certificate can pass through a JSON reader with u64 precision.
+fieldValue :: String -> Parser Integer
+fieldValue raw
+  | length raw <= 76, Just n <- readMaybe raw, n >= 0, n < prime, show n == raw = pure n
+  | otherwise = fail "invalid felt252 coefficient"
+  where
+    prime = 2 ^ (251 :: Int) + 17 * 2 ^ (192 :: Int) + 1
 
 parsePlan :: Value -> Parser Plan
 parsePlan = withObject "fold" $ \o -> do
@@ -44,6 +55,10 @@ parsePlan = withObject "fold" $ \o -> do
       m <- o .: "modulus"
       unless (m > 0) (fail "zero divisor")
       Division <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput) <*> pure m
+    "second_order" -> do
+      let value k = o .: k >>= fieldValue
+      SecondOrder <$> value "first" <*> value "second" <*> value "recent"
+                  <*> value "older" <*> value "bias"
     "recurrence" -> do
       m <- o .: "modulus"
       unless (m > 1) (fail "invalid modulus")
@@ -364,10 +379,33 @@ program p = do
   case rule p of
     Ledger t s rate fee -> ledger p n (arg p t) (arg p s) rate fee
     Merge -> pure ()  -- emitted as a separate recursive routine below
+    SecondOrder {} -> pure ()
     Wide lo hi b -> wide p n lo hi b
     Square a b c d -> square p n a b c d
     Division a b m -> division p n a b m
     Recurrence x a b m -> recurrence p n x a b m
+
+-- The result and remaining count end each frame. An earlier result
+-- sits exactly one iteration behind, even when the transition needs
+-- extra cells to multiply by coefficients or add a bias.
+rolling :: Cell -> Integer -> Integer -> Integer -> Integer -> Integer -> [Instr]
+rolling n first second recent older bias =
+  let weights = length (filter (/= 1) [recent, older])
+      pad = weights + fromEnum (bias /= 0)
+      prior = -3 - pad
+      left = [push (RBin OMul (ap (-1)) (DImm recent)) | recent /= 1]
+      right = [push (RBin OMul (ap (prior - length left)) (DImm older)) | older /= 1]
+      x = if recent == 1 then -1 else 0
+      y = if older == 1 then prior else length left
+      sumAt k = push (RBin OAdd (ap (x-k)) (DCell (ap (y-k))))
+      dec = push (RBin OAdd (ap (-2-pad)) (DImm (-1)))
+      body = left <> right <> if bias == 0
+        then [dec, sumAt (weights + 1)]
+        else [sumAt weights, dec, push (RBin OAdd (ap (-2)) (DImm bias))]
+      ret = plain BRet
+   in skip n [push (RImm first), ret] <> [push (RImm first)] <> replicate pad (push (RCell n))
+      <> [push (RBin OAdd n (DImm (-1))), push (RImm second)] <> skip (ap (-2)) [ret]
+      <> body <> [plain (BJnz (DImm (negate (toInteger (sizeOf body)))) (ap (-2))), ret]
 
 -- | Move the original program as a unit. The new main enters at word zero.
 foldProgram :: Value -> CasmDoc -> Either String CasmDoc
@@ -376,7 +414,7 @@ foldProgram claim (CasmDoc fs old) = do
   f <- case filter ((== target p) . fName) fs of
     [f] -> pure f
     _ -> Left "missing or duplicate entry"
-  let returns = case rule p of {Ledger {} -> 7; _ -> 4}
+  let returns = case rule p of {Ledger {} -> 7; SecondOrder {} -> 1; _ -> 4}
   unless (fParams f == params p && fReturns f == returns && fEntryStatement f == Just (statement p))
     (Left "entry mismatch")
   case rule p of
@@ -385,7 +423,9 @@ foldProgram claim (CasmDoc fs old) = do
 
 scalarProgram :: Plan -> Func -> [Func] -> [Instr] -> Either String CasmDoc
 scalarProgram p f fs old = do
-  let body = reverse (stream (execState (program p) (Build [] 0 0)))
+  let body = case rule p of
+        SecondOrder x y a b c -> rolling (arg p 0) x y a b c
+        _ -> reverse (stream (execState (program p) (Build [] 0 0)))
       shift = sizeOf body
       move fn = fn {fEntry = if fName fn == target p then 0 else fEntry fn + shift}
       resolve pc i = case iBody i of

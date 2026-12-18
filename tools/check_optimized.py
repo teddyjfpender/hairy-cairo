@@ -236,6 +236,56 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_second_order(args, work, env):
+    """Require replay and scalar ABI preservation on a general call tree."""
+    src = work / "polynomial.cairo"
+    src.write_text("""fn generate(n: felt252) -> felt252 {
+    if n == 1 { 13 } else if n == 0 { 7 } else {
+        3 * generate(n - 2) - 5 * generate(n - 1) + 17
+    }
+}
+fn main(n: felt252) -> felt252 { generate(n) }
+""")
+    counts = (0, 1, 2, 3, 7, 11, 18)
+    for mode in ("native", "upstream"):
+        bundle = work / f"rolling-{mode}"
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete",
+                 "--require-rewrite", "--frontend", mode, "--reject-external"]
+        setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
+        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        cert = bundle / "fold.cert.json"
+        plan = json.loads(cert.read_bytes())
+        prime = 2**251 + 17*2**192 + 1
+        if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
+                or plan["kind"] != "second_order"
+                or [int(plan[k]) for k in ("first", "second", "recent", "older", "bias")]
+                != [7, 13, prime-5, 3, 17]):
+            raise ValueError(f"{mode}: missing or incorrect second-order plan")
+        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        offline = dict(setup, HC_FOLD="/disabled/fold")
+        if json.loads(invoke(*replay, env=offline)) != built:
+            raise ValueError(f"{mode}: replay changed the second-order plan")
+        for n in counts:
+            cmd = [args.runner, "run", bundle / "base.sierra.json", "--arg", str(n)]
+            ref = json.loads(invoke(*cmd))
+            got = json.loads(invoke(*cmd, "--casm", bundle / "output.ir.json", "--standalone"))
+            x, y = 7, 13
+            for _ in range(n):
+                x, y = y, (3*x - 5*y + 17) % prime
+            if (any(got[k] != ref[k] for k in ("status", "values", "gas_consumed", "builtins"))
+                    or got["values"] != [str(x)] or got["status"] != "success"):
+                raise ValueError(f"{mode}: rolling recurrence differs at {n}")
+            if n == 18 and (got["steps"] > 125 or ref["steps"] <= got["steps"]):
+                raise ValueError(f"{mode}: rolling recurrence performance regression")
+        cert.write_text(json.dumps(plan | {"older": "4"}, sort_keys=True, separators=(",", ":")) + "\n")
+        manifest = bundle / "manifest.json"
+        doc = json.loads(manifest.read_bytes())
+        doc["sha256"][cert.name] = sha256(cert.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        invoke(*replay, env=offline, success=False)
+    print(f"second order: {2*len(counts)} VM pairs, both resealed coefficient changes rejected")
+
+
 def check_merge_bundle(args, work, env):
     """Require independent source pipelines and exact replay of the sorting function."""
     src = ROOT / "bench/parity/array_sort/program.cairo"
@@ -650,6 +700,7 @@ def main():
         reject_changes(args.hc, env, work, args.target)
         check_proposals(args, work)
         check_deferred_frame(args, work)
+        check_second_order(args, work, env)
         check_merge_bundle(args, work, env)
         check_ledger_bundle(args, work, env)
         check_wide_bundle(args, work, env)

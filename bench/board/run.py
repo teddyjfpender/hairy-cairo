@@ -356,7 +356,8 @@ def one(name, prog, mode, tools):
             if zero_range and (prior["range_check"], result["range_check"]) != (1, 0):
                 raise SystemExit(f"{name}: zero range must eliminate exactly one check on {args}")
             def fixed_builtins(r):
-                change_rc = zero_range or stage in ("fold", "product")
+                change_rc = zero_range or stage == "product" or (
+                    stage == "fold" and json.loads(cert.read_bytes())["kind"] != "second_order")
                 return {k: v for k, v in r["builtins"].items()
                         if not change_rc or k != "range_check_builtin"}
             if fixed_builtins(result) != fixed_builtins(prior):
@@ -428,12 +429,12 @@ def one(name, prog, mode, tools):
                 return result, rec, after
         return None, rec, casm_in
 
-    # Both specialized rules use the original Sierra statement boundaries.
-    # The slower generic path in the fold must remain unchanged.
+    # All specializations start at the original Sierra statement boundaries.
+    # The checker independently re-derives the candidate and preserved code.
     if mode == "unmetered":
         source = base.read_text()
         for stage, markers, status in [
-            ("fold", ("int_range_pop_front", "array_slice", "felt252_dict_squash"), "guarded"),
+            ("fold", ("int_range_pop_front", "array_slice", "felt252_dict_squash", "felt252_is_zero"), "guarded"),
             ("product", ("u128_guarantee_mul",), "specialized"),
         ]:
             if not any(token in source for token in markers):

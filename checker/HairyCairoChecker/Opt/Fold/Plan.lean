@@ -1,6 +1,7 @@
 import HairyCairoChecker.Opt.Fold.Ledger
 import HairyCairoChecker.Opt.Fold.Lift
 import HairyCairoChecker.Opt.Fold.Sort
+import HairyCairoChecker.Opt.Fold.SecondOrder
 import HairyCairoSpec.Opt.Sort
 import HairyCairoSpec.Opt.Recurrence
 import HairyCairoSpec.Opt.WideFold
@@ -36,6 +37,8 @@ private def input (l : Loop) (w : Nat) (v : E) : Except String Input := do
 
 /-- Sum of scaled squares, paired division sums, or a modular transition. -/
 inductive Rule where
+  /-- Replace a pure binary call tree with a rolling pair of field elements. -/
+  | secondOrder (d : SecondOrder.Coefficients)
   /-- Dense transfers into a private dictionary, with a visible gas refund. -/
   | ledger (rounds funds rate fee : Nat)
   /-- Replace a nonempty repeated adjacent sweep, preserving order and multiplicity. -/
@@ -131,7 +134,7 @@ private def numeric (s : Json) : Except String Plan := do
     | .ok l => return ⟨l.name, l.entry, l.params, l.count, .wide l.low l.high l.factor⟩
     | .error other => throw s!"{reason} / {other}"
 
-/-- Attempt numeric, array and dictionary algorithms, in that order. -/
+/-- Attempt numeric, array, dictionary and pure recursive algorithms. -/
 def plan (s : Json) : Except String Plan := do
   match numeric s with
   | .ok p => return p
@@ -141,7 +144,10 @@ def plan (s : Json) : Except String Plan := do
     | .error other =>
       match Ledger.recognize s with
       | .ok l => return ⟨l.name,l.entry,6,l.keys,.ledger l.rounds l.funds l.rate l.fee⟩
-      | .error last => throw s!"{reason} / {other} / {last}"
+      | .error last =>
+        match SecondOrder.recognize s with
+        | .ok (name,entry,d) => return ⟨name,entry,1,0,.secondOrder d⟩
+        | .error term => throw s!"{reason} / {other} / {last} / {term}"
 
 private def field : Input → Json
   | .param i => Json.mkObj [("param",toJson i)]
@@ -150,6 +156,10 @@ private def field : Input → Json
 /-- Canonical certificate. The proposal is checked by re-derivation. -/
 def Plan.json (p : Plan) : Json :=
   let rule := match p.rule with
+    -- Canonical decimal strings survive JSON implementations limited to 64-bit numbers.
+    | .secondOrder d => [("kind",Json.str "second_order"), ("first",Json.str (toString d.first.val)),
+                         ("second",Json.str (toString d.second.val)), ("recent",Json.str (toString d.a.val)),
+                         ("older",Json.str (toString d.b.val)), ("bias",Json.str (toString d.c.val))]
     | .ledger t s a b => [("kind",Json.str "ledger"),("rounds",toJson t),("funds",toJson s),
                           ("rate",toJson a),("fee",toJson b)]
     | .merge inner scalar => [("kind",Json.str "merge"), ("sweep_entry",toJson inner),
