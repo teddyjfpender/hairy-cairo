@@ -29,7 +29,12 @@ def check (s old new cert : Json) : Except String String := do
   validateDoc prog s old a
   validateDoc prog s new b
   let some f := a.fnNamed? p.name | throw "no original entry"
-  unless f.params == p.params && f.returns == 4 do throw "fold ABI differs"
+  let returns ← match p.rule with
+    | .ledger .. => do
+      unless (← old.getObjValAs? Bool "gas") == false do throw "require an unmetered base"
+      pure 7
+    | _ => pure 4
+  unless f.params == p.params && f.returns == returns do throw "fold ABI differs"
   let code ← Code.entryCode p f.entry
   let delta := words code
   for (x,y) in a.fns.zip b.fns do

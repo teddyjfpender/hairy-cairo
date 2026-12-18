@@ -20,6 +20,7 @@ data Rule
   = Square Input Input Integer Integer
   | Wide Int Int Int
   | Division Input Input Integer
+  | Ledger Int Int Integer Integer
   | Merge
   | Recurrence Input Integer Integer Integer
 data Plan = Plan {target :: String, statement :: Int, params :: Int, count :: Int, rule :: Rule}
@@ -36,6 +37,7 @@ parsePlan = withObject "fold" $ \o -> do
       unless (scale > 0) (fail "nonpositive scale")
       Square <$> (o .: "step" >>= parseInput) <*> (o .: "base" >>= parseInput)
              <*> o .: "bias" <*> pure scale
+    "ledger" -> Ledger <$> o .: "rounds" <*> o .: "funds" <*> o .: "rate" <*> o .: "fee"
     "merge" -> pure Merge
     "wide" -> Wide <$> o .: "low" <*> o .: "high" <*> o .: "factor"
     "division" -> do
@@ -313,14 +315,54 @@ recurrence p n seed a b m = do
           emit [push (RCell (ap (-3))), push (RCell (ap (-6)))]
           step (rc+3)
 
+-- Check a dynamic lower bound. If available is smaller, only the
+-- wrapped difference fits in the range check segment. A refusal runs
+-- the complete original program, starting with the advanced RC pointer.
+funded :: Plan -> Cell -> Cell -> Gen ()
+funded p available required = do
+  let deref x = object ["Deref" .= cellJSON x]
+      hint = object ["TestLessThanOrEqual" .= object ["lhs" .= deref required,
+              "rhs" .= deref available, "dst" .= cellJSON (ap 0)]]
+  gap <- fresh (Instr (BAssert available (RBin OAdd (ap 0) (DCell required))) True [])
+  bit <- fresh (Instr (BAssert (ap 0) (RBin OMul (ap 0) (DCell (ap 0)))) True [hint])
+  rc <- gets consumed
+  emit (skip bit ([push (RBin OAdd gap (DImm bound128)), plain (BAssert (ap (-1)) (RDD (arg p 0) rc))]
+                 <> fallback p (rc+1)))
+  rangeCell p gap
+
+-- Account contents are private. The final gas token is observable even
+-- without automatic withdrawals. Return the unused arena and refund all
+-- repeated accesses made by the original program.
+ledger :: Plan -> Cell -> Cell -> Cell -> Integer -> Integer -> Gen ()
+ledger p n t s rate fee = do
+  guardLt p n (2 ^ (16 :: Int))
+  guardLt p t (2 ^ (16 :: Int))
+  guardLt p s (2 ^ (96 :: Int))
+  accepted <- mul n t
+  funded p s accepted
+  required <- times t rate >>= plus n >>= flip add fee
+  funded p s required
+  total <- mul n s
+  base <- times s 3 >>= plus t
+  factor <- fresh (Instr (BAssert base (RBin OAdd (ap 0) (DCell accepted))) True [])
+  six <- add n 1 >>= mul n >>= mul factor
+  weight <- fresh (Instr (BAssert six (RBin OMul (ap 0) (DImm 6))) True [])
+  gas <- times accepted 4 >>= plus n >>= flip times 4050 >>= plus (arg p 2)
+  rc <- gets consumed
+  emit [pointer p rc, push (RCell (arg p 1)), push (RCell gas), push (RImm 0),
+        push (RCell total), push (RCell weight), push (RCell accepted), plain BRet]
+
 program :: Plan -> Gen ()
 program p = do
   let n = arg p (count p)
       zero = case rule p of
         Recurrence seed _ _ _ -> operand p seed
         _ -> RImm 0
-  emit (skip n (result (pointer p 0) (RImm 0) zero))
   case rule p of
+    Ledger {} -> pure ()
+    _ -> emit (skip n (result (pointer p 0) (RImm 0) zero))
+  case rule p of
+    Ledger t s rate fee -> ledger p n (arg p t) (arg p s) rate fee
     Merge -> pure ()  -- emitted as a separate recursive routine below
     Wide lo hi b -> wide p n lo hi b
     Square a b c d -> square p n a b c d
@@ -334,7 +376,8 @@ foldProgram claim (CasmDoc fs old) = do
   f <- case filter ((== target p) . fName) fs of
     [f] -> pure f
     _ -> Left "missing or duplicate entry"
-  unless (fParams f == params p && fReturns f == 4 && fEntryStatement f == Just (statement p))
+  let returns = case rule p of {Ledger {} -> 7; _ -> 4}
+  unless (fParams f == params p && fReturns f == returns && fEntryStatement f == Just (statement p))
     (Left "entry mismatch")
   case rule p of
     Merge -> mergeProgram f (CasmDoc fs old)

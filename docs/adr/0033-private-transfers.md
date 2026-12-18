@@ -1,6 +1,6 @@
 # 0033. Reduce funded transfers in a private dictionary
 
-**Proposed**
+**Accepted**
 
 ## Context
 
@@ -12,13 +12,23 @@ those accesses, Cairo returns a gas refund for repeated keys.
 
 ## Decision
 
-Consider batches that visit keys in ascending order, with payment
-`a*r + k + b` from key `k` to its reflection `n-1-k` in round `r`. Require a
+Match batches that visit keys in ascending order, with payment
+`a*r + k + b` for literal `a, b < 2^32` from key `k` to its reflection `n-1-k` in round `r`. Require a
 private, freshly created dictionary with a common opening balance `s`,
 no other effects and no escaping dictionary, entries, or squashed data.
 The fast path must check its numeric bounds at runtime. All other inputs
 retain the original code with its conditional payments and panic paths.
-Only unmetered entry points are eligible.
+Only unmetered entry points without internal callers are eligible.
+
+The [recognizer](../../checker/HairyCairoChecker/Opt/Fold/Ledger.lean)
+tracks symbolic operands across locals, spills, jumps and calls. It
+checks both iterator arms, the order of reads and writes and all
+success-path returns. A guard excludes every arithmetic failure on
+that path. Each comparison hint selects a branch that must supply its
+own range-checked difference. A miss calls the original, relocated body
+with the advanced range-check pointer. The other arguments are unchanged.
+The checker reconstructs both the plan and code, including fallback
+instructions and hints, independently of the Haskell emitter.
 
 The [arithmetic proof](../../spec/HairyCairoSpec/Opt/Ledger.lean) establishes
 a balance invariant at every point in the payment order. The recipient
@@ -47,4 +57,18 @@ requires a valid final arena. Removing the temporary dictionary leaves
 the incoming arena unchanged. This is inappropriate for a program
 observing its access history. A complete base certificate still requires
 a proof of the original squash. Neither the algebra nor an accepted
-rewrite upgrades the scope of a partial lowering.
+rewrite upgrades the scope of a partial lowering. The symbolic interpreter,
+mapping to CASM and unmetered entry convention are trusted code.
+
+## Checks
+
+[`check_ledger.py`](../../tools/check_ledger.py) compares the two VM
+programs with a sequential model of the checked payments. It varies
+rates, fees, parameter order, self-payments and insufficient funds.
+Large batches at the guard limits use an independent sum of final
+balances. They are excluded from the paired VM count. The tests also
+require rejection of changes to the payment, final observations,
+refund-producing access history, metering mode and certificate.
+[`check_optimized.py`](../../tools/check_optimized.py) builds and
+replays both front ends and checks that a change to the rate is refused,
+even after the artifact digest has been updated.

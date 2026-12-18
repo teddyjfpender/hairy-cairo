@@ -234,11 +234,44 @@ private def recurrence (p : Plan) (n : CellR) (seed : Input) (a b m : Nat) : Gen
         emit (skip (ap (-5)) done)
         emit [push (.cell (ap (-3))),push (.cell (ap (-6)))]
 
+-- A failing comparison still needs a range checked witness. In that
+-- arm the difference is negative and adding the radix brings it in range.
+private def funded (p : Plan) (available need : CellR) : Gen Unit := do
+  let gap ← fresh ⟨.assert available (.bin false (ap 0) (.cell need)),true,[]⟩
+  let hint := Json.mkObj [("TestLessThanOrEqual",Json.mkObj [
+    ("lhs",readCell need), ("rhs",readCell available), ("dst",cell (ap 0))])]
+  let bit ← fresh ⟨.assert (ap 0) (.bin true (ap 0) (.cell (ap 0))),true,[hint]⟩
+  let rc := (← get).rc
+  emit (skip bit ([push (.bin false gap (.imm (2^128))),eq (ap (-1)) (.dd (arg p 0) rc)] ++
+    fallback p (rc+1)))
+  rangeCell p gap
+
+private def ledger (p : Plan) (n t s : CellR) (rate fee : Nat) : Gen Unit := do
+  guardLt p n (2^16)
+  guardLt p t (2^16)
+  guardLt p s (2^96)
+  let paid ← mul n t
+  funded p s paid
+  let cost ← plus n (← times t rate)
+  funded p s (← add cost fee)
+  let total ← mul n s
+  let base ← plus t (← times s 3)
+  let diff ← fresh ⟨.assert base (.bin false (ap 0) (.cell paid)),true,[]⟩
+  let six ← mul diff (← mul n (← add n 1))
+  let checksum ← fresh ⟨.assert six (.bin true (ap 0) (.imm 6)),true,[]⟩
+  let repeats ← plus n (← times paid 4)
+  let gas ← plus (arg p 2) (← times repeats 4050)
+  emit [advance p (← get).rc, push (.cell (arg p 1)), push (.cell gas), push (.imm 0),
+    push (.cell total), push (.cell checksum), push (.cell paid), ret]
+
 private def program (p : Plan) : Gen Unit := do
   let n := arg p p.count
   let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
-  emit (skip n (result (advance p 0) (.imm 0) zero))
   match p.rule with
+  | .ledger .. => pure ()
+  | _ => emit (skip n (result (advance p 0) (.imm 0) zero))
+  match p.rule with
+  | .ledger t s a b => ledger p n (arg p t) (arg p s) a b
   | .merge .. => pure ()  -- recursive entry is built separately
   | .wide lo hi b => wide p n lo hi b
   | .square s t bias scale => square p n s t bias scale

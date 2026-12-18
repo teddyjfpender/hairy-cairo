@@ -251,6 +251,49 @@ def check_merge_bundle(args, work, env):
     print(f"merge sort: both front ends and complete lowerings replayed, {2*len(sizes)} VM comparisons")
 
 
+def check_ledger_bundle(args, work, env):
+    """Verify refunds, fallback and rejection of a forged transfer price."""
+    src = ROOT / "bench/parity/dict_transfers/program.cairo"
+    cases = [(0, 0, 0), (1, 7, 100), (3, 2, 0), (2, 1, 2**128-1),
+             (8, 8, 88), (8, 8, 89), (8, 8, 100), (7, 3, 102)]
+    for mode in ("native", "upstream"):
+        bundle = work / f"ledger-{mode}"
+        flags = ["--no-gas", "--require-rewrite", "--frontend", mode]
+        setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
+        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        cert = bundle / "fold.cert.json"
+        plan = json.loads(cert.read_bytes())
+        if built["rewrites"] != ["fold"] or (plan["kind"], plan["rate"], plan["fee"]) != ("ledger", 10, 1):
+            raise ValueError(f"{mode} missing guarded transfer batch")
+        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        offline = dict(setup, HC_FOLD="/disabled/fold")
+        if json.loads(invoke(*replay, env=offline)) != built:
+            raise ValueError(f"{mode} changed transfer batch on replay")
+        scope = built["lowering"]["base"]
+        if scope not in ("complete", "partial"):
+            raise ValueError(f"unknown base scope {scope}")
+        invoke(*replay, "--require-complete", env=offline, success=scope == "complete")
+        for batch in cases:
+            argv = [a for x in batch for a in ("--arg", str(x))]
+            cmd = [args.runner, "run", bundle / "base.sierra.json", *argv]
+            ref = json.loads(invoke(*cmd))
+            got = json.loads(invoke(*cmd, "--casm", bundle / "output.ir.json", "--standalone"))
+            if (any(got[k] != ref[k] for k in ("status", "values", "gas_consumed", "gas_counter"))
+                    or got["gas_counter"] is None):
+                raise ValueError(f"{mode} changed transfer result or refund on {batch}")
+            if batch == (8, 8, 100) and (got["steps"] > 50 or got["memory_holes"] != 0
+                                       or got["builtins"] != {"range_check_builtin": 5}
+                                       or got["gas_counter"] != "1069200"):
+                raise ValueError(f"{mode} transfer reference regression")
+        cert.write_text(json.dumps(plan | {"rate": 11}, sort_keys=True, separators=(",", ":")) + "\n")
+        manifest = bundle / "manifest.json"
+        doc = json.loads(manifest.read_bytes())
+        doc["sha256"][cert.name] = sha256(cert.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        invoke(*replay, env=offline, success=False)
+    print(f"ledger: both front ends replayed, {2*len(cases)} VM comparisons and two altered prices rejected")
+
+
 def check_wide_bundle(args, work, env):
     """Both compilers must handle the carry and enter the original panic path on overflow."""
     src = ROOT / "bench/parity/u256_arith/program.cairo"
@@ -489,6 +532,7 @@ def main():
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
         check_merge_bundle(args, work, env)
+        check_ledger_bundle(args, work, env)
         check_wide_bundle(args, work, env)
         check_superopt(args, work, env)
         check_product_bundle(args, work, env)

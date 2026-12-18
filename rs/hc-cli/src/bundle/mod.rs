@@ -270,7 +270,12 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         ] {
             if options.through >= level
                 && base.program.libfuncs.iter().any(|d| {
-                    d.long.generic == marker || (stage == "fold" && d.long.generic == "array_slice")
+                    d.long.generic == marker
+                        || (stage == "fold"
+                            && matches!(
+                                d.long.generic.as_str(),
+                                "array_slice" | "felt252_dict_squash"
+                            ))
                 })
                 && let Some(ir) = rewrite(store, "base.sierra.json", "base.ir.json", doc, stage)?
             {

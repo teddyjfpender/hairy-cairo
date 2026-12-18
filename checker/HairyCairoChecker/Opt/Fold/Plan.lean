@@ -1,3 +1,4 @@
+import HairyCairoChecker.Opt.Fold.Ledger
 import HairyCairoChecker.Opt.Fold.Lift
 import HairyCairoChecker.Opt.Fold.Sort
 import HairyCairoSpec.Opt.Sort
@@ -35,6 +36,8 @@ private def input (l : Loop) (w : Nat) (v : E) : Except String Input := do
 
 /-- Sum of scaled squares, paired division sums, or a modular transition. -/
 inductive Rule where
+  /-- Dense transfers into a private dictionary, with a visible gas refund. -/
+  | ledger (rounds funds rate fee : Nat)
   /-- Replace a nonempty repeated adjacent sweep, preserving order and multiplicity. -/
   | merge (sweepEntry : Nat) (scalar : String)
   /-- Sum of checked products with two-limb accumulation. -/
@@ -128,14 +131,17 @@ private def numeric (s : Json) : Except String Plan := do
     | .ok l => return ⟨l.name, l.entry, l.params, l.count, .wide l.low l.high l.factor⟩
     | .error other => throw s!"{reason} / {other}"
 
-/-- Attempt a scalar fold, then a typed recursive array algorithm. -/
+/-- Attempt numeric, array and dictionary algorithms, in that order. -/
 def plan (s : Json) : Except String Plan := do
   match numeric s with
   | .ok p => return p
   | .error reason =>
     match Sort.recognize s with
     | .ok (name,entry,inner,scalar) => return ⟨name,entry,3,2,.merge inner scalar⟩
-    | .error other => throw s!"{reason} / {other}"
+    | .error other =>
+      match Ledger.recognize s with
+      | .ok l => return ⟨l.name,l.entry,6,l.keys,.ledger l.rounds l.funds l.rate l.fee⟩
+      | .error last => throw s!"{reason} / {other} / {last}"
 
 private def field : Input → Json
   | .param i => Json.mkObj [("param",toJson i)]
@@ -144,6 +150,8 @@ private def field : Input → Json
 /-- Canonical certificate. The proposal is checked by re-derivation. -/
 def Plan.json (p : Plan) : Json :=
   let rule := match p.rule with
+    | .ledger t s a b => [("kind",Json.str "ledger"),("rounds",toJson t),("funds",toJson s),
+                          ("rate",toJson a),("fee",toJson b)]
     | .merge inner scalar => [("kind",Json.str "merge"), ("sweep_entry",toJson inner),
                                ("element",Json.str scalar)]
     | .wide a b c => [("kind",Json.str "wide"), ("low",toJson a), ("high",toJson b),
