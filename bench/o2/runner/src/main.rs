@@ -326,6 +326,7 @@ fn run(
                 }
                 bytecode.extend(instruction.assemble().encode());
             }
+            bytecode.extend(contract::constants(&doc, &builder)?);
             let len = bytecode.len() - header.iter().map(|i| i.body.op_size()).sum::<usize>();
             for instruction in create_code_footer() {
                 bytecode.extend(instruction.assemble().encode());

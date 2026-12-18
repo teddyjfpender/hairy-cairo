@@ -56,14 +56,52 @@ fn digest(d: &Value) -> Result<String> {
     Ok(format!("{:x}", Keccak256::digest(serde_json::to_vec(d)?)))
 }
 
+// Constant segments (including their leading returns) stay after the
+// instructions and before the runtime footer. Only their base PC moves.
+pub(super) fn constants(
+    value: &Value,
+    builder: &RunnableBuilder,
+) -> Result<Vec<num_bigint::BigInt>> {
+    let Some(raw) = value.get("constant_words") else {
+        ensure!(
+            builder.casm_program().consts_info.segments.is_empty(),
+            "missing constant segment"
+        );
+        return Ok(vec![]);
+    };
+    let words = raw.as_array().context("invalid constant segment")?;
+    ensure!(
+        value["gas"] == true && !words.is_empty(),
+        "unexpected constant segment"
+    );
+    let code = builder.casm_program();
+    let start = code
+        .instructions
+        .iter()
+        .map(|i| i.body.op_size())
+        .sum::<usize>();
+    let mut built = code.assemble();
+    let tail = built.bytecode.split_off(start);
+    ensure!(
+        tail.len() == words.len()
+            && tail
+                .iter()
+                .zip(words)
+                .all(|(n, s)| s == &Value::String(n.to_string())),
+        "changed constant segment"
+    );
+    Ok(tail)
+}
+
 struct Image {
     entries: BTreeMap<usize, usize>,
     code: Vec<Instruction>,
+    tail: Vec<num_bigint::BigInt>,
     words: usize,
 }
 
 impl Image {
-    fn parse(value: Value) -> Result<Self> {
+    fn parse(value: Value, builder: &RunnableBuilder) -> Result<Self> {
         ensure!(
             value["gas"] == true && value["format"] == "o2-casm/v0",
             "expected metered IR"
@@ -91,9 +129,12 @@ impl Image {
                 "invalid candidate entry"
             );
         }
+        let tail = constants(&value, builder)?;
+        words += tail.len();
         Ok(Self {
             entries,
             code,
+            tail,
             words,
         })
     }
@@ -116,14 +157,14 @@ impl Image {
         ensure!(builtins == ctx.builtins, "different builtin ABI");
         let mut words = vec![];
         let mut hints = vec![];
-        for ins in header
-            .iter()
-            .chain(&self.code)
-            .chain(create_code_footer().iter())
-        {
+        for ins in header.iter().chain(&self.code) {
             if !ins.hints.is_empty() {
                 hints.push((words.len(), ins.hints.clone()));
             }
+            words.extend(ins.assemble().encode());
+        }
+        words.extend(self.tail.iter().cloned());
+        for ins in create_code_footer() {
             words.extend(ins.assemble().encode());
         }
         let (dict, names) = build_hints_dict(&hints);
@@ -318,14 +359,21 @@ impl Contract {
                 values
             );
         }
-        ensure!(
-            status
-                == step
-                    .get("status")
-                    .and_then(Value::as_str)
-                    .unwrap_or("success"),
-            "{name} returned {status}: {values:?}"
-        );
+        if step["probe_status"] == true {
+            ensure!(
+                step.get("expect").is_none(),
+                "cannot assert a probe outcome"
+            );
+        } else {
+            ensure!(
+                status
+                    == step
+                        .get("status")
+                        .and_then(Value::as_str)
+                        .unwrap_or("success"),
+                "{name} returned {status}: {values:?}"
+            );
+        }
         let syscalls: BTreeMap<_, _> = hp.inner.syscalls_used_resources.syscalls.iter().collect();
         ensure!(
             syscalls.values().copied().sum::<usize>() == hp.effects.len(),
@@ -371,7 +419,9 @@ pub(super) fn run(
         &read(&stock)?,
         serde_json::from_slice(&std::fs::read(costs)?)?,
     )?;
-    let image = casm.map(|p| Image::parse(read(&p)?)).transpose()?;
+    let image = casm
+        .map(|p| Image::parse(read(&p)?, &c.builder))
+        .transpose()?;
     let mut base = StarknetState::default();
     let mut other = StarknetState::default();
     let mut rows = vec![];
@@ -424,9 +474,11 @@ pub(super) fn run(
                 label()
             );
         }
-        old.as_object_mut()
-            .context("invalid result")?
-            .remove("effects");
+        if fixture["include_effects"] != true {
+            old.as_object_mut()
+                .context("invalid result")?
+                .remove("effects");
+        }
         if let Some(counts) = profile {
             old["reference_pcs"] = counts;
         }

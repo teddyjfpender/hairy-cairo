@@ -43,10 +43,28 @@ def resolve(args, module, index):
     return source, entries, stock, path
 
 
+def select(args, parser):
+    args.details = {}
+    if args.suite == "falcon":
+        from falcon import workloads
+        selected, args.details["public_vectors"] = workloads(args.ecosystem)
+    else:
+        selected = WORKLOADS
+        if not args.ekubo or not args.decoded:
+            parser.error("provide --ekubo and --decoded for the contract fixtures")
+    if args.only:
+        if len(set(args.only)) != len(args.only) or any(x not in selected for x in args.only):
+            parser.error(f"choose unique names from {', '.join(selected)}")
+        return {k: selected[k] for k in args.only}
+    return selected
+
+
 def execute(args, name, index, work):
-    module, calls = WORKLOADS[name]
+    module, calls = args.fixtures[name]
     if args.profile:
-        calls = [dict(c, profile=True) for c in calls]
+        calls = [dict(c, profile=True) if args.suite != "falcon"
+                 or (c["name"] in ("__validate__", "validate") and c["case"] == "valid")
+                 else c for c in calls]
     src, entries, stock, path = resolve(args, module, index)
     scenario = work / "scenario.json"
     scenario.write_text(json.dumps({"calls": calls}, separators=(",", ":"), sort_keys=True) + "\n")
@@ -55,7 +73,11 @@ def execute(args, name, index, work):
     meta = dict(module=module, sierra_sha256=sha256_file(src), entries_sha256=sha256_file(entries),
                 class_id=replay.identity(read(path)), fixture_sha256=sha256_file(scenario))
     if args.stock_only:
-        return meta | json.loads(call(*command))
+        rows = json.loads(call(*command))
+        for row, step in zip(rows["calls"], calls, strict=True):
+            if "case" in step:
+                row["case"] = step["case"]
+        return meta | rows
     if args.bundle_root is None:
         target = work
         if args.save:
@@ -77,8 +99,17 @@ def execute(args, name, index, work):
     scopes = {"base": "complete", **({"products": "complete"} if products else {})}
     require(report["lowering"] == scopes and report["gas"] is True,
             "missing complete metered proof")
-    require(report["structured"] is True, "structured code is unavailable")
-    result = json.loads(call(*command, "--casm", bundle / "output.ir.json"))
+    if report["structured"]:
+        result = json.loads(call(*command, "--casm", bundle / "output.ir.json"))
+    else:
+        require(not report["rewrites"] and (bundle / "base.casm.json").read_bytes()
+                == (bundle / "output.casm.json").read_bytes(), "unstructured rewrite")
+        result = json.loads(call(*command))
+        meta["verbatim"] = True
+        result["candidate_words"] = result["stock_words"]
+        for row in result["calls"]:
+            for resource in ("steps", "memory_holes"):
+                row[resource] = [row[resource]] * 2
     require(len(result["calls"]) == len(calls), "incomplete trace")
     require(result["candidate_words"] == report["output_words"] <= result["stock_words"],
             "wrong executable size")
@@ -107,8 +138,8 @@ def summary(row):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ekubo", type=Path, required=True, help="2.22 Scarb target/dev")
-    parser.add_argument("--decoded", type=Path, required=True, help="decoded Ekubo fixture directory")
+    parser.add_argument("--ekubo", type=Path, help="2.22 Scarb target/dev")
+    parser.add_argument("--decoded", type=Path, help="decoded Ekubo fixture directory")
     parser.add_argument("--ecosystem", type=Path, required=True, help="bench/ecosystem replay work directory")
     parser.add_argument("--runner", type=Path, default=ROOT / "build/runners/release/o2-run")
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
@@ -122,22 +153,24 @@ def main():
     bundles = parser.add_mutually_exclusive_group()
     bundles.add_argument("--save", type=Path, help="save each built bundle and reference cost table")
     bundles.add_argument("--bundle-root", type=Path, help="independently recheck existing bundles")
-    parser.add_argument("--only", action="append", choices=WORKLOADS)
+    parser.add_argument("--suite", choices=["contracts", "falcon"], default="contracts")
+    parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not args.stock_only and not args.superopt:
         parser.error("provide HC_SUPEROPT or --superopt")
     if args.out.exists():
         parser.error("choose a fresh --out path")
+    args.fixtures = select(args, parser)
     index = replay.load()
     rows = {}
-    for name in args.only or WORKLOADS:
+    for name in args.fixtures:
         with tempfile.TemporaryDirectory(prefix="hc-class-") as tmp:
             print(f"Checking {name}", flush=True)
             rows[name] = execute(args, name, index, Path(tmp))
             print(name, summary(rows[name]), flush=True)
     args.out.write_text(json.dumps({"format": "hc-contract-execution/v1", "cairo": replay.TARGET,
-                                     "contracts": rows}, indent=2, sort_keys=True) + "\n")
+                                     "contracts": rows, **args.details}, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

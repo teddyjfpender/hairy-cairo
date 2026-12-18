@@ -127,6 +127,8 @@ import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Opt.ZeroRange
 import HairyCairoSpec.Opt.SecondOrder
 import HairyCairoSpec.Opt.WideFold
+import HairyCairoSpec.Opt.Limbs
+import HairyCairoSpec.Verify.Falcon
 import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Opt.Sort

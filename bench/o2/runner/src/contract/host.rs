@@ -15,7 +15,7 @@ use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
 use cairo_vm::vm::runners::cairo_runner::{ResourceTracker, RunResources};
 use cairo_vm::vm::vm_core::VirtualMachine;
 use num_bigint::{BigInt, BigUint, Sign};
-use starknet_types_core::hash::{Pedersen, StarkHash};
+use starknet_types_core::hash::{Pedersen, Poseidon, StarkHash};
 use std::{any::Any, collections::HashMap, sync::Arc};
 
 fn ap(offset: i16) -> CellRef {
@@ -63,6 +63,21 @@ fn setup(p: &mut CairoHintProcessor<'_>, name: &str, values: &[Felt]) -> Result<
 }
 
 fn storage_key(key: &Value) -> Result<Felt> {
+    let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
+    // Some user-defined storage maps use a Poseidon sequence instead of
+    // the default Pedersen chain. Compute the base before the field offset.
+    if let Some(items) = key.get("poseidon") {
+        let path = items.as_array().context("expected Poseidon storage path")?;
+        let (first, tail) = path.split_first().context("empty Poseidon path")?;
+        let mut values = vec![selector(first.as_str().context("expected storage base")?)];
+        for part in tail {
+            values.push(felt(part)?);
+        }
+        let offset = key.get("offset").map(number).transpose()?.unwrap_or(0);
+        ensure!(offset < 256, "storage offset out of range");
+        let address = Poseidon::hash_array(&values).to_biguint() % &bound + offset;
+        return Ok(Felt::from_bytes_be_slice(&address.to_bytes_be()));
+    }
     // A map path is [base name, k0, ...]. Consecutive Pedersen hashes
     // are reduced to a StorageBaseAddress only at the end of the path.
     let Some(path) = key.as_array() else {
@@ -76,7 +91,6 @@ fn storage_key(key: &Value) -> Result<Felt> {
     for k in &path[1..] {
         v = Pedersen::hash(&v, &felt(k)?);
     }
-    let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
     Ok(Felt::from_bytes_be_slice(
         &(v.to_biguint() % bound).to_bytes_be(),
     ))
@@ -92,6 +106,23 @@ pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Value) -> Result<()
         let value = step.get(field).map(felt).transpose()?.unwrap_or(Felt::ZERO);
         setup(p, command, &[value])?;
     }
+    // Explicit transaction fields are injected outside the measurement.
+    // Never carry a previous call's signature or hash into another call.
+    setup(
+        p,
+        "set_transaction_hash",
+        &[step
+            .get("transaction_hash")
+            .map(felt)
+            .transpose()?
+            .unwrap_or(Felt::ZERO)],
+    )?;
+    let signature = step
+        .get("signature")
+        .map(cells)
+        .transpose()?
+        .unwrap_or_default();
+    setup(p, "set_signature", &signature)?;
     if let Some(seed) = step.get("seed") {
         for pair in seed.as_array().context("expected storage pairs")? {
             let [key, v] = pair.as_array().context("expected key, value")?.as_slice() else {
