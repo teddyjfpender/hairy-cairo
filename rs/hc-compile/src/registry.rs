@@ -317,6 +317,11 @@ pub enum Kind {
     UintSqrt,
     /// `u256_sqrt`.
     U256Sqrt,
+    /// `u256_is_zero`.
+    U256IsZero,
+    /// `u{8,16,32,64}_try_from_felt252`: upstream `build_felt252_range_reduction` onto
+    /// `[0, limit)`.
+    UintTryFromFelt(BigInt),
     /// `ec_point_try_new_nz`.
     EcTryNew,
     /// `ec_point_unwrap`.
@@ -549,15 +554,18 @@ pub fn supported_generic(g: &str) -> bool {
         "felt252_dict_squash",
         "felt252_dict_entry_get",
         "felt252_dict_entry_finalize",
+        "u256_is_zero",
     ];
     FIXED.contains(&g)
         || uint_op(g).is_some_and(|(w, op)| {
-            !(w == UintWidth::U128 && (op == "_wide_mul" || op == "_bitwise"))
+            !(w == UintWidth::U128
+                && (op == "_wide_mul" || op == "_bitwise" || op == "_try_from_felt252"))
         })
         || sint_op(g).is_some_and(|(bits, op)| op != "_wide_mul" || bits != 128)
 }
 
-const UINT_SUFFIXES: [&str; 10] = [
+const UINT_SUFFIXES: [&str; 11] = [
+    "_try_from_felt252",
     "_sqrt",
     "_const",
     "_overflowing_add",
@@ -1349,6 +1357,7 @@ impl Specializer<'_> {
                 }
             }
             "u256_sqrt"
+            | "u256_is_zero"
             | "ec_point_try_new_nz"
             | "ec_point_unwrap"
             | "ec_state_init"
@@ -1362,6 +1371,7 @@ impl Specializer<'_> {
                 self.no_args()?;
                 match g {
                     "u256_sqrt" => Kind::U256Sqrt,
+                    "u256_is_zero" => Kind::U256IsZero,
                     "ec_point_try_new_nz" => Kind::EcTryNew,
                     "ec_point_unwrap" => Kind::EcUnwrap,
                     "ec_state_init" => Kind::EcStateInit,
@@ -1481,6 +1491,9 @@ impl Specializer<'_> {
                             "_to_felt252" => Kind::UintToFelt,
                             "_bitwise" if w != UintWidth::U128 => Kind::Bitwise,
                             "_sqrt" => Kind::UintSqrt,
+                            "_try_from_felt252" if w != UintWidth::U128 => {
+                                Kind::UintTryFromFelt(w.limit())
+                            }
                             _ => return self.unsupported(),
                         }
                     }
@@ -2088,6 +2101,7 @@ impl Specializer<'_> {
                 }
             }
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
+            "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
             "u256_sqrt" => {
                 let rc = self.range_check()?;
                 let u = self.u256()?;
@@ -2348,6 +2362,23 @@ impl Specializer<'_> {
                         }
                         "_to_felt252" => cast_sig(t, self.felt()?),
                         "_bitwise" if w != UintWidth::U128 => self.bitwise_sig(t)?,
+                        "_try_from_felt252" if w != UintWidth::U128 => {
+                            let rc = self.range_check()?;
+                            Signature {
+                                params: vec![rc, self.felt()?],
+                                branches: vec![
+                                    BranchSig {
+                                        vars: vec![out(rc, Deferred), out(t, SameAsParam(1))],
+                                        ap_change: Known(false),
+                                    },
+                                    BranchSig {
+                                        vars: vec![out(rc, Deferred)],
+                                        ap_change: Known(false),
+                                    },
+                                ],
+                                fallthrough: Some(0),
+                            }
+                        }
                         "_sqrt" => {
                             let rc = self.range_check()?;
                             // Upstream `SQUARE_ROOT_TYPE_ID`: u8 for u8 and u16, then half width.

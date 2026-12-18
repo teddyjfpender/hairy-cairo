@@ -60,6 +60,8 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KUintDivmod w -> divRem ctx (Range 0 (uintLimit w)) (Range 1 (uintLimit w))
   KUintSqrt -> uintSqrt ctx
   KU256Sqrt -> u256Sqrt ctx
+  KU256IsZero -> u256IsZero ctx
+  KUintTryFromFelt limit -> feltRangeReduction ctx 0 limit
   KEcTryNew -> ecTryNew ctx
   KSyscall selector ins outs _ -> syscall ctx selector ins outs
   KArrayMultiPopFront size -> arrayMultiPopFront ctx size
@@ -1206,6 +1208,67 @@ validateUnderLimit1 limit value rc (x, y, xPart, yFixed) = do
   writeRc rc y
   assertBinOp yFixed CAdd y bFix
   writeRc rc yFixed
+
+-- | Upstream @validate_under_limit::<2>@: jumps to the exit @Done@ unless @x = 2**128 - 1@, which
+-- the range checks make impossible.
+validateUnderLimit2 :: Integer -> Var -> Var -> (Var, Var, Var, Var, Var) -> Casm ()
+validateUnderLimit2 limit value rc (x, y, xPart, yFixed, diff) = do
+  let aImm = limit `div` (u128Max - 1)
+      bImm = limit `mod` (u128Max - 1)
+  a <- constVar aImm
+  bFix <- constVar (u128Max - bImm + 1)
+  maxX1 <- constVar u128Max
+  maxX2 <- constVar (u128Max - 1)
+  hint "LinearSplit" [("value", value), ("scalar", a), ("max_x", maxX2)] [("x", x), ("y", y)]
+  assertBinOp xPart CMul x a
+  assertBinOp value CAdd xPart y
+  writeRc rc y
+  assertBinOp yFixed CAdd y bFix
+  writeRc rc yFixed
+  writeRc rc x
+  assertBinOp diff CSub x maxX1
+  jumpNz diff "Done"
+  fail'
+
+-- | Upstream @build_felt252_range_reduction@ onto @[lower, upper)@, with @verify_optimal_range@.
+feltRangeReduction :: Ctx -> Integer -> Integer -> Result
+feltRangeReduction ctx lower upper = do
+  (rc0, v0) <- two2 ctx
+  t <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 0 rc0
+    value <- inputDeref v0
+    sizeV <- constVar (upper - lower)
+    minusLower <- constVar (negate lower)
+    rangeUpper <- constVar upper
+    canonical <- binOp CAdd value minusLower
+    inRange <- tempvar
+    hint "TestLessThan" [("lhs", canonical), ("rhs", sizeV)] [("dst", inRange)]
+    jumpNz inRange "InRange"
+    validated <- maybeTempvarBinOp CSub value rangeUpper
+    aux <- (,,,,) <$> tempvar <*> tempvar <*> tempvar <*> tempvar <*> tempvar
+    validateUnderLimit2 (primeP - (upper - lower)) validated rc aux
+    label "InRange"
+    rcVal <- maybeTempvarBinOp CAdd value minusLower
+    writeRc rc rcVal
+    when (upper - lower < u128Bound) $ do
+      fixer <- constVar (u128Bound - upper)
+      rcVal' <- maybeTempvarBinOp CAdd value fixer
+      writeRc rc rcVal'
+    pure [("Fallthrough", [[rc], [value]], Nothing), ("Done", [[rc]], Just t)]
+
+-- | Upstream @build_u256_is_zero@.
+u256IsZero :: Ctx -> Result
+u256IsZero ctx = case refCells ctx of
+  [[x0, y0]] -> do
+    t <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      x <- inputDeref x0
+      y <- inputDeref y0
+      jumpNz x "Target"
+      jumpNz y "Target"
+      pure [("Fallthrough", [], Nothing), ("Target", [[x, y]], Just t)]
+  _ -> Left (Internal "u256_is_zero: expected one u256")
 
 -- | Upstream @build_unsigned_try_from_felt252@.
 unsignedTryFromFelt :: Ctx -> Int -> Result

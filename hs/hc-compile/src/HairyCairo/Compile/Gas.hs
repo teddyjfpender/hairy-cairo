@@ -155,6 +155,8 @@ libfuncCosts reg lf = case lfKind lf of
   KUintDivmod _ -> pure [regular (rcs 7 3)]
   KUintSqrt -> pure [regular (rcs 9 4)]
   KU256Sqrt -> pure [regular (rcs 30 7)]
+  KU256IsZero -> pure [regular (steps 2), regular (steps 2)]
+  KUintTryFromFelt _ -> pure [regular (rcs 4 2), regular (rcs 10 3)]
   KEcTryNew -> pure [regular (steps 7), regular (steps 7)]
   KEcUnwrap -> zero
   -- Upstream @syscall_cost@: @SYSTEM_CALL_STEPS + 5 + arg_size@ on both branches.

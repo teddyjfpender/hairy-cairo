@@ -110,6 +110,8 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::Bytes31TryFromFelt => unsigned_try_from_felt(ctx, 248),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),
+        Kind::U256IsZero => u256_is_zero(ctx),
+        Kind::UintTryFromFelt(limit) => felt_range_reduction(ctx, &BigInt::zero(), limit),
         Kind::EcTryNew => ec_try_new(ctx),
         Kind::EcUnwrap => ec_unwrap(ctx),
         Kind::EcStateInit => ec_state_init(ctx),
@@ -1277,6 +1279,93 @@ fn validate_under_limit1(
     b.buffer_write_and_inc(rc, y)?;
     b.assert_bin_op(y_fixed, Add, y, b_fix)?;
     b.buffer_write_and_inc(rc, y_fixed)
+}
+
+/// Upstream `validate_under_limit::<2>`: jumps to the exit `Done` unless `x = 2**128 - 1`, which
+/// the range checks make impossible.
+fn validate_under_limit2(
+    b: &mut CasmBuilder,
+    limit: &BigInt,
+    value: Var,
+    rc: Var,
+    aux: [Var; 5],
+) -> Built<()> {
+    let [x, y, x_part, y_fixed, diff] = aux;
+    let a_imm = limit / (u128_max() - 1);
+    let b_imm = limit % (u128_max() - 1);
+    let a = b.constant(a_imm);
+    let b_fix = b.constant(u128_max() - b_imm + 1);
+    let max_x1 = b.constant(u128_max());
+    let max_x2 = b.constant(u128_max() - 1);
+    b.hint(
+        "LinearSplit",
+        &[("value", value), ("scalar", a), ("max_x", max_x2)],
+        &[("x", x), ("y", y)],
+    )?;
+    b.assert_bin_op(x_part, Mul, x, a)?;
+    b.assert_bin_op(value, Add, x_part, y)?;
+    b.buffer_write_and_inc(rc, y)?;
+    b.assert_bin_op(y_fixed, Add, y, b_fix)?;
+    b.buffer_write_and_inc(rc, y_fixed)?;
+    b.buffer_write_and_inc(rc, x)?;
+    b.assert_bin_op(diff, Sub, x, max_x1)?;
+    b.jump_nz(diff, "Done")?;
+    b.fail()
+}
+
+/// Upstream `build_felt252_range_reduction` onto `[lower, upper)`, with `verify_optimal_range`.
+fn felt_range_reduction(ctx: &Ctx<'_>, lower: &BigInt, upper: &BigInt) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let t = non_fallthrough_target(ctx)?;
+    let size = upper - lower;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 0, &cells[0])?;
+    let value = input_deref(&mut b, &cells[1])?;
+    let size_v = b.constant(size.clone());
+    let minus_lower = b.constant(-lower);
+    let range_upper = b.constant(upper.clone());
+    let canonical = b.bin_op(Add, value, minus_lower)?;
+    let in_range = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", canonical), ("rhs", size_v)], &[("dst", in_range)])?;
+    b.jump_nz(in_range, "InRange")?;
+    let validated = b.maybe_tempvar_bin_op(Sub, value, range_upper)?;
+    let aux = [b.tempvar(), b.tempvar(), b.tempvar(), b.tempvar(), b.tempvar()];
+    validate_under_limit2(&mut b, &(prime() - &size), validated, rc, aux)?;
+    b.label("InRange")?;
+    let rc_val = b.maybe_tempvar_bin_op(Add, value, minus_lower)?;
+    b.buffer_write_and_inc(rc, rc_val)?;
+    if size < u128_bound() {
+        let fixer = b.constant(u128_bound() - upper);
+        let rc_val = b.maybe_tempvar_bin_op(Add, value, fixer)?;
+        b.buffer_write_and_inc(rc, rc_val)?;
+    }
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", vec![vec![rc], vec![value]], None), ("Done", vec![vec![rc]], Some(t))],
+    )
+}
+
+/// Upstream `build_u256_is_zero`.
+fn u256_is_zero(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [value] = cells.as_slice() else {
+        return Err(InvocationError::InvalidArgument("u256_is_zero takes a u256".into()));
+    };
+    let [x0, y0] = value.as_slice() else {
+        return Err(InvocationError::InvalidArgument("u256_is_zero takes a u256".into()));
+    };
+    let t = non_fallthrough_target(ctx)?;
+    let mut b = CasmBuilder::default();
+    let x = input_deref(&mut b, x0)?;
+    let y = input_deref(&mut b, y0)?;
+    b.jump_nz(x, "Target")?;
+    b.jump_nz(y, "Target")?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", vec![], None), ("Target", vec![vec![x, y]], Some(t))],
+    )
 }
 
 /// Upstream `build_unsigned_try_from_felt252`.

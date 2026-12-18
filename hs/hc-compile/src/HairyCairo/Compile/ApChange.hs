@@ -72,6 +72,8 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KUintDivmod _ -> one 5
   KUintSqrt -> one 6
   KU256Sqrt -> one 25
+  KU256IsZero -> known [0, 0]
+  KUintTryFromFelt _ -> known [2, 7]
   KEcTryNew -> known [6, 6]
   KEcUnwrap -> one 0
   KSyscall {} -> known [2, 2]

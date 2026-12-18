@@ -273,6 +273,8 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::Bytes31TryFromFelt => two(rcs(7, 3), rcs(9, 3)),
         Kind::UintSqrt => r(rcs(9, 4)),
         Kind::U256Sqrt => r(rcs(30, 7)),
+        Kind::U256IsZero => two(steps(2), steps(2)),
+        Kind::UintTryFromFelt(_) => two(rcs(4, 2), rcs(10, 3)),
         Kind::EcTryNew => two(steps(7), steps(7)),
         Kind::EcUnwrap => zero(),
         // Upstream `syscall_cost`: `SYSTEM_CALL_STEPS + 5 + arg_size` on both branches.

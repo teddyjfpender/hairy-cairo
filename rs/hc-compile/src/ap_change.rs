@@ -162,6 +162,8 @@ pub fn libfunc_ap_changes(
         Kind::Bytes31TryFromFelt => known(&[5, 6]),
         Kind::UintSqrt => vec![Known(6)],
         Kind::U256Sqrt => vec![Known(25)],
+        Kind::U256IsZero => known(&[0, 0]),
+        Kind::UintTryFromFelt(_) => known(&[2, 7]),
         Kind::EcTryNew => known(&[6, 6]),
         Kind::EcUnwrap | Kind::EcStateAddMul => vec![Known(0)],
         Kind::Syscall(..) => known(&[2, 2]),

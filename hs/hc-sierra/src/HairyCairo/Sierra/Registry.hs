@@ -168,6 +168,9 @@ data Kind
   | KUintSqrt
   -- ^ @u{8,16,32,64,128}_sqrt@.
   | KU256Sqrt
+  | KU256IsZero
+  | -- | @uN_try_from_felt252@ (upstream @build_felt252_range_reduction@ onto @[0, limit)@).
+    KUintTryFromFelt !Integer
   | KUintToFelt
   | KU128GuaranteeMul
   | KU128MulGuaranteeVerify
@@ -337,7 +340,7 @@ supportedGenericLibfuncs =
     , "sha256_process_block_syscall", "sha256_state_handle_init", "sha256_state_handle_digest"
     , "array_snapshot_multi_pop_front"
     , "felt252_dict_new", "felt252_dict_squash", "felt252_dict_entry_get"
-    , "felt252_dict_entry_finalize"
+    , "felt252_dict_entry_finalize", "u256_is_zero"
     ]
       <> concat
         [ [ w <> "_const", w <> "_overflowing_add", w <> "_overflowing_sub", w <> "_eq"
@@ -345,6 +348,7 @@ supportedGenericLibfuncs =
           ]
           <> [w <> "_wide_mul" | u /= U128]
           <> [w <> "_bitwise" | u /= U128]
+          <> [w <> "_try_from_felt252" | u /= U128]
         | u <- [minBound .. maxBound]
         , let w = uintName u
         ]
@@ -574,7 +578,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
     builtinOut t = OutVar t (Deferred DAddConst)
     uintOf w = concrete (uintName w) []
     uintWidth = find (\w -> any (\suffix -> g == uintName w <> suffix) uintSuffixes) [minBound .. maxBound]
-    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise", "_sqrt"]
+    uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise", "_sqrt", "_try_from_felt252"]
     uintOp w = drop (length (uintName w)) g
     sintSuffixes = ["_const", "_to_felt252", "_eq", "_diff", "_overflowing_add_impl", "_overflowing_sub_impl", "_wide_mul"]
     sintWidth = find (\b -> any (\suffix -> g == "i" <> show b <> suffix) sintSuffixes) sintWidths
@@ -729,6 +733,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       "hades_permutation" -> noArgs >> pure KHadesPermutation
       "u256_safe_divmod" -> noArgs >> pure KU256Divmod
       "u256_sqrt" -> noArgs >> pure KU256Sqrt
+      "u256_is_zero" -> noArgs >> pure KU256IsZero
       "ec_point_try_new_nz" -> noArgs >> pure KEcTryNew
       "keccak_syscall" -> noArgs >> pure (KSyscall "Keccak" [2] [2] 2)
       "sha256_process_block_syscall" -> noArgs >> pure (KSyscall "Sha256ProcessBlock" [1, 1] [1] 2)
@@ -790,6 +795,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           "_sqrt" -> noArgs >> pure KUintSqrt
           "_to_felt252" -> noArgs >> pure KUintToFelt
           "_bitwise" | w /= maxBound -> noArgs >> pure KBitwise
+          "_try_from_felt252" | w /= maxBound -> noArgs >> pure (KUintTryFromFelt (uintLimit w))
           _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
@@ -1079,6 +1085,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
         st <- concrete "EcState" []
         nz <- concrete "EcPoint" [] >>= nonZero
         pure (Signature [st] [BranchSig [OutVar nz (NewTempVar 0)] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+      "u256_is_zero" -> u256Ty >>= isZeroSig
       "u256_sqrt" -> do
         rc <- rangeCheck
         u <- u256Ty
@@ -1236,6 +1243,15 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
               root <- uintOf (if w == U8 then U8 else pred w)
               pure (nonBranch [rc, t] [builtinOut rc, OutVar root (NewTempVar 0)] (SApKnown False))
             "_bitwise" | w /= maxBound -> bitwiseSig t
+            "_try_from_felt252" | w /= maxBound -> do
+              rc <- rangeCheck
+              f <- felt
+              pure
+                ( Signature
+                    [rc, f]
+                    [BranchSig [builtinOut rc, OutVar t (SameAsParam 1)] (SApKnown False), BranchSig [builtinOut rc] (SApKnown False)]
+                    (Just 0)
+                )
             _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
