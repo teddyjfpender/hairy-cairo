@@ -32,6 +32,10 @@ main = runTests
   , emits "typed ranges use native iterator state"
       "fn main(hi: u64) -> u64 { let mut total = 0; for i in 0..hi { total += i; }; total }"
       ["int_range_try_new", "int_range_pop_front"]
+  , emits "dense integer dispatch uses a range-checked enum"
+      ("fn main(x: u8) -> u8 { match x { 4 => 12, 0 => 11, 2 => 9, 1 => 8, "
+      <> "5 => 7, 3 => 3, 6 => 1, _ => 0 } }")
+      ["downcast", "enum_from_bounded_int", "enum_match"]
   , emits "checked increments and decrements trim just the offending endpoint"
       "fn main(x: i16) -> (i16, i16) { (x + 1, x - 1) }"
       ["bounded_int_trim_min", "bounded_int_trim_max", "bounded_int_add", "bounded_int_sub"]

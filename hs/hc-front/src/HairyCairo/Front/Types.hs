@@ -4,7 +4,7 @@
 -- of a structurally duplicatable type. Cairo's Copy and Drop traits still
 -- govern the source program, even when two layouts coincide.
 module HairyCairo.Front.Types
-  ( pattern Named, pattern App, pattern App2
+  ( pattern Named, pattern App, pattern App2, pattern IndexEnum
   , nameText, lastName, tyName, genericName, instantiate, nameOf
   , uint, sint, m31, u96, bounded, circuitType, integerWidth, integerRange, unit, felt, bool, never, usize, rc, gas
   , array, box, option, result, nonzero, panicData, panicResult
@@ -36,6 +36,10 @@ pattern App n x = TyCon (QualName [n]) [GType x]
 pattern App2 :: Text -> Ty -> Ty -> Ty
 pattern App2 n x y = TyCon (QualName [n]) [GType x, GType y]
 
+-- Private representation of the unit-payload enum used for jump tables.
+pattern IndexEnum :: Integer -> Ty
+pattern IndexEnum size = TyCon (QualName ["$index"]) [GConst (ConstInt size)]
+
 unknownSpan :: Span
 unknownSpan = Span 0 0
 
@@ -58,6 +62,8 @@ nameOf _ = ""
 -- recognition of panic results. Corelib integer names differ from Sierra ids.
 tyName :: Ty -> Text
 tyName = \case
+  IndexEnum k -> "index_enum_type<" <> decimal k <> ">"
+  TyCon (QualName ["$parameter", n]) [] -> n
   TyTuple ts -> "(" <> T.intercalate ", " (map tyName ts) <> (if length ts == 1 then "," else "") <> ")"
   TySnapshot t -> "@" <> tyName t
   TyFixedArray t k -> "[" <> tyName t <> "; " <> decimal k <> "]"
@@ -191,6 +197,7 @@ freeTypes = \case
 -- definitions. Generic user declarations use capture-free numeric type ids.
 shape :: Map QualName TypeDecl -> Ty -> Maybe (Bool, [(Text, Ty)])
 shape types = \case
+  IndexEnum k | k >= 2 && k <= 32767 -> Just (True, fields (replicate (fromInteger k) unit))
   TyTuple ts -> Just (False, fields ts)
   TyFixedArray t n | n >= 0 && n <= 32767 -> Just (False, fields (replicate (fromInteger n) t))
   TySnapshot t -> fmap (map (fmap TySnapshot)) <$> shape types t

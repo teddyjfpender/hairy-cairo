@@ -1,6 +1,6 @@
 """Differential tests for the native Cairo frontend on generated, non-corpus programs.
 
-Run python3 -I tools/check_native_generated.py --oracle HC_ORACLE --hs HC_HS.
+Run python3 -I tools/check_native_generated.py --oracle HC_ORACLE --hs HC_HS [--rust HC].
 Both compilers see the exact same freshly generated source. Every accepted case
 also checks CASM parity on the native Sierra and runs both Sierra programs in the
 pinned VM on boundary and seeded runtime inputs, including panic paths.
@@ -137,6 +137,16 @@ def generate(seed: int):
             }}
             """, unary(PRIME - limit, PRIME - limit + 1, 0, limit - 2, limit - 1))
     yield from gas_cases()
+    # Exercise the exact jump-table thresholds, nonmonotonic source order,
+    # a sparse outlier, and capture of the original value in the fallback.
+    for kind, count in (("u8", 6), ("u32", 7), ("i16", 11), ("felt252", 8), ("felt252", 9)):
+        order = list(range(count))
+        rng.shuffle(order)
+        arms = " ".join(f"{n} => {7*n+3}," for n in order)
+        yield Case(f"numeric_match_{kind}_{count}", f"""
+            fn main(x: {kind}) -> {kind} {{
+                match x {{ {arms} 95 => 99, other => other }}
+            }}""", unary(0, 1, count//2, count-1, count, 95, 96, 127))
     yield Case("specialized_loop", """
         fn main(n: u32) -> (u32, u32) {
             let mut x: u32 = 19;
@@ -529,8 +539,14 @@ def check(args, folder, case, metered):
         return 0
     command(args.oracle, "casm", native, "-o", ref_casm, *flags)
     command(args.hs, "compile-sierra", native, "-o", native_casm, *flags, native=True)
-    if casm(ref_casm) != casm(native_casm):
-        raise Failed("backend CASM mismatch")
+    expected_casm = casm(ref_casm)
+    if expected_casm != casm(native_casm):
+        raise Failed("Haskell backend CASM mismatch")
+    if args.rust:
+        rust_casm = here / "rust.casm"
+        command(args.rust, "compile-sierra", native, "-o", rust_casm, *flags, native=True)
+        if expected_casm != casm(rust_casm):
+            raise Failed("Rust backend CASM mismatch")
     panics = 0
     for sample in case.inputs:
         values = [item for n in sample for item in ("--arg", str(n))]
@@ -550,6 +566,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--hs", type=Path, required=True)
+    parser.add_argument("--rust", type=Path, help="also verify Rust CASM on each native program")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--seed", type=int, default=21906)
     parser.add_argument("--only", action="append", help="filter by case-name substring")

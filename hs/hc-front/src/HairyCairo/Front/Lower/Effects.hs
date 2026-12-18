@@ -14,7 +14,7 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Numeric (literalDivisor, unitStep)
+import HairyCairo.Front.Lower.Numeric (jumpTable, literalDivisor, unitStep)
 import HairyCairo.Front.Mono (calls, descendants)
 import HairyCairo.Front.Types
 
@@ -97,6 +97,7 @@ inferEffects metered p = do
 effects :: Expr -> Effects
 effects e = case exprKind e of
   EPanic _ -> (mempty, True)
+  EMatch v arms | Just _ <- jumpTable (exprTy v) arms -> (Set.singleton rc, False)
   ECall (CallExtern q _) _ -> (Set.fromList [rc | lastName q == "bounded_int_guarantee_verify"], False)
   EIntrinsic op _ args ->
     let ty = case args of x : _ -> exprTy x; _ -> exprTy e

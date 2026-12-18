@@ -210,8 +210,22 @@ matchValue lowerArm v arms = do
                   lowerArm body
                 Nothing -> invalid "non-exhaustive enum match"
           enumCase v [arm i | i <- [0 .. length ts - 1]]
+      | Just (cases,rest) <- jumpTable t arms -> do
+          let k = toInteger (length cases)
+              index = bounded 0 (k - 1)
+              table = IndexEnum k
+              dispatch xs = do
+                [i] <- pure xs
+                tag <- one (typed "enum_from_bounded_int" table) [i] table
+                enumCase tag [const (lowerArm body) | body <- cases]
+          split [rc] (Op "downcast" [Type t,Type index]) [v]
+            [([index],dispatch), ([],const (numericMatch t rest))]
       | otherwise -> numericMatch t arms
   where
+    numericMatch t cases@(MatchArmC (PLit _) _ : _)
+      | t == felt = literalCase v cases
+      | Just (_,w) <- integerWidth t, w <= 128 =
+          one (Op "upcast" [Type t,Type felt]) [v] felt >>= \x -> literalCase x cases
     numericMatch _ [] = invalid "non-exhaustive value match"
     numericMatch t (MatchArmC p body : rest) = case p of
       PLit n -> do
@@ -220,6 +234,12 @@ matchValue lowerArm v arms = do
         branchBool cond (lowerArm body) (numericMatch t rest)
       _ | irrefutable p -> bind p v >> lowerArm body
         | otherwise -> refuse "match pattern"
+    literalCase x (MatchArmC (PLit n) body : rest) = do
+      diff <- if n == 0 then pure x else do
+        y <- literalValue felt n
+        one (plain "felt252_sub") [x,y] felt
+      zeroCase diff (lowerArm body) (const (literalCase x rest))
+    literalCase _ cases = numericMatch felt cases
 
 opFor :: Text -> [GenericArgC] -> Build Op
 opFor n gs = Op n <$> traverse genericArgument gs

@@ -2,11 +2,12 @@
 -- verification of every wide-multiply and division guarantee. No arithmetic
 -- is performed on the compiler host except decomposition of source literals.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, literalDivisor, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
+  ( numeric, unitStep, literalDivisor, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, add128, mul128
   ) where
 
 import Control.Monad (foldM, forM_, unless, zipWithM)
 import Data.List (findIndex)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -20,6 +21,28 @@ u128 = uint 128
 u256 = uint 256
 u512 = uint 512
 guarantee = Named "U128MulGuarantee"
+
+-- Match a dense prefix of literals by index. The threshold includes the
+-- out-of-range arm and differs for a full-width felt252 range check. Keep
+-- outliers in source order and never inspect arms past a catch-all.
+jumpTable :: Ty -> [MatchArmC] -> Maybe ([Expr], [MatchArmC])
+jumpTable t arms
+  | t == felt = table 10
+  | Just (_,w) <- integerWidth t, w <= 128 = table 8
+  | otherwise = Nothing
+  where
+    isLiteral (MatchArmC (PLit _) _) = True
+    isLiteral _ = False
+    (numbers,rest) = span isLiteral arms
+    values = Map.fromList [(n,e) | MatchArmC (PLit n) e <- numbers]
+    prefix = takeWhile (\(expected,(n,_)) -> n == expected)
+             (zip [0..] (Map.toAscList (Map.filterWithKey (\k _ -> k >= 0) values)))
+    count = length prefix
+    table threshold
+      | count + 1 >= threshold && count <= 32767 =
+          let outsidePrefix = [arm | arm@(MatchArmC (PLit n) _) <- numbers, n < 0 || n >= toInteger count]
+          in Just (map (snd . snd) prefix, outsidePrefix <> rest)
+      | otherwise = Nothing
 
 -- The endpoint is the only possible overflow when adding or subtracting
 -- one. A trim branch leaves a checked bounded value on the success edge.
