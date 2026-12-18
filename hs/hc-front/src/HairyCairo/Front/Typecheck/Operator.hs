@@ -17,6 +17,7 @@ import HairyCairo.Front.Resolve.Operator qualified as O
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Builtin (borrow, builtin, intrinsic)
+import HairyCairo.Front.Typecheck.Builtin.Signature (checkArgs)
 import HairyCairo.Front.Typecheck.DerivedEq qualified as DerivedEq
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
@@ -40,6 +41,34 @@ binary env sp op x y = case O.binary op of
 -- An explicit trait call names its generic type arguments on the trait
 -- segment. Named arguments and reference markers remain mandatory here.
 explicit :: Env -> Span -> QualName -> S.Path Span -> [S.Arg Span] -> [Expr] -> Maybe (TC Expr)
+explicit env sp q path raw values
+  | QualName ["core","cmp",name] <- q, name `elem` ["min","max","minmax"] = Just $ do
+      checkArgs sp [("a",False),("b",False)] raw
+      case values of
+        [a,b] -> do
+          let t = exprTy a
+          unify sp t (exprTy b)
+          case genericArgs path of
+            [] -> pure ()
+            [arg] -> parseType env arg >>= unify sp t
+            _ -> semError sp "E2163: too many comparison type arguments"
+          require sp "Drop" [t]
+          require sp "Copy" [t]
+          -- Bind both operands before comparing. User functions may
+          -- update state and must each run once, in argument order.
+          i <- newVar
+          j <- newVar
+          let x = Expr t sp (EVar i)
+              y = Expr t sp (EVar j)
+              ordered lo hi = case name of
+                "min" -> lo
+                "max" -> hi
+                _ -> Expr (TyTuple [t,t]) sp (ETuple [lo,hi])
+          cond <- binary env sp S.BGT x y
+          let out = exprTy (ordered x y)
+              selected = Expr out sp (EIf cond (ordered y x) (ordered x y))
+          pure (Expr out sp (ELet (PBind i) a (Expr out sp (ELet (PBind j) b selected))))
+        _ -> semError sp "E2030: expected two comparison arguments"
 explicit env sp q path raw values = do
   op <- O.named q
   pure $ do

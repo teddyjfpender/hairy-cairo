@@ -18,6 +18,8 @@ import Numeric (showHex)
 builtin :: CairoTarget -> Maybe Text -> Text -> Span -> Path Span -> TokenTree Span -> Expansion (Expr Span)
 builtin version source prefix a macro tree = case pathIdents macro of
   ["array"] -> array a prefix <$> arguments DBrack
+  ["get_dep_component"] -> arguments DParen >>= dependent False
+  ["get_dep_component_mut"] -> arguments DParen >>= dependent True
   ["consteval_int"] -> integer a <$> (oneArgument >>= evaluate)
   ["selector"] -> oneArgument >>= \case
     EString _ word -> do
@@ -36,6 +38,22 @@ builtin version source prefix a macro tree = case pathIdents macro of
     oneArgument = arguments DParen >>= \case
       [Arg _ [] (ArgUnnamed value)] -> pure value
       _ -> invalid a "expected one unnamed argument"
+    -- Converting between component states must go through the contract's
+    -- HasComponent implementations. The temporary binds the caller's
+    -- expression once, including for the mutable reference form.
+    dependent mutable = \case
+      [Arg _ mods (ArgUnnamed receiver), Arg _ [] (ArgUnnamed (EPath impl))]
+        | mods == [ModRef | mutable] -> do
+            let temp = prefix <> "contract"
+                suffix = if mutable then "_mut" else ""
+                parameter = if mutable then refArg else arg
+                contract = call a ("HasComponent::get_contract" <> suffix) [parameter receiver]
+                bound = local a [ModMut | mutable] temp Nothing contract
+                member = Segment a (Ident a ("get_component" <> suffix)) Nothing
+                getter = impl {pathSegments = pathSegments impl <> [member]}
+            pure (block a [bound] (EFunctionCall a getter [parameter (variable a temp)]))
+        | mutable -> invalid a "E2200: get_dep_component_mut! requires ref on its first argument"
+      _ -> invalid a "E2200: expected a component state and an implementation path"
 
 -- Arbitrary-precision signed integers. quot/rem truncate toward zero, including
 -- for operands of opposite signs. Field arithmetic enters only after expansion.

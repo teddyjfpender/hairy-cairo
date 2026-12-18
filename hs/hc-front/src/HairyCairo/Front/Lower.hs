@@ -70,7 +70,9 @@ lowerFor target estimate metered core = do
             | otherwise -> assemble ordinary
   reachable (progRoots p) final
 
--- Sierra 1.10 unifies value, snapshot and boxed matching. The type argument
+-- Replace only implicit value and snapshot matches. An explicit extern
+-- such as enum_boxed_match must retain the libfunc named in the source.
+-- Sierra 1.10 also supports boxed dispatch via enum_match_v2. Its type
 -- is the actual input (including the Box or Snapshot), whereas legacy
 -- libfuncs take the inner enum. Select after enum forwarding and before
 -- reference specialization so the registry and every size trial see the
@@ -82,7 +84,7 @@ selectEnums Cairo222 fn = do
   pure fn {lfnBlocks = updated}
   where
     rewrite (LBlock ss (EndMatch (Op op _) [value] arms))
-      | op `elem` ["enum_match","enum_snapshot_match","enum_boxed_match"] =
+      | op `elem` ["enum_match","enum_snapshot_match"] =
           case Map.lookup value (lfnVars fn) of
             Just info -> pure (LBlock ss (EndMatch (typed "enum_match_v2" (lvarTy info)) [value] arms))
             Nothing -> lowError unknownSpan "missing enum input type"

@@ -153,7 +153,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
-	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
+	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) $(HC) $(HC_HS)
 	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX) --corpus $(CORPUS)
 	$(PYTHON) tools/check_starknet.py $(HC_SYNTAX) --hs $(HC_HS) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_entry_costs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
@@ -163,6 +163,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_enum_v2.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK)
 	$(RS_BIN)/hc-backend-bench --rounds 1 $(CORPUS)/*/program.sierra.json > $(SCRATCH)/backend.jsonl
 	$(PYTHON) bench/backend/run.py --upstream-fixtures --binary $(RS_BIN)/hc-backend-bench --rounds 1
+	$(PYTHON) bench/backend/run.py --upstream-fixtures --target-cairo 2.19.6 --rounds 1
 	$(PYTHON) tools/check_cairo.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_ir.py $(HC) $(HC_HS) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_native_floor.py

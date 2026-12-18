@@ -4,6 +4,35 @@ The same compiler paths handle ordinary Sierra and Starknet. Starknet adds a
 map of fixed entry budgets. No code dispatches on a contract name, selector,
 benchmark name or input hash. Pins are used by this harness only.
 
+## Versioned benchmark after the gas and AP changes
+
+The [raw runs](results/dispatch) use a6c5c87's lowering on the same Apple
+M5 Max, with separately linked 2.19.6 and 2.22.0 upstream backends. The
+first pass ran each of these suites once. Each row includes all 20 pairs
+for every input. The inventory and the two compilers' outputs were checked
+before timing.
+
+| Cairo | Input | Stock ms | Rust ms | Less time | Lower median | Pairs won |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2.19.6 | [Starknet](results/dispatch/2.19.6-0.jsonl) | 63.648 | 39.634 | 37.73% | 17/17 | 340/340 |
+| 2.22.0 | [Starknet](results/dispatch/2.22.0-0.jsonl) | 54.804 | 37.204 | 32.11% | 17/17 | 340/340 |
+| 2.22.0 | [Ekubo](results/dispatch/2.22.0-ekubo.jsonl) | 202.462 | 131.271 | 35.16% | 11/11 | 220/220 |
+| 2.22.0 | [Corpus](results/dispatch/2.22.0-corpus.jsonl) | 35.564 | 21.183 | 40.44% | 100/100 | 1,994/2,000 |
+
+The next three passes ran as other builds were active. All 17 medians
+remained lower in each run. Including the first pass gives 1,342/1,360
+individual wins at 2.19.6 and 1,330/1,360 at 2.22.0. A single clean sweep
+cannot guarantee a faster result on every invocation.
+
+| Repeat | 2.19.6 wins | 2.22.0 wins |
+| --- | ---: | ---: |
+| 1 | [334/340](results/dispatch/2.19.6-1.jsonl) | [320/340](results/dispatch/2.22.0-1.jsonl) |
+| 2 | [329/340](results/dispatch/2.19.6-2.jsonl) | [331/340](results/dispatch/2.22.0-2.jsonl) |
+| 3 | [339/340](results/dispatch/2.19.6-3.jsonl) | [339/340](results/dispatch/2.22.0-3.jsonl) |
+
+All timings measure metered backend compilation. Equal executable words
+and hints give no reason to expect lower gas or proving costs.
+
 ## Cairo 2.19.6 baseline
 
 These [raw paired timings](results/2.19.6) were collected on 18 December 2026
@@ -78,17 +107,22 @@ line 60.
 
 ## Reproduce
 
-At the baseline revision use make setup followed by make rs hs lean. Supply
+Use `make setup` followed by `make corpus hs lean`. Supply
 your own Scarb artifacts for any set of contracts. The optional Ekubo pins
 refer to [this source revision](https://github.com/EkuboProtocol/starknet-contracts/tree/195e0c0df5f9f751f51395d1854b5259a7b0a0b0)
-built with Scarb 2.19.0 using scarb build. Contract files are external.
+built with Scarb 2.22.0 for the [current profile](profiles/2.22.0/ekubo.json)
+or Scarb 2.19.0 for the [historical one](ekubo.json). Contract files are
+external. Use the matching class pairs produced by `scarb build`.
 
 ~~~sh
 python3 -I bench/backend/run.py
 python3 -I bench/backend/run.py --workloads bench/programs
 python3 -I bench/backend/run.py --upstream-fixtures --verbose
+python3 -I bench/backend/run.py --target-cairo 2.19.6 --upstream-fixtures --verbose
+python3 -I bench/backend/run.py --read bench/backend/results/dispatch/2.22.0-0.jsonl \
+  --pins bench/backend/profiles/2.22.0/starknet.json --rounds 20 --target-cairo 2.22.0
 python3 -I bench/backend/run.py --classes "$CLASSES" --export-dir build/external \
-  --out build/external.jsonl --pins bench/backend/ekubo.json
+  --out build/external.jsonl --pins bench/backend/profiles/2.22.0/ekubo.json
 python3 -I bench/backend/run.py --read bench/backend/results/2.19.6/starknet.jsonl \
   --pins bench/backend/starknet.json --verbose
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"

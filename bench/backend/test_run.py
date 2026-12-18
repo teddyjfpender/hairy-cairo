@@ -48,6 +48,13 @@ class Benchmark(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.validate([self.row, dict(self.row, name="new", cairo="2.22.0")])
 
+    def test_replay_requires_requested_release_and_rounds(self):
+        self.assertEqual(2, run.validate([self.row], rounds=2, target="2.19.6"))
+        with self.assertRaises(ValueError):
+            run.validate([self.row], rounds=1, target="2.19.6")
+        with self.assertRaises(ValueError):
+            run.validate([self.row], rounds=2, target="2.22.0")
+
     def test_wrong_dimensions(self):
         for key, value in (("name", ""), ("words", -2), ("entry_statements", False),
                            ("sierra_sha256", "a" * 63), ("field_sha256", "x" * 64)):
