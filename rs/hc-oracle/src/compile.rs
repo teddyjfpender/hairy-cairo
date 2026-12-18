@@ -58,7 +58,7 @@ pub fn cairo_to_sierra_with(path: &Path, corelib_src: &Path, gas: bool) -> Resul
 
 /// Upstream's `setup_single_file_project` (`cairo-lang-compiler-2.19.6/src/project.rs`) with the
 /// crate rooted at [`VIRTUAL_ROOT`] and the file's content supplied as an override.
-fn mount_single_file(db: &mut RootDatabase, path: &Path) -> Result<CrateInput> {
+pub(crate) fn mount_single_file(db: &mut RootDatabase, path: &Path) -> Result<CrateInput> {
     let stem = path
         .file_stem()
         .and_then(|s| s.to_str())

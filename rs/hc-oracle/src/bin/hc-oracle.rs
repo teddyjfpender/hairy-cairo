@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use hc_oracle::{casm, certificate, compile, corelib, libfuncs, run, sierra};
+use hc_oracle::{casm, certificate, compile, corelib, libfuncs, lowered, run, sierra};
 
 #[derive(Debug, Parser)]
 #[command(about = "Upstream cairo-lang 2.19.6 as an oracle")]
@@ -24,6 +24,15 @@ enum Command {
         #[arg(long)]
         text: Option<PathBuf>,
         /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
+        #[arg(long)]
+        corelib: Option<PathBuf>,
+    },
+    /// Dump upstream's final lowered IR of a .cairo file as `hc-lir/v1` JSON (the Sierra
+    /// generator's input; see `hc_oracle::lowered`).
+    Lowered {
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
@@ -89,6 +98,10 @@ fn main() -> Result<()> {
             if let Some(text) = text {
                 write(&text, &program.to_string())?;
             }
+        }
+        Command::Lowered { source, output, corelib } => {
+            let corelib = corelib::resolve(corelib)?;
+            lowered::write_dump(&source, &corelib, &output)?;
         }
         Command::Casm { sierra: input, output } => {
             let program = sierra::read_json(&input)?;
