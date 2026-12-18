@@ -7,9 +7,9 @@ proof_scope = "external_dictionary"
 notes = "dictGetImpl_sound checks the key, returned heap cell and three-cell advance. Identifying the previous value requires Dictionary.Contract on the actual access history."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/felt252_dict.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/felt252_dict.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252_dict.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

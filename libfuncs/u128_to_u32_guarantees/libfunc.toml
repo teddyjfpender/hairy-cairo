@@ -7,9 +7,9 @@ proof_scope = "deferred"
 notes = "wordWitnessImpl_sound checks the three division equations. Four consecutive verifiers of the exact tokens in order prove the unique little-endian decomposition. A complete program may instead export a block to checked BLAKE callers. Direct entry requires the external_boxed_guarantee condition of ADR 0034. Other uses remain unclaimed."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/bounded_int.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/bounded_int.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/mod.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

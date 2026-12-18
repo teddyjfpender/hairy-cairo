@@ -7,9 +7,9 @@ proof_scope = "deferred"
 notes = "mulWitnessImpl_sound binds both limbs to their token. Verify that exact token immediately or after one claimed drop of an ordinary result limb. Chain.strengthen and check_sound establish the full product."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned128.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned128.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned128.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned128.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

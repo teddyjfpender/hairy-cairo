@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Secant"
 notes = "Verifies both heap reads and the secant or identity branch. On a successful initialize, add and finalize sequence, CurveProof.roundtrip recovers the original point independently of the chosen offset."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/ec.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/ec.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/ec.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/ec.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

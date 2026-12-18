@@ -7,9 +7,9 @@ proof_scope = "external_air"
 notes = "builtinImpl_sound proves the three-cell record and pointer advance. The hash function is conditional on the external builtin segment contract."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/pedersen.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/pedersen.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/pedersen.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/pedersen.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

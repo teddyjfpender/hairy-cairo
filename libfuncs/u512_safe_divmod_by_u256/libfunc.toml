@@ -7,9 +7,9 @@ proof_scope = "deferred"
 notes = "quadDivImpl_sound checks all four carry equations, comparison and the cross term. Five exact product verifiers in result order or its reverse, optionally after dropping the unused result, prove natural quotient and remainder."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned512.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned512.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned512.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned512.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

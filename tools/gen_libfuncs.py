@@ -1,4 +1,4 @@
-"""Generate one `libfuncs/<id>/` directory per generic libfunc of upstream cairo-lang 2.19.6.
+"""Generate one `libfuncs/<id>/` directory per generic libfunc of the active upstream cairo-lang release.
 
 The id list comes from the upstream API (`CoreLibfunc::supported_ids()`, via
 `hc-oracle libfuncs`); each id's defining source file is located by searching the pinned upstream

@@ -7,9 +7,9 @@ proof_scope = "allocation"
 notes = "blakeImpl_sound checks all message and state words, the counter and the exact eight-word result. Address choice, non-nullness and freshness remain external."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/blake.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/blake.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/blake.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/blake.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

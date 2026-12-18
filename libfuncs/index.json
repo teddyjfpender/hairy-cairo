@@ -1,8 +1,8 @@
 {
-  "upstream": "cairo-lang-sierra 2.19.6",
+  "upstream": "cairo-lang-sierra 2.22.0",
   "source": "CoreLibfunc::supported_ids() via `hc-oracle libfuncs`",
   "regenerate": "make libfuncs",
-  "count": 287,
+  "count": 288,
   "ids": [
     "add_circuit_input",
     "alloc_local",
@@ -79,6 +79,7 @@
     "enum_from_bounded_int",
     "enum_init",
     "enum_match",
+    "enum_match_v2",
     "enum_snapshot_match",
     "eval_circuit",
     "felt252_add",
