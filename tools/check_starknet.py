@@ -774,11 +774,12 @@ pub mod Tables {
         row.child.count.write(11);
         row.child.entries.write(2, 73);
         state.first.count.write(51);
+        let view: starknet::storage::StoragePath<Container> = row.into();
         let k = core::pedersen::pedersen(selector!("cells"), 7);
         let key = core::pedersen::pedersen(k, selector!("size"));
         let slot = storage_address_from_base(storage_base_address_from_felt252(key));
         let value = storage_read_syscall(0, slot).unwrap_syscall();
-        (row.row.count.read(), row.child.count.read(), row.child.entries.read(2),
+        (view.row.count.read(), view.child.count.read(), view.child.entries.read(2),
          state.rows.entry(8).row.count.read(), state.first.count.read(), value)
     }
 }

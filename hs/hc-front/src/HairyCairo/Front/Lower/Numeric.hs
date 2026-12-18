@@ -233,6 +233,11 @@ convert target v ok no = do
       signedWidth x = case integerWidth x of Just (True,_) -> True; _ -> False
   case (src,target) of
     _ | src == target -> ok v
+    -- The storage path's generic argument is a marker. The hash state is
+    -- carried intact when switching views, including Mutable<T> to T.
+    (TyCon family [GType _],TyCon other [GType _])
+      | family == other && family == QualName ["core","starknet","storage","StoragePath"] ->
+          deconstruct v >>= construct target >>= ok
     (App "NonZero" t, _) | t == target -> one (typed "unwrap_non_zero" t) [v] t >>= ok
     (_,App "NonZero" t) | t == src -> zeroCase v no ok
     (_,Named "qm31") | src == m31 -> direct "qm31_from_m31"

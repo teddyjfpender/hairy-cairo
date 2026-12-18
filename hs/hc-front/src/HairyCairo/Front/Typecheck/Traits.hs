@@ -305,6 +305,8 @@ builtinWitness program q args = case (lastName q, args) of
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
+  ("Into", [GType (TyCon family [GType _]), GType (TyCon other [GType _])])
+    | family == other && family == QualName ["core","starknet","storage","StoragePath"] -> True
   ("Into", [GType input, GType output]) -> input == output && Set.null (freeTypes input)
   ("HashStateTrait", [GType state]) -> state `elem` [App "PedersenState" felt, Named "PoseidonState"]
   (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
