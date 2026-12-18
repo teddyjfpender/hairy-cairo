@@ -52,6 +52,9 @@ def gas_cases():
          felt, felt, "square(x) + 3"),
         ("box", "#[inline(never)] fn first(x: Box<(u32,u64)>) -> u32 { let (a,_) = x.unbox(); a }",
          small, small, "first(BoxTrait::new((x,5)))"),
+        ("inline", "#[inline(always)] fn combine(a: felt252, b: felt252) -> felt252 { a*b + b }",
+         felt, felt, "combine(x, 7)"),
+        ("inline_small", "fn twice(x: felt252) -> felt252 { x+x }", felt, felt, "twice(x) + 2"),
         ("branch", "", felt, felt, "if x == 0 { 5 } else { 9 }"),
         ("branch_work", "", felt, felt, "if x == 0 { 5 } else { x*x + x + 9 }"),
         ("u32_add", "", small, small, "x + 1"),
@@ -365,6 +368,67 @@ def generate(seed: int):
             (y, s)
         }""", unary(0, 1, 31, PRIME - 1))
 
+    yield Case("inline_alias", """
+        #[inline]
+        fn mix(ref x: felt252, y: felt252, ref z: felt252) -> felt252 {
+            let previous = x;
+            x = y + z;
+            z = previous * x;
+            x - z
+        }
+        fn main(x: felt252, y: felt252) -> (felt252, felt252, felt252, felt252) {
+            let mut a = x;
+            let mut b = y;
+            let p = mix(ref a, x + 3, ref b);
+            let q = mix(ref b, p, ref a);
+            (p, q, a, b)
+        }""", ((0, 0), (7, 19), (PRIME - 1, PRIME - 2)))
+    yield Case("inline_shadow", """
+        #[inline(always)]
+        fn rotate<T>(pair: (T, T)) -> (T, T) {
+            let (a, b) = pair;
+            (b, a)
+        }
+        fn main(a: u32, b: u32) -> (u32, u32, u32) {
+            let (x, y) = rotate((a, b));
+            let (a, y) = rotate((y, a + x));
+            (a, y, x)
+        }""", ((0, 0), (3, 9), (2**32 - 1, 1), (2**32 - 2, 1)))
+    yield Case("inline_control", """
+        #[inline(always)]
+        fn shift(x: u8) -> u8 {
+            if x == 0 { return 53; } else { x + 1 }
+        }
+        #[inline]
+        fn outer(x: u8) -> u8 { shift(x) + shift(x / 2) }
+        fn main(x: u8) -> (u8, u8) { (outer(x), shift(0)) }
+        """, unary(0, 1, 2, 100, 169, 170, 254, 255))
+    yield Case("inline_move", """
+        #[inline(always)]
+        fn push(ref values: Array<u32>, x: u32) { values.append(x + 1); }
+        fn main(x: u32) -> (u32, u32) {
+            let mut values = array![];
+            push(ref values, 2);
+            push(ref values, x);
+            (*values.at(0), *values.at(1))
+        }""", unary(0, 1, 3, 2**32 - 2, 2**32 - 1))
+    yield Case("static_box_mix", """
+        #[derive(Drop)]
+        enum Num { Small: u16, Pair: (u8, u64), Zero }
+        #[inline(never)]
+        fn get(x: Box<Num>) -> u64 {
+            match x.unbox() {
+                Num::Small(n) => n.into(),
+                Num::Pair(pair) => { let (a, b) = pair; a.into() + b },
+                Num::Zero => 0,
+            }
+        }
+        fn main(x: u64) -> (u64, u64, u64, u64) {
+            let b = BoxTrait::new((x, x + 1));
+            let (first, second) = b.unbox();
+            (get(BoxTrait::new(Num::Small(7))), get(BoxTrait::new(Num::Pair((1, 55)))),
+             get(BoxTrait::new(Num::Zero)), second - first)
+        }""", unary(0, 1, 100, 2**64 - 1))
     negatives = {
         "bad_inline_policy": "#[inline(sometimes)] fn main() {}",
         "bad_inline_repeat": "#[inline] #[inline(never)] fn main() {}",

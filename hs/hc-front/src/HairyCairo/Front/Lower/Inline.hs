@@ -13,15 +13,22 @@ import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
 import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
+import HairyCairo.Front.Types (nameText, unknownSpan)
 
 -- Keep declarations in breadth-first discovery order. Only non-generic
 -- source roots are mandatory. Specialized callees, loop bodies, generated
 -- trait methods and panic helpers are emitted on their first live use.
-reachable :: [QualName] -> LProgram -> LProgram
-reachable [] program = program
-reachable roots program = program {lprogFunctions = walk Set.empty (Seq.fromList roots)}
+reachable :: [QualName] -> LProgram -> Either FrontError LProgram
+reachable [] program = pure program
+reachable roots program
+  | Map.size allFns /= length (lprogFunctions program) =
+      lowError unknownSpan "duplicate function after call expansion"
+  | otherwise = do
+      live <- walk Set.empty (Seq.fromList roots)
+      pure program {lprogFunctions = live}
   where
     allFns = Map.fromList [(lfnName f,f) | f <- lprogFunctions program]
     references (LBlock ss end) =
@@ -30,13 +37,13 @@ reachable roots program = program {lprogFunctions = walk Set.empty (Seq.fromList
             _ -> []
       in [q | Op _ args <- ops, UserFn q <- args]
     walk done pending = case Seq.viewl pending of
-      Seq.EmptyL -> []
+      Seq.EmptyL -> pure []
       q Seq.:< rest | Set.member q done -> walk done rest
                     | Just f <- Map.lookup q allFns ->
                          let uses = concat [references b | bid <- blockOrder f,
                                             Just b <- [Map.lookup bid (lfnBlocks f)]]
-                         in f : walk (Set.insert q done) (rest <> Seq.fromList uses)
-                    | otherwise -> walk (Set.insert q done) rest
+                         in (f :) <$> walk (Set.insert q done) (rest <> Seq.fromList uses)
+                    | otherwise -> lowError unknownSpan ("missing reachable function " <> nameText q)
 
 patternVars :: Pattern -> Set VarId
 patternVars pat = case pat of

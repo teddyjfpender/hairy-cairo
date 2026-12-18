@@ -7,10 +7,8 @@ module HairyCairo.Front.Lower
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
-import Data.List (find, nub)
-import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust)
-import Data.Set qualified as Set
+import Data.List (find)
+import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -20,9 +18,10 @@ import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Placement (joinFailures, threadEnums, threadProducts)
-import HairyCairo.Front.Lower.Specialize (specializeCalls)
+import HairyCairo.Front.Lower.Specialize (foldScalars, specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
@@ -37,28 +36,31 @@ lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Eith
 lowerWithEstimator estimate metered core = do
   typedProgram <- derive core
   p <- inferEffects metered (liftLoops typedProgram)
-  let names = Set.fromList . map fnName . progFns
-      loops = names p Set.\\ names typedProgram
-      compile fn = do
+  let compile fn = do
         (lowered,panics) <- lowerFn p fn (tailExpression (fnBody fn))
         let shared = joinFailures (threadEnums (threadProducts p lowered))
         pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
       assemble pairs = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers p (concat requests)
-        -- Discover outlined helpers in emitted block order. Lowering a
-        -- conditional may have built its failure block before its continuation.
-        let outlined = Map.fromList [(lfnName f,f) | f <- helpers]
-            calls = [q | f <- fns, bid <- blockOrder f
-                       , Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks f)]
-                       , Invoke (Op "function_call" [UserFn q]) _ _ <- ss
-                       , Map.member q outlined]
-            ordered = [f | q <- nub (calls <> map lfnName helpers), Just f <- [Map.lookup q outlined]]
-        LProgram (progTypes p) <$> linearise p (fns <> ordered)
-  lowered <- case estimate of
-    Nothing -> traverse compile (progFns p)
-    Just measure -> specializeCalls (either (const Nothing) measure . assemble) compile loops (progFns p)
-  assemble lowered
+        LProgram (progTypes p) <$> linearise p (fns <> helpers)
+      price body = estimate >>= (\measure -> measure body)
+  -- The original functions must be linear even when an expansion would
+  -- remove their only use of an argument. Inlining an empty function must
+  -- never turn a use-after-move into an accepted program.
+  base <- traverse compile (progFns p)
+  checked <- assemble base
+  let expanded = inlineCalls foldScalars (fromMaybe [] (price checked)) (progFns p)
+  ordinary <- if expanded == progFns p then pure base else traverse compile expanded
+  let measured trial = either (const Nothing) price (assemble trial)
+      specialized = case estimate of
+        Nothing -> Nothing
+        Just _ -> specializeCalls measured compile expanded ordinary
+  final <- case specialized of
+    Just bodies -> assemble bodies
+    Nothing | expanded == progFns p -> pure checked
+            | otherwise -> assemble ordinary
+  reachable (progRoots p) final
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).

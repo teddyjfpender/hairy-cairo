@@ -69,6 +69,17 @@ main = runTests
       ["array_append", "array_snapshot_pop_front", "u64_try_from_felt252"]
   , unit "formatted panic uses the same native Core pipeline"
       (isRight (compileSource "fn main(x: u128) { panic!(\"{}\", x); }" True))
+  , unit "explicit inline leaves no call" (case compileSource
+      ("#[inline(always)] fn twice(x: felt252) -> felt252 { x + x } "
+      <> "fn main(x: felt252) -> felt252 { twice(x) }") True of
+        Right p -> "function_call" `notElem` operations p
+        Left _ -> False)
+  , emits "explicit no-inline keeps the call"
+      ("#[inline(never)] fn twice(x: felt252) -> felt252 { x + x } "
+      <> "fn main(x: felt252) -> felt252 { twice(x) }") ["function_call"]
+  , rejects "inlining cannot erase an array move"
+      ("#[inline(always)] fn consume(x: Array<u32>) {} "
+      <> "fn main() -> u32 { let a = array![1]; consume(a); a.len() }")
   , rejects "inline arguments are validated" "#[inline(sometimes)] fn main() {}"
   , rejects "inline policy cannot be duplicated" "#[inline(never)] #[inline] fn main() {}"
   , rejects "always-inline recursion"

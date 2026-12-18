@@ -2,14 +2,13 @@
 -- candidate per distinct literal tuple at its incoming call sites. A
 -- recursive continuation may retain only a strict subset of those facts,
 -- so changing counters cannot generate an unbounded sequence of instances.
-module HairyCairo.Front.Lower.Specialize (specializeCalls) where
+module HairyCairo.Front.Lower.Specialize (specializeCalls, foldScalars) where
 
 import Data.Functor.Identity (Identity (..))
 import Data.List (foldl')
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isNothing)
-import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -90,6 +89,9 @@ knownCondition (Expr _ _ (EIntrinsic op _ [a,b])) | exprTy a == exprTy b = do
     _ -> Nothing
 knownCondition _ = Nothing
 
+foldScalars :: Expr -> Expr
+foldScalars = simplify Map.empty
+
 simplify :: Known -> Expr -> Expr
 simplify known e = arithmetic $ case exprKind e of
   EVar v | Just n <- Map.lookup v known -> e {exprKind = ELit n}
@@ -163,9 +165,8 @@ dynamic choice args =
   in fixed <> [v | (v,Nothing) <- zip actual choice]
 
 specializeCalls :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lowered)
-                -> Set QualName -> [FnDecl] -> Either FrontError [Lowered]
-specializeCalls measure lower loops fns = do
-  base <- traverse lower fns
+                -> [FnDecl] -> [Lowered] -> Maybe [Lowered]
+specializeCalls measure lower fns base =
   let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, fnInline fn /= InlineNever]
       requests parent f = Set.fromList
         [key | LBlock ss _ <- Map.elems (lfnBlocks f), s <- ss, Just key <- [site declarations parent f s]]
@@ -207,8 +208,5 @@ specializeCalls measure lower loops fns = do
       visit parent (f,panics) =
         let block b = b {lblockStmts = map (rewrite parent f) (lblockStmts b)}
         in (f {lfnBlocks = fmap block (lfnBlocks f)},panics)
-      helpers = [(q, visit (Just key) body) | (key@(q,_),body) <- Map.toDescList fresh]
-      assemble pair@(f,_) =
-        [body | (q,body) <- helpers, q == lfnName f, Set.member q loops] <> [visit Nothing pair]
-      other = [body | (q,body) <- helpers, Set.notMember q loops]
-  pure (if Map.null fresh then base else concatMap assemble base <> other)
+      helpers = [visit (Just key) body | (key,body) <- Map.toAscList fresh]
+  in if Map.null fresh then Nothing else Just (map (visit Nothing) base <> helpers)
