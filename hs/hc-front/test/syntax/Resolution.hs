@@ -84,7 +84,8 @@ project dir = do
         table <- first show (collectWithCorelib lib crate)
         plus <- first show (resolvePath table ["app", "child"] (Span 0 0) ["plus"])
         viaPrelude <- first show (resolvePath table ["app"] (Span 0 0) ["Hidden"])
-        pure (crateFeatures crate == Set.singleton "negative_impls" && length (sourceRoots crate) == 2 && plus == ["math", "private", "f"]
+        pure (crateFeatures crate == Set.singleton "negative_impls" && length (sourceRoots crate) == 2
+              && length (projectSources crate) == 5 && plus == ["math", "private", "f"]
               && rootFns table == map QualName [["app", "main"], ["app", "child", "f"]]
               && viaPrelude == ["core", "Hidden"] && isJust (lookupSignature table (QualName viaPrelude))
               && Map.notMember (QualName viaPrelude) (items table))

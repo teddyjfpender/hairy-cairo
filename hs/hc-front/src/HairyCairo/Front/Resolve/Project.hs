@@ -5,6 +5,7 @@ module HairyCairo.Front.Resolve.Project
   ( loadProject
   , loadProjectWith
   , sourceRoots
+  , projectSources
   ) where
 
 import Control.Monad (forM, unless, when)
@@ -98,7 +99,7 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
             _ -> problem "expected a named Cairo crate root directory"
           case crates of
             [] -> problem "missing [crate_roots] in cairo_project.toml"
-            (_, main) : rest -> pure main {crateDependencies = Map.fromList rest}
+            (_, main) : rest -> pure main {crateDependencies = Map.fromList rest, crateManifests = [root]}
         "Scarb.toml" -> do
           fields <- manifest root
           name <- maybe (unavailable "expected a Scarb package with [package].name") pure
@@ -120,7 +121,7 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
           libraries <- forM names $ \n -> case localPath n of
             Just dir -> (n,) <$> load active True (base </> T.unpack dir)
             Nothing -> unavailable ("expected local path dependency for " <> n)
-          pure main {crateDependencies = Map.fromList libraries, crateFeatures = features}
+          pure main {crateDependencies = Map.fromList libraries, crateFeatures = features, crateManifests = [root]}
         "lib.cairo" -> do
           let stem = takeFileName (if isDirectory then target else base)
           library (T.pack stem) "2023_01" root
@@ -144,3 +145,11 @@ manifest file = do
 -- | All package roots in deterministic dependency order.
 sourceRoots :: Crate a -> [FilePath]
 sourceRoots crate = concatMap sourceRoots (Map.elems (crateDependencies crate)) ++ [crateRoot crate]
+
+-- | Every manifest and source file read by this compilation, including
+-- dependencies. This allows the CLI to reject colliding output paths.
+projectSources :: Crate a -> [FilePath]
+projectSources = Set.toAscList . paths
+  where
+    paths crate = Set.fromList (crateRoot crate : crateManifests crate <> map fst (Map.elems (crateModules crate)))
+                  <> foldMap paths (crateDependencies crate)
