@@ -20,6 +20,40 @@ private theorem lift_mul (x y : Nat) : lift (x * y) = lift x * lift y := by
   apply Fin.ext
   rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.mul_mod]
 
+/-- The value placed in the true arm's range check cell. This is also
+the constraint used to bound the remainder of a division hint. -/
+theorem guard_true {v k : Nat} (hv : v < 2^128) (hk : k ≤ 2^128) :
+    (lift v + lift (2^128-k)).val < 2^128 ↔ v < k := by
+  have hp := two_pow_251_lt_PRIME
+  have hv' : (lift v).val = v := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+  have hk' : (lift (2^128-k)).val = 2^128-k := by
+    rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+  rw [Felt.val_add, hv', hk', Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- A negative difference wraps far above the range check limit. The
+fallback arm is possible exactly when the fast arm is not. -/
+theorem guard_false {v k : Nat} (hv : v < 2^128) (hk : 0 < k) (hu : k ≤ 2^128) :
+    (lift v + Felt.ofInt (-(k : Int))).val < 2^128 ↔ k ≤ v := by
+  have hp := two_pow_251_lt_PRIME
+  have hv' : (lift v).val = v := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+  rw [Felt.val_add, hv', Felt.val_ofInt_of_neg (by omega) (by omega), PRIME_eq]
+  omega
+
+/-- Both operands of the guard fit in the comparison domain even when
+the original source would panic on its first iteration. -/
+theorem top_fits {s b n : Nat} (hs : s < 2^64) (hb : b < 2^64) (hn : n < 2^64) :
+    s*(n-1)+b < 2^128 := by
+  have := Nat.mul_le_mul (show s ≤ 2^64-1 by omega) (show n-1 ≤ 2^64-1 by omega)
+  omega
+
+/-- The division in the length threshold is evaluated at compile time. -/
+theorem length_limit {n d w : Nat} (hd : 0 < d) :
+    n < (2^w-1)/d+1 ↔ n*d < 2^w := by
+  rw [Nat.lt_succ_iff, Nat.le_div_iff_mul_le hd]
+  have h : 0 < 2^w := Nat.pow_pos (by decide)
+  omega
+
 /-- Sum over the half-open range starting at zero. -/
 def total (f : Nat → Nat) : Nat → Nat
   | 0 => 0
