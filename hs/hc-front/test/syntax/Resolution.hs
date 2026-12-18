@@ -124,6 +124,7 @@ traits = and
   , isRight (check ["associated_item_constraints"] (convert <> constrained "T"))
   , isLeft (check ["associated_item_constraints"] (convert <> constrained "u64"))
   , rejects (identity <> negative)
+  , isLeft (check ["negative_impls"] (identity <> "fn invoke<T, -Identity<T>>(x:T) -> T { x } " <> entry))
   , isRight (check ["negative_impls"] (identity <> negative))
   , isLeft (check ["negative_impls"] (single <> negative))
   ]
@@ -136,7 +137,7 @@ traits = and
     convert = "trait Convert<T> { type Out; fn convert(self:T) -> Self::Out; } impl Id<A> of Convert<A> { type Out = A; fn convert(self:A) -> A { self } } "
     entry = "fn main() -> u32 { invoke(7_u32) }"
     constrained out = "fn invoke<T, impl I:Convert<T>[Out: " <> out <> "]>(x:T) -> T { I::convert(x) } " <> entry
-    negative = "fn invoke<T, -Identity<T>>(x:T) -> T { x } " <> entry
+    negative = "trait Marker<T> { fn read(self:T) -> T; } impl None<T,-Identity<T>> of Marker<T> { fn read(self:T) -> T { self } } fn main() -> u32 { 7_u32.read() }"
     accepts = isRight . check []
     rejects = isLeft . check []
     check flags source = do

@@ -1,0 +1,337 @@
+"""Differential checks for native Cairo packages, trait dispatch and field updates.
+
+Usage: python3 -I tools/check_projects.py HC_ORACLE HC_HS [--jobs 2]
+
+Each fixture is materialized outside the checkout. The pinned frontend and
+independent native compiler both read the same Cairo sources. Local Scarb
+packages have an equivalent cairo_project.toml for the pinned oracle. The
+oracle must compile each positive case and execute its main function with
+the expected output. Invalid inputs must produce actual compiler diagnostics.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from typing import Iterator
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import UPSTREAM_VERSION  # noqa: E402
+
+CACHE = Path.home() / ".cache" / "hairy-cairo" / f"cairo-{UPSTREAM_VERSION}" / "corelib" / "src"
+
+
+@dataclass(frozen=True)
+class Project:
+    name: str
+    source: str
+    expected: tuple[int, ...] | None = None
+    files: dict[str, str] = field(default_factory=dict)
+    features: tuple[str, ...] = ()
+    config: str = ""
+    edition: str = "2024_07"
+    unmetered: tuple[int, ...] | None = None
+    indexed: bool = False
+    scarb: bool = False
+
+
+def packages() -> Iterator[Project]:
+    yield Project("modules/forward", """
+        use operations::double;
+        mod operations;
+        fn main() -> u32 { double(11) }
+    """, (22,), {"src/operations.cairo": "pub fn double(x:u32) -> u32 { x + x }"})
+    yield Project("modules/reexport", """
+        use api::{number as x, sum};
+        pub mod parts { pub mod numbers; }
+        mod api { pub use super::parts::numbers::{self as number, add as sum}; }
+        fn main() -> u32 { sum(x::VALUE, 3) }
+    """, (13,), {"src/parts/numbers.cairo": "pub const VALUE: u32 = 10; pub fn add(a:u32,b:u32) -> u32 { a+b }"})
+    yield Project("modules/redirect", """
+        #[path("support/math.cairo")]
+        mod local;
+        fn main() -> u32 { local::square(11) }
+    """, (121,), {"src/support/math.cairo": "pub(crate) fn square(x:u32) -> u32 { x*x }"})
+    yield Project("modules/wildcard", """
+        mod inner { pub fn get() -> u32 { 13 } }
+        mod visible { pub use super::inner::*; }
+        use visible::*;
+        fn main() -> u32 { get() }
+    """, (13,))
+    yield Project("modules/gas_cfg", """
+        #[cfg(test)] mod nonexistent;
+        #[cfg(not(gas: "disabled"))] fn mode() -> u32 { 4 }
+        #[cfg(gas: "disabled")] fn mode() -> u32 { 5 }
+        fn main() -> u32 { mode() }
+    """, (4,), unmetered=(5,))
+    yield Project("modules/prelude", """
+        use core::array::{ArrayTrait as NativeArray, Array as Storage};
+        fn main() -> u32 {
+            let mut values: Storage<u32> = NativeArray::new();
+            values.append(97); values.pop_front().unwrap()
+        }
+    """, (97,), indexed=True)
+    yield Project("modules/enum_alias", """
+        mod flags { #[derive(Copy, Drop)] pub enum Value { Number: u32, Empty } }
+        use flags::Value::{Number as N, Empty};
+        fn read(v:flags::Value) -> u32 { match v { N(n) => n, Empty => 0 } }
+        fn main() -> u32 { read(N(17)) + read(Empty) }
+    """, (17,))
+    dep_source = "pub fn triple(x:u32) -> u32 { x * 3 }"
+    dep_config = """
+        [config.override.app]
+        edition = "2024_07"
+        [config.override.app.dependencies]
+        arithmetic = { discriminator = "arithmetic" }
+    """
+    dep_files = {
+        "deps/arithmetic/src/lib.cairo": dep_source,
+        "deps/arithmetic/Scarb.toml": '[package]\nname = "arithmetic"\nedition = "2024_07"\nversion = "1.0.0"\n',
+        "Scarb.toml": '[package]\nname = "app"\nversion = "1.0.0"\nedition = "2024_07"\n'
+                      '[dependencies]\narithmetic = { path = "deps/arithmetic" }\n',
+    }
+    for scarb in (True, False):
+        label = "scarb_path" if scarb else "crate_roots"
+        yield Project("modules/" + label, "use arithmetic::triple; fn main() -> u32 { triple(14) }",
+                      (42,), dep_files, config=dep_config, scarb=scarb)
+    yield Project("reject/unlisted_dependency", "use arithmetic::triple; fn main() -> u32 { triple(10) }",
+                  files=dep_files)
+    yield Project("reject/crate_private", "use arithmetic::triple; fn main() -> u32 { triple(10) }",
+                  files={**dep_files, "deps/arithmetic/src/lib.cairo": dep_source.replace("pub ", "pub(crate) ")},
+                  config=dep_config, scarb=True)
+    yield Project("reject/private", "mod m { fn value() -> u32 { 1 } } fn main() -> u32 { m::value() }")
+    yield Project("reject/ambiguous_globs", """
+        mod a { pub fn read() -> u32 { 1 } } mod b { pub fn read() -> u32 { 2 } }
+        use a::*; use b::*;
+        fn main() -> u32 { read() }
+    """)
+    yield Project("reject/self_package", "fn f() -> u32 { 4 } fn main() -> u32 { app::f() }")
+    yield Project("reject/duplicate", "fn main() {} fn main() {}")
+    yield Project("reject/import_cycle", "use x as y; use y as x; fn main() {}")
+    yield Project("reject/orphan_module", "mod absent; fn main() {}")
+
+
+def traits() -> Iterator[Project]:
+    identity = "trait Identity<T> { fn id(self: T) -> T; }\n"
+    generic = identity + "impl Generic<T> of Identity<T> { fn id(self:T) -> T { self } }\n"
+    single = identity + "impl NumId of Identity<u32> { fn id(self:u32) -> u32 { self } }\n"
+    ambiguous = single + "impl Inc of Identity<u32> { fn id(self:u32) -> u32 { self + 1 } }\n"
+    named = "fn invoke<T, impl I:Identity<T>>(x:T) -> T { I::id(x) }\n"
+    convert = """
+        trait Convert<T> { type Out; fn convert(self:T) -> Self::Out; }
+        impl Id<A> of Convert<A> {
+            type Out = A;
+            fn convert(self:A) -> A { self }
+        }
+    """
+    main = "fn main() -> u32 { invoke(7_u32) }"
+    yield Project("trait/generic", generic + "fn main() -> u32 { 7_u32.id() }", (7,))
+    yield Project("trait/qualified", generic + "fn main() -> u32 { Identity::<u32>::id(8) }", (8,))
+    yield Project("trait/impl_args", generic + "fn main() -> u32 { Generic::<u32>::id(9) }", (9,))
+    yield Project("trait/impl_alias", generic + "impl Alias = Generic<u32>; fn main() -> u32 { Alias::id(10) }", (10,))
+    yield Project("trait/named", generic + named + main, (7,))
+    yield Project("trait/named_type", generic + named + "fn main() -> u32 { invoke::<T: u32>(7) }", (7,))
+    yield Project("trait/anonymous", single + "fn invoke<T, +Identity<T>>(x:T) -> T { x.id() }" + main, (7,))
+    yield Project("trait/explicit", ambiguous + named + """
+        fn main() -> (u32,u32) { (invoke::<u32, NumId>(7), invoke::<u32, Inc>(7)) }
+    """, (7, 8))
+    yield Project("trait/default", """
+        trait Id<T> { fn id(self:T) -> T { self } }
+        impl Impl<A> of Id<A> {}
+        fn main() -> u32 { 13_u32.id() }
+    """, (13,))
+    yield Project("trait/snapshot", """
+        trait Read<T> { fn read(self:@T) -> T; }
+        impl Reader<T, +Copy<T>> of Read<T> { fn read(self:@T) -> T { *self } }
+        fn main() -> u32 { 31_u32.read() }
+    """, (31,))
+    yield Project("trait/method_args", """
+        trait Pair<T> { fn pair<U>(self:T, other:U) -> (T,U); }
+        impl Impl<A> of Pair<A> { fn pair<U>(self:A, other:U) -> (A,U) { (self, other) } }
+        fn main() -> (u32,u64) { 7_u32.pair::<u64>(2) }
+    """, (7, 2))
+    yield Project("trait/in_module", """
+        mod foo { pub trait Identity<T> { fn id(self:T) -> T; }
+                  impl Id<T> of Identity<T> { fn id(self:T) -> T { self } } }
+        use foo::Identity as Id;
+        fn main() -> u32 { 7_u32.id() }
+    """, (7,))
+    yield Project("trait/generated", """
+        #[generate_trait]
+        impl Twice of Double { fn twice(mut self:u32) -> u32 { self += self; self } }
+        fn main() -> u32 { 4_u32.twice() }
+    """, (8,))
+    yield Project("trait/associated", convert + "fn invoke<T, impl I: Convert<T>>(x:T) -> I::Out { I::convert(x) }"
+                  + main, (7,))
+    yield Project("trait/associated_input", convert + """
+        fn invoke<T, impl I: Convert<T>, +Drop<T>>(x:T, y:I::Out) -> I::Out { y }
+        fn main() -> u32 { invoke(7_u32, 3) }
+    """, (3,))
+    constrained = "fn invoke<T, impl I: Convert<T>[Out: T]>(x:T) -> T { I::convert(x) }" + main
+    negative = """
+        trait Marker<T> { fn read(self:T) -> T; }
+        impl None<T, -Identity<T>> of Marker<T> { fn read(self:T) -> T { self } }
+        fn main() -> u32 { 7_u32.read() }
+    """
+    yield Project("trait/constraint", convert + constrained, (7,), features=("associated_item_constraints",))
+    yield Project("trait/negative", identity + negative, (7,), features=("negative_impls",))
+    yield Project("reject/constraint_disabled", convert + constrained)
+    yield Project("reject/negative_disabled", identity + negative)
+    yield Project("reject/negative_function", identity + "fn invoke<T, -Identity<T>>(x:T) -> T { x }" + main,
+                  features=("negative_impls",))
+    yield Project("reject/negative_violated", single + negative, features=("negative_impls",))
+    yield Project("reject/alias_type", generic + "impl Alias = Generic<u32>; fn main() -> u64 { Alias::id(7_u64) }")
+    yield Project("reject/trait_ambiguous", ambiguous + "fn main() -> u32 { 7_u32.id() }")
+    yield Project("reject/trait_missing", identity + "impl NumId of Identity<u32> {} fn main() {}")
+    yield Project("reject/trait_type", identity + """
+        impl NumId of Identity<u32> { fn id(self:u64) -> u64 { self } }
+        fn main() -> u64 { 7_u64.id() }
+    """)
+    yield Project("reject/trait_qualifier", generic + "fn main() -> u32 { Identity::<u64>::id(7_u32) }")
+
+
+def projections() -> Iterator[Project]:
+    head = """
+        #[derive(Copy, Drop)] struct Pair { a:u32, b:u32 }
+        #[derive(Copy, Drop)] struct Outer { inner:Pair, tag:u32 }
+        fn increment(ref x:u32, k:u32) -> u32 { x += k; x }
+        fn bump(ref x:u32, ref y:u32) -> u32 { x += 1; y += x; x + y }
+        fn main() -> (u32,u32,u32) {
+            let mut outer = Outer { inner:Pair { a:2, b:4 }, tag:9 };
+    """
+    tail = "\n (outer.inner.a, outer.inner.b, outer.tag) }"
+    operations = [
+        ("field/compound", "outer.inner.a += 9; outer.inner.b *= outer.tag; outer.tag = outer.inner.a;", (11, 36, 11)),
+        ("field/nested", "outer.tag = increment(ref outer.inner.a, outer.inner.b);", (6, 4, 6)),
+        ("field/disjoint", "outer.tag = bump(ref outer.inner.a, ref outer.inner.b);", (3, 7, 10)),
+        ("field/disjoint_levels", "outer.inner.b = bump(ref outer.inner.a, ref outer.tag);", (3, 15, 12)),
+        ("field/nested_arg", "outer.tag = increment(ref outer.inner.a, increment(ref outer.inner.a, 2));", (8, 4, 8)),
+        ("field/same", "outer.tag = bump(ref outer.inner.a, ref outer.inner.a);", (5, 4, 8)),
+        ("reject/immutable_field", "let local = outer; local.tag = 5;", None),
+        ("reject/snapshot_field", "let mut local = @outer; local.tag = 5;", None),
+        ("reject/field_type", "outer.inner.a = 4_u64;", None),
+    ]
+    for name, operation, expected in operations:
+        yield Project(name, head + operation + tail, expected)
+    yield Project("field/noncopy", """
+        #[derive(Drop)] struct Bag { data: Array<u32>, count:u32 }
+        fn add(ref bag:Bag, value:u32) { bag.data.append(value); bag.count += 1; }
+        fn main() -> (u32,u32) {
+            let mut b = Bag { data:array![], count:0 };
+            add(ref b, 7); add(ref b, 8);
+            (b.count, b.data.pop_front().unwrap())
+        }
+    """, (2, 7))
+    yield Project("field/method", """
+        #[derive(Copy,Drop)] struct Pair { a:u32, b:u32 }
+        #[generate_trait]
+        impl Inc of Increment { fn bump(ref self:u32) { self += 1; } }
+        fn main() -> u32 { let mut p = Pair {a:1, b:2}; p.b.bump(); p.b }
+    """, (3,))
+    yield Project("field/overlap", """
+        #[derive(Copy,Drop)] struct Pair { a:u32, b:u32 }
+        fn mutate(ref x:Pair, ref y:u32) { x.a = 1; x.b = 3; y = 2; }
+        fn main() -> (u32,u32) { let mut p = Pair { a:8, b:7 }; mutate(ref p, ref p.a); (p.a,p.b) }
+    """, (2, 3))
+
+
+def materialize(project: Project, directory: Path) -> None:
+    roots = {"app": "src"}
+    roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
+                  if p.startswith("deps/") and p.endswith("/src/lib.cairo")})
+    config = "[crate_roots]\n" + "".join(f'{k} = "{v}"\n' for k, v in roots.items())
+    config += f'\n[config.global]\nedition = "{project.edition}"\n'
+    if project.features:
+        config += "[config.global.experimental_features]\n"
+        flags = set(project.features) | {"negative_impls", "associated_item_constraints"}
+        config += "".join(f"{flag} = {str(flag in project.features).lower()}\n" for flag in sorted(flags))
+    for path, text in {**project.files, "src/lib.cairo": project.source,
+                       "cairo_project.toml": config + project.config}.items():
+        file = directory / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+
+
+def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native: bool = False) -> bytes:
+    p = subprocess.run(args, capture_output=True, timeout=60, env=env)
+    err = p.stderr.decode("utf-8", errors="replace")
+    if reject:
+        # An unsupported feature, crash or missing binary does not establish
+        # that the compiler detected an erroneous program.
+        diagnostic = r"FE-(?:SEM|SYN)-[1-9]" if native else r"error(?:\[E\d+\])?:"
+        if p.returncode == 1 and re.search(diagnostic, err):
+            return p.stderr
+        reason = "expected rejection"
+    elif not p.returncode:
+        return p.stdout
+    else:
+        reason = "expected success"
+    summary = " ".join(err.strip().splitlines()[:3])
+    raise ValueError(f"{Path(args[0]).name} {args[1]} {reason}, exit {p.returncode} {summary}")
+
+
+def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
+    directory = work / case.name
+    materialize(case, directory)
+    source = directory / "Scarb.toml" if case.scarb else directory
+    env = dict(os.environ, HC_CORELIB=str(args.corelib))
+    native = dict(env, HC_ORACLE=str(work / "nonexistent-oracle"))
+    if not (case.indexed or args.full_corelib):
+        native.pop("HC_CORELIB", None)
+    errors = []
+    for mode, flags in (("metered", []), ("unmetered", ["--no-gas"])):
+        expected = case.unmetered if flags and case.unmetered is not None else case.expected
+        reference = directory / f"{mode}_oracle.json"
+        local = directory / f"{mode}_native.json"
+        try:
+            invoke(args.oracle, "compile", directory, "-o", reference, *flags,
+                   env=env, reject=expected is None)
+            invoke(args.hs, "compile-cairo", source, "-o", local, "--frontend", "native", *flags,
+                   env=native, reject=expected is None, native=True)
+            if expected is None:
+                continue
+            for sierra in (reference, local):
+                result = json.loads(invoke(args.oracle, "run", sierra, *flags, env=env))
+                values = tuple(int(v) for v in result["values"])
+                if result["status"] != "success" or values != expected:
+                    raise ValueError(f"{sierra.name}: expected {expected}, got {result['status']} {values}")
+        except (KeyError, OSError, subprocess.TimeoutExpired, ValueError) as error:
+            errors.append(f"{case.name} {mode}: {str(error).replace(str(work), '$WORK')}")
+    return errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("oracle", type=Path)
+    parser.add_argument("hs", type=Path)
+    parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--only", action="append", help="case name substring")
+    parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
+    parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
+    args = parser.parse_args()
+    cases = [case for case in [*packages(), *traits(), *projections()]
+             if not args.only or any(label in case.name for label in args.only)]
+    if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
+        parser.error("expected unique projects and positive case and job counts")
+    with tempfile.TemporaryDirectory(prefix="hc-projects-") as tmp, ThreadPoolExecutor(args.jobs) as pool:
+        results = list(pool.map(lambda case: evaluate(case, args, Path(tmp)), cases))
+    for errors in results:
+        for error in errors:
+            print(error, file=sys.stderr)
+    failed = sum(bool(errors) for errors in results)
+    negatives = sum(case.expected is None for case in cases)
+    print(f"native projects: {len(cases) - failed}/{len(cases)} agreed in both gas modes "
+          f"({len(cases) - negatives} execution cases, {negatives} diagnostics)")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

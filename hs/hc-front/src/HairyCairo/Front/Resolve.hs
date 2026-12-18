@@ -157,7 +157,8 @@ collectPackages library attached crate = do
           source = crateRoot unit
           entry = not library && not (maybe False packageDependency (cratePackage unit))
           deps = crateDependencies unit
-          mappings = Map.fromList [((name, n), packageOf (cratePrefix dep)) | (n, dep) <- Map.toList deps]
+          bindings = fromMaybe (Map.map (packageOf . cratePrefix) deps) (crateImports unit)
+          mappings = Map.mapKeys (name,) bindings
       case Map.lookup name (packageRoots table) of
         Just (_, _, previous)
           | source == previous -> pure table
@@ -279,8 +280,6 @@ resolvePath table scope sp = start Set.empty scope
           when (length user - up < length (packageRoot table user)) (semError sp "super escapes the crate")
           descend seen user (take (length user - up) user) remaining
       | first == "core" = descend seen user ["core"] rest
-      | let base = packageRoot table user, base `isPrefixOf` names, length names > length base =
-          descend seen user base (drop (length base) names)
       | otherwise = do
           direct <- member seen user user first False
           case direct of
@@ -288,6 +287,8 @@ resolvePath table scope sp = start Set.empty scope
             Nothing | Just dep <- Map.lookup (packageOf user, first) (packageAliases table) ->
               descend seen user [dep] rest
             Nothing | first == "starknet" -> descend seen user ["core", "starknet"] rest
+            Nothing | not (null rest) && Map.member first (packageRoots table) ->
+              semError sp ("undeclared crate dependency " <> first)
             Nothing -> do
               inherited <- prelude seen user first
               case inherited of
@@ -443,7 +444,7 @@ checkFeatures flags = \case
   ItemExternFunction _ _ _ fn -> check (fnGenerics fn)
   ItemExternType _ _ _ _ ps -> check ps
   ItemTrait _ _ _ _ ps body -> check ps >> mapM_ trait (fromMaybe [] body)
-  ItemImpl _ _ _ _ ps _ body -> check ps >> mapM_ (checkFeatures flags) (fromMaybe [] body)
+  ItemImpl _ _ _ _ ps _ body -> checkAt True ps >> mapM_ (checkFeatures flags) (fromMaybe [] body)
   ItemImplAlias _ _ _ _ ps _ -> check ps
   ItemStruct _ _ _ _ ps _ -> check ps
   ItemEnum _ _ _ _ ps _ -> check ps
@@ -453,10 +454,13 @@ checkFeatures flags = \case
     trait (TraitFunction _ _ fn _) = check (fnGenerics fn)
     trait (TraitType _ _ _ ps) = check ps
     trait _ = pure ()
-    check ps = forM_ (fromMaybe [] ps) $ \case
+    check = checkAt False
+    checkAt isImpl ps = forM_ (fromMaybe [] ps) $ \case
       GPImplNamed sp _ _ (Just _) -> require sp "associated_item_constraints"
       GPImplAnonymous sp _ (Just _) -> require sp "associated_item_constraints"
-      GPNegativeImpl sp _ -> require sp "negative_impls"
+      GPNegativeImpl sp _ -> do
+        require sp "negative_impls"
+        unless isImpl (semError sp "negative impl constraints require an impl definition")
       _ -> pure ()
     require sp feature = unless (Set.member feature flags) $
       semError sp ("experimental feature " <> feature <> " is disabled for this crate")

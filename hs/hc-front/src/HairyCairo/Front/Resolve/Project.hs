@@ -67,20 +67,34 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
         "cairo_project.toml" -> do
           fields <- manifest root
           let roots = entries "crate_roots" fields
-              settings name = fromMaybe "2023_01" $
-                case stringAt ["config", "override", name, "edition"] fields of
-                  Nothing -> stringAt ["config", "global", "edition"] fields
-                  present -> present
-              features name =
-                let flags prefix = Map.fromList [(flag, value) | (key, Scalar value) <- fields,
-                      [flag] <- [drop (length prefix) key], take (length prefix) key == prefix]
-                    global = flags ["config", "global", "experimental_features"]
-                    local = flags ["config", "override", name, "experimental_features"]
-                 in Map.keysSet (Map.filter (== "true") (local <> global))
+              settings ident = case entries ident (entries "override" (entries "config" fields)) of
+                [] -> entries "global" (entries "config" fields)
+                local -> local
+              package ident = fromMaybe ident (stringAt ["name"] (settings ident))
+              identifiers = [ident | ([ident], _) <- roots]
+              -- Parallel versions of the same dependency have the same public
+              -- name and distinct discriminators in upstream's crate table.
+              key ident | length (filter ((== package ident) . package) identifiers) > 1 = ident
+                        | otherwise = package ident
+              features options = Set.fromList
+                [flag | ([flag], Scalar "true") <- entries "experimental_features" options]
+              imports options = do
+                let dependencies = entries "dependencies" options
+                    names = nub [n | (n : _, _) <- dependencies, n /= "core"]
+                fmap Map.fromList $ forM names $ \n -> do
+                  let dependencyOptions = entries n dependencies
+                  depId <- maybe (problem ("missing crate discriminator for " <> n)) pure
+                    (stringAt ["discriminator"] dependencyOptions)
+                  unless (depId `elem` identifiers && package depId == n)
+                    (problem ("unknown crate dependency " <> n <> " with discriminator " <> depId))
+                  pure (n, key depId)
           crates <- forM roots $ \case
-            ([name], Quoted dir) -> do
-              crate <- library name (settings name) (base </> T.unpack dir </> "lib.cairo")
-              pure (name, crate {crateFeatures = features name})
+            ([ident], Quoted dir) -> do
+              let options = settings ident
+                  edition = fromMaybe "2023_01" (stringAt ["edition"] options)
+              bindings <- imports options
+              crate <- library (key ident) edition (base </> T.unpack dir </> "lib.cairo")
+              pure (ident, crate {crateFeatures = features options, crateImports = Just bindings})
             _ -> problem "expected a named Cairo crate root directory"
           case crates of
             [] -> problem "missing [crate_roots] in cairo_project.toml"
