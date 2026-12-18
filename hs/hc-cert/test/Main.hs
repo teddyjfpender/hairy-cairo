@@ -7,6 +7,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
+import Control.Exception (bracket)
 import Control.Monad (filterM, forM, unless)
 import Data.Char (isDigit)
 import Data.Digest.Pure.SHA (sha256, showDigest)
@@ -18,10 +19,11 @@ import HairyCairo.Casm.Assembly (CasmInstr (..), opSize)
 import HairyCairo.Casm.Hint (renderHintDebug)
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..), compileSierraJson)
 import HairyCairo.Sierra.Json (decodeProgram)
-import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, getTemporaryDirectory, listDirectory)
+import System.Directory (copyFile, createDirectory, createDirectoryIfMissing, doesFileExist, getTemporaryDirectory, listDirectory, removeFile, removePathForcibly)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.IO (hClose, openTempFile)
 import System.Process (readProcessWithExitCode)
 import Test.QuickCheck (counterexample, ioProperty, property)
 import TestKit (runTests, unit)
@@ -55,6 +57,18 @@ findChecker =
     Nothing -> pure Nothing
     Just path -> (\present -> if present then Just path else Nothing) <$> doesFileExist path
 
+-- | Concurrent test runs must not read each other's half-written certificates.
+withCertDirectory :: (FilePath -> IO a) -> IO a
+withCertDirectory = bracket create removePathForcibly
+  where
+    create = do
+      parent <- getTemporaryDirectory
+      (path, handle) <- openTempFile parent "hc-cert-test-"
+      hClose handle
+      removeFile path
+      createDirectory path
+      pure path
+
 -- | Every subset program's M0 envelope and v1 certificate are accepted by @hc-check@ (the v1
 -- certificate through @hc-check sierra-casm@ against the corpus Sierra and this compiler's own
 -- CASM). Pending (reported, not failed) when the checker is not built.
@@ -63,9 +77,7 @@ acceptedByChecker = do
   checker <- findChecker
   case checker of
     Nothing -> True <$ putStrLn "PENDING: HC_CHECK is not set to a built hc-check; certificates not checked"
-    Just bin -> do
-      tmp <- (</> "hc-cert-test") <$> getTemporaryDirectory
-      createDirectoryIfMissing True tmp
+    Just bin -> withCertDirectory $ \tmp -> do
       results <- traverse (check bin tmp) subset
       pure (and results)
   where
@@ -115,9 +127,8 @@ registryClaims :: IO Bool
 registryClaims =
   findChecker >>= \case
     Nothing -> True <$ putStrLn "PENDING: HC_CHECK is not set to a built hc-check; registry claims not checked"
-    Just bin -> do
+    Just bin -> withCertDirectory $ \tmp -> do
       oracle <- findOracle
-      tmp <- (</> "hc-cert-test-registry") <$> getTemporaryDirectory
       names <- sort <$> (listDirectory corpusDir >>= filterM (\n -> doesFileExist (corpusDir </> n </> "program.sierra.json")))
       results <- forM names $ \name -> do
         bytes <- BS.readFile (corpusDir </> name </> "program.sierra.json")
