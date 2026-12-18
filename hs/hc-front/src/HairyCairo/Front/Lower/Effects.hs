@@ -165,7 +165,7 @@ effects e = case exprKind e of
           <> [Named "RangeCheck96" | op `elem` ["circuit_start","circuit_eval","circuit_output"]]
           <> [Named "AddMod" | op == "circuit_eval"]
           <> [Named "MulMod" | op == "circuit_eval"]
-          <> [Named "EcOp" | op == "ec_state_add_mul"]
+          <> [Named "EcOp" | op `elem` ["ec_state_add_mul","ec_point_mul"]]
         safeDivisor = case literalDivisor op args of Just _ -> True; Nothing -> False
         canPanic = (arithmetic && integer && not safeDivisor) || (op == "div" && ty == Named "qm31")
           || (op == "div_rem" && case integerWidth ty of Just (True,_) -> True; _ -> False)

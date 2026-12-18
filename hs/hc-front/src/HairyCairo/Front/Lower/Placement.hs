@@ -61,7 +61,7 @@ collapseRelays fn = foldr visit fn (blockOrder fn)
   where
     arms = Set.fromList [to | LBlock _ (EndMatch _ _ cases) <- Map.elems (lfnBlocks fn),
                               MatchArmL to _ <- cases]
-    canForward (LBlock [] (EndMatch (Op "enum_match" _) _ _)) = True
+    canForward (LBlock [] (EndMatch (Op op _) _ _)) = op `elem` ["enum_match","ec_point_is_zero"]
     canForward (LBlock ss (EndReturn _)) = hashTail ss
     canForward _ = False
     visit bid current

@@ -172,6 +172,9 @@ expression (Expr ty sp kind) = at sp $ case kind of
     enumCase v [pure,const (expression fallback)]
   EIntrinsic "expect" _ [value, Expr _ _ (ELit n)] | Just test <- withdrawal value ->
     test unitValue (panicLiteral n)
+  EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic op _ args)] | pointTest op -> do
+    values <- arguments args
+    testPoint op ty values pure (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [value] | Just test <- withdrawal value ->
     test unitValue (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
@@ -664,9 +667,7 @@ intrinsic op gs t raw xs = do
       nz <- zeroCase b (panic "qm31_div by 0") pure
       one (plain "qm31_div") [a,nz] t
     ("ec_state_init",_,[]) -> one (plain op) [] t
-    (_,App "Option" point,_) | op `elem` ["ec_state_try_finalize_nz","ec_point_try_new_nz","ec_point_from_x_nz"] ->
-      split [rc | op == "ec_point_from_x_nz"] (plain op) xs
-        [([point], \vs -> do [x] <- pure vs; some x), ([], const none)]
+    (_,App "Option" point,_) | pointTest op -> testPoint op point xs some none
     (_,_,_) | op `elem` ["ec_state_add_mul","ec_state_add"] -> do
       who <- ref
       [st] <- effect [Named "EcOp" | op == "ec_state_add_mul"] (plain op) xs [firstTy]
@@ -674,11 +675,18 @@ intrinsic op gs t raw xs = do
       unitValue
     ("ec_finalize",_,[st]) -> ecFinalize st
     ("neg",Named "EcPoint",_) -> one (plain "ec_neg") xs t
-    ("add",Named "EcPoint",[a,b]) -> do
-      st <- one (plain "ec_state_init") [] (Named "EcState")
-      let add state point = zeroCase point (pure state)
-            (\p -> one (plain "ec_state_add") [state,p] (Named "EcState"))
-      add st a >>= (\st' -> add st' b) >>= ecFinalize
+    ("ec_point_mul",Named "EcPoint",[p,k]) -> zeroCase p (pure p) $ \nz -> do
+      state <- one (plain "ec_state_init") [] (Named "EcState")
+      [next] <- effect [Named "EcOp"] (plain "ec_state_add_mul") [state,k,nz] [Named "EcState"]
+      ecFinalize next
+    ("ec_state_sub",_,[state,p]) -> do
+      who <- ref
+      neg <- one (plain "ec_neg_nz") [p] (nonzero (Named "EcPoint"))
+      one (plain "ec_state_add") [state,neg] firstTy >>= setVar who
+      unitValue
+    ("add",Named "EcPoint",[a,b]) -> addPoints a b
+    ("sub",Named "EcPoint",[a,b]) ->
+      zeroCase b (pure a) (\_ -> one (plain "ec_neg") [b] t >>= addPoints a)
     (_,_,_) | op `elem` ["ec_point_unwrap", "ec_x", "ec_y"] -> do
       [x,y] <- invoke (plain "ec_point_unwrap") xs [felt,felt]
       case op of
@@ -747,6 +755,24 @@ intrinsic op gs t raw xs = do
     (_,_,_) | "_const" `T.isSuffixOf` op || op `elem` ["print","trace","unsafe_panic","revoke_ap_tracking"] ->
       external op gs t xs
     _ -> numeric op t xs
+
+pointTest :: Text -> Bool
+pointTest op = op `elem` ["ec_state_try_finalize_nz","ec_point_try_new_nz","ec_point_from_x_nz"]
+
+testPoint :: Text -> Ty -> [LVar] -> (LVar -> Build LVar) -> Build LVar -> Build LVar
+testPoint op point xs ok no =
+  split [rc | op == "ec_point_from_x_nz"] (plain op) xs
+    [([point], \vs -> do [x] <- pure vs; ok x), ([], const no)]
+
+-- Affine addition has two identity paths. Only two nonzero points
+-- need a fresh EcState and a finalization.
+addPoints :: LVar -> LVar -> Build LVar
+addPoints a b = zeroCase a (pure b) $ \x ->
+  zeroCase b (pure a) $ \y -> do
+    let state = Named "EcState"
+    start <- one (plain "ec_state_init") [] state
+    first <- one (plain "ec_state_add") [start,x] state
+    one (plain "ec_state_add") [first,y] state >>= ecFinalize
 
 ecFinalize :: LVar -> Build LVar
 ecFinalize state = do

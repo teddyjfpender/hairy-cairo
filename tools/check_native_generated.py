@@ -71,6 +71,15 @@ def gas_cases():
         ("range", "", small, felt, "{ let mut s=0; for i in 0..x { s += i.into(); }; s }"),
         ("while", "", small, felt, "{ let mut i=0; let mut y=0; while i<x { y+=i.into(); i+=1; }; y }"),
         ("arr", "", felt, small, "array![x,1,2].len()"),
+        ("ordered_u256", "", felt, felt,
+         "{ let word: u256 = x.into(); (word % 19).try_into().unwrap() }"),
+        ("poseidon_update", """
+            use core::poseidon::PoseidonTrait;
+            use core::hash::HashStateTrait;
+        """, felt, felt, "PoseidonTrait::new().update(x).update(x + 1).finalize()"),
+        ("dict_squash", "use core::dict::SquashedFelt252DictTrait;", small, small,
+         "{ let mut slots: Felt252Dict<u32> = Default::default(); "
+         "slots.insert(1,x); slots.insert(3,2); slots.squash().into_entries().len() }"),
         ("empty_loop", "", small, small,
          "{ let mut a = array![]; let mut i = 0; while i < x { "
          "a.append(3 * i + 1); i += 1; }; a.len() }"),
@@ -745,6 +754,16 @@ def generate(seed: int):
             let mut invalid: Felt252Dict<u256> = Default::default();
             invalid.insert(1, 3);
         }""", (), False)
+    yield Case("ec_identity", """
+        use core::ec::{EcPoint, EcPointTrait};
+        fn main(x: felt252) -> (felt252, felt252, bool) {
+            let p: EcPoint = EcPointTrait::new_nz_from_x(x).unwrap().into();
+            let z = p + (-p);
+            let left: NonZero<EcPoint> = (z + p).try_into().unwrap();
+            let right: NonZero<EcPoint> = (p + z).try_into().unwrap();
+            let diff: Option<NonZero<EcPoint>> = (p - p).try_into();
+            (left.x(), right.x(), diff.is_none())
+        }""", unary(0, 1, 3, 9, 21, PRIME - 1))
     yield Case("ordered_hash", """
         use core::pedersen::pedersen;
         #[inline(never)]

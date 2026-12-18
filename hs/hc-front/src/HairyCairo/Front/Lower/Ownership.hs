@@ -118,6 +118,9 @@ delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrd
                 (Op "struct_deconstruct" [Type t@(TyTuple _)], [v], [to])
                   | count v == 1, all ((> 0) . count) outs, droppable prog t, all (`Set.notMember` used) outs ->
                       (kept, Map.insertWith (<>) to [stmt] moved, next)
+                (Op "struct_construct" [Type t], [_,_], [to])
+                  | t == uint 256, all (`Set.notMember` used) outs ->
+                      (kept, Map.insertWith (<>) to [stmt] moved, next)
                 (Op "const_as_immediate" _, [], [to])
                   | all (`Set.notMember` used) outs ->
                       (kept, Map.insertWith (<>) to [stmt] moved, next)
@@ -626,14 +629,14 @@ prepare forms shared (Op name _) original args = do
     pure [(v,v) | needsStore name index t ref]
   pack (concat stores)
 
--- An adjacent immediate or a duplicate of another value does not advance
--- AP. Keep the shared store next to its own dup across these operations.
+-- Keep a shared store next to its first dup. Independent immediates,
+-- aliases and a fresh EC state do not consume the deferred reference.
 atDuplicate :: [LStatement] -> [LStatement]
 atDuplicate [] = []
 atDuplicate (s@(Invoke (Op "store_temp" _) [v] [dst]):ss)
   | v == dst
   , let independent (Invoke (Op op _) args outs) =
-          op `elem` ["dup","const_as_immediate"] && v `notElem` args && v `notElem` outs
+          op `elem` ["dup","const_as_immediate","ec_state_init"] && v `notElem` args && v `notElem` outs
         (skip,rest) = span independent ss
   , Invoke (Op "dup" _) [src] _ : _ <- rest, v == src =
       skip <> (s : atDuplicate rest)
