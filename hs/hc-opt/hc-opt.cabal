@@ -42,6 +42,8 @@ library
     , containers
     , directory
     , hc-core
+    , hc-core:artifacts
+    , hc-compile
     , hc-sierra
     , process
     , scientific

@@ -158,6 +158,37 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_proposals(args, work):
+    # Seed 1000 used to lose a carried value across a call with unknown AP
+    # change. Seed 1032 has different references reaching a common merge.
+    for seed in (1000, 1032):
+        loc = work / str(seed)
+        loc.mkdir()
+        src = loc / "program.cairo"
+        src.write_bytes(invoke(sys.executable, "-I", ROOT / "hs/hc-opt/test/fuzz/o2fuzz.py", "--print", str(seed)))
+        base, out, cert = [loc / n for n in ("base", "candidate", "cert")]
+        invoke(args.oracle, "compile", src, "--no-gas", "-o", base)
+        action = [args.opt, base, "-o", out, "--cert", cert]
+        report = json.loads(invoke(*action))
+        invoke(args.runner, "casm", out, "-o", loc / "lowered")
+        if seed == 1000 and not any(loop["applied"] for loop in report["loops"]):
+            raise ValueError("failed to retain independent loop")
+        for n in (0, 1, 6, 35):
+            a, b = [json.loads(invoke(args.runner, "run", p, "--arg", str(n))) for p in (base, out)]
+            if any(a[k] != b[k] for k in ("values", "status", "builtins")):
+                raise ValueError(f"invalid O1 recovery for seed {seed} at n={n}")
+        sibling = loc / "candidate.lowered.casm.json"
+        sibling.write_text("must survive")
+        files = [base, out, cert, sibling]
+        saved = [p.read_bytes() for p in files]
+        invoke(*action, "--lower-with", "false", success=False)
+        invoke(args.opt, base, "-o", out, "--cert", out, success=False)
+        invoke(args.opt, base, "-o", base, "--cert", cert, success=False)
+        if [p.read_bytes() for p in files] != saved:
+            raise ValueError("O1 rejection modified an input, output or neighboring file")
+    print("O1 recovery: both AP and merge regressions lower and run, six output controls passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll"]
@@ -183,6 +214,7 @@ def main():
                    for name, source in cases.items() for mode in ("native", "upstream")}
         rows = {key: future.result() for key, future in futures.items()}
         reject_changes(args.hc, env, work)
+        check_proposals(args, work)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")

@@ -10,7 +10,7 @@ Lean checker's `casm-o2` rule on every O2 output and flags a checker that accept
 * `make check` replays `corpus/` (fixed seeds 0..23, plus pinned bug cases) in `hc-opt-test`
   with the test interpreter: no Rust runner is needed (`test/Fuzz.hs`).
 * `make fuzz-o2 [FUZZ_SEEDS=a:b]` builds the runners (`make runners`) and generates new
-  programs; the report is `build/o2fuzz.json`. Exit 1 on any miscompile or checker unsoundness.
+  programs; the report is `build/o2fuzz.json`. Exit 1 on any invalid O1 output, miscompile or checker unsoundness.
 * `python3 -I hs/hc-opt/test/fuzz/o2fuzz.py --print <seed>` prints one program.
 * `--emit-corpus hs/hc-opt/test/fuzz/corpus` writes replay cases (review the diff).
 

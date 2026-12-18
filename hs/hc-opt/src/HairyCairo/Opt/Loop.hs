@@ -26,6 +26,7 @@ module HairyCairo.Opt.Loop
   ( EntryMode (..)
   , LoopOutcome (..)
   , loopPass
+  , validatedLoopPass
   , refusedGasObservers
   , sequentialise
   ) where
@@ -60,8 +61,8 @@ refusedGasObservers =
 -- | Libfuncs a loop body may not contain. Locals live in the frame, which the loop now reuses,
 -- and Cairo memory is write-once; ap-tracking changes would invalidate the header's layout.
 -- Interior merges (@jump@) are allowed: parameters that were fp-based are now stack cells, and
--- upstream's annotation checker re-checks every merge (identical expressions and stack indices)
--- and rejects the program if one no longer agrees. hc-opt does not model references itself.
+-- the driver uses the local Sierra compiler to re-check references and stack indices
+-- before publishing. A failed merge can disqualify a single function.
 forbidden :: [String]
 forbidden =
   ["alloc_local", "finalize_locals", "store_local", "enable_ap_tracking", "revoke_ap_tracking"]
@@ -75,6 +76,36 @@ loopPass mode p0 = do
   let (p1, results) = mapAccumL (rewrite mode) p0 bodies
       outcomes = mapMaybe snd results
   pure (assemble p1 (map fst results), outcomes)
+
+-- | Check the ordinary all-functions result first. Only when it fails,
+-- try whole-program lowering after each candidate. A callee with an
+-- unknown AP change can invalidate an otherwise valid caller. Every
+-- retained prefix and the final set are checked in their full context.
+validatedLoopPass :: (Program -> Either String ()) -> EntryMode -> Program -> Either String (Program, [LoopOutcome])
+validatedLoopPass validate mode p0 = do
+  candidate <- loopPass mode p0
+  case validate (fst candidate) of
+    Right () -> pure candidate
+    Left _ -> do
+      validate p0
+      bodies <- splitBodies p0
+      let kept = retry p0 [] [] bodies
+      validate (fst kept)
+      pure kept
+  where
+    retry p done outcomes [] = (assemble p (reverse done), reverse outcomes)
+    retry p done outcomes (b : rest) =
+      case rewrite mode p b of
+        (_, (_, Nothing)) -> retry p (b : done) outcomes rest
+        (p', (b', Just outcome)) ->
+          let check = case loApplied outcome of
+                Left _ -> Right ()
+                Right _ -> validate (assemble p' (reverse done <> (b' : rest)))
+           in case check of
+                Right () -> retry p' (b' : done) (outcome : outcomes) rest
+                Left why ->
+                  let dropped = outcome {loApplied = Left why, loEntryStores = 0}
+                   in retry p (b : done) (dropped : outcomes) rest
 
 selfCallees :: Program -> FunctionId -> Statement -> Bool
 selfCallees p f = \case

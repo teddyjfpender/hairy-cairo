@@ -174,10 +174,19 @@ Individual tools: `o1-run sierra <f.cairo> --corelib <dir> [--gas] -o <out.json>
 [--allow-metered]` (exit 3 = refused, nothing written), and
 `<venv>/bin/python -I c0_run.py cairo0/<f>.cairo --input n=<n>`.
 
+The O1 CLI validates the whole proposed program with the local Haskell
+backend before publishing. If the combination fails, it retries each loop
+against the previously accepted set and records individual refusal reasons.
+`--lower-with` adds an independent upstream check. These checks establish
+that the output lowers. For a checked simulation, use `hc optimize` and
+`hc verify` as described in the [project guide](../../README.md).
+
 ## Open
 
 * **Certification.** There is no `hc-check sierra-opt` entry, no Lean statement and no forgery
-  corpus (04 O1 addendum §O1.6). Everything is UNCHECKED.
+  corpus for general Sierra rewrites (04 O1 addendum §O1.6). Standalone
+  O1 proposals are unchecked. The separate `o1-loop` rule compares the two
+  actual CASM lowerings of supported loop rewrites.
 * **Copies.** Loop-carried values are still re-pushed each iteration. Closing the step gap needs
   A.5 allocation (path C) or unrolling, not more of these rules.
 * **Gas batching** (A.7) is not done. The metered arm keeps per-iteration withdrawals.

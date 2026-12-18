@@ -10,22 +10,25 @@ module HairyCairo.Opt.Driver
   , main
   ) where
 
+import Control.Exception (bracket)
 import Data.Aeson (Value, encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Either (rights)
+import HairyCairo.Compile (compileProgramWithGas, renderCompileError)
+import HairyCairo.Core.Output (writeArtifacts)
 import HairyCairo.Opt.Certificate
 import HairyCairo.Opt.Loop
 import HairyCairo.Opt.Range (RangeOutcome (..), rangePass)
 import HairyCairo.Opt.Repr (ReprResult (..), reprCertificate, reprPass)
 import HairyCairo.Opt.Repr.Analysis (Analysis (..))
-import HairyCairo.Sierra.Json (decodeProgram, writeProgramFile)
+import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Program
-import System.Directory (doesFileExist, removeFile)
+import System.Directory (getTemporaryDirectory, removeFile)
 import System.Environment (getArgs)
 import System.Process (readProcessWithExitCode)
 import System.Exit (exitWith, ExitCode (..))
-import System.IO (hPutStrLn, stderr)
+import System.IO (hClose, hPutStrLn, openBinaryTempFile, stderr)
 
 -- | Which loop rewrite to run.
 data LoopSetting = LoopOff | LoopOn !EntryMode
@@ -66,9 +69,12 @@ optimise opts src out p0 = do
     if optRepr opts
       then (\(p, r) -> (p, rrRanges r, Just (p, r))) <$> reprPass p0
       else (\(p, r) -> (p, r, Nothing)) <$> (if optRange opts then rangePass p0 else pure (p0, []))
+  let validate q = case compileProgramWithGas metered q of
+        Left err -> Left ("local lowering rejected the candidate: " <> renderCompileError err)
+        Right _ -> Right ()
   (p2, loops) <- case optLoop opts of
-    LoopOff -> pure (p1, [])
-    LoopOn mode -> loopPass mode p1
+    LoopOff -> validate p1 >> pure (p1, [])
+    LoopOn mode -> validatedLoopPass validate mode p1
   let applied = rights (map loApplied loops)
       stores = sum [loEntryStores o | o <- loops, Right _ <- [loApplied o]]
       gas
@@ -172,11 +178,8 @@ parse args c = case args of
 
 -- | Entry point. Exit 0 on success, 3 when the program is refused (nothing written), 1 on errors.
 --
--- With @--lower-with <hc-oracle>@ the optimised program is lowered by upstream's Sierra->CASM
--- (@hc-oracle casm@) before anything is reported: if upstream rejects it (an inconsistent
--- reference annotation or an unknown ap change at a merge the rewrite created), the output is
--- deleted, no certificate is written and the program is refused (exit 3). Without it, hc-opt
--- cannot know: it does not model references (review2 finding 7).
+-- All candidates must lower locally. With @--lower-with <hc-oracle>@
+-- additionally check the emitted bytes through upstream before publication.
 main :: IO ()
 main = do
   args <- getArgs
@@ -188,34 +191,36 @@ main = do
         Right p -> case optimise opts input out p of
           Left why -> die 3 why
           Right (p', cert, report, repr) -> do
-            writeProgramFile out p'
-            case (repr, reprCert, reprMid) of
-              (Just (mid, r), Just rc, Just rm) -> do
-                writeProgramFile rm mid
-                BL.writeFile rc (encode (reprCertificate input rm r) <> "\n")
-              (_, Nothing, Nothing) -> pure ()
+            let result = encodeProgram p'
+            extras <- case (repr, reprCert, reprMid) of
+              (Just (mid, r), Just rc, Just rm) ->
+                pure [(rm, BL.fromStrict (encodeProgram mid)), (rc, encode (reprCertificate input rm r) <> "\n")]
+              (_, Nothing, Nothing) -> pure []
               _ -> die 2 "--repr-cert and --repr-mid go together, with --repr on"
-            lowered <- maybe (pure (Right ())) (lowerWith out) lower
+            lowered <- maybe (pure (Right ())) (lowerWith result) lower
             case lowered of
-              Left why -> do
-                removeFile out
-                die 3 ("refused: upstream's Sierra->CASM rejects the optimised program: " <> why)
+              Left why -> die 3 ("refused: upstream's Sierra->CASM rejects the optimised program: " <> why)
               Right () -> do
-                BL.writeFile certPath (encode (certificateJson cert) <> "\n")
+                writeArtifacts [input] ([(out, BL.fromStrict result), (certPath, encode (certificateJson cert) <> "\n")] <> extras)
                 BL.putStrLn (encode report)
     Right _ -> die 2 usage
     Left err -> die 2 err
   where
     die code msg = hPutStrLn stderr msg >> exitWith (if code == 0 then ExitSuccess else ExitFailure code)
 
--- | Lowers @sierra@ with upstream (@<oracle> casm@) into a scratch file next to it; the first
--- line of upstream's error if it rejects the program.
-lowerWith :: FilePath -> FilePath -> IO (Either String ())
-lowerWith sierra oracle = do
-  let casm = sierra <> ".lowered.casm.json"
-  (code, _, err) <- readProcessWithExitCode oracle ["casm", sierra, "-o", casm] ""
-  exists <- doesFileExist casm
-  if exists then removeFile casm else pure ()
+-- | Use two private temporary files. A refusal preserves existing output,
+-- including a sibling with the former scratch filename.
+lowerWith :: BS.ByteString -> FilePath -> IO (Either String ())
+lowerWith bytes oracle = do
+  dir <- getTemporaryDirectory
+  let scratch template = bracket (openBinaryTempFile dir template)
+        (\(path, h) -> hClose h >> removeFile path)
+  (code, _, err) <- scratch "hc-opt.sierra.json" $ \(sierra, hs) -> do
+    BS.hPut hs bytes
+    hClose hs
+    scratch "hc-opt.casm.json" $ \(casm, hc) -> do
+      hClose hc
+      readProcessWithExitCode oracle ["casm", sierra, "-o", casm] ""
   pure $ case code of
     ExitSuccess -> Right ()
     ExitFailure _ -> Left (case lines err of

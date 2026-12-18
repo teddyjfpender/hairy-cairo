@@ -341,7 +341,7 @@ def main() -> int:
     if args.report:
         Path(args.report).write_text(json.dumps({"summary": summary, "records": records}, indent=1) + "\n")
     bad = counts.get("CHECKER-UNSOUND", 0) + counts.get("MISCOMPILE-O2", 0) + counts.get("MISCOMPILE-O1", 0) \
-        + counts.get("O1-CRASH", 0)
+        + counts.get("O1-CRASH", 0) + counts.get("O1-BUG-unlowerable", 0)
     return 1 if bad else 0
 
 
