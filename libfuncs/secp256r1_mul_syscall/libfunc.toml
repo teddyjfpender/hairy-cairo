@@ -7,9 +7,9 @@ proof_scope = "external_system"
 notes = "syscallFrameImpl_sound proves the System record, error branch, gas and result reads, and pointer advance. syscall_result assumes the external handler contract. Starknet state transitions and fees are outside the proof."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/starknet/secp256r1.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/starknet/mod.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/starknet/secp256r1.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/starknet/mod.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Interval"
 notes = "wideIntervalImpl_sound proves disjoint complementary intervals using three range checks per branch."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/bytes31.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/bytes31.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/bytes31.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/bytes31.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

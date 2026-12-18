@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Divmod"
 notes = "rangedDivmodImpl_sound for nonnegative dividend below 2^128 and positive divisor below 2^120. The quotient and remainder are exact integers."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/bounded_int.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/bounded_int.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/mod.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

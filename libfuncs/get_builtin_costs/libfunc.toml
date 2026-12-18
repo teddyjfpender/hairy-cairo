@@ -7,9 +7,9 @@ proof_scope = "runtime_table"
 notes = "getBuiltinCostsImpl_sound proves the actual CALL, RET and address calculation for the runtime price pointer. Its location is fixed by the loaded bytecode length. See ADR 0021."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/gas.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/gas.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/gas.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

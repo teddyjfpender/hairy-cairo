@@ -7,9 +7,9 @@ proof_scope = "external_debug"
 notes = "diagnosticHint_request binds both buffer pointers and their offsets. diagnosticImpl_sound proves a single instruction, zero allocation and no results. Actual host output is external."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/debug.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/debug.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/debug.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/debug.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

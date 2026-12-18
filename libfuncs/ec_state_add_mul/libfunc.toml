@@ -7,9 +7,9 @@ proof_scope = "external_air"
 notes = "Verifies the record, output lanes, offset pointer and seven-cell advance. Scalar multiplication and addition require an explicit EC-op segment contract."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/ec.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/ec.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/ec.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/ec.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

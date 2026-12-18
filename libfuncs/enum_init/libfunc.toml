@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Enum"
 notes = "enumInitImpl_sound covers sized enums with one to 127 variants. The checker uses the variant index up to two branches and the jump-table selector for larger enums."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/enm.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/enm.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/enm.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/enm.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

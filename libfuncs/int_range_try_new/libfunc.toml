@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Signed"
 notes = "intRangeTryNewImpl_sound. Compare signed or unsigned endpoints less than 2^128 apart and return the ordered or empty range."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/range.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/range.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/range.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/range.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

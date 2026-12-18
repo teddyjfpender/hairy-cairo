@@ -7,9 +7,9 @@ proof_scope = "external_circuit"
 notes = "The actual MulMod count, exact records and branch payloads are proved. Interpreting all evaluated gate equations additionally requires valid AddMod, MulMod and limb segments. Failure returns a separate verification token."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/circuit.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/circuit.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/circuit.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/circuit.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

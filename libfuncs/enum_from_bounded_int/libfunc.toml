@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Index"
 notes = "indexEnumImpl_sound proves the exact short or long selector for enums of up to 127 empty variants."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/enm.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/enm.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/enm.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/enm.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

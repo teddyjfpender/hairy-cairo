@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Sqrt"
 notes = "uintSqrtImpl_sound proves the unique floor square root from four range checks for arbitrary hint values."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

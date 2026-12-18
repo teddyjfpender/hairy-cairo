@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Control"
 notes = "Any ap += k is proved; k comes from ap-change metadata and is pinned by byte equality."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/branch_align.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/branch_align.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/mod.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

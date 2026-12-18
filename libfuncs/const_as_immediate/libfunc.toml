@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Felt252"
 notes = "Certified for single-cell constants only (felt252, uN, iN); multi-cell constants are uncertified."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/const_type.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/const_type.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/const_type.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/const_type.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

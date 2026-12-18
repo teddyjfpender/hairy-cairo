@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Arith"
 notes = "downcastImpl_sound proves the single upper-bound check on zero-based ranges at most 2^128 wide, with target limit below 2^128. Index.downcastNonnegativeImpl_sound covers a signed source and an unsigned target with at least its positive range. Overflow.downcastBothImpl_sound covers a target spanning zero strictly inside the source interval. FieldCast.fieldDowncastImpl_sound proves membership modulo the Cairo prime for short target intervals from felt252. Narrow.positiveCastImpl_sound retains the common positive lower bound when narrowing only the upper endpoint at or below 2^128."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/casts.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/casts.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/casts.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/casts.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

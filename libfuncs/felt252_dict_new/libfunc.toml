@@ -7,9 +7,9 @@ proof_scope = "external_arena"
 notes = "dictNewImpl_sound proves both arena triples and the indexed start. Exact counting and distinct segment starts require an explicit Dictionary.ArenaContract."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/felt252_dict.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/felt252_dict.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252_dict.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).
