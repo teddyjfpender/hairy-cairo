@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Refine.Glue
-import HairyCairoSpec.Refine.Runner
+import HairyCairoSpec.Refine.Dynamic
 
 /-! # Whole-program refinement with calls
 
@@ -28,63 +28,6 @@ mention `ap` survive (`Env.keepAcross`).
 **Hypotheses** are those of `Annot.sound`, stated over the new runs, plus `s₀.ap = s₀.fp` at the
 entry (what a `call` leaves).
 -/
-
-namespace HairyCairoSpec.Casm
-
-/-- A run whose states, except the last, all satisfy `inside` (a predicate on the whole register
-file, so a frame can be told apart by `fp`). -/
-inductive RunS (mem : Memory) (inside : Registers → Prop) : Nat → Registers → Registers → Prop where
-  /-- Stop here. -/
-  | done (s : Registers) : RunS mem inside 0 s s
-  /-- Take a step from inside, then continue. -/
-  | step {n : Nat} {s t u : Registers} :
-      inside s → Step mem s t → RunS mem inside n t u → RunS mem inside (n + 1) s u
-
-namespace RunS
-
-variable {mem : Memory}
-
-/-- A run stays a run under a weaker predicate. -/
-theorem mono {inside inside' : Registers → Prop} (hw : ∀ x, inside x → inside' x) :
-    ∀ {n : Nat} {s t : Registers}, RunS mem inside n s t → RunS mem inside' n s t
-  | _, _, _, .done s => .done s
-  | _, _, _, .step hin hs hr => .step (hw _ hin) hs (mono hw hr)
-
-/-- Runs compose. -/
-theorem append {inside : Registers → Prop} :
-    ∀ {n m : Nat} {s t u : Registers}, RunS mem inside n s t → RunS mem inside m t u →
-      RunS mem inside (n + m) s u
-  | _, _, _, _, _, .done _, h => by simpa using h
-  | _, _, _, _, _, .step hin hs hr, h => by
-    have := RunS.step hin hs (append hr h)
-    simpa [Nat.add_right_comm] using this
-
-/-- A run whose predicate implies one on the pc is a `RunIn`. -/
-theorem toRunIn {inside : Registers → Prop} {P : Nat → Prop} (hw : ∀ x, inside x → P x.pc) :
-    ∀ {n : Nat} {s t : Registers}, RunS mem inside n s t → RunIn mem P n s t
-  | _, _, _, .done s => .done s
-  | _, _, _, .step hin hs hr => .step (hw _ hin) hs (toRunIn hw hr)
-
-/-- **Splitting a run** at the first state that leaves `inner`. -/
-theorem split {outer : Registers → Prop} (inner : Registers → Prop) :
-    ∀ {n : Nat} {s t : Registers}, RunS mem outer n s t →
-      ∃ m w, m ≤ n ∧ RunS mem (fun x => inner x ∧ outer x) m s w ∧
-        RunS mem outer (n - m) w t ∧ (¬ inner w ∨ (w = t ∧ m = n))
-  | _, _, _, .done s => ⟨0, s, Nat.le_refl _, .done s, .done s, Or.inr ⟨rfl, rfl⟩⟩
-  | _, s, t, .step (t := v) (n := k) hin hs hr => by
-    by_cases hi : inner s
-    · obtain ⟨m, w, hm, hp, hrest, hw⟩ := split inner hr
-      refine ⟨m + 1, w, by omega, .step ⟨hi, hin⟩ hs hp, ?_, ?_⟩
-      · have : k + 1 - (m + 1) = k - m := by omega
-        rw [this]; exact hrest
-      · rcases hw with hw | ⟨rfl, rfl⟩
-        · exact Or.inl hw
-        · exact Or.inr ⟨rfl, rfl⟩
-    · exact ⟨0, s, by omega, .done s, by simpa using RunS.step hin hs hr, Or.inl hi⟩
-
-end RunS
-
-end HairyCairoSpec.Casm
 
 namespace HairyCairoSpec.Refine
 
