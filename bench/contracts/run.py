@@ -28,7 +28,19 @@ def fields(stock):
 
 def resolve(args, module, index):
     _, outputs, pins, _ = index
-    if module.startswith("ekubo_"):
+    if module.startswith("clober_cairo::"):
+        data = read(HERE.parent / "backend/profiles/2.22.0/clob.json")
+        info = data["modules"][module]
+        stem = info["name"]
+        pin = data["programs"][stem]
+        root = args.ecosystem / "clob"
+        source, entries, stock = [root / "decoded" / f"{stem}.{part}.json"
+                                  for part in ("sierra", "entries", "stock")]
+        path = root / data["scarb"] / "target/release" / f"{stem}.contract_class.json"
+        require(sha256_file(source) == pin["sierra_sha256"] and fields(stock) == pin["field_sha256"]
+                and sha256_file(entries) == info["entries_sha256"] and replay.identity(read(path)) == info["class_id"]
+                and read(stock)["compiler_version"] == data["oracle"], f"changed CLOB input {module}")
+    elif module.startswith("ekubo_"):
         pin = read(HERE.parent / "backend/profiles/2.22.0/ekubo.json")["programs"][module]
         source, entries, stock = [args.decoded / f"{module}.{part}.json" for part in ("sierra", "entries", "stock")]
         path = args.ekubo / f"{module}.contract_class.json"
@@ -48,6 +60,10 @@ def select(args, parser):
     if args.suite == "falcon":
         from falcon import workloads
         selected, args.details["public_vectors"] = workloads(args.ecosystem)
+    elif args.suite == "clob":
+        from clob_cases import workloads
+        from workloads import step, text
+        selected = workloads(step, text)
     else:
         selected = WORKLOADS
         if not args.ekubo or not args.decoded:
@@ -153,7 +169,7 @@ def main():
     bundles = parser.add_mutually_exclusive_group()
     bundles.add_argument("--save", type=Path, help="save each built bundle and reference cost table")
     bundles.add_argument("--bundle-root", type=Path, help="independently recheck existing bundles")
-    parser.add_argument("--suite", choices=["contracts", "falcon"], default="contracts")
+    parser.add_argument("--suite", choices=["contracts", "falcon", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
