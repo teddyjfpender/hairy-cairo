@@ -10,6 +10,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
+import Data.Text qualified as T
 import HairyCairo.Front.Expand.Construct (Expansion, invalid)
 import HairyCairo.Front.Expand.Match (Origin (..))
 import HairyCairo.Front.Parser (parsePatternTokens, treeTokens)
@@ -56,7 +57,10 @@ generatedTokens site prefix blocked hidden raw = do
       | (annotation, eq@(TTLeaf _ TEq _) : afterEquals) <- break (is TEq) afterLet
       , (inner, end@(TTLeaf _ TSemicolon _) : rest) <- break (is TSemicolon) afterEquals
       , Right pat <- parsePatternTokens (tokens (takeWhile (not . is TColon) annotation)) =
-          let local = Map.fromSet (prefix <>) (patternNames pat) <> names
+          let fresh name
+                | "_" `T.isPrefixOf` name = prefix <> name
+                | otherwise = "macro" <> prefix <> name
+              local = Map.fromSet fresh (patternNames pat) <> names
            in [keyword] <> rewrite False Nothing local annotation <> [eq]
                 <> rewrite True Nothing names inner <> [end] <> rewrite True Nothing local rest
     rewrite private _ names

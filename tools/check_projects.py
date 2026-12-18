@@ -41,6 +41,7 @@ class Project:
     unmetered: tuple[int, ...] | None = None
     indexed: bool = False
     scarb: bool = False
+    warning: str | None = None
 
 
 def packages() -> Iterator[Project]:
@@ -333,6 +334,71 @@ def macros() -> Iterator[Project]:
     """, features=flag)
 
 
+def fields_and_lints() -> Iterator[Project]:
+    pair = "#[derive(Copy,Drop)] struct Pair { a:u32,b:u32 }\n"
+    build = "fn main() -> (u32,u32) { let x=Pair { a:2,b:7 }; let y=Pair { "
+    tail = " }; (y.a,y.b) }"
+    for name, fragment, values in (
+        ("field/update", "a:13, ..x", (13, 7)),
+        ("field/update_none", "..x", (2, 7)),
+        ("reject/update_all", "a:13, b:7, ..x", None),
+        ("reject/update_order", "..x, b:13", None),
+        ("reject/update_type", "a:x.a, ..1_u32", None),
+    ):
+        yield Project(name, pair + build + fragment + tail, values)
+    yield Project("field/update_ordered", pair + """
+        fn next(ref n:u32) -> u32 { n += 1; n }
+        fn base(ref n:u32) -> Pair { Pair { a:0, b:next(ref n) } }
+        fn main() -> (u32,u32,u32) {
+            let mut n=10;
+            let p = Pair { a:next(ref n), ..base(ref n) };
+            (p.a,p.b,n)
+        }
+    """, (11, 12, 12))
+    yield Project("field/update_noncopy", """
+        #[derive(Drop)] struct Bag { data:Array<u32>, count:u32 }
+        fn main() -> (u32,u32) {
+            let b = Bag { data:array![7], count:2 };
+            let mut x = Bag { count:1, ..b };
+            (x.count, x.data.pop_front().unwrap())
+        }
+    """, (1, 7))
+    private = """
+        mod owner {
+            #[derive(Copy, Drop)] pub struct Pair { pub a:u32, b:u32 }
+            pub fn get() -> Pair { Pair { a:2, b:7 } }
+        }
+    """
+    yield Project("field/wildcard", private + "fn main()->u32 { let owner::Pair { a, .. } = owner::get(); a }", (2,))
+    yield Project("field/legacy", private + "fn main()->u32 { owner::get().b }", (7,), edition="2023_10")
+    yield Project("reject/private_read", private + "fn main()->u32 { owner::get().b }")
+    yield Project("reject/private_ctor", private + "fn main()->u32 { owner::Pair { a:2, b:1 }.a }")
+    yield Project("reject/private_update", private + "fn main()->u32 { owner::Pair { a:2, ..owner::get() }.a }")
+    yield Project("reject/private_pattern", private + "fn main()->u32 { let owner::Pair { b, .. } = owner::get(); b }")
+    yield Project("lint/shadow", "fn main()->u32 { let x = 2_u32; let x = x + 5; x }", (7,))
+    yield Project("lint/allow", "#[allow(unused_variables)] fn main()->u32 { let x = 3_u32; 7 }", (7,))
+    yield Project("lint/impl_param", """
+        fn ignore<T, impl D:Drop<T>>(x:T) -> u32 { 7 }
+        fn main()->u32 { ignore(3_u32) }
+    """, (7,))
+    for name, body in (
+        ("unused", "let x = 2_u32; 7"),
+        ("shadowed", "let x = 2_u32; let x = 3_u32; x"),
+        ("nested", "let x = 2_u32; let y = { let x = 3_u32; x }; y"),
+        ("unused_tuple", "let (a,b) = (1_u32,2_u32); a"),
+        ("unused_pattern", "let e = Some(3_u32); match e { Some(x) => 3, None => 0 }"),
+        ("unused_closure", "let f = |x:u32| 2_u32; f(5)"),
+    ):
+        yield Project("reject/" + name, "fn main() -> u32 { " + body + " }", warning="E0001")
+    yield Project("reject/unused_const", "fn main()->u32 { const UNREAD:u32 = 7; 2 }", warning="E2070")
+    yield Project("reject/unused_import", "use core::array::ArrayTrait; fn main()->u32 { 2 }", warning="E2100")
+    local = "mod m { pub fn f() -> u32 { 2 } } "
+    imported = "use m::f; fn main()->u32 { 3 }"
+    yield Project("reject/local_import", local + imported, warning="E2100")
+    yield Project("lint/allowed_import", local + "#[allow(unused_imports)] " + imported, (3,))
+    yield Project("lint/legacy_import", local + imported, (3,), edition="2023_10")
+
+
 def materialize(project: Project, directory: Path) -> None:
     roots = {"app": "src"}
     roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
@@ -350,13 +416,16 @@ def materialize(project: Project, directory: Path) -> None:
         file.write_text(text, encoding="utf-8")
 
 
-def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native: bool = False) -> bytes:
+def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native: bool = False,
+           warning: str | None = None) -> bytes:
     p = subprocess.run(args, capture_output=True, timeout=60, env=env)
     err = p.stderr.decode("utf-8", errors="replace")
     if reject:
         # An unsupported feature, crash or missing binary does not establish
         # that the compiler detected an erroneous program.
         diagnostic = r"FE-(?:SEM|SYN)-[1-9]" if native else r"error(?:\[E\d+\])?:"
+        if warning is not None:
+            diagnostic = re.escape(f"warning[{warning}]:")
         if p.returncode == 1 and re.search(diagnostic, err):
             return p.stderr
         reason = "expected rejection"
@@ -383,7 +452,7 @@ def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
         local = directory / f"{mode}_native.json"
         try:
             invoke(args.oracle, "compile", directory, "-o", reference, *flags,
-                   env=env, reject=expected is None)
+                   env=env, reject=expected is None, warning=case.warning)
             invoke(args.hs, "compile-cairo", source, "-o", local, "--frontend", "native", *flags,
                    env=native, reject=expected is None, native=True)
             if expected is None:
@@ -407,7 +476,7 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    cases = [case for case in [*packages(), *traits(), *projections(), *macros()]
+    cases = [case for case in [*packages(), *traits(), *projections(), *macros(), *fields_and_lints()]
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
         parser.error("expected unique projects and positive case and job counts")

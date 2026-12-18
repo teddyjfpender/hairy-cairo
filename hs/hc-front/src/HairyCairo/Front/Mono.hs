@@ -18,10 +18,12 @@ import HairyCairo.Front.Library (install)
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Typecheck (checkFunction)
 import HairyCairo.Front.Typecheck.Infer (resolveTypes, runTC)
+import HairyCairo.Front.Typecheck.Lint (validateUser)
 import HairyCairo.Front.Types
 
 monomorphise :: Index -> Either FrontError Program
 monomorphise user = do
+  validateUser user
   table <- install user
   prog <- runTC (resolveTypes table)
   let build seen done queue = case Seq.viewl queue of

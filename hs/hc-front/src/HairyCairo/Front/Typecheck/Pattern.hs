@@ -17,6 +17,7 @@ import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Lint (checkField)
 import HairyCairo.Front.Types
 
 bindLocal :: Env -> Text -> VarId -> Ty -> Bool -> Env
@@ -140,6 +141,7 @@ bindPattern env ty pattern0 = do
               ns = map fst specified
           unless (all (`elem` map fst fs) ns && length ns == Set.size (Set.fromList ns) && (hasTail || length ns == length fs))
             (semError s "invalid or missing field in struct pattern")
+          mapM_ (checkField e s parent) ns
           let ps = [fromMaybe (S.PUnderscore s) (lookup n specified) | (n, _) <- fs]
           (e', pats) <- fields (map (snapshot . snd) fs) ps
           pure (e', PStruct (QualName [tyName parent]) pats)

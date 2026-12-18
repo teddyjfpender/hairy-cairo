@@ -18,6 +18,7 @@ import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Lint (checkField)
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
@@ -207,6 +208,7 @@ expression env raw = case raw of
     fs <- productFields env s (exprTy x)
     let n = lastName (QualName (S.pathIdents path))
     i <- maybe (semError s ("unknown field " <> n)) pure (findIndex ((== n) . fst) fs)
+    checkField env s (exprTy x) n
     pure (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
@@ -416,23 +418,51 @@ construct :: Env -> Span -> S.Path Span -> [S.StructArg Span] -> TC Expr
 construct env sp path args = do
   ty <- typeApplication env path
   fields <- productFields env sp ty
-  let names = [S.identText i | S.StructArgSingle _ i _ <- args]
-  unless (length names == length (nub names) && all (`elem` map fst fields) names) (semError sp "duplicate or unknown struct member")
-  when (any (\case S.StructArgTail {} -> True; _ -> False) args) (outside sp "struct update")
-  unless (length names == length fields) (semError sp "missing struct member")
-  -- Evaluate in source order even when the struct layout differs.
-  values <- forM args $ \case
-    S.StructArgSingle s i raw -> do
-      let n = S.identText i
-      t <- maybe (semError s "unknown field") pure (lookup n fields)
-      value <- maybe (ident env (S.Path s False [S.Segment s i Nothing])) (expression env) raw
-      unify s (exprTy value) t
-      v <- newVar
-      pure (n, v, value)
-    S.StructArgTail s _ -> outside s "struct update"
-  let ordered = [Expr t sp (EVar v) | (n,t) <- fields, (m,v,_) <- values, m == n]
-      body = Expr ty sp (EConstruct (QualName [tyName ty]) ordered)
-  pure (foldr (\(_,v,x) -> letExpr sp (PBind v) x) body values)
+  let named (S.StructArgSingle _ i raw) = [(i, raw)]
+      named S.StructArgTail {} = []
+      explicit = concatMap named args
+      names = map (S.identText . fst) explicit
+      allNames = map fst fields
+      omitted = filter (`notElem` names) allNames
+      struct = QualName [tyName ty]
+  unless (length names == length (nub names) && all (`elem` allNames) names)
+    (semError sp "duplicate or unknown struct member")
+  base <- case dropWhile (\case S.StructArgSingle {} -> True; _ -> False) args of
+    [] -> do
+      unless (null omitted) (semError sp "missing struct member")
+      pure Nothing
+    [S.StructArgTail s raw] -> do
+      when (null omitted) (semError s "base struct has no remaining fields")
+      mapM_ (checkField env s ty) omitted
+      pure (Just (s, raw))
+    _ -> semError sp "base struct must be the last argument"
+  -- Named values are evaluated in source order, then the base expression.
+  -- Move each inherited field once and let ownership check any overwritten
+  -- field for Drop, even when the containing struct itself is not Copy.
+  values <- forM explicit $ \(i, raw) -> do
+    let n = S.identText i
+        s = S.identAnn i
+    checkField env s ty n
+    t <- maybe (semError s "unknown field") pure (lookup n fields)
+    value <- maybe (ident env (S.Path s False [S.Segment s i Nothing])) (expression env) raw
+    unify s (exprTy value) t
+    v <- newVar
+    pure (n, v, value)
+  inherited <- forM omitted $ \n -> (n,) <$> newVar
+  let bindings = Map.fromList (inherited <> [(n,v) | (n,v,_) <- values])
+      selected n = maybe PWild PBind (lookup n inherited)
+  ordered <- forM fields $ \(n, t) -> case Map.lookup n bindings of
+    Just v -> pure (Expr t sp (EVar v))
+    Nothing -> semError sp ("missing struct member " <> n)
+  let assembled = Expr ty sp (EConstruct struct ordered)
+  resultBody <- case base of
+    Nothing -> pure assembled
+    Just (s, raw) -> do
+      value <- expression env raw
+      unify s (exprTy value) ty
+      if null values then pure value
+        else pure (letExpr s (PStruct struct (map selected allNames)) value assembled)
+  pure (foldr (\(_,v,x) -> letExpr sp (PBind v) x) resultBody values)
 
 ifExpr :: Env -> S.IfExpr Span -> TC Expr
 ifExpr env (S.IfExpr sp cs yes alt) = do

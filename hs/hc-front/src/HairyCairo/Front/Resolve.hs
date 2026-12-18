@@ -3,7 +3,7 @@
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, visibleFrom, moduleEdition, cratePrefix
-  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName
+  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows
   ) where
 
 import Control.Applicative ((<|>))
@@ -41,6 +41,7 @@ data Index = Index
   , wildcardSites :: Map ([Text], [Text]) (Span, Visibility)
   , packageRoots :: Map Text ([Text], Text, FilePath)
   , packageAliases :: Map (Text, Text) Text
+  , allowedImports :: Set QualName
   , macroScopes :: Map Text [Text]
   , corelib :: Maybe Index
   }
@@ -71,6 +72,13 @@ attributeNames :: [Attribute a] -> Set Text
 attributeNames attrs = Set.fromList
   [lastName (QualName (pathIdents path)) | Attribute _ attr (Just args) <- attrs, pathIdents attr == ["derive"]
   , Arg _ _ (ArgUnnamed (EPath path)) <- args]
+
+allows :: Text -> [Attribute a] -> Bool
+allows lint attrs = or
+  [ pathIdents value == [lint]
+  | Attribute _ path (Just args) <- attrs, pathIdents path == ["allow"]
+  , Arg _ _ (ArgUnnamed (EPath value)) <- args
+  ]
 
 importPaths :: UsePath a -> [(Maybe Text, [Text])]
 importPaths = go []
@@ -148,7 +156,7 @@ visibleFrom table user owner vis =
 collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
-                      Map.empty Map.empty Map.empty Map.empty (crateMacroScopes crate) attached
+                      Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where
@@ -191,9 +199,12 @@ collectPackages library attached crate = do
     descend _ _ _ table _ = pure table
 
     add entry scope method table item = case item of
-      ItemUse sp _ vis _ path -> do
+      ItemUse sp attrs vis _ path -> do
         visibility sp vis
-        foldM (addUse sp scope vis) table (importPaths path)
+        let imports = importPaths path
+            exempt = Set.fromList [QualName (scope ++ [name]) | (Just name, _) <- imports,
+                                    allows "unused_imports" attrs]
+        foldM (addUse sp scope vis) table {allowedImports = allowedImports table <> exempt} imports
       ItemInlineMacro sp _ _ _ | not library -> outside sp "unexpanded item macro"
       _ -> case itemName item of
         Nothing -> pure table

@@ -1,9 +1,10 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, traits) where
+module Resolution (resolution, project, traits, sourceDiagnostics) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
+import Data.List (isInfixOf)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
@@ -147,3 +148,32 @@ traits = and
       expanded <- first show (expand crate)
       program <- first show (collect expanded >>= monomorphise)
       pure (length (progFns program))
+
+-- Compare against the independently compiled project tests for these cases.
+-- Check the diagnostic itself to distinguish a rejected program from a gap in
+-- expression support that happens to produce the same exit code.
+sourceDiagnostics :: Bool
+sourceDiagnostics = and
+  [ accepts "fn main(x:u32) -> u32 { let _unused = 3; 2 }"
+  , accepts "fn main() -> u32 { let n=3_u32; let n=n+1; n }"
+  , accepts "#[allow(unused_variables)] fn main() -> u32 { let x=2; 1 }"
+  , accepts "fn f<T, impl D:Drop<T>>(x:T) {} fn main() { f(3_u32); }"
+  , accepts (pair <> "fn main()->u32 { let p = Pair { x:1, y:3 }; Pair { y:2, ..p }.x }")
+  , accepts (private <> "fn main()->u32 { let owner::Pair { x, .. } = owner::new(); x }")
+  , rejects "unused variable x" "fn main()->u32 { let x=2; let x=1; x }"
+  , rejects "unused variable x" "fn f<T>(n:T) -> T { let x=2; n } fn main() {}"
+  , rejects "unused variable b" "fn main()->u32 { let (a,b)=(1,2); a }"
+  , rejects "unused variable x" "fn main()->u32 { let f=|x:u32| 2_u32; f(3) }"
+  , rejects "unused constant C" "fn main()->u32 { const C:u32=7; 2 }"
+  , rejects "unused import f" "mod a { pub fn f() {} } use a::f; fn main() {}"
+  , rejects "private struct member y" (private <> "fn main()->u32 { owner::new().y }")
+  , rejects "private struct member y" (private <> "fn main()->u32 { let owner::Pair { y, .. } = owner::new(); y }")
+  , rejects "private struct member y" (private <> "fn main()->u32 { owner::Pair { x:1, ..owner::new() }.x }")
+  , isLeft (check (pair <> "fn main()->u32 { let p = Pair { x:1, y:3 }; Pair { ..p, y:2 }.x }"))
+  ]
+  where
+    pair = "#[derive(Copy,Drop)] struct Pair { x:u32, y:u32 } "
+    private = "mod owner { #[derive(Copy,Drop)] pub struct Pair { pub x:u32, y:u32 } pub fn new()->Pair { Pair { x:1, y:3 } } } "
+    check source = collected "2024_07" True source >>= first show . monomorphise
+    accepts = isRight . check
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
