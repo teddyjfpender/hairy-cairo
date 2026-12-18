@@ -2,12 +2,13 @@
 
 Usage: python3 -I tools/check_syntax.py rs/target/release/hc-parse-dump PATH_TO_HC_SYNTAX
 
-The pinned parser's local test inputs are read from Cargo's cache only for the
+The pinned compiler's local test inputs are read from Cargo's cache only for the
 duration of the check. No upstream source or generated dumps are committed.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import os
 from pathlib import Path
@@ -39,6 +40,55 @@ def parser_cases() -> Iterator[tuple[str, str]]:
                 code = (crate / code.removeprefix(">>> file: ")).read_text(encoding="utf-8")
             line = contents.count("\n", 0, section.start()) + 2
             yield f"{file.relative_to(fixtures)}:{line}", code
+
+
+def pipeline_cases() -> Iterator[tuple[str, str]]:
+    """Distinct inline sources from the other compiler stages in Cargo.lock."""
+    pattern = re.compile(
+        r"^//! > (cairo_code|module_code|function_code|expr_code|function_body)\n"
+        r"(.*?)(?=^//! > |\Z)", re.MULTILINE | re.DOTALL,
+    )
+    seen: set[str] = set()
+    for name in ("semantic", "lowering", "sierra-generator", "plugins", "runner", "starknet"):
+        root = upstream_crate("cairo-lang-" + name) / "src"
+        for file in sorted(root.rglob("*")):
+            if not file.is_file() or not any("test" in p for p in file.relative_to(root).parts[:-1]):
+                continue
+            if file.suffix in {".rs", ".cairo", ".json", ".bin"}:
+                continue
+            contents = file.read_text(encoding="utf-8")
+            for match in pattern.finditer(contents):
+                section, code = match.groups()
+                code = code.rstrip("\n")
+                # Some fixtures point outside the published crate.
+                if not code.strip() or code.startswith(">>> file: "):
+                    continue
+                if section in {"expr_code", "function_body"}:
+                    code = "fn probe() {\n" + code + "\n}"
+                if code in seen:
+                    continue
+                seen.add(code)
+                line = contents.count("\n", 0, match.start()) + 2
+                yield f"{name}/{file.relative_to(root)}:{line}", code
+
+
+def mutation_cases(cases: Iterable[tuple[str, str]]) -> Iterator[tuple[str, str]]:
+    """Exercise recovery boundaries. The oracle decides which edits are legal."""
+    fragments = (" ", "\n", "a", "_", "0x__", "@", "*", "%", "/", "+", "=", ":", ">", "--",
+                 "::", ";", "{}", "[", "]", "{", "}", ",", ".", "..", "(x)", "'str'", "x::",
+                 "<T>", ":T", "?", "fn ", "struct ", "pub ", "#", "$", "||", "&", "|", "~",
+                 "!", "true", "(const)", "_u8", "..=", "::<>", "in", "return", '"q"')
+    seen: set[str] = set()
+    for name, source in cases:
+        digest = hashlib.sha256(source.encode("utf-8")).digest()
+        for offset in (0, 8):
+            position = int.from_bytes(digest[offset:offset + 4], "big") % len(source)
+            removed = digest[offset + 4] % 5
+            token = fragments[digest[offset + 5] % len(fragments)]
+            changed = source[:position] + token + source[position + removed:]
+            if changed != source and changed not in seen:
+                seen.add(changed)
+                yield f"{name} at character {position}, replacing {removed} with {token!r}", changed
 
 
 def operator_cases() -> Iterator[tuple[str, str]]:
@@ -127,7 +177,13 @@ def main() -> int:
     else:
         print(f"crate loader: {len(loaded)} distinct corelib files")
     with tempfile.TemporaryDirectory(prefix="hc-syntax-") as tmp:
-        for title, cases in (("upstream parser fixtures", parser_cases()), ("operator pairs", operator_cases())):
+        pipeline = list(pipeline_cases())
+        for title, cases in (
+            ("upstream parser fixtures", parser_cases()),
+            ("other compiler stages", pipeline),
+            ("mutated compiler fixtures", mutation_cases(pipeline)),
+            ("operator pairs", operator_cases()),
+        ):
             ok &= compare(title, materialize(Path(tmp), cases), args.oracle, args.native, False)
     if ok:
         print("INV-SYN-1..4 passed (UTF-8 ranges, AST roundtrip, acceptance and canonical dumps)")
