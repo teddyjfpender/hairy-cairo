@@ -139,8 +139,14 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
                 ERef v -> [v]
                 EAssign v _ -> [v]
                 _ -> []
-              params = [Param v t (byRef v t) | v <- nub (concatMap access (descendants body)),
-                                                  Just t <- [Map.lookup v free]]
+              -- Equality takes snapshots. Order ordinary uses first,
+              -- followed by variables referenced only through snapshots.
+              direct e = case exprKind e of
+                ESnapshot _ -> []
+                EIntrinsic op _ _ | op `elem` ["eq","ne"] -> []
+                _ -> access e <> concatMap direct (children e)
+              distinct = nub (direct body <> concatMap access (descendants body))
+              params = [Param v t (byRef v t) | v <- distinct, Just t <- [Map.lookup v free]]
               args = [Expr t sp (if ref then ERef v else EVar v) | Param v t ref <- params]
               call = Expr ret sp (ECall (CallFn fnId []) args)
               returning e = Expr never sp (EReturn e)

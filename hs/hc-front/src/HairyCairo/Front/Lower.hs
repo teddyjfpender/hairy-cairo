@@ -7,7 +7,8 @@ module HairyCairo.Front.Lower
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
-import Data.List (find)
+import Data.List (find, nub)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -43,7 +44,15 @@ lowerWithEstimator estimate metered core = do
       assemble pairs = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers p (concat requests)
-        LProgram (progTypes p) <$> linearise p (fns <> helpers)
+        -- Discover outlined helpers in emitted block order. Lowering a
+        -- conditional may have built its failure block before its continuation.
+        let outlined = Map.fromList [(lfnName f,f) | f <- helpers]
+            calls = [q | f <- fns, bid <- blockOrder f
+                       , Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks f)]
+                       , Invoke (Op "function_call" [UserFn q]) _ _ <- ss
+                       , Map.member q outlined]
+            ordered = [f | q <- nub (calls <> map lfnName helpers), Just f <- [Map.lookup q outlined]]
+        LProgram (progTypes p) <$> linearise p (fns <> ordered)
   lowered <- case estimate of
     Nothing -> traverse compile (progFns p)
     Just measure -> specializeLoops (either (const Nothing) measure . assemble) compile loops (progFns p)
@@ -97,6 +106,9 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
+    v <- expression value
+    enumCase v [pure,const (expression fallback)]
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | nameOf (exprTy x) /= "Span" -> do
         v <- expression x
