@@ -133,6 +133,8 @@ conform: rs hs lean runners
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs 3
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
+	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
+	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
 	mkdir -p $(CERTS)

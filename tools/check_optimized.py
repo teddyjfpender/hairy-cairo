@@ -1,0 +1,195 @@
+"""Build, replay, perturb and execute off-chain compiler output in a fresh directory."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
+
+
+def invoke(*cmd, env=None, success=True):
+    result = subprocess.run(cmd, env=env, capture_output=True, timeout=120)
+    if (success and result.returncode != 0) or (not success and result.returncode not in (1, 2, 3)):
+        raise RuntimeError(f"unexpected status {result.returncode} from {cmd}: "
+                           f"{(result.stderr + result.stdout).decode(errors='replace')[:640]}")
+    return result.stdout
+
+
+def reject_changes(hc, env, work):
+    # Replay must be independent of both the optimizer installation and the
+    # paths used when compiling. Digest replacements defeat hash-only checks.
+    bundle = work / "native-felt_loop"
+    original = {f.name: f.read_bytes() for f in bundle.iterdir()}
+    trusted = work / "trusted.sierra.json"
+    trusted.write_bytes(original["base.sierra.json"])
+    moved = work / "relocated result"
+    shutil.copytree(bundle, moved)
+    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    args = [hc, "verify", moved, "--against", trusted, *flags]
+    standalone = dict(env)
+    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_HS", "HC_ORACLE"):
+        standalone[key] = "/unavailable/optimizer"
+    invoke(*args, env=standalone)
+    invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
+    other = work / "native-fib" / "base.sierra.json"
+    invoke(hc, "verify", moved, "--against", other, *flags, env=standalone, success=False)
+    invoke(hc, "verify", moved, "--against", trusted, "--sierra", env=standalone, success=False)
+    invalid = work / "failed"
+    invoke(hc, "optimize", trusted, "-o", invalid, *flags, env=dict(env, HC_CHECK="true"), success=False)
+    invoke(hc, "optimize", trusted, "-o", invalid, "--sierra", env=env, success=False)
+    if invalid.exists():
+        raise ValueError("published an unchecked build")
+    invoke(hc, "optimize", trusted, "-o", moved, *flags, env=env, success=False)
+    if {f.name: f.read_bytes() for f in moved.iterdir()} != original:
+        raise ValueError("overwrote an existing directory")
+
+    def encoded(d):
+        return (json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+    def change(name, edit):
+        data = json.loads(original[name])
+        edit(data)
+        altered = encoded(data)
+        if altered == original[name]:
+            raise ValueError(f"unchanged control {name}")
+        manifest = json.loads(original["manifest.json"])
+        manifest["sha256"][name] = sha256(altered).hexdigest()
+        (moved / name).write_bytes(altered)
+        (moved / "manifest.json").write_bytes(encoded(manifest))
+        invoke(*args, env=standalone, success=False)
+        for f in ("manifest.json", name):
+            (moved / f).write_bytes(original[f])
+
+    def word(d):
+        d["bytecode"][0] = "0"
+
+    def bad_pc(d):
+        d["instructions"][0]["pc"] += 1
+
+    changes = [
+        ("base.sierra.json", lambda d: d.update(version=0)),
+        ("base.casm.json", word),
+        ("base.cert.json", lambda d: d.update(scope="partial")),
+        ("o1.sierra.json", lambda d: d["funcs"][0]["signature"].update(ret_types=[])),
+        ("o1.ir.json", bad_pc),
+        ("o2.ir.json", bad_pc),
+        ("o2.cert.json", lambda d: d.update(loops=[])),
+        ("power.ir.json", bad_pc),
+        ("power.cert.json", lambda d: d["loops"][0].update(width=0)),
+        ("output.ir.json", bad_pc),
+        ("output.casm.json", word),
+        ("output.casm.json", lambda d: d["instructions"][0].update(hints=["extra"])),
+    ]
+    for key, edit in changes:
+        change(key, edit)
+    manifest = moved / "manifest.json"
+    manifest.write_bytes(encoded(dict(json.loads(original[manifest.name]), gas=True)))
+    invoke(*args, env=standalone, success=False)
+    manifest.write_bytes(original[manifest.name])
+    extra = moved / "surprise.json"
+    extra.write_text("{}")
+    invoke(*args, env=standalone, success=False)
+    extra.unlink()
+    artifact = moved / "output.casm.json"
+    artifact.unlink()
+    invoke(*args, env=standalone, success=False)
+    artifact.symlink_to(bundle / artifact.name)
+    invoke(*args, env=standalone, success=False)
+    print(f"replay: {len(changes)} altered artifacts with recomputed digests rejected, "
+          "source, checker, manifest, file set, symlink and publication controls passed")
+
+
+def compare(args, work, env, mode, name, source):
+    dest = work / f"{mode}-{name}"
+    flags = ["--no-gas"]
+    if mode == "upstream":
+        flags.extend(["--frontend", "upstream"])
+    else:
+        env = dict(env, HC_ORACLE="/disabled/native-must-be-independent")
+    built = json.loads(invoke(args.hc, "optimize", source, "-o", dest, *flags, env=env))
+    control = [args.hc, "verify", dest, "--against", source, *flags]
+    if json.loads(invoke(*control, env=env)) != built:
+        raise ValueError(f"{dest}: replay summary changed")
+    if name in ("fib", "felt_loop", "poseidon_chain", "pedersen_chain"):
+        stage = "power" if name in ("fib", "felt_loop") else "unroll"
+        if stage not in built["rewrites"] or set(built["lowering"].values()) != {"complete"}:
+            raise ValueError(f"{dest}: missing complete lowering or {stage} pass")
+    if name == "blake_blocks":
+        invoke(*control, "--require-rewrite", env=env, success=False)
+        if "partial" in built["lowering"].values():
+            invoke(*control, "--require-complete", env=env, success=False)
+    sierra = dest / "base.sierra.json"
+    expected = work / f"{mode}-{name}.reference"
+    invoke(args.oracle, "casm", sierra, "-o", expected, "--no-gas")
+    if casm(expected) != casm(dest / "base.casm.json"):
+        raise ValueError(f"{dest}: direct lowering differs from reference")
+    if not built["structured"]:
+        if (dest / "output.ir.json").exists() or built["rewrites"] or casm(dest / "output.casm.json") != casm(expected):
+            raise ValueError(f"{dest}: failed to preserve non-representable code")
+        return built
+    output = dest / "output.ir.json"
+    invoke(args.runner, "artifact", output, "-o", expected)
+    if casm(expected) != casm(dest / "output.casm.json"):
+        raise ValueError(f"{dest}: assembled output differs")
+    inputs = [None] if name not in LOOPS else [0, 1, 3, 4, 7, 17, LOOPS[name]]
+    if name == "div12289":
+        inputs += [255, 257]
+    rows = []
+    for n in inputs:
+        cmd = [args.runner, "run", sierra]
+        if n is not None:
+            cmd.extend(["--arg", str(n)])
+        ref = json.loads(invoke(*cmd))
+        got = json.loads(invoke(*cmd, "--casm", output))
+        if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed")):
+            raise ValueError(f"execution differs on {name} {mode} {n}: {ref} vs {got}")
+        rows.append({"n": n, "before": ref["steps"], "after": got["steps"]})
+    return dict(built, samples=rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll"]
+    for name in names:
+        parser.add_argument(name, type=lambda p: Path(p).resolve())
+    parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    env = dict(os.environ)
+    env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
+    cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}
+    quick = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
+    for source in sorted(CORPUS.glob("*/program.cairo")):
+        name = source.parent.name
+        # This program explicitly requires a metered API. The native gate
+        # verifies the paired unmetered refusal.
+        if name != "boxed_enum_gas" and (args.full or name in quick):
+            cases[name] = source
+    with tempfile.TemporaryDirectory(prefix="hc-optimized-") as tmp, ThreadPoolExecutor(args.jobs) as pool:
+        work = Path(tmp)
+        futures = {f"{mode}/{name}": pool.submit(compare, args, work, env, mode, name, source)
+                   for name, source in cases.items() for mode in ("native", "upstream")}
+        rows = {key: future.result() for key, future in futures.items()}
+        reject_changes(args.hc, env, work)
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")
+    samples = sum(len(r.get("samples", [])) for r in rows.values())
+    passes = Counter(stage for r in rows.values() for stage in r["rewrites"])
+    print(f"checked builds: {len(rows)} verified, {samples} VM comparisons, accepted rewrites {dict(passes)}")
+
+
+if __name__ == "__main__":
+    main()
