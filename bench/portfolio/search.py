@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from public_input import PROFILE, check_public, prepare_profile  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from _optimizer import cairo_target  # noqa: E402
+
 DRIVER = "97de423073372ee5e397c261e7c1ebbeb41c5b68924d77dc3de072e9de703b51"
 STAGES = ("base", "o1", "o2", "power", "unroll", "fold", "product", "superopt")
 
@@ -104,8 +107,9 @@ def select(rows, metric):
 
 
 def search(args):
+    version = cairo_target(args.vm, None if args.reference else args.oracle)
     args.out.mkdir(parents=True, exist_ok=False)
-    flags = ["--no-gas", "--require-complete"]
+    flags = ["--target-cairo", version, "--no-gas", "--require-complete"]
     if args.sierra:
         flags.append("--sierra")
     if args.reference:
@@ -125,6 +129,8 @@ def search(args):
                 or not build["structured"] or build["gas"] is not False):
             raise ValueError(f"{stage}: incomplete or inconsistent evidence")
         sierra, ir = bundle / "base.sierra.json", bundle / "output.ir.json"
+        if json.loads((bundle / "base.cert.json").read_bytes())["upstream"] != "cairo-lang-" + version:
+            raise ValueError("wrong lowering profile")
         if rows and digest(sierra) != rows[0]["base_sha256"]:
             raise ValueError("frontend varied between trials")
         key = digest(ir)
@@ -162,7 +168,7 @@ def search(args):
             raise ValueError("candidate changed during selection")
     metric = "prove_ns" if args.stwo_zig else "steps"
     winner = select(rows, metric)
-    result = {"source_sha256": original[0], "reference_sha256": original[1],
+    result = {"cairo_version": version, "source_sha256": original[0], "reference_sha256": original[1],
               "objective": metric, "winner": winner["stage"], "candidates": rows}
     if proving:
         result["proving"] = proving
