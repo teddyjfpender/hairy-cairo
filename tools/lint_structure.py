@@ -151,7 +151,7 @@ DICTIONARY_SCOPES = {
 }
 PROOF_SCOPES = {
     *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",
-    "gas_metadata", "runtime_table", "runtime_return", "external_debug", "external_random",
+    "gas_metadata", "runtime_table", "runtime_return", "external_debug", "external_random", "external_cheatcode",
     "external_rc96", "comparison_token", "external_circuit",
 }
 MIN_CORPUS = 40
@@ -351,6 +351,9 @@ def check_libfuncs() -> None:
         if (name.endswith("_syscall") and meta.get("status") in {"certified", "improved"}
                 and meta.get("proof_scope") != "external_system"):
             fail("DEP-4", f"{name}: syscall records require an external System contract")
+        if (name == "cheatcode" and meta.get("status") in {"certified", "improved"}
+                and meta.get("proof_scope") != "external_cheatcode"):
+            fail("DEP-4", f"{name}: test host requests require an explicit cheatcode contract")
         if (name in ("print", "trace") and meta.get("status") in {"certified", "improved"}
                 and meta.get("proof_scope") != "external_debug"):
             fail("DEP-4", f"{name}: debug host outputs require a separate scope")

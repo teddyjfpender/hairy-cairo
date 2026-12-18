@@ -380,6 +380,31 @@ class Mutations:
                 hints[0] = re.sub(r"offset: -?\d+", "offset: 7", hints[0], count=1)
                 self.reject("different root or split argument", "OBL-GLUE-HINT", casm=asm)
 
+    def cheatcodes(self):
+        self.words("cheatcode", [("allocate only one response cell", 1, -1)])
+        seen = 0
+        for op, stmt in zip(self.ids, self.cert["statements"], strict=True):
+            if op != "cheatcode":
+                continue
+            seen += 1
+            if stmt["impl"] != op or len(stmt["hints"]) != 1:
+                raise ValueError("missing test host certificate")
+            for field in ("selector", "input_start", "input_end", "output_start", "output_end"):
+                asm = deepcopy(self.casm)
+                hints = next(r["hints"] for r in asm["instructions"] if r["pc"] == stmt["pc"])
+                marker = "value: " if field == "selector" else "offset: "
+                head, tail = hints[0].split(field + ": ", 1)
+                tail = re.sub(marker + r"-?\d+", marker + "27", tail, count=1)
+                hints[0] = head + field + ": " + tail
+                self.reject(f"change {field}", "OBL-GLUE-HINT", casm=asm)
+            for cell in (0, 1):
+                cert = deepcopy(self.cert)
+                changed = next(s for s in cert["statements"] if s["pc"] == stmt["pc"] and s["impl"] == op)
+                changed["branches"][0]["refs_out"][0][cell]["deref"]["off"] -= 1
+                self.reject("relocate a response pointer", "certificate branch disagrees", cert=cert)
+        if seen != 3:
+            raise ValueError("unexpected test host request count")
+
     def diagnostics(self):
         for op in ("print", "trace"):
             self.words(op, [(f"allocate a cell during {op}", 1, 1)])
@@ -816,6 +841,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.comparison()
     elif source.name in ("ec_points", "ec_ops"):
         trials.curve()
+    elif source.name == "sn_cheatcode":
+        trials.cheatcodes()
     elif source.name == "debug_branch":
         trials.diagnostics()
     elif source.name == "bounded_guarantees":

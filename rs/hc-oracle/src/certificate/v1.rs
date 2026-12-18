@@ -273,7 +273,7 @@ fn registry_only(
             let min = if name.ends_with("_v2") { 1 } else { 2 };
             (min..=4).contains(&usize::try_from(n).ok()?)
         }
-        "traceFlag" => matches!(args.as_slice(), [GenericArg::Value(_)]),
+        "traceFlag" | "cheatcodeSelector" => matches!(args.as_slice(), [GenericArg::Value(_)]),
         "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;
             s.generic_id.0 == "Struct"

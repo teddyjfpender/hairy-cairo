@@ -13,10 +13,10 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `1611374`. Focused runs cover the
+The full repository gate passed at `7723c55`. Focused runs cover the
 [benchmark board](../../bench/board/BOARD.md) with the changes in `65b949f`,
 native gas transitions at `05279d7` and [strict publication](../../README.md#choose-the-verification-policy)
-on the expanded registry at `bc0ed62`.
+on the expanded registry including [test host calls](../adr/0035-cheatcode.md).
 
 ## Source compatibility
 
@@ -75,23 +75,27 @@ does not prove all its specializations.
 | Metric on the pinned upstream Sierra | Result |
 | --- | --- |
 | Generic libfunc IDs with an exercised lowering | 287/287 |
-| Generic IDs with a proved specialization in the catalogue | 285/287 |
-| Complete whole-program certificates | 91/100 |
-| Statements left unproved in the registry certificates | 14/26,612 |
+| Generic IDs with a proved specialization in the catalogue | 287/287 |
+| Complete whole-program certificates | 99/100 |
+| Statements left unproved in the registry certificates | 4/26,612 |
 | Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
-The registry counts at `bc0ed62` apply to the pinned inputs. A statement
+The latest registry counts apply to the pinned inputs. A statement
 is a single position in Sierra, counted once regardless of how many times
 it executes. A single missing proof makes a whole program partial. Strict
-mode published 91 complete lowerings and withheld nine. In
+mode published 99 complete lowerings and withheld one. Of the 99,
+36 rely on at least one explicitly named `external_*` contract. For example,
 [`erc20_transfer`](../../conformance/corpus/erc20_transfer/program.cairo)
-the only gap is the dictionary squash at zero-based statement 209 of 423.
+now includes the dictionary squash at statement 209 of 423. Its
+[history proof](../adr/0032-dictionary-squash.md) reconstructs ordered
+keys and chronological updates. The arena linkage, address bounds,
+range checks and wallet conditions remain explicit. The three
+`sn_cheatcode` calls have checked selectors and input and output pointers.
+Their effects require an `external_cheatcode` handler contract.
 
 | Group in the [pinned statement list](../../conformance/registry-floor.json) | Unproved statements |
 | --- | ---: |
-| Dictionary squash | 7 |
 | u128 to u32 guarantees escaping a helper | 4 |
-| Test cheatcodes | 3 |
 
 Native Sierra can contain different calls. At `7723c55` its certificates
 were complete for 88 of 100 metered programs and 87 of 99 unmetered programs.
@@ -125,7 +129,8 @@ reduced a funded batch from 8,271 to 44 steps against 8,063 for Cairo 0.
 It preserved the 1,069,200 refund, used five range checks and increased
 code size from 913 to 1,039 words. The original code handles insufficient
 funds and panics. The fallback cost up to 33 extra steps in the samples.
-At `65b949f` the original dictionary squash still lacked a complete proof.
+A separate replay at `382a5c6` required a complete base lowering
+from both front ends. Both passed and both refused `--reject-external`.
 Recursive Fibonacci wins by just one step and is sensitive to ABI conventions.
 
 | Comparison with Cairo 0 | At or below across 11 distinct workloads |

@@ -73,7 +73,7 @@
   "small_checks": {"sha256": "3ae9b38520434ca0de65ecdad564edf520351a83318534da25d4b0d0822a4b4c", "unproved": []},
   "sn_addresses": {"sha256": "0d87a4cac70fbfff30486471a47d8237b6cf688af5c45aca48041e94ee60dfc5", "unproved": []},
   "sn_calls": {"sha256": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32", "unproved": []},
-  "sn_cheatcode": {"sha256": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a", "unproved": [9, 24, 30]},
+  "sn_cheatcode": {"sha256": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a", "unproved": []},
   "sn_events": {"sha256": "9d6f5db5269177781b2bf06fc776d93c3e620bd7df8a7d23523087279316c398", "unproved": []},
   "sn_exec_info": {"sha256": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be", "unproved": []},
   "sn_secp256k1": {"sha256": "b942234d05d900767fba404bf66e41e11affd6fdf97f4bb505a8d4322a9dc592", "unproved": []},

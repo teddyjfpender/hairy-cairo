@@ -123,6 +123,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "limbCount" | [ArgValue n] <- args ->
       claimIf ((if name == "u96_limbs_less_than_guarantee_verify_v2" then 1 else 2) <= n && n <= 4)
     "traceFlag" | [ArgValue _] <- args -> claimIf True
+    "cheatcodeSelector" | [ArgValue _] <- args -> claimIf True
     "qmConst" -> claimIf True
     "structDeconstruct"
       | ArgType t : _ <- args

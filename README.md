@@ -152,6 +152,13 @@ first inversion. An empty input keeps the source panic behaviour. The
 Lean list proof covers arbitrary inputs and duplicate values. The
 recognizer and the executable CASM template remain trusted.
 
+The [private transfer rule](docs/adr/0033-private-transfers.md) checks the
+data flow of a mirrored transfer batch, including its final observations.
+A runtime funding check selects the constant-time calculation or the
+original implementation. Even without metering, the rule preserves the
+returned gas refund. The complete base proof lists external dictionary,
+arena and squash conditions. `--reject-external` therefore refuses it.
+
 For a wide product with a constant u64 factor the [narrow verifier](docs/adr/0024-narrow-product.md)
 can reduce nine range checks to three. It checks both output limbs, including
 the high limb that signals overflow. This optimization also starts from
@@ -177,14 +184,14 @@ Use `hc-check sierra-casm-complete` with the same arguments as
 runs inside `hc verify --require-complete` for every included lowering.
 A single unproved Sierra statement makes the program partial. The Rust
 driver reports the number of gaps and the first eight zero-based statement
-indices with their libfunc IDs. For example, `#209 felt252_dict_squash`
-points to the invocation at index 209 in the Sierra JSON. A loop counts
+indices with their libfunc IDs. For example, `#3 u128_to_u32_guarantees`
+points to the invocation at index 3 in the Sierra JSON. A loop counts
 once per static statement regardless of its runtime iteration count.
 The [typed refinement decision](docs/adr/0022-typed-refinement.md) explains
 which conclusions require additional witnesses.
 
 Run `make proof-gaps` to inspect the pinned regression floor, or
-`python3 -I tools/proof_gaps.py --program erc20_transfer` for one case.
+`python3 -I tools/proof_gaps.py --program blake_guarantees` for one case.
 Use `--json` to see every program and its Sierra digest. The report uses
 the libfunc declaration ID for each missing operation. The nearest preceding
 function entry provides context for reading the Sierra file. Shared code

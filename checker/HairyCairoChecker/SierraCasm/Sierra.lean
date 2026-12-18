@@ -388,6 +388,8 @@ inductive Family where
   | boxedEnum
   /-- Trace with exactly one immediate flag. -/
   | traceFlag
+  /-- Test-only host operation with one immediate selector. -/
+  | cheatcodeSelector
   /-- A v1 step has two to four pairs. The strict v2 verifier takes one to four. -/
   | limbCount (strict : Bool)
   /-- Reconstruct sizes and offsets from the declared circuit type. -/
@@ -620,6 +622,7 @@ def families : List (String × Family) :=
    ("felt252_dict_entry_finalize", .unitElem .dictFinalize),
    ("print", .noArgs (.diagnostic .print)),
    ("trace", .traceFlag),
+   ("cheatcode", .cheatcodeSelector),
    -- EC point and accumulator operations.
    ("ec_point_try_new_nz", .noArgs .ecTryNew),
    ("ec_state_init", .noArgs .ecInit),
@@ -844,6 +847,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .traceFlag => do
     let [n] ← d.args.mapM valueArg | none
     pure (.diagnostic (.trace n))
+  | .cheatcodeSelector => do
+    let [n] ← d.args.mapM valueArg | none
+    pure (.cheatcode n)
   | .limbCount strict => do
     let [n] ← d.args.mapM valueArg | none
     guard ((if strict then 1 else 2) ≤ n && n ≤ 4)

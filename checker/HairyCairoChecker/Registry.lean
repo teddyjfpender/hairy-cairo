@@ -40,6 +40,7 @@ import HairyCairoSpec.Refine.Libfuncs.QuadDiv
 import HairyCairoSpec.Refine.Libfuncs.Dictionary
 import HairyCairoSpec.Refine.Libfuncs.FieldCast
 import HairyCairoSpec.Refine.Libfuncs.Diagnostic
+import HairyCairoSpec.Refine.Libfuncs.Cheatcode
 import HairyCairoSpec.Refine.Libfuncs.Curve
 import HairyCairoSpec.Refine.Libfuncs.Secant
 import HairyCairoSpec.Refine.Libfuncs.CurveRoot
@@ -262,6 +263,8 @@ inductive Impl where
   | fieldDowncast (lo : Int) (hi : Int)
   /-- Exact trace flag or print buffer, with host output external. -/
   | diagnostic (op : Sierra.Diagnostic.Op)
+  /-- Starknet test host request and two returned buffer pointers. -/
+  | cheatcode (selector : Int)
   /-- Check both affine coordinates and select the matching branch. -/
   | ecTryNew
   /-- Initial affine point and the same two coordinates in the offset box. -/
@@ -372,6 +375,7 @@ def Impl.sem : Impl → ExecSem
   | .ecInit => Sierra.Curve.init.atRun
   | .ecTryNew => fun _ => Sierra.Curve.tryNew
   | .diagnostic op => fun _ => Sierra.Diagnostic.meaning op
+  | .cheatcode selector => (Sierra.Cheatcode.meaning selector).atRun
   | .fieldDowncast lo hi => fun _ => Sierra.fieldDowncast lo hi
   | .dictFinalize => Sierra.dictFinalize.atRun
   | .dictGet => Sierra.dictGet.atRun
@@ -493,6 +497,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .ecInit => ecInitImpl ins
   | .ecTryNew => ecTryNewImpl T ins
   | .diagnostic op => diagnosticImpl op ins
+  | .cheatcode selector => cheatcodeImpl selector ins
   | .fieldDowncast lo hi => fieldDowncastImpl lo hi T ins
   | .dictFinalize => dictFinalizeImpl ins
   | .dictGet => dictGetImpl ins
@@ -662,6 +667,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | ecInit => intro _; exact ecInitImpl_sound h
   | ecTryNew => intro _; exact (ecTryNewImpl_sound h).heap
   | diagnostic op => intro _; exact (diagnosticImpl_sound h).heap
+  | cheatcode selector => intro _; exact cheatcodeImpl_sound h
   | fieldDowncast lo hi => intro _; exact (fieldDowncastImpl_sound h).heap
   | dictFinalize => intro _; exact dictFinalizeImpl_sound h
   | dictGet => intro _; exact dictGetImpl_sound h
@@ -810,6 +816,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .ecInit => ``HairyCairoSpec.Refine.ecInitImpl_sound
   | .ecTryNew => ``HairyCairoSpec.Refine.ecTryNewImpl_sound
   | .diagnostic _ => ``HairyCairoSpec.Refine.diagnosticImpl_sound
+  | .cheatcode _ => ``HairyCairoSpec.Refine.cheatcodeImpl_sound
   | .fieldDowncast _ _ => ``HairyCairoSpec.Refine.fieldDowncastImpl_sound
   | .dictFinalize => ``HairyCairoSpec.Refine.dictFinalizeImpl_sound
   | .dictGet => ``HairyCairoSpec.Refine.dictGetImpl_sound
@@ -1082,6 +1089,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     [(5, s!"Core(Core(FieldSqrt \{ val: Deref({renderCell ⟨.ap, -4⟩}), \
        sqrt: {renderCell (tmp 0)} }))"),
      (15, renderLinearSplit ⟨.ap, -3⟩ ((PRIME + 1) / 2) (2 ^ 128 - 1) (tmp 0) (tmp 1))]
+  | .cheatcode selector, [[.deref first, .deref last]] =>
+    [(0, s!"Starknet(Cheatcode \{ selector: BigIntAsHex \{ value: {selector} }, \
+       input_start: Deref({renderCell first}), input_end: Deref({renderCell last}), \
+       output_start: {renderCell (tmp 0)}, output_end: {renderCell (tmp 1)} })")]
   | .diagnostic op, _ =>
     match diagnosticHint op ins with
     | some (.trace n) =>

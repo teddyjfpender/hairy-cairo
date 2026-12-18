@@ -37,6 +37,7 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "circuit",
     "limbCount",
     "traceFlag",
+    "cheatcodeSelector",
     "boxedEnum",
     "staticBox",
     "localBox",
