@@ -1,0 +1,7229 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "ekubo": {
+      "calls": [
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 4
+            },
+            {
+              "range_check_builtin": 4
+            }
+          ],
+          "effects_sha256": "154ca26da4ddcf23e661b5bb25f1ef8d1a4336039499e9c62ec04536d30f3891",
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "get_owner",
+          "statement": [
+            4881,
+            4881
+          ],
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "42"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "effects_sha256": "1f94510c2e2f3308d1abdc2e63c0b87ac037b0b84676025c4ec89ceaaed6a4fc",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0",
+            "1",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "9c757f00222c37ea43fa74931c4c5949f5d2a45fa89d6fc4b83ce8b63c3eaef2",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "effects_sha256": "8ba96b63700f2fd3b907b734e0796e1601a610d71f56398bd9100ed41ed42094",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "4962643",
+            "0",
+            "4962643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 57,
+              "pedersen_builtin": 26,
+              "range_check_builtin": 1561
+            },
+            {
+              "bitwise_builtin": 57,
+              "pedersen_builtin": 26,
+              "range_check_builtin": 1010
+            }
+          ],
+          "effects_sha256": "8f1f507a06275da6f8a28108fea26a5520884538c4e83391c1c3b7aff6cd454e",
+          "gas_consumed": [
+            2612604,
+            2083514
+          ],
+          "memory_holes": [
+            7842,
+            6166
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            8932,
+            6901
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 10,
+            "StorageWrite": 6
+          },
+          "values": [
+            "1000",
+            "0",
+            "989",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "effects_sha256": "8e81227d334824aeb8cd62ec012fb11e4845831b6a8d043f2eec313de8d45d0e",
+          "gas_consumed": [
+            61780,
+            61780
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            227,
+            227
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "340282030041728722151939677011487970083",
+            "0",
+            "2",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "e30dec89f043285b58b6f46ac2e3c95a70e4f09b153eb24aa044045458b62511",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3402823669209384634633746074317",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "1160a1358b7b92aa52120f8dc6c7508f11f9bedf09d7f1241dd524c6245fc1dd",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4963643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "2acdf3b32dbd74ec5e2a7ca15243618c794f8baec14f43bd6eb618a9ca5519c0",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4961654",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "effects_sha256": "aa1989f64a19ab991896a6fd7b3e03bc52e8c02bbce6e489bda5dfc280eb2f2f",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5036357"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "effects_sha256": "5f481a0b1d01c6b26671c72b8f6b49909e70ca67c4ccb4bf245121c90e387c58",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5038346"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "8ba96b63700f2fd3b907b734e0796e1601a610d71f56398bd9100ed41ed42094",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "4962643",
+            "0",
+            "4962643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 28,
+              "pedersen_builtin": 25,
+              "range_check_builtin": 1455
+            },
+            {
+              "bitwise_builtin": 28,
+              "pedersen_builtin": 25,
+              "range_check_builtin": 904
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "89cd5550d4ff4ef1ef280d6e7366bffaeb4f87a633784db59091e4511290f497",
+          "gas_consumed": [
+            1760784,
+            1391334
+          ],
+          "memory_holes": [
+            3441,
+            2675
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            7745,
+            5714
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 9,
+            "StorageWrite": 6
+          },
+          "values": [
+            "989",
+            "1",
+            "1000",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "b6dc00c2314523c3db6c27b3cd979ce976322fa18a9db8d55368452ec6e7b36a",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "336879543251729078828740861357450",
+            "1",
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "6b5459c3a80c2f99ebfb75031e29cbb180a4ad7c8da9fae8ca2b8b08f5927fc1",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "3402823669209384634633746074317"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "fa015618f4ce085729651d0bbdbb5812b140e8b285581c89dc567704494da138",
+          "gas_consumed": [
+            73920,
+            73920
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            184,
+            184
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "37a0ebe8ac3c9156eeeaac841339aa10ec832e08cd180ef715d2f554337b336d",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4961654",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "ba4cfea8019f9777048b9f5f4ff79362000609333f09b51d28d992169891db40",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4963643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "a6a57e1df644aa5c84f5c2341b5792958277e8ef720c17daf8f9fa6770b99487",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5038346"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "1a010abf62c15154cc4eea468365c7534d31d78b64bec2416da8e398de624649",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5036357"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-in1",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "8ba96b63700f2fd3b907b734e0796e1601a610d71f56398bd9100ed41ed42094",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "4962643",
+            "0",
+            "4962643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 55,
+              "pedersen_builtin": 25,
+              "range_check_builtin": 1565
+            },
+            {
+              "bitwise_builtin": 55,
+              "pedersen_builtin": 25,
+              "range_check_builtin": 1002
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "4fff55b254329c982134d6ae15c642121f2708059cdadb60390f6ed1b5783c1c",
+          "gas_consumed": [
+            2175035,
+            1645945
+          ],
+          "memory_holes": [
+            5429,
+            3787
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            8389,
+            6306
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 9,
+            "StorageWrite": 6
+          },
+          "values": [
+            "1000",
+            "1",
+            "1012",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "aa48675258a295af2e65f360ac28e9ca5a77b4b7c1c24925fdf5927206719a55",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "340282707203645667109041716473485",
+            "1",
+            "2",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "0af7e87880d4064287aa0cf595b85c566cc929123bd668395566d71666e7a1f1",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "3743106036130323098097120681749"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "fa015618f4ce085729651d0bbdbb5812b140e8b285581c89dc567704494da138",
+          "gas_consumed": [
+            73920,
+            73920
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            184,
+            184
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "792a469819dfb55234683ccfbc5e81941e6a3df3ab0af6a7cb7ff0fc1226cbf8",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4961643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "750e534b1c6171ed36788ef20625162d6d70c2d07b61a7eaaee6d4687e6a8885",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4963655",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "57fe49c3e8e4f76647096cbe1ae01d0161b24d0ae244c3324f75423e0907ef67",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5038357"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "071b774ce9f6d57a6a02624158289eefd46db656aa8b19f524e367bcc3ebbc97",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5036345"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-out0",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "8ba96b63700f2fd3b907b734e0796e1601a610d71f56398bd9100ed41ed42094",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "4962643",
+            "0",
+            "4962643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 84,
+              "pedersen_builtin": 26,
+              "range_check_builtin": 1561
+            },
+            {
+              "bitwise_builtin": 84,
+              "pedersen_builtin": 26,
+              "range_check_builtin": 998
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "78d1756af5a62c966fcd2fabf883a657771cdae42a7885d94479b933692aa0d3",
+          "gas_consumed": [
+            3026755,
+            2338025
+          ],
+          "memory_holes": [
+            10117,
+            7565
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            9154,
+            7071
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 10,
+            "StorageWrite": 6
+          },
+          "values": [
+            "1012",
+            "0",
+            "1000",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "c4e1c47917ebb9e10679125b3750ddb2f436413cf62ea6bc9b502ace3b24a80d",
+          "gas_consumed": [
+            61780,
+            61780
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            227,
+            227
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "340282026638571542524911144057160779687",
+            "0",
+            "3",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "3f4887384b03f545ddc3a236c3a90c82f6305541d806bff6648cea5daa9befc6",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "2b9e0371bbdecf76f5e8994438bf2ee5a17a851e4e5f446f4759d0941826e10e",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3743106036130323098097120681749",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "3c811b5a4f5471ef37c69b8caf7f4529150c6e071735ae32687b1af755262492",
+          "gas_consumed": [
+            73720,
+            73720
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            182,
+            182
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "615740641c51aba98d9d8ac3a162103f7a3b9a61e7526a79c4780a78c2de69b5",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4963655",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "1878f1fa9a4437987b6bfda84c393666593d8f909ddde4431d8f1e2f97e20093",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4961643",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "0b6c4b5615564c52fb22bae1d6a77ce96558f057024411bf41a9233114ff7b38",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5036345"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "6a32b87badd864d49cb5dffa96c77ee6ea5122ca7dceabdef93f40fed03b7b09",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5038357"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-out1",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "67e97edf9fe94f539e0b072d7d42776c127e0d1c231b013a983febf10e2bd8e4",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "497",
+            "0",
+            "497",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "342f7508ff625a93cd3f0c08b1e99b7f7df0da2938d9e89a40e72f43e5779e73",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "100000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 112,
+              "pedersen_builtin": 39,
+              "range_check_builtin": 2495
+            },
+            {
+              "bitwise_builtin": 112,
+              "pedersen_builtin": 39,
+              "range_check_builtin": 1722
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "0e30e5d3d963ef6e9a3a85e1684a763e3e9dc6f7efe8dd998ed4cc5858b37d7a",
+          "gas_consumed": [
+            4057032,
+            3208662
+          ],
+          "memory_holes": [
+            12463,
+            9575
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            13530,
+            10567
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 14,
+            "StorageWrite": 8
+          },
+          "values": [
+            "505",
+            "0",
+            "496",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "84d5d124f72c4ab30afeef988858ffa6a570429722244f9a0424f8a596930a0e",
+          "gas_consumed": [
+            61780,
+            61780
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            227,
+            227
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "336913347720158848945395098951172491857",
+            "0",
+            "19900",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "058c6e796f81946193b7f858cd8124a180775cb058c64762f6fe4c8b3137f10d",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "20416942015256307807802476445906092",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "d2514bb7c8bc894ae566b933cfbe6cbfce24b709803910242e2615f08867fecd",
+          "gas_consumed": [
+            73720,
+            73720
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            182,
+            182
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "20416942015256307807802476445906092",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "da7bfba81539f1fd0f1f5f7aace04c0fab93fdda7f8bf18a75c4cb554afda9c1",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1002",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "783591ba2d4a76eb9a9530f423a347b3003a11ab73144aa9b777a7ec71743660",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "bfa74ee2d55742798ef14ead9a0091ddab7499bacbb5a9d516cbb922734c1b4e",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9998998"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "3f0d5c186f70c533b975cb3ba30306a0c5b4bb33950d4cf49076496c8288d3b1",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999999"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-in0",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "67e97edf9fe94f539e0b072d7d42776c127e0d1c231b013a983febf10e2bd8e4",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "497",
+            "0",
+            "497",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "342f7508ff625a93cd3f0c08b1e99b7f7df0da2938d9e89a40e72f43e5779e73",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "100000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 83,
+              "pedersen_builtin": 38,
+              "range_check_builtin": 2485
+            },
+            {
+              "bitwise_builtin": 83,
+              "pedersen_builtin": 38,
+              "range_check_builtin": 1701
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "cb34c8e2096e39a6a4c095510e08fe39384d9ac6fd351b71cfcc21886b8aacdb",
+          "gas_consumed": [
+            3199379,
+            2510649
+          ],
+          "memory_holes": [
+            7884,
+            5936
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            12613,
+            9604
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 13,
+            "StorageWrite": 8
+          },
+          "values": [
+            "496",
+            "1",
+            "505",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "9250ddf08756514b44b1b433fe585ed9431abb6d155ba193b1bbcbe638e29c50",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "3402708250061951930414280373398920205",
+            "1",
+            "19900",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "bcb0c8f93a8ef62d4be70a74f05fdcd7dc9f2580cb48ac332b6e9683b9db93bc",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "20416942015256307807802476445906092"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "bc1b51e5a48e5c5f487731af426b9c1ae97ac9edbfb70c13db398eb4ba4965eb",
+          "gas_consumed": [
+            73920,
+            73920
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            184,
+            184
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "20416942015256307807802476445906092"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "a031c2f2a8e98f093efc7b6172d350c161f76ddeb95272d2c08c2e0d57fbaf71",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "94bf240f56aec50546d431f821bb1baf98ce6732463b885d286473037d2b9fb7",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1002",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "995d67b2117331774886cba153d5cd30a6ecf0115a512021a06add3f546687ff",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999999"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "43c146c49ac2b1452dab0781d128aa737641b528c815c2e5bfadf1276e7e910b",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9998998"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-out0",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "b6ae751a22361e26cdaf838dc1a36d1afbd4447c2974a64c95924a189b1898a7",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "49627",
+            "0",
+            "49627",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "e0c17fa8bb79bfe0d03464cbdce9f473cc55bd08aa8fa448273851123b587480",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "10000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 83,
+              "pedersen_builtin": 38,
+              "range_check_builtin": 2355
+            },
+            {
+              "bitwise_builtin": 83,
+              "pedersen_builtin": 38,
+              "range_check_builtin": 1593
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "1650c99668c56413b79e738e7dae6b73b540bde6fed4b1dfab7935c7e7aa0ab1",
+          "gas_consumed": [
+            3212039,
+            2523309
+          ],
+          "memory_holes": [
+            8292,
+            6284
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            12141,
+            9224
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 13,
+            "StorageWrite": 8
+          },
+          "values": [
+            "49626",
+            "1",
+            "50378",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "751d95977b635b921b7572c453142daaf4d9d5a4dab9289e019daa0a63ea5314",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "8570675435719697012363894563493820560",
+            "1",
+            "49750",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "a6e7a9a623ba6878d50eb4426a12ee9f0ed4a21566a362fc64e4da44e1128364",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "17150231292815298558554080214561117"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "254bb73cfdf1d9d8d7cf0361236140b7f2306fc53d2dfea52f85bbf56f311d2f",
+          "gas_consumed": [
+            73920,
+            73920
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            184,
+            184
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "17150231292815298558554080214561117"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "a031c2f2a8e98f093efc7b6172d350c161f76ddeb95272d2c08c2e0d57fbaf71",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "69d36d3f9794806ffd395670fbc0fffa3ca81b849a3870f079937715a41a19b7",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "100005",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "995d67b2117331774886cba153d5cd30a6ecf0115a512021a06add3f546687ff",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999999"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "1d40dbc92494419df84998bb1c9b3a73888f4b10e48d1096897773285c2dc3cd",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9899995"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-in1",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "b6ae751a22361e26cdaf838dc1a36d1afbd4447c2974a64c95924a189b1898a7",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "49627",
+            "0",
+            "49627",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "e0c17fa8bb79bfe0d03464cbdce9f473cc55bd08aa8fa448273851123b587480",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "10000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 112,
+              "pedersen_builtin": 39,
+              "range_check_builtin": 2332
+            },
+            {
+              "bitwise_builtin": 112,
+              "pedersen_builtin": 39,
+              "range_check_builtin": 1581
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "209e711978a7f481f76b9997794a918dfffc2bd796f8fee1fceeaa9e534ebe5e",
+          "gas_consumed": [
+            4069692,
+            3221322
+          ],
+          "memory_holes": [
+            13014,
+            10066
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            12858,
+            9987
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 14,
+            "StorageWrite": 8
+          },
+          "values": [
+            "50378",
+            "0",
+            "49626",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "7130cd6a7254e04cc83a241ddb7dd979de183223c84966688fd1f65fd36ec675",
+          "gas_consumed": [
+            61780,
+            61780
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            227,
+            227
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "331922257163328430321508419504515906674",
+            "0",
+            "49750",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "ba352c91ffa01f4e7d887621e5fb32efd1b97a2275b13689b2d8a67e5e5d5a14",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "17150231292815298558554080214561117",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "1a0ba22f4e50df7da37cf5eea612a6f6f12fea2988a8340d2f940729e8dfb4df",
+          "gas_consumed": [
+            73720,
+            73720
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            182,
+            182
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "17150231292815298558554080214561117",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "cec8e5732cedccd546929307207aea00051b5aa16a2dfe7e3b091d659ea60d9a",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "100005",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "783591ba2d4a76eb9a9530f423a347b3003a11ab73144aa9b777a7ec71743660",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "24dfde79d4d1333e82fa8a6ad7a2576655821cf62944ad2da6731869f5926400",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9899995"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "3f0d5c186f70c533b975cb3ba30306a0c5b4bb33950d4cf49076496c8288d3b1",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999999"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-cross-out1",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "b6ae751a22361e26cdaf838dc1a36d1afbd4447c2974a64c95924a189b1898a7",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "49627",
+            "0",
+            "49627",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 935
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 735
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "b4b1ef344b0011aefd10c8c07acc9a0806fec24ff66159ac4bde98bcaf631a34",
+          "gas_consumed": [
+            2163012,
+            1843732
+          ],
+          "memory_holes": [
+            4327,
+            3055
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            6218,
+            5378
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 18,
+            "StorageWrite": 10
+          },
+          "values": [
+            "0",
+            "0",
+            "49381",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 1046
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 846
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "97ddf7161084c62191a7c22a2ca40d4f82d0f1e992fdffa67f546e965bc3c17d",
+          "gas_consumed": [
+            2159772,
+            1840492
+          ],
+          "memory_holes": [
+            4072,
+            2800
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            6589,
+            5749
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 18,
+            "StorageWrite": 10
+          },
+          "values": [
+            "49381",
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "e0c17fa8bb79bfe0d03464cbdce9f473cc55bd08aa8fa448273851123b587480",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "10000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 141,
+              "pedersen_builtin": 42,
+              "range_check_builtin": 3184
+            },
+            {
+              "bitwise_builtin": 141,
+              "pedersen_builtin": 42,
+              "range_check_builtin": 2333
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "1e32b1945be09e7d455ee9cfaf7dac307d73a43907ef95815478b82d976e4e9a",
+          "gas_consumed": [
+            5022379,
+            4014369
+          ],
+          "memory_holes": [
+            15125,
+            11541
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            17203,
+            13912
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 18,
+            "StorageWrite": 10
+          },
+          "values": [
+            "101008",
+            "0",
+            "99006",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "4c2986e87dd4252b3a7aff0b50460104f5f4fb0a7d2f8d4ac8cb1d50bfa8740f",
+          "gas_consumed": [
+            61780,
+            61780
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            227,
+            227
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "331922257163328430321508419504515906675",
+            "0",
+            "49750",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "d63fc20993e43dcb1e1a4c455720485375819d530ec2383c0291afa3c8757b04",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "34402547295706878656147172811351765",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "830ee05acb6dac4c062164ab31dd7d5caf40687af62e4788e5908f7c4549a76f",
+          "gas_consumed": [
+            73720,
+            73720
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            182,
+            182
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "34402547295706878656147172811351765",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "bc40edbdbcb95492bd75c97a4cf232a9ee4efb6b66cc41415403869ee0ed69ae",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "200016",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "9ae17b259c26124c1062d2f2985f162a97ce0038ed2a91e9641a0d77f721fed2",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "2",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "152aeaea127672df80229dd819687ad86c48951c233b8fc8a41cf6a9c90ad5cd",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9799984"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "e621813a714398334415ea6e1001e208022993ee8759b5b4cdbb6b7432e5aee8",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999998"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-multi-in0",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 1123
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 114,
+              "range_check_builtin": 923
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "b6ae751a22361e26cdaf838dc1a36d1afbd4447c2974a64c95924a189b1898a7",
+          "gas_consumed": [
+            2446972,
+            2127692
+          ],
+          "memory_holes": [
+            3682,
+            2410
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            7205,
+            6365
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "49627",
+            "0",
+            "49627",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 935
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 735
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "b4b1ef344b0011aefd10c8c07acc9a0806fec24ff66159ac4bde98bcaf631a34",
+          "gas_consumed": [
+            2163012,
+            1843732
+          ],
+          "memory_holes": [
+            4327,
+            3055
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            6218,
+            5378
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 18,
+            "StorageWrite": 10
+          },
+          "values": [
+            "0",
+            "0",
+            "49381",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 1046
+            },
+            {
+              "bitwise_builtin": 54,
+              "pedersen_builtin": 93,
+              "range_check_builtin": 846
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "97ddf7161084c62191a7c22a2ca40d4f82d0f1e992fdffa67f546e965bc3c17d",
+          "gas_consumed": [
+            2159772,
+            1840492
+          ],
+          "memory_holes": [
+            4072,
+            2800
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "success",
+          "steps": [
+            6589,
+            5749
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 18,
+            "StorageWrite": 10
+          },
+          "values": [
+            "49381",
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "e0c17fa8bb79bfe0d03464cbdce9f473cc55bd08aa8fa448273851123b587480",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "10000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 111,
+              "pedersen_builtin": 41,
+              "range_check_builtin": 2980
+            },
+            {
+              "bitwise_builtin": 111,
+              "pedersen_builtin": 41,
+              "range_check_builtin": 2118
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "6f0526a217e0992f3aab3559699c1226c58f1b18f95708a8abc42a6d0d01e149",
+          "gas_consumed": [
+            4161583,
+            3313213
+          ],
+          "memory_holes": [
+            11115,
+            8471
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "success",
+          "steps": [
+            15499,
+            12162
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 17,
+            "StorageWrite": 10
+          },
+          "values": [
+            "99006",
+            "1",
+            "101008",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "cacbeebe311417bf38a3b18e6188b74810501b9978ca8e636540742fb489f015",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "8570675435719697012363894563493820559",
+            "1",
+            "49749",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "c0816a534c77aa74e4c430270ec00c6703ac77782d0ecf1f2c273d9eccebdde7",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "34402547295706878656147172811351765"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 6,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "0f444b4062eb0839d9cc3d81bc67421cf38b6becd426bf929f99e35a69f54a38",
+          "gas_consumed": [
+            73920,
+            73920
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_tick_fees_outside",
+          "statement": [
+            1224,
+            1224
+          ],
+          "status": "success",
+          "steps": [
+            184,
+            184
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "34402547295706878656147172811351765"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "50757478eed4afea440fb9cea5417cd6d54555b50fff697b672d2cd976fe6d62",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "2",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "509fad790a47403d1057688d34452ad70302d2e5aca65a372307e2d9f4d64f66",
+          "gas_consumed": [
+            36930,
+            36930
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": [
+            292,
+            292
+          ],
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "200016",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "161655ccc6e91668902f93600780b3752481651c5a96b2eb766d731eb62ae2c7",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "2d2b4d4a854eb6ccbac652c681edb66388043ebe4b1604da0f3a532e2afa0668",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9999998"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            },
+            {
+              "pedersen_builtin": 8,
+              "range_check_builtin": 32
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "b35cb905b621ae859c7fe792ead4b37944ac2fac568333c1b8b13e79098722fe",
+          "gas_consumed": [
+            208840,
+            208840
+          ],
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "success",
+          "steps": [
+            417,
+            417
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "9799984"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-multi-in1",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "83f0eac7609e7eb28115660a7b5445e07a2542a6abb1bf5043cd46874367b899",
+          "gas_consumed": [
+            57140,
+            57140
+          ],
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": [
+            5116,
+            5116
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            124
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 7
+            },
+            {
+              "range_check_builtin": 7
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "aa6e8d131fab5333dc9888650d9249096f2105f82b7dd98fde6dd0cb7954d93d",
+          "gas_consumed": [
+            63150,
+            63150
+          ],
+          "memory_holes": [
+            77,
+            77
+          ],
+          "name": "transfer_ownership",
+          "statement": [
+            4954,
+            4954
+          ],
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 1
+          },
+          "values": [
+            "374677458885792360189017"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 4
+            },
+            {
+              "range_check_builtin": 4
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "154ca26da4ddcf23e661b5bb25f1ef8d1a4336039499e9c62ec04536d30f3891",
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "get_owner",
+          "statement": [
+            4881,
+            4881
+          ],
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "42"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 17
+            },
+            {
+              "range_check_builtin": 17
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            680851,
+            521211
+          ],
+          "memory_holes": [
+            3003,
+            2093
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            177,
+            177
+          ],
+          "syscalls": {},
+          "values": [
+            "101924224299614911951291730"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 17
+            },
+            {
+              "range_check_builtin": 17
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            680851,
+            521211
+          ],
+          "memory_holes": [
+            3002,
+            2092
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            181,
+            181
+          ],
+          "syscalls": {},
+          "values": [
+            "1710004726707088021736890789352015"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 18
+            },
+            {
+              "range_check_builtin": 18
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            680851,
+            521211
+          ],
+          "memory_holes": [
+            2993,
+            2083
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            195,
+            195
+          ],
+          "syscalls": {},
+          "values": [
+            "26085310198753933594982960711"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 18
+            },
+            {
+              "range_check_builtin": 18
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            680851,
+            521211
+          ],
+          "memory_holes": [
+            2992,
+            2082
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            194,
+            194
+          ],
+          "syscalls": {},
+          "values": [
+            "26085310198753933594982960711"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 43
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 43
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "7c214d54aef8704a52043a9ddc7897d3f32e4c5482cb368b6552c6eff2db52ea",
+          "gas_consumed": [
+            601981,
+            442341
+          ],
+          "memory_holes": [
+            2873,
+            1963
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            377,
+            377
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 1
+          },
+          "values": [
+            "1709526889185426032453395076695109"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            },
+            {
+              "bitwise_builtin": 27,
+              "pedersen_builtin": 10,
+              "range_check_builtin": 89
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "93b55617fa1d173b937d13f35995fa0b06b4c047c7fb32b089f878b444dfae9d",
+          "gas_consumed": [
+            584921,
+            425281
+          ],
+          "memory_holes": [
+            2547,
+            1637
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "success",
+          "steps": [
+            951,
+            951
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 44
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 44
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "31422bb17a8a0735d74fdd77de4e7e4b87d9209493b9438273d4a574a9c9cfce",
+          "gas_consumed": [
+            120010,
+            110910
+          ],
+          "memory_holes": [
+            2871,
+            1961
+          ],
+          "name": "initialize_pool",
+          "statement": [
+            3703,
+            3703
+          ],
+          "status": "panic",
+          "steps": [
+            376,
+            376
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 1
+          },
+          "values": [
+            "1456196966845009089512137425265277084567749956"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 39
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "1f94510c2e2f3308d1abdc2e63c0b87ac037b0b84676025c4ec89ceaaed6a4fc",
+          "gas_consumed": [
+            98960,
+            89860
+          ],
+          "memory_holes": [
+            3060,
+            2150
+          ],
+          "name": "maybe_initialize_pool",
+          "statement": [
+            3523,
+            3523
+          ],
+          "status": "success",
+          "steps": [
+            287,
+            287
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 19
+            },
+            {
+              "range_check_builtin": 19
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "9ae5cf9b462a72f8611574c0dca1d81b90d47fa13e8e3139926395caf28640d2",
+          "gas_consumed": [
+            530900,
+            530900
+          ],
+          "memory_holes": [
+            37,
+            37
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "369807958107580669838660"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 25
+            },
+            {
+              "range_check_builtin": 25
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "283312ec5ccc61e8a3421da5b76fd9001b50e1bcbfe37982de11ef101d790718",
+          "gas_consumed": [
+            536080,
+            536080
+          ],
+          "memory_holes": [
+            49,
+            49
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "panic",
+          "steps": [
+            260,
+            260
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 2
+          },
+          "values": [
+            "369807958107580669838674"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 49
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 49
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "6fb14852af171c61abc3e3ad39a7f81d40461d5e700f7135256a1050bf254887",
+          "gas_consumed": [
+            498020,
+            498020
+          ],
+          "memory_holes": [
+            77,
+            77
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "panic",
+          "steps": [
+            406,
+            406
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 3
+          },
+          "values": [
+            "406608149979753450324316444344075588"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 52
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 52
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "a613719e2120c19fe2e6e35bc018d45bc41fecc6a40072bb6f82bc36ee131d04",
+          "gas_consumed": [
+            497290,
+            497290
+          ],
+          "memory_holes": [
+            76,
+            76
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "panic",
+          "steps": [
+            431,
+            431
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 3
+          },
+          "values": [
+            "396101300412632440346910537716158286"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 54
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 54
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "a613719e2120c19fe2e6e35bc018d45bc41fecc6a40072bb6f82bc36ee131d04",
+          "gas_consumed": [
+            497050,
+            497050
+          ],
+          "memory_holes": [
+            79,
+            79
+          ],
+          "name": "swap",
+          "statement": [
+            4283,
+            4283
+          ],
+          "status": "panic",
+          "steps": [
+            464,
+            464
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 3
+          },
+          "values": [
+            "1407234508166626361671"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 34
+            },
+            {
+              "range_check_builtin": 34
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "283312ec5ccc61e8a3421da5b76fd9001b50e1bcbfe37982de11ef101d790718",
+          "gas_consumed": [
+            2285332,
+            1966052
+          ],
+          "memory_holes": [
+            8180,
+            6360
+          ],
+          "name": "update_position",
+          "statement": [
+            3972,
+            3972
+          ],
+          "status": "panic",
+          "steps": [
+            440,
+            440
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 2
+          },
+          "values": [
+            "1478760081727369316957493588645340695769992775"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 3,
+              "range_check_builtin": 13
+            },
+            {
+              "pedersen_builtin": 3,
+              "range_check_builtin": 13
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "a5d74eccc7e29770d5d87c1d79e1d4e8ae98373e2dd8a8b6818e6632a3cba95b",
+          "gas_consumed": [
+            183410,
+            183410
+          ],
+          "memory_holes": [
+            243,
+            243
+          ],
+          "name": "load",
+          "statement": [
+            3378,
+            3378
+          ],
+          "status": "panic",
+          "steps": [
+            137,
+            137
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 2
+          },
+          "values": [
+            "117798134488020114677022806644013090124354401814276683827397445"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 3,
+              "range_check_builtin": 11
+            },
+            {
+              "pedersen_builtin": 3,
+              "range_check_builtin": 11
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "fc7da6ff29d8142fbf838df99c171f77e3217ec57dcfbfbcf885e2212f96e9bf",
+          "gas_consumed": [
+            37420,
+            37420
+          ],
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "get_saved_balance",
+          "statement": [
+            1708,
+            1708
+          ],
+          "status": "success",
+          "steps": [
+            94,
+            94
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "10000000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 14
+            },
+            {
+              "range_check_builtin": 14
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "22443862aadd03a8abb4c10148b6389ce0e1138c40c541a7cd8d8ea3e3e665c0",
+          "gas_consumed": [
+            40200,
+            40200
+          ],
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": [
+            198,
+            198
+          ],
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 38
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "1f94510c2e2f3308d1abdc2e63c0b87ac037b0b84676025c4ec89ceaaed6a4fc",
+          "gas_consumed": [
+            61880,
+            61880
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": [
+            463,
+            463
+          ],
+          "status": "success",
+          "steps": [
+            221,
+            221
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0",
+            "1",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 16
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "8c115575bcddffdde2e6af12733ad894c31d1c29cf1f93e8e5d108fdc78b30cb",
+          "gas_consumed": [
+            51090,
+            51090
+          ],
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": [
+            611,
+            611
+          ],
+          "status": "success",
+          "steps": [
+            145,
+            145
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 5,
+              "range_check_builtin": 15
+            }
+          ],
+          "case": "ekubo-reverts",
+          "effects_sha256": "9c757f00222c37ea43fa74931c4c5949f5d2a45fa89d6fc4b83ce8b63c3eaef2",
+          "gas_consumed": [
+            64900,
+            64900
+          ],
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": [
+            696,
+            696
+          ],
+          "status": "success",
+          "steps": [
+            135,
+            135
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        }
+      ],
+      "class_id": [
+        "4acb78565bea40aa5ddb76988330ac1e211081479ee651838cb9ee34d1a851e0",
+        "d24735bc8ad1227b58b6cd855335de1084fa5992bbcb597971c71c064b26c49f"
+      ],
+      "entries_sha256": "fe5bfcbe631a7db544432d01c980382937d25be646b74468e783232d3001ccef",
+      "fixture_sha256": "f0c6f20f1f5ba83dbdd470f737eaa9ee66d1143cf2fd6f0347e05050ebae72ba",
+      "module": "ekubo_Core",
+      "receipt": {
+        "casm_sha256": "b6f731248dab77a459b7a6a0f7459651a1f9a1f2eb3b11f4928d4005724da554",
+        "certificate_sha256": "28f87e062cc4359e87cf900dc7b4fc2f9581bbe2bf907a30696635805f2e633e",
+        "costs_sha256": "fc5114ab8e8f9bd30251e73837b18e873ac5354dc1cfa6aaefe0126eedc76777",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "04a011eea10ac6ece168600cb85b44e9cf335ab6a5805ee1e3f2117fb1f02539",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 79,
+          "deferred": 73,
+          "external_air": 252,
+          "external_system": 141,
+          "gas_metadata": 824,
+          "range_check": 618,
+          "runtime_return": 136
+        },
+        "scope": "complete",
+        "sierra_sha256": "56767f492d0f0a2c34f44ea7b057772bc20765fa12b6577f14d0ae83fabc3693"
+      },
+      "report": {
+        "format": "hc-sierra-traces/v1",
+        "gas": "repriced",
+        "inline": false,
+        "inline_branches": false,
+        "removed_jumps": 0,
+        "reuse_addresses": true,
+        "rewrites": {
+          "hash": 2,
+          "narrow": 48
+        },
+        "sha256": {
+          "base.entries.json": "48f8bb57433829dfb7a948f15a44de1fcc438c826be47675ff30e58dc04f554a",
+          "base.sierra.json": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75",
+          "hash.cert.json": "b8439a16ac01f46b37454644fc71a49ebadb56d31492cd7e54c4d6b727be03ef",
+          "hash.sierra.json": "56767f492d0f0a2c34f44ea7b057772bc20765fa12b6577f14d0ae83fabc3693",
+          "narrow.cert.json": "c868423c29c6796ec0ac4601ffb03019d76c5567da231106a2bfe70eb3e67cfe",
+          "narrow.sierra.json": "0bb5b9813d6435539f63e75ba880fcb69da780d45e7294d9a220a1a4ef36bc3e",
+          "program.entries.json": "48f8bb57433829dfb7a948f15a44de1fcc438c826be47675ff30e58dc04f554a",
+          "program.sierra.json": "56767f492d0f0a2c34f44ea7b057772bc20765fa12b6577f14d0ae83fabc3693",
+          "traces.cert.json": "b7921fa77b1c02b8c3abadba5e8438285213189954fa84212817b21df612e50b"
+        },
+        "specialize_products": true,
+        "statements": [
+          34517,
+          34604
+        ],
+        "words": [
+          45740,
+          45899
+        ]
+      },
+      "sierra_felts": [
+        19871,
+        19921
+      ],
+      "sierra_sha256": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75"
+    }
+  },
+  "format": "hc-contract-repriced/v1"
+}

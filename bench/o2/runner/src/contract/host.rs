@@ -188,7 +188,35 @@ impl HintProcessorLogic for Trace<'_> {
                 Ok(vm.get_integer((p + i)?)?.to_string())
             };
             let gas = integer(1)?;
-            let effect = match name {
+            // In the failure arm Cairo returns a span of revert data. In
+            // particular StorageRead no longer has a felt at response[2].
+            let tag = match name {
+                "StorageRead" => 5,
+                "StorageWrite" | "SendMessageToL1" => 6,
+                "EmitEvent" => 7,
+                "GetExecutionInfo" => 3,
+                _ => {
+                    return Err(HintError::CustomHint(
+                        format!("unrecorded syscall {name}").into_boxed_str(),
+                    ));
+                }
+            };
+            let failed = match integer(tag)?.as_str() {
+                "0" => false,
+                "1" => true,
+                _ => return Err(HintError::CustomHint("invalid syscall tag".into())),
+            };
+            let mut effect = match name {
+                "StorageRead" if failed => {
+                    json!([
+                        name,
+                        gas,
+                        integer(2)?,
+                        integer(3)?,
+                        integer(4)?,
+                        integer(5)?
+                    ])
+                }
                 "StorageWrite" | "StorageRead" => json!([
                     name,
                     gas,
@@ -221,6 +249,13 @@ impl HintProcessorLogic for Trace<'_> {
                     ));
                 }
             };
+            if failed {
+                let data = span(vm, (p + (tag + 1))?)?;
+                effect
+                    .as_array_mut()
+                    .ok_or_else(|| HintError::CustomHint("invalid syscall effect".into()))?
+                    .push(json!(data));
+            }
             self.effects.push(effect);
         }
         Ok(())

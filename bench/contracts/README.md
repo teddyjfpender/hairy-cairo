@@ -6,6 +6,10 @@ and [ecosystem](../ecosystem/README.md) suites. The latter includes the
 standalone Death Mountain NFT renderer. The main game requires Dojo and
 is outside the suite.
 
+For the [repriced Sierra comparison](REPRICE.md), [prediction-market order
+book](CLOB.md) and [Falcon-512 accounts](FALCON.md), see the separate
+measurements and assumptions for each.
+
 ## Checked execution with the original charges
 
 The [v4 layout and short product run](results.json) uses a separate

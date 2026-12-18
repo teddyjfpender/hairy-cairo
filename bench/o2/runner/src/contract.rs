@@ -379,7 +379,14 @@ impl Contract {
             syscalls.values().copied().sum::<usize>() == hp.effects.len(),
             "unobserved syscall"
         );
-        if status == "success" {
+        // A budget probe runs from exactly the pre-call state. Its writes,
+        // including fixture seed data, must never affect the next probe or call.
+        let isolated = step["probe_only"] == true;
+        ensure!(
+            !isolated || (step["probe_status"] == true && step.get("gas").is_some()),
+            "isolated probes require an explicit budget and probe_status"
+        );
+        if status == "success" && !isolated {
             *prior = hp.inner.starknet_state;
         }
         let effects = Value::Array(hp.effects);

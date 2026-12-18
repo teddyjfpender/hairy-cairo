@@ -34,6 +34,22 @@ two-limb prices. No callback, external token transfer, exchange settlement
 or sequencer fee is simulated. Both states must satisfy explicit expected
 outputs as well as matching each other.
 
+With the [repriced Sierra passes](REPRICE.md), stock Cairo compiled the
+changed classes and matched the original effects and outputs on 96
+high-budget calls. [The full result](clob-repriced.json) shows 321,200 →
+300,977 steps, 73,659,546 → 67,361,826 runner gas and 112,164 → 89,588
+memory holes. BookManager grew from 65,871 to 66,131 CASM words. Controller
+grew from 29,646 to 29,955. These costs exclude declaration and settlement.
+
+| Entry | Calls | Reference gas | Repriced gas | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| `make` | 5 | 11,271,247 | 10,953,767 | 2.82% |
+| `take` | 3 | 6,062,716 | 5,537,566 | 8.66% |
+| `claim` | 4 | 9,230,832 | 8,682,752 | 5.94% |
+| `cancel` | 3 | 7,635,006 | 7,501,816 | 1.74% |
+| `to_price` | 7 | 2,817,689 | 2,017,379 | 28.40% |
+| `from_price` | 21 | 26,954,967 | 23,181,057 | 14.00% |
+
 ## Reproduce
 
 Use the [same runner setup](README.md#reproduce). Point `CLOB` at a checkout

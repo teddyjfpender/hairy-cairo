@@ -13,6 +13,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import HERE, WORKLOADS, read, replay  # noqa: E402
 from falcon import INTEGRATION, PINS, VALID  # noqa: E402
+from clob_cases import workloads as order_books  # noqa: E402
+from workloads import step, text  # noqa: E402
+from budgets import plan  # noqa: E402
 
 
 def reference(call):
@@ -112,6 +115,109 @@ class Reports(unittest.TestCase):
         self.assertEqual(len(swaps), 10)
         self.assertEqual(totals(swaps, "steps"), (118064, 101331))
         self.assertEqual(totals(swaps, "rc"), (21973, 16456))
+
+
+class Repriced(unittest.TestCase):
+    def setUp(self):
+        self.suites = {k: read(HERE / f"{k}-repriced.json") for k in ("ekubo", "ecosystem", "clob")}
+        self.rows = {k: v for d in self.suites.values() for k, v in d["contracts"].items()}
+
+    def test_bindings(self):
+        originals = read(HERE / "results.json")["contracts"]
+        books = order_books(step, text)
+        profiles = read(HERE.parent / "backend/profiles" / replay.TARGET / "clob.json")
+        self.assertEqual(set(self.suites["ekubo"]["contracts"]), {"ekubo"})
+        self.assertEqual(set(self.suites["ecosystem"]["contracts"]), set(WORKLOADS) - {"ekubo"})
+        self.assertEqual(set(self.suites["clob"]["contracts"]), set(books))
+        for doc in self.suites.values():
+            self.assertEqual((doc["format"], doc["cairo"]), ("hc-contract-repriced/v1", replay.TARGET))
+        for name, row in self.rows.items():
+            module, calls = (WORKLOADS | books)[name]
+            self.assertEqual(row["module"], module)
+            self.assertEqual(row["fixture_sha256"], fixture(calls))
+            if name in books:
+                info = profiles["modules"][module]
+                self.assertEqual(row["class_id"][0], info["class_id"])
+                self.assertEqual(row["entries_sha256"], info["entries_sha256"])
+                self.assertEqual(row["sierra_sha256"], profiles["programs"][info["name"]]["sierra_sha256"])
+            else:
+                old = originals[name]
+                self.assertEqual(row["class_id"][0], old["class_id"])
+                for field in ("sierra_sha256", "entries_sha256", "fixture_sha256"):
+                    self.assertEqual(row[field], old[field])
+                for c, ref in zip(row["calls"], old["calls"], strict=True):
+                    for field in ("status", "name", "values", "syscalls"):
+                        self.assertEqual(c[field], ref[field])
+                    for field in ("steps", "memory_holes"):
+                        self.assertEqual(c[field][0], ref[field][0])
+                    for field in ("builtins", "gas_consumed", "statement"):
+                        self.assertEqual(c[field][0], ref[field])
+            self.assertNotEqual(*row["class_id"])
+            report, receipt = row["report"], row["receipt"]
+            self.assertEqual((report["format"], report["gas"]), ("hc-sierra-traces/v1", "repriced"))
+            self.assertTrue(report["specialize_products"] and report["reuse_addresses"])
+            for opt in ("inline", "inline_branches"):
+                self.assertEqual(report[opt], name != "ekubo")
+            self.assertEqual(report["sha256"]["base.sierra.json"], row["sierra_sha256"])
+            self.assertEqual(receipt["sierra_sha256"], report["sha256"]["program.sierra.json"])
+            self.assertEqual((receipt["kernel"], receipt["scope"], receipt["mode"]), (True, "complete", "metered"))
+            self.assertEqual(receipt["format"], "hc-check/sierra-casm/v1")
+            for stage in report["rewrites"].keys() | {"traces"}:
+                self.assertRegex(report["sha256"][stage + ".cert.json"], "^[0-9a-f]{64}$")
+            for c, fixture_step in zip(row["calls"], calls, strict=True):
+                self.assertEqual((c["name"], c.get("case")), (fixture_step["name"], fixture_step.get("case")))
+                self.assertEqual(c["status"], fixture_step.get("status", "success"))
+                self.assertEqual(c["values"], expected(fixture_step))
+                self.assertRegex(c["effects_sha256"], "^[0-9a-f]{64}$")
+
+    def test_budget_probes(self):
+        sizes = {"ekubo": (20, 5), "clob": (45, 9), "ecosystem": (65, 22)}
+        fixtures = WORKLOADS | order_books(step, text)
+        for suite, source in self.suites.items():
+            doc = read(HERE / f"{suite}-budgets.json")
+            self.assertEqual(doc["format"], "hc-contract-budget-probes/v1")
+            self.assertEqual(doc["report_sha256"], sha256((HERE / f"{suite}-repriced.json").read_bytes()).hexdigest())
+            self.assertEqual(set(doc["contracts"]), set(source["contracts"]))
+            count = changes = different_errors = 0
+            for name, runs in doc["contracts"].items():
+                rows = source["contracts"][name]["calls"]
+                steps, schedule = plan(fixtures[name][1], rows)
+                probes = [(i, s) for s, (i, trial) in zip(steps, schedule, strict=True) if trial]
+                for probe, (i, s) in zip(runs, probes, strict=True):
+                    count += 1
+                    self.assertTrue(s["probe_only"] and s["probe_status"] and "expect" not in s)
+                    self.assertEqual((probe["index"], probe["budget"], probe["name"]), (i, s["gas"], s["name"]))
+                    a, b = probe["outcomes"]
+                    for side in (a, b):
+                        self.assertIn(side["status"], ("panic", "success"))
+                        self.assertLessEqual(side["gas_consumed"], s["gas"])
+                        if side["status"] == "success":
+                            self.assertEqual(side["values"], rows[i]["values"])
+                            self.assertEqual(side["effects_sha256"], rows[i]["effects_sha256"])
+                    if a["status"] != b["status"]:
+                        self.assertEqual(b["status"], "success")
+                        changes += 1
+                    elif a["values"] != b["values"]:
+                        different_errors += 1
+            self.assertEqual((count, changes), sizes[suite])
+            self.assertEqual(different_errors, 2)
+
+    def test_aggregates(self):
+        rows = [c for row in self.rows.values() for c in row["calls"]]
+        self.assertEqual(len(rows), 377)
+        for key, wanted, wins in (("steps", (623903, 563904), 99), ("gas_consumed", (177672024, 156744044), 123),
+                                  ("memory_holes", (326550, 245073), 107)):
+            self.assertEqual(totals(rows, key), wanted)
+            self.assertTrue(all(c[key][0] >= c[key][1] >= 0 for c in rows))
+            self.assertEqual(sum(c[key][0] > c[key][1] for c in rows), wins)
+        self.assertEqual(totals([r["report"] for r in self.rows.values()], "words"), (397656, 406534))
+        self.assertEqual(totals(self.rows.values(), "sierra_felts"), (165665, 170310))
+        swaps = [c for c in self.rows["ekubo"]["calls"] if c["name"] == "swap" and c["status"] == "success"]
+        self.assertEqual(totals(swaps, "steps"), (118064, 91448))
+        self.assertEqual(totals(swaps, "gas_consumed"), (33297282, 26250342))
+        for subset, counts in [(swaps, (21973, 14962)), (rows, (113044, 97984))]:
+            self.assertEqual(tuple(sum(c["builtins"][i].get("range_check_builtin", 0)
+                                       for c in subset) for i in range(2)), counts)
 
 
 class Falcon(unittest.TestCase):
