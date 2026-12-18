@@ -100,14 +100,14 @@ private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
 
 /-- A replayable record of complete acceptance. The verifier still needs the actual inputs. -/
 private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
-    (gasMeta costs : Option (ByteArray × Json)) (r : V1.Report) : Json :=
+    (gasMeta costs : Option (ByteArray × Json)) (r : V1.Report) (compact : Bool) : Json :=
   let gas := match gasMeta, costs with
     | some (m, _), some (k, _) => [("mode", Json.str "metered"),
       ("meta_sha256", Json.str (Sha256.hexDigest m)),
       ("costs_sha256", Json.str (Sha256.hexDigest k))]
     | _, _ => [("mode", Json.str "unmetered")]
   Json.mkObj ([
-    ("format", Json.str "hc-check/sierra-casm/v1"),
+    ("format", Json.str (if compact then "hc-check/sierra-casm-products/v1" else "hc-check/sierra-casm/v1")),
     ("scope", Json.str "complete"), ("kernel", Json.bool r.kernel),
     ("proof_scopes", Json.mkObj (r.scopes.map fun (key, n) => (key, Json.num n))),
     ("sierra_sha256", Json.str sierraDigest),
@@ -117,7 +117,8 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
     (costs? : Option System.FilePath := none) (unmetered : Bool := false)
-    (requireComplete : Bool := false) (receipt : Bool := false) : IO (Except String String) := do
+    (requireComplete : Bool := false) (receipt : Bool := false)
+    (compact : Bool := false) : IO (Except String String) := do
   let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
   let (cbytes, cj) ← captureJson casm
@@ -127,7 +128,10 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
   let mj := metaFile.map Prod.snd
   let kj := costFile.map Prod.snd
   pure do
-    let p ← V1.Sierra.parse sj
+    let parsed ← V1.Sierra.parse sj
+    if compact && !(requireComplete && receipt && metaFile.isSome && costFile.isSome) then
+      throw "short product verification requires a complete metered proof and reference charges"
+    let p := {parsed with compactProducts := compact}
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let supplied ← mj.mapM (fun j => parseMeta j sdigest t.upstream)
@@ -137,9 +141,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       | false, none, _ => pure (supplied.getD {})
       | false, some k, _ => do
         let table ← Gas.Costs.parse k t.upstream
-        for (i, ap) in table.apChanges do
-          unless (t.stmts[i]?.map (·.align)) == some ap do
-            throw s!"OBL-META-SOLVE: alignment differs at statement {i}"
+        -- Gas.solveMeta always uses the reference AP schedule. The
+        -- compact variant checks the actual (shorter) AP layout through
+        -- the complete kernel separately from the reference charges.
+        -- Its receipt has a distinct format. It cannot certify stock code.
+        unless compact do
+          for (i, ap) in table.apChanges do
+            unless (t.stmts[i]?.map (·.align)) == some ap do
+              throw s!"OBL-META-SOLVE: alignment differs at statement {i}"
         let solved ← Gas.solveMeta p table sdigest
         let usages := table.usages.filter fun row => row.2.any (· != 0)
         if let some ext := supplied then
@@ -158,7 +167,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         throw "OBL-COMPLETE: receipt requires complete kernel acceptance"
       unless unmetered || (metaFile.isSome && costFile.isSome) do
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
-      return (receiptJson sdigest cbytes tbytes metaFile costFile r).compress
+      return (receiptJson sdigest cbytes tbytes metaFile costFile r compact).compress
     let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
       else match meta? with
       | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
@@ -206,6 +215,7 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
@@ -267,7 +277,8 @@ def main (args : List String) : IO UInt32 := do
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest =>
+    | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest
+    | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
       let rest := if receipt then rest.dropLast else rest
       let (meta?, costs?) ← match rest with
@@ -277,7 +288,9 @@ def main (args : List String) : IO UInt32 := do
         | ["--meta", m, "--costs", k] | ["--costs", k, "--meta", m] =>
           pure (some (System.FilePath.mk m), some (System.FilePath.mk k))
         | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>] | --no-gas")
-      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"]) (args.head? == some "sierra-casm-complete") receipt with
+      let compact := args.head? == some "sierra-casm-products"
+      match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
+          (compact || args.head? == some "sierra-casm-complete") receipt compact with
       | .ok summary =>
         IO.println (if receipt then summary else s!"{t}: {summary}")
         return 0

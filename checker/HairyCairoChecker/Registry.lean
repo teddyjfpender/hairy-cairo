@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.WideLower
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Mem
 import HairyCairoSpec.Refine.Libfuncs.Control
@@ -219,6 +220,8 @@ inductive Impl where
   | syscallFrame (op : SystemCall)
   /-- Verify a complete 128-by-128 product. -/
   | verifyMul
+  /-- Off-chain product verification with a six-cell RC advance. -/
+  | compactMul
   /-- Two limbs tied to a token checked by the following statement. -/
   | mulWitness
   /-- Encode an index into an enum of empty variants. -/
@@ -419,6 +422,7 @@ def Impl.sem : Impl → ExecSem
   | .indexEnum n => fun _ => Sierra.indexEnum n
   | .mulWitness => fun _ => Sierra.mulWitness
   | .verifyMul => fun _ => Sierra.verifyMul
+  | .compactMul => fun _ => compactVerifyMulSem true
   | .syscallFrame op => (Sierra.syscallFrame op).atRun
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
   | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
@@ -546,6 +550,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .indexEnum n => indexEnumImpl n ins
   | .mulWitness => mulWitnessImpl ins
   | .verifyMul => verifyMulImpl ins
+  | .compactMul => compactVerifyMulImpl true ins
   | .syscallFrame op => syscallFrameImpl op T ins
   | .narrowInterval shift len => narrowIntervalImpl shift len T ins
   | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
@@ -728,6 +733,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | indexEnum n => intro _; exact (indexEnumImpl_sound h).heap
   | mulWitness => intro _; exact (mulWitnessImpl_sound h).heap
   | verifyMul => intro _; exact (verifyMulImpl_sound h).heap
+  | compactMul => intro _; exact (compactVerifyMulImpl_sound h).heap
   | syscallFrame op => intro _; exact syscallFrameImpl_sound h
   | narrowInterval shift len => intro _; exact (narrowIntervalImpl_sound h).heap
   | wideInterval len =>
@@ -888,6 +894,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .indexEnum _ => ``HairyCairoSpec.Refine.indexEnumImpl_sound
   | .mulWitness => ``HairyCairoSpec.Refine.mulWitnessImpl_sound
   | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
+  | .compactMul => ``HairyCairoSpec.Refine.compactVerifyMulImpl_sound
   | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
   | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
   | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
@@ -1091,6 +1098,8 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | none => []
   | .mulWitness, [[.deref a], [.deref b]] =>
     [(0, renderWideMul a b (tmp 0) (tmp 1))]
+  | .compactMul, [_, [.deref a, _, _, _]] =>
+    [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0))]
   | .verifyMul, [_, [.deref a, _, _, .deref lo]] =>
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),

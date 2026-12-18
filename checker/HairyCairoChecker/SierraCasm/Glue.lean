@@ -144,7 +144,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .constrainInt _ => "bounded_int_constrain"
   | .indexEnum _ => "enum_from_bounded_int"
   | .mulWitness => "u128_guarantee_mul"
-  | .verifyMul => "u128_mul_guarantee_verify"
+  | .verifyMul | .compactMul => "u128_mul_guarantee_verify"
   | .syscallFrame _ => "syscall_frame"
   | .narrowInterval _ _ => "narrow_interval"
   | .wideInterval _ => "wide_interval"
@@ -376,8 +376,8 @@ def deferredAt (p : Sierra) (md : Meta) (i : Nat) :
   | _ => none
 
 /-- Exactly the verifier for this kind of token. -/
-def consumerFor : TokenKind → Impl
-  | .product => .verifyMul
+def consumerFor (short : Bool) : TokenKind → Impl
+  | .product => if short then .compactMul else .verifyMul
   | .word => .verifyU32
 
 /-- Resolve only a real direct function call with a single fallthrough.
@@ -411,11 +411,11 @@ allow the callee to become ill-typed before discharging other tokens. -/
 def productBody (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (f : SFunc) : Bool :=
   match f.params, f.rets, sourceAt p md f.entry, sourceAt p md (f.entry+1),
       p.stmts[f.entry+2]? with
-  | [(r, rc), (t, tok)], [out], some (.verifyMul, [u,v], [⟨none, [x]⟩]),
+  | [(r, rc), (t, tok)], [out], some (verifier, [u,v], [⟨none, [x]⟩]),
     some (.storeTemp, [a], [⟨none, [b]⟩]), some (.ret [z]) =>
-      (r != t && u == r && v == t && x == a && b == z) &&
+      (r != t && u == r && v == t && x == a && b == z && verifier == consumerFor p.compactProducts .product) &&
       (plainType p rc "RangeCheck" && out == rc && plainType p tok "U128MulGuarantee" &&
-        storesType p (f.entry+1) rc && mark f.entry .verifyMul && mark (f.entry+1) .storeTemp)
+        storesType p (f.entry+1) rc && mark f.entry verifier && mark (f.entry+1) .storeTemp)
   | _, _, _, _, _ => false
 
 /-- The symbolic interpreter has no branch, hint or general arithmetic operation. -/
@@ -423,7 +423,8 @@ def tupleOp : Impl → Option TupleChecks.Op
   | .storeTemp => some .save
   | .structConstruct => some .construct
   | .structDeconstruct sizes => some (.deconstruct sizes)
-  | .verifyMul => some .verify
+  | .verifyMul => some (.verify false)
+  | .compactMul => some (.verify true)
   | .drop => some .drop
   | _ => none
 
@@ -476,7 +477,7 @@ def consumerAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : Toke
     (i : Nat) : Option (Nat × Nat × Nat) :=
   match sourceAt p md i with
   | some (impl, [r,t], [⟨none, [w]⟩]) =>
-    if impl == consumerFor k && mark i impl then some (r,t,w) else none
+    if impl == consumerFor p.compactProducts k && mark i impl then some (r,t,w) else none
   | _ =>
     match k, directCallAt p md i with
     | .product, some (f, [r,t], [w]) => if productBody p md mark f then some (r,t,w) else none

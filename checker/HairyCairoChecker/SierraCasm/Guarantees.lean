@@ -73,8 +73,8 @@ theorem meaning_of_deferredAt {p : Sierra} {md : Meta} {i : Nat}
   split at h
   all_goals first | cases h; done | rename_i _ _ actual; cases h; exact meaning_of_sourceAt actual
 
-theorem consumerFor_sem (k : TokenKind) :
-    (consumerFor k).sem = fun _ => k.verifier := by cases k <;> rfl
+theorem consumerFor_sem (short : Bool) (k : TokenKind) :
+    (consumerFor short k).sem = fun _ => k.verifier short := by cases k <;> cases short <;> rfl
 
 theorem meaning_of_directCallAt {p : Sierra} {md : Meta} {i : Nat} {f : SFunc}
     {args xs : List Nat} (h : directCallAt p md i = some (f, args, xs)) :
@@ -105,11 +105,13 @@ theorem productBody_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool
   unfold productBody at h
   split at h
   case h_2 => cases h
-  rename_i r rc t tok out u v x a b z params _ verify store done
+  rename_i r rc t tok out verifier u v x a b z params _ verify store done
   have shape := (Bool.and_eq_true _ _ |>.mp h).1
   simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at shape
-  obtain ⟨⟨⟨⟨diff, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := shape
-  refine ⟨_, _, by rw [params]; rfl, diff, _, _, meaning_of_sourceAt verify,
+  obtain ⟨⟨⟨⟨⟨diff, rfl⟩, rfl⟩, rfl⟩, rfl⟩, same⟩ := shape
+  have actual := meaning_of_sourceAt verify
+  rw [same, consumerFor_sem] at actual
+  refine ⟨_, _, by rw [params]; rfl, diff, p.compactProducts, _, _, actual,
     meaning_of_sourceAt store, ?_⟩
   simp only [meaning, done]
 
@@ -123,10 +125,10 @@ theorem consumerAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     case isFalse => cases h
     rename_i yes
     cases h
-    have same : op = consumerFor k := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).1
+    have same : op = consumerFor p.compactProducts k := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).1
     have actual := meaning_of_sourceAt src
     rw [same, consumerFor_sem] at actual
-    exact .inl actual
+    exact .inl ⟨p.compactProducts, actual⟩
   · split at h
     case h_2 => cases h
     rename_i f _ _ _ call

@@ -60,6 +60,8 @@ structure Sierra where
   funcs : List SFunc
   /-- Upstream's type sizes. -/
   sizes : TypeSizes
+  /-- Selected by the verifier only. Never taken from input JSON or a certificate. -/
+  compactProducts : Bool := false
 
 /-- `{"id": n, …}`. -/
 def idOf (j : Json) : Except String Nat := j.getObjValAs? Nat "id"
@@ -859,7 +861,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure .verifyU32
   | .noArgs i =>
     guard d.args.isEmpty
-    pure i
+    pure (if p.compactProducts && i == .verifyMul then .compactMul else i)
   | .indexEnum =>
     let [ty] ← d.args.mapM typeArg | none
     let sizes ← p.enumVariants ty
