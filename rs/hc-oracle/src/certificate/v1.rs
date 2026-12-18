@@ -545,7 +545,7 @@ fn downcast_claim(
     let (fl, fu) = range_of(types, src)?;
     let bound = num_bigint::BigInt::from(1) << 128_u32;
     let zero = num_bigint::BigInt::from(0);
-    if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
+    if fl >= -&bound && fl < tl && tl < tu && tu > zero && tu < fu && fu <= bound {
         return Some("downcast_both");
     }
     if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {

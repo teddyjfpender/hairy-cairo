@@ -1350,11 +1350,17 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         ("split_nz", split_number(True), "bounded_int_constrain", (1, 6)),
         ("cast_signed", split_number(False), "downcast", (3, 8)),
     ]
+    for name, target, offsets in (("unsigned", "u32", (5, 10, 16)),
+                                  ("positive", "BoundedInt<1, 63>", (5, 10, 15, 18)),
+                                  ("signed", "BoundedInt<-10, 19>", (5, 10, 15, 18))):
+        program = split_number(False).replace("u16", "i64").replace("i8", target)
+        cases.append(("two_sided_" + name, program, "downcast_both", offsets))
     count = 0
     for name, program, impl, offsets in cases:
         trial, _ = check(name, program)
         first = trial.cert["statements"][0]
-        if first["impl"] != impl or len(first["hints"]) != (2 if len(offsets) == 4 else 1):
+        hints = 2 if impl == "downcast_both" or len(offsets) == 4 else 1
+        if first["impl"] != impl or len(first["hints"]) != hints:
             raise ValueError(f"{name}: unexpected layout")
         trial.words(trial.ids[0], [(f"alter bound or split jump at word {i}", i, -1) for i in offsets])
         for hint in first["hints"]:

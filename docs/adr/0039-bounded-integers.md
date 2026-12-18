@@ -31,7 +31,11 @@ remainder. The proof also covers the ordinary u128 implementation.
 
 A signed destination with nonpositive lower bound accepts nonnegative
 values below its upper bound. Its downcast proof uses the input bound
-on both paths. Constraining a `NonZero` number preserves the exact
+on both paths. For narrowing a signed range at both ends, the two
+failure arms prove underflow or overflow. The success path proves both
+bounds. When the lower bound is zero the first range check consumes
+the original input directly. This saves one temporary without weakening
+the inequality. Constraining a `NonZero` number preserves the exact
 input on either arm, so the nonzero invariant remains valid.
 
 Inversion may postpone verification across ordinary drops, stores or

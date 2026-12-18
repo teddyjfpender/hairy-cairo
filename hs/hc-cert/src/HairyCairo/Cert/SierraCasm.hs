@@ -221,7 +221,7 @@ registryOnly registry types costTable (LongId generic args) = do
       | [ArgType src, ArgType dst] <- args
       , Just (fl, fu) <- rangeOf src
       , Just (tl, tu) <- rangeOf dst
-      , negate (2 ^ (128 :: Int)) <= fl && fl < tl && tl < 0
+      , negate (2 ^ (128 :: Int)) <= fl && fl < tl && tl < tu
           && 0 < tu && tu < fu && fu <= 2 ^ (128 :: Int) -> Just "downcast_both"
     "downcast"
       | [ArgType src, ArgType dst] <- args

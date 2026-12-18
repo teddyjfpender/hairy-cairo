@@ -812,7 +812,7 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       guard (d.args.length == 2 && tl < tu && (tu - tl).toNat < Refine.fieldCastLimit)
       return .fieldDowncast tl tu
     let (fl, fu) ← p.rangeOf src
-    if -(2 ^ 128) ≤ fl && fl < tl && tl < 0 && 0 < tu && tu < fu && fu ≤ 2 ^ 128 then
+    if -(2 ^ 128) ≤ fl && fl < tl && tl < tu && 0 < tu && tu < fu && fu ≤ 2 ^ 128 then
       return .downcastBoth tl tu
     if -(2 ^ 128) ≤ fl && fl < 0 && tl == 0 && 0 < fu && fu ≤ tu && tu ≤ 2 ^ 128 then
       return .downcastNonnegative tu
