@@ -78,6 +78,9 @@ fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
             "array_new" => "HairyCairoSpec.Refine.arrayNewImpl_sound",
             "uint_safe_divmod" => "HairyCairoSpec.Refine.uintSafeDivmodImpl_sound",
             "array_append" => "HairyCairoSpec.Refine.arrayAppendImpl_sound",
+            "felt252_div" => "HairyCairoSpec.Refine.felt252DivImpl_sound",
+            "uint_wide_mul" => "HairyCairoSpec.Refine.uintWideMulImpl_sound",
+            "downcast" => "HairyCairoSpec.Refine.downcastImpl_sound",
             _ => "",
         };
         if !registry_only.is_empty() {
@@ -279,11 +282,74 @@ fn registry_only(
         "withdraw_gas" if !cost_table => "withdraw_gas",
         "array_new" => "array_new",
         "array_append" => "array_append",
+        "felt252_div" => "felt252_div",
+        "u8_wide_mul" | "u16_wide_mul" | "u32_wide_mul" | "u64_wide_mul" => "uint_wide_mul",
+        // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`).
+        "const_as_immediate" => {
+            let c = types.get(args.first().and_then(type_arg)?)?;
+            let [nz, inner] = c.generic_args.as_slice() else { return None };
+            let nz = type_arg(nz)?;
+            if c.generic_id.0 != "Const"
+                || types.get(nz)?.generic_id.0 != "NonZero"
+                || types.size(nz) != Some(1)
+            {
+                return None;
+            }
+            let inner = types.get(type_arg(inner)?)?;
+            let [inner_ty, value] = inner.generic_args.as_slice() else { return None };
+            if inner.generic_id.0 != "Const" {
+                return None;
+            }
+            type_arg(inner_ty)?;
+            value_arg(value)?;
+            "const"
+        }
+        // One upper-side check (`casts.rs`, `add_directional_downcast::<true>`): both ranges
+        // start at 0, `tu < fu` or the same type, `fu <= 2^128`, `0 < tu < 2^128`.
+        "downcast" => {
+            let [src, dst] = args.as_slice() else { return None };
+            let (src, dst) = (type_arg(src)?, type_arg(dst)?);
+            let (fl, fu) = range_of(types, src)?;
+            let (tl, tu) = range_of(types, dst)?;
+            let bound = num_bigint::BigInt::from(1) << 128;
+            let zero = num_bigint::BigInt::from(0);
+            if !(fl == zero
+                && tl == zero
+                && tu > zero
+                && fu <= bound
+                && tu < bound
+                && (tu < fu || src == dst))
+            {
+                return None;
+            }
+            "downcast"
+        }
         "u8_safe_divmod" | "u16_safe_divmod" | "u32_safe_divmod" | "u64_safe_divmod" => {
             "uint_safe_divmod"
         }
         _ => return None,
     })
+}
+
+/// Upstream's `Range::from_type_info`, half-open, for `u8` .. `u128` and `BoundedInt` (the
+/// checker's `Sierra.rangeOf`).
+fn range_of(
+    types: &Types<'_>,
+    ty: &ConcreteTypeId,
+) -> Option<(num_bigint::BigInt, num_bigint::BigInt)> {
+    let long = types.get(ty)?;
+    let bits = match (long.generic_id.0.as_str(), long.generic_args.as_slice()) {
+        ("u8", []) => 8,
+        ("u16", []) => 16,
+        ("u32", []) => 32,
+        ("u64", []) => 64,
+        ("u128", []) => 128,
+        ("BoundedInt", [lo, hi]) => {
+            return Some((value_arg(lo)?.clone(), value_arg(hi)? + 1));
+        }
+        _ => return None,
+    };
+    Some((num_bigint::BigInt::from(0), num_bigint::BigInt::from(1) << bits))
 }
 
 fn cell(c: CellRef) -> Value {

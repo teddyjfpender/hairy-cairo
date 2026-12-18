@@ -56,6 +56,8 @@ NEW_CLAIMS.update({
     "withdraw_gas": ("withdraw_gas", "withdrawGasImpl_sound"),
     "array_new": ("array_new", "arrayNewImpl_sound"),
     "array_append": ("array_append", "arrayAppendImpl_sound"),
+    "felt252_div": ("felt252_div", "felt252DivImpl_sound"),
+    **{f"u{n}_wide_mul": ("uint_wide_mul", "uintWideMulImpl_sound") for n in (8, 16, 32, 64)},
     **{f"u{n}_safe_divmod": ("uint_safe_divmod", "uintSafeDivmodImpl_sound") for n in (8, 16, 32, 64)},
 })
 

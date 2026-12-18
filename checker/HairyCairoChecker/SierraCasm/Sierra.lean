@@ -131,6 +131,41 @@ def Sierra.enumVariants (p : Sierra) (ty : Nat) : Option (List Nat) := do
   guard (d.generic == "Enum")
   (d.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
 
+/-- The value range `[lo, hi)` of an integer type: `u8` .. `u128` and `BoundedInt<lo, hi - 1>`
+(upstream `Range::from_type_info`, `cairo-lang-sierra-2.19.6/src/extensions/modules/utils.rs`);
+`none` for any other type. -/
+def Sierra.rangeOf (p : Sierra) (ty : Nat) : Option (Int × Int) := do
+  let d ← p.types.lookup ty
+  match d.generic, d.args with
+  | "u8", [] => pure (0, 2 ^ 8)
+  | "u16", [] => pure (0, 2 ^ 16)
+  | "u32", [] => pure (0, 2 ^ 32)
+  | "u64", [] => pure (0, 2 ^ 64)
+  | "u128", [] => pure (0, 2 ^ 128)
+  | "BoundedInt", [lo, hi] => do pure (← valueArg lo, (← valueArg hi) + 1)
+  | _, _ => none
+
+/-- The value of a constant type of one cell: `Const<T, c>`, or `Const<NonZero<T>, Const<T, c>>`
+(upstream `const_type.rs`: a `NonZero` constant wraps the constant of its inner type). Returns the
+constant's type and value. -/
+def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
+  | 0, _ => none
+  | fuel + 1, c => do
+    let cd ← p.types.lookup c
+    guard (cd.generic == "Const")
+    let ty ← cd.args.head? >>= typeArg
+    match cd.args.drop 1 with
+    | [a] =>
+      match valueArg a, typeArg a with
+      | some v, _ => pure (ty, v)
+      | none, some inner =>
+        let td ← p.types.lookup ty
+        guard (td.generic == "NonZero")
+        let (_, v) ← p.constValue fuel inner
+        pure (ty, v)
+      | none, none => none
+    | _ => none
+
 /-! ## Which registry implementation a libfunc has -/
 
 /-- How a generic libfunc maps to the registry, before its generic arguments are read. -/
@@ -161,6 +196,8 @@ inductive Family where
   | redepositGas
   /-- `withdraw_gas`: the amount from the code (`[ap] = [gas] + (2**128 - k)`). -/
   | withdrawGas
+  /-- `downcast<From, To>`: the ranges from the two types. -/
+  | downcast
 
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
 def families : List (String × Family) :=
@@ -214,6 +251,11 @@ def families : List (String × Family) :=
    ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas),
    -- Arrays.
    ("array_new", .fixed .arrayNew), ("array_append", .fixed .arrayAppend),
+   -- Division, wide multiplication, downcasts.
+   ("felt252_div", .fixed .feltDiv),
+   ("u8_wide_mul", .fixed (.wideMul (2 ^ 8))), ("u16_wide_mul", .fixed (.wideMul (2 ^ 16))),
+   ("u32_wide_mul", .fixed (.wideMul (2 ^ 32))), ("u64_wide_mul", .fixed (.wideMul (2 ^ 64))),
+   ("downcast", .downcast),
    -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
    ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
    ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64)))]
@@ -252,11 +294,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .feltConst => .const <$> (d.args.head? >>= valueArg)
   | .constAsImmediate =>
     let c ← d.args.head? >>= typeArg
-    let cd ← p.types.lookup c
-    guard (cd.generic == "Const" && cd.args.length == 2)
-    let inner ← cd.args.head? >>= typeArg
-    guard (p.typeSize inner == some 1)
-    .const <$> (cd.args[1]? >>= valueArg)
+    let (ty, v) ← p.constValue 2 c
+    guard (p.typeSize ty == some 1)
+    pure (.const v)
   | .enumInit =>
     let ty ← d.args.head? >>= typeArg
     let idx ← d.args[1]? >>= valueArg
@@ -289,6 +329,15 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   -- byte equality (or reference equality) rejects any other.
   | .redepositGas => .redepositGas <$> ctx.gas
   | .withdrawGas => .withdrawGas <$> ctx.gas
+  | .downcast =>
+    let src ← d.args[0]? >>= typeArg
+    let dst ← d.args[1]? >>= typeArg
+    let (fl, fu) ← p.rangeOf src
+    let (tl, tu) ← p.rangeOf dst
+    -- `casts.rs`: lower bounds 0 (no overflow below), and an overflow above (`tu < fu`, or the
+    -- same type, which upstream also lowers with the check); `F ≤ 2^128`, `T < 2^128`.
+    guard (fl == 0 && tl == 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
+    pure (.downcast fu.toNat tu.toNat)
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
 amount (upstream's metadata) give implementations with the same semantics: `align`, `outs` and

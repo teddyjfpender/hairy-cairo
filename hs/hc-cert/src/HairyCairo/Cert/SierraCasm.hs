@@ -110,6 +110,9 @@ lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> ex
         , ("array_new", "arrayNewImpl_sound")
         , ("uint_safe_divmod", "uintSafeDivmodImpl_sound")
         , ("array_append", "arrayAppendImpl_sound")
+        , ("felt252_div", "felt252DivImpl_sound")
+        , ("uint_wide_mul", "uintWideMulImpl_sound")
+        , ("downcast", "downcastImpl_sound")
         ]
     table =
       [ ("felt252_binop", "felt252BinOpImpl_sound")
@@ -169,11 +172,44 @@ registryOnly registry prog costTable (LongId generic args) = case generic of
   "withdraw_gas" | not costTable -> Just "withdraw_gas"
   "array_new" -> Just "array_new"
   "array_append" -> Just "array_append"
+  "felt252_div" -> Just "felt252_div"
+  _ | generic `elem` ["u8_wide_mul", "u16_wide_mul", "u32_wide_mul", "u64_wide_mul"] -> Just "uint_wide_mul"
+  -- @Const<NonZero<T>, Const<T, c>>@ of one cell (the checker's @Sierra.constValue@).
+  "const_as_immediate"
+    | ArgType c : _ <- args
+    , Just (LongId "Const" [ArgType nz, ArgType inner]) <- Map.lookup c (typeTable prog)
+    , Just (LongId "NonZero" _) <- Map.lookup nz (typeTable prog)
+    , Just (LongId "Const" [ArgType _, ArgValue _]) <- Map.lookup inner (typeTable prog)
+    , typeSize registry nz == Just 1 ->
+        Just "const"
+  -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
+  -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
+  "downcast"
+    | [ArgType src, ArgType dst] <- args
+    , Just (fl, fu) <- rangeOf src
+    , Just (tl, tu) <- rangeOf dst
+    , fl == 0
+    , tl == 0
+    , 0 < tu
+    , fu <= 2 ^ (128 :: Int)
+    , tu < 2 ^ (128 :: Int)
+    , tu < fu || src == dst ->
+        Just "downcast"
   _ | generic `elem` ["u8_safe_divmod", "u16_safe_divmod", "u32_safe_divmod", "u64_safe_divmod"] -> Just "uint_safe_divmod"
   _ -> Nothing
   where
     memberSize = \case
       ArgType m -> typeSize registry m
+      _ -> Nothing
+    -- Upstream's @Range::from_type_info@, half-open, for @u8@ .. @u128@ and @BoundedInt@.
+    rangeOf :: TypeId -> Maybe (Integer, Integer)
+    rangeOf t = case Map.lookup t (typeTable prog) of
+      Just (LongId "u8" []) -> Just (0, 2 ^ (8 :: Int))
+      Just (LongId "u16" []) -> Just (0, 2 ^ (16 :: Int))
+      Just (LongId "u32" []) -> Just (0, 2 ^ (32 :: Int))
+      Just (LongId "u64" []) -> Just (0, 2 ^ (64 :: Int))
+      Just (LongId "u128" []) -> Just (0, 2 ^ (128 :: Int))
+      Just (LongId "BoundedInt" [ArgValue lo, ArgValue hi]) -> Just (lo, hi + 1)
       _ -> Nothing
 
 -- | The implementation a certificate claims for a libfunc (§4.2.1), if any.

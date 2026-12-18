@@ -7,6 +7,7 @@ import HairyCairoSpec.Refine.Libfuncs.Locals
 import HairyCairoSpec.Refine.Libfuncs.Gas
 import HairyCairoSpec.Refine.Libfuncs.Array
 import HairyCairoSpec.Refine.Libfuncs.Divmod
+import HairyCairoSpec.Refine.Libfuncs.Arith
 
 /-! # Registry of certified libfunc implementations
 
@@ -84,6 +85,12 @@ inductive Impl where
   | divmod (L : Nat)
   /-- `array_append<T>`. -/
   | arrayAppend
+  /-- `felt252_div`. -/
+  | feltDiv
+  /-- `uN_wide_mul` with `limit = 2^N`, `N ≤ 64`. -/
+  | wideMul (L : Nat)
+  /-- `downcast` from `[0, F)` to `[0, T)`, one upper-side check (`T < F`, or the same type). -/
+  | downcast (F T : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -115,6 +122,9 @@ def Impl.sem : Impl → LibfuncSem
   | .arrayNew => Sierra.arrayNew
   | .divmod L => uintSafeDivmod L
   | .arrayAppend => Sierra.arrayAppend
+  | .feltDiv => felt252Div
+  | .wideMul L => uintWideMul L
+  | .downcast F T => Sierra.downcast F T
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -149,6 +159,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .arrayNew => arrayNewImpl ins
   | .divmod L => if L ≤ 2 ^ 64 then uintSafeDivmodImpl ins else none
   | .arrayAppend => arrayAppendImpl ins
+  | .feltDiv => felt252DivImpl ins
+  | .wideMul L => if L ≤ 2 ^ 64 then uintWideMulImpl ins else none
+  | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -200,6 +213,19 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
       exact uintSafeDivmodImpl_sound hL h
     · cases h
   | arrayAppend => exact arrayAppendImpl_sound h
+  | feltDiv => exact felt252DivImpl_sound h
+  | wideMul L =>
+    simp only [Impl.build] at h
+    split at h
+    · rename_i hL
+      exact uintWideMulImpl_sound hL h
+    · cases h
+  | downcast F Tb =>
+    simp only [Impl.build] at h
+    split at h
+    · rename_i hL
+      exact downcastImpl_sound hL.1 hL.2 h
+    · cases h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -235,6 +261,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .arrayNew => ``HairyCairoSpec.Refine.arrayNewImpl_sound
   | .divmod _ => ``HairyCairoSpec.Refine.uintSafeDivmodImpl_sound
   | .arrayAppend => ``HairyCairoSpec.Refine.arrayAppendImpl_sound
+  | .feltDiv => ``HairyCairoSpec.Refine.felt252DivImpl_sound
+  | .wideMul _ => ``HairyCairoSpec.Refine.uintWideMulImpl_sound
+  | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
 
 /-! ## Hints
 
@@ -282,6 +311,13 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | some g => [(0, renderWithdrawGas k g)]
     | none => []
   | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
+  | .downcast _ Tb, [_, rv] =>
+    match rv.asDeref with
+    | some v =>
+      [(0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
+        rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell v}, b: Immediate(BigIntAsHex \{ value: \
+        {-(Tb : Int)} }) }), dst: {renderCell ⟨.ap, 0⟩} }))")]
+    | none => []
   | .divmod _, [_, ra, rb] =>
     match ra.asDeref, rb.asDeref with
     | some a, some b =>
