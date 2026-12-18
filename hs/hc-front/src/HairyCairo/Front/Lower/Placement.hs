@@ -7,7 +7,7 @@ module HairyCairo.Front.Lower.Placement
 
 import Control.Monad (guard)
 import Data.Graph (SCC (..), stronglyConnComp)
-import Data.List (find, foldl', partition, sort, transpose)
+import Data.List (find, foldl', sort, sortOn, transpose)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -224,27 +224,29 @@ postponeLocals = delay isStore barrier
     isStore (Invoke (Op op _) _ _) = op == "store_local"
     barrier (Invoke (Op op _) _ _) = op `notElem` ["store_temp","dup"]
 
+-- Move pure definitions near their first consumers. Statements targeting
+-- the same consumer retain their source order, including chains in which
+-- one deferred expression computes an input of another.
 defer :: [LStatement] -> [LStatement]
-defer = postponeConstants . delay movable (const False)
+defer body = delay productValue barrier (map snd (sortOn fst scheduled))
   where
-    movable (Invoke (Op op _) _ _) =
-      op `elem` ["felt252_add", "felt252_sub", "felt252_mul", "unbox", "rename"]
-
--- A constant that is only used after a nested call should not need a
--- local just to survive the call. Move the independent constants as one
--- group, preserving their source order and the order of call arguments.
-postponeConstants :: [LStatement] -> [LStatement]
-postponeConstants statements =
-  let literal (Invoke (Op op _) [] _) = op `elem` ["const_as_immediate","const_as_box"]
-      literal _ = False
-      (constants,rest) = span literal statements
-  in case rest of
-    call@(Invoke (Op "function_call" _) args _) : tail' ->
-      let used (Invoke _ _ outs) = any (`elem` args) outs
-          (now,later) = partition used constants
-      in now <> (call : postponeConstants (later <> tail'))
-    other : tail' -> constants <> (other : postponeConstants tail')
-    [] -> constants
+    -- Independent snapshots can precede a product that wraps an earlier
+    -- one. The dependency test in delay still protects each snapshot.
+    productValue (Invoke (Op "struct_construct" _) inputs _) = not (null inputs)
+    productValue _ = False
+    barrier (Invoke (Op op _) _ _) = op /= "snapshot_take"
+    end = length body
+    (_,scheduled) = foldr schedule (Map.empty,[]) (zip [0..] body)
+    schedule (pos,stmt@(Invoke (Op op _) args outs)) (uses,rest) =
+      let move = (op == "struct_construct" && null args) || op `elem`
+            ["felt252_add","felt252_sub","felt252_mul","unbox","rename","const_as_box",
+             "const_as_immediate","struct_deconstruct","snapshot_take","enum_init"]
+          target = if move then minimum (end : [k | v <- outs, Just k <- [Map.lookup v uses]]) else pos
+          -- If another operation uses the same argument, pin its
+          -- definition before this operation's original location.
+          demand m v = Map.insertWith (\_ _ -> pos) v target m
+          earlier = foldl' demand (foldl' (flip Map.delete) uses outs) args
+      in (earlier, (target,stmt) : rest)
 
 -- For a function with dynamic AP change, tracking starts disabled. A split
 -- whose converging arms contain no further unknown calls can start its own

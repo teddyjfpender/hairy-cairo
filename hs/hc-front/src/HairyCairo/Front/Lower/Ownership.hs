@@ -153,6 +153,17 @@ foldIdentities fn = fn {lfnBlocks = Map.map rewrite (lfnBlocks fn)}
     collect known (Invoke (Op name _) [x] [v])
       | Just n <- Map.lookup x known, reinterpret name || name == "rename" = Map.insert v n known
     collect known _ = known
+    count = useCount fn
+    rewrite (LBlock ss (EndGoto to pairs)) =
+      let -- A join can receive the source of a single-use identity
+          -- directly. Preserve renames changing the semantic type.
+          transfer (Invoke (Op "rename" [Type t]) [src] [dst]) (code,current)
+            | Just info <- Map.lookup src (lfnVars fn), lvarTy info == t
+            , count dst == 1, dst `elem` map snd current =
+                (code,[(v,if x == dst then src else x) | (v,x) <- current])
+          transfer stmt (code,current) = (stmt:code,current)
+          (remaining,inputs) = foldr transfer ([],pairs) (map simplify ss)
+      in LBlock remaining (EndGoto to inputs)
     rewrite (LBlock ss end) = LBlock (map simplify ss) end
     simplify original@(Invoke (Op name _) [x,y] [v]) =
       let use z = Invoke (typed "rename" felt) [z] [v]
@@ -326,6 +337,8 @@ unpackResults fn = fn {lfnBlocks = fmap rewrite (lfnBlocks fn)}
   where
     count = useCount fn
     rewrite (LBlock ss end) = LBlock (go ss) end
+    go (Invoke (Op "struct_deconstruct" [Type (TyTuple _)]) [v] names : rest)
+      | count v == 1, all ((== 0) . count) names = go rest
     go (Invoke op inputs outputs
         : Invoke (Op "struct_construct" [Type t]) fields [v]
         : Invoke (Op "struct_deconstruct" [Type u]) [w] names : rest)
@@ -661,7 +674,10 @@ lineariseFn prog signatures fn = do
             (_,steps) = mapAccumL firstUse Set.empty (zip3 previous ss afters)
         body <- fmap concat $ forM (zip [0..] steps) $ \(pos,(prev,Invoke op args outs,after,new)) -> do
           materialise <- pack (zip new new)
-          (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
+          let remaining = case op of
+                Op "snapshot_take" [Type receiver] | copyable prog receiver -> after
+                _ -> after Set.\\ Set.fromList outs
+          (dups, values) <- consume prog remaining args
           prefix <- case (prev,op) of
             (_,Op "function_call" _)
               | Just (_,stack,firstCall) <- Map.lookup bid joins, pos == firstCall,
@@ -673,11 +689,11 @@ lineariseFn prog signatures fn = do
                   let rest = drop (length returned) values in pack (zip rest rest)
             _ -> prepare forms sharedBoxes op args values
           case (op, args, outs) of
-            -- Give a consumed receiver's replacement its own SSA name,
-            -- distinct from the value which entered snapshot_take. A
-            -- receiver that still has users keeps its original name.
-            (Op "snapshot_take" _, [v], [w,snap])
-              | v == w, Set.notMember v after -> do
+            -- A Copy receiver with other uses can lend a duplicate.
+            -- Assign the unused receiver its own SSA name in both
+            -- cases. A live linear receiver must retain the original.
+            (Op "snapshot_take" [Type receiver], [v], [w,snap])
+              | v == w, Set.notMember v after || copyable prog receiver -> do
                   variables <- get
                   let preserved = LVar (nextId variables)
                   info <- varInfo v

@@ -98,7 +98,11 @@ inferEffects metered p = do
             next = Map.fromList [(q, foldl add (Map.findWithDefault (mempty,False) q direct) callees) | (q,_,callees) <- graph]
         in if table == next then table else closeEffects next
       solved = closeEffects direct
-      order = map Named ["RangeCheck", "RangeCheck96", "Bitwise", "EcOp", "SegmentArena", "GasBuiltin", "Pedersen", "Poseidon", "AddMod", "MulMod", "System"]
+      -- Default precedence follows lexicographic, fully qualified
+      -- corelib names. Only RangeCheck and SegmentArena live in core
+      -- itself. The circuit, ec, gas and integer modules follow them.
+      order = map Named ["RangeCheck", "SegmentArena", "AddMod", "MulMod", "RangeCheck96", "EcOp",
+                         "GasBuiltin", "Bitwise", "Pedersen", "Poseidon", "System"]
   -- Deleting the paying functions must leave a DAG. Keep this check
   -- independent of the choice of representatives and traversal order.
   let residual = [edge | edge@(q,_,_) <- costGraph, Set.notMember q paid]
