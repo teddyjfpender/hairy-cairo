@@ -17,34 +17,33 @@ import, and an ADR records why.
 
 ## 5.2 Module map: `spec/HairyCairoSpec/`
 
-This is the target map (M1 to M5). As built at M1 the refinement layer is
-`Refine/{Implements, Exec, Reference, Glue, Golden}` and `Refine/Libfuncs/*` (one module per
-proved libfunc family); `Refine/Annotation` and `Refine/Soundness` (the whole-program
-composition) do not exist yet. `decode_encode` and `encode_decode` are proved for every
-well-formed instruction (REQ-SND-5). `spec/README.md` lists the modules as they are;
-[docs/milestones/M1-status.md](../milestones/M1-status.md) records what is proved.
+The current public modules are imported from [HairyCairoSpec.lean](../../spec/HairyCairoSpec.lean).
+The refinement covers the parsed Sierra and CASM programs. Cairo parsing,
+typing and lowering are outside this theorem.
 
-| Module | Content |
-|--------|---------|
-| `Felt.lean` | `Felt252 := Fin P` with `P = 2^251 + 17·2^192 + 1`; ring operations; decidable equality. |
-| `Casm/Instruction.lean` | CASM instruction AST mirroring `InstructionBody` (8 bodies), operands (`CellRef`, `ResOperand`, `DerefOrImmediate`), `inc_ap`. |
-| `Casm/Encoding.lean` | Bit layout from `encoder.rs`; `encode`, `decode`; theorem `decode_encode`. |
-| `Casm/Memory.lean` | Write-once partial memory `Addr → Option Felt252`; segments; relocatable values; holes. |
-| `Casm/Step.lean` | One VM step: fetch, decode, operand resolution, `res`, assertions, `pc`/`ap`/`fp` update, opcode extensions. Relational (`Step : State → State → Prop`) plus an executable `step?` with `step?_sound`. |
-| `Casm/Builtins.lean` | Relational specs of range_check (128-bit), range_check96, pedersen, poseidon, bitwise, ec_op, add_mod, mul_mod, blake. Trusted (02-trust-base §2.4). |
-| `Casm/Hints.lean` | Hint AST (all 43 variants: 30 core, 7 deprecated, 2 starknet, 4 external) as **syntax only**. Hints have no semantics in the spec; the VM treats hint-written cells as arbitrary. |
-| `Sierra/Program.lean` | `Program`, `TypeDeclaration`, `LibfuncDeclaration`, `Statement`, `Function`, `GenericArg`, mirroring `program.rs`. |
-| `Sierra/Types.lean` | Core types (46 families), type info (storable, droppable, duplicatable, zero_sized), sizes (mirrors `cairo-lang-sierra-type-size`). |
-| `Sierra/Libfunc.lean` | Signature (`LibfuncSignature`, `BranchSignature`, `OutputVarReferenceInfo`, `SierraApChange`) and the libfunc relation type `Inputs → BranchIdx → Outputs → Prop`. |
-| `Sierra/Libfuncs/<Family>.lean` | The relation for every generic libfunc in the family. One file per upstream extension module. |
-| `Sierra/Semantics.lean` | Big-step and small-step semantics of Sierra programs over the libfunc relations, including gas accounting. |
-| `Core/Syntax.lean`, `Core/Typing.lean` | Core calculus (M5). |
-| `Core/Lir.lean` | LIR and its semantics (M4). |
-| `Cost/Model.lean` | Cost token types (12, mirroring `CostTokenType`), per-execution resource counts as a function of a trace. |
-| `Refine/Annotation.lean` | Statement annotations (refs, ap tracking, frame state, gas wallet) and their meaning as a predicate on VM state. |
-| `Refine/Libfuncs/<Family>/<Id>.lean` | The CASM implementation(s) of each libfunc as a Lean function from specialisation to instructions, and the proofs OBL-LF-REFINE, -HINT, -AP, -COST (and -COMPLETE where proved). |
-| `Refine/Glue.lean` | Glue rules: calls, returns, store_temp/store_local, branch_align, ap tracking libfuncs, function prologue. |
-| `Refine/Soundness.lean` | The theorem of 02-trust-base §2.2, assuming the per-libfunc lemmas and the glue checks. |
+| Module | Current role |
+|--------|--------------|
+| `Felt.lean` | Field elements `Felt` are naturals below `2^251 + 17·2^192 + 1`. |
+| `Casm/{Instruction,Encoding,Ast}.lean` | Word layout, instructions, assembler operands and validity conditions. `decode_encode` and `encode_decode` prove the encoding round trips. |
+| `Casm/{Memory,Step,Semantics,Run}.lean` | A fixed memory maps natural addresses to optional field elements. The VM step relation covers the Stone opcode extension. `RunIn` stops when control leaves a region. |
+| `Sierra/{Program,Types,TypeSize}.lean` | Sierra syntax, scalar representations and declaration layouts. |
+| `Sierra/Libfunc.lean` and `Sierra/Libfuncs/*.lean` | Each supported operation has a precondition and a relation on input values, branch index and result values. `HeapSem` can also inspect memory. |
+| `Refine/{Implements,Reference,Exec,Block}.lean` | `Compiled` records code, exits, references and costs. `Implements` and `ImplementsH` quantify over every memory and run meeting the entry and range-check conditions. |
+| `Refine/{Paths,Equations,Test,Choice,Join,Guarded,Reserved}.lean` | Reusable VM execution lemmas derive equations from actual instructions. A `StepCount` can depend on an internal branch, with exact counts on either path. |
+| `Refine/Libfuncs/*.lean` | Instantiation and proof for each supported family. The registry maps the concrete declaration to a specialization. |
+| `Refine/{Glue,Golden,Env}.lean` | Reference environments, assembly of statements and comparisons with upstream examples. |
+| `Refine/{Soundness,Calls}.lean` | `PStmt`, `Returns`, `IllTyped`, program annotations and their composition, including calls and recursion. |
+| `Refine/Deferred.lean` | Strengthening a relation using the actual continuation, including through calls. |
+| `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
+| `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
+
+The VM never evaluates a comparison or arithmetic hint. Its memory may
+contain any candidate witness. For deterministic operations the code must
+force the branch and observable values for every successful run. For
+example, signed range tests constrain the field encoding on either branch.
+For an array pop the proof identifies both the tuple address and the
+new interval. Allocation can leave a choice of address. The corresponding
+proof constrains the contents at that address.
 
 ## 5.3 Module map: `checker/HairyCairoChecker/`
 
@@ -66,19 +65,46 @@ execution is an explicit alternative conclusion. The theorem is about
 the parsed data. Parsing and canonical serialization are separate concerns.
 External operations have [explicit proof scopes](../adr/0018-system-records.md).
 
-The table below describes the target module layout. The current executable
-also supports the earlier [certificate envelope](04-certificates.md)
-and the type-size interface.
+The following modules implement the executable checks.
 
-| Module | Content |
-|--------|---------|
-| `Json.lean` | Canonical JSON reader (rejects non-canonical input). Uses `Lean.Json` parsing plus a canonical re-serialise-and-compare check. |
-| `Sierra/Parse.lean` | Sierra JSON (`VersionedProgram`) → `HairyCairoSpec.Sierra.Program`. |
-| `Casm/Parse.lean` | CASM bytecode and hint side table → instructions via `Casm.Encoding.decode`. |
-| `Cert/SierraCasm.lean` | Certificate parser and the obligation checks OBL-GLUE-*. |
-| `Cert/LirSierra.lean` | M4. |
-| `Check.lean` | `check : Program → Casm → Cert → Except Rejection Unit` and `theorem check_sound : check p c k = .ok () → Refines p c`. |
-| `Main.lean` | `hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>`; exit 0 accept, 1 reject with reason, 2 usage or parse error. |
+| Module | Current role |
+|--------|--------------|
+| `Certificate.lean` and `Check.lean` | Earlier v0 envelope and instruction encoding checks. |
+| `SierraCasm/{Json,Sierra,Casm,Cert}.lean` | Read the v1 inputs, including bytecode words, hint text, declarations, entries, references and citations. `Sierra.implFor` resolves a concrete declaration. |
+| `Registry.lean` | Each `Impl` specifies a Sierra relation, a builder, a proof and its expected hint text. |
+| `SierraCasm/Glue.lean` | Match the generated words, exit destinations, ap changes, references, hint positions and citations. Count every conditional proof scope. |
+| `SierraCasm/Shape.lean` | Reject structurally inconsistent unclaimed statements, including impossible branches or illegal hints. Passing this check adds no certified statements. |
+| `SierraCasm/Kernel.lean` | Check the whole annotation, its entry conditions and all deferred pairings. Prove `check_sound_local` and `check_sound`. |
+| `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
+| `Opt/*.lean` | Check separate optimization certificates. |
+
+The [executable](../../checker/Main.lean) accepts the v1 inputs via
+`hc-check sierra-casm SIERRA CASM CERT`. The verifier chooses gas semantics.
+`--meta` supplies amounts, `--costs` supplies local costs for the solver and
+passing both checks agreement. `--no-gas` selects unmetered execution.
+
+### What a complete certificate proves
+
+`check_sound` quantifies over all loaded memories and returning executions
+that meet its premises. These include total memory, the entry arguments in
+their designated cells, bounded code addresses and ap, and `RcHyp` for
+each reached implementation. For a well-typed execution the flattened
+Sierra return values equal the values on the CASM stack. The theorem does
+not assert termination. It allows `IllTyped` if a Sierra precondition fails.
+
+`check_sound_local` uses the relation proved at each statement in isolation.
+For `u128_guarantee_mul` it binds the candidate result cells to a token.
+The stronger `check_sound` uses `strictMeaning`. It proves the exact
+256-bit product by requiring verification of the same token at the next
+statement. It also proves that a bad guess cannot invalidate that
+verifier's precondition. Missing or delayed verification prevents a claim,
+even in a partial certificate.
+
+External operations have a different boundary. The theorem fixes a
+builtin or syscall record in the actual heap, including its pointer
+advance. Interpreting a response as the result of a particular operation
+requires the specified external contract. The checker reports the scope
+of these statements independently of whether every statement is claimed.
 
 ## 5.4 Axiom and tactic policy
 
@@ -100,12 +126,20 @@ and the type-size interface.
 1. Write the Sierra relation in `Sierra/Libfuncs/<Family>.lean`, citing the upstream
    file and line of the signature (for example
    `cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned128.rs`).
-2. Write the implementation in `Refine/Libfuncs/<Family>/<Id>.lean`, matching the
-   upstream invocation (for example `cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned128.rs`)
-   instruction for instruction. M1 requires byte identity.
-3. Prove OBL-LF-REFINE, -HINT, -AP, -COST.
-4. Fill `libfuncs/<id>/libfunc.toml` with `lean_module` and set `status = "certified"`.
-5. Add the libfunc to the conformance corpus and at least one forgery per obligation.
+2. Write the implementation in `Refine/Libfuncs/<Family>.lean`. Match the
+   upstream invocation instruction for instruction.
+3. Prove OBL-LF-REFINE, -HINT, -AP and the step count of -COST. Record the
+   type bounds and any heap or external assumptions. Add the module to
+   `HairyCairoSpec.lean` so the axiom audit covers it.
+4. Extend `Registry`, `Sierra.implFor` and the three registry-mode certificate
+   producers. Keep the baseline claim table stable. A proof may apply to a
+   subset of the generic ID's instantiations.
+5. Record the proof in `libfuncs/<id>/libfunc.toml` with `lean_module`,
+   `status = "certified"` and the supported specializations. Record the
+   applicable `proof_scope` for a conditional operation.
+6. Add a corpus program and negative cases. Run `make audit-axioms` and
+   `make conform`. The latter checks producer agreement, gas amounts,
+   reported proof scopes and mutated claims.
 
 ## 5.6 Relationship to cairo-vm-lean
 

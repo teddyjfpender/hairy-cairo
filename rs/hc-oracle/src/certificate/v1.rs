@@ -240,6 +240,21 @@ fn registry_only(
             }
             return Some("enum_match_long");
         }
+        "indexEnum" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            args.len() == 1
+                && !sizes.is_empty()
+                && sizes.len() <= 127
+                && sizes.iter().all(|n| *n == 0)
+        }
+        "constrainInt" => {
+            let [GenericArg::Type(t), GenericArg::Value(boundary)] = args.as_slice() else {
+                return None;
+            };
+            let (lo, hi) = range_of(types, t)?;
+            let bound = num_bigint::BigInt::from(1) << 128_u32;
+            lo >= -&bound && lo < *boundary && *boundary < hi && hi <= bound
+        }
         "verifyU32" => {
             matches!(args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
                 if *lo == num_bigint::BigInt::from(0) && *hi == num_bigint::BigInt::from(u32::MAX))
@@ -267,8 +282,11 @@ fn registry_only(
             let (src, dst) = (type_arg(src)?, type_arg(dst)?);
             let (fl, fu) = range_of(types, src)?;
             let (tl, tu) = range_of(types, dst)?;
-            let bound = num_bigint::BigInt::from(1) << 128;
+            let bound = num_bigint::BigInt::from(1) << 128_u32;
             let zero = num_bigint::BigInt::from(0);
+            if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
+                return Some("downcast_nonnegative");
+            }
             fl == zero
                 && tl == zero
                 && tu > zero

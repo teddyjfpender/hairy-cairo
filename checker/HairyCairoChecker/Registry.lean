@@ -22,6 +22,8 @@ import HairyCairoSpec.Refine.Libfuncs.FromFelt
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.System
 import HairyCairoSpec.Refine.Libfuncs.Guarantee
+import HairyCairoSpec.Refine.Libfuncs.Index
+import HairyCairoSpec.Refine.Libfuncs.Tuples
 
 /-! # Registry of certified libfunc implementations
 
@@ -178,6 +180,16 @@ inductive Impl where
   | verifyMul
   /-- Two limbs tied to a token checked by the following statement. -/
   | mulWitness
+  /-- Encode an index into an enum of empty variants. -/
+  | indexEnum (n : Nat)
+  /-- Split a bounded integer at a signed boundary. -/
+  | constrainInt (bound : Int)
+  /-- Signed to unsigned when only a lower test is needed. -/
+  | downcastNonnegative (limit : Int)
+  /-- Field pointers into a boxed structure. -/
+  | boxedStruct (sizes : List Nat)
+  /-- Pop an n-cell tuple at either end of an array. -/
+  | multiPop (back : Bool) (n : Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -218,6 +230,11 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .multiPop back n => fun _ => Sierra.multiPop back n
+  | .boxedStruct sizes => fun _ => Sierra.boxedStruct sizes
+  | .downcastNonnegative limit => fun _ => Sierra.downcastNonnegative limit
+  | .constrainInt bound => fun _ => Sierra.constrainInt bound
+  | .indexEnum n => fun _ => Sierra.indexEnum n
   | .mulWitness => fun _ => Sierra.mulWitness
   | .verifyMul => fun _ => Sierra.verifyMul
   | .syscallFrame op => Sierra.syscallFrame op
@@ -290,6 +307,11 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .multiPop back n => multiPopImpl back n T ins
+  | .boxedStruct sizes => boxedStructImpl sizes ins
+  | .downcastNonnegative _ => downcastNonnegativeImpl T ins
+  | .constrainInt bound => constrainIntImpl bound T ins
+  | .indexEnum n => indexEnumImpl n ins
   | .mulWitness => mulWitnessImpl ins
   | .verifyMul => verifyMulImpl ins
   | .syscallFrame op => syscallFrameImpl op T ins
@@ -389,6 +411,11 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | multiPop back n => exact (multiPopImpl_sound h).heap
+  | boxedStruct sizes => exact (boxedStructImpl_sound h).heap
+  | downcastNonnegative limit => exact (downcastNonnegativeImpl_sound limit h).heap
+  | constrainInt bound => exact (constrainIntImpl_sound h).heap
+  | indexEnum n => exact (indexEnumImpl_sound h).heap
   | mulWitness => exact (mulWitnessImpl_sound h).heap
   | verifyMul => exact (verifyMulImpl_sound h).heap
   | syscallFrame op => exact syscallFrameImpl_sound h
@@ -477,6 +504,11 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .multiPop _ _ => ``HairyCairoSpec.Refine.multiPopImpl_sound
+  | .boxedStruct _ => ``HairyCairoSpec.Refine.boxedStructImpl_sound
+  | .downcastNonnegative _ => ``HairyCairoSpec.Refine.downcastNonnegativeImpl_sound
+  | .constrainInt _ => ``HairyCairoSpec.Refine.constrainIntImpl_sound
+  | .indexEnum _ => ``HairyCairoSpec.Refine.indexEnumImpl_sound
   | .mulWitness => ``HairyCairoSpec.Refine.mulWitnessImpl_sound
   | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
   | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
@@ -557,6 +589,27 @@ flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suff
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .multiPop _ n, [_, arr] =>
+    match arr.asArray with
+    | some (a, b) =>
+      [(0, s!"Core(Core(TestLessThanOrEqualAddress \{ lhs: BinOp(BinOpOperand \{ op: Add, \
+        a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: {n} }) }), \
+        rhs: Deref({renderCell b}), dst: {renderCell (tmp 0)} }))")]
+    | none => []
+  | .constrainInt bound, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      [(0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
+        rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: \
+        {-bound} }) }), dst: {renderCell (tmp 0)} }))")]
+    | none => []
+  | .downcastNonnegative _, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
+        b: Immediate(BigIntAsHex \{ value: 0 }) })"
+      [(0, renderTestLessThan canonical (2 ^ 128) (tmp 0))]
+    | none => []
   | .mulWitness, [[.deref a], [.deref b]] =>
     [(0, s!"Core(Core(WideMul128 \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
       high: {renderCell (tmp 0)}, low: {renderCell (tmp 1)} }))")]

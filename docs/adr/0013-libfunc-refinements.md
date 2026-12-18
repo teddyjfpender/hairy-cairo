@@ -117,3 +117,13 @@ uses strictMeaning, including the exact 256-bit product.
 A regression swaps the verification and the next conversion in u128_math.
 All three producers leave the multiplication unclaimed in this valid
 program. Claiming it despite the delayed verification is rejected.
+
+## Secondary jumps
+
+An implementation with several distinct targets may read a jump offset
+from the CASM artifact. The offset affects layout only. It cannot select
+the meaning of the statement. Reassembling the same instruction is
+insufficient to validate this offset. Glue checks every exit against its
+Sierra destination, even for partial certificates. The whole-program
+kernel independently checks the same obligation on complete certificates.
+Changing either jump-table entry in boxes_spans is a regression test.

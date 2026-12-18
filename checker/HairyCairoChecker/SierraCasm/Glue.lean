@@ -85,6 +85,11 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .multiPop _ _ => "array_multi_pop"
+  | .boxedStruct _ => "struct_boxed_deconstruct"
+  | .downcastNonnegative _ => "downcast_nonnegative"
+  | .constrainInt _ => "bounded_int_constrain"
+  | .indexEnum _ => "enum_from_bounded_int"
   | .mulWitness => "u128_guarantee_mul"
   | .verifyMul => "u128_mul_guarantee_verify"
   | .syscallFrame _ => "syscall_frame"
@@ -543,8 +548,13 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
             throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: code is not the proved {decl.generic}"
           size := words.length
           -- `exitsOutside` of `Compiled.Setting`: no branch re-enters its own code.
-          for br in comp.branches do
+          -- Check the target as well as the exit kind. Some implementations
+          -- read secondary jump offsets from the artifact. A partial certificate
+          -- cannot rely on the whole-program kernel's separate ExitTo check.
+          for (br, sb) in comp.branches.zip sbranches do
             let o := exitOffset size br.exit
+            unless (cs.pc : Int) + o == (pcOf (sb.target.getD (i + 1)) : Int) do
+              throw s!"OBL-GLUE-BRANCH: statement {i}: exit at offset {o} misses its Sierra target"
             if 0 ≤ o && o < size then
               throw s!"OBL-GLUE-BRANCH: statement {i}: a branch exits to offset {o} inside its own \
                 {size} words"

@@ -129,6 +129,21 @@ fn registry_only(
             }
             return Some("enum_match_long");
         }
+        "indexEnum" => {
+            let sizes = enum_variant_sizes(reg, prog, first?)?;
+            libfunc.args.as_slice().len() == 1
+                && !sizes.is_empty()
+                && sizes.len() <= 127
+                && sizes.iter().all(|n| *n == 0)
+        }
+        "constrainInt" => {
+            let [GenericArg::Type(t), GenericArg::Value(boundary)] = libfunc.args.as_slice() else {
+                return None;
+            };
+            let (lo, hi) = checker_range(prog, *t)?;
+            let bound = BigInt::from(1) << 128_u32;
+            lo >= -&bound && lo < *boundary && *boundary < hi && hi <= bound
+        }
         "verifyU32" => {
             matches!(libfunc.args.as_slice(), [GenericArg::Value(lo), GenericArg::Value(hi)]
                 if *lo == BigInt::from(0) && *hi == BigInt::from(u32::MAX))
@@ -154,8 +169,11 @@ fn registry_only(
             };
             let (fl, fu) = checker_range(prog, *src)?;
             let (tl, tu) = checker_range(prog, *dst)?;
-            let bound = BigInt::from(1) << 128;
+            let bound = BigInt::from(1) << 128_u32;
             let zero = BigInt::from(0);
+            if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
+                return Some("downcast_nonnegative");
+            }
             fl == zero
                 && tl == zero
                 && tu > zero

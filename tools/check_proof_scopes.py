@@ -109,6 +109,19 @@ class Mutations:
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
 
+    def jump_table(self):
+        # Table offsets are read from the artifact. Even a partial certificate
+        # must check the destination against each corresponding Sierra edge.
+        stmt = next(s for s in self.cert["statements"] if s["impl"] == "enum_match_long")
+        cert = deepcopy(self.cert)
+        cert["scope"] = "partial"
+        pc = stmt["pc"]
+        for i in range(1, len(stmt["branches"])):
+            asm = deepcopy(self.casm)
+            words = asm["bytecode"]
+            words[pc + 2*i] = str(int(words[pc + 2*i]) + 1)
+            self.reject(f"change table jump {i}", "OBL-GLUE-BRANCH", casm=asm, cert=cert)
+
     def product(self):
         self.words("u128_mul_guarantee_verify", [
             ("allow an extra low bit", 1, -1),
@@ -163,6 +176,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.product()
     elif source.name == "byte_array":
         trials.arithmetic()
+    elif source.name == "boxes_spans":
+        trials.jump_table()
     return set(checked), trials.count
 
 

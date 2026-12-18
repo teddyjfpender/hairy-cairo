@@ -146,6 +146,15 @@ registryOnly registry prog costTable (LongId generic args) = do
       , length sizes > 2
       , length sizes <= 127 ->
           Just "enum_match_long"
+    "indexEnum"
+      | [ArgType t] <- args
+      , Just sizes <- variants t ->
+          claimIf (not (null sizes) && length sizes <= 127 && all (== 0) sizes)
+    "constrainInt"
+      | [ArgType t, ArgValue boundary] <- args
+      , Just (lo, hi) <- rangeOf t ->
+          claimIf (negate (2 ^ (128 :: Int)) <= lo && lo < boundary
+            && boundary < hi && hi <= 2 ^ (128 :: Int))
     "verifyU32" | [ArgValue 0, ArgValue hi] <- args -> claimIf (hi == 2 ^ (32 :: Int) - 1)
     "boundedDiv"
       | [ArgType lhs, ArgType rhs] <- args
@@ -153,6 +162,12 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (l, u) <- rangeOf rhs ->
           claimIf (lo >= 0 && hi <= 2 ^ (128 :: Int) && l >= 0 && u <= 2 ^ (120 :: Int))
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
+    "downcast"
+      | [ArgType src, ArgType dst] <- args
+      , Just (fl, fu) <- rangeOf src
+      , Just (tl, tu) <- rangeOf dst
+      , negate (2 ^ (128 :: Int)) <= fl && fl < 0 && tl == 0 && 0 < fu
+          && fu <= tu && tu <= 2 ^ (128 :: Int) -> Just "downcast_nonnegative"
     -- One upper-side check (@casts.rs@ @add_directional_downcast::<true>@): both ranges start
     -- at 0, @tu < fu@ or the same type, @fu <= 2^128@, @0 < tu < 2^128@.
     "downcast"

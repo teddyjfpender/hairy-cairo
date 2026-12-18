@@ -217,7 +217,7 @@ inductive Family where
   /-- `enum_match<E>`. -/
   | enumMatch
   /-- `struct_deconstruct<S>`, `struct_snapshot_deconstruct<S>`: member sizes from `S`. -/
-  | structDeconstruct
+  | structDeconstruct (boxed : Bool)
   /-- `alloc_local<T>`: size from `T`, slot from the certificate's output reference. -/
   | allocLocal
   /-- `finalize_locals`: the amount from the code (`ap += k`). -/
@@ -245,6 +245,10 @@ inductive Family where
   | verifyU32
   /-- An ABI with no generic parameters. -/
   | noArgs (i : Impl)
+  /-- An enum of up to 127 data-free variants. -/
+  | indexEnum
+  /-- The input type and signed split boundary of a bounded integer. -/
+  | constrainInt
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -294,8 +298,8 @@ def families : List (String × Family) :=
    ("u32_is_zero", .fixed .feltIsZero), ("u64_is_zero", .fixed .feltIsZero),
    ("u128_is_zero", .fixed .feltIsZero),
    -- Structs, locals, gas.
-   ("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct),
-   ("struct_snapshot_deconstruct", .structDeconstruct), ("alloc_local", .allocLocal),
+   ("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct false),
+   ("struct_snapshot_deconstruct", .structDeconstruct false), ("alloc_local", .allocLocal),
    ("store_local", .fixed .storeLocal), ("finalize_locals", .finalizeLocals),
    ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas),
    -- Arrays.
@@ -439,6 +443,11 @@ def families : List (String × Family) :=
    ("storage_write_syscall", .noArgs (.syscallFrame ⟨"StorageWrite", [1, 1, 1], []⟩)),
    ("u128_mul_guarantee_verify", .noArgs .verifyMul),
    ("u128_guarantee_mul", .noArgs .mulWitness),
+   ("enum_from_bounded_int", .indexEnum),
+   ("bounded_int_constrain", .constrainInt),
+   ("struct_boxed_deconstruct", .structDeconstruct true),
+   ("array_snapshot_multi_pop_front", .elemSize (.multiPop false)),
+   ("array_snapshot_multi_pop_back", .elemSize (.multiPop true)),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -501,12 +510,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
       -- its Sierra target (`OBL-GLUE-INSTANCE`, `Annot.ExitTo`).
       let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (2 + 2 * i) 0
       pure (.enumMatchN (sizes.foldl max 0) sizes tbl)
-  | .structDeconstruct =>
+  | .structDeconstruct boxed =>
     let ty ← d.args.head? >>= typeArg
     let sd ← p.types.lookup ty
     guard (sd.generic == "Struct")
     let sizes ← (sd.args.drop 1).mapM fun a => typeArg a >>= p.typeSize
-    pure (.structDeconstruct sizes)
+    pure (if boxed then .boxedStruct sizes else .structDeconstruct sizes)
   | .allocLocal =>
     let ty ← d.args.head? >>= typeArg
     let n ← p.typeSize ty
@@ -526,6 +535,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let dst ← d.args[1]? >>= typeArg
     let (fl, fu) ← p.rangeOf src
     let (tl, tu) ← p.rangeOf dst
+    if -(2 ^ 128) ≤ fl && fl < 0 && tl == 0 && 0 < fu && fu ≤ tu && tu ≤ 2 ^ 128 then
+      return .downcastNonnegative tu
     -- `casts.rs`: lower bounds 0 (no overflow below), and an overflow above (`tu < fu`, or the
     -- same type, which upstream also lowers with the check); `F ≤ 2^128`, `T < 2^128`.
     guard (fl == 0 && tl == 0 && 0 < tu && fu ≤ 2 ^ 128 && tu < 2 ^ 128 && (tu < fu || src == dst))
@@ -556,6 +567,17 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .noArgs i =>
     guard d.args.isEmpty
     pure i
+  | .indexEnum =>
+    let [ty] ← d.args.mapM typeArg | none
+    let sizes ← p.enumVariants ty
+    guard (!sizes.isEmpty && sizes.length ≤ 127 && sizes.all (· == 0))
+    pure (.indexEnum sizes.length)
+  | .constrainInt =>
+    let [ty, b] := d.args | none
+    let (lo, hi) ← (typeArg ty).bind p.rangeOf
+    let bound ← valueArg b
+    guard (-(2 ^ 128) ≤ lo && lo < bound && bound < hi && hi ≤ 2 ^ 128)
+    pure (.constrainInt bound)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)
