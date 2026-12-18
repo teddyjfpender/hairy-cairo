@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
@@ -78,6 +78,9 @@ enum Command {
     /// entry table and the gas metadata input (`certificate::v1::Claims`).
     Cert {
         sierra: PathBuf,
+        /// Fixed Const costs by function entry statement.
+        #[arg(long, conflicts_with = "draft")]
+        entry_costs: Option<PathBuf>,
         #[arg(short, long)]
         output: PathBuf,
         #[arg(long)]
@@ -99,6 +102,9 @@ enum Command {
     /// solver. See `hc_oracle::gas_costs` for the inputs and `gas-meta` for the amounts.
     GasCosts {
         sierra: PathBuf,
+        /// Bind fixed entry costs into a v2 verifier cost table.
+        #[arg(long)]
+        entry_costs: Option<PathBuf>,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -124,6 +130,10 @@ fn entry_config(
     output: &Path,
 ) -> Result<MetadataComputationConfig> {
     let Some(path) = input else { return Ok(MetadataComputationConfig::default()) };
+    casm::entry_config(program, &read_entries(path, output)?)
+}
+
+fn read_entries(path: &Path, output: &Path) -> Result<std::collections::BTreeMap<usize, i64>> {
     if output.try_exists()? {
         ensure!(path.canonicalize()? != output.canonicalize()?, "entry cost input aliases output");
         #[cfg(unix)]
@@ -136,8 +146,7 @@ fn entry_config(
     }
     let raw =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let costs = hc_core::entry::parse(&raw).map_err(|e| anyhow!("{e}"))?;
-    casm::entry_config(program, &costs)
+    hc_core::entry::parse(&raw).map_err(anyhow::Error::msg)
 }
 
 fn write(path: &Path, contents: &str) -> Result<()> {
@@ -184,7 +193,7 @@ fn main() -> Result<()> {
             let report = run::run_with(&program, &entry, bytecode_len, &args, !no_gas)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::Cert { sierra: input, output, draft, claims } => {
+        Command::Cert { sierra: input, output, draft, claims, entry_costs } => {
             let program = sierra::read_json(&input)?;
             let claims = match claims {
                 ClaimsArg::Baseline => certificate::v1::Claims::Baseline,
@@ -193,7 +202,8 @@ fn main() -> Result<()> {
             let cert = if draft {
                 certificate::sierra_casm(&program)?
             } else {
-                certificate::v1::sierra_casm_with(&program, claims)?
+                let config = entry_config(&program, entry_costs.as_deref(), &output)?;
+                certificate::v1::sierra_casm_config(&program, claims, config)?
             };
             let cert = hc_core::to_canonical(&cert)?;
             write(&output, &(cert + "\n"))?;
@@ -207,10 +217,20 @@ fn main() -> Result<()> {
             )?)?;
             write(&output, &(meta + "\n"))?;
         }
-        Command::GasCosts { sierra: input, output } => {
-            let program = sierra::read_json(&input)?;
+        Command::GasCosts { sierra: input, output, entry_costs } => {
             let bytes = std::fs::read(&input)?;
-            let costs = hc_core::to_canonical(&hc_oracle::gas_costs::gas_costs(&program, &bytes)?)?;
+            let program = sierra::from_json_str(std::str::from_utf8(&bytes)?)?;
+            let table = if let Some(path) = entry_costs {
+                let entries = read_entries(&path, &output)?;
+                let config = casm::entry_config(&program, &entries)?;
+                let mut table = hc_oracle::gas_costs::gas_costs_config(&program, &bytes, config)?;
+                table["format"] = serde_json::json!("hc-meta/gas-costs/v2");
+                table["entry_costs"] = hc_core::entry::rows(&entries);
+                table
+            } else {
+                hc_oracle::gas_costs::gas_costs(&program, &bytes)?
+            };
+            let costs = hc_core::to_canonical(&table)?;
             write(&output, &(costs + "\n"))?;
         }
         Command::TypeSizes { sierra: input } => {

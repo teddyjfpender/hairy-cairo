@@ -47,11 +47,25 @@ structure Costs where
   apChanges : List (Nat × Nat)
   /-- Gas statement → precost token usages. -/
   usages : List (Nat × List Nat)
+  /-- Verifier-selected Const budgets by function entry. Absent in v1. -/
+  entries : List (Nat × Nat)
 
-/-- Parses `hc-meta/gas-costs/v1`. -/
+/-- Parse ordinary local costs (v1) or explicit entry constraints (v2). -/
 def Costs.parse (j : Json) : Except String Costs := do
   let fmt ← j.getObjValAs? String "format"
-  unless fmt == "hc-meta/gas-costs/v1" do throw s!"gas costs format {fmt}, expected hc-meta/gas-costs/v1"
+  let entries ← match fmt with
+    | "hc-meta/gas-costs/v1" => do
+      if (j.getObjVal? "entry_costs").isOk then throw "OBL-ENTRY: unexpected v1 entry costs"
+      pure []
+    | "hc-meta/gas-costs/v2" => do
+      let rows ← j.getObjValAs? (Array Json) "entry_costs"
+      rows.toList.mapM fun row => do
+        let stmt ← row.getObjValAs? Nat "statement"
+        let amount ← row.getObjValAs? Nat "cost"
+        unless amount ≤ 2147483647 do throw "OBL-ENTRY: entry cost exceeds i32"
+        pure (stmt, amount)
+    | _ => throw s!"unsupported local gas costs format {fmt}"
+  unless (entries.map Prod.fst).Nodup do throw "OBL-ENTRY: duplicate entry cost"
   unless (← j.getObjValAs? String "upstream") == "cairo-lang-2.19.6" do
     throw "OBL-META-SOLVE: unexpected local cost model version"
   let libfuncs ← (← j.getObjValAs? (Array Json) "libfuncs").toList.mapM fun l => do
@@ -64,7 +78,7 @@ def Costs.parse (j : Json) : Except String Costs := do
   unless (libfuncs.map Prod.fst).Nodup && (apChanges.map Prod.fst).Nodup &&
       (usages.map Prod.fst).Nodup do throw "OBL-META-SOLVE: duplicate cost key"
   unless usages.all (·.2.length == 7) do throw "OBL-META-SOLVE: expected seven builtin token counts"
-  pure { sierraSha256 := ← j.getObjValAs? String "sierra_sha256", libfuncs, apChanges, usages }
+  pure { sierraSha256 := ← j.getObjValAs? String "sierra_sha256", libfuncs, apChanges, usages, entries }
 
 /-- The callee of a `function_call` declaration (`{"UserFunc": {"id": f}}`). -/
 def userFunc (d : Decl) : Option Nat := do
@@ -181,13 +195,14 @@ def walletDeps (s : GStmt) : List Nat :=
 
 /-- One pass of `prepare_wallet`: the wallet of every statement, in `order`. `targets` is empty
 in the first pass. -/
-def prepareWallet (stmts : Array GStmt) (order : Array Nat) (targets : Array Int) : Array Int := Id.run do
+def prepareWallet (stmts : Array GStmt) (order : Array Nat) (targets : Array Int)
+    (fixed : Array (Option Int)) : Array Int := Id.run do
   let mut w : Array Int := Array.replicate stmts.size 0
   for idx in order do
     let v : Int := match stmts[idx]! with
       | none => 0
       | some bs =>
-        let reqs := bs.map fun b => max (branchReq (fun k => w[k]!) b) 0
+        let reqs := bs.map fun b => max (branchReq (fun k => (fixed[k]!).getD w[k]!) b) 0
         let m := match reqs with
           | [] => 0
           | r :: rs => rs.foldl max r
@@ -199,7 +214,9 @@ def prepareWallet (stmts : Array GStmt) (order : Array Nat) (targets : Array Int
   pure w
 
 /-- `compute_target_values`: wallet plus the excess pushed to each statement. -/
-def targetValues (stmts : Array GStmt) (w : Array Int) : Except String (Array Int) := do
+def targetValues (stmts : Array GStmt) (w : Array Int) (fixed : Array (Option Int)) :
+    Except String (Array Int) := do
+  let atStmt := fun k : Nat => (fixed[k]!).getD w[k]!
   let n := stmts.size
   let order ← revTopo n false fun i => match stmts[i]! with
     | none => []
@@ -208,6 +225,10 @@ def targetValues (stmts : Array GStmt) (w : Array Int) : Except String (Array In
   let mut fin : Array Bool := Array.replicate n false
   for idx in order.reverse do
     let wallet := w[idx]!
+    -- Enforced costs are visible to callers even in the first pass.
+    -- Inside the function the excess starts at its budget minus its raw need.
+    if let some budget := fixed[idx]! then
+      excess := excess.set! idx (some (max (budget - wallet) 0))
     fin := fin.set! idx true
     let cur := (excess[idx]!).getD 0
     match stmts[idx]! with
@@ -221,8 +242,8 @@ def targetValues (stmts : Array GStmt) (w : Array Int) : Except String (Array In
           if fin[t]! then
             stop := true
           else
-            let future := w[t]!
-            let req := branchReq (fun k => w[k]!) b
+            let future := atStmt t
+            let req := branchReq atStmt b
             let actual : Int :=
               if bs.length > 1 then
                 match c with
@@ -269,12 +290,20 @@ structure Solution where
   /-- The `Const` variable value of every gas statement that has one. -/
   vars : Std.HashMap Nat Int
 
-/-- `compute_costs` with the postcost context, no enforced costs. -/
-def solve (stmts : Array GStmt) : Except String Solution := do
+/-- Solve with the verifier's fixed function budgets. Admission requires
+    both exact equality at each entry and branch coverage by the raw solution. -/
+def solve (stmts : Array GStmt) (entries : List (Nat × Nat)) : Except String Solution := do
+  let mut fixed : Array (Option Int) := Array.replicate stmts.size none
+  for (i, amount) in entries do
+    unless i < stmts.size do throw "OBL-ENTRY: invalid function entry"
+    fixed := fixed.set! i (some (Int.ofNat amount))
   let order ← revTopo stmts.size true fun i => walletDeps stmts[i]!
-  let w0 := prepareWallet stmts order #[]
-  let targets ← targetValues stmts w0
-  let w := prepareWallet stmts order targets
+  let w0 := prepareWallet stmts order #[] fixed
+  let targets ← targetValues stmts w0 fixed
+  let w := prepareWallet stmts order targets fixed
+  for (i, amount) in entries do
+    unless w[i]? == some (Int.ofNat amount) do
+      throw s!"OBL-ENTRY: could not enforce budget at statement {i}"
   unless walletCovers stmts (fun k => w[k]!) do
     throw "the solved wallet does not cover every branch (WalletCovers)"
   pure { wallet := w, vars := ← variables stmts w }
@@ -300,7 +329,9 @@ def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
     throw s!"OBL-META-SOLVE: the gas cost table is for the Sierra file with SHA-256 {c.sierraSha256}, \
       the program under check has {sierraDigest}"
   let stmts ← build p c
-  let sol ← solve stmts
+  for (i, _) in c.entries do
+    unless p.funcs.any (·.entry == i) do throw s!"OBL-ENTRY: no function starts at {i}"
+  let sol ← solve stmts c.entries
   amountRows p fun i => do
     let v := sol.vars.getD i 0
     if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"

@@ -1,6 +1,7 @@
 //! Complete-only publication. The second backend and checker get private snapshots.
 //! No output path requested by the caller is passed to either subprocess.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -114,7 +115,11 @@ impl Policy {
         crate::output::write(sources, files, root)
     }
 
-    pub(crate) fn check(&self, inputs: &Evidence<'_>) -> Result<Vec<u8>> {
+    pub(crate) fn check(
+        &self,
+        inputs: &Evidence<'_>,
+        entries: Option<&BTreeMap<usize, i64>>,
+    ) -> Result<Vec<u8>> {
         let work = Scratch::new(&std::env::temp_dir())?;
         let source = work.path("program.sierra.json");
         let casm = work.path("program.casm.json");
@@ -127,7 +132,26 @@ impl Policy {
                 fs::read(path).with_context(|| format!("reading --costs {}", path.display()))
             })
             .transpose()?;
-        inputs.compare_backend(&work, &source)?;
+        if let Some(table) = &costs {
+            let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
+            if let Some(budgets) = entries {
+                ensure!(
+                    doc["format"] == "hc-meta/gas-costs/v2"
+                        && doc["entry_costs"] == hc_core::entry::rows(budgets),
+                    "entry budgets differ from --costs"
+                );
+                ensure!(
+                    canonical(&doc)? == *table,
+                    "expected canonical v2 gas costs from hc-oracle"
+                );
+            } else {
+                ensure!(
+                    doc["format"] == "hc-meta/gas-costs/v1" && doc.get("entry_costs").is_none(),
+                    "constrained cost tables require --entry-costs"
+                );
+            }
+        }
+        inputs.compare_backend(&work, &source, entries)?;
         ensure!(fs::read(&source)? == inputs.sierra, "hc-hs changed its Sierra input");
         fs::write(&casm, inputs.casm)?;
         fs::write(&cert, inputs.cert)?;
@@ -162,7 +186,12 @@ impl Policy {
 }
 
 impl Evidence<'_> {
-    fn compare_backend(&self, work: &Scratch, source: &Path) -> Result<()> {
+    fn compare_backend(
+        &self,
+        work: &Scratch,
+        source: &Path,
+        entries: Option<&BTreeMap<usize, i64>>,
+    ) -> Result<()> {
         let casm = work.path("hs.casm.json");
         let cert = work.path("hs.cert.json");
         let gas = work.path("hs.gas.json");
@@ -179,6 +208,11 @@ impl Evidence<'_> {
             hs.arg("--gas-meta").arg(&gas);
         } else {
             hs.arg("--no-gas");
+        }
+        if let Some(entries) = entries {
+            let file = work.path("entries.json");
+            fs::write(&file, serde_json::to_vec(entries)?)?;
+            hs.arg("--entry-costs").arg(file);
         }
         if self.ir.is_some() {
             hs.arg("--o2-ir").arg(&ir);

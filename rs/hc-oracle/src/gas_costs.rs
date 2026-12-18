@@ -74,8 +74,17 @@ impl InvocationCostInfoProvider for Probe<'_> {
 
 /// The local gas costs of `program` (see the module documentation).
 pub fn gas_costs(program: &Program, sierra_bytes: &[u8]) -> Result<Value> {
-    let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    gas_costs_config(program, sierra_bytes, MetadataComputationConfig::default())
+}
+
+/// Derive local costs for the given solver configuration. The caller adds
+/// the entry constraints separately to the verifier's v2 cost document.
+pub fn gas_costs_config(
+    program: &Program,
+    sierra_bytes: &[u8],
+    config: MetadataComputationConfig,
+) -> Result<Value> {
+    let builder = RunnableBuilder::new(program.clone(), Some(config))?;
     let metadata = builder.metadata();
     let info = ProgramRegistryInfo::new(program).map_err(|e| anyhow!("registry: {e}"))?;
     let circuits =

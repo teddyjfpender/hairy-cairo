@@ -36,8 +36,8 @@ enum Command {
         /// Sierra source (.sierra or .sierra.json).
         sierra: PathBuf,
         /// Enforce metered Const gas by function-entry statement (JSON object).
-        /// This mode writes no proof of Starknet class validity or constrained costs.
-        #[arg(long, conflicts_with_all = ["no_gas", "cert_v1", "claims", "require_complete"])]
+        /// Strict verification requires a corresponding v2 cost table.
+        #[arg(long, conflicts_with = "no_gas")]
         entry_costs: Option<PathBuf>,
         /// Output CASM artifact.
         #[arg(short = 'o')]
@@ -301,13 +301,24 @@ fn compile(
     }
     let claims =
         options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
-    let result = if let Some(path) = entry_costs {
+    let entries = if let Some(path) = entry_costs {
+        if !strict && (options.cert_v1.is_some() || options.claims.is_some()) {
+            return Err(
+                anyhow!("entry cost certificates require --require-complete and --costs").into()
+            );
+        }
         let input = std::fs::read_to_string(path)
             .with_context(|| format!("reading entry costs from {}", path.display()))?;
-        let costs = hc_core::entry::parse(&input)
-            .map_err(anyhow::Error::msg)
-            .context("invalid --entry-costs")?;
-        hc_compile::compile_with_entry_costs(program, &costs)
+        Some(
+            hc_core::entry::parse(&input)
+                .map_err(anyhow::Error::msg)
+                .context("invalid --entry-costs")?,
+        )
+    } else {
+        None
+    };
+    let result = if let Some(costs) = &entries {
+        hc_compile::compile_with_entry_costs(program, costs)
     } else {
         hc_compile::compile_with_gas(program, !options.no_gas)
     };
@@ -364,7 +375,7 @@ fn compile(
             meta: metadata.as_deref(),
             ir: ir_bytes.as_deref(),
         };
-        let receipt = options.policy.check(&evidence)?;
+        let receipt = options.policy.check(&evidence, entries.as_ref())?;
         if let Some(path) = &options.policy.receipt {
             files.push((path.clone(), receipt));
         }

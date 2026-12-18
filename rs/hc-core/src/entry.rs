@@ -40,6 +40,16 @@ pub fn parse(input: &str) -> Result<BTreeMap<usize, i64>, String> {
     Ok(out)
 }
 
+/// Numeric, ordered budget rows in a verifier-selected v2 cost table.
+pub fn rows(costs: &BTreeMap<usize, i64>) -> serde_json::Value {
+    serde_json::Value::Array(
+        costs
+            .iter()
+            .map(|(statement, cost)| serde_json::json!({ "statement": statement, "cost": cost }))
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

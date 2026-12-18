@@ -599,8 +599,16 @@ pub fn sierra_casm(program: &Program) -> Result<Value> {
 /// Builds the v1 certificate of `program` under `claims` (canonicalise with
 /// `hc_core::to_canonical`).
 pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
-    let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    sierra_casm_config(program, claims, MetadataComputationConfig::default())
+}
+
+/// Record the actual lowering selected by a verifier-specified entry configuration.
+pub fn sierra_casm_config(
+    program: &Program,
+    claims: Claims,
+    config: MetadataComputationConfig,
+) -> Result<Value> {
+    let builder = RunnableBuilder::new(program.clone(), Some(config))?;
     let casm = builder.casm_program();
     let types = Types::new(program)?;
     let info = &casm.debug_info.sierra_statement_info;
