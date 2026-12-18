@@ -16,7 +16,9 @@ import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), Program (progTy
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Placement
+import HairyCairo.Front.Sierra (referenceInfo)
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Registry qualified as R
 
 type Live = Set LVar
 type Demand = Map BlockId Live
@@ -261,24 +263,75 @@ boxedProjection fn =
     go (stmt : rest) = let (tail',bs) = go rest in (stmt : tail',bs)
     go [] = ([], Set.empty)
 
--- Materialise potentially deferred references before operations requiring
--- concrete dereferences. Structural operations accept deferred operands.
-prepare :: Live -> Live -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
-prepare direct immediate plus (Op name _) original args
-  | reinterpret name = pure []
-  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = pure []
-  | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = pack (zip args args)
-  | otherwise = do
-      stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
-        t <- ty v
-        let builtin = nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "SegmentArena", "EcOp", "System", "AddMod", "MulMod"]
-            constRhs = name `elem` ["felt252_add","felt252_sub","felt252_mul",
-                                    "bounded_int_add","bounded_int_sub","bounded_int_mul"]
-                    || intLib name ["_eq","_wide_mul"]
-            rhs = constRhs && index == 1 && Set.member src immediate
-            append = name == "array_append" && index == 0 && Set.member src plus
-        pure [(v,v) | not (builtin || rhs || append || Set.member src direct)]
-      pack (concat stores)
+-- A deferred expression can be consumed by structure-preserving operations.
+-- Individual numeric and pointer operands also permit selected reference
+-- forms. Calls and squash take a fully packed stack in argument order.
+data Ref = Direct | Pending R.DeferredKind
+  deriving stock (Eq)
+
+type RefTable = Map Op [[R.RefInfo]]
+
+needsStore :: Text -> Int -> Ty -> Ref -> Bool
+needsStore name index t ref
+  | name `elem` ["function_call", "felt252_dict_squash", "circuit_failure_guarantee_verify"] = True
+  | ref == Direct || reinterpret name = False
+  | name `elem` ["store_local", "store_temp", "struct_construct", "struct_deconstruct",
+                 "struct_snapshot_deconstruct", "enum_init", "rename", "snapshot_take", "dup", "drop"] = False
+  | nameOf t `elem` ["RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon",
+                     "SegmentArena", "EcOp", "System", "AddMod", "MulMod"] = False
+  | index == 1 && ref == Pending R.DConst =
+      not (name `elem` ["felt252_add","felt252_sub","felt252_mul","felt252_div",
+                         "bounded_int_add","bounded_int_sub","bounded_int_mul"]
+           || intLib name ["_eq","_wide_mul"])
+  | index == 0 && ref == Pending R.DAddConst =
+      name `notElem` ["array_append","felt252_dict_entry_get","felt252_dict_entry_finalize", "enum_boxed_match","struct_boxed_deconstruct"]
+  | otherwise = True
+
+-- Interpret the registry's per-branch output references in forward order.
+-- SameAsParam and PartialParam inherit the /prepared/ argument, including
+-- any store required by this operation. A join binds fresh stack locations.
+referenceForms :: RefTable -> LFunction -> Map LVar Ref
+referenceForms signatures fn = foldl' visit initial (blockOrder fn)
+  where
+    variables = lfnVars fn
+    initial = Map.fromList [(v,Direct) | v <- lfnParams fn]
+    step known op@(Op name _) args alternatives =
+      let prepared index v =
+            let ref = Map.findWithDefault (Pending R.DGeneric) v known
+            in case Map.lookup v variables of
+              Just info | needsStore name index (lvarTy info) ref -> Direct
+              _ -> ref
+          inputs = zipWith prepared [0..] args
+          param i = case drop i inputs of
+            x : _ -> x
+            [] -> Pending R.DGeneric
+          outputRef (R.SameAsParam i) = param i
+          outputRef (R.PartialParam i) = param i
+          outputRef (R.Deferred kind) = Pending kind
+          outputRef _ = Direct
+          branches = Map.findWithDefault [] op signatures
+      in Map.fromList [(v,outputRef ref) | (vars,refs) <- zip alternatives branches,
+                                           (v,ref) <- zip vars refs] <> known
+    stmt known (Invoke op args outs) = step known op args [outs]
+    visit known bid = case Map.lookup bid (lfnBlocks fn) of
+      Nothing -> known
+      Just (LBlock ss end) ->
+        let next = foldl' stmt known ss
+        in case end of
+          EndReturn _ -> next
+          EndGoto _ pairs -> Map.fromList [(dst,Direct) | (dst,_) <- pairs] <> next
+          EndMatch op args targets -> step next op args [vs | MatchArmL _ vs <- targets]
+
+prepare :: Map LVar Ref -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
+prepare forms shared (Op name _) original args = do
+  stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
+    t <- ty v
+    let ref | Set.member src shared = Direct
+            | otherwise = Map.findWithDefault (Pending R.DGeneric) src forms
+    pure [(v,v) | needsStore name index t ref]
+  pack (concat stores)
+
+
 
 -- A call pushes operands in argument order. Duplicate immediate values
 -- just before their own push. For other deferred references a single
@@ -335,41 +388,24 @@ joinStacks fn demand = Map.mapMaybeWithKey plan incoming
     plan _ _ = Nothing
 
 linearise :: Program -> [LFunction] -> Either FrontError [LFunction]
-linearise prog fns = traverse (lineariseFn prog (unknownCalls fns)) fns
+linearise prog fns = do
+  let unknown = unknownCalls fns
+      schedule raw =
+        let reduced = foldPrivateArrays prog (boxedProjection raw)
+            (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
+        in insertLocals prog unknown tracked scheduled
+      ready = map schedule fns
+  signatures <- referenceInfo (LProgram (progTypes prog) ready)
+  traverse (lineariseFn prog signatures) ready
 
-lineariseFn :: Program -> Set QualName -> LFunction -> Either FrontError LFunction
-lineariseFn prog unknown raw = do
-  let reduced = foldPrivateArrays prog (boxedProjection raw)
-      (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
-      fn = insertLocals prog unknown tracked scheduled
-      d = demandOf fn
+lineariseFn :: Program -> RefTable -> LFunction -> Either FrontError LFunction
+lineariseFn prog signatures fn = do
+  let d = demandOf fn
       counts = useCount fn
       joins = joinStacks fn d
-      plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
-                             , Invoke (Op "array_append" _) _ [v] <- statements]
-      direct = aliases fn $ Set.fromList (lfnParams fn <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
-                        , Invoke (Op op _) _ outs <- statements
-                        , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
-                                     "bounded_int_wrap_non_zero", "unwrap_non_zero",
-                                     "blake2s_compress", "blake2s_finalize", "u128_guarantee_mul",
-                                     "bounded_int_div_rem","u256_sqrt"] || intLib op ["_sqrt","_safe_divmod"]
-                        , v <- outs]
-                        <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
-                              , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
-                        <> [v | LBlock _ (EndMatch (Op op _) _ arms) <- Map.elems (lfnBlocks fn)
-                              , op `elem` ["bounded_int_trim_min", "bounded_int_trim_max",
-                                           "enum_match", "enum_snapshot_match", "withdraw_gas"]
-                              , MatchArmL _ outs <- arms, v <- outs]
-                        <> [v | LBlock _ (EndMatch (Op op _) _ (MatchArmL _ outs : _)) <- Map.elems (lfnBlocks fn)
-                              , op `elem` ["downcast","u128s_from_felt252"]
-                                || intLib op ["_overflowing_add","_overflowing_sub","_overflowing_add_impl",
-                                              "_overflowing_sub_impl","_diff","_try_from_felt252"]
-                              , v <- drop 1 outs]
-                        <> [v | LBlock _ (EndMatch (Op "int_range_pop_front" _) _ arms) <- Map.elems (lfnBlocks fn)
-                              , MatchArmL _ [_,v] <- arms]
-                        <> [v | LBlock _ (EndGoto _ pairs) <- Map.elems (lfnBlocks fn), (v,_) <- pairs])
-      immediate = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
-                          , Invoke (Op "const_as_immediate" _) _ [v] <- statements]
+      forms = referenceForms signatures fn
+      direct = Map.keysSet (Map.filter (== Direct) forms)
+      immediate = Map.keysSet (Map.filter (== Pending R.DConst) forms)
       incoming = Map.fromList ((lfnEntry fn, Set.fromList (lfnParams fn)) :
         [(to, survivors d arms <> Set.fromList outs)
         | LBlock _ (EndMatch _ _ arms) <- Map.elems (lfnBlocks fn), MatchArmL to outs <- arms])
@@ -397,7 +433,7 @@ lineariseFn prog unknown raw = do
                   let rest = drop (length stack) values in pack (zip rest rest)
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
               | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
-            _ -> prepare (direct <> sharedBoxes) immediate plus op args values
+            _ -> prepare forms sharedBoxes op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
             (Op "const_as_immediate" _, [], [v]) | Set.notMember v after -> do
@@ -416,7 +452,7 @@ lineariseFn prog unknown raw = do
             pure (dups <> stores, EndReturn values)
           EndMatch op args arms -> do
             (dups, values) <- consume prog (survivors d arms) args
-            stores <- prepare direct immediate plus op args values
+            stores <- prepare forms Set.empty op args values
             pure (dups <> stores, EndMatch op values arms)
           EndGoto to pairs -> do
             let (unchanged, pending) = foldl' split (Set.empty, []) (bindings d to pairs)

@@ -1,7 +1,7 @@
 -- | Generate a version-1 Sierra program directly from linear SSA. Concrete
 -- types are interned by long id after their dependencies. The last check
 -- independently specialises every invocation with hc-sierra's registry.
-module HairyCairo.Front.Sierra (generate) where
+module HairyCairo.Front.Sierra (generate, referenceInfo) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
@@ -34,12 +34,36 @@ data Tables = Tables
 
 type Gen = StateT Tables (Either FrontError)
 
-generate :: LProgram -> Either FrontError S.Program
-generate (LProgram ds fns) = do
+initialTables :: LProgram -> Tables
+initialTables (LProgram ds fns) =
   let ids = Map.fromList [(lfnName f, S.FunctionId i) | (f, i) <- zip fns [0 ..]]
       ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (nameText q)) | (q, i) <- Map.toList ids]) mempty mempty
-      initTables = Tables ds mempty mempty [] mempty [] ids ns
-  ((fs, statements), ts) <- runStateT (foldM emit ([], Seq.empty) fns) initTables
+  in Tables ds mempty mempty [] mempty [] ids ns
+
+-- | Resolve the reference shape of every output before inserting stack
+-- stores. Registry construction requires declarations and signatures
+-- only, independent of final statement IDs, ownership or branch layout.
+referenceInfo :: LProgram -> Either FrontError (Map Op [[R.RefInfo]])
+referenceInfo program@(LProgram _ fns) = do
+  let ops (LBlock ss end) = [op | Invoke op _ _ <- ss] <> case end of
+        EndMatch op _ _ -> [op]
+        _ -> []
+      used = Set.fromList [op | f <- fns, b <- Map.elems (lfnBlocks f), op <- ops b]
+      collect = do
+        signatures <- traverse (signature 0) fns
+        ids <- traverse internOp (Map.fromSet id used)
+        pure (signatures,ids)
+  ((fs,ids),ts) <- runStateT collect (initialTables program)
+  let proto = S.Program (reverse (types ts)) (reverse (libs ts)) Seq.empty fs (names ts)
+  registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry proto)
+  let refs i = case R.lookupLibfunc registry i of
+        Just lib -> pure [map R.ovRef (R.brVars br) | br <- R.sigBranches (R.lfSig lib)]
+        Nothing -> lowError unknownSpan "missing reference signature"
+  traverse refs ids
+
+generate :: LProgram -> Either FrontError S.Program
+generate raw@(LProgram _ fns) = do
+  ((fs, statements), ts) <- runStateT (foldM emit ([], Seq.empty) fns) (initialTables raw)
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
   ordered <- orderTypes program
   check ordered
@@ -146,14 +170,19 @@ internOp (Op n args) = do
 var :: LVar -> S.VarId
 var (LVar i) = S.VarId (toInteger i)
 
-emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement])
-emitFunction start f = do
+signature :: Int -> LFunction -> Gen S.Function
+signature start f = do
   fid <- functionId (lfnName f)
   -- Some concrete types are implicit in a libfunc signature alone.
   traverse_ (internType . lvarTy) (lfnVars f)
   let param v = maybe (lowError unknownSpan "missing function parameter") (internType . lvarTy) (Map.lookup v (lfnVars f))
   params <- traverse param (lfnParams f)
   returns <- traverse internType (lfnReturns f)
+  pure (S.Function fid params returns (zip (map var (lfnParams f)) params) start)
+
+emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement])
+emitFunction start f = do
+  sig <- signature start f
   let ordered = blockOrder f
       blocks = lfnBlocks f
       targets = Set.fromList [to | LBlock _ (EndMatch _ _ arms) <- Map.elems blocks, MatchArmL to _ <- arms]
@@ -187,7 +216,7 @@ emitFunction start f = do
                          , Invoke (Op "alloc_local" _) [] [slot] <- ss
                          , Just v <- [Map.lookup slot slots]]
       (parameters,statements) = renumber (map var (lfnParams f)) reserved code
-  pure (S.Function fid params returns (zip parameters params) start, statements)
+  pure (sig {S.fnParams = zip parameters (S.fnParamTypes sig)}, statements)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
 -- This checks signature arity, types, branch joins, and that every variable
