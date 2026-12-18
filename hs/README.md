@@ -16,7 +16,8 @@ encoder, so that the Rust side can be differentially tested against it.
 
 Every package compiles with `-Wall -Werror` and more (see each `.cabal`'s `common warnings`) and
 has a test-suite (`cabal test all`). Dependencies are GHC boot packages plus `aeson`, `QuickCheck`
-and `SHA`, all available in the local cabal store, so builds run `--offline`.
+and `SHA`, pinned in `cabal.project.freeze`. Run `make setup` at the repository root to
+prepare the local Cabal store before building with `--offline`.
 
 GHC 9.6.6 on this machine: the Xcode linker (ld-1267) cannot read the Command Line Tools 27 SDK
 stubs that GHC's `rts` package points at, so the Makefile sets

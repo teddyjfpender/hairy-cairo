@@ -58,6 +58,9 @@ CORE = [
     "libfuncs/index.json",
     "libfuncs/README.md",
     "hs/cabal.project",
+    "hs/cabal.project.freeze",
+    "bench/o1/runner/Cargo.lock",
+    "bench/o2/runner/Cargo.lock",
     "rs/Cargo.toml",
     "rs/Cargo.lock",
     "rs/rustfmt.toml",
@@ -80,6 +83,7 @@ CORE = [
     "tools/check_type_sizes.py",
     "tools/gen_libfuncs.py",
     "tools/fetch_corelib.py",
+    "tools/check_corelib.py",
     "tools/lean-allowlist.txt",
     "tools/README.md",
 ]

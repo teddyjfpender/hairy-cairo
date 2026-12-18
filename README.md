@@ -158,7 +158,7 @@ and are enforced by `tools/`.
 ## Build and check
 
 ```
-make setup   # once, needs the network: corelib archive (sha256-checked), missing crates
+make setup   # download missing dependencies, verify corelib and prepare offline builds
 make check   # the gate: structure lint, fmt/clippy, Lean build + axiom audit, Haskell and Rust
              # builds and tests, conformance (oracle byte equality, Rust/Haskell differential,
              # certificates accepted, forgeries rejected)
@@ -166,8 +166,17 @@ make bench   # oracle scoreboard in bench/results/ (cost estimates are UNCALIBRA
 ```
 
 Toolchains: GHC 9.6.6 with cabal, Rust 1.96.0 (`rs/rust-toolchain.toml`), Lean
-`leanprover/lean4:v4.37.1` via elan, Python 3 (stdlib). On macOS the Makefile links Haskell
+`leanprover/lean4:v4.37.1` via elan, Python 3.12+ (stdlib). On macOS the Makefile links Haskell
 with the Command Line Tools (see `hs/README.md`).
+
+Setup uses the committed Cabal freeze file and all three Cargo lockfiles needed
+by the gate. The first run may need network access. Every check verifies both
+the Cairo source archive and the paths and contents of all 169 corelib files.
+If verification fails, move the damaged cache entry under
+`~/.cache/hairy-cairo/` aside and repeat `make setup`. A custom `HC_CORELIB`
+for the gate must point to the same pinned tree's absolute `corelib/src` path.
+The O1 and O2 regression tests use the locally built runners by default.
+Set `C0_PYTHON` to a Cairo 0 environment for live historical remeasurement.
 
 ## Status
 

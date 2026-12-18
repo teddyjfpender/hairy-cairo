@@ -10,5 +10,6 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
-| `fetch_corelib.py` | downloads and verifies the v2.19.6 corelib into `~/.cache/hairy-cairo/` (network, once) |
+| `fetch_corelib.py` | downloads and verifies the v2.19.6 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |
+| `check_corelib.py` | extracts the pinned archive in a temporary directory and tests missing, altered, extra and linked files offline |
 | `_common.py` | shared helpers |

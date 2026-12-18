@@ -1,6 +1,6 @@
 # hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
 #
-#   make setup    once: corelib cache (network), cargo fetch (network if crates are missing)
+#   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make bench    scoreboard in bench/results/
 #   make forge    regenerate the Sierra->CASM forgery recipes (review the diff)
@@ -51,20 +51,28 @@ RECIPES    := $(FORGERIES)/sierra-casm
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help setup lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+.PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean conform bench check libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
 	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus forge clean runners fuzz-o2"
 
-## setup: fetch what the offline targets need (network: corelib archive, missing crates)
+## setup: warm the caches for the offline gate. Resolve all three Rust workspaces
+## under the same rs/rust-toolchain.toml, including the independent VM runners.
 setup:
 	$(PYTHON) tools/fetch_corelib.py
-	cd rs && $(CARGO) fetch
-	@echo "lean: $$(cat spec/lean-toolchain) (elan installs it on first use)"
-	@$(CABAL) --version | head -1
+	cd rs && $(CARGO) fetch --locked
+	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
+	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o2/runner/Cargo.toml
+	cd spec && $(LAKE) --version
+	cd hs && ( $(HS_ENV) $(CABAL) build --offline --only-dependencies all || \
+	  { $(HS_ENV) $(CABAL) update && $(HS_ENV) $(CABAL) build --only-dependencies all; } )
 	@command -v hlint >/dev/null || echo "note: hlint not installed (optional)"
 	@command -v ormolu >/dev/null || echo "note: ormolu not installed (optional)"
+
+check-corelib:
+	$(PYTHON) tools/fetch_corelib.py --verify-only
+	$(PYTHON) tools/check_corelib.py
 
 ## lean: build spec and checker with warnings as errors
 lean:
@@ -81,7 +89,7 @@ hs:
 
 ## rs: build the Rust workspace (release binaries are what conform and bench run)
 rs:
-	cd rs && $(CARGO) build $(CARGO_OFFLINE) --release --workspace
+	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace
 
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
@@ -91,7 +99,7 @@ lint-structure:
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
-	cd rs && $(CARGO) clippy $(CARGO_OFFLINE) --workspace --all-targets -- -D warnings
+	cd rs && $(CARGO) clippy $(CARGO_OFFLINE) --locked --workspace --all-targets -- -D warnings
 
 lint-hs: hs
 	@if command -v hlint >/dev/null; then hlint hs; else echo "hlint not installed; skipped"; fi
@@ -104,11 +112,11 @@ test: test-rs test-hs test-lean
 
 # The registry tests execute the release oracle. A parallel build must finish
 # replacing it first, or the tests can compare against stale certificates.
-test-rs: rs
-	cd rs && $(CARGO) test $(CARGO_OFFLINE) --workspace
+test-rs: rs check-corelib
+	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
-test-hs: hs rs lean
+test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
 
 test-lean: lean
@@ -120,7 +128,7 @@ test-lean: lean
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
 ## review 4 needs the bench runners, D re-measures when C0_PYTHON is set). Stages an implementation lacks are PENDING and
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
-conform: rs hs lean runners
+conform: rs hs lean runners check-corelib
 	$(HC_CONFORM) verify --corpus $(CORPUS)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
@@ -153,13 +161,13 @@ conform: rs hs lean runners
 	  --envelopes $(FORGERIES)/encoding --envelopes $(FORGERIES)/envelope \
 	  $$(for cert in $(CERTS)/*.json; do printf -- '--genuine %s ' $$cert; done) \
 	  --recipes $(RECIPES) --corpus $(CORPUS)
-	$(PYTHON) $(FORGERIES)/review2/run.py $(if $(O1_RUN),,--only ABCDE)
-	$(PYTHON) $(FORGERIES)/review3/run.py
+	O1_RUN="$(or $(O1_RUN),$(abspath $(RUNNERS))/release/o1-run)" $(PYTHON) $(FORGERIES)/review2/run.py
+	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
 
 ## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
 ## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)
-bench: rs
+bench: rs lean check-corelib
 	$(HC_BENCH) --programs bench/programs --programs $(CORPUS) \
 	  --cost-table $(COST_TABLE) --out $(SCOREBOARD) --repeat 5 \
 	  --parity bench/parity --cairo0 bench/cairo0/results.json \
@@ -168,8 +176,8 @@ bench: rs
 ## runners: the bench/o1 and bench/o2 upstream runners (o1-run, o2-run) under build/runners
 RUNNERS := build/runners
 runners:
-	cd bench/o1/runner && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --release
-	cd bench/o2/runner && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --release
+	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
+	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
 ## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
 ## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json
@@ -189,7 +197,7 @@ libfuncs: rs
 	$(PYTHON) tools/gen_libfuncs.py --ids build/libfunc-ids.json
 
 ## pin-corpus: re-pin the corpus from the oracle (review the diff before committing)
-pin-corpus: rs
+pin-corpus: rs check-corelib
 	$(HC_CONFORM) pin --corpus $(CORPUS)
 
 ## forge: regenerate the Sierra->CASM forgery recipes from the corpus (review the diff)
