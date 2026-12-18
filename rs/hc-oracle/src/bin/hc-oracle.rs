@@ -69,9 +69,8 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Write the local gas costs (`hc-meta/gas-costs/v1`, canonical JSON): the inputs of
-    /// upstream's gas solver that are not amounts it assigns, for `hc-check --gas-costs`, which
-    /// recomputes the amounts of `gas-meta` (see `hc_oracle::gas_costs`).
+    /// Write local gas costs (`hc-meta/gas-costs/v1`, canonical JSON) for the draft Lean
+    /// solver. See `hc_oracle::gas_costs` for the inputs and `gas-meta` for the amounts.
     GasCosts {
         sierra: PathBuf,
         #[arg(short, long)]

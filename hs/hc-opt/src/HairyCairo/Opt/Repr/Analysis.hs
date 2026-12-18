@@ -1,5 +1,4 @@
--- | Whole-program, interprocedural value analysis for the representation pass
--- (docs/spec/07-optimiser.repr-addendum.md §R.3).
+-- | Whole-program, interprocedural value analysis for the representation pass.
 --
 -- An abstract interpretation over upstream's Sierra in the domain of
 -- "HairyCairo.Opt.Repr.Domain" (interval × congruence per integer value):
@@ -15,8 +14,7 @@
 --   type's bound, and two narrowing rounds then recompute the joins from the widened
 --   post-fixpoint. Congruences need no widening (a strictly descending divisor chain).
 --
--- The analysis is untrusted. Its result is a certificate (per-statement facts) that
--- 'checkFacts' here and @hc-check sierra-repr@ re-verify locally: every listed fact must follow
+-- The analysis is untrusted. 'checkFacts' tests the proposed facts locally. Each must follow
 -- from the facts at the statement's predecessors by one transfer step.
 module HairyCairo.Opt.Repr.Analysis
   ( Env
@@ -345,7 +343,7 @@ analyse p = do
     Right () -> pure a
     Left _ -> candidate fixed
 
--- | Re-verifies an analysis the way @hc-check sierra-repr@ does: entry points' parameters are
+-- | Rechecks the analysis in Haskell. Entry points' parameters are
 -- their type ranges, every call passes arguments inside the callee's parameter facts, and every
 -- fact at a statement follows from every predecessor that reaches it.
 checkFacts :: Program -> Analysis -> Either String ()

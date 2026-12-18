@@ -53,7 +53,7 @@ declaresGeneric p g = any ((== g) . longGeneric . ldLong) (progLibfuncs p) || an
 
 -- | Runs the selected passes (range first, so its facts see the original loop shape; then loops).
 -- With @--repr on@ the result also carries the program after the representation pass and before
--- the loop rule (what @hc-check sierra-repr@ compares with the source) and the pass result.
+-- the loop rule, together with the pass result.
 optimise :: Options -> FilePath -> FilePath -> Program -> Either String (Program, Certificate, Value, Maybe (Program, ReprResult))
 optimise opts src out p0 = do
   let metered = declaresGeneric p0 "GasBuiltin" || declaresGeneric p0 "withdraw_gas"

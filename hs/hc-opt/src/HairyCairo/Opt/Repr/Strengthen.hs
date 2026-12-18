@@ -1,7 +1,6 @@
--- | Check strengthening (docs/spec/07-optimiser.repr-addendum.md §R.4): a range check the
--- program must keep is narrowed, at no runtime cost, to the tightest check that decides the same
--- way on every value the facts allow, so that the value it produces carries the stronger range
--- in its Sierra type and later checks can be discharged by O1-RANGE.
+-- | Check strengthening narrows a required range check to the tightest check that
+-- decides the same way on every value the facts allow. The stronger range in the
+-- resulting Sierra type lets O1-RANGE discharge later checks.
 --
 -- @downcast<F, T>(rc, v)@ with fact @φ@ on @v@ becomes @downcast<F, BoundedInt<lo', hi'>>@,
 -- followed on its success edge by the free @upcast<BoundedInt<lo', hi'>, T>@, where
@@ -11,8 +10,8 @@
 -- * @lo'@ is the smallest member of @φ@ that is @>= lo(T)@ (only when @lo(T) > lo(F)@).
 --
 -- No member of @φ@ lies in @(hi', hi(T)]@ or @[lo(T), lo')@, so both casts succeed on exactly the
--- same values and return the same value: the obligation @OBL-REPR-STRENGTHEN@, which
--- @hc-check sierra-repr@ re-derives from the certified fact. Upstream lowers both casts with the
+-- same values and return the same value. Independent checking of @OBL-REPR-STRENGTHEN@
+-- is still pending. Upstream lowers both casts with the
 -- same instruction shape (same overflow directions), so the cost is unchanged.
 module HairyCairo.Opt.Repr.Strengthen
   ( Strengthened (..)

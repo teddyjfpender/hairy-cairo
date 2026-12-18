@@ -1,6 +1,6 @@
-//! The local gas costs of a Sierra program (`hc-meta/gas-costs/v1`): the inputs of upstream's gas
-//! solver, so that `hc-check` can recompute the gas metadata (`hc-meta/gas/v1`) instead of
-//! trusting it (`checker/HairyCairoChecker/Gas/Solve.lean`).
+//! The local gas costs of a Sierra program (`hc-meta/gas-costs/v1`) supply the draft Lean
+//! solver with inputs for recomputing gas metadata (`hc-meta/gas/v1`). The checker CLI
+//! still takes upstream gas metadata through `--meta`.
 //!
 //! Upstream's postcost solver (`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`) runs over a
 //! `BranchCost` per branch of every statement. The checker derives each branch's *kind* from the

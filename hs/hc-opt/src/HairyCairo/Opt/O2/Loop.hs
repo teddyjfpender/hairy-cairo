@@ -69,8 +69,7 @@ data O2Options = O2Options
   , o2ParamTypes :: !(Map.Map String [String])
   -- ^ Sierra parameter types (generic ids) per function name, from @--sierra@; O2-RANGE needs them
   , o2Skip :: !(Set.Set String)
-  -- ^ functions no rewrite may touch (@--skip F@ or a function whose
-  -- rewrite @hc-check casm-o2@ rejected, and they stay word for word upstream's)
+  -- ^ functions to leave unchanged, selected by @--skip F@ or by the checker gate
   , o2Override :: !(Map.Map String O2Options)
   -- ^ per-function options (certified-or-refuse: the weaker option set under which the checker
   -- accepted a function whose full rewrite it rejected); their own skip and override are ignored

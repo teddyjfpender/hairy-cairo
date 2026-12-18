@@ -1,6 +1,5 @@
--- | The abstract domain of the representation pass (docs/spec/07-optimiser.repr-addendum.md
--- §R.2): the reduced product of an integer interval and a congruence (Granger's arithmetical
--- congruences), one 'Fact' per integer value.
+-- | The representation pass uses the reduced product of an integer interval and a congruence
+-- (Granger's arithmetical congruences), one 'Fact' per integer value.
 --
 -- A fact @Fact lo hi m r@ describes the set
 --
@@ -11,9 +10,8 @@
 -- is the tightest one the congruence allows. An empty set is 'Nothing'.
 --
 -- Soundness of every operation here is the statement "if @x ∈ γ(a)@ and @y ∈ γ(b)@ then
--- @x ∘ y ∈ γ(a ∘# b)@"; the checker re-implements the same operations
--- (@checker/HairyCairoChecker/Opt/Repr/Domain.lean@) and proves them there. The analysis here is
--- untrusted: it only proposes the facts the certificate lists.
+-- @x ∘ y ∈ γ(a ∘# b)@". These operations still need independent proofs. This analysis
+-- only proposes the facts listed in the certificate.
 module HairyCairo.Opt.Repr.Domain
   ( Fact (..)
   , Rng

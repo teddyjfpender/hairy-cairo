@@ -141,11 +141,12 @@ def section_b(scratch: Path) -> int:
     for name in ("two_acc", "acc_mul2"):
         sierra = HERE / "o2" / f"{name}.o1.sierra.json"
         out = scratch / f"{name}.o2.casm.json"
-        p = subprocess.run([hc_o2, HERE / "o2" / f"{name}.o1.casm.json", "-o", out, "--cert",
+        p = subprocess.run([hc_o2, "--unchecked", HERE / "o2" / f"{name}.o1.casm.json", "-o", out, "--cert",
                             scratch / f"{name}.o2.cert.json", "--sierra", sierra], capture_output=True, text=True)
-        if p.returncode:
+        if p.returncode == 3:
             print(f"   {name}: hc-o2 refused ({p.stderr.strip()[-120:]}): fixed")
             continue
+        p.check_returncode()
         loops = json.loads(p.stdout.strip().splitlines()[-1])["loops"]
         affine = any(lp["applied"] and (lp["witness"]["induction_variable"] or {}).get("affine") for lp in loops)
         diffs = []

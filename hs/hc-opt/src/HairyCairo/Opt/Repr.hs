@@ -1,16 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The representation pass (docs/spec/07-optimiser.repr-addendum.md): whole-program value
+-- | The representation pass combines whole-program value
 -- analysis ("HairyCairo.Opt.Repr.Analysis"), check strengthening
 -- ("HairyCairo.Opt.Repr.Strengthen"), then O1-RANGE ("HairyCairo.Opt.Range"), which carries the
 -- strengthened ranges in Sierra types and discharges the checks they prove.
 --
--- The pass emits an @hc-cert/sierra-repr/v0@ certificate: the analysis' facts on the /source/
--- program (one fact environment per reachable statement, parameter facts per function). It is
--- what @hc-check sierra-repr <source> <optimised> <certificate>@ reads: the checker re-verifies
--- the facts as an inductive invariant of the source, then walks both programs in step and accepts
--- only rewrites whose side conditions the facts prove (certified-or-refuse, L6). Nothing here is
--- trusted.
+-- The @hc-cert/sierra-repr/v0@ draft records parameter facts per function and a fact
+-- environment per reachable source statement. The independent checker is pending.
 module HairyCairo.Opt.Repr
   ( ReprResult (..)
   , reprPass
@@ -54,7 +50,7 @@ reprCertificate src out r =
    in object
         [ "format" .= ("hc-cert/sierra-repr/v0" :: String)
         , "inputs" .= object ["source" .= src, "optimised" .= out]
-        , "checker" .= ("hc-check sierra-repr <source> <optimised> <certificate>" :: String)
+        , "status" .= ("UNCHECKED" :: String)
         , "entries" .= [n | FunctionId n <- Set.toList (anEntries a)]
         , "params"
             .= [ object ["function" .= n, "facts" .= map maybeFact ps]

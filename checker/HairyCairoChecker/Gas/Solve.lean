@@ -6,8 +6,8 @@ import HairyCairoChecker.SierraCasm.Sierra
 
 Recomputes upstream's gas metadata (`hc-meta/gas/v1`: the constant amount of every
 `withdraw_gas` / `redeposit_gas` statement) from the Sierra program and its local costs
-(`hc-meta/gas-costs/v1`, `hc-oracle gas-costs`), so the amounts stop being an input the checker
-trusts (`hc-check --gas-costs`, `hc-check gas`).
+(`hc-meta/gas-costs/v1`, `hc-oracle gas-costs`). This module is experimental. The checker CLI
+still uses the upstream amounts from `--meta`.
 
 The algorithm transcribes upstream's linear solver, `compute_costs` with the postcost context
 (`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`; `MetadataComputationConfig::default()`
