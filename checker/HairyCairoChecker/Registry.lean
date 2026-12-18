@@ -21,6 +21,7 @@ import HairyCairoSpec.Refine.Libfuncs.Divmod128
 import HairyCairoSpec.Refine.Libfuncs.FromFelt
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.System
+import HairyCairoSpec.Refine.Libfuncs.Guarantee
 
 /-! # Registry of certified libfunc implementations
 
@@ -173,6 +174,8 @@ inductive Impl where
   | narrowInterval (shift : Nat) (len : Nat)
   /-- Starknet System request and response layout. Handler effects stay external. -/
   | syscallFrame (op : SystemCall)
+  /-- Verify a complete 128-by-128 product. -/
+  | verifyMul
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -213,6 +216,7 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .verifyMul => fun _ => Sierra.verifyMul
   | .syscallFrame op => Sierra.syscallFrame op
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
   | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
@@ -283,6 +287,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .verifyMul => verifyMulImpl ins
   | .syscallFrame op => syscallFrameImpl op T ins
   | .narrowInterval shift len => narrowIntervalImpl shift len T ins
   | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
@@ -380,6 +385,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | verifyMul => exact (verifyMulImpl_sound h).heap
   | syscallFrame op => exact syscallFrameImpl_sound h
   | narrowInterval shift len => exact (narrowIntervalImpl_sound h).heap
   | wideInterval len =>
@@ -466,6 +472,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
   | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
   | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
   | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
@@ -532,12 +539,22 @@ def renderLinearSplit (value : CellRef) (limit M : Nat) (x y : CellRef) : String
     scalar: Immediate(BigIntAsHex \{ value: {limit / M} }), \
     max_x: Immediate(BigIntAsHex \{ value: {M} }), x: {renderCell x}, y: {renderCell y} }))"
 
+/-- Quotient and remainder of a cell divided by a positive constant. -/
+def renderDivMod (a : CellRef) (divisor : Nat) (q r : CellRef) : String :=
+  s!"Core(Core(DivMod \{ lhs: Deref({renderCell a}), \
+    rhs: Immediate(BigIntAsHex \{ value: {divisor} }), quotient: {renderCell q}, \
+    remainder: {renderCell r} }))"
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
 pins each down (`Impl.build_hintsConstrained`). -/
 def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   match i, ins with
+  | .verifyMul, [_, [.deref a, _, _, .deref lo]] =>
+    [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
+     (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
+     (21, renderDivMod (tmp 2) (2 ^ 128) ⟨.ap, -1⟩ (lo.shift 12))]
   | .syscallFrame op, _ :: r :: _ =>
     match r.asBuffer with
     | some (p, k) =>
@@ -550,9 +567,7 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     match ra.asDeref with
     | some a =>
       [(0, renderTestLessThan s!"Deref({renderCell a})" (2 ^ 128) (tmp 0)),
-       (2, s!"Core(Core(DivMod \{ lhs: Deref({renderCell (a.shift 1)}), \
-        rhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), quotient: {renderCell (tmp 3)}, \
-        remainder: {renderCell (tmp 4)} }))")]
+       (2, renderDivMod (a.shift 1) (2 ^ 128) (tmp 3) (tmp 4))]
     | none => []
   | .wideInterval len, [_, ra] =>
     match ra.asDeref with

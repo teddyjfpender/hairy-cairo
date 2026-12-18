@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .verifyMul => "u128_mul_guarantee_verify"
   | .syscallFrame _ => "syscall_frame"
   | .narrowInterval _ _ => "narrow_interval"
   | .wideInterval _ => "wide_interval"

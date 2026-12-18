@@ -437,6 +437,7 @@ def families : List (String × Family) :=
    ("sha512_process_block_syscall", .noArgs (.syscallFrame ⟨"Sha512ProcessBlock", [1, 1], [1]⟩)),
    ("storage_read_syscall", .noArgs (.syscallFrame ⟨"StorageRead", [1, 1], [1]⟩)),
    ("storage_write_syscall", .noArgs (.syscallFrame ⟨"StorageWrite", [1, 1, 1], []⟩)),
+   ("u128_mul_guarantee_verify", .noArgs .verifyMul),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
