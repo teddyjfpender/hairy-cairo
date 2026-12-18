@@ -11,6 +11,7 @@ pub mod certificate;
 pub mod claim_table;
 pub mod claims;
 pub mod digest;
+pub mod entry;
 pub mod resources;
 
 pub use canonical::{CanonicalError, to_canonical};

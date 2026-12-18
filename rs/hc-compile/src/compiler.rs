@@ -119,7 +119,7 @@ pub fn compile_perturbed(
     prog: &SierraProgram,
     perturbation: Perturbation,
 ) -> Compiling<CompiledProgram> {
-    compile_with(prog, true, Some(perturbation))
+    compile_with(prog, true, Some(perturbation), &BTreeMap::new())
 }
 
 /// Per-statement annotations (upstream `StatementAnnotations`).
@@ -159,17 +159,36 @@ pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
 
 /// Compile unmetered Sierra with the AP solver alone when `gas` is false.
 pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledProgram> {
-    compile_with(prog, gas, None)
+    compile_with(prog, gas, None, &BTreeMap::new())
+}
+
+/// Compile metered Sierra with required Const costs by function entry statement.
+/// This does not validate or package a Starknet class.
+pub fn compile_with_entry_costs(
+    prog: &SierraProgram,
+    costs: &BTreeMap<usize, i64>,
+) -> Compiling<CompiledProgram> {
+    let starts: BTreeSet<_> = prog.functions.iter().map(|f| f.entry).collect();
+    if costs.iter().any(|(k, v)| !starts.contains(k) || !(0..=i64::from(i32::MAX)).contains(v)) {
+        return Err(CompileError::Metadata("invalid entry cost or statement".into()));
+    }
+    compile_with(prog, true, None, costs)
 }
 
 fn compile_with(
     prog: &SierraProgram,
     gas: bool,
     perturbation: Option<Perturbation>,
+    costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
     let reg = Registry::new(prog).map_err(CompileError::Registry)?;
     let solve = if gas { compute_metadata } else { ap_metadata };
-    let md = solve(prog, &reg).map_err(CompileError::Metadata)?;
+    let md = if costs.is_empty() {
+        solve(prog, &reg)
+    } else {
+        crate::ap_change::metadata_with_costs(prog, &reg, costs)
+    }
+    .map_err(CompileError::Metadata)?;
     let backwards = prog
         .statements
         .iter()

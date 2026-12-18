@@ -296,10 +296,22 @@ fn branch_change(
 /// pre-costs, then ap changes (which the pre-costs feed), then post-costs (which the ap changes
 /// feed).
 pub fn compute_metadata(prog: &SierraProgram, reg: &Registry) -> Result<Metadata, String> {
+    metadata_with_costs(prog, reg, &BTreeMap::new())
+}
+
+pub(crate) fn metadata_with_costs(
+    prog: &SierraProgram,
+    reg: &Registry,
+    costs: &BTreeMap<usize, i64>,
+) -> Result<Metadata, String> {
     let pre = compute_precost(prog, reg)?;
     let (values, functions) = compute_ap_changes(prog, reg, &pre)?;
     let ap_var = |i: usize| values.get(&i).copied().unwrap_or(0);
-    let post = compute_postcost(prog, reg, &ap_var, &pre)?;
+    let post = if costs.is_empty() {
+        compute_postcost(prog, reg, &ap_var, &pre)?
+    } else {
+        crate::gas::post_with_costs(prog, reg, &ap_var, &pre, costs)?
+    };
     Ok(Metadata { variable_values: values, function_ap_change: functions, gas: pre.combine(&post) })
 }
 

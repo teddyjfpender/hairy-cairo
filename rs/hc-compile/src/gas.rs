@@ -595,7 +595,7 @@ impl GasInfo {
 
 /// Upstream `compute_precost_info`.
 pub fn compute_precost(prog: &SierraProgram, reg: &Registry) -> Result<GasInfo, String> {
-    compute_costs(prog, reg, &PreContext)
+    compute_costs(prog, reg, &PreContext, &BTreeMap::new())
 }
 
 /// Upstream `compute_postcost_info` for the `i32` (`Const`) cost.
@@ -605,7 +605,18 @@ pub fn compute_postcost(
     ap_var: &dyn Fn(usize) -> i64,
     pre: &GasInfo,
 ) -> Result<GasInfo, String> {
-    compute_costs(prog, reg, &PostContext { ap_var, pre: &pre.variables })
+    post_with_costs(prog, reg, ap_var, pre, &BTreeMap::new())
+}
+
+pub(crate) fn post_with_costs(
+    prog: &SierraProgram,
+    reg: &Registry,
+    ap_var: &dyn Fn(usize) -> i64,
+    pre: &GasInfo,
+    costs: &BTreeMap<usize, i64>,
+) -> Result<GasInfo, String> {
+    let enforced = costs.iter().map(|(&k, &v)| (k, Post(v))).collect();
+    compute_costs(prog, reg, &PostContext { ap_var, pre: &pre.variables }, &enforced)
 }
 
 fn dedup(xs: impl IntoIterator<Item = usize>) -> Vec<usize> {
@@ -619,6 +630,7 @@ fn compute_costs<X: Context>(
     prog: &SierraProgram,
     reg: &Registry,
     ctx: &X,
+    enforced: &BTreeMap<usize, X::C>,
 ) -> Result<GasInfo, String> {
     let n = prog.statements.len();
     let mut costs: Vec<Vec<BranchCost>> = Vec::with_capacity(n);
@@ -652,8 +664,10 @@ fn compute_costs<X: Context>(
         }))
     };
     let wallet_order = reverse_topological(n, deps);
-    let wallet_at =
-        |w: &BTreeMap<usize, X::C>, i: usize| w.get(&i).cloned().unwrap_or_else(X::C::zero);
+    let raw = |w: &BTreeMap<usize, X::C>, i: usize| w.get(&i).cloned().unwrap_or_else(X::C::zero);
+    let wallet_at = |w: &BTreeMap<usize, X::C>, i: usize| {
+        enforced.get(&i).cloned().unwrap_or_else(|| raw(w, i))
+    };
     let requirements = |w: &BTreeMap<usize, X::C>, i: usize, rect: bool| -> Vec<X::C> {
         let at = |j: usize| wallet_at(w, j);
         targets[i]
@@ -699,12 +713,15 @@ fn compute_costs<X: Context>(
     let mut excess: BTreeMap<usize, X::C> = BTreeMap::new();
     let mut finalized: BTreeSet<usize> = BTreeSet::new();
     for &i in &target_order {
+        if let Some(target) = enforced.get(&i) {
+            excess.insert(i, target.sub(&raw(&wallets0, i)).rectify());
+        }
         finalized.insert(i);
         if is_return(i) {
             continue;
         }
         let current = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
-        let wallet = wallet_at(&wallets0, i);
+        let wallet = raw(&wallets0, i);
         let reqs = requirements(&wallets0, i, false);
         for ((&t, bc), req) in targets[i].iter().zip(&costs[i]).zip(reqs) {
             if finalized.contains(&t) {
@@ -733,10 +750,16 @@ fn compute_costs<X: Context>(
     let target_values: BTreeMap<usize, X::C> = (0..n)
         .map(|i| {
             let e = excess.get(&i).cloned().unwrap_or_else(X::C::zero);
-            (i, wallet_at(&wallets0, i).add(&e))
+            (i, raw(&wallets0, i).add(&e))
         })
         .collect();
     let wallets = prepare(Some(&target_values), wallets0);
+
+    for (&i, target) in enforced {
+        if wallets.get(&i) != Some(target) {
+            return Err(format!("cannot enforce cost at statement {i}"));
+        }
+    }
 
     // Upstream `analyze_gas_statements`.
     let mut variables: BTreeMap<(usize, Token), i64> = BTreeMap::new();

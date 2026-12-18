@@ -35,6 +35,10 @@ enum Command {
     Compile {
         /// Sierra source (.sierra or .sierra.json).
         sierra: PathBuf,
+        /// Enforce metered Const gas by function-entry statement (JSON object).
+        /// This mode writes no proof of Starknet class validity or constrained costs.
+        #[arg(long, conflicts_with_all = ["no_gas", "cert_v1", "claims", "require_complete"])]
+        entry_costs: Option<PathBuf>,
         /// Output CASM artifact.
         #[arg(short = 'o')]
         out: PathBuf,
@@ -259,7 +263,7 @@ fn compile_cairo(
     }
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
     let mut files = match casm {
-        Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry)?,
+        Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry, None)?,
         None => Vec::new(),
     };
     if let Some(path) = text {
@@ -287,11 +291,22 @@ fn compile(
     out: &Path,
     options: &Backend,
     default_claims: ClaimsArg,
+    entry_costs: Option<&Path>,
 ) -> Result<Vec<output::Artifact>, Failure> {
     let strict = options.policy.require_complete;
     let claims =
         options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
-    let compiled = match hc_compile::compile_with_gas(program, !options.no_gas) {
+    let result = if let Some(path) = entry_costs {
+        let input = std::fs::read_to_string(path)
+            .with_context(|| format!("reading entry costs from {}", path.display()))?;
+        let costs = hc_core::entry::parse(&input)
+            .map_err(anyhow::Error::msg)
+            .context("invalid --entry-costs")?;
+        hc_compile::compile_with_entry_costs(program, &costs)
+    } else {
+        hc_compile::compile_with_gas(program, !options.no_gas)
+    };
+    let compiled = match result {
         Ok(ok) => ok,
         Err(e) if e.is_unsupported() => return Err(Failure::Unsupported(e.to_string())),
         Err(e) => return Err(Failure::Other(anyhow!("{e}"))),
@@ -362,7 +377,7 @@ fn compile(
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
-        Command::Compile { sierra, out, options } => {
+        Command::Compile { sierra, out, entry_costs, options } => {
             options.policy.validate(&options)?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
@@ -372,8 +387,16 @@ fn run(command: Command) -> Result<(), Failure> {
             } else {
                 hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?
             };
-            let files = compile(&bytes, &program, &out, &options, ClaimsArg::Baseline)?;
+            let files = compile(
+                &bytes,
+                &program,
+                &out,
+                &options,
+                ClaimsArg::Baseline,
+                entry_costs.as_deref(),
+            )?;
             let mut sources = vec![sierra];
+            sources.extend(entry_costs);
             options.policy.protect(&mut sources);
             options.policy.publish(&sources, files, None)?;
         }
