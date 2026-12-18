@@ -111,6 +111,38 @@ Elapsed process time, proof bytes, official verification time and peak
 memory are separate measurements. Preserve the trial directories to
 replay proofs or inspect detailed stage timings.
 
+### Measured CPU proof times
+
+Each entry is the sum of the median proving times in seconds for two
+inputs. Selection used 1,000 and 65,536. The held-out inputs were 7 and
+32,767. Each program/input pair ran four times, once in each position
+in the trial order. The compiler and checker were built from `b36af3f`,
+using the public-output wrapper and proof driver from `5e1c468`.
+
+| Program | Inputs | Base | O1 | O2 | Power |
+|---|---|---:|---:|---:|---:|
+| [Fibonacci](results/proof_fib.json) | Selection | 3.378 | 2.857 | 2.370 | **2.198** |
+| Fibonacci | Held out | 3.027 | 2.896 | 2.015 | **1.877** |
+| [Felt recurrence](results/proof_felt_loop.json) | Selection | 2.904 | 2.746 | 2.669 | **1.882** |
+| Felt recurrence | Held out | 2.538 | 2.574 | **2.487** | 2.749 |
+
+Powering won both selections. On the held-out pair it took about 38%
+less proof time than the baseline for Fibonacci and about 8% more for
+the felt recurrence. Large VM step savings do not translate directly
+into the same change in proving time. This is a small sample on one
+Apple Silicon host with concurrent development builds, a retained cache
+and six prover workers. The comparison has no noise or significance bound.
+
+All 128 proofs passed Zig verification and separate verification with
+the official Rust verifier. The proof data also reproduced the public
+program and output. The checked-in summaries carry timings, byte counts,
+binary identities and proof hashes. Proof bytes remain in the local
+trial directories. Recheck a run against its own receipts with
+
+```sh
+python3 -I bench/portfolio/replay.py build/prove-fib --verifier "$VERIFIER"
+```
+
 ## Metered compatibility
 
 ```sh

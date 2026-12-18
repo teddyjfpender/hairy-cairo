@@ -1,6 +1,7 @@
 """Check published results and rejection of altered statements or receipts."""
 from importlib.util import module_from_spec, spec_from_file_location
 import json
+import statistics
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -32,6 +33,27 @@ class Portfolio(unittest.TestCase):
                 self.assertEqual([s["input"] for s in row["samples"]], inputs)
                 for sample in row["samples"]:
                     self.assertEqual(sample["value"], expected[sample["input"]])
+
+    def test_published_proof_totals(self):
+        for name in ("fib", "felt_loop"):
+            report = json.loads((HERE / "results" / f"proof_{name}.json").read_bytes())
+            vm = json.loads((HERE / "results" / f"{name}.json").read_bytes())
+            self.assertEqual(report["source_sha256"], vm["source_sha256"])
+            self.assertEqual(report["proving"]["driver"], search.DRIVER)
+            self.assertEqual(report["proving"]["profile"], search.PROFILE)
+            self.assertEqual(len(report["candidates"]), 4)
+            self.assertEqual(report["winner"], search.select(report["candidates"], "prove_ns")["stage"])
+            for row, original in zip(report["candidates"], vm["candidates"]):
+                self.assertEqual(row["ir_sha256"], original["ir_sha256"])
+                self.assertEqual([s["input"] for s in row["samples"] if s.get("holdout")], report["holdout_inputs"])
+                for sample in row["samples"]:
+                    ref = next(r for r in original["samples"] if r["input"] == sample["input"])
+                    for key in ("value", "steps", "executable_sha256"):
+                        self.assertEqual(sample[key], ref[key])
+                    trials = sample["proofs"]
+                    self.assertEqual(len(trials), report["proving"]["trials"])
+                    self.assertEqual(sample["prove_ns"], statistics.median(t["prove_ns"] for t in trials))
+                    self.assertTrue(all(t["proof_bytes"] > 0 and t["verify_ns"] > 0 for t in trials))
 
     def test_objective(self):
         rows = [{"words": w, "samples": [{"steps": s, "prove_ns": t}]}

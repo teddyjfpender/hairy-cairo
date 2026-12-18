@@ -1,0 +1,859 @@
+{
+  "source_sha256": "db6f874a32af2738a252c6bfa622b18898f1296b69d98c9d37d28ed9c3e5dc07",
+  "reference_sha256": "37c6370a27f51fee80589624daf9cdef0a52e376389e571da9c7ce57fa962ee0",
+  "objective": "prove_ns",
+  "winner": "power",
+  "candidates": [
+    {
+      "stage": "base",
+      "rewrites": [],
+      "base_sha256": "7fa101aa71fcf098b8d2dd07676939badf93d3e90629e10a044be8d4cd511357",
+      "ir_sha256": "097c537c28d90cbede9d4ff58de529ea573fffb5d9095e8f6b46cbf61b11b786",
+      "words": 24,
+      "samples": [
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 8011,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 8020,
+          "executable_sha256": "9065c12762588e109c9778cd1586fab4b4d107fd9728eea9acfc041f59fdc5d2",
+          "proofs": [
+            {
+              "prove_ns": 1209396709,
+              "proof_bytes": 2065295,
+              "proof_sha256": "7e28c4d83ab5ce36df2d1d548dd541dfe80bf52cf9ef3a490d49eecc2fc561d5",
+              "process_ns": 1305723375,
+              "verify_ns": 13575750,
+              "peak_rss_bytes": 690520064,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1420387833,
+              "proof_bytes": 2065295,
+              "proof_sha256": "7e28c4d83ab5ce36df2d1d548dd541dfe80bf52cf9ef3a490d49eecc2fc561d5",
+              "process_ns": 1532953167,
+              "verify_ns": 14540292,
+              "peak_rss_bytes": 690831360,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1210668125,
+              "proof_bytes": 2065295,
+              "proof_sha256": "7e28c4d83ab5ce36df2d1d548dd541dfe80bf52cf9ef3a490d49eecc2fc561d5",
+              "process_ns": 1302721875,
+              "verify_ns": 13746583,
+              "peak_rss_bytes": 690946048,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1348589875,
+              "proof_bytes": 2065295,
+              "proof_sha256": "7e28c4d83ab5ce36df2d1d548dd541dfe80bf52cf9ef3a490d49eecc2fc561d5",
+              "process_ns": 1456260000,
+              "verify_ns": 15153667,
+              "peak_rss_bytes": 690536448,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1279629000.0
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 524299,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 524308,
+          "executable_sha256": "d361bd4d1a2fdd6a4d539b56a943980a22ebbbd385b03f8175dddd8cf154af43",
+          "proofs": [
+            {
+              "prove_ns": 1518149208,
+              "proof_bytes": 2058071,
+              "proof_sha256": "af35c124c76130b52a65a58cca1b4a408806537da39526702e6379cbcfea770f",
+              "process_ns": 1704801250,
+              "verify_ns": 14480708,
+              "peak_rss_bytes": 1301495808,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 2017977083,
+              "proof_bytes": 2058071,
+              "proof_sha256": "af35c124c76130b52a65a58cca1b4a408806537da39526702e6379cbcfea770f",
+              "process_ns": 2247505500,
+              "verify_ns": 15299833,
+              "peak_rss_bytes": 1301348352,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1521175500,
+              "proof_bytes": 2058071,
+              "proof_sha256": "af35c124c76130b52a65a58cca1b4a408806537da39526702e6379cbcfea770f",
+              "process_ns": 1701315500,
+              "verify_ns": 14120666,
+              "peak_rss_bytes": 1301463040,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1728229000,
+              "proof_bytes": 2058071,
+              "proof_sha256": "af35c124c76130b52a65a58cca1b4a408806537da39526702e6379cbcfea770f",
+              "process_ns": 1927169458,
+              "verify_ns": 18062208,
+              "peak_rss_bytes": 1301135360,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1624702250.0
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 67,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "holdout": true,
+          "standalone_steps": 76,
+          "executable_sha256": "af39b6c0e1559c60ac77dcdfe34555ec725c7680e0387796b1b7dec9432c4135",
+          "proofs": [
+            {
+              "prove_ns": 1233398959,
+              "proof_bytes": 1815043,
+              "proof_sha256": "a01998f0b2f9c8e6726da5b18f5de0150c687a4199a28253bd291c5e6abbdc9d",
+              "process_ns": 1328479333,
+              "verify_ns": 12935541,
+              "peak_rss_bytes": 679084032,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1307182250,
+              "proof_bytes": 1815043,
+              "proof_sha256": "a01998f0b2f9c8e6726da5b18f5de0150c687a4199a28253bd291c5e6abbdc9d",
+              "process_ns": 1406904334,
+              "verify_ns": 13650750,
+              "peak_rss_bytes": 678887424,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1211297625,
+              "proof_bytes": 1815043,
+              "proof_sha256": "a01998f0b2f9c8e6726da5b18f5de0150c687a4199a28253bd291c5e6abbdc9d",
+              "process_ns": 1306445750,
+              "verify_ns": 12043083,
+              "peak_rss_bytes": 679100416,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1287938334,
+              "proof_bytes": 1815043,
+              "proof_sha256": "a01998f0b2f9c8e6726da5b18f5de0150c687a4199a28253bd291c5e6abbdc9d",
+              "process_ns": 1398317292,
+              "verify_ns": 13625291,
+              "peak_rss_bytes": 679165952,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1260668646.5
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 262147,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "holdout": true,
+          "standalone_steps": 262156,
+          "executable_sha256": "b4628c8bc0b08659c1ecba9936535c7346bb3afead92e0a212c298f78b1aaea8",
+          "proofs": [
+            {
+              "prove_ns": 1258998500,
+              "proof_bytes": 2030014,
+              "proof_sha256": "577170faa06243c3c9ff23fef00554bfc04a474a08b271fa159adcf54a96f083",
+              "process_ns": 1392831292,
+              "verify_ns": 14979583,
+              "peak_rss_bytes": 990789632,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1252456792,
+              "proof_bytes": 2030014,
+              "proof_sha256": "577170faa06243c3c9ff23fef00554bfc04a474a08b271fa159adcf54a96f083",
+              "process_ns": 1395317958,
+              "verify_ns": 15009334,
+              "peak_rss_bytes": 991035392,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1295745625,
+              "proof_bytes": 2030014,
+              "proof_sha256": "577170faa06243c3c9ff23fef00554bfc04a474a08b271fa159adcf54a96f083",
+              "process_ns": 1437053916,
+              "verify_ns": 15568208,
+              "peak_rss_bytes": 990707712,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1360861542,
+              "proof_bytes": 2030014,
+              "proof_sha256": "577170faa06243c3c9ff23fef00554bfc04a474a08b271fa159adcf54a96f083",
+              "process_ns": 1521422417,
+              "verify_ns": 17262083,
+              "peak_rss_bytes": 990838784,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1277372062.5
+        }
+      ]
+    },
+    {
+      "stage": "o1",
+      "rewrites": [
+        "o1-loop"
+      ],
+      "base_sha256": "7fa101aa71fcf098b8d2dd07676939badf93d3e90629e10a044be8d4cd511357",
+      "ir_sha256": "fa5a4b15f65e454ef0ff70c81bc4d9b946111196609886ea3029a1a1ebbf8bc4",
+      "words": 24,
+      "samples": [
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 6013,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 6022,
+          "executable_sha256": "1704312432f1215908642960521ba2adc7051d48e77c395240e46486b8eba519",
+          "proofs": [
+            {
+              "prove_ns": 1177232000,
+              "proof_bytes": 2070816,
+              "proof_sha256": "5405e2e61553cfbe3845c001a9c35e0b16951d75600379957d28073923dd6c28",
+              "process_ns": 1276375625,
+              "verify_ns": 14352000,
+              "peak_rss_bytes": 689242112,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1292241375,
+              "proof_bytes": 2070816,
+              "proof_sha256": "5405e2e61553cfbe3845c001a9c35e0b16951d75600379957d28073923dd6c28",
+              "process_ns": 1394145416,
+              "verify_ns": 15361917,
+              "peak_rss_bytes": 689274880,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1176088667,
+              "proof_bytes": 2070816,
+              "proof_sha256": "5405e2e61553cfbe3845c001a9c35e0b16951d75600379957d28073923dd6c28",
+              "process_ns": 1275033083,
+              "verify_ns": 14658916,
+              "peak_rss_bytes": 689061888,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1347942292,
+              "proof_bytes": 2070816,
+              "proof_sha256": "5405e2e61553cfbe3845c001a9c35e0b16951d75600379957d28073923dd6c28",
+              "process_ns": 1457451375,
+              "verify_ns": 18470417,
+              "peak_rss_bytes": 689029120,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1234736687.5
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 393229,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 393238,
+          "executable_sha256": "07afca7b980efc62d3f90d3b4a1f3e37402e069e592d65b69fd30ad7ed9cdf83",
+          "proofs": [
+            {
+              "prove_ns": 1504656708,
+              "proof_bytes": 2043206,
+              "proof_sha256": "9dd43fa8420c3ac5ed30aace63d1fe4b7d51edc2c57ac65bc5cac55a7e7f25e4",
+              "process_ns": 1673769833,
+              "verify_ns": 14547417,
+              "peak_rss_bytes": 1204551680,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1518154333,
+              "proof_bytes": 2043206,
+              "proof_sha256": "9dd43fa8420c3ac5ed30aace63d1fe4b7d51edc2c57ac65bc5cac55a7e7f25e4",
+              "process_ns": 1767420667,
+              "verify_ns": 14753875,
+              "peak_rss_bytes": 1204748288,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1433583417,
+              "proof_bytes": 2043206,
+              "proof_sha256": "9dd43fa8420c3ac5ed30aace63d1fe4b7d51edc2c57ac65bc5cac55a7e7f25e4",
+              "process_ns": 1591725833,
+              "verify_ns": 13773083,
+              "peak_rss_bytes": 1204862976,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1879590459,
+              "proof_bytes": 2043206,
+              "proof_sha256": "9dd43fa8420c3ac5ed30aace63d1fe4b7d51edc2c57ac65bc5cac55a7e7f25e4",
+              "process_ns": 2089526917,
+              "verify_ns": 16315542,
+              "peak_rss_bytes": 1204895744,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1511405520.5
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 55,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "holdout": true,
+          "standalone_steps": 64,
+          "executable_sha256": "4da5deaaf2f09802e0814bcff00f19612852d04a90a059e4001b36a7501c6463",
+          "proofs": [
+            {
+              "prove_ns": 1137173500,
+              "proof_bytes": 1796364,
+              "proof_sha256": "f01d23a226e4c89ece0932f6a5bb7f22d75ed046a25d8f8032ef81d3aefa5e54",
+              "process_ns": 1235091000,
+              "verify_ns": 12051417,
+              "peak_rss_bytes": 679116800,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1251291541,
+              "proof_bytes": 1796364,
+              "proof_sha256": "f01d23a226e4c89ece0932f6a5bb7f22d75ed046a25d8f8032ef81d3aefa5e54",
+              "process_ns": 1357545833,
+              "verify_ns": 13368500,
+              "peak_rss_bytes": 679297024,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1177570125,
+              "proof_bytes": 1796364,
+              "proof_sha256": "f01d23a226e4c89ece0932f6a5bb7f22d75ed046a25d8f8032ef81d3aefa5e54",
+              "process_ns": 1276099583,
+              "verify_ns": 13262209,
+              "peak_rss_bytes": 679297024,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1321194542,
+              "proof_bytes": 1796364,
+              "proof_sha256": "f01d23a226e4c89ece0932f6a5bb7f22d75ed046a25d8f8032ef81d3aefa5e54",
+              "process_ns": 1424803458,
+              "verify_ns": 14990709,
+              "peak_rss_bytes": 679411712,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1214430833.0
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 196615,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "holdout": true,
+          "standalone_steps": 196624,
+          "executable_sha256": "ddcc8da6c2329611b50f2dd27fc32153807bb47eaf994975ec2bef4d291fea2e",
+          "proofs": [
+            {
+              "prove_ns": 1770434708,
+              "proof_bytes": 2060460,
+              "proof_sha256": "8a3d9809d01864e4fdcbdee5c2ad932fa3c4924fd674471a0b8fb35016dda5e1",
+              "process_ns": 1950534083,
+              "verify_ns": 15918084,
+              "peak_rss_bytes": 943046656,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1288028917,
+              "proof_bytes": 2060460,
+              "proof_sha256": "8a3d9809d01864e4fdcbdee5c2ad932fa3c4924fd674471a0b8fb35016dda5e1",
+              "process_ns": 1436579000,
+              "verify_ns": 14233375,
+              "peak_rss_bytes": 943357952,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1326731958,
+              "proof_bytes": 2060460,
+              "proof_sha256": "8a3d9809d01864e4fdcbdee5c2ad932fa3c4924fd674471a0b8fb35016dda5e1",
+              "process_ns": 1459999709,
+              "verify_ns": 16212292,
+              "peak_rss_bytes": 943292416,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1391945625,
+              "proof_bytes": 2060460,
+              "proof_sha256": "8a3d9809d01864e4fdcbdee5c2ad932fa3c4924fd674471a0b8fb35016dda5e1",
+              "process_ns": 1530494166,
+              "verify_ns": 17065083,
+              "peak_rss_bytes": 943144960,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1359338791.5
+        }
+      ]
+    },
+    {
+      "stage": "o2",
+      "rewrites": [
+        "o1-loop",
+        "o2"
+      ],
+      "base_sha256": "7fa101aa71fcf098b8d2dd07676939badf93d3e90629e10a044be8d4cd511357",
+      "ir_sha256": "3847c4567cc92d19ab2cbbc5318d50ccb958c94a4587ab80ec44b79959735db1",
+      "words": 28,
+      "samples": [
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 4013,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 4022,
+          "executable_sha256": "8529025a6af9b8ef6c3ac4af84504d6239014046b744fec8ce5061183a515d20",
+          "proofs": [
+            {
+              "prove_ns": 912700083,
+              "proof_bytes": 2083250,
+              "proof_sha256": "c789a9a178227bc46283826ee8c44f4195aa7fcf5f1446b821665a7ede40eeaf",
+              "process_ns": 1009741875,
+              "verify_ns": 14996084,
+              "peak_rss_bytes": 687915008,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1091832166,
+              "proof_bytes": 2083250,
+              "proof_sha256": "c789a9a178227bc46283826ee8c44f4195aa7fcf5f1446b821665a7ede40eeaf",
+              "process_ns": 1197149792,
+              "verify_ns": 17396416,
+              "peak_rss_bytes": 687931392,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 908660792,
+              "proof_bytes": 2083250,
+              "proof_sha256": "c789a9a178227bc46283826ee8c44f4195aa7fcf5f1446b821665a7ede40eeaf",
+              "process_ns": 1004486834,
+              "verify_ns": 14554708,
+              "peak_rss_bytes": 687980544,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1189303834,
+              "proof_bytes": 2083250,
+              "proof_sha256": "c789a9a178227bc46283826ee8c44f4195aa7fcf5f1446b821665a7ede40eeaf",
+              "process_ns": 1313854667,
+              "verify_ns": 16916417,
+              "peak_rss_bytes": 687996928,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1002266124.5
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 262157,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 262166,
+          "executable_sha256": "c84d4e470d74c5650f1e40c66cbc54b7ca9e36b371211daee2126d9e6476cb18",
+          "proofs": [
+            {
+              "prove_ns": 1503615583,
+              "proof_bytes": 2058346,
+              "proof_sha256": "2bf2b01fad382fb0f3e144236f8f9b45f2b2d30306609fd68397ae070b86460d",
+              "process_ns": 1679440750,
+              "verify_ns": 14116000,
+              "peak_rss_bytes": 1096187904,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1829304000,
+              "proof_bytes": 2058346,
+              "proof_sha256": "2bf2b01fad382fb0f3e144236f8f9b45f2b2d30306609fd68397ae070b86460d",
+              "process_ns": 1984505625,
+              "verify_ns": 16652334,
+              "peak_rss_bytes": 1095991296,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1448322125,
+              "proof_bytes": 2058346,
+              "proof_sha256": "2bf2b01fad382fb0f3e144236f8f9b45f2b2d30306609fd68397ae070b86460d",
+              "process_ns": 1590882458,
+              "verify_ns": 13911916,
+              "peak_rss_bytes": 1096089600,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1874257375,
+              "proof_bytes": 2058346,
+              "proof_sha256": "2bf2b01fad382fb0f3e144236f8f9b45f2b2d30306609fd68397ae070b86460d",
+              "process_ns": 2055322625,
+              "verify_ns": 17785791,
+              "peak_rss_bytes": 1096171520,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1666459791.5
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 41,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "holdout": true,
+          "standalone_steps": 50,
+          "executable_sha256": "030b6b3a6f7739425053cf7af9d2ddcc846b85b9452ce6dd7848b655e2fb343b",
+          "proofs": [
+            {
+              "prove_ns": 848271625,
+              "proof_bytes": 1954912,
+              "proof_sha256": "00798b7013a69a9e26bcf3fbe97d3937f126be51161e2acc5a0de65a366e34f5",
+              "process_ns": 938877458,
+              "verify_ns": 13123208,
+              "peak_rss_bytes": 679870464,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 880832333,
+              "proof_bytes": 1954912,
+              "proof_sha256": "00798b7013a69a9e26bcf3fbe97d3937f126be51161e2acc5a0de65a366e34f5",
+              "process_ns": 980544459,
+              "verify_ns": 14305459,
+              "peak_rss_bytes": 679723008,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 863833583,
+              "proof_bytes": 1954912,
+              "proof_sha256": "00798b7013a69a9e26bcf3fbe97d3937f126be51161e2acc5a0de65a366e34f5",
+              "process_ns": 967491792,
+              "verify_ns": 14366833,
+              "peak_rss_bytes": 679739392,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 937400041,
+              "proof_bytes": 1954912,
+              "proof_sha256": "00798b7013a69a9e26bcf3fbe97d3937f126be51161e2acc5a0de65a366e34f5",
+              "process_ns": 1051362959,
+              "verify_ns": 15975584,
+              "peak_rss_bytes": 679690240,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 872332958.0
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 131081,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "holdout": true,
+          "standalone_steps": 131090,
+          "executable_sha256": "6d9e9f0b088bfd2b14f334768099e343204a3c6ff38b32a02b4b17af64cda244",
+          "proofs": [
+            {
+              "prove_ns": 1719718708,
+              "proof_bytes": 2056226,
+              "proof_sha256": "6f5ea09b8bdaa6650e68240c90794de996e368f375e9eb56011b7a218ef9b813",
+              "process_ns": 1849046875,
+              "verify_ns": 15327250,
+              "peak_rss_bytes": 921665536,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1552576583,
+              "proof_bytes": 2056226,
+              "proof_sha256": "6f5ea09b8bdaa6650e68240c90794de996e368f375e9eb56011b7a218ef9b813",
+              "process_ns": 1673943500,
+              "verify_ns": 13208791,
+              "peak_rss_bytes": 921583616,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1617279375,
+              "proof_bytes": 2056226,
+              "proof_sha256": "6f5ea09b8bdaa6650e68240c90794de996e368f375e9eb56011b7a218ef9b813",
+              "process_ns": 1741111167,
+              "verify_ns": 16055375,
+              "peak_rss_bytes": 921714688,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1612842541,
+              "proof_bytes": 2056226,
+              "proof_sha256": "6f5ea09b8bdaa6650e68240c90794de996e368f375e9eb56011b7a218ef9b813",
+              "process_ns": 1743453708,
+              "verify_ns": 14749125,
+              "peak_rss_bytes": 921583616,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1615060958.0
+        }
+      ]
+    },
+    {
+      "stage": "power",
+      "rewrites": [
+        "o1-loop",
+        "o2",
+        "power"
+      ],
+      "base_sha256": "7fa101aa71fcf098b8d2dd07676939badf93d3e90629e10a044be8d4cd511357",
+      "ir_sha256": "44fc94cd20ece95934c342621285102970b6dee7933bcfb811c62772e0d27d5e",
+      "words": 102,
+      "samples": [
+        {
+          "input": 1000,
+          "reference_steps": 8011,
+          "steps": 422,
+          "holes": 1,
+          "builtins": {},
+          "value": "1186455801316998552436353814639304052132229156694150005755800560588816111555",
+          "standalone_steps": 431,
+          "executable_sha256": "2922cfa8bb5a37796128c9bdba6838e49203991f0e13fddafaa86ae4d89d1663",
+          "proofs": [
+            {
+              "prove_ns": 849337417,
+              "proof_bytes": 2155343,
+              "proof_sha256": "68f102448890ee5157b5c4b78a719926c0d774cda9bf0fcd27a8907d380448f9",
+              "process_ns": 940476667,
+              "verify_ns": 14735125,
+              "peak_rss_bytes": 680542208,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 933856209,
+              "proof_bytes": 2155343,
+              "proof_sha256": "68f102448890ee5157b5c4b78a719926c0d774cda9bf0fcd27a8907d380448f9",
+              "process_ns": 1035306541,
+              "verify_ns": 15759375,
+              "peak_rss_bytes": 680558592,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 872136167,
+              "proof_bytes": 2155343,
+              "proof_sha256": "68f102448890ee5157b5c4b78a719926c0d774cda9bf0fcd27a8907d380448f9",
+              "process_ns": 965404500,
+              "verify_ns": 15185125,
+              "peak_rss_bytes": 680329216,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 913501708,
+              "proof_bytes": 2155343,
+              "proof_sha256": "68f102448890ee5157b5c4b78a719926c0d774cda9bf0fcd27a8907d380448f9",
+              "process_ns": 1014358834,
+              "verify_ns": 16808292,
+              "peak_rss_bytes": 680493056,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 892818937.5
+        },
+        {
+          "input": 65536,
+          "reference_steps": 524299,
+          "steps": 702,
+          "holes": 1,
+          "builtins": {},
+          "value": "2016223961829514929165361172182344795414624876308588604711386770523593089312",
+          "standalone_steps": 711,
+          "executable_sha256": "7bb8568cc2237dc48ac351b8cf12f9e08f9a5d26c80c662189b7348c337f2a76",
+          "proofs": [
+            {
+              "prove_ns": 921251291,
+              "proof_bytes": 2096398,
+              "proof_sha256": "fa67e0bb098f679c9a745bc778466232c03e1e714be5ed8a701efbaae6d0cdd1",
+              "process_ns": 1019524584,
+              "verify_ns": 14369500,
+              "peak_rss_bytes": 681164800,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1167161708,
+              "proof_bytes": 2096398,
+              "proof_sha256": "fa67e0bb098f679c9a745bc778466232c03e1e714be5ed8a701efbaae6d0cdd1",
+              "process_ns": 1287711083,
+              "verify_ns": 15332375,
+              "peak_rss_bytes": 680853504,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 872856625,
+              "proof_bytes": 2096398,
+              "proof_sha256": "fa67e0bb098f679c9a745bc778466232c03e1e714be5ed8a701efbaae6d0cdd1",
+              "process_ns": 973373292,
+              "verify_ns": 14792166,
+              "peak_rss_bytes": 680935424,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1057717958,
+              "proof_bytes": 2096398,
+              "proof_sha256": "fa67e0bb098f679c9a745bc778466232c03e1e714be5ed8a701efbaae6d0cdd1",
+              "process_ns": 1185599375,
+              "verify_ns": 17149417,
+              "peak_rss_bytes": 680869888,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 989484624.5
+        },
+        {
+          "input": 7,
+          "reference_steps": 67,
+          "steps": 142,
+          "holes": 1,
+          "builtins": {},
+          "value": "543",
+          "holdout": true,
+          "standalone_steps": 151,
+          "executable_sha256": "4422b776695cf621a93edd00a76f235f744996a9bb84653a5618dc9ef07b6eeb",
+          "proofs": [
+            {
+              "prove_ns": 1196269625,
+              "proof_bytes": 2048462,
+              "proof_sha256": "9487bba948f477bad34acc1345fd2b56bd4e404678887193f1722aae9b1bce42",
+              "process_ns": 1293617958,
+              "verify_ns": 14675083,
+              "peak_rss_bytes": 679591936,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1326409708,
+              "proof_bytes": 2048462,
+              "proof_sha256": "9487bba948f477bad34acc1345fd2b56bd4e404678887193f1722aae9b1bce42",
+              "process_ns": 1445025417,
+              "verify_ns": 14906375,
+              "peak_rss_bytes": 679542784,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1273832833,
+              "proof_bytes": 2048462,
+              "proof_sha256": "9487bba948f477bad34acc1345fd2b56bd4e404678887193f1722aae9b1bce42",
+              "process_ns": 1375577917,
+              "verify_ns": 16567875,
+              "peak_rss_bytes": 679559168,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1288408792,
+              "proof_bytes": 2048462,
+              "proof_sha256": "9487bba948f477bad34acc1345fd2b56bd4e404678887193f1722aae9b1bce42",
+              "process_ns": 1393503042,
+              "verify_ns": 16009208,
+              "peak_rss_bytes": 679608320,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1281120812.5
+        },
+        {
+          "input": 32767,
+          "reference_steps": 262147,
+          "steps": 622,
+          "holes": 1,
+          "builtins": {},
+          "value": "3433372613158289467393132780474666164549916772016909948589463753774873029317",
+          "holdout": true,
+          "standalone_steps": 631,
+          "executable_sha256": "c86b6f6356f5e572360a75294785eb2b2f3f5fb22a0429df8b7bfb57eeb8b33a",
+          "proofs": [
+            {
+              "prove_ns": 1412604375,
+              "proof_bytes": 2134265,
+              "proof_sha256": "101910a62ffeb86ce84f2a661479b990ca556204b7ff73da0310b7917049449e",
+              "process_ns": 1506602958,
+              "verify_ns": 14813959,
+              "peak_rss_bytes": 680968192,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1430065042,
+              "proof_bytes": 2134265,
+              "proof_sha256": "101910a62ffeb86ce84f2a661479b990ca556204b7ff73da0310b7917049449e",
+              "process_ns": 1521209334,
+              "verify_ns": 14343208,
+              "peak_rss_bytes": 680820736,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1506674959,
+              "proof_bytes": 2134265,
+              "proof_sha256": "101910a62ffeb86ce84f2a661479b990ca556204b7ff73da0310b7917049449e",
+              "process_ns": 1608938584,
+              "verify_ns": 16605958,
+              "peak_rss_bytes": 680574976,
+              "profile": "official-live-cairo-canonical-small"
+            },
+            {
+              "prove_ns": 1670512458,
+              "proof_bytes": 2134265,
+              "proof_sha256": "101910a62ffeb86ce84f2a661479b990ca556204b7ff73da0310b7917049449e",
+              "process_ns": 1772298833,
+              "verify_ns": 17869250,
+              "peak_rss_bytes": 680820736,
+              "profile": "official-live-cairo-canonical-small"
+            }
+          ],
+          "prove_ns": 1468370000.5
+        }
+      ]
+    }
+  ],
+  "proving": {
+    "backend": "cpu",
+    "product": "d37494a08501a9e343879c92458c786584403d50e6d0f9ee6e190abbbd7aae7d",
+    "oracle": "3ba4ebf691f68a5776b37f8300cd702c2bd2feeafad85689acbf8ed518afee66",
+    "driver": "97de423073372ee5e397c261e7c1ebbeb41c5b68924d77dc3de072e9de703b51",
+    "profile": "4fc5522aa836070fb79c5667850e74c2765d4e7aeef9dc1b8e85fcb47b6d1317",
+    "adapter": "57cef2b6ed7685342ff12e2032ccaefa300cd2c487b5d7ff924991bd0a7cda0a",
+    "trials": 4,
+    "workers": "6"
+  },
+  "holdout_inputs": [
+    7,
+    32767
+  ]
+}
