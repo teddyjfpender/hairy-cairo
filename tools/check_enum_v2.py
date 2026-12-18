@@ -164,14 +164,21 @@ def compare(args, work, src, entries=None, stock=None):
 
 def refusals(args, work, src):
     out, cert = work / "existing.json", work / "rejected.json"
+    entries, meta = work / "entry-costs.json", work / "rejected-meta.json"
+    entries.write_text("{}")
     out.write_text("preserve")
     for compiler in (args.hs, args.rust):
         for claims in ("baseline", "registry"):
             run(compiler, "compile-sierra", src, "-o", out, "--cert-v1", cert,
                 "--claims", claims, refuse=True)
+        # A metered constrained request with all v1 prerequisites must
+        # still refuse unproved extensions, including an empty cost map.
+        run(compiler, "compile-sierra", src, "-o", out, "--cert-v1", cert,
+            "--claims", "registry", "--entry-costs", entries, "--gas-meta", meta,
+            refuse=True)
     run(args.hs, "compile-sierra", src, "-o", out, "--cert", cert, refuse=True)
     run(args.hs, "cert-casm", src, work / "result.json", "-o", cert, refuse=True)
-    if cert.exists() or out.read_text() != "preserve":
+    if cert.exists() or meta.exists() or out.read_text() != "preserve" or entries.read_text() != "{}":
         raise ValueError("unproved enum_match_v2 certificate request wrote an artifact")
 
 
