@@ -34,7 +34,7 @@ module HairyCairo.Opt.O2.Loop
   , inlineReportJson
   ) where
 
-import Control.Monad (foldM, forM, forM_, unless, when)
+import Control.Monad (foldM, forM, forM_, guard, unless, when)
 import Data.Aeson (Value (..), object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -1208,6 +1208,55 @@ boundFusions p l = do
             | otherwise = go (Set.insert q seen) (fromMaybe [] (Map.lookup q (lSuccs l)) <> rest)
        in go Set.empty (fromMaybe [] (Map.lookup pc0 (lSuccs l)))
 
+-- An array cursor loop can have more entry copies than useful work on
+-- its empty path. Compare the arguments first, with the empty return
+-- in fallthrough. On the taken edge rebuild the same relative frame
+-- including the difference cell. This spends one copy once on a
+-- nonempty traversal, saves all entry copies and a jump on an empty
+-- one, and adds no holes or per-element work. The only relocated inputs
+-- are argument cells, with no hints, writes or other incoming edges.
+deferFrame :: Loop -> [Instr] -> Maybe [Int] -> [(Maybe Int, NInstr)]
+           -> Maybe [(Maybe Int, NInstr)]
+deferFrame l g chain code = do
+  guard (null (lPre l) && length g >= 2)
+  args <- mapM argCopy g
+  let width = length args
+      atFrame (Cell FP x) | x < -2 = Just (Cell FP x)
+      atFrame (Cell AP x) | x < 0 && x >= -width = Just (args !! (x + width))
+      atFrame _ = Nothing
+  (Just _, NInstr (Instr (BAssert a (RBin OAdd (Cell AP 0) (DCell b))) True []) Nothing)
+    : (br, NInstr (Instr (BJnz (DImm _) (Cell AP (-1))) False []) (Just body))
+    : (Just ex, NInstr (Instr (BJump (DImm _) True) False []) (Just finish))
+    : rest <- pure code
+  guard (body == lBody l && ex == lExit l)
+  guard (not (any ((== Just ex) . niTarget . snd) rest))
+  guard (case rest of (Just c, _) : _ -> c == body; _ -> False)
+  result <- chain
+  guard (not (null result) && head result == finish)
+  let end = take (length result) (dropWhile ((/= Just finish) . fst) rest)
+  guard (map fst end == map Just result)
+  NInstr (Instr BRet False []) Nothing <- pure (snd (last end))
+  outs <- forM (zip [1..] (init end)) $ \(k, (_, ni)) -> do
+    guard (niTarget ni == Nothing)
+    src <- case niInstr ni of
+      Instr (BAssert (Cell AP 0) (RCell (Cell AP x))) True []
+        | x + k < 0 -> atFrame (Cell AP (x + k))
+      i -> argCopy i
+    pure (Nothing, push src)
+  x <- atFrame a
+  y <- atFrame b
+  let test = Instr (BAssert x (RBin OAdd (Cell AP 0) (DCell y))) True []
+      branch = Instr (BJnz (DImm 0) (Cell AP (-1))) False []
+      glue' = zip (Just ex : repeat Nothing) (map (\i -> NInstr i Nothing) g)
+  pure ([(Just (lEntry l), NInstr test Nothing), (br, NInstr branch (Just ex))]
+        <> outs <> [(Nothing, snd (last end))]
+        <> glue' <> [(Nothing, push (Cell AP (-width - 1)))] <> rest)
+  where
+    argCopy (Instr (BAssert (Cell AP 0) (RCell c@(Cell FP x))) True [])
+      | x < -2 = Just c
+    argCopy _ = Nothing
+    push c = NInstr (Instr (BAssert (Cell AP 0) (RCell c)) True []) Nothing
+
 build :: Prog -> O2Options -> Loop -> Map.Map Int Repl -> [Fuse] -> P (Loop, [(Maybe Int, NInstr)], Value)
 build p opts l consts0 fuses = do
   let consts = Map.union consts0 (Map.fromList [(fuA f, RLoc (OldAp (fuX f))) | f <- fuses])
@@ -1268,10 +1317,12 @@ build p opts l consts0 fuses = do
       -- labelled with the header's pc; the header itself is then reached only by fallthrough)
       preCode = [(Just pc, NInstr i (targetOf pc i)) | pc <- lPre l, Just i <- [Map.lookup pc (pMap p)]]
       unlabelHeader = if null (lPre l) || null g then id else map (\(lab, n) -> (if lab == Just (lHeader l) then Nothing else lab, n))
-      code = preCode <> glueCode <> unlabelHeader code0
+      deferred = deferFrame l g exitChain code0
+      code = fromMaybe (preCode <> glueCode <> unlabelHeader code0) deferred
       witness =
         object
           [ "header_pc" .= lHeader l
+          , "deferred_frame" .= maybe False (const True) deferred
           , "back_edge_pc" .= lBack l
           , "k_old" .= lKOld l
           , "k_new" .= plKNew pl

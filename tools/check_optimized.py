@@ -488,6 +488,69 @@ def check_portfolio(args, work, env):
           "two invalid ceilings and two wrong return assertions rejected")
 
 
+def check_deferred_frame(args, work):
+    """Exercise empty and nonempty traversals and corrupt each entry path."""
+    root = work / "deferred-frame"
+    root.mkdir()
+    src = root / "program.cairo"
+    src.write_text("""#[inline(never)]
+fn copy(mut src: Span<felt252>, mut dst: Array<felt252>) -> Array<felt252> {
+    match src.pop_front() {
+        Some(x) => {
+            dst.append(*x);
+            copy(src, dst)
+        },
+        None => dst,
+    }
+}
+fn main(n: felt252) -> felt252 {
+    let mut data = array![];
+    if n != 0 {
+        data.append(n);
+        data.append(n + 1);
+        data.append(n + 7);
+    }
+    let result = copy(data.span(), array![5]);
+    let mut total = 0;
+    for x in result { total += x; }
+    total
+}
+""")
+    base, o1, before, after, result, proof = [root / n for n in
+        ("base", "o1", "base.ir", "o1.ir", "o2.ir", "o2.cert")]
+    invoke(args.oracle, "compile", src, "--no-gas", "-o", base)
+    invoke(args.opt, base, "-o", o1, "--no-gas", "--range", "off", "--cert", root / "trace")
+    for source, ir in ((base, before), (o1, after)):
+        invoke(args.runner, "casm", source, "-o", ir)
+    invoke(args.check, "o1-loop", before, after)
+    invoke(args.o2, after, "--sierra", o1, "--checker", args.check, "-o", result, "--cert", proof)
+    invoke(args.check, "casm-o2", after, result, proof)
+    used = [x["function"] for x in json.loads(proof.read_bytes())["loops"]
+            if x["applied"] and x["witness"].get("deferred_frame")]
+    if not any(f.endswith("::copy") for f in used):
+        raise ValueError("deferred-frame regression did not optimize copy")
+    for n in (0, 1, 9, 2**200 + 7):
+        a = json.loads(invoke(args.runner, "run", base, "--arg", str(n)))
+        b = json.loads(invoke(args.runner, "run", o1, "--casm", result, "--arg", str(n)))
+        expected = [str(5 if n == 0 else 13 + 3*n)]
+        if (a["status"] != "success" or a["values"] != expected
+                or any(a[k] != b[k] for k in ("status", "values", "builtins", "gas_counter"))
+                or a["steps"] <= b["steps"] or a["memory_holes"] < b["memory_holes"]):
+            raise ValueError(f"deferred frame changed output or failed to improve n={n}")
+    original = result.read_bytes()
+    for i in (2, 5):
+        mutated = json.loads(original)
+        start = next(f["entry"] for f in mutated["functions"] if f["name"].endswith("::copy"))
+        pc = next(j for j, ins in enumerate(mutated["instructions"]) if ins["pc"] == start) + i
+        # First return push (empty), then first frame push (nonempty).
+        source = mutated["instructions"][pc]["body"]["AssertEq"]["b"]["Deref"]
+        source["offset"] += 1
+        altered = root / "altered.ir"
+        altered.write_text(json.dumps(mutated))
+        invoke(args.check, "casm-o2", after, altered, proof, success=False)
+    print("deferred frame: 4 faster VM pairs including zero, 2 entry-path alterations rejected")
+
+
 def check_proposals(args, work):
     # Seed 1000 used to lose a carried value across a call with unknown AP
     # change. Seed 1032 has different references reaching a common merge.
@@ -586,6 +649,7 @@ def main():
         invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)
         reject_changes(args.hc, env, work, args.target)
         check_proposals(args, work)
+        check_deferred_frame(args, work)
         check_merge_bundle(args, work, env)
         check_ledger_bundle(args, work, env)
         check_wide_bundle(args, work, env)

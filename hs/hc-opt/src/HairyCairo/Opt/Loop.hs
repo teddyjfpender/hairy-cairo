@@ -117,11 +117,31 @@ rewrite mode p body@(Body f ss)
   | not (any (selfCallees p (fnId f)) ss) = (p, (body, Nothing))
   | otherwise = case plan p body of
       Left why -> (p, (body, Just (LoopOutcome name (Left why) 0)))
-      Right pl ->
-        let (p', body', obligation) = build mode p body pl
-         in (p', (body', Just (LoopOutcome name (Right obligation) (length (plStores pl)))))
+      Right pl
+        | mode == EntryStores && not (null (plStores pl)) && not (cheapGuard p ss) ->
+            (p, (body, Just (LoopOutcome name (Left "no cheap loop guard before entry work") 0)))
+        | otherwise ->
+            let (p', body', obligation) = build mode p body pl
+             in (p', (body', Just (LoopOutcome name (Right obligation) (length (plStores pl)))))
   where
     name = functionName p (fnId f)
+
+-- Entry stores incur a fixed step cost even on a zero-trip call. O2 can
+-- usually recover those steps by rotating a cheap initial guard. When
+-- substantial work (division, another call, etc.) precedes the first
+-- branch, that path is unavailable. Leave such recurrences unchanged
+-- unless the caller requested peeling, which has no entry copy cost.
+cheapGuard :: Program -> [Statement] -> Bool
+cheapGuard p = go
+  where
+    go (Invoke (Invocation l _ bs) : rest)
+      | length bs > 1 = True
+      | libfuncGeneric p l `elem`
+          [ "disable_ap_tracking", "const_as_immediate", "dup", "rename", "drop"
+          , "snapshot_take", "struct_construct", "struct_deconstruct", "store_temp"
+          , "felt252_sub", "felt252_add", "upcast", "unwrap_non_zero"
+          ] = go rest
+    go _ = False
 
 data Plan = Plan
   { plSites :: ![Int]
