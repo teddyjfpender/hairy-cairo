@@ -25,6 +25,7 @@ library
     HairyCairo.Opt.O2.Certificate
     HairyCairo.Opt.O2.Driver
     HairyCairo.Opt.O2.Loop
+    HairyCairo.Opt.O2.Power
     HairyCairo.Opt.Range
     HairyCairo.Opt.Repr
     HairyCairo.Opt.Repr.Analysis
@@ -67,3 +68,9 @@ test-suite hc-opt-test
   main-is:        Main.hs
   other-modules:  CasmVm O2Check Fuzz Gate
   build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core, hc-sierra, aeson, bytestring, directory, process
+
+executable hc-power
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Power.hs
+  build-depends:  base, hc-opt, hc-sierra, aeson, bytestring, directory, process

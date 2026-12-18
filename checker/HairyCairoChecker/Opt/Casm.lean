@@ -142,6 +142,7 @@ def single (j : Json) : Except String (String × Json) := do
 def parseCell (j : Json) : Except String CellR := do
   let r ← j.getObjValAs? String "register"
   let off ← j.getObjValAs? Int "offset"
+  unless -32768 ≤ off && off < 32768 do throw "CASM cell offset outside i16"
   match r with
   | "AP" => pure ⟨.ap, off⟩
   | "FP" => pure ⟨.fp, off⟩
@@ -166,7 +167,10 @@ def parseRes (j : Json) : Except String ResO := do
   | ("Deref", c) => pure (.cell (← parseCell c))
   | ("DoubleDeref", xs) =>
     match ← xs.getArr? with
-    | #[c, k] => pure (.dd (← parseCell c) (← k.getInt?))
+    | #[c, k] => do
+      let off ← k.getInt?
+      unless -32768 ≤ off && off < 32768 do throw "CASM indirect offset outside i16"
+      pure (.dd (← parseCell c) off)
     | _ => throw "DoubleDeref"
   | ("Immediate", x) => pure (.imm (← parseHexInt (← x.getStr?)))
   | ("BinOp", b) =>

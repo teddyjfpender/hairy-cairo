@@ -19,6 +19,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   `hc-cert/casm-o2/v0` certificate (`hc-o2`) for the O2 rewrite of upstream's CASM
   (`HairyCairoChecker/Opt/O2.lean`). In the certificate form above, its `inputs.casm` and
   `inputs.optimised` are read relative to the certificate.
+* `hc-check casm-power <sierra> <old> <new> <cert>` checks an unmetered power rewrite.
 * `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:
   every loop function of the CASM upstream emits for O1's Sierra against the tail-recursive
   function upstream emits for the original Sierra (`HairyCairoChecker/Opt/O1.lean`).
@@ -142,6 +143,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
+        | hc-check casm-power <sierra> <old> <new> <cert> \
         | hc-check o1-loop <upstream casm> <o1 casm> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
         | hc-check type-sizes <sierra>"
@@ -153,6 +155,10 @@ def main (args : List String) : IO UInt32 := do
         IO.println (Json.mkObj (sized.map fun (k, n) => (k, Json.num n))).compress
         return 0
       | .error e => IO.eprintln s!"{s}: {e}"; return 1
+    | ["casm-power", s, old, new, cert] =>
+      match Opt.Power.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["o1-loop", base, o1] =>
       match Opt.checkO1 (← readJson base) (← readJson o1) with
       | .ok summary => IO.println s!"{o1}: {summary}"; return 0

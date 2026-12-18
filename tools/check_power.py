@@ -1,0 +1,235 @@
+"""Differential tests of unmetered CASM optimisations and independent checker replay."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+import json
+from pathlib import Path
+from random import Random
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIME = (1 << 251) + 17 * (1 << 192) + 1
+HOLDOUTS = {
+    "biased": """
+        fn main(n: felt252) -> felt252 {
+            let mut i = 0;
+            let mut x = 3;
+            while i != n {
+                x = x * 9 + 4;
+                i += 1;
+            }
+            x
+        }""",
+    "coupled": """
+        fn main(n: felt252) -> (felt252, felt252) {
+            let mut a = 11;
+            let mut b = 5;
+            let mut i = n;
+            while i != 0 {
+                let t = a * 2 + b * 3;
+                b = a + b * 5;
+                a = t;
+                i -= 1;
+            }
+            (a,b)
+        }""",
+    "shifted": """
+        fn main(n: felt252) -> felt252 {
+            let mut i = 0;
+            let mut x = 13;
+            while i != n {
+                x = 7 * x + i;
+                i += 1;
+            }
+            x
+        }""",
+    "tri": """
+        fn main(n: u32) -> (felt252, felt252, felt252) {
+            let mut a: felt252 = 2;
+            let mut b: felt252 = 3;
+            let mut c: felt252 = 5;
+            for _ in 0..n {
+                let t = a + b + c;
+                a = b;
+                b = c;
+                c = t;
+            }
+            (a,b,c)
+        }""",
+    "nonlinear": """
+        fn main(n: felt252) -> felt252 {
+            let mut i = 0;
+            let mut x = 2;
+            while i != n {
+                x = x * x + 42;
+                i += 1;
+            }
+            x
+        }""",
+}
+
+
+def run(*cmd, expect=0):
+    p = subprocess.run(cmd, capture_output=True, timeout=45)
+    if p.returncode != expect:
+        raise RuntimeError(f"expected exit {expect} from {cmd}, got {p.returncode}: "
+                           f"{(p.stdout + p.stderr).decode(errors='replace')[:1000]}")
+    return p.stdout
+
+
+def mutate(check, paths, temp):
+    """Mutate one item per invocation, starting from a fresh accepted witness."""
+    _, old, new, proof = [json.loads(p.read_bytes()) for p in paths]
+    count = 0
+
+    def reject(idx, *path):
+        nonlocal count
+        data = deepcopy([None, old, new, proof][idx])
+        cur = data
+        for key in path[:-2]:
+            cur = cur[key]
+        if cur[path[-2]] == path[-1]:
+            raise ValueError(f"unchanged control {path}")
+        cur[path[-2]] = path[-1]
+        temp.write_text(json.dumps(data))
+        xs = list(paths)
+        xs[idx] = temp
+        run(check, "casm-power", *xs, expect=1)
+        count += 1
+
+    for key, value in (("width", 3), ("counter", -2), ("live", [1]), ("stride", -1),
+                       ("slots", [[0, 0]]), ("update_instructions", 1), ("function", "?")):
+        reject(3, "loops", 0, key, value)
+    reject(3, "loops", proof["loops"] * 2)
+    reject(3, "loops", [])
+    for side in (1, 2):
+        reject(side, "functions", 1, "entry", 0)
+        reject(side, "functions", 1, "returns", 0)
+        reject(side, "instructions", 0, "pc", 1)
+        reject(side, "instructions", 0, "body", "AssertEq", "b", "Immediate", "0x99")
+        reject(side, "instructions", 0, "hints", [{"AllocSegment": {}}])
+        reject(side, "code_size", 0)
+        # The gas field is optional in documents emitted by hc-o2.
+        obj = deepcopy(old if side == 1 else new)
+        obj["gas"] = True
+        temp.write_text(json.dumps(obj))
+        xs = list(paths)
+        xs[side] = temp
+        run(check, "casm-power", *xs, expect=1)
+        count += 1
+
+    # Derive instruction indices from the document so these checks do not
+    # depend on the order of matrix entries or instruction word sizes.
+    ins = new["instructions"]
+    call = next(i for i, v in enumerate(ins) if "Call" in v["body"])
+    reject(2, "instructions", call, "body", "Call", "target", "Immediate", "0x1")
+    digit = next(i for i, v in enumerate(ins) if v["hints"])
+    hint = ("instructions", digit, "hints", 0, "DivMod")
+    reject(2, *hint, "quotient", "offset", 0)
+    reject(2, *hint, "remainder", "register", "FP")
+    reject(2, *hint, "lhs", "Deref", "offset", -1)
+    reject(2, *hint, "rhs", "Immediate", "0x3")
+    reject(2, "instructions", digit, "hints", [])
+    last = max(i for i, v in enumerate(ins) if "Jnz" in v["body"])
+    reject(2, "instructions", last, "body", "Jnz", "condition", "offset", -1)
+    reject(2, "instructions", last, "body", "Jnz", "jump_offset", "Immediate", "-0x1")
+    for i in range(digit, last):
+        reject(2, "instructions", i, "inc_ap", not ins[i]["inc_ap"])
+    for i in range(digit - 8, last):
+        rhs = ins[i]["body"].get("AssertEq", {}).get("b", {})
+        if "Immediate" in rhs:
+            reject(2, "instructions", i, "body", "AssertEq", "b", "Immediate", "0x123456")
+        if "BinOp" in rhs:
+            op = rhs["BinOp"]["op"]
+            reject(2, "instructions", i, "body", "AssertEq", "b", "BinOp", "op",
+                   "Add" if op == "Mul" else "Mul")
+    return count
+
+
+def fib(n):
+    if not n:
+        return 0, 1
+    a, b = fib(n // 2)
+    c, d = a * (2 * b - a) % PRIME, (a * a + b * b) % PRIME
+    return (d, (c + d) % PRIME) if n % 2 else (c, d)
+
+
+def evaluate(bins, tmp, name):
+    oracle, vm, check, opt, o2, power = bins
+    here = tmp / name
+    here.mkdir()
+    src = ROOT / f"bench/o1/workloads/{name}.cairo"
+    if name in HOLDOUTS:
+        src = here / f"{name}.cairo"
+        src.write_text(HOLDOUTS[name])
+    base, s, orig, first, old, new, proof = [
+        here / k for k in ("base", "s", "orig", "o1", "o2", "new", "proof")]
+    run(oracle, "compile", "--no-gas", src, "-o", base)
+    run(opt, base, "-o", s, "--cert", here / "o1.cert", "--loop", "stores", "--range", "off")
+    run(vm, "casm", base, "-o", orig)
+    run(vm, "casm", s, "-o", first)
+    run(check, "o1-loop", orig, first)
+    run(o2, first, "-o", old, "--cert", here / "o2.cert", "--sierra", s, "--checker", check)
+    run(check, "casm-o2", first, old, here / "o2.cert")
+    cmd = [power, s, old, "-o", new, "--cert", proof, "--checker"]
+    if name in ("nonlinear", "pedersen_chain", "poseidon_chain"):
+        run(*cmd, check, expect=3)
+        if new.exists() or proof.exists():
+            raise RuntimeError("unsupported candidate escaped")
+        return 0, 0, 0
+    run(*cmd, "true", expect=3)
+    if new.exists() or proof.exists():
+        raise RuntimeError("accepted an empty checker verdict")
+    run(*cmd, check)
+    run(check, "casm-power", s, old, new, proof)
+
+    def execute(n, optimized):
+        args = ["--casm", new] if optimized else []
+        result = json.loads(run(vm, "run", s if optimized else base, "--arg", str(n), *args))
+        if result["status"] != "success" or result["gas"]:
+            raise ValueError(f"bad result on {name}({n}): {result}")
+        return [int(v) for v in result["values"]], result["steps"]
+
+    small = [0, 1, 2, 3, 4, 7, 9, 11, 15, 24, 25, 32, 49, 51, 63, 64, 99, 100, 101,
+             200, 255, 256, 500, 1000, 1001, 1024, 5000, 12001]
+    for n in small:
+        ref, a = execute(n, False)
+        got, b = execute(n, True)
+        if ref != got:
+            raise ValueError(f"{name}({n}): {ref} != {got}")
+        if n == 1000 and name in ("fib", "felt_loop") and b * 4 >= a:
+            raise ValueError(f"lost expected speedup on {name}: {b} vs {a}")
+    big = []
+    if name in ("felt_loop", "fib"):
+        rng = Random(211023)
+        big = [(1 << i) + j for i in (16, 31, 32, 55, 192, 196, 250, 251) for j in (-1, 0, 1)]
+        big.extend([PRIME - (1 << 192), PRIME - (1 << 192) - 1, PRIME - (1 << 196), PRIME - 1,
+                    PRIME - 2, PRIME - 5, PRIME - 10, (1 << 251) + (1 << 196), (1 << 251) + (1 << 196) + 100])
+        big.extend(rng.randrange(PRIME) for _ in range(20))
+        if name == "fib":
+            big = [x for x in big if x < (1 << 32)]
+        for n in big:
+            ref = fib(n)[0] if name == "fib" else ((pow(3, n, PRIME) - 1 - 2 * n) * pow(4, -1, PRIME)) % PRIME
+            got, _ = execute(n, True)
+            if got != [ref]:
+                raise ValueError(f"{name}({n}): expected {ref}, got {got}")
+    count = mutate(check, (s, old, new, proof), here / "edit") if name == "biased" else 0
+    return len(small), len(big), count
+
+
+def main():
+    if len(sys.argv) != 7:
+        sys.exit("check_power.py ORACLE O2_RUN CHECK OPT O2 POWER")
+    bins = [Path(s).resolve() for s in sys.argv[1:]]
+    names = [*HOLDOUTS, "fib", "felt_loop", "pedersen_chain", "poseidon_chain"]
+    with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(4) as pool:
+        counts = [sum(xs) for xs in zip(*pool.map(lambda name: evaluate(bins, Path(tmp), name), names))]
+        print(f"power: {counts[0]} differential VM runs, {counts[1]} full-width checks, "
+              f"{counts[2]} mutations rejected, 3 unsupported loops refused")
+
+
+if __name__ == "__main__":
+    main()

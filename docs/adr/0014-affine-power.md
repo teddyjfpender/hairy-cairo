@@ -1,6 +1,6 @@
 # 0014 Checked binary powering for field loops
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 
 ## Context
@@ -23,6 +23,22 @@ the modulus to the trip count. Limit the number of digits and compare the high
 digit and lower bits with the field modulus. Keep the proof of this bound and the
 binary iteration law in the Lean specification. Document the lift from concrete
 instructions to that model as part of the checker trust boundary.
+
+`hc-check casm-power` takes Sierra, input and output `o2-casm/v0` documents and
+the witness. All cell and double-dereference offsets in this IR must fit the
+signed 16-bit CASM representation. The verifier checks the order of functions,
+entry metadata, return widths, direct-call relocation and the code of each
+unchanged function. It permits explicit dead slots in the initial frame only
+when the old body and both return paths never read them. It checks the new
+frame for reads of unassigned cells, including operands that would cancel in
+the symbolic algebra. A program containing `GasBuiltin` is ineligible.
+
+The verifier relies on the supplied old document being the valid lowering of
+the supplied Sierra with the indicated function boundaries. As for the O2
+checker, execution respects the return-cell ABI and distinct memory segments.
+The proofs cover the digit and iteration laws and algebraic identities. The
+decoder, the interpretation of the instruction template and the correspondence
+between these laws and the VM remain part of the trusted lift.
 
 ## Consequences
 

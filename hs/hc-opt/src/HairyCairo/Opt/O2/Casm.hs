@@ -51,7 +51,7 @@ data DoI = DCell !Cell | DImm !Integer
   deriving stock (Eq, Show)
 
 data Op = OAdd | OMul
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Ord, Show)
 
 -- | @ResOperand@.
 data Res = RCell !Cell | RDD !Cell !Int | RImm !Integer | RBin !Op !Cell !DoI
