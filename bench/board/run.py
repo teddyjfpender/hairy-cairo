@@ -11,7 +11,8 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
   hairy      o1, then hc-o2 (O2) with certified-or-refuse: hc-o2's output is checked by
              `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
              checker accepts (or nothing is rewritten). Only accepted output is scored.
-  hairy_strict  as hairy, but O1 is used only where `hc-check o1-loop` accepts it
+  hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
+  Both pipelines try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
 
@@ -20,9 +21,9 @@ of its differential set, or the script aborts. In the metered mode, the O2 step 
 consumed equal to O1's (gas-exact, measured), and each row records the composed gas relation.
 
 Usage (repository root):  python3 -I bench/board/run.py [--only SUBSTR]... [--jobs N] [--mode M]
-Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC_OPT, HC_O2, HC_CHECK, C0_PYTHON,
+Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC_OPT, HC_O2, HC_POWER, HC_UNROLL, HC_CHECK, C0_PYTHON,
 UPSTREAM_CORELIB, FORK_CORELIB) and BOARD_WORK (scratch directory).
-Writes bench/board/results.json and bench/board/BOARD.md (unless --only is given).
+Writes bench/board/results.json and bench/board/BOARD.md (unless --only or --mode is given).
 """
 
 import argparse
@@ -119,7 +120,12 @@ def discover():
 
 
 def show(cmd):
+    # Record portable commands even when the binaries were copied aside
+    # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
+    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
+        if path := os.environ.get(key):
+            text = text.replace(path, "$" + key)
     if C0_PYTHON:
         text = text.replace(C0_PYTHON, "$C0_PYTHON")
     return text.replace(f"{REPO}/", "").replace(str(Path.home()), "~")
@@ -214,7 +220,7 @@ def one(name, prog, mode, tools):
     except (Failed, FileNotFoundError) as e:
         row["notes"].append(f"fork: {e}")
 
-    def agrees(sierra, casm=None):
+    def agrees(sierra, casm=None, *, preserve_gas=False):
         """The candidate returns upstream's status and values on every input (o2-run)."""
         for a in inputs:
             cmd = [O2_RUN, "run", sierra, *(["--casm", casm] if casm else []), *argv(a), *gas_args(mode)]
@@ -222,6 +228,10 @@ def one(name, prog, mode, tools):
                 r = shape(jline(sh(cmd)))
             except Failed as e:
                 return f"{a}: {e}"
+            if preserve_gas and mode == "metered":
+                original = shape(jline(sh([O2_RUN, "run", sierra, *argv(a), *gas_args(mode)])))
+                if r.get("gas_consumed") != original.get("gas_consumed"):
+                    return f"{a}: O2 changed gas consumption"
             if not same(r, ref[tuple(a)]):
                 return f"{a}: {r['status']} {r['values']} != {ref[tuple(a)]['status']} {ref[tuple(a)]['values']}"
         return None
@@ -256,21 +266,52 @@ def one(name, prog, mode, tools):
         "loops": (o1_report or {}).get("loops", []),
         "config": o1_cmd and show(o1_cmd),
     }
+    # O1 can still be measured even when the IR exporter refuses a program.
+    arms["o1"] = shape(jline(sh([O2_RUN, "run", o1, *argv(prog["ref"]), *gas_args(mode)])))
     # upstream's CASM (o1-loop's reference) and O1's CASM
     try:
         sh([O2_RUN, "casm", *gas, base, "-o", w / "base.casm.json"])
     except Failed as e:
         row["o2"] = {"status": "unsupported", "reason": f"o2-run casm: {e}"}
-        arms["hairy"] = arms["hairy_strict"] = arms["o1"] = arms["upstream"]
+        arms["hairy"] = arms["o1"]
+        arms["hairy_strict"] = arms["upstream"]
+        row["o1"]["o1_loop"] = "no executable reference"
         row["arms"] = arms
         return finish(row, prog, mode, ref)
     o1_casm = w / "o1.casm.json" if o1_applied else w / "base.casm.json"
     if o1_applied:
         chk = sh([HC_CHECK, "o1-loop", w / "base.casm.json", o1_casm], ok=(0, 1))
         row["o1"]["o1_loop"] = verdict(chk)
+        if chk.returncode != 0 and row["o1"]["o1_loop"].startswith("accepted"):
+            raise SystemExit(f"{name}: nonzero O1 checker status on positive verdict")
     else:
         row["o1"]["o1_loop"] = "not applicable"
-    arms["o1"] = shape(jline(sh([O2_RUN, "run", o1, *argv(prog["ref"]), *gas_args(mode)])))
+
+    def checked_pass(stage, sierra, casm, record, tag, before):
+        if mode != "unmetered":
+            return casm, before
+        output, cert = w / f"{tag}.{stage}.casm.json", w / f"{tag}.{stage}.cert.json"
+        cmd = [tools[stage], sierra, casm, "-o", output, "--cert", cert, "--checker", HC_CHECK]
+        candidate = sh(cmd, ok=(0, 3))
+        if candidate.returncode == 3:
+            record[stage] = {"status": "declined", "reason": candidate.stderr.strip()[-220:]}
+            return casm, before
+        replay = [HC_CHECK, f"casm-{stage}", sierra, casm, output, cert]
+        if not verdict(sh(replay)).startswith("accepted"):
+            raise SystemExit(f"{name}: {stage} rewrite lacks replayable evidence")
+        bad = agrees(sierra, output)
+        if bad:
+            raise SystemExit(f"{name}: checker accepted a {stage} miscompile ({bad})")
+        samples = []
+        for args in inputs:
+            result = shape(jline(sh([O2_RUN, "run", sierra, "--casm", output, *argv(args)])))
+            prior = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm, *argv(args)])))
+            if result["builtins"] != prior["builtins"]:
+                raise SystemExit(f"{name}: {stage} changed builtin usage on {args}")
+            samples.append({"input": args, "before_steps": prior["steps"], "after": result})
+        record[stage] = {"status": "checked", "command": show(cmd), "check": show(replay),
+                           "before": before, "samples": samples}
+        return output, samples[0]["after"]
 
     def o2_arm(sierra, casm_in, tag):
         """hc-o2 with certified-or-refuse; returns (result, o2 record)."""
@@ -299,12 +340,14 @@ def one(name, prog, mode, tools):
                 v = verdict(chk)
                 rec["attempts"].append({"config": label, "skip": list(skip), "rewritten": sorted(set(applied) | set(callers)), "casm_o2": v})
                 if chk.returncode == 0 and v.startswith("accepted"):
-                    bad = agrees(sierra, out_casm)
+                    bad = agrees(sierra, out_casm, preserve_gas=True)
                     if bad:
                         # the checker accepted an output that disagrees: never score it, abort loudly
                         raise SystemExit(f"{name}/{mode}/{tag}: casm-o2 ACCEPTED a miscompile ({bad}); {show(cmd)}")
                     res = shape(jline(sh([O2_RUN, "run", sierra, "--casm", out_casm, *argv(prog["ref"]), *gas_args(mode)])))
                     rec.update(status="certified", config=label, skipped=list(skip), rewritten=sorted(set(applied) | set(callers)), command=show(cmd), check=show([HC_CHECK, "casm-o2", casm_in, out_casm, cert]))
+                    for stage in ("power", "unroll"):
+                        out_casm, res = checked_pass(stage, sierra, out_casm, rec, tag, res)
                     return res, rec
                 m = re.search(r"rejected: (.+?)(?: \((?:old|new|base)\))?: ", v)
                 if not m or m.group(1) in skip:
@@ -322,11 +365,39 @@ def one(name, prog, mode, tools):
         raise SystemExit(f"{name}/metered: O2 changed the gas consumed ({arms['o1'].get('gas_consumed')} -> {res.get('gas_consumed')})")
     # hairy_strict: O1 only where o1-loop accepts it
     if o1_applied and not row["o1"]["o1_loop"].startswith("accepted"):
-        res_s, rec_s = o2_arm(base, w / "base.casm.json", "o2s")
+        strict_source, strict_casm = base, w / "base.casm.json"
+        # A refused O1-RANGE may hide a checkable O1-LOOP in the same program.
+        for idx, cfg in enumerate(O1_LADDER[mode]):
+            if cfg[1] != "off" or cfg == o1_cmd[-5:-1]:
+                continue
+            cand = w / f"o1-strict-{idx}.sierra.json"
+            c = w / f"o1-strict-{idx}.casm.json"
+            cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1-strict-{idx}.cert.json",
+                   *cfg, "--allow-metered"]
+            try:
+                report = jline(sh(cmd))
+                if not any(lp["applied"] for lp in report.get("loops", [])):
+                    continue
+                sh([O2_RUN, "casm", *gas, cand, "-o", c])
+                check = [HC_CHECK, "o1-loop", w / "base.casm.json", c]
+                if not verdict(sh(check, ok=(0, 1))).startswith("accepted"):
+                    continue
+            except Failed as err:
+                row["notes"].append(f"strict O1 retry: {err}")
+                continue
+            bad = agrees(cand)
+            if bad:
+                raise SystemExit(f"{name}: checker accepted a strict O1 miscompile ({bad})")
+            strict_source, strict_casm = cand, c
+            row["o1_strict"] = {"config": show(cmd), "check": show(check),
+                                "gas_relation": report.get("gas_relation")}
+            break
+        res_s, rec_s = o2_arm(strict_source, strict_casm, "o2s")
         row["o2_strict"] = rec_s
         if mode == "metered" and res_s is not None and res_s.get("gas_consumed") != arms["upstream"].get("gas_consumed"):
             raise SystemExit(f"{name}/metered: strict O2 changed the gas consumed")
-        arms["hairy_strict"] = res_s or arms["upstream"]
+        arms["hairy_strict"] = res_s or shape(jline(sh([
+            O2_RUN, "run", strict_source, *argv(prog["ref"]), *gas_args(mode)])))
     else:
         arms["hairy_strict"] = arms["hairy"]
     row["arms"] = arms
@@ -386,9 +457,19 @@ def summarise(rows):
     for mode in MODES:
         rs = [r for r in rows if r["mode"] == mode and "arms" in r]
         arms = ["fork", "o1", "hairy", "hairy_strict"]
-        g = {a: geomean([r["ratios_steps"][a] for r in rs if a in r["ratios_steps"]]) for a in arms}
+        g = {a: geomean([r["arms"][a]["steps"] / r["arms"]["upstream"]["steps"]
+                         for r in rs if a in r["arms"]]) for a in arms}
         c0rows = [r for r in rs if "cairo0" in r["arms"]]
-        g0 = {a: geomean([r["ratios_steps_vs_cairo0"][a] for r in c0rows if a in r["ratios_steps_vs_cairo0"]]) for a in ["upstream", "fork", "o1", "hairy", "hairy_strict"]}
+        def comparison(group):
+            values = {a: geomean([r["arms"][a]["steps"] / r["arms"]["cairo0"]["steps"]
+                                   for r in group if a in r["arms"]]) for a in ["upstream", *arms]}
+            return values | {"rows": len(group)}
+        g0 = comparison(c0rows)
+        runtime = [r for r in c0rows if r["program"].startswith("o1/")]
+        # The seven O1 kernels also appear in the multi-argument parity suite.
+        # Prefer the O1 comparison for the single-row-per-kernel aggregate.
+        runtime_names = {r["program"].split("/")[-1] for r in runtime}
+        distinct = runtime + [r for r in c0rows if r["program"].split("/")[-1] not in runtime_names]
         st = {}
         for r in rs:
             k = r.get("o2", {}).get("status", "unsupported")
@@ -405,7 +486,15 @@ def summarise(rows):
             "programs": len(rs),
             "skipped": [r["program"] for r in rows if r["mode"] == mode and "skipped" in r],
             "geomean_steps_vs_upstream": g,
-            "geomean_steps_vs_cairo0": g0 | {"rows": len(c0rows)},
+            "geomean_steps_vs_cairo0": g0,
+            "runtime_geomean_steps_vs_cairo0": comparison(runtime),
+            "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
+            **{"strict_" + stage: [r["program"] for r in rs if
+                                    r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
+               for stage in ("power", "unroll")},
+            "distinct_geomean_steps_vs_cairo0": comparison(distinct),
+            "strict_faster_than_upstream": sum(r["arms"]["hairy_strict"]["steps"] < r["arms"]["upstream"]["steps"] for r in rs),
+            "strict_slower_than_upstream": [r["program"] for r in rs if r["arms"]["hairy_strict"]["steps"] > r["arms"]["upstream"]["steps"]],
             "hairy_better_than_upstream": sum(1 for r in rs if r["arms"]["hairy"]["steps"] < r["arms"]["upstream"]["steps"]),
             "hairy_worse_than_upstream": sum(1 for r in rs if r["arms"]["hairy"]["steps"] > r["arms"]["upstream"]["steps"]),
             "hairy_at_or_below_cairo0": sum(1 for r in c0rows if r["arms"]["hairy"]["steps"] <= r["arms"]["cairo0"]["steps"]),
@@ -423,7 +512,7 @@ def md(doc):
         "# Benchmark board", "",
         "Generated by `python3 -I bench/board/run.py`. See [method and limits](README.md) and [raw data](results.json).", "",
         "`hairy` allows unchecked O1 rewrites. `strict` requires checker acceptance of O1 rewrites. "
-        "Both require checker acceptance of O2 rewrites and rely on the CASM lift.", "",
+        "Both require checker acceptance of O2, powering and unrolling and rely on the CASM lift.", "",
         "Cells give steps / range checks / memory holes. Lower step ratios are better.", "",
     ]
     for mode in MODES:
@@ -440,13 +529,23 @@ def md(doc):
         if g0["rows"]:
             lines.append(f"On the {g0['rows']} Cairo 0 comparisons, the geometric mean step ratios were "
                          f"{g0['upstream']} for upstream, {g0['hairy']} for hairy and {g0['hairy_strict']} for strict. "
-                         f"Hairy matched or beat Cairo 0 on {s['hairy_at_or_below_cairo0']} programs.")
+                         f"Strict matched or beat Cairo 0 on {s['strict_at_or_below_cairo0']} rows.")
+            runtime = s["runtime_geomean_steps_vs_cairo0"]
+            if runtime["rows"]:
+                lines += ["", f"On the {runtime['rows']} runtime-input comparisons, the strict step ratio "
+                          f"was {runtime['hairy_strict']} against Cairo 0. "
+                          "The raw data includes short runs and bytecode sizes for powered and unrolled loops."]
+            distinct = s["distinct_geomean_steps_vs_cairo0"]
+            lines += ["", f"Counting each of the {distinct['rows']} kernels once, using the O1 row where "
+                      f"available, the strict step ratio was {distinct['hairy_strict']} against Cairo 0."]
             lines.append("")
+        lines.append(f"Strict used fewer steps than upstream on {s['strict_faster_than_upstream']} programs "
+                     f"and more on {len(s['strict_slower_than_upstream'])}.")
         lines.append(f"Hairy used fewer steps than upstream on {s['hairy_better_than_upstream']} programs and more on "
                      f"{s['hairy_worse_than_upstream']}. The checker accepted O2 changes to "
                      f"{s['o2_functions_certified']} functions in this variant.")
         lines.append("")
-        lines.append("| program | upstream | fork | o1 | hairy | strict | hairy/up | Cairo 0 | hairy/C0 | O2 for hairy | gas up → hairy |")
+        lines.append("| program | upstream | fork | o1 | hairy | strict | strict/up | Cairo 0 | strict/C0 | O2 for hairy | gas up → hairy |")
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|")
         for r in doc["rows"]:
             if r["mode"] != mode:
@@ -458,14 +557,17 @@ def md(doc):
             c = lambda k: f"{a[k]['steps']}/{a[k]['range_check']}/{a[k]['memory_holes']}" if k in a else "-"  # noqa: E731
             o2 = r.get("o2", {})
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
+            for stage in ("power", "unroll"):
+                if o2.get(stage, {}).get("status") == "checked":
+                    tag += " + " + stage
             gas = ""
             if mode == "metered":
                 gc = r["gas_relation"]["gas_consumed"]
                 gas = ("unmeasured" if r["gas_relation"]["composed"] == "unmeasured"
                        else f"{gc['upstream']} → {gc['hairy']} ({r['gas_relation']['composed']})")
             lines.append(
-                f"| {r['program']} | {c('upstream')} | {c('fork')} | {c('o1')} | {c('hairy')} | {c('hairy_strict')} | {r['ratios_steps'].get('hairy')} "
-                f"| {c('cairo0')} | {r.get('ratios_steps_vs_cairo0', {}).get('hairy', '-')} | {tag} | {gas} |"
+                f"| {r['program']} | {c('upstream')} | {c('fork')} | {c('o1')} | {c('hairy')} | {c('hairy_strict')} | {r['ratios_steps'].get('hairy_strict')} "
+                f"| {c('cairo0')} | {r.get('ratios_steps_vs_cairo0', {}).get('hairy_strict', '-')} | {tag} | {gas} |"
             )
         lines.append("")
         if s["o2_loop_refusal_reasons"]:
@@ -481,7 +583,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
-    tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2")}
+    tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
+             "power": os.environ.get("HC_POWER") or cabal_bin("hc-opt:exe:hc-power"),
+             "unroll": os.environ.get("HC_UNROLL") or cabal_bin("hc-opt:exe:hc-unroll")}
     progs = discover()
     if args.only:
         progs = {k: v for k, v in progs.items() if any(s in k for s in args.only)}
@@ -506,7 +610,7 @@ def main():
     doc = {
         "format": "hc-board/v0",
         "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes "
-        "them; corpus programs take none (their constants are visible to every arm alike). hairy = O1 + O2 under "
+        "them; corpus programs take none (their constants are visible to every arm alike). hairy = O1 + O2 + checked unmetered powering and unrolling under "
         "certified-or-refuse (hc-check casm-o2 accepted every scored O2 output; the casm-o2 lift is trusted, LIFT-1..7). "
         "O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
         "gas": {"metered_available_gas": GAS},
@@ -514,10 +618,13 @@ def main():
         "summary": summarise(rows),
         "rows": rows,
     }
-    if args.only:
+    if args.only or args.mode:
         print(json.dumps(doc["summary"], indent=1))
         (WORK / "partial.json").write_text(json.dumps(doc, indent=1, default=str) + "\n")
         return
+    missing = [r["program"] for r in rows if r.get("skipped", "").startswith("pipeline failed:")]
+    if missing:
+        raise SystemExit(f"not publishing a partial run with failed pipeline rows: {missing}")
     (HERE / "results.json").write_text(json.dumps(doc, indent=1, default=str) + "\n")
     (HERE / "BOARD.md").write_text(md(doc))
     print(md(doc))
