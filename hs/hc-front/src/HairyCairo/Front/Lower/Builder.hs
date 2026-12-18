@@ -287,21 +287,22 @@ branchBool :: LVar -> Build LVar -> Build LVar -> Build LVar
 branchBool cond yes no = enumCase cond [const no, const yes]
 
 literalValue :: Ty -> Integer -> Build LVar
-literalValue t n = case t of
-  Named "u256" -> limbs 2
-  Named "u512" -> limbs 4
-  App "NonZero" a -> do
-    when (n == 0) (invalid "zero value for NonZero")
-    let c = TyCon (QualName ["Const"]) [GType a, GConst (ConstInt n)]
-    immediate [GType c]
-  _ -> immediate [GConst (ConstInt n)]
+literalValue t n = do
+  case t of
+    App "NonZero" _ | n == 0 -> invalid "zero value for NonZero"
+    _ -> pure ()
+  one (typed "const_as_immediate" (constant t n)) [] t
   where
-    immediate args = one (typed "const_as_immediate" (TyCon (QualName ["Const"]) (GType t : args))) [] t
-    limbs :: Int -> Build LVar
-    limbs k = do
-      let base = 2 ^ (128 :: Int)
-      parts <- traverse (literalValue (uint 128) . (\i -> n `div` (base ^ i) `mod` base)) [0 .. k - 1]
-      construct t parts
+    constant ty value =
+      let limbs :: Int -> [GenericArgC]
+          limbs k = [GType (constant (uint 128) (value `div` (base ^ i) `mod` base)) | i <- [0..k-1]]
+          base = 2 ^ (128 :: Int)
+          payload = case ty of
+            Named "u256" -> limbs 2
+            Named "u512" -> limbs 4
+            App "NonZero" inner -> [GType (constant inner value)]
+            _ -> [GConst (ConstInt value)]
+      in TyCon (QualName ["Const"]) (GType ty : payload)
 
 unitValue :: Build LVar
 unitValue = construct unit []

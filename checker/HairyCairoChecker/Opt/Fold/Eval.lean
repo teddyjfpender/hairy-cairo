@@ -1,0 +1,199 @@
+import HairyCairoChecker.SierraCasm.Sierra
+
+/-! # Symbolic paths through an unmetered Sierra integer loop
+
+Only variables and the values they denote matter here, not the spelling of
+their names. Every narrowing, carry and discarded high limb records a range
+obligation. The caller must discharge all obligations, establish which range
+was popped, and check the continuation at both boundaries of the fold.
+Unsupported operations and multiple pops fail closed. -/
+
+namespace HairyCairoChecker.Opt.Fold
+
+open Lean (Json)
+open V1
+
+/-- Unbounded integer expressions on paths where the obligations hold. -/
+inductive E where
+  /-- Unsigned constant. -/
+  | lit (n : Nat)
+  /-- Main ABI parameter index, including the leading range check pointer. -/
+  | arg (i : Nat)
+  /-- A component of the current recursive state. -/
+  | slot (i : Nat)
+  /-- Current index. -/
+  | idx
+  /-- Addition. -/
+  | add (a b : E)
+  /-- Multiplication. -/
+  | mul (a b : E)
+  /-- Quotient by a known positive constant. -/
+  | quo (a : E) (d : Nat)
+  /-- Remainder by a known positive constant. -/
+  | rem (a : E) (d : Nat)
+  deriving BEq, Repr, Inhabited
+
+/-- Abstract value of a live Sierra variable. -/
+inductive Val where
+  /-- Linear range check token. -/
+  | rc
+  /-- Product verification token. -/
+  | guarantee
+  /-- Start and end of a half-open range. -/
+  | range (start : E) (stop : Nat)
+  /-- Scalar. -/
+  | num (a : E)
+  /-- Struct fields in layout order. -/
+  | tuple (xs : List Val)
+  /-- Variant number and payload. -/
+  | tag (k : Nat) (payload : Val)
+  deriving Inhabited
+
+/-- Number of unsigned bits. -/
+def width (p : Sierra) (t : Nat) : Option Nat := do
+  let d ← p.types.lookup t
+  guard d.args.isEmpty
+  match d.generic with
+  | "u8" => some 8
+  | "u16" => some 16
+  | "u32" => some 32
+  | "u64" => some 64
+  | "u128" => some 128
+  | _ => none
+
+/-- A checked expression must be strictly below two to the given power. -/
+abbrev Bound := Nat × E
+
+private structure Step where
+  out : List Val
+  branch : Nat := 0
+  bound : Option Bound := none
+  pop : Option (E × Nat) := none
+
+private def castWidth (p : Sierra) (d : Decl) : Except String Nat := do
+  let [a,b] := d.args | throw "cast arguments"
+  let some _ := typeArg a >>= width p | throw "cast source"
+  let some w := typeArg b >>= width p | throw "cast destination"
+  return w
+
+private def eval (p : Sierra) (more : Bool) (d : Decl) (vs : List Val) : Except String Step := do
+  match d.generic, vs with
+  | "disable_ap_tracking", [] | "enable_ap_tracking", [] | "branch_align", [] | "jump", []
+  | "drop", [_] => return {out := []}
+  | "store_temp", [v] | "rename", [v] => return {out := [v]}
+  | "dup", [v] => return {out := [v,v]}
+  | "struct_construct", xs => return {out := [.tuple xs]}
+  | "struct_deconstruct", [.tuple xs] => return {out := xs}
+  | "enum_match", [.tag k v] => return {out := [v], branch := k}
+  | "enum_init", [v] =>
+    let [_,k] := d.args | throw "enum arguments"
+    let some (.ofNat i) := valueArg k | throw "variant number"
+    return {out := [.tag i v]}
+  | "const_as_immediate", [] =>
+    let [a] := d.args | throw "constant argument"
+    let some (_, .ofNat v) := typeArg a >>= p.constValue 3 | throw "constant value"
+    unless v < 2^128 do throw "large constant"
+    return {out := [.num (.lit v)]}
+  | "int_range_try_new", [.rc, .num (.lit 0), .num (.arg n)] =>
+    return {out := [.rc, .range (.lit 0) n]}
+  | "int_range_pop_front", [.range i n] =>
+    return {out := if more then [.range (.add i (.lit 1)) n, .num i] else [],
+            branch := if more then 1 else 0, pop := some (i,n)}
+  | "upcast", [.num v] =>
+    let _ ← castWidth p d
+    return {out := [.num v]}
+  | "downcast", [.rc, .num v] =>
+    return {out := [.rc, .num v], bound := some (← castWidth p d, v)}
+  | "u32_wide_mul", [.num a, .num b] | "u64_wide_mul", [.num a, .num b] =>
+    return {out := [.num (.mul a b)]}
+  | "u128_guarantee_mul", [.num a, .num b] =>
+    return {out := [.num (.lit 0), .num (.mul a b), .guarantee], bound := some (128,.mul a b)}
+  | "u128_mul_guarantee_verify", [.rc,.guarantee] => return {out := [.rc]}
+  | "u128_to_felt252", [.num v] => return {out := [.num v]}
+  | "u32_safe_divmod", [.rc, .num v, .num (.lit d)] =>
+    unless 0 < d && d < 2^32 do throw "invalid divisor"
+    return {out := [.rc, .num (.quo v d), .num (.rem v d)]}
+  | op, [.rc, .num a, .num b] =>
+    let w ← match op with
+      | "u32_overflowing_add" => pure 32
+      | "u64_overflowing_add" => pure 64
+      | "u128_overflowing_add" => pure 128
+      | _ => throw s!"unsupported arithmetic {op}"
+    return {out := [.rc, .num (.add a b)], bound := some (w, .add a b)}
+  | op, [.num (.lit k)] =>
+    unless ["u32_is_zero","u128_is_zero","felt252_is_zero"].contains op do throw s!"unsupported {op}"
+    if k == 0 then return {out := []}
+    return {out := vs, branch := 1}
+  | op, _ => throw s!"unsupported fold operation {op}"
+
+/-- Local variable map. -/
+abbrev Env := List (Nat × Val)
+
+private def assign (env : Env) (vars : List Nat) (vs : List Val) : Except String Env := do
+  unless vars.length == vs.length do throw "wrong arity"
+  return vars.zip vs ++ env
+
+/-- Saved continuation at a call. -/
+structure Cont where
+  /-- Next instruction. -/
+  pc : Nat
+  /-- Local variables at call. -/
+  env : Env
+  /-- Variables to bind to results. -/
+  bind : List Nat
+
+/-- Summary of the path up to the next call of the loop, or final return. -/
+structure Path where
+  /-- Actual arguments at the call, or returned values. -/
+  values : List Val
+  /-- A nonempty continuation means that a call to the loop was reached. -/
+  stack : List Cont
+  /-- Every assumption about arithmetic along the path. -/
+  bounds : List Bound
+  /-- The unique range popped on this path, if any. -/
+  pop : Option (E × Nat)
+
+/-- Read the numerical target of a Sierra call. -/
+def callId (d : Decl) : Option Nat := do
+  guard (d.generic == "function_call")
+  let [a] := d.args | none
+  (idOf (← (a.getObjVal? "UserFunc").toOption)).toOption
+
+private def enter (f : SFunc) (vs : List Val) : Except String Env :=
+  assign [] (f.params.map Prod.fst) vs
+
+private def walk (p : Sierra) (stop : Nat) (more : Bool) : Nat → Nat → Env → List Cont →
+    List Bound → Option (E × Nat) → Except String Path
+  | 0, _, _, _, _, _ => throw "fold path exceeds fuel"
+  | fuel+1, pc, env, stack, bounds, pop => do
+    let some stmt := p.stmts[pc]? | throw "invalid statement"
+    let args := fun (xs : List Nat) => xs.mapM fun x => do
+      let some v := env.lookup x | throw s!"missing variable {x}"
+      pure v
+    match stmt with
+    | .ret xs =>
+      let vs ← args xs
+      let c :: cs := stack | return ⟨vs, [], bounds, pop⟩
+      walk p stop more fuel c.pc (← assign c.env c.bind vs) cs bounds pop
+    | .invoke id xs bs =>
+      let some d := p.libfuncs.lookup id | throw "unknown declaration"
+      let vs ← args xs
+      if let some target := callId d then
+        let [b] := bs | throw "call branches"
+        let cs := ⟨b.target.getD (pc+1), env, b.results⟩ :: stack
+        if target == stop then return ⟨vs, cs, bounds, pop⟩
+        let some f := p.funcs.find? (·.id == target) | throw "unknown callee"
+        walk p stop more fuel f.entry (← enter f vs) cs bounds pop
+      else
+        let s ← eval p more d vs
+        let some b := bs[s.branch]? | throw "invalid branch"
+        if s.pop.isSome && pop.isSome then throw "multiple range pops"
+        walk p stop more fuel (b.target.getD (pc+1)) (← assign env b.results s.out)
+          stack (s.bound.toList ++ bounds) (s.pop <|> pop)
+
+/-- Evaluate a path, inlining helper calls up to a bounded depth. -/
+def run (p : Sierra) (stop : Nat) (more : Bool) (f : SFunc) (args : List Val)
+    (cs : List Cont := []) : Except String Path := do
+  walk p stop more 512 f.entry (← enter f args) cs [] none
+
+end HairyCairoChecker.Opt.Fold

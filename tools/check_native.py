@@ -3,6 +3,12 @@
 The oracle produces the independent reference and validates the native Sierra.
 Both local backends must match its CASM. All available outputs are compared
 by running ::main in the pinned VM. Unmetered and metered scores are separate.
+
+Every resource pair in the report is [native, upstream]. Strict O1 comparisons
+are per input and per metric against the pinned Cairo compiler. They require no
+increase in steps, holes or any builtin count, and equal metered gas usage.
+Bytecode size is reported separately, following ADR 0009. These are VM
+measurements, independent of the certification scope or any Cairo 0 comparison.
 """
 from __future__ import annotations
 
@@ -25,10 +31,55 @@ LOOPS = {
     "fib": 1000, "felt_loop": 1000, "recurrence": 256, "u128_checked": 300,
     "div12289": 256, "pedersen_chain": 64, "poseidon_chain": 64,
 }
+COUNTERS = ("steps", "memory_holes", "bytecode_len")
 
 
 class Failed(Exception):
     """An unexpected failure at a named stage."""
+
+
+def measurement(inputs: list[str], got: dict, ref: dict, metered: bool) -> dict:
+    """Validate both VM reports and compare the union of used builtins."""
+    def count(n):
+        if type(n) is not int or n < 0:
+            raise Failed(f"invalid VM resource count {n!r}")
+        return n
+
+    def gas(result):
+        if result["gas"] is not metered:
+            raise Failed("VM reported the wrong metering mode")
+        used = result["gas_consumed"]
+        if used is None:
+            return None
+        if not metered or not isinstance(used, str) or not used.isascii() or not used.isdecimal():
+            raise Failed(f"invalid VM gas counter {used!r}")
+        return int(used)
+
+    def pair(key):
+        return [count(r[key]) for r in (got, ref)]
+
+    if not all(isinstance(r["builtins"], dict) for r in (got, ref)):
+        raise Failed("invalid VM builtin report")
+    builtins = {key: [count(r["builtins"].get(key, 0)) for r in (got, ref)]
+                for key in sorted(got["builtins"].keys() | ref["builtins"].keys())}
+    sizes = {key: pair(key) for key in COUNTERS}
+    runtime = {"steps": sizes["steps"], "memory_holes": sizes["memory_holes"],
+               **{f"builtin/{key}": counts for key, counts in builtins.items()}}
+    return {"inputs": inputs, "status": got["status"], "values": got["values"],
+            **sizes, "builtins": builtins, "gas": [gas(got), gas(ref)],
+            "regressions": {k: [a, b] for k, (a, b) in runtime.items() if a > b},
+            "same_resources": all(a == b for a, b in runtime.values())}
+
+
+def o1_errors(name: str, mode: str, result: dict) -> list[str]:
+    errors = []
+    for row in result["samples"]:
+        failures = dict(row["regressions"])
+        if mode == "metered" and (None in row["gas"] or row["gas"][0] != row["gas"][1]):
+            failures["gas"] = row["gas"]
+        if failures:
+            errors.append(f"{name} {mode} {row['inputs']}: [native, upstream] {failures}")
+    return errors
 
 
 def invoke(*cmd: str | Path, native: bool = False) -> bytes:
@@ -38,6 +89,8 @@ def invoke(*cmd: str | Path, native: bool = False) -> bytes:
         p = subprocess.run(cmd, capture_output=True, env=env, timeout=45)
     except subprocess.TimeoutExpired as error:
         raise Failed(f"{Path(cmd[0]).name}: timeout") from error
+    except OSError as error:
+        raise Failed(f"{Path(cmd[0]).name}: {error}") from error
     if p.returncode:
         lines = p.stderr.decode("utf-8", errors="replace").strip().splitlines()
         reason = " ".join(lines[:2])[:380] if lines else f"exit {p.returncode}"
@@ -152,15 +205,17 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             def execute(sierra):
                 gas = ["--available-gas", str(GAS)] if mode == "metered" else []
                 argv = [v for a in inputs for v in ["--arg", a]]
-                return json.loads(invoke(args.vm, "run", sierra, *argv, *gas))
+                output = json.loads(invoke(args.vm, "run", sierra, *argv, *gas))
+                if (not isinstance(output, dict) or output.get("status") not in ("success", "panic")
+                        or not isinstance(output.get("values"), list)):
+                    raise Failed("invalid VM execution report")
+                return output
             ref = execute(base)
             got = execute(our)
             if (got["status"], got["values"]) != (ref["status"], ref["values"]):
                 stage = "mismatch"
                 raise Failed(f"args {inputs}: {got['status']} {got['values']} vs {ref['status']} {ref['values']}")
-            rows.append({"inputs": inputs, "status": got["status"], "values": got["values"],
-                         "steps": [got["steps"], ref["steps"]],
-                         "gas": [got["gas_consumed"], ref["gas_consumed"]]})
+            rows.append(measurement(inputs, got, ref, mode == "metered"))
             if mode == "metered" and args.gas_boundaries:
                 rows[-1]["budgets"] = gas_boundaries(args.vm, base, our, inputs, rows[-1]["gas"])
         results.update(status="pass", samples=rows)
@@ -168,8 +223,9 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
             if args.gas_boundaries:
                 results["same_boundaries"] = all(
                     b["reference"] == b["native"] for r in rows for b in r["budgets"])
-            results["same_gas"] = all(r["gas"][0] == r["gas"][1] for r in rows)
-            results["measured_gas"] = any(r["gas"][1] is not None for r in rows)
+            results["measured_gas"] = all(r["gas"][1] is not None for r in rows)
+            results["same_gas"] = (results["measured_gas"] and
+                                   all(r["gas"][0] == r["gas"][1] for r in rows))
     except (Failed, KeyError, ValueError) as error:
         reason = str(error).replace(str(ROOT) + "/", "").replace(str(work), "$WORK")
         # A paired refusal is scored separately from an execution match. Verify
@@ -195,6 +251,11 @@ def report(rows, modes):
         for mode in modes:
             status = Counter(row[mode]["status"] for row in rs)
             print(f"{family} {mode}: {status['pass']}/{len(rs)} passed {dict(sorted(status.items()))}")
+            samples = [s for row in rs for s in row[mode].get("samples", [])]
+            n = len(samples)
+            print(f"  VM samples: {sum(s['same_resources'] for s in samples)}/{n} identical resource counts, "
+                  f"{sum(not s['regressions'] for s in samples)}/{n} without regressions, "
+                  f"{sum(s['bytecode_len'][0] == s['bytecode_len'][1] for s in samples)}/{n} equal bytecode lengths")
         metered = [r["metered"] for r in rs if r["metered"]["status"] == "pass" and
                    r["metered"].get("measured_gas")]
         print(f"  same measured gas: {sum(r['same_gas'] for r in metered)}/{len(metered)}")
@@ -214,7 +275,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--strict", action="store_true",
-                        help="require every case to run or have the same disabled gas API rejection")
+                        help="require all executions or paired gas API rejection, O1 runtime resources "
+                             "at most upstream and O1 measured gas identical")
     parser.add_argument("--gas-boundaries", action="store_true",
                         help="compare gas, return data, panic and entry refusal around each measured cost")
     parser.add_argument("--require-gas-parity", action="store_true",
@@ -270,6 +332,12 @@ def main():
             if not observed:
                 errors.append("no measured gas counters")
             errors.extend(f"{name}: gas or boundary divergence" for name in mismatches)
+    if args.strict:
+        for name, row in rows.items():
+            if name.startswith("o1/"):
+                for mode in MODES:
+                    if row[mode]["status"] == "pass":
+                        errors.extend(o1_errors(name, mode, row[mode]))
     if errors:
         sys.exit("\n".join(errors))
 

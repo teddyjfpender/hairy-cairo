@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, traits, sourceDiagnostics) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -99,7 +99,23 @@ project dir = do
   writeFile (dir </> "cairo_project.toml") "[crate_roots]\napp = 'src'\n[config.global]\nedition = '2023_11'\n"
   writeFile (src </> "lib.cairo") "fn main() {}"
   legacy <- readProject
-  pure (good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
+  let cairo = dir </> "cairo_project.toml"
+      conf values = "[crate_roots]\napp = 'src'\n[config.global]\nedition = '2024_07'\ncfg_set = " <> values
+      withCfg values = do
+        writeFile cairo (conf values)
+        result <- loadProjectWith False dir
+        pure $ do
+          tree <- first show (result >>= expandWith False)
+          table <- first show (collect tree)
+          pure (rootFns table)
+  writeFile (src </> "lib.cairo") $
+    "#[cfg(and(enabled, feature:\"fast\"))] fn fast() {} #[cfg(gas:\"disabled\")] fn gas() {} "
+    <> "#[cfg(not(enabled))] fn fallback() {} #[cfg(feature:\"missing\")] mod absent;"
+  selected <- withCfg "['enabled', ['feature','fast']]"
+  overridden <- withCfg "[]"
+  malformed <- withCfg "[['key']]"
+  pure (selected == Right [QualName ["app","fast"]] && overridden == Right [QualName ["app","fallback"]]
+        && isLeft malformed && good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
         && isLeft remote && fmap cratePackage legacy == Right (Just (Package "app" "2023_11" False)))
 
 -- The base cases here are independently compilable in cairo-lang 2.19.6.
@@ -240,3 +256,32 @@ workspace path0 = do
   installDep (lib <> "edition = '2024_07'\n[dependencies]\napp.path='../../app'\n")
   cyclic <- loadProject dir
   pure (check explicit && check single && all isLeft [many, conflict, missing, excluded, cyclic])
+
+featureSelection :: FilePath -> IO Bool
+featureSelection dir = do
+  let math = dir </> "math"
+      package name = "[package]\nname='" <> name <> "'\nversion='1.0.0'\nedition='2024_07'\n"
+      readFeatures options flags = do
+        writeFile (dir </> "Scarb.toml")
+          (package "app" <> "[dependencies]\nmath={ path='math'" <> options <> " }\n[features]\n" <> flags)
+        loadProject dir
+      config names = InheritConfig (Set.fromList (("target",Just "lib") : map (("feature",) . Just) names))
+      dependency crate = crateConfig <$> Map.lookup "math" (crateDependencies crate)
+      test result app dep = case result of
+        Right crate -> crateConfig crate == config app && dependency crate == Just (config dep)
+        Left _ -> False
+  mapM_ (createDirectoryIfMissing True . (</> "src")) [dir, math]
+  writeFile (dir </> "src" </> "lib.cairo") "fn main()->u32 { math::number() }"
+  writeFile (math </> "Scarb.toml") (package "math" <> "[features]\ndefault=['normal']\nnormal=[]\nfast=[]\n")
+  writeFile (math </> "src" </> "lib.cairo") "pub fn number()->u32 { 1 }"
+  plain <- readFeatures "" ""
+  fast <- readFeatures ",default-features=false" "default=['one']\none=['two']\ntwo=['one','math/fast']\n"
+  both <- readFeatures ",features=['fast']" ""
+  self <- readFeatures "" "default=['default']"
+  unknown <- readFeatures "" "unused=['absent']"
+  missing <- readFeatures "" "default=['absent/fast']"
+  forwarded <- readFeatures "" "default=['math/absent']"
+  malformed <- readFeatures ",default-features='no'" ""
+  pure (test plain [] ["default", "normal"] && test fast ["default", "one", "two"] ["fast"]
+        && test both [] ["default", "normal", "fast"]
+        && all isLeft [self, unknown, missing, forwarded, malformed])

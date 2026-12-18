@@ -1,0 +1,131 @@
+import HairyCairoChecker.Opt.Fold.Plan
+import HairyCairoChecker.Opt.Rewrite
+
+/-! # Guarded CASM entry templates
+
+All straight-line temporaries are relative to the fresh frame pointer.
+A failed check consumes a range check cell too, then enters the old main,
+including its original overflow and panic paths. Old code is copied as a
+single unit, so every relative displacement in it stays unchanged. -/
+
+namespace HairyCairoChecker.Opt.Fold.Code
+
+open Lean (Json toJson)
+open Rewrite (words)
+
+private def ap (d : Int) : CellR := ⟨.ap,d⟩
+private def fp (d : Int) : CellR := ⟨.fp,d⟩
+private def arg (p : Plan) (i : Nat) : CellR := fp ((i : Int) - p.params - 2)
+private def eq (a : CellR) (v : ResO) : Ins := ⟨.assert a v,false,[]⟩
+private def push (v : ResO) : Ins := ⟨.assert (ap 0) v,true,[]⟩
+private def ret : Ins := ⟨.ret,false,[]⟩
+private def skip (x : CellR) (block : List Ins) : List Ins :=
+  ⟨.jnz (.imm (2 + Int.ofNat (words block))) x,false,[]⟩ :: block
+
+private def cell (x : CellR) : Json :=
+  Json.mkObj [("register", if x.reg == .fp then "FP" else "AP"), ("offset", toJson x.off)]
+
+private def rhs (n : Nat) : Json :=
+  Json.mkObj [("Immediate", Json.str ("0x" ++ (String.ofList (Nat.toDigits 16 n)).toLower))]
+
+private def readCell (x : CellR) : Json := Json.mkObj [("Deref",cell x)]
+
+private def lessHint (x : CellR) (k : Nat) : Json :=
+  Json.mkObj [("TestLessThan",Json.mkObj [("lhs",readCell x), ("rhs",rhs k), ("dst",cell (ap 0))])]
+
+private structure Build where
+  code : Array Ins := #[]
+  used : Nat := 0
+  rc : Int := 0
+
+private abbrev Gen := StateM Build
+
+private def emit (is : List Ins) : Gen Unit := modify fun s => {s with code := s.code ++ is.toArray}
+
+private def fresh (i : Ins) : Gen CellR := do
+  let s ← get
+  set {s with code := s.code.push i, used := s.used+1}
+  return fp s.used
+
+private def put (x : ResO) : Gen CellR := fresh (push x)
+private def times (x : CellR) (k : Int) : Gen CellR := put (.bin true x (.imm k))
+private def plus (x y : CellR) : Gen CellR := put (.bin false x (.cell y))
+private def mul (x y : CellR) : Gen CellR := put (.bin true x (.cell y))
+private def add (x : CellR) (k : Int) : Gen CellR := put (.bin false x (.imm k))
+
+private def operand (p : Plan) : Input → ResO
+  | .constant k => .imm k
+  | .param i => .cell (arg p i)
+
+private def advance (p : Plan) (k : Int) : Ins :=
+  push (if k == 0 then .cell (arg p 0) else .bin false (arg p 0) (.imm k))
+
+private def result (ptr : Ins) (hi lo : ResO) : List Ins :=
+  [ptr, push (.imm 0), push hi, push lo, ret]
+
+-- Calls with a zero operand are patched to the original entry once the
+-- exact size of the entire prefix is known.
+private def fallback (p : Plan) (rc : Int) : List Ins :=
+  [advance p rc] ++ ((List.range (p.params-1)).map fun i => push (.cell (arg p (i+1)))) ++
+    [⟨.call (.imm 0) true,false,[]⟩, ret]
+
+private def rangeCell (p : Plan) (x : CellR) : Gen Unit := do
+  let s ← get
+  emit [eq x (.dd (arg p 0) s.rc)]
+  modify fun st => {st with rc := st.rc + 1}
+
+-- The bit is constrained. The two arms write respectively v-k and
+-- v+2^128-k into the range check segment, proving the branch taken.
+private def guardLt (p : Plan) (x : CellR) (k : Nat) : Gen Unit := do
+  let bit ← fresh ⟨.assert (ap 0) (.bin true (ap 0) (.cell (ap 0))),true,[lessHint x k]⟩
+  let rc := (← get).rc
+  emit (skip bit ([push (.bin false x (.imm (-(k : Int)))), eq (ap (-1)) (.dd (arg p 0) rc)]
+    ++ fallback p (rc+1)))
+  rangeCell p (← add x (2^128 - (k : Int)))
+
+private def linear (p : Plan) (n : CellR) (step base : Input) (limit : Nat) :
+    Gen (CellR × CellR) := do
+  let a ← put (operand p step)
+  let b ← put (operand p base)
+  guardLt p n limit
+  let top ← plus (← mul a (← add n (-1))) b
+  guardLt p top (2^32)
+  return (a,b)
+
+-- This mirrors HairyCairoSpec.Opt.Fold.numerator, using division by a
+-- nonzero constant via a solved multiplication assertion.
+private def square (p : Plan) (n : CellR) (step base : Input) (bias scale : Nat) : Gen Unit := do
+  let (s,t) ← linear p n step base ((2^64-1)/scale + 1)
+  let a6 ← times (← add (← mul t t) bias) (6 * Int.ofNat scale)
+  let b3 ← times (← mul s t) (6 * Int.ofNat scale)
+  let c ← times (← mul s s) scale
+  let h ← plus (← times (← mul c n) 2) b3
+  let k ← plus h (← times c (-3))
+  let z ← plus (← plus (← mul k n) a6) (← times b3 (-1))
+  let num ← mul (← plus z c) n
+  let answer ← fresh ⟨.assert num (.bin true (ap 0) (.imm 6)),true,[]⟩
+  emit (result (advance p (← get).rc) (.imm 0) (.cell answer))
+
+private def program (p : Plan) : Gen Unit := do
+  let n := arg p p.count
+  let zero := match p.rule with | .recurrence seed .. => operand p seed | _ => ResO.imm 0
+  emit (skip n (result (advance p 0) (.imm 0) zero))
+  match p.rule with
+  | .square s t bias scale => square p n s t bias scale
+  | _ => pure ()
+
+/-- Expected prefix, including all branch destinations and fallback calls. -/
+def entryCode (p : Plan) (oldEntry : Nat) : Except String (List Ins) := do
+  let .square .. := p.rule | throw "template not available"
+  let body := ((program p).run {}).2.code.toList
+  let target := words body + oldEntry
+  let mut pc := 0
+  let mut out := #[]
+  for i in body do
+    if let .call (.imm 0) true := i.body then
+      out := out.push {i with body := .call (.imm (Int.ofNat (target-pc))) true}
+    else out := out.push i
+    pc := pc + i.size
+  return out.toList
+
+end HairyCairoChecker.Opt.Fold.Code

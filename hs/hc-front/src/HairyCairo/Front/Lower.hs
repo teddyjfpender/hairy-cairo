@@ -3,12 +3,14 @@
 -- builtin threading have exactly one implementation.
 module HairyCairo.Front.Lower
   ( module HairyCairo.Front.Lower.IR
-  , lower
+  , lower, lowerWithEstimator
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
-import Data.List (find)
+import Data.List (find, nub)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -19,19 +21,44 @@ import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (inferEffects, redeposit)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Numeric
+import HairyCairo.Front.Lower.Placement (joinFailures)
+import HairyCairo.Front.Lower.Specialize (specializeLoops)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
 
 lower :: Bool -> Program -> Either FrontError LProgram
-lower metered core = do
-  p <- derive core >>= inferEffects metered . liftLoops
-  (fns,requests) <- fmap unzip $ forM (progFns p) $ \f -> do
-    (lowered,panics) <- lowerFn p f (tailExpression (fnBody f))
-    pure (if metered && gas `elem` fnImplicits f then redeposit lowered else lowered, panics)
-  helpers <- lowerPanicHelpers p (concat requests)
-  LProgram (progTypes p) <$> linearise p (fns <> helpers)
+lower = lowerWithEstimator Nothing
+
+-- The frontend depends only on hc-sierra. An outer driver may supply a
+-- backend size measurement to enable profitable loop specialization.
+lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
+lowerWithEstimator estimate metered core = do
+  typedProgram <- derive core
+  p <- inferEffects metered (liftLoops typedProgram)
+  let names = Set.fromList . map fnName . progFns
+      loops = names p Set.\\ names typedProgram
+      compile fn = do
+        (lowered,panics) <- lowerFn p fn (tailExpression (fnBody fn))
+        let shared = joinFailures lowered
+        pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
+      assemble pairs = do
+        let (fns,requests) = unzip pairs
+        helpers <- lowerPanicHelpers p (concat requests)
+        -- Discover outlined helpers in emitted block order. Lowering a
+        -- conditional may have built its failure block before its continuation.
+        let outlined = Map.fromList [(lfnName f,f) | f <- helpers]
+            calls = [q | f <- fns, bid <- blockOrder f
+                       , Just (LBlock ss _) <- [Map.lookup bid (lfnBlocks f)]
+                       , Invoke (Op "function_call" [UserFn q]) _ _ <- ss
+                       , Map.member q outlined]
+            ordered = [f | q <- nub (calls <> map lfnName helpers), Just f <- [Map.lookup q outlined]]
+        LProgram (progTypes p) <$> linearise p (fns <> ordered)
+  lowered <- case estimate of
+    Nothing -> traverse compile (progFns p)
+    Just measure -> specializeLoops (either (const Nothing) measure . assemble) compile loops (progFns p)
+  assemble lowered
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).
@@ -81,6 +108,9 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EPanic x -> expression x >>= panicArray
   ECall (CallFn q []) args -> arguments args >>= functionCall False q args
   ECall (CallExtern q gs) args -> arguments args >>= external (lastName q) gs ty
+  EIntrinsic "unwrap_or" _ [value,fallback@(Expr _ _ (ELit _))] -> do
+    v <- expression value
+    enumCase v [pure,const (expression fallback)]
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | nameOf (exprTy x) /= "Span" -> do
         v <- expression x

@@ -142,13 +142,15 @@ insertLocals :: Program -> Set QualName -> Set BlockId -> LFunction -> LFunction
 insertLocals prog unknown tracked fn =
   let vs = lfnVars fn
       large = largeBoxes prog fn
-      needed = Set.toAscList (locals unknown tracked fn (demandOf fn) <> (large Set.\\ Set.fromList (lfnParams fn)))
+      movableBoxes = large Set.\\ Set.fromList (lfnParams fn)
+      needed = Set.toAscList (locals unknown tracked fn (demandOf fn) Set.\\ movableBoxes)
+            <> Set.toDescList movableBoxes
       slots = Map.fromList (zip needed (map LVar [nextId vs ..]))
       slotInfo = Map.fromList
         [ (slot, LVarInfo (App "Uninitialized" t) sp)
         | (v, slot) <- Map.toList slots, Just (LVarInfo t sp) <- [Map.lookup v vs]]
       alloc = [Invoke (typed "alloc_local" (lvarTy info)) [] [slot]
-              | (v, slot) <- Map.toList slots, Just info <- [Map.lookup v vs]]
+              | v <- needed, Just slot <- [Map.lookup v slots], Just info <- [Map.lookup v vs]]
       prologue = alloc <> [Invoke (plain "finalize_locals") [] [] | not (null alloc)]
       incoming = Map.fromList $ concatMap (\b -> case lblockEnd b of
         EndGoto to pairs -> [(to, map fst pairs)]
@@ -351,6 +353,7 @@ lineariseFn prog unknown raw = do
       (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
       fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
+      counts = useCount fn
       joins = joinStacks fn d
       plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                              , Invoke (Op "array_append" _) _ [v] <- statements]
@@ -359,7 +362,7 @@ lineariseFn prog unknown raw = do
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
                                      "bounded_int_wrap_non_zero", "unwrap_non_zero",
                                      "blake2s_compress", "blake2s_finalize", "u128_guarantee_mul",
-                                     "bounded_int_div_rem"] || intLib op ["_sqrt","_safe_divmod"]
+                                     "bounded_int_div_rem","u256_sqrt"] || intLib op ["_sqrt","_safe_divmod"]
                         , v <- outs]
                         <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                               , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
@@ -388,7 +391,14 @@ lineariseFn prog unknown raw = do
           EndMatch (Op "unsafe_panic" _) _ [] -> pure []
           _ -> destruct prog (available Set.\\ required)
         let previous = Nothing : map Just ss
-        body <- fmap concat $ forM (zip [0..] (zip3 previous ss afters)) $ \(pos,(prev,Invoke op args outs,after)) -> do
+            sharedBoxes = Set.fromList
+              [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1]
+            firstUse ready (prev,stmt@(Invoke _ args _),after) =
+              let new = (Set.fromList args `Set.intersection` sharedBoxes) Set.\\ ready
+              in (ready <> new,(prev,stmt,after,Set.toAscList new))
+            (_,steps) = mapAccumL firstUse Set.empty (zip3 previous ss afters)
+        body <- fmap concat $ forM (zip [0..] steps) $ \(pos,(prev,Invoke op args outs,after,new)) -> do
+          materialise <- pack (zip new new)
           (dups, values) <- consume prog (after Set.\\ Set.fromList outs) args
           prefix <- case (prev,op) of
             (_,Op "function_call" _)
@@ -397,7 +407,7 @@ lineariseFn prog unknown raw = do
                   let rest = drop (length stack) values in pack (zip rest rest)
             (Just (Invoke (Op previousOp _) _ returned),Op "function_call" _)
               | previousOp `elem` ["function_call","into_box"], returned == values -> pure []
-            _ -> prepare direct immediate plus op args values
+            _ -> prepare (direct <> sharedBoxes) immediate plus op args values
           case (op, args, outs) of
             (Op "struct_construct" [Type t], [], [v]) | t == unit && Set.notMember v after -> pure []
             (Op "const_as_immediate" _, [], [v]) | Set.notMember v after -> do
@@ -405,7 +415,7 @@ lineariseFn prog unknown raw = do
               pure []
             _ -> do
               drops <- destruct prog (Set.fromList outs Set.\\ after)
-              pure (dups <> prefix <> [Invoke op values outs] <> drops)
+              pure (materialise <> dups <> prefix <> [Invoke op values outs] <> drops)
         (suffix, end') <- case end of
           EndReturn args -> do
             (dups, values) <- consume prog Set.empty args

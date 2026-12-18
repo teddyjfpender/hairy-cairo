@@ -8,7 +8,7 @@ namespace HairyCairoSpec.Refine
 open HairyCairoSpec.Sierra
 
 /-- Predicates may constrain values, including ranges and heap contents, beyond cell counts. -/
-structure Typing (P : Nat → Option PStmt) (H : Heap) where
+structure Typing (P : Nat → Option PStmt) (H : RunContext) where
   /-- Invariant at the entry of each statement. -/
   holds : Nat → Env Value → Prop
   /-- Every enabled instruction receives admissible inputs. -/
@@ -30,7 +30,7 @@ structure Typing (P : Nat → Option PStmt) (H : Heap) where
     holds (i + 1) ((V.drop args).setAll xs rets)
 
 /-- A finite counterexample to typing contradicts preservation, including across recursion. -/
-theorem Typing.safe {P : Nat → Option PStmt} {H : Heap} (τ : Typing P H)
+theorem Typing.safe {P : Nat → Option PStmt} {H : RunContext} (τ : Typing P H)
     {i : Nat} {V : Env Value} (h : τ.holds i V) : ¬ IllTyped P H i V := by
   intro bad
   induction bad with

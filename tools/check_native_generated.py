@@ -119,6 +119,30 @@ def generate(seed: int):
             }}
             """, unary(PRIME - limit, PRIME - limit + 1, 0, limit - 2, limit - 1))
     yield from gas_cases()
+    yield Case("specialized_loop", """
+        fn main(n: u32) -> (u32, u32) {
+            let mut x: u32 = 19;
+            let mut total: u32 = 0;
+            for i in 0..n {
+                x = (x * 37 + 11) % 7919;
+                if i == 7 { break; }
+                total += x;
+            };
+            (x, total)
+        }
+        """, unary(0, 1, 2, 7, 8, 31))
+    yield Case("specialized_mutation", """
+        fn step(ref n: u32, amount: u32) { n += amount; }
+        fn main(x: u32, n: u32) -> u32 {
+            let mut y: u32 = 3;
+            for _ in 0..n {
+                y = (y * 29 + 5) % 701;
+                step(ref y, x);
+                y += 1;
+            };
+            y
+        }
+        """, ((0, 0), (1, 1), (2, 5), (33, 20), (2**32-1, 1)))
     yield Case("private_array_effects", """
         fn advance(ref n: felt252) -> felt252 { n += 1; n }
         fn main(mut n: felt252) -> (felt252, u32, felt252) {

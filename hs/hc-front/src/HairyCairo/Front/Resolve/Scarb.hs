@@ -15,10 +15,11 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+import HairyCairo.Front.Resolve.Features
 import HairyCairo.Front.Resolve.Manifest
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath
-  ( isAbsolute, makeRelative, normalise, splitDirectories, takeDirectory, (</>) )
+  ( isAbsolute, makeRelative, normalise, splitDirectories, takeDirectory, takeFileName, (</>) )
 
 data ScarbPlan = ScarbPlan
   { scarbManifest :: FilePath
@@ -26,14 +27,32 @@ data ScarbPlan = ScarbPlan
   , scarbEdition :: Text
   , scarbEntry :: FilePath
   , scarbFeatures :: Set Text
-  , scarbPaths :: Map Text FilePath
+  , scarbEnabled :: Set Text
+  , scarbDependencies :: Map Text (FilePath, Request)
   , scarbInputs :: [FilePath]
   }
 
 data Workspace = Workspace FilePath Manifest
 
-resolveScarb :: FilePath -> Load ScarbPlan
-resolveScarb file = do
+-- Compute a fixed point before reading any Cairo modules. If a second
+-- parent enables a new feature, revisit that dependency and any children
+-- reached through a newly active feature. Repeated edges with no new
+-- requests stop immediately, even for a malformed cyclic package graph.
+resolveScarb :: FilePath -> Load (Map FilePath ScarbPlan)
+resolveScarb root = visit Map.empty [(root, defaults)]
+  where
+    visit plans [] = pure (Map.map snd plans)
+    visit plans ((file, requested) : rest) = do
+      let previous = fst <$> Map.lookup file plans
+          combined = maybe requested (<> requested) previous
+      if previous == Just combined then visit plans rest else do
+        plan <- readScarb combined file
+        let children = [edge | edge@(path, _) <- Map.elems (scarbDependencies plan),
+                               takeFileName path == "Scarb.toml"]
+        visit (Map.insert file (combined, plan) plans) (children ++ rest)
+
+readScarb :: Request -> FilePath -> Load ScarbPlan
+readScarb request file = do
   fields <- manifest file
   let workspace = entries "workspace" fields
       own = Workspace file workspace
@@ -43,7 +62,7 @@ resolveScarb file = do
         if not (null workspace) then pure (Just own, [])
         else if needsWorkspace fields then findWorkspace file
         else pure (Nothing, [])
-      package file fields context inputs
+      package request file fields context inputs
     Nothing | null workspace -> problem "expected [package].name or [workspace].members in Scarb.toml"
     Nothing -> do
       patterns <- memberPatterns workspace
@@ -52,12 +71,12 @@ resolveScarb file = do
         [] -> problem "Scarb workspace has no member packages"
         [one] -> do
           member <- manifest one
-          package one member (Just own) [file]
+          package request one member (Just own) [file]
         several -> unavailable ("select a workspace member by its directory or manifest path: "
                         <> T.intercalate ", " (map (T.pack . makeRelative (takeDirectory file)) several))
 
-package :: FilePath -> Manifest -> Maybe Workspace -> [FilePath] -> Load ScarbPlan
-package file fields context inputs = do
+package :: Request -> FilePath -> Manifest -> Maybe Workspace -> [FilePath] -> Load ScarbPlan
+package request file fields context inputs = do
   let base = takeDirectory file
       options = entries "package" fields
       deps = entries "dependencies" fields
@@ -72,9 +91,10 @@ package file fields context inputs = do
     Just (Array flags) -> traverse (quoted "experimental feature") flags
     _ -> problem "expected an array of experimental features"
   paths <- forM names $ \n -> (n,) <$> dependencyPath base context deps n
+  (selected, dependencies) <- selectFeatures request fields (Map.fromList paths)
   let entry = fromMaybe "src/lib.cairo" (stringAt ["path"] (entries "lib" fields))
   pure (ScarbPlan file name (fromMaybe "2023_01" edition) (relativeTo base entry)
-          (Set.fromList features) (Map.fromList paths) (file : inputs))
+          (Set.fromList features) selected dependencies (file : inputs))
 
 required :: Text -> Maybe Text -> Load Text
 required label = maybe (problem ("missing or invalid Scarb " <> label)) pure
@@ -112,18 +132,19 @@ inheritedString name options context = case (lookup [name] options, entries name
 workspaceFor :: Text -> Maybe Workspace -> Load Workspace
 workspaceFor name = maybe (problem ("cannot inherit " <> name <> " outside a Scarb workspace")) pure
 
-dependencyPath :: FilePath -> Maybe Workspace -> Manifest -> Text -> Load FilePath
+dependencyPath :: FilePath -> Maybe Workspace -> Manifest -> Text -> Load (FilePath, Request)
 dependencyPath base context deps name = do
   let local = entries name deps
-  (origin, options) <- case lookup ["workspace"] local of
-    Nothing -> pure (base, local)
+  (origin, options, inherited) <- case lookup ["workspace"] local of
+    Nothing -> pure (base, local, [])
     Just (Scalar "true") -> do
       let conflicts = [key | (key : _, _) <- local, key `elem` ["path", "git", "version", "branch", "tag", "rev"]]
       unless (null conflicts) (problem ("cannot override inherited dependency source for " <> name))
       Workspace source workspace <- workspaceFor ("dependencies." <> name) context
       let shared = entries "dependencies" workspace
       unless (any ((== [name]) . take 1 . fst) shared) (problem ("missing workspace dependency " <> name))
-      pure (takeDirectory source, entries name shared)
+      let spec = entries name shared
+      pure (takeDirectory source, spec, spec)
     _ -> problem ("expected workspace = true for " <> name)
   path <- maybe (unavailable ("expected local path dependency for " <> name)) pure (stringAt ["path"] options)
   let dir = relativeTo origin path
@@ -131,7 +152,11 @@ dependencyPath base context deps name = do
   -- Prefer the Scarb descriptor even if a directory also carries a
   -- cairo_project.toml used by a different build tool.
   present <- fileIO (doesFileExist localManifest)
-  pure (if present then localManifest else dir)
+  request <- dependencyRequest local inherited
+  when (not present && request /= defaults)
+    (problem ("feature selection requires a Scarb manifest for " <> name))
+  target <- fileIO (canonicalizePath (if present then localManifest else dir))
+  pure (target, request)
 
 -- Only search ancestor manifests when a member requests inheritance. Record
 -- every manifest opened so the CLI can reject an output colliding with one.

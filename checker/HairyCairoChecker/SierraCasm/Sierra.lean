@@ -253,6 +253,8 @@ inductive Family where
   | signedOverflow (minus : Bool) (half : Int)
   /-- An explicit runtime table and verifier prices. -/
   | withdrawGasAll
+  /-- The pointer in the runtime trailer. -/
+  | getBuiltinCosts
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -463,6 +465,7 @@ def families : List (String × Family) :=
    ("i128_overflowing_add_impl", .signedOverflow false (2 ^ 127)),
    ("i128_overflowing_sub_impl", .signedOverflow true (2 ^ 127)),
    ("withdraw_gas_all", .withdrawGasAll),
+   ("get_builtin_costs", .getBuiltinCosts),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -488,6 +491,8 @@ structure ImplCtx where
   gas : Option Nat := none
   /-- A nonzero seven-element token usage vector or an empty list for no charge. -/
   tokens : List Nat := []
+  /-- Position of the runtime RET relative to the statement. Layout only. -/
+  delta : Nat := 0
 
 /-- The registry implementation for a libfunc, re-derived from its declaration; amounts only the
 metadata knows come from `ctx` (see `ImplCtx`). -/
@@ -546,11 +551,13 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   -- certificate: the builder then emits the code and output references for that amount, and
   -- byte equality (or reference equality) rejects any other.
   | .redepositGas => do
-    guard ctx.tokens.isEmpty
-    .redepositGas <$> ctx.gas
+    let k ← ctx.gas
+    if ctx.tokens.isEmpty then pure (.redepositGas k)
+    else pure (.pricedRefund false ctx.delta k ctx.tokens)
   | .withdrawGas => do
-    guard ctx.tokens.isEmpty
-    .withdrawGas <$> ctx.gas
+    let k ← ctx.gas
+    if ctx.tokens.isEmpty then pure (.withdrawGas k)
+    else pure (.pricedWithdrawal ctx.delta k ctx.tokens)
   | .downcast =>
     let src ← d.args[0]? >>= typeArg
     let dst ← d.args[1]? >>= typeArg
@@ -577,8 +584,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     pure (.const (a + 2 ^ 36 * (b + 2 ^ 36 * (c + 2 ^ 36 * d))))
   | .feltOpConst op => .feltOpConst op <$> (d.args.head? >>= valueArg)
   | .unspentGas => do
-    guard ctx.tokens.isEmpty
-    .unspentGas <$> ctx.gas
+    let k ← ctx.gas
+    if ctx.tokens.isEmpty then pure (.unspentGas k)
+    else pure (.pricedRefund true ctx.delta k ctx.tokens)
   | .boundedDiv =>
     let [lhs, rhs] ← d.args.mapM typeArg | none
     let (lo, hi) ← p.rangeOf lhs
@@ -612,14 +620,17 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     guard d.args.isEmpty
     let k ← ctx.gas
     pure (.withdrawGasAll k ctx.tokens)
+  | .getBuiltinCosts => do
+    guard d.args.isEmpty
+    pure (.getBuiltinCosts ctx.delta)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)
     pure i
 
 /-- **The artifact cannot choose a statement's meaning.** Two contexts that agree on the gas
-amount and builtin counts give implementations with the same semantics: `align`, `outs` and
-`code` only fix layout. -/
+amount and builtin counts give implementations with the same semantics: `align`, `outs`,
+`code` and `delta` only fix layout. -/
 theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
     (h : ctx.gas = ctx'.gas ∧ ctx.tokens = ctx'.tokens) :
     (p.implFor d ctx).map Impl.sem = (p.implFor d ctx').map Impl.sem := by
@@ -628,6 +639,7 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
   rcases families.lookup d.generic with _ | fam
   · rfl
   · cases fam <;> simp [Impl.sem, Function.comp_def, Option.map_bind]
+    all_goals try simp [apply_ite (Option.map Impl.sem), Impl.sem]
     -- `enum_match`: the table offsets come from the code, the relation does not use them.
     congr 1; funext x; congr 1; funext sizes
     split

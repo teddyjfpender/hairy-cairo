@@ -226,7 +226,8 @@ def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
         match impl.build (jumpOffset cert i brs) ins with
         | none => false
         | some comp =>
-          sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
+          impl.helper == none && sliceB A.words (A.pcOf i) (wordsOf comp.code) &&
+            comp.branches.length == brs.length &&
             A.pcOf (i + 1) == A.pcOf i + comp.size &&
             (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
               branchOkB A i comp E args br t xs
@@ -432,7 +433,8 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
       match impl.build (jumpOffset cert i brs) ins with
       | none => false
       | some comp =>
-        sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
+        impl.helper.all (fun k => A.pcOf i + k == A.words.length) &&
+          sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
           A.pcOf (i + 1) == A.pcOf i + comp.size &&
           (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>
             branchOkB A i comp E args br t xs && frmStepB A i t (some br.apChange)
@@ -465,11 +467,14 @@ def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
     p.funcs.length == cert.params.length &&
     (p.funcs.zip cert.params).all fun (f, refs) => entryOkCB p c cert md envs frms f refs
 
-/-- No statement is a `function_call`. -/
-def Sierra.callFree (p : Sierra) : Bool :=
-  p.stmts.toList.all fun
+/-- The second, call-free kernel only applies when no statement calls
+either a user function or a runner helper. -/
+def Sierra.callFree (p : Sierra) (md : Meta) : Bool :=
+  (p.stmts.toList.all fun
     | .invoke lf _ _ => (p.libfuncs.lookup lf).all (·.generic != "function_call")
-    | .ret _ => true
+    | .ret _ => true) &&
+  (List.range p.stmts.size).all fun i =>
+    (sourceAt p md i).all (fun (impl, _, _) => impl.helper.isNone)
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
 the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
@@ -484,7 +489,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
   if cert.complete then
     unless entriesOkB p cert true do
       throw "OBL-GLUE-ENTRY: a complete certificate must give every function's entry_pc"
-    unless !p.callFree || kernel p c cert md r.envs do
+    unless !(p.callFree md) || kernel p c cert md r.envs do
       throw "OBL-SOUND: the soundness kernel rejects the annotation the glue accepted"
     unless kernelC p c cert md r.envs do
       throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
@@ -555,7 +560,7 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Arr
         · cases h
         · rename_i comp hcomp
           simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
-          obtain ⟨⟨⟨hslice, hlen⟩, hpc⟩, hbrs⟩ := h
+          obtain ⟨⟨⟨⟨hsite, hslice⟩, hlen⟩, hpc⟩, hbrs⟩ := h
           have hst : (annotOf p c cert md envs).stmt i =
               some (.invoke impl.sem args (branchTargets i brs)) := by
             simpa [annotOf] using meaning_of_instAt hinst
@@ -564,7 +569,7 @@ theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Arr
             simp [annotOf, compAt, hinst, hE', hins, hcomp]
           refine ⟨?_, ?_⟩
           · unfold Annot.StmtOk; rw [hst]
-            refine ⟨E, comp, ins, hE, hc, hins, Impl.build_sound hcomp, sliceB_slice hslice,
+            refine ⟨E, comp, ins, hE, hc, hins, Impl.direct_sound hsite hcomp, sliceB_slice hslice,
               by simp [branchTargets, hlen], ?_⟩
             intro b br t xs hb htx
             apply branchOkB_ok
@@ -591,7 +596,7 @@ theorem kernel_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : A
 theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
     ∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
-      (p.callFree = true → kernel p c cert md r'.envs = true) ∧
+      ((p.callFree md) = true → kernel p c cert md r'.envs = true) ∧
       kernelC p c cert md r'.envs = true := by
   unfold check at h
   cases hg : checkGlue p c cert md with
@@ -601,7 +606,7 @@ theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Re
     refine ⟨r', rfl, ?_⟩
     by_cases he : entriesOkB p cert false = true
     · by_cases he' : entriesOkB p cert true = true
-      · by_cases hk : (!p.callFree || kernel p c cert md r'.envs) = true
+      · by_cases hk : (!(p.callFree md) || kernel p c cert md r'.envs) = true
         · by_cases hkc : kernelC p c cert md r'.envs = true
           · simp [hcomplete, he, he', hk, hkc, bind, Except.bind, pure, Except.pure] at h
             subst h
@@ -613,7 +618,7 @@ theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Re
     · simp [he, bind, Except.bind] at h
 
 theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
-    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : p.callFree = true) :
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : (p.callFree md) = true) :
     kernel p c cert md r.envs = true ∧ entriesOkB p cert true = true := by
   obtain ⟨r', -, henv, he, hk, -⟩ := check_complete h hcomplete
   rw [henv]; exact ⟨hk hfree, he⟩
@@ -753,15 +758,15 @@ def CheckSoundFor (semantics : Sierra → Meta → Nat → Option PStmt) : Prop 
       Loaded mem base c.bytecode.toList → base + c.bytecode.size < 2 ^ 64 →
       (∀ a, (mem a).isSome) → s₀.pc = base + e → s₀.ap = s₀.fp →
       RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten →
-      RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) N s₀ t →
+      ∀ enabled : Bool, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t →
       (annotOf p c cert md r.envs).RetPc base t.pc → t.fp = s₀.fp →
-      (∀ m u, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u → u.ap < 2 ^ 64) →
-      (∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live base s₀.fp) m s₀ u →
+      (∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64) →
+      (∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
         u.pc = base + pcOfCert cert i → i < p.stmts.size →
         compAt p c cert md r.envs i = some comp → RcHyp mem u comp) →
-      (∃ vs, Returns (semantics p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      (∃ vs, Returns (semantics p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
         (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-      IllTyped (semantics p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
+      IllTyped (semantics p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
 /-- Whole-program correctness with all checked witness relations strengthened. -/
 def CheckSound : Prop := CheckSoundFor strictMeaning
@@ -769,7 +774,7 @@ def CheckSound : Prop := CheckSoundFor strictMeaning
 /-- The local statement semantics for call-free programs. -/
 theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
-    (hfree : p.callFree = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
+    (hfree : (p.callFree md) = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
     {args : List Refine.Value}
     (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
     {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat}
@@ -783,9 +788,9 @@ theorem check_sound_callFree {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     (hrc : ∀ m u i comp, RunIn mem ((annotOf p c cert md r.envs).Body base) m s₀ u →
       u.pc = base + pcOfCert cert i → i < p.stmts.size →
       compAt p c cert md r.envs i = some comp → RcHyp mem u comp) :
-    (∃ vs, Returns (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+    (∃ vs, Returns (meaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped (meaning p md) mem f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
+    IllTyped (meaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
   obtain ⟨hk, hent⟩ := check_kernel hcheck hcomplete hfree
   have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀
@@ -872,7 +877,7 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
         · cases h
         · rename_i comp hcomp
           simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
-          obtain ⟨⟨⟨hslice, hlen⟩, hpc⟩, hbrs⟩ := h
+          obtain ⟨⟨⟨⟨hsite, hslice⟩, hlen⟩, hpc⟩, hbrs⟩ := h
           have hst' : (annotOfF p c cert md envs frms).stmt i =
               some (.invoke impl.sem args (branchTargets i brs)) := by
             rw [hst]; exact meaning_of_instAt hinst
@@ -881,7 +886,8 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
             simp [annotOfF, annotOf, compAt, hinst, hE', hins, hcomp]
           refine ⟨?_, ?_⟩
           · unfold Annot.StmtOkC; rw [hst']
-            refine ⟨E, comp, ins, hE, hc, hins, Impl.build_sound hcomp, sliceB_slice hslice,
+            refine ⟨E, comp, ins, hE, hc, hins, ⟨_, hsite, Impl.build_sound hcomp⟩,
+              sliceB_slice hslice,
               by simp [branchTargets, hlen], ?_⟩
             intro b br t xs hb htx
             have hmem : (br, (t, xs)) ∈ comp.branches.zip (branchTargets i brs) := by
@@ -907,7 +913,7 @@ theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : 
 /-- Local statement semantics for every program, including calls and recursion. -/
 theorem check_sound_local : CheckSoundFor meaning := by
   intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
-    hpc₀ hap₀ hparams hrun hfinal htfp hap hrc
+    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
   obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
   have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀
@@ -935,7 +941,7 @@ theorem check_sound_local : CheckSoundFor meaning := by
       exact ⟨fe, hfe, by simpa using h2⟩
     · cases h2
   exact Annot.soundC (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)) hv hload
-    (by simp only [annotOfF, annotOf]; omega) htotal hentry hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff hrun
+    (by simpa [annotOfF, annotOf] using hbase) htotal hentry hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff hrun
     hfinal htfp hap hrc
 
 /-- The kernel checks the consumer at every in-bounds site. No invocation
@@ -954,10 +960,10 @@ theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
 checks. The strengthened semantics applies to both execution outcomes. -/
 theorem check_sound : CheckSound := by
   intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
-    hpc₀ hap₀ hparams hrun hfinal htfp hap hrc
+    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
   have ok := kernelC_strengthens (check_kernelC hcheck hcomplete).1
   rcases check_sound_local p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N
-      hload hbase htotal hpc₀ hap₀ hparams hrun hfinal htfp hap hrc with
+      hload hbase htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc with
     ⟨vs, h, rest⟩ | bad
   · exact Or.inl ⟨vs, ok.returns h, rest⟩
   · exact Or.inr (ok.illTyped bad)

@@ -18,7 +18,7 @@ import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump
 import HairyCairo.Front.Syntax.Literal
 import HairyCairo.Front.Syntax.Token
-import Resolution (project, resolution, sourceDiagnostics, traits, workspace)
+import Resolution (featureSelection, project, resolution, sourceDiagnostics, traits, workspace)
 import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile)
@@ -39,6 +39,7 @@ main = runTests
   , unit "crate loader follows inline, external and redirected modules and catches cycles" (ioProperty loader)
   , unit "local packages, external modules, cfg and separated corelib declarations" (ioProperty (bracket temporary removeDirectoryRecursive project))
   , unit "Scarb workspace selection, inheritance and tracked manifests" (ioProperty (bracket temporary removeDirectoryRecursive workspace))
+  , unit "Scarb features close transitively and validate inactive dependencies" (ioProperty (bracket temporary removeDirectoryRecursive featureSelection))
   , unit "name resolution follows re-exports and checks editions, visibility and cycles" resolution
   , unit "generic impl candidates, associated types, defaults and explicit witnesses" traits
   , unit "lexical bindings, private fields and struct updates" sourceDiagnostics
@@ -204,17 +205,22 @@ expansion :: Bool
 expansion = and
   [ contains "array![one(), two()]" "append(one());"
   , contains "array![array![1], array![2]]" "append(2);"
-  , contains "consteval_int!(-7 / 3)" "-2"
-  , contains "consteval_int!((7 & 3) ^ 5)" "6"
+  , consteval "consteval_int!(-7 / 3)" "-2"
+  , consteval "consteval_int!((7 & 3) ^ 5)" "6"
+  , isLeft (expanded (function "consteval_int!(2 + 3)"))
+  , all (isLeft . expanded . gated) ["consteval_int!(1 / 0)", "consteval_int!(1_u8)"]
   , contains "selector!(\"Transfer\")" "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9"
   , contains "assert!(1  == 2)" "core::panics::panic("
   , contains "panic!(\"{}: {:x}\", x, y)" "core::fmt::LowerHex::fmt"
   , contains "format!(\"{{{0:?}}} {name}\", x)" "core::fmt::Debug::fmt"
   , all (isLeft . expanded . function)
-      ["array!(1)", "panic!(1)", "consteval_int!(1 / 0)", "consteval_int!(1_u8)", "selector!(1)",
+      ["array!(1)", "panic!(1)", "selector!(1)",
        "format!(\"{}\")", "format!(\"a\", 1)", "write!(f, \"{:q}\", x)", "unknown!()"]
   ]
-  where contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
+  where
+    gated input = "#[feature(\"deprecated-consteval-int-macro\")] " <> function input
+    consteval input needle = either (const False) (T.isInfixOf needle) (expanded (gated input))
+    contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
 
 declarative :: Bool
 declarative = and

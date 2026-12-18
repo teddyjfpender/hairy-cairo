@@ -83,7 +83,7 @@ inductive Lowered (P : Nat → Option PStmt) :
     Lowered P i V env (.letIn .felt252 e body)
 
 variable {P : Nat → Option PStmt} {i : Nat} {V : Env Refine.Value} {env : List Felt}
-  {e : Expr} {H : Heap}
+  {e : Expr} {H : RunContext}
 
 /-- Neither an ill-typed invocation nor a different result can explain a validated path. -/
 theorem Lowered.sound (h : Lowered P i V env e) :

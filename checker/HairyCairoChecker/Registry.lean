@@ -26,6 +26,8 @@ import HairyCairoSpec.Refine.Libfuncs.Index
 import HairyCairoSpec.Refine.Libfuncs.Tuples
 import HairyCairoSpec.Refine.Libfuncs.Overflow
 import HairyCairoSpec.Refine.Libfuncs.Prices
+import HairyCairoSpec.Refine.Runner
+import HairyCairoSpec.Refine.Libfuncs.Runner
 
 /-! # Registry of certified libfunc implementations
 
@@ -198,10 +200,16 @@ inductive Impl where
   | downcastBoth (lo : Int) (hi : Int)
   /-- Withdrawal using the input price table and verifier counts. -/
   | withdrawGasAll (k : Nat) (counts : List Nat)
+  /-- Return the price pointer from the word after the runtime RET. -/
+  | getBuiltinCosts (delta : Nat)
+  /-- Compute the charge from the runtime price pointer and branch on affordability. -/
+  | pricedWithdrawal (delta : Nat) (k : Nat) (counts : List Nat)
+  /-- Return an increased counter from the runtime table, optionally with the original counter. -/
+  | pricedRefund (query : Bool) (delta : Nat) (k : Nat) (counts : List Nat)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
-def Impl.sem : Impl → HeapSem
+def Impl.sem : Impl → ExecSem
   | .feltBinOp op => fun _ => felt252BinOp op.fn
   | .const c => fun _ => felt252Const c
   | .rename => fun _ => identity
@@ -235,10 +243,13 @@ def Impl.sem : Impl → HeapSem
   | .trim t => fun _ => boundedTrim t
   | .enumMatchN n sizes _ => fun _ => Sierra.enumMatchN n sizes
   | .constCells cs => fun _ => Sierra.constCells cs
-  | .unbox n => Sierra.unbox n
+  | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
-  | .withdrawGasAll k counts => Sierra.withdrawGasAll k counts
+  | .pricedRefund query _ k counts => Sierra.pricedRefund query k counts
+  | .pricedWithdrawal _ k counts => Sierra.pricedWithdrawal k counts
+  | .getBuiltinCosts _ => Sierra.getBuiltinCosts
+  | .withdrawGasAll k counts => (Sierra.withdrawGasAll k counts).atRun
   | .downcastBoth lo hi => fun _ => Sierra.downcastBoth lo hi
   | .signedOverflow minus half _ => fun _ => Sierra.signedOverflow minus half
   | .multiPop back n => fun _ => Sierra.multiPop back n
@@ -248,7 +259,7 @@ def Impl.sem : Impl → HeapSem
   | .indexEnum n => fun _ => Sierra.indexEnum n
   | .mulWitness => fun _ => Sierra.mulWitness
   | .verifyMul => fun _ => Sierra.verifyMul
-  | .syscallFrame op => Sierra.syscallFrame op
+  | .syscallFrame op => (Sierra.syscallFrame op).atRun
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
   | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
   | .uint128sFromFelt => fun _ => Sierra.uint128sFromFelt
@@ -256,8 +267,8 @@ def Impl.sem : Impl → HeapSem
   | .boundedDiv N D => fun _ => rangedDivmod N D
   | .verifyU32 => fun _ => Sierra.verifyU32
   | .uintSqrt => fun _ => Sierra.uintSqrt
-  | .builtin op => Sierra.builtin op
-  | .intoBox n => Sierra.intoBox n
+  | .builtin op => (Sierra.builtin op).atRun
+  | .intoBox n => (Sierra.intoBox n).atRun
   | .intWideMul => fun _ => Sierra.intWideMul
   | .intDiff L => fun _ => Sierra.intDiff L
   | .boolBinary op => fun _ => Sierra.boolBinary op
@@ -318,6 +329,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .pricedRefund query delta k counts => pricedRefundImpl query delta k counts ins
+  | .pricedWithdrawal delta k counts => pricedWithdrawalImpl delta k counts T ins
+  | .getBuiltinCosts delta => getBuiltinCostsImpl delta ins
   | .withdrawGasAll k counts => withdrawGasAllImpl k counts T ins
   | .downcastBoth lo hi => downcastBothImpl lo hi T ins
   | .signedOverflow minus half high => signedOverflowImpl minus half T high ins
@@ -356,130 +370,156 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unspentGas k => unspentGasImpl k ins
   | .feltOpConst op k => feltOpConstImpl op k ins
 
+/-- Some statements execute a call to the RET at the end of the
+program. Its offset never enters the Sierra meaning. -/
+def Impl.helper : Impl → Option Nat
+  | .getBuiltinCosts d | .pricedWithdrawal d _ _ | .pricedRefund _ d _ _ => some d
+  | _ => none
+
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (h : i.build T ins = some c) : c.ImplementsH i.sem ins := by
+    (h : i.build T ins = some c) : c.Realizes i.helper i.sem ins := by
   cases i with
-  | feltBinOp op => exact (felt252BinOpImpl_sound h).heap
-  | const v => exact (felt252ConstImpl_sound h).heap
-  | rename => exact (renameImpl_sound h).heap
-  | dup => exact (dupImpl_sound h).heap
-  | drop => exact (dropImpl_sound h).heap
-  | storeTemp => exact (storeTempImpl_sound h).heap
-  | jump => exact (jumpImpl_sound h).heap
-  | branchAlign k => exact (branchAlignImpl_sound h).heap
-  | feltIsZero => exact (felt252IsZeroImpl_sound h).heap
-  | u128Add => exact (u128OverflowingAddImpl_sound h).heap
+  | feltBinOp op => intro _; exact (felt252BinOpImpl_sound h).heap
+  | const v => intro _; exact (felt252ConstImpl_sound h).heap
+  | rename => intro _; exact (renameImpl_sound h).heap
+  | dup => intro _; exact (dupImpl_sound h).heap
+  | drop => intro _; exact (dropImpl_sound h).heap
+  | storeTemp => intro _; exact (storeTempImpl_sound h).heap
+  | jump => intro _; exact (jumpImpl_sound h).heap
+  | branchAlign k => intro _; exact (branchAlignImpl_sound h).heap
+  | feltIsZero => intro _; exact (felt252IsZeroImpl_sound h).heap
+  | u128Add => intro _; exact (u128OverflowingAddImpl_sound h).heap
   | smallAdd L =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · exact (smallOverflowingAddImpl_sound (by simp_all [limitOk]) h).heap
     · cases h
   | sub L =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i hL
       simp only [limitOk, Bool.and_eq_true, decide_eq_true_eq] at hL
       exact (uintOverflowingSubImpl_sound hL.1 hL.2 h).heap
     · cases h
-  | eq => exact (uintEqImpl_sound h).heap
-  | enumInit sel pad => exact (enumInitImpl_sound h).heap
-  | enumMatch n s₀ s₁ => exact (enumMatch2Impl_sound h).heap
-  | passthrough => exact (passthroughImpl_sound h).heap
+  | eq => intro _; exact (uintEqImpl_sound h).heap
+  | enumInit sel pad => intro _; exact (enumInitImpl_sound h).heap
+  | enumMatch n s₀ s₁ => intro _; exact (enumMatch2Impl_sound h).heap
+  | passthrough => intro _; exact (passthroughImpl_sound h).heap
   | revokeAp =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · exact (passthroughImpl_sound h).heap
     · cases h
-  | structConstruct => exact (structConstructImpl_sound h).heap
-  | structDeconstruct sizes => exact (structDeconstructImpl_sound h).heap
-  | allocLocal slot n => exact (allocLocalImpl_sound h).heap
-  | storeLocal => exact (storeLocalImpl_sound h).heap
-  | finalizeLocals k => exact (finalizeLocalsImpl_sound h).heap
-  | redepositGas k => exact (redepositGasImpl_sound h).heap
-  | withdrawGas k => exact (withdrawGasImpl_sound h).heap
-  | arrayNew => exact (arrayNewImpl_sound h).heap
+  | structConstruct => intro _; exact (structConstructImpl_sound h).heap
+  | structDeconstruct sizes => intro _; exact (structDeconstructImpl_sound h).heap
+  | allocLocal slot n => intro _; exact (allocLocalImpl_sound h).heap
+  | storeLocal => intro _; exact (storeLocalImpl_sound h).heap
+  | finalizeLocals k => intro _; exact (finalizeLocalsImpl_sound h).heap
+  | redepositGas k => intro _; exact (redepositGasImpl_sound h).heap
+  | withdrawGas k => intro _; exact (withdrawGasImpl_sound h).heap
+  | arrayNew => intro _; exact (arrayNewImpl_sound h).heap
   | divmod L =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i hL
       exact (uintSafeDivmodImpl_sound hL h).heap
     · cases h
-  | arrayAppend => exact (arrayAppendImpl_sound h).heap
-  | feltDiv => exact (felt252DivImpl_sound h).heap
+  | arrayAppend => intro _; exact (arrayAppendImpl_sound h).heap
+  | feltDiv => intro _; exact (felt252DivImpl_sound h).heap
   | wideMul L =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i hL
       exact (uintWideMulImpl_sound hL h).heap
     · cases h
   | downcast F Tb =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i hL
       exact (downcastImpl_sound hL.1 hL.2 h).heap
     · cases h
-  | trim t => exact (trimImpl_sound h).heap
-  | enumMatchN n sizes tbl => exact (enumMatchNImpl_sound h).heap
-  | constCells cs => exact (constCellsImpl_sound h).heap
-  | unbox n => exact unboxImpl_sound h
-  | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
-  | arrayLen => exact (arrayLenImpl_sound h).heap
-  | withdrawGasAll k counts => exact withdrawGasAllImpl_sound h
-  | downcastBoth lo hi => exact (downcastBothImpl_sound h).heap
-  | signedOverflow minus half high => exact (signedOverflowImpl_sound h).heap
-  | multiPop back n => exact (multiPopImpl_sound h).heap
-  | boxedStruct sizes => exact (boxedStructImpl_sound h).heap
-  | downcastNonnegative limit => exact (downcastNonnegativeImpl_sound limit h).heap
-  | constrainInt bound => exact (constrainIntImpl_sound h).heap
-  | indexEnum n => exact (indexEnumImpl_sound h).heap
-  | mulWitness => exact (mulWitnessImpl_sound h).heap
-  | verifyMul => exact (verifyMulImpl_sound h).heap
-  | syscallFrame op => exact syscallFrameImpl_sound h
-  | narrowInterval shift len => exact (narrowIntervalImpl_sound h).heap
+  | trim t => intro _; exact (trimImpl_sound h).heap
+  | enumMatchN n sizes tbl => intro _; exact (enumMatchNImpl_sound h).heap
+  | constCells cs => intro _; exact (constCellsImpl_sound h).heap
+  | unbox n => intro _; exact unboxImpl_sound h
+  | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
+  | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | pricedRefund query delta k counts => exact pricedRefundImpl_sound h
+  | pricedWithdrawal delta k counts => exact pricedWithdrawalImpl_sound h
+  | getBuiltinCosts delta => exact getBuiltinCostsImpl_sound h
+  | withdrawGasAll k counts => intro _; exact withdrawGasAllImpl_sound h
+  | downcastBoth lo hi => intro _; exact (downcastBothImpl_sound h).heap
+  | signedOverflow minus half high => intro _; exact (signedOverflowImpl_sound h).heap
+  | multiPop back n => intro _; exact (multiPopImpl_sound h).heap
+  | boxedStruct sizes => intro _; exact (boxedStructImpl_sound h).heap
+  | downcastNonnegative limit => intro _; exact (downcastNonnegativeImpl_sound limit h).heap
+  | constrainInt bound => intro _; exact (constrainIntImpl_sound h).heap
+  | indexEnum n => intro _; exact (indexEnumImpl_sound h).heap
+  | mulWitness => intro _; exact (mulWitnessImpl_sound h).heap
+  | verifyMul => intro _; exact (verifyMulImpl_sound h).heap
+  | syscallFrame op => intro _; exact syscallFrameImpl_sound h
+  | narrowInterval shift len => intro _; exact (narrowIntervalImpl_sound h).heap
   | wideInterval len =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i hl
       exact (wideIntervalImpl_sound hl h).heap
     · cases h
-  | uint128sFromFelt => exact (uint128sFromFeltImpl_sound h).heap
-  | uint128Divmod => exact (uint128DivmodImpl_sound h).heap
+  | uint128sFromFelt => intro _; exact (uint128sFromFeltImpl_sound h).heap
+  | uint128Divmod => intro _; exact (uint128DivmodImpl_sound h).heap
   | boundedDiv N D =>
+    intro _
     simp only [Impl.build] at h
     split at h
     · rename_i small
       exact (rangedDivmodImpl_sound (N := N) small h).heap
     · cases h
-  | verifyU32 => exact (verifyU32Impl_sound h).heap
-  | uintSqrt => exact (uintSqrtImpl_sound h).heap
-  | builtin op => exact builtinImpl_sound h
-  | intoBox n => exact intoBoxImpl_sound h
-  | intWideMul => exact (intWideMulImpl_sound h).heap
-  | intDiff L => exact (intDiffImpl_sound h).heap
-  | boolBinary op => exact (boolBinaryImpl_sound h).heap
-  | unsafePanic => exact (unsafePanicImpl_sound h).heap
-  | boolNot => exact (boolNotImpl_sound h).heap
-  | ecIsZero => exact (ecIsZeroImpl_sound h).heap
-  | ecNeg => exact (ecNegImpl_sound h).heap
-  | gasReserveCreate => exact (gasReserveCreateImpl_sound h).heap
-  | intRangePop => exact (intRangePopImpl_sound h).heap
-  | intRangeTryNew => exact (intRangeTryNewImpl_sound h).heap
-  | arrayPopBack n => exact (arrayPopBackImpl_sound h).heap
-  | tupleFromSpan n => exact (tupleFromSpanImpl_sound h).heap
-  | spanFromTuple n => exact (spanFromTupleImpl_sound h).heap
-  | arraySlice n => exact (arraySliceImpl_sound h).heap
-  | arrayGet n => exact (arrayGetImpl_sound h).heap
-  | unspentGas k => exact (unspentGasImpl_sound h).heap
-  | feltOpConst op k => exact (feltOpConstImpl_sound h).heap
+  | verifyU32 => intro _; exact (verifyU32Impl_sound h).heap
+  | uintSqrt => intro _; exact (uintSqrtImpl_sound h).heap
+  | builtin op => intro _; exact builtinImpl_sound h
+  | intoBox n => intro _; exact intoBoxImpl_sound h
+  | intWideMul => intro _; exact (intWideMulImpl_sound h).heap
+  | intDiff L => intro _; exact (intDiffImpl_sound h).heap
+  | boolBinary op => intro _; exact (boolBinaryImpl_sound h).heap
+  | unsafePanic => intro _; exact (unsafePanicImpl_sound h).heap
+  | boolNot => intro _; exact (boolNotImpl_sound h).heap
+  | ecIsZero => intro _; exact (ecIsZeroImpl_sound h).heap
+  | ecNeg => intro _; exact (ecNegImpl_sound h).heap
+  | gasReserveCreate => intro _; exact (gasReserveCreateImpl_sound h).heap
+  | intRangePop => intro _; exact (intRangePopImpl_sound h).heap
+  | intRangeTryNew => intro _; exact (intRangeTryNewImpl_sound h).heap
+  | arrayPopBack n => intro _; exact (arrayPopBackImpl_sound h).heap
+  | tupleFromSpan n => intro _; exact (tupleFromSpanImpl_sound h).heap
+  | spanFromTuple n => intro _; exact (spanFromTupleImpl_sound h).heap
+  | arraySlice n => intro _; exact (arraySliceImpl_sound h).heap
+  | arrayGet n => intro _; exact (arrayGetImpl_sound h).heap
+  | unspentGas k => intro _; exact (unspentGasImpl_sound h).heap
+  | feltOpConst op k => intro _; exact (feltOpConstImpl_sound h).heap
+
+/-- The original local contract for any implementation without a helper. -/
+theorem Impl.direct_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
+    (direct : i.helper = none) (h : i.build T ins = some c) :
+    ∀ limit, c.ImplementsH (fun H => i.sem ⟨H, limit⟩) ins := by
+  have proof := Impl.build_sound h
+  rw [direct] at proof
+  exact proof
 
 /-- Hints inside built code are constrained whenever the relation ignores the heap and is
 deterministic. Allocation choices may supply an arbitrary address. For boxes the returned
 address must store the full payload (`Sierra.intoBox_unbox`). -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    {sem : LibfuncSem} (hsem : i.sem = fun _ => sem) (hdet : sem.Deterministic)
+    {sem : LibfuncSem} (direct : i.helper = none) (hsem : i.sem = fun _ => sem)
+    (hdet : sem.Deterministic)
     (h : i.build T ins = some c) : c.HintsConstrained sem ins := by
-  have himpl := Impl.build_sound h
+  have himpl := Impl.direct_sound direct h 0
   rw [hsem] at himpl
   exact hintsConstrained hdet himpl
 
@@ -521,6 +561,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .pricedRefund _ _ _ _ => ``HairyCairoSpec.Refine.pricedRefundImpl_sound
+  | .pricedWithdrawal _ _ _ => ``HairyCairoSpec.Refine.pricedWithdrawalImpl_sound
+  | .getBuiltinCosts _ => ``HairyCairoSpec.Refine.getBuiltinCostsImpl_sound
   | .withdrawGasAll _ _ => ``HairyCairoSpec.Refine.withdrawGasAllImpl_sound
   | .downcastBoth _ _ => ``HairyCairoSpec.Refine.downcastBothImpl_sound
   | .signedOverflow _ _ _ => ``HairyCairoSpec.Refine.signedOverflowImpl_sound
@@ -605,13 +648,15 @@ def renderDivMod (a : CellRef) (divisor : Nat) (q r : CellRef) : String :=
 
 /-- The usage vector determines the final accumulator and the word
 offset of the test, independently of the artifact. -/
-def priceTest (k : Nat) (counts : List Nat) (table gas : CellRef) : Nat × String :=
-  let acc := Charge.accumulate table (.start 0 k) (Sierra.Price.terms counts)
-  let g := gas.shift acc.2.next
+def priceTest (k : Nat) (counts : List Nat) (table gas : CellRef)
+    (runtime : Bool := false) : Nat × String :=
+  let saved := if runtime then 2 else 0
+  let acc := Charge.accumulate table (.start saved k) (Sierra.Price.terms counts)
+  let g := gas.shift (saved + acc.2.next)
   let hint := match acc.2.value with
     | .imm n => renderWithdrawGas n.toNat g
     | .deref c => renderCellTest "TestLessThanOrEqual" (c.shift acc.2.next) g
-  (codeSize (acc.1.emit 0), hint)
+  ((if runtime then 5 else 0) + codeSize (acc.1.emit saved), hint)
 
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
@@ -725,6 +770,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     match rg.asDeref, rt.asDeref with
     | some gas, some table => [priceTest k counts table gas]
     | _, _ => []
+  | .pricedWithdrawal _ k counts, [_, rg] =>
+    match rg.asDeref with
+    | some gas => [priceTest k counts (tmp 1) gas true]
+    | none => []
   | .withdrawGas k, [_, rg] =>
     match rg.asDeref with
     | some g => [(0, renderWithdrawGas k g)]

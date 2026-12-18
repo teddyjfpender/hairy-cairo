@@ -85,6 +85,9 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .pricedRefund _ _ _ _ => "priced_refund"
+  | .pricedWithdrawal _ _ _ => "withdraw_gas_priced"
+  | .getBuiltinCosts _ => "get_builtin_costs"
   | .withdrawGasAll _ _ => "withdraw_gas_all"
   | .downcastBoth _ _ => "downcast_both"
   | .signedOverflow _ _ _ => "signed_overflow"
@@ -259,6 +262,8 @@ def proofScope : Impl → Option String
   | .builtin _ => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
   | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
+  | .getBuiltinCosts _ => some "runtime_table"
+  | .pricedWithdrawal _ _ _ | .pricedRefund _ _ _ _ => some "gas_metadata"
   | .feltDiv | .feltOpConst .div _ => some "equation"
   | _ => none
 
@@ -295,7 +300,7 @@ structure Meta where
   deriving Inhabited
 
 /-- The context the *meaning* of statement `i` depends on. Only verifier amounts and counts enter it. -/
-def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD []⟩
+def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0⟩
 
 /-- The Sierra invocation derived without any layout input from a certificate. -/
 def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × List SBranch) := do
@@ -325,8 +330,9 @@ metadata. -/
 def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
   | some cs =>
-    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256, md.gas.lookup i, (md.usages.lookup i).getD []⟩
-  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD []⟩
+    ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256,
+      md.gas.lookup i, (md.usages.lookup i).getD [], c.bytecode.size - cs.pc⟩
+  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0⟩
 
 theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
     (implCtx md c cert i).gas = (metaCtx md i).gas ∧
@@ -584,6 +590,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           | .finalizeLocals k => finals := (i, k) :: finals
           | _ => pure ()
           report := { report with certified := report.certified + 1 }
+          if impl.helper.isSome then
+            report := { report with scopes := countScope "runtime_return" report.scopes }
           if let some scope := proofScope impl then
             report := { report with scopes := countScope scope report.scopes }
           if comp.rcUses > 0 then

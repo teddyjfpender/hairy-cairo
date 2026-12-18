@@ -29,6 +29,19 @@ main = runTests
       Left _ -> False)
   , unit "metered reserve cannot be created unmetered"
       (isLeft (compileSource "fn main() { let _ = core::gas::gas_reserve_create(2); }" False))
+  , emits "typed ranges use native iterator state"
+      "fn main(hi: u64) -> u64 { let mut total = 0; for i in 0..hi { total += i; }; total }"
+      ["int_range_try_new", "int_range_pop_front"]
+  , emits "checked increments and decrements trim just the offending endpoint"
+      "fn main(x: i16) -> (i16, i16) { (x + 1, x - 1) }"
+      ["bounded_int_trim_min", "bounded_int_trim_max", "bounded_int_add", "bounded_int_sub"]
+  , unit "private literal array lengths need no allocation" (case compileSource
+      "fn main(x: felt252) -> u32 { array![x, 2, 3].len() }" True of
+        Right p -> all (`notElem` operations p) ["array_new","array_append","array_len"]
+        Left _ -> False)
+  , unit "procedures elide the unwrapped Unit return" (case compileSource "fn main() {}" True of
+      Right p -> null (operations p)
+      Left _ -> False)
   , emits "u128 multiplication verifies the guarantee"
       "fn main(a: u128, b: u128) -> u128 { a * b }"
       ["u128_guarantee_mul", "u128_mul_guarantee_verify"]

@@ -112,8 +112,11 @@ redeposit fn = case find isGas (lfnParams fn) of
       EndMatch {} -> False
     isPanic v (Invoke (Op "enum_init" [Type (App "PanicResult" _), Value 1]) _ [w]) = v == w
     isPanic _ _ = False
-    fresh vars = let v = LVar (Map.size vars)
-                 in (v, Map.insert v (LVarInfo gas unknownSpan) vars)
+    fresh vars =
+      let v = case Map.lookupMax vars of
+            Nothing -> LVar 0
+            Just (LVar i,_) -> LVar (i + 1)
+      in (v, Map.insert v (LVarInfo gas unknownSpan) vars)
     replace current v = if isGas v then current else v
     next current outs = fromMaybe current (find isGas outs)
     thread current (Invoke op args outs) =

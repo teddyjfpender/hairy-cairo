@@ -88,7 +88,7 @@ fn check(store: &Store, stage: &str, files: &[&str], verdict: &str) -> Result<()
     for name in files {
         cmd.arg(store.path(name));
     }
-    if stage == "sierra-casm" {
+    if matches!(stage, "sierra-casm" | "sierra-casm-complete") {
         cmd.arg("--no-gas");
     }
     let out = cmd.output().context("cannot run hc-check (set HC_CHECK)")?;
@@ -121,7 +121,8 @@ fn lower(store: &mut Store, stage: &str, bytes: &[u8], complete: bool) -> Result
     store.put(&s, bytes.to_vec())?;
     store.json(&c, &casm)?;
     store.json(&t, &cert)?;
-    check(store, "sierra-casm", &[&s, &c, &t], &format!("sierra-casm v1 ({scope}),"))?;
+    let command = if complete { "sierra-casm-complete" } else { "sierra-casm" };
+    check(store, command, &[&s, &c, &t], &format!("sierra-casm v1 ({scope}),"))?;
     let ir = match ir::o2_document(&program, &code, false) {
         Ok(doc) => {
             ensure!(

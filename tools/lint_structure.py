@@ -139,7 +139,7 @@ CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|In
 # Mentioning the checker in prose is fine; linking or reaching into it is not.
 CHECKER_INTERNALS = re.compile(r"HairyCairoChecker|\.\./checker|checker/\.lake|checker/HairyCairo")
 LIBFUNC_STATUSES = {"unimplemented", "reproduced", "certified", "improved"}
-PROOF_SCOPES = {"deferred", "external_system", "external_air", "allocation", "gas_metadata", "equation"}
+PROOF_SCOPES = {"deferred", "external_system", "external_air", "allocation", "gas_metadata", "equation", "runtime_table"}
 MIN_CORPUS = 40
 MIN_RECIPES = 200
 # Forgery classes and the obligations that must reject them (docs/spec/09 §9.3, 04 §4.3).

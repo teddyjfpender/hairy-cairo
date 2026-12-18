@@ -122,6 +122,114 @@ def packages() -> Iterator[Project]:
     yield Project("reject/orphan_module", "mod absent; fn main() {}")
 
 
+def configurations() -> Iterator[Project]:
+    enabled = 'cfg_set = ["special", ["feature", "fast"]]\n'
+    yield Project("cfg/values", """
+        #[cfg(and(special,not(test),feature:"fast"))] fn main()->u32 { 13 }
+        #[cfg(or(not(special),test,feature:"slow"))] fn main()->u32 { 42 }
+    """, (13,), config=enabled)
+    yield Project("cfg/modules", """
+        #[cfg(feature:'fast')] mod fast;
+        #[cfg(not(feature:"fast"))] mod absent;
+        fn main()->u32 { fast::score() }
+    """, (19,), {"src/fast.cairo": "pub fn score()->u32 {19}"}, config=enabled)
+    yield Project("cfg/trait_impl", """
+        trait Pick<T> {
+            #[cfg(special)] fn select(self:T)->T;
+            #[cfg(not(special))] fn absent(self:T)->T;
+        }
+        impl Number of Pick<u32> {
+            #[cfg(special)] fn select(self:u32)->u32 { self }
+            #[cfg(not(special))] fn select(self:u32)->u32 { 2 }
+        }
+        fn main()->u32 { 17_u32.select() }
+    """, (17,), config=enabled)
+    # Cairo's config plugin only rewrites items, trait bodies and impl bodies.
+    yield Project("cfg/fields", """
+        #[derive(Copy,Drop)] struct A { x:u32, #[cfg(test)] y:u32 }
+        #[derive(Copy,Drop)] enum E { A, #[cfg(test)] B }
+        fn main()->u32 { match E::B { E::A => 0, E::B => A {x:1,y:7}.y } }
+    """, (7,))
+    yield Project("reject/cfg_missing_field", """
+        #[derive(Copy,Drop)] struct A { x:u32, #[cfg(test)] y:u32 }
+        fn main()->u32 { A {x:1}.x }
+    """, error="E0003")
+    yield Project("reject/cfg_statement", "fn main()->u32 { #[cfg(test)] let _x=3_u32; 1 }", error="E2155")
+    yield Project("reject/cfg_predicate", "#[cfg(not(test,special))] fn main()->u32 { 1 }", error="E2200")
+    gas = """
+        #[cfg(gas:"disabled")] fn main()->u32 { 4 }
+        #[cfg(not(gas:"disabled"))] fn main()->u32 { 5 }
+    """
+    yield Project("cfg/empty_overrides_gas", gas, (5,), config="cfg_set = []\n")
+    yield Project("cfg/value_overrides_gas", gas, (4,), config='cfg_set = [["gas", "disabled"]]\n')
+    yield Project("cfg/scarb_target", """
+        #[cfg(target:"lib")] fn main()->u32 { 7 }
+        #[cfg(not(target:"lib"))] fn main()->u32 { 3 }
+    """, (7,), {"Scarb.toml": '[package]\nname="app"\nversion="1.0.0"\nedition="2024_07"\n'},
+                  config='cfg_set = [["target","lib"]]\n', scarb="Scarb.toml")
+
+
+def scarb_features() -> Iterator[Project]:
+    """Compare native Scarb selection to explicit pinned Cairo cfg sets."""
+    def package(name: str) -> str:
+        return f'[package]\nname="{name}"\nversion="1.0.0"\nedition="2024_07"\n'
+
+    def config(name: str, selected: tuple[str, ...], deps: tuple[str, ...] = ()) -> str:
+        flags = [["target", "lib"]] + [["feature", flag] for flag in selected]
+        fields = f'\n[config.override.{name}]\nedition="2024_07"\ncfg_set={json.dumps(flags)}\n'
+        if deps:
+            fields += f"[config.override.{name}.dependencies]\n"
+            fields += "".join(f'{dep} = {{ discriminator = "{dep}" }}\n' for dep in deps)
+        return fields
+
+    root = package("app")
+    flags = '[features]\ndefault=["fast"]\nfast=["extra"]\nextra=["fast"]\nother=[]\n'
+    yield Project("features/default", """
+        #[cfg(feature: "other")] mod missing;
+        #[cfg(and(feature:"default",feature:"fast",feature:"extra"))] mod implementation;
+        fn main()->u32 { implementation::answer() }
+    """, (15,), {
+        "Scarb.toml": root + flags,
+        "src/implementation.cairo": "pub fn answer()->u32 { 15 }",
+    }, config=config("app", ("default", "fast", "extra")), scarb="Scarb.toml")
+    options = '[features]\ndefault=["standard"]\nstandard=[]\nfast=[]\n'
+    library = """
+        #[cfg(feature:"standard")] fn initial()->u32 { 1 }
+        #[cfg(not(feature:"standard"))] fn initial()->u32 { 0 }
+        #[cfg(feature:"fast")] fn increment()->u32 { 10 }
+        #[cfg(not(feature:"fast"))] fn increment()->u32 { 0 }
+        pub fn score()->u32 { initial()+increment() }
+    """
+    for label, setting, forwarded, selected, score in (
+        ("normal", "", False, ("default", "standard"), 1),
+        ("no_defaults", ",default-features=false", False, (), 0),
+        ("direct", ',features=["fast"]', False, ("default", "standard", "fast"), 11),
+        ("forward", ",default-features=false", True, ("fast",), 10),
+    ):
+        manifest = root + '[dependencies]\nmath={path="deps/math"' + setting + "}\n"
+        if forwarded:
+            manifest += '[features]\ndefault=["math/fast"]\n'
+        yield Project("features/" + label, "fn main()->u32 { math::score() }", (score,), {
+            "Scarb.toml": manifest, "deps/math/Scarb.toml": package("math") + options,
+            "deps/math/src/lib.cairo": library,
+        }, config=config("app", ("default",) if forwarded else (), ("math",)) + config("math", selected),
+                      scarb="Scarb.toml")
+    # Both parents select one shared package. The right edge keeps defaults.
+    # The left edge selects fast while disabling defaults on its own edge.
+    yield Project("features/diamond", "fn main()->u32 { left::read()+right::read() }", (22,), {
+        "Scarb.toml": root + '[dependencies]\nleft.path="deps/left"\nright.path="deps/right"\n',
+        "deps/math/Scarb.toml": package("math") + options,
+        "deps/math/src/lib.cairo": library,
+        "deps/left/Scarb.toml": package("left")
+            + '[dependencies]\nmath = {path="../math",features=["fast"],default-features=false}\n',
+        "deps/right/Scarb.toml": package("right") + '[dependencies]\nmath.path="../math"\n',
+        "deps/left/src/lib.cairo": "pub fn read()->u32 { math::score() }",
+        "deps/right/src/lib.cairo": "pub fn read()->u32 { math::score() }",
+    }, config=config("app", (), ("left", "right")) + config("left", (), ("math",))
+              + config("right", (), ("math",)) + config("math", ("default", "standard", "fast")),
+                  scarb="Scarb.toml")
+
+
 def workspaces() -> Iterator[Project]:
     workspace = """
         [workspace]
@@ -327,6 +435,17 @@ def projections() -> Iterator[Project]:
 
 
 def macros() -> Iterator[Project]:
+    gate = '#[feature("deprecated-consteval-int-macro")] '
+    expression = "consteval_int!((7&3)^5)"
+    yield Project("macro/consteval", gate + "fn main()->u32 { " + expression + " }", (6,))
+    yield Project("macro/consteval_module", gate + "mod child; fn main()->u32 { child::value() }", (6,), {
+        "src/child.cairo": "pub fn value()->u32 { " + expression + " }",
+    })
+    yield Project("macro/consteval_statement", "fn main()->u32 { " + gate + "let n=" + expression + "; n }", (6,))
+    yield Project("reject/consteval_ungated", "fn main()->u32 { " + expression + " }", warning="E2200")
+    yield Project("reject/consteval_adjacent", gate + "const N:u32=2; fn main()->u32 { "
+                  + expression + " }", warning="E2200")
+    yield Project("reject/consteval_feature_shape", "#[feature(1)] fn main()->u32 { 3 }", error="E2152")
     flag = ("user_defined_inline_macros",)
     twice = "macro twice { ($x:expr) => { $x * 2 }; } "
     sum_macro = "macro sum { ($($x:expr),*) => { 0 $(+ $x)* }; } "
@@ -640,7 +759,8 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    projects = [*packages(), *workspaces(), *traits(), *projections(), *macros(), *fields_and_lints(), *nopanic()]
+    projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
+                *macros(), *fields_and_lints(), *nopanic()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):

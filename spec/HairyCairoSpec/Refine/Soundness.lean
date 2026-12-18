@@ -42,7 +42,7 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 /-- A Sierra statement with its meaning: an invocation of a libfunc relation, or a return. -/
 inductive PStmt where
   /-- `libfunc(args) { branch_b(results_b) -> target_b }`. -/
-  | invoke (sem : HeapSem) (args : List Nat) (branches : List (Nat × List Nat))
+  | invoke (sem : ExecSem) (args : List Nat) (branches : List (Nat × List Nat))
   /-- `return(args)`. -/
   | ret (args : List Nat)
   /-- `function_call<f>(args) -> (xs)`: the function whose entry statement is `entry` and whose
@@ -55,12 +55,12 @@ Every libfunc it invokes gets inputs satisfying its typing precondition, and pro
 relation (at `H`) allows; a branch's results replace any earlier values of the same variables.
 The heap is one write-once map for the whole execution (`Sierra.Heap`): what a libfunc reads
 from it at an address is what was written there. -/
-inductive Returns (P : Nat → Option PStmt) (H : Heap) : Nat → Env Value → List Value → Prop where
+inductive Returns (P : Nat → Option PStmt) (H : RunContext) : Nat → Env Value → List Value → Prop where
   /-- `return(args)`. -/
   | ret {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value} :
       P i = some (.ret args) → V.get args = some vs → Returns P H i V vs
   /-- An invocation taking branch `b`, then the rest of the execution. -/
-  | invoke {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
+  | invoke {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
       {xs : List Nat} {vs : List Value} :
       P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
@@ -76,14 +76,14 @@ inductive Returns (P : Nat → Option PStmt) (H : Heap) : Nat → Env Value → 
 
 /-- A Sierra execution from statement `i` that reaches an invocation whose inputs violate the
 libfunc's typing precondition. -/
-inductive IllTyped (P : Nat → Option PStmt) (H : Heap) : Nat → Env Value → Prop where
+inductive IllTyped (P : Nat → Option PStmt) (H : RunContext) : Nat → Env Value → Prop where
   /-- This invocation's inputs are ill-typed. -/
-  | here {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
+  | here {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {vals : List Value} :
       P i = some (.invoke sem args brs) → V.get args = some vals → ¬ (sem H).pre vals →
       IllTyped P H i V
   /-- A well-typed invocation, then an ill-typed one later. -/
-  | invoke {i : Nat} {V : Env Value} {sem : HeapSem} {args : List Nat}
+  | invoke {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
       {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
       {xs : List Nat} :
       P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
@@ -168,7 +168,7 @@ def Annot.StmtOk (A : Annot) (i : Nat) : Prop :=
   | some (.ret args) => ∃ E rs, A.env i = some E ∧ E.get args = some rs ∧
       rs.flatten = stackRef rs.flatten.length
   | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
-      E.get args = some ins ∧ c.ImplementsH sem ins ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
+      E.get args = some ins ∧ (∀ limit, c.ImplementsH (fun H => sem ⟨H, limit⟩) ins) ∧ Slice A.words (A.pcOf i) (wordsOf c.code) ∧
       c.branches.length = brs.length ∧
       ∀ (b : Nat) br t xs, c.branches[b]? = some br → brs[b]? = some (t, xs) →
         A.BranchOk i c E args br t xs
@@ -273,8 +273,8 @@ structure Annot.At (i : Nat) (u : Registers) (V : Env Value) : Prop where
 
 /-- What the theorem concludes at statement `i` in environment `V`. -/
 def Annot.Concl (i : Nat) (V : Env Value) : Prop :=
-  (∃ vs, Returns A.stmt mem i V vs ∧ (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
-    t.fp = s₀.fp) ∨ IllTyped A.stmt mem i V
+  (∃ vs, Returns A.stmt ⟨mem, base + A.words.length⟩ i V vs ∧ (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
+    t.fp = s₀.fp) ∨ IllTyped A.stmt ⟨mem, base + A.words.length⟩ i V
 
 theorem stackRef_flatten_eval {mem : Memory} {t : Registers} {rs : List RefExpr}
     {vs : List Value} (hst : rs.flatten = stackRef rs.flatten.length)
@@ -293,7 +293,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
     (hrc : ∀ m u i c, RunIn mem (A.Body base) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
       A.comp i = some c → RcHyp mem u c) :
     ∀ (N k i : Nat) (u : Registers) (V : Env Value), A.n - i = k →
-      A.At mem base s₀ i u V → RunIn mem (A.Body base) N u t → A.Concl mem s₀ t i V := by
+      A.At mem base s₀ i u V → RunIn mem (A.Body base) N u t → A.Concl mem base s₀ t i V := by
   intro N
   induction N using Nat.strongRecOn with
   | ind N ihN =>
@@ -323,7 +323,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
     rw [hE] at hE'; cases hE'
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     obtain ⟨vals, hvals, hevals⟩ := hag.get hins
-    by_cases hpre : (sem mem).pre vals
+    by_cases hpre : (sem ⟨mem, base + A.words.length⟩).pre vals
     case neg => exact Or.inr (.here hst hvals hpre)
     have hend := hv.end_le hi
     rw [hsize] at hend
@@ -366,7 +366,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
         rw [hsize] at this
         simp only [InRange, hpc, htr] at hin
         omega
-    have hsetting : c.Setting (sem mem) ins mem u vals := {
+    have hsetting : c.Setting (sem ⟨mem, base + A.words.length⟩) ins mem u vals := {
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
       apBound := hap m₀ u hreach
@@ -385,7 +385,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
       rc := hrc m₀ u i c hreach hpc hi hc
       total := htotal }
     obtain ⟨b, outs, br, hb, hwpc, hwap, hwfp, -, houts, hrel⟩ :=
-      himpl mem u w m vals hsetting (hp.mono fun _ h => h.1) hwout'
+      himpl (base + A.words.length) mem u w m vals hsetting (hp.mono fun _ h => h.1) hwout'
     obtain ⟨t', xs, hbrs, ⟨ht', hex, hxs, E', hE', hsub⟩, hpc'⟩ := hexit b br hb
     have hwpc' : w.pc = base + A.pcOf t' := hwpc.trans hpc'
     have hag' : Agree mem w E' ((V.drop args).setAll xs outs) :=
@@ -394,7 +394,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
     have hat' : A.At mem base s₀ t' w ((V.drop args).setAll xs outs) :=
       ⟨ht', hwpc', by rw [hwfp, hfp], ⟨E', hE', hag'⟩,
         ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2)⟩⟩
-    have hconcl : A.Concl mem s₀ t t' ((V.drop args).setAll xs outs) := by
+    have hconcl : A.Concl mem base s₀ t t' ((V.drop args).setAll xs outs) := by
       by_cases hm : m = 0
       · subst hm
         -- No step: the statement has no code, so the branch falls through to `i + 1`.
@@ -432,9 +432,9 @@ theorem Annot.sound {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀
     (hap : ∀ m u, RunIn mem (A.Body base) m s₀ u → u.ap < 2 ^ 64)
     (hrc : ∀ m u i c, RunIn mem (A.Body base) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
       A.comp i = some c → RcHyp mem u c) :
-    (∃ vs, Returns A.stmt mem entry V₀ vs ∧
+    (∃ vs, Returns A.stmt ⟨mem, base + A.words.length⟩ entry V₀ vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    IllTyped A.stmt mem entry V₀ :=
+    IllTyped A.stmt ⟨mem, base + A.words.length⟩ entry V₀ :=
   Annot.sim hv hbase hload htotal hfinal hap hrc N _ entry s₀ V₀ rfl
     ⟨hentry, hpc₀, rfl, hagree, ⟨0, .done s₀⟩⟩ hrun
 

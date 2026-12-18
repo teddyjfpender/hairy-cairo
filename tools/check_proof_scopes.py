@@ -191,6 +191,49 @@ class Mutations:
             if reason == "OBL-META-SOLVE":
                 reject_price("--meta", edited, reason="OBL-GLUE-INSTANCE")
 
+    def runtime(self, name: str):
+        """Relocating both the call and the address calculation together
+        must still be rejected. Only the bytecode length fixes the target.
+        """
+        if name == "gas_with_builtins":
+            self.words("get_unspent_gas", [
+                ("return from another address", 1, 1),
+                ("swap the price pointer for its neighbor", 3, 1),
+                ("multiply by another count", 7, -1),
+                ("change the refund constant", 9, 1),
+            ])
+            return
+        if name == "pedersen_hash":
+            for tag, offsets in [
+                ("withdraw_gas_priced", [1, 3, 4, 5, 7, 9, 12, 15]),
+                ("priced_refund", [1, 3, 4, 5, 7]),
+            ]:
+                stmt = next(s for s in self.cert["statements"] if s["impl"] == tag)
+                for off in offsets:
+                    asm = deepcopy(self.casm)
+                    words = asm["bytecode"]
+                    pos = stmt["pc"] + off
+                    delta = (1 << 32) if off in (4, 5) else 1
+                    words[pos] = str(int(words[pos]) + delta)
+                    self.reject(f"alter {tag} at {off}", "OBL-GLUE-INSTANCE", casm=asm)
+            stmt = next(s for s in self.cert["statements"] if s["impl"] == "withdraw_gas_priced")
+            asm = deepcopy(self.casm)
+            row = next(row for row in asm["instructions"] if row["pc"] == stmt["pc"] + 8)
+            row["hints"][0] = row["hints"][0].replace("offset: -1", "offset: -2")
+            self.reject("change the comparison operand", "OBL-GLUE-HINT", casm=asm)
+            return
+        stmt = next(s for s in self.cert["statements"] if s["impl"] == "get_builtin_costs")
+        for change in (-1, 1):
+            asm = deepcopy(self.casm)
+            for offset in (1, 3):
+                pos = stmt["pc"] + offset
+                asm["bytecode"][pos] = str(int(asm["bytecode"][pos]) + change)
+            self.reject("relocate the helper", "OBL-GLUE-INSTANCE", casm=asm)
+        self.words("get_builtin_costs", [
+            ("read the saved frame instead of pc", 2, -(1 << 16)),
+            ("skip the cost-table pointer", 3, 1),
+        ])
+
     def signed(self):
         generic = "i8_overflowing_add_impl"
         i = self.ids.index(generic)
@@ -251,6 +294,9 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     checked = [g for g, stmt in zip(ids, cert["statements"], strict=True)
                if stmt["impl"] != "uncertified"]
     expected = Counter(scopes[g] for g in checked if g in scopes)
+    for stmt in cert["statements"]:
+        if stmt["impl"] in {"get_builtin_costs", "withdraw_gas_priced", "priced_refund"}:
+            expected["runtime_return"] += 1
     match = re.search(r"proof scopes \[([^\]]+)\]", report)
     rows = match.group(1).split(", ") if match else []
     counts = {k: int(n) for k, n in (row.split("=") for row in rows)}
@@ -271,6 +317,9 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.signed()
     elif source.name in ("hash_mix", "poseidon_hash"):
         trials.prices(oracle, work)
+        trials.runtime(source.name)
+    elif source.name in ("gas_with_builtins", "pedersen_hash"):
+        trials.runtime(source.name)
     return set(checked), trials.count
 
 

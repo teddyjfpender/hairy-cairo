@@ -195,7 +195,7 @@ fn paired_mul(program: &Program, idx: usize) -> bool {
 /// registry entry of that kind is claimed as soon as its row is added; the other kinds
 /// re-derive an amount from the declaration and are claimed when it can be derived here too (the
 /// baseline kinds are [`implementation`]'s). `cost_table`: the statement charges a builtin cost
-/// token, so a gas libfunc reads upstream's cost table, a form the registry does not certify.
+/// token, so use the implementation that reads the runtime price table.
 fn registry_only(
     types: &Types<'_>,
     libfunc: &ConcreteLibfuncLongId,
@@ -204,8 +204,7 @@ fn registry_only(
     let (kind, name) = hc_core::claims::family(libfunc.generic_id.0.as_str())?;
     let args = &libfunc.generic_args;
     let claimable = match kind {
-        "noArgs" | "signedOverflow" | "withdrawGasAll" => args.is_empty(),
-        "fixed" | "finalizeLocals" | "qmConst" => true,
+        "noArgs" | "signedOverflow" | "withdrawGasAll" | "getBuiltinCosts" => args.is_empty(),
         "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
         "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;
@@ -219,7 +218,11 @@ fn registry_only(
         "allocLocal" | "elemSize" => types.size(args.first().and_then(type_arg)?).is_some(),
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => types.size(args.first().and_then(type_arg)?) == Some(1),
-        "redepositGas" | "withdrawGas" | "unspentGas" => !cost_table,
+        "withdrawGas" if cost_table => return Some("withdraw_gas_priced"),
+        "redepositGas" | "unspentGas" if cost_table => return Some("priced_refund"),
+        "fixed" | "finalizeLocals" | "qmConst" | "redepositGas" | "withdrawGas" | "unspentGas" => {
+            true
+        }
         // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
         // struct of them, or one cell. The plain one-cell form is the baseline's.
         "constAsImmediate" => const_cells(types, args.first().and_then(type_arg)?, 8).is_some(),

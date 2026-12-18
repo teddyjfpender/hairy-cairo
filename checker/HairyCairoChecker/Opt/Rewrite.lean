@@ -46,7 +46,8 @@ private def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
       | _ => pure i
     unless same expected i' do throw s!"undeclared instruction change at {pc}"
 
-private def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) : Except String Unit := do
+/-- Validate declared function entries against Sierra and forbid a metered flag. -/
+def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) : Except String Unit := do
   if let .ok gas := j.getObjVal? "gas" then
     unless gas == Lean.toJson false do throw "metered CASM or invalid gas flag"
   let funcs ← s.getObjValAs? (Array Json) "funcs"

@@ -70,3 +70,33 @@ advance the range-check pointer by one cell.
 
 The table's contents are read at runtime. The refinement does not assign
 market prices or assert that an external operator supplied a fair table.
+
+## Price table fetched through the runtime
+
+On a loaded program with base address b and L bytecode words, the Cairo
+runner places a RET at b + L and the builtin cost pointer at b + L + 1.
+The RunContext pairs the actual write-once memory with b + L. A statement
+does not supply this address. Sierra.implFor_sem proves that the statement's
+displacement to the helper affects only layout. The kernel verifies that
+its destination agrees with the bytecode length.
+
+The proof follows two VM steps. CALL stores the frame pointer and the
+return pc. The RET must be present in memory and actually execute. The
+proof recovers the caller's pc and frame, advances ap by two, adjusts the
+input references and transfers the range-check guarantees to the rest of
+the instruction sequence. It checks each possible exit, including the
+failure jump, and counts both instructions.
+
+The whole-program theorem covers runs confined to the original code range
+and runs that also execute this loaded RET. The same two cases apply to
+the typed and Core refinements. Calls to other instructions outside the
+program are excluded. An invocation may use the helper only if its
+implementation proves the corresponding call and return sequence.
+
+The proof for get_builtin_costs returns the deferred read of the pointer.
+The priced forms of withdraw_gas, redeposit_gas and get_unspent_gas use
+the same pointer and the same accumulator as withdraw_gas_all. The checker
+counts calls to this RET under runtime_return. It counts the table lookup
+under runtime_table and gas operations under gas_metadata. Tests change
+both relative addresses together, alter the pointer, change the slot and
+multiplier, corrupt the comparison hint and move the failure jump.

@@ -15,13 +15,13 @@ namespace HairyCairoSpec.Refine
 open HairyCairoSpec.Sierra
 
 /-- Either kind of continuation admitted by the soundness theorem. -/
-def Continues (P : Nat → Option PStmt) (H : Heap) (i : Nat) (V : Env Value) : Prop :=
+def Continues (P : Nat → Option PStmt) (H : RunContext) (i : Nat) (V : Env Value) : Prop :=
   (∃ vs, Returns P H i V vs) ∨ IllTyped P H i V
 
 /-- A local strengthening is justified by the actual remaining execution.
 Every typing precondition and all branch targets must stay the same. -/
 def StrengthensAt (P Q : Nat → Option PStmt) (i : Nat) : Prop :=
-  P i = Q i ∨ ∃ (weak strong : HeapSem) (args : List Nat) (brs : List (Nat × List Nat)),
+  P i = Q i ∨ ∃ (weak strong : ExecSem) (args : List Nat) (brs : List (Nat × List Nat)),
     P i = some (.invoke weak args brs) ∧ Q i = some (.invoke strong args brs) ∧
     (∀ H, (weak H).pre = (strong H).pre) ∧
     ∀ H b inputs outs t xs (V : Env Value), (weak H).pre inputs →
@@ -33,7 +33,7 @@ def Strengthens (P Q : Nat → Option PStmt) : Prop := ∀ i, StrengthensAt P Q 
 
 namespace Strengthens
 
-variable {P Q : Nat → Option PStmt} {H : Heap} {i : Nat} {V : Env Value}
+variable {P Q : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 
 theorem returns {vs : List Value} (ok : Strengthens P Q) (h : Returns P H i V vs) :
     Returns Q H i V vs := by
@@ -86,8 +86,8 @@ end Strengthens
 
 /-- A typed consumer at the next statement must actually execute. This
 also holds when the program reaches an ill-typed operation later on. -/
-theorem Continues.checked {P : Nat → Option PStmt} {H : Heap} {i : Nat} {V : Env Value}
-    {sem : HeapSem} {args : List Nat} {brs : List (Nat × List Nat)}
+theorem Continues.checked {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
+    {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     (tail : Continues P H i V) (stmt : P i = some (.invoke sem args brs))
     (typed : ∀ vs, V.get args = some vs → (sem H).pre vs) :
     ∃ b vs ws, V.get args = some vs ∧ (sem H).rel b vs ws := by
@@ -110,7 +110,7 @@ theorem Continues.checked {P : Nat → Option PStmt} {H : Heap} {i : Nat} {V : E
     | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
 
 /-- The verifier must consume exactly this token as its second argument. -/
-theorem verified_product {P : Nat → Option PStmt} {H : Heap} {i : Nat} {V : Env Value}
+theorem verified_product {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
     {rc token : Nat} {brs : List (Nat × List Nat)} {a b hi lo : Felt}
     (tail : Continues P H i V)
     (stmt : P i = some (.invoke (fun _ => verifyMul) [rc, token] brs))
