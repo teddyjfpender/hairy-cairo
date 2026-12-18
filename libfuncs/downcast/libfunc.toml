@@ -3,7 +3,7 @@
 id = "downcast"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.Arith"
-notes = "downcastImpl_sound proves the single upper-bound check on zero-based ranges at most 2^128 wide, with target limit below 2^128. Index.downcastNonnegativeImpl_sound covers a signed source and an unsigned target with at least its positive range."
+notes = "downcastImpl_sound proves the single upper-bound check on zero-based ranges at most 2^128 wide, with target limit below 2^128. Index.downcastNonnegativeImpl_sound covers a signed source and an unsigned target with at least its positive range. Overflow.downcastBothImpl_sound covers a target spanning zero strictly inside the source interval."
 
 [upstream]
 version = "2.19.6"

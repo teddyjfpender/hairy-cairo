@@ -204,7 +204,7 @@ fn registry_only(
     let (kind, name) = hc_core::claims::family(libfunc.generic_id.0.as_str())?;
     let args = &libfunc.generic_args;
     let claimable = match kind {
-        "noArgs" => args.is_empty(),
+        "noArgs" | "signedOverflow" => args.is_empty(),
         "fixed" | "finalizeLocals" | "qmConst" => true,
         "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
         "structDeconstruct" => {
@@ -284,6 +284,9 @@ fn registry_only(
             let (tl, tu) = range_of(types, dst)?;
             let bound = num_bigint::BigInt::from(1) << 128_u32;
             let zero = num_bigint::BigInt::from(0);
+            if fl >= -&bound && fl < tl && tl < zero && tu > zero && tu < fu && fu <= bound {
+                return Some("downcast_both");
+            }
             if fl >= -&bound && fl < zero && tl == zero && fu > zero && fu <= tu && tu <= bound {
                 return Some("downcast_nonnegative");
             }

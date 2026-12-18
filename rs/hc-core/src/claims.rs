@@ -29,6 +29,7 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "trim",
     "downcast",
     "elemSize",
+    "signedOverflow",
     "constrainInt",
     "indexEnum",
     "noArgs",

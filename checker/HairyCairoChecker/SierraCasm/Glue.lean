@@ -85,6 +85,8 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .downcastBoth _ _ => "downcast_both"
+  | .signedOverflow _ _ _ => "signed_overflow"
   | .multiPop _ _ => "array_multi_pop"
   | .boxedStruct _ => "struct_boxed_deconstruct"
   | .downcastNonnegative _ => "downcast_nonnegative"

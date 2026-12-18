@@ -249,6 +249,8 @@ inductive Family where
   | indexEnum
   /-- The input type and signed split boundary of a bounded integer. -/
   | constrainInt
+  /-- Signed addition and subtraction. The destination affects layout only. -/
+  | signedOverflow (minus : Bool) (half : Int)
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -448,6 +450,16 @@ def families : List (String × Family) :=
    ("struct_boxed_deconstruct", .structDeconstruct true),
    ("array_snapshot_multi_pop_front", .elemSize (.multiPop false)),
    ("array_snapshot_multi_pop_back", .elemSize (.multiPop true)),
+   ("i8_overflowing_add_impl", .signedOverflow false (2 ^ 7)),
+   ("i8_overflowing_sub_impl", .signedOverflow true (2 ^ 7)),
+   ("i16_overflowing_add_impl", .signedOverflow false (2 ^ 15)),
+   ("i16_overflowing_sub_impl", .signedOverflow true (2 ^ 15)),
+   ("i32_overflowing_add_impl", .signedOverflow false (2 ^ 31)),
+   ("i32_overflowing_sub_impl", .signedOverflow true (2 ^ 31)),
+   ("i64_overflowing_add_impl", .signedOverflow false (2 ^ 63)),
+   ("i64_overflowing_sub_impl", .signedOverflow true (2 ^ 63)),
+   ("i128_overflowing_add_impl", .signedOverflow false (2 ^ 127)),
+   ("i128_overflowing_sub_impl", .signedOverflow true (2 ^ 127)),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -535,6 +547,8 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let dst ← d.args[1]? >>= typeArg
     let (fl, fu) ← p.rangeOf src
     let (tl, tu) ← p.rangeOf dst
+    if -(2 ^ 128) ≤ fl && fl < tl && tl < 0 && 0 < tu && tu < fu && fu ≤ 2 ^ 128 then
+      return .downcastBoth tl tu
     if -(2 ^ 128) ≤ fl && fl < 0 && tl == 0 && 0 < fu && fu ≤ tu && tu ≤ 2 ^ 128 then
       return .downcastNonnegative tu
     -- `casts.rs`: lower bounds 0 (no overflow below), and an overflow above (`tu < fu`, or the
@@ -578,6 +592,11 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let bound ← valueArg b
     guard (-(2 ^ 128) ≤ lo && lo < bound && bound < hi && hi ≤ 2 ^ 128)
     pure (.constrainInt bound)
+  | .signedOverflow minus half => do
+    guard d.args.isEmpty
+    -- The first jump uses T. Glue checks the second destination against
+    -- the corresponding Sierra branch, including in partial certificates.
+    pure (.signedOverflow minus half (13 + ctx.code.getD 14 0))
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

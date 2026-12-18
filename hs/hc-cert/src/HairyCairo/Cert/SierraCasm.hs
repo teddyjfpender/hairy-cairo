@@ -113,6 +113,7 @@ registryOnly registry prog costTable (LongId generic args) = do
   let claimIf ok = if ok then Just (Text.pack name) else Nothing
   case kind of
     "noArgs" -> claimIf (null args)
+    "signedOverflow" -> claimIf (null args)
     "fixed" -> claimIf True
     "feltConst" | ArgValue _ : _ <- args -> claimIf True
     "feltOpConst" | ArgValue _ : _ <- args -> claimIf True
@@ -162,6 +163,12 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (l, u) <- rangeOf rhs ->
           claimIf (lo >= 0 && hi <= 2 ^ (128 :: Int) && l >= 0 && u <= 2 ^ (120 :: Int))
     "trim" | [ArgType t] <- args -> claimIf (isJust (rangeOf t))
+    "downcast"
+      | [ArgType src, ArgType dst] <- args
+      , Just (fl, fu) <- rangeOf src
+      , Just (tl, tu) <- rangeOf dst
+      , negate (2 ^ (128 :: Int)) <= fl && fl < tl && tl < 0
+          && 0 < tu && tu < fu && fu <= 2 ^ (128 :: Int) -> Just "downcast_both"
     "downcast"
       | [ArgType src, ArgType dst] <- args
       , Just (fl, fu) <- rangeOf src

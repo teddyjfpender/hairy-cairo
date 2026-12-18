@@ -122,6 +122,26 @@ class Mutations:
             words[pc + 2*i] = str(int(words[pc + 2*i]) + 1)
             self.reject(f"change table jump {i}", "OBL-GLUE-BRANCH", casm=asm, cert=cert)
 
+    def signed(self):
+        generic = "i8_overflowing_add_impl"
+        i = self.ids.index(generic)
+        self.words(generic, [
+            ("move the first overflow jump", 9, 1),
+            ("weaken the signed lower check", 6, 1),
+            ("weaken the signed upper check", 11, 1),
+            ("skip the second success check", 2, 3),
+        ])
+        asm = deepcopy(self.casm)
+        stmt = self.cert["statements"][i]
+        words = asm["bytecode"]
+        pos = stmt["pc"] + 14
+        words[pos] = str(int(words[pos]) + 1)
+        self.reject("move the second overflow jump", "OBL-GLUE-BRANCH", casm=asm)
+        self.words("downcast", [
+            ("change the negative bound", 15, -1),
+            ("change a common failure jump", 13, 1),
+        ])
+
     def product(self):
         self.words("u128_mul_guarantee_verify", [
             ("allow an extra low bit", 1, -1),
@@ -178,6 +198,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.arithmetic()
     elif source.name == "boxes_spans":
         trials.jump_table()
+    elif source.name == "i8_math":
+        trials.signed()
     return set(checked), trials.count
 
 

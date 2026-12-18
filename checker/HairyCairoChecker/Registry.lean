@@ -24,6 +24,7 @@ import HairyCairoSpec.Refine.Libfuncs.System
 import HairyCairoSpec.Refine.Libfuncs.Guarantee
 import HairyCairoSpec.Refine.Libfuncs.Index
 import HairyCairoSpec.Refine.Libfuncs.Tuples
+import HairyCairoSpec.Refine.Libfuncs.Overflow
 
 /-! # Registry of certified libfunc implementations
 
@@ -190,6 +191,10 @@ inductive Impl where
   | boxedStruct (sizes : List Nat)
   /-- Pop an n-cell tuple at either end of an array. -/
   | multiPop (back : Bool) (n : Nat)
+  /-- Signed overflow with the two external jumps at offsets 8 and 13. -/
+  | signedOverflow (minus : Bool) (half : Int) (high : Int)
+  /-- Narrow a signed integer, checking both endpoints. -/
+  | downcastBoth (lo : Int) (hi : Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -230,6 +235,8 @@ def Impl.sem : Impl → HeapSem
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .downcastBoth lo hi => fun _ => Sierra.downcastBoth lo hi
+  | .signedOverflow minus half _ => fun _ => Sierra.signedOverflow minus half
   | .multiPop back n => fun _ => Sierra.multiPop back n
   | .boxedStruct sizes => fun _ => Sierra.boxedStruct sizes
   | .downcastNonnegative limit => fun _ => Sierra.downcastNonnegative limit
@@ -307,6 +314,8 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .downcastBoth lo hi => downcastBothImpl lo hi T ins
+  | .signedOverflow minus half high => signedOverflowImpl minus half T high ins
   | .multiPop back n => multiPopImpl back n T ins
   | .boxedStruct sizes => boxedStructImpl sizes ins
   | .downcastNonnegative _ => downcastNonnegativeImpl T ins
@@ -411,6 +420,8 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
+  | downcastBoth lo hi => exact (downcastBothImpl_sound h).heap
+  | signedOverflow minus half high => exact (signedOverflowImpl_sound h).heap
   | multiPop back n => exact (multiPopImpl_sound h).heap
   | boxedStruct sizes => exact (boxedStructImpl_sound h).heap
   | downcastNonnegative limit => exact (downcastNonnegativeImpl_sound limit h).heap
@@ -504,6 +515,8 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .downcastBoth _ _ => ``HairyCairoSpec.Refine.downcastBothImpl_sound
+  | .signedOverflow _ _ _ => ``HairyCairoSpec.Refine.signedOverflowImpl_sound
   | .multiPop _ _ => ``HairyCairoSpec.Refine.multiPopImpl_sound
   | .boxedStruct _ => ``HairyCairoSpec.Refine.boxedStructImpl_sound
   | .downcastNonnegative _ => ``HairyCairoSpec.Refine.downcastNonnegativeImpl_sound
@@ -602,6 +615,19 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       [(0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
         rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: \
         {-bound} }) }), dst: {renderCell (tmp 0)} }))")]
+    | none => []
+  | .signedOverflow _ half _, _ =>
+    let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell ⟨.ap, -1⟩}, \
+      b: Immediate(BigIntAsHex \{ value: {half} }) })"
+    [(1, renderTestLessThan canonical (2 * half.toNat) (tmp 0)),
+     (3, renderTestLessThan s!"Deref({renderCell ⟨.ap, -2⟩})" (2 ^ 128) (tmp 0))]
+  | .downcastBoth lo hi, [_, ra] =>
+    match ra.asDeref with
+    | some a =>
+      let canonical (d : Nat) := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell (a.shift d)}, \
+        b: Immediate(BigIntAsHex \{ value: {-lo} }) })"
+      [(0, renderTestLessThan (canonical 0) (hi - lo).toNat (tmp 0)),
+       (2, renderTestLessThan (canonical 1) (2 ^ 128) (tmp 0))]
     | none => []
   | .downcastNonnegative _, [_, ra] =>
     match ra.asDeref with
