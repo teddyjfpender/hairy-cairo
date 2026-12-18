@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
-use super::{branches, check, hash_cse, inline, narrow, store::Store};
+use super::{branches, check, hash_cse, inline, narrow, share, store::Store};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -30,6 +30,9 @@ pub(crate) struct Options {
     /// May increase code size and change gas, AP and range-check use.
     #[arg(long)]
     specialize_products: bool,
+    /// Materialize one copy of a repeated typed divisor per straight-line region.
+    #[arg(long)]
+    share_stores: bool,
     /// Inline eligible single-use, straight-line callees. May increase bytecode size.
     #[arg(long)]
     inline: bool,
@@ -120,7 +123,7 @@ fn trace_order(p: &SierraProgram) -> Result<Vec<usize>> {
     Ok(order)
 }
 
-fn rewrite(
+pub(super) fn rewrite(
     input: &[u8],
     old: &SierraProgram,
     order: &[usize],
@@ -175,9 +178,10 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut prices = entries;
     let mut edits = BTreeMap::new();
     type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
-    let stages: [(bool, &str, Transform); 4] = [
+    let stages: [(bool, &str, Transform); 5] = [
         (options.specialize_products, "narrow", narrow::apply),
         (options.reuse_addresses, "hash", hash_cse::apply),
+        (options.share_stores, "share", share::apply),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
     ];
@@ -232,7 +236,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
             || compiled.bytecode.len() <= base.bytecode.len(),
         "unexpected bytecode growth"
     );
-    let report = json!({
+    let mut report = json!({
         "format":"hc-sierra-traces/v1", "gas":"repriced",
         "removed_jumps":removed, "rewrites":edits,
         "specialize_products":options.specialize_products,
@@ -241,6 +245,9 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         "words":[base.bytecode.len(),compiled.bytecode.len()],
         "sha256":store.hashes()
     });
+    if options.share_stores {
+        report["share_stores"] = json!(true);
+    }
     store.json("manifest.json", &report)?;
     store.finish(&options.out)?;
     println!("{report}");

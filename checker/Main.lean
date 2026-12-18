@@ -218,6 +218,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
+        | hc-check sierra-share <source> <candidate> <cert> \
         | hc-check sierra-narrow <source> <candidate> <cert> \
         | hc-check sierra-inline <source> <candidate> <cert> \
         | hc-check sierra-branches <source> <candidate> <cert> \
@@ -278,6 +279,10 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-so", old, new, cert] =>
       match Opt.checkSo (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["sierra-share", old, new, cert] =>
+      match HairyCairoChecker.Opt.SierraShare.check (← readJson old) (← readJson new) (← readJson cert) with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["sierra-narrow", old, new, cert] =>

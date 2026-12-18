@@ -8,6 +8,7 @@ mod hash_cse;
 mod inline;
 mod narrow;
 mod propose;
+mod share;
 mod store;
 pub(crate) mod traces;
 mod widths;

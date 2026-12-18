@@ -16,7 +16,7 @@ import tempfile
 
 
 CORPUS = Path(__file__).resolve().parents[1] / "build/targets/2.22.0/corpus"
-SWITCH = {"hash": "--reuse-addresses", "inline": "--inline", "branches": "--inline-branches"}
+SWITCH = {"share": "--share-stores", "hash": "--reuse-addresses", "inline": "--inline", "branches": "--inline-branches"}
 
 
 def require(condition, message):
@@ -136,6 +136,30 @@ def helper(branching):
         p.emit("felt252_add", [0, 1], [2])
         p.emit("store_temp", [2], [3], f)
         p.ret(3)
+    return p.finish()
+
+
+def divisors():
+    """Three divisions with the same nonzero divisor. No fixed literal is needed."""
+    p = Program()
+    rc, word = p.declare("RangeCheck"), p.declare("u128")
+    nz = p.declare("NonZero", ty(word))
+    p.start([rc, word, nz], [rc, word])
+    p.emit("dup", [2], [2, 3], nz)
+    p.emit("store_temp", [1], [1], word)
+    p.emit("store_temp", [3], [3], nz)
+    p.emit("u128_safe_divmod", [0, 1, 3], [4, 5, 6])
+    p.emit("drop", [6], (), word)
+    p.emit("dup", [2], [2, 7], nz)
+    p.emit("store_temp", [7], [7], nz)
+    p.emit("u128_safe_divmod", [4, 5, 7], [8, 9, 10])
+    p.emit("drop", [10], (), word)
+    p.emit("store_temp", [2], [2], nz)
+    p.emit("u128_safe_divmod", [8, 9, 2], [11, 12, 13])
+    p.emit("drop", [13], (), word)
+    p.emit("store_temp", [11], [11], rc)
+    p.emit("store_temp", [12], [12], word)
+    p.ret(11, 12)
     return p.finish()
 
 
@@ -360,7 +384,21 @@ def replay(checker, work, stage, source, output, cert, *, split=None):
     reject("repeated site", ("cert", "sites", sites + sites))
     reject("missing site", ("cert", "sites", []))
     site = ("cert", "sites", 0)
-    if stage == "hash":
+    if stage == "share":
+        require(sites[0] == {"first": 0, "pivot": 2, "cuts": [6, 9]}, f"unexpected sharing {sites}")
+        reject("missing root", (*site, "first", 1))
+        reject("wrong first store", (*site, "pivot", 1))
+        reject("unordered cuts", (*site, "cuts", [9, 6]))
+        reject("repeated cut", (*site, "cuts", [6, 6, 9]))
+        reject("skip division", (*site, "cuts", [6, 7, 9]))
+        reject("unrelated divisor", ("source", "statements", 7, "Invocation", "args", 2, "id", 3))
+        reject("lost alias", ("source", "statements", 5, "Invocation", "args", 0, "id", 3))
+        reject("label inside chain", ("source", "statements", 4, "Invocation", "branches", 0,
+                                      "target", {"Statement": 5}))
+        reject("forged store", ("output", "statements", 0, "Invocation", "args", 0, "id", 1))
+        reject("changed result", ("output", "statements", 2, "Invocation", "branches", 0,
+                                   "results", 1, "id", 9))
+    elif stage == "hash":
         require(sites[0] == {"first": 9, "second": 19, "drops": [30]},
                 f"expected two hashes and one early exit, got {sites}")
         reject("wrong first hash", (*site, "first", 8))
@@ -506,13 +544,14 @@ def main():
         rejected = check_bundle(args, work, "split", path, split=site, expected=expected)
         for stage in SWITCH:
             path = work / f"{stage}.json"
-            save(path, address_pair() if stage == "hash" else helper(stage == "branches"))
+            generators = {"hash": address_pair, "share": divisors}
+            save(path, generators[stage]() if stage in generators else helper(stage == "branches"))
             rejected += check_bundle(args, work, stage, path, stage=stage)
         rejected += check_bundle(args, work, "square", pinned(args.corpus, "u256_math"), stage="narrow")
         path = work / "widths.json"
         save(path, products(read(pinned(args.corpus, "amm_swap"))))
         rejected += check_bundle(args, work, "widths", path, stage="narrow")
-    print(f"Repriced Sierra: 7 bundles replayed, 12 valid Lean witnesses, "
+    print(f"Repriced Sierra: 8 bundles replayed, 14 valid Lean witnesses, "
           f"{rejected} witness forgeries rejected, 6 CLI refusals.")
 
 

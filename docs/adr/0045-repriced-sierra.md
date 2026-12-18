@@ -21,6 +21,7 @@ address, function debug name, test input or output.
 | --- | --- |
 | `--specialize-products` | Match every operation and edge of the 111-row two-limb product, recompute limb and alias facts at calls, generate the exact selected helper, check fresh IDs and all uses. |
 | `--reuse-addresses` | Check an identical pair of inputs to a Pedersen hash and storage base conversion, the intervening flow of the saved address, passthrough cursors and every earlier exit. |
+| `--share-stores` | Check all copies from a typed duplication, the exact identity stores, the division operand and every surviving label before reusing a stored divisor. |
 | `--inline` | Reconstruct a single-use straight-line callee, its fresh variables and permitted argument stores. |
 | `--inline-branches` | Reconstruct a single-use callee with branches, its relocated control flow, return bindings and AP tracking. |
 
@@ -31,6 +32,13 @@ The [two-limb equations](../../spec/HairyCairoSpec/Opt/Limbs.lean)
 prove the arithmetic used by the product variants. Matching a template in
 Lean is a structural check. It does not prove a general semantic refinement
 theorem for Sierra, its control flow or a Starknet host.
+
+[The divisor materialization proof](../../spec/HairyCairoSpec/Opt/DivisorSharing.lean)
+uses the library's value semantics for `dup` and `store_temp`. A single
+shared materialization is the minimum within one uninterrupted region
+requiring a stored cell and the two supported division implementations.
+The AP layout and cost changes outside the region are checked separately.
+The result does not optimize arbitrary ways of implementing division.
 
 ## How to evaluate a candidate
 

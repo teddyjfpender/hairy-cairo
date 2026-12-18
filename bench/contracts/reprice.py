@@ -72,6 +72,8 @@ def execute(args, name, index, work):
     cmd = [args.rust, "optimize-sierra", src, "--reprice-gas", "--entry-costs", entries, "-o", bundle]
     if args.specialize_products:
         cmd.append("--specialize-products")
+    if args.share_stores:
+        cmd.append("--share-stores")
     if args.reuse_addresses:
         cmd.append("--reuse-addresses")
     if args.inline:
@@ -132,6 +134,7 @@ def main():
     parser.add_argument("--hs", type=Path, default=os.environ.get("HC_HS", "hc-hs"))
     parser.add_argument("--save", type=Path, help="retain programs, classes, receipts and individual reports")
     parser.add_argument("--specialize-products", action="store_true")
+    parser.add_argument("--share-stores", action="store_true")
     parser.add_argument("--reuse-addresses", action="store_true")
     parser.add_argument("--inline", action="store_true")
     parser.add_argument("--inline-branches", action="store_true")
