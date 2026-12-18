@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Decision
+import HairyCairoSpec.Refine.TupleChecks
 import HairyCairoSpec.Refine.ModArithmetic
 
 /-! # Checked modular inversion or checked failure
@@ -325,6 +326,8 @@ so it cannot excuse a missing verifier via an ill-typed continuation. -/
 inductive AfterDrops (P : Nat → Option PStmt) (xs : List Nat) : Nat → Prop
   /-- Start checking tokens immediately. -/
   | now {i : Nat} : Checks P .product i xs → AfterDrops P xs i
+  /-- Verify both products through a tuple of guarantees, including nested helper calls. -/
+  | bundle {i : Nat} : TupleChecks.Bundle P xs i → AfterDrops P xs i
   /-- Drop a variable distinct from every pending product. -/
   | drop {i x : Nat} : x ∉ xs →
     P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) →
@@ -342,6 +345,7 @@ theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
     ∀ t ∈ ys, TokenKind.product.Valid t := by
   induction plan generalizing V with
   | now checks => exact checks.valid tail get ready
+  | bundle plan => exact plan.valid tail get ready
   | @drop i x fresh stmt _ ih =>
     obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next stmt (by
       intro vs get

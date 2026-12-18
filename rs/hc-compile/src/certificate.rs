@@ -196,8 +196,79 @@ fn product_call(program: &SierraProgram, args: &[GenericArg]) -> Option<bool> {
     )
 }
 
+fn tuple_step(
+    program: &SierraProgram,
+    reg: &Registry,
+    i: usize,
+) -> Option<hc_core::claims::TupleStep> {
+    use hc_core::claims::{TupleOp, TupleStep};
+    let invocation = match program.statements.get(i)? {
+        Statement::Return(xs) => {
+            return Some(TupleStep(TupleOp::Return, xs.iter().map(|v| v.0).collect(), vec![]));
+        }
+        Statement::Invoke(inv) => inv,
+    };
+    let [branch] = invocation.branches.as_slice() else { return None };
+    if !matches!(branch.target, hc_sierra::BranchTarget::Fallthrough) {
+        return None;
+    }
+    let long = program.libfunc(invocation.libfunc)?;
+    let op = match (long.generic.as_str(), long.args.as_slice()) {
+        ("store_temp", [GenericArg::Type(ty)]) => TupleOp::Save(ty.0),
+        ("struct_construct", [GenericArg::Type(ty)]) => TupleOp::Pack(ty.0),
+        ("struct_deconstruct", [GenericArg::Type(ty)]) => {
+            let members = long_of(program, *ty)?;
+            if members.generic != "Struct" {
+                return None;
+            }
+            TupleOp::Unpack(
+                members
+                    .args
+                    .iter()
+                    .skip(1)
+                    .map(|a| reg.type_size(type_arg(Some(a))?))
+                    .collect::<Option<_>>()?,
+            )
+        }
+        ("drop", [GenericArg::Type(_)]) => TupleOp::Drop,
+        ("u128_mul_guarantee_verify", []) => TupleOp::Verify,
+        ("function_call", [GenericArg::UserFunc(id)]) => {
+            let function = program.functions.iter().find(|f| f.id == *id)?;
+            let signature = || {
+                let [(_, rc), (_, pair)] = function.params.as_slice() else { return None };
+                let ty = long_of(program, *pair)?;
+                let [_, GenericArg::Type(first), GenericArg::Type(second)] = ty.args.as_slice()
+                else {
+                    return None;
+                };
+                let pointer = long_of(program, *rc)?;
+                let token = long_of(program, *first)?;
+                (function.ret_types.as_slice() == [*rc]
+                    && ty.generic == "Struct"
+                    && first == second
+                    && pointer.generic == "RangeCheck"
+                    && pointer.args.is_empty()
+                    && token.generic == "U128MulGuarantee"
+                    && token.args.is_empty())
+                .then_some((rc.0, pair.0))
+            };
+            TupleOp::Call(
+                function.entry,
+                function.params.iter().map(|(id, _)| id.0).collect(),
+                signature(),
+            )
+        }
+        _ => return None,
+    };
+    Some(TupleStep(
+        op,
+        invocation.args.iter().map(|v| v.0).collect(),
+        branch.results.iter().map(|v| v.0).collect(),
+    ))
+}
+
 /// Supply consecutive fallthrough statements to the shared guarantee checker.
-fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
+fn paired(program: &SierraProgram, reg: &Registry, idx: usize, name: &str) -> bool {
     use hc_core::claims::Consumer;
     if name == "enum_match_empty" {
         return empty_arm(program, idx).unwrap_or(false);
@@ -242,7 +313,17 @@ fn paired(program: &SierraProgram, idx: usize, name: &str) -> bool {
         else {
             return false;
         };
-        return hc_core::claims::paired_inverse((idx + 1, &yes.results), (*j, &no.results), step);
+        return hc_core::claims::paired_inverse(
+            (idx + 1, &yes.results),
+            (*j, &no.results),
+            step,
+            |site, tokens| {
+                let [first, second] = tokens else { return false };
+                hc_core::claims::tuple_products(site, [first.0, second.0], |i| {
+                    tuple_step(program, reg, i)
+                }) == Some(true)
+            },
+        );
     }
     hc_core::claims::paired(name, at(idx).map(|(_, xs)| xs), |delta| step(idx + delta))
 }
@@ -789,7 +870,7 @@ pub fn v1_for(
                         Claims::Registry => registry_call(prog, compiled, long)
                             .or_else(|| registry_only(&reg, prog, long, cost_table()))
                             .filter(|name| {
-                                paired(prog, idx, name)
+                                paired(prog, &reg, idx, name)
                                     || hc_core::claims::defer_word(name, idx, &mut exports)
                             }),
                     })
