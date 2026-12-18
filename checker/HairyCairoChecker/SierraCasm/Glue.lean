@@ -410,7 +410,8 @@ def alignedAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
   match sourceAt p md i with
   | some (.branchAlign k, [], [⟨none, []⟩]) =>
     xs.length == n + count && decide (xs.drop n).Nodup && mark i (.branchAlign k) &&
-      afterDrops p md mark (xs.drop n).reverse p.stmts.size (i+1)
+      (afterDrops p md mark (xs.drop n).reverse p.stmts.size (i+1) ||
+        afterDrops p md mark (xs.drop n) p.stmts.size (i+1))
   | _ => false
 
 /-- The two product paths are both mandatory. -/
@@ -428,10 +429,10 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
   | none => inversionMarked p md mark i
   | some (d, _, [⟨none, xs⟩]) =>
     let ids := xs.drop d.offset
-    let ts := if d.back then ids.reverse else ids
+    let check := fun ts => chainAt p md mark d.kind (i+1) ts ||
+      d.discard && afterDrop p md mark d.kind (i+1) ts ((xs.take d.offset).drop 1)
     xs.length == d.offset + d.count && decide ids.Nodup &&
-      (chainAt p md mark d.kind (i+1) ts ||
-        d.discard && afterDrop p md mark d.kind (i+1) ts ((xs.take d.offset).drop 1))
+      (check ids || d.back && check ids.reverse)
   | _ => false
 
 /-- The kernel uses only the source and verifier metadata. -/

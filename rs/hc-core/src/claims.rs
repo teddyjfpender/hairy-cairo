@@ -107,7 +107,8 @@ pub fn paired<'a, T: Eq + 'a>(
         }
         index += 1;
     }
-    verify(tokens, index, word, division, step)
+    verify(tokens, index, word, false, &mut step)
+        || (division && verify(tokens, index, word, true, &mut step))
 }
 
 /// Inversion requires the two exact paths in the source program. One
@@ -130,6 +131,7 @@ pub fn paired_inverse<'a, T: Eq + 'a>(
             index += 1;
         }
         verify(tokens, index, false, true, &mut step)
+            || verify(tokens, index, false, false, &mut step)
     })
 }
 

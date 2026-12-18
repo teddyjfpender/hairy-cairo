@@ -73,7 +73,7 @@ structure Deferred where
   offset : Nat
   /-- How many verifiers are required. -/
   count : Nat
-  /-- Whether the checks appear in reverse order. -/
+  /-- Whether reverse order is also allowed for the checks. -/
   back : Bool
   /-- Whether an unused ordinary result may be dropped before the checks. -/
   discard : Bool
@@ -270,7 +270,8 @@ theorem Plan.valid (plan : Plan P k i xs) (tail : Continues P H i V)
 theorem strengthen {d : Deferred} {args : List Nat}
     (producer : P i = some (.invoke (fun _ => d.weak) args [(i+1, xs)]))
     (fresh : (xs.drop d.offset).Nodup)
-    (plan : Plan P d.kind (i+1) (if d.back then (xs.drop d.offset).reverse else xs.drop d.offset))
+    (plan : Plan P d.kind (i+1) (xs.drop d.offset) ∨
+      (d.back = true ∧ Plan P d.kind (i+1) (xs.drop d.offset).reverse))
     (strict : Q i = some (.invoke (fun _ => d.strong) args [(i+1, xs)])) :
     StrengthensAt P Q i := by
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => d.pre, ?_⟩
@@ -279,10 +280,10 @@ theorem strengthen {d : Deferred} {args : List Nat}
   cases target
   have get := getWritten (V := V) d.offset len fresh
   apply proof
-  split at plan
-  · simpa only [List.mem_reverse] using plan.valid tail (getReverse get)
+  rcases plan with forward | ⟨_, backward⟩
+  · exact forward.valid tail get ready
+  · simpa only [List.mem_reverse] using backward.valid tail (getReverse get)
       (by simpa only [List.mem_reverse] using ready)
-  · exact plan.valid tail get ready
 
 end Chain
 

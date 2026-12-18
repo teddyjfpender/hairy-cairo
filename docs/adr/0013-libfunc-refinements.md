@@ -260,14 +260,18 @@ adds two middle columns, each a sum of four partial limbs and an incoming
 carry. A pair of range checks forces each outgoing carry below four.
 All five low products are deferred. The order of their Sierra tokens
 differs from the order of the hints. The source check requires all five
-tokens to be verified in reverse result order, without overwriting a
+tokens to be verified in result order or its reverse, without overwriting a
 pending token. The strong relation proves the exact 512-bit quotient,
 256-bit remainder and all five products.
 
-A regression reorders two consumers in a valid Sierra program. All
-three producers leave that division unclaimed and the checker rejects
-a partial certificate claiming the division. Other regressions remove
-each consumer and alter the individual carry and branch constraints.
+The native frontend can discharge the same guarantees in forward
+result order. Both directions preserve the set of checked tokens and
+the exact token reference at each consumer. The two branches of modular
+inversion choose their directions independently. Regressions verify both
+directions and remove each consumer in turn. A partial transposition
+among five or eight products fits neither plan. All three producers
+leave that operation unclaimed and the checker rejects a forged claim.
+Other controls alter the individual carry and branch constraints.
 
 ## Executable field quotients
 

@@ -1164,11 +1164,11 @@ def delayed_consumer(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
 
 
 def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], work: Path,
-                     case: str, branch: int):
-    """A valid program verifies all the products in a different order.
+                     case: str, branch: int, *, forward: bool = False):
+    """Accept a full reversal, and refuse a partial transposition.
 
-    The current theorem requires the exact reverse-order chain. Check the
-    producers refuse the stronger claim even when all verifiers exist.
+    The two product branches of an inversion are checked separately.
+    With only two tokens a transposition already reverses the full path.
     """
     program = json.loads((CORPUS / case / "program.sierra.json").read_bytes())
     ids = invoked_ids(program)
@@ -1177,8 +1177,16 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
     start = i + 2 if branch == 0 else (
         program["statements"][i]["Invocation"]["branches"][1]["target"]["Statement"] + 1
     )
-    first, second = (program["statements"][start+j]["Invocation"]["args"] for j in (0, 1))
-    first[1], second[1] = second[1], first[1]
+    count = 5 if case == "u512_divmod" else (2 if branch else 8)
+    if ids[start:start+count] != ["u128_mul_guarantee_verify"] * count:
+        raise ValueError(f"unexpected product sequence on {case}/{branch}")
+    inputs = [program["statements"][start+j]["Invocation"]["args"] for j in range(count)]
+    if forward:
+        changed = [args[1] for args in reversed(inputs)]
+        for args, token in zip(inputs, changed, strict=True):
+            args[1] = token
+    else:
+        inputs[0][1], inputs[1][1] = inputs[1][1], inputs[0][1]
     sierra, casm = work / "program.sierra.json", work / "program.casm.json"
     cert, meta = work / "cert.json", work / "metadata.json"
     sierra.write_text(json.dumps(program))
@@ -1193,6 +1201,16 @@ def reordered_checks(oracle: Path, checker: Path, compilers: tuple[Path, ...], w
             raise ValueError(f"{compiler}: different handling of the reordered checks")
     report = run(checker, "sierra-casm", sierra, casm, cert, "--meta", meta)
     data = json.loads(cert.read_bytes())
+    if forward:
+        if data["scope"] != "complete" or b"check_sound applies" not in report:
+            raise ValueError(f"unverified forward {case} path {branch}: {report!r}")
+        trial = Mutations(checker, work, work, data, ids)
+        for j in range(count):
+            edited = deepcopy(data)
+            edited["scope"] = "partial"
+            edited["statements"][start+j].update(impl="uncertified", hints=[])
+            trial.reject("omit a forward product check", "OBL-GLUE-HINT", cert=edited)
+        return trial.count
     if (data["statements"][i]["impl"] != "uncertified" or data["scope"] != "partial"
             or b"left unclaimed" in report):
         raise ValueError(f"reordered {case} path {branch} treated as certifiable: {report!r}")
@@ -1405,7 +1423,9 @@ def main(oracle: Path, checker: Path, *compilers: Path):
         direct_ids, direct_count = check_case(oracle, checker, direct, Path(tmp) / "widths", scopes)
         delayed = delayed_consumer(oracle, checker, compilers, Path(tmp))
         for case, branch in (("u512_divmod", 0), ("u256_inv_mod", 0), ("u256_inv_mod", 1)):
-            delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch)
+            delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch, forward=True)
+            if not branch:
+                delayed += reordered_checks(oracle, checker, compilers, Path(tmp), case, branch)
         # Inclusive bounds. Cover each omitted adjustment, signed encodings,
         # both sides far from zero and the largest width upstream accepts.
         intervals = [(0, 12), (-23, -1), (-19, 33), (11, 17), (2**128 - 13, 2**128 - 1),

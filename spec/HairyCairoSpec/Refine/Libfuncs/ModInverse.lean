@@ -346,10 +346,10 @@ theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
     exact ih next (saved.trans get)
 
 /-- Both inversion exits start with branch alignment. From that
-point every product must be checked in reverse order on that path. -/
+point every product must be checked in result order or its reverse. -/
 def AlignedProducts (P : Nat → Option PStmt) (i : Nat) (xs : List Nat) (n : Nat) : Prop :=
   (xs.drop n).Nodup ∧ P i = some (.invoke (fun _ => Sierra.nothing) [] [(i+1, [])]) ∧
-    AfterDrops P (xs.drop n).reverse (i+1)
+    (AfterDrops P (xs.drop n).reverse (i+1) ∨ AfterDrops P (xs.drop n) (i+1))
 
 theorem AlignedProducts.valid {n : Nat} {V : Env Value} {H : RunContext} {outs : List Value}
     (plan : AlignedProducts P i xs n) (tail : Continues P H i (V.setAll xs outs))
@@ -358,11 +358,13 @@ theorem AlignedProducts.valid {n : Nat} {V : Env Value} {H : RunContext} {outs :
   obtain ⟨fresh, align, verifiers⟩ := plan
   obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next align (by intro vs h; cases h; rfl)
   have saved := getDropped (V := V.setAll xs outs) (xs := xs.drop n) (args := []) (by simp)
-  have actual := getReverse (saved.trans (getWritten n len fresh))
-  have valid := verifiers.valid next actual (by
-    intro t ht
-    exact ready t (List.mem_reverse.mp ht))
-  exact fun t ht => valid t (List.mem_reverse.mpr ht)
+  have values := saved.trans (getWritten n len fresh)
+  rcases verifiers with backward | forward
+  · have valid := backward.valid next (getReverse values) (by
+      intro t ht
+      exact ready t (List.mem_reverse.mp ht))
+    exact fun t ht => valid t (List.mem_reverse.mpr ht)
+  · exact forward.valid next values ready
 
 /-- Discharge the obligations of the selected branch by inverting the
 actual successful or ill-typed continuation. -/

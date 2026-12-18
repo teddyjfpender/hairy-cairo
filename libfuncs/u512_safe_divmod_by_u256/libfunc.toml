@@ -4,7 +4,7 @@ id = "u512_safe_divmod_by_u256"
 status = "certified"
 lean_module = "HairyCairoSpec.Refine.Libfuncs.QuadDiv"
 proof_scope = "deferred"
-notes = "quadDivImpl_sound checks all four carry equations, comparison and the cross term. Five exact product verifiers in reverse order, optionally after dropping the unused result, prove natural quotient and remainder."
+notes = "quadDivImpl_sound checks all four carry equations, comparison and the cross term. Five exact product verifiers in result order or its reverse, optionally after dropping the unused result, prove natural quotient and remainder."
 
 [upstream]
 version = "2.19.6"

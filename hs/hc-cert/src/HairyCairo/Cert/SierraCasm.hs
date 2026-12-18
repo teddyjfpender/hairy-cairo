@@ -423,8 +423,9 @@ v1CertificateWith claims prog compiled = do
           Just (inv, [])
             | null (invArgs inv)
             , Map.lookup (invLibfunc inv) decls == Just (LongId "branch_align" [])
-            , length xs == offset + count -> afterDrops (i + 1) (reverse (drop offset xs))
+            , length xs == offset + count -> bothOrders (afterDrops (i + 1)) (drop offset xs)
           _ -> False
+        bothOrders test ts = test ts || test (reverse ts)
         afterDrops i ts = case adjacent i of
           Just (inv, [])
             | [x] <- invArgs inv
@@ -434,7 +435,7 @@ v1CertificateWith claims prog compiled = do
         check offset count division verifier = case adjacent idx of
           Just (_, xs) | length xs == offset + count ->
             let ts = drop offset xs
-             in if division then afterDrop (drop 1 (take offset xs)) (reverse ts)
+             in if division then bothOrders (afterDrop (drop 1 (take offset xs))) ts
                             else verify verifier (idx + 1) ts
           _ -> False
           where

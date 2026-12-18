@@ -124,7 +124,8 @@ theorem alignedAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
   case h_2 => cases h
   rename_i k source
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.1.2, meaning_of_sourceAt source, afterDrops_sound h.2⟩
+  exact ⟨h.1.1.2, meaning_of_sourceAt source,
+    (Bool.or_eq_true _ _ |>.mp h.2).imp afterDrops_sound afterDrops_sound⟩
 
 theorem inversionMarked_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool} {i : Nat}
     (base : deferredAt p md i = none)
@@ -154,9 +155,11 @@ theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     apply Chain.strengthen (d := d) (xs := xs) (args := args)
       (meaning_of_deferredAt pair) h.1.2
-    · rcases h.2 with direct | ⟨_, drop⟩
-      · exact Or.inl (chainAt_sound direct)
-      · exact afterDrop_sound drop
+    · rcases h.2 with (direct | ⟨_, drop⟩) | ⟨rev, direct | ⟨_, drop⟩⟩
+      · exact Or.inl (Or.inl (chainAt_sound direct))
+      · exact Or.inl (afterDrop_sound drop)
+      · exact Or.inr ⟨rev, Or.inl (chainAt_sound direct)⟩
+      · exact Or.inr ⟨rev, afterDrop_sound drop⟩
     · simp only [arithmeticMeaning, pair]; rfl
   · cases h
 
