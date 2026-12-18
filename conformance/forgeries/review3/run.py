@@ -1,7 +1,8 @@
 """Review 3 counterexamples (adversarial review of main 66dd4c1, the m1c/o2 integration).
 
 Each section reproduces one finding and counts it as *standing* while it reproduces; the runner
-exits 1 if any stands. It is not wired into `make check` (the findings are open). Run it after
+exits 1 if any stands. All three are fixed, so `make conform` runs it as a regression test
+(B and C run when O2_RUN / C0_PYTHON are set, and are skipped otherwise). Run it after
 `make rs hs lean`:
 
     python3 -I conformance/forgeries/review3/run.py --only A
@@ -103,6 +104,18 @@ def section_a(scratch: Path) -> int:
         else:
             ok = p.returncode == 1
             print(f"   {'control ok' if ok else 'CONTROL BAD'}: hc-check {path.name} (inputs.meta = upstream): exit {p.returncode}: {out[:140]}")
+    # After the fix: the verifier supplies the metadata. The forgery (no inputs.meta) must be
+    # rejected with upstream's (--meta) for the gas reason; with the forged file it is accepted,
+    # which is the trusted-input assumption made explicit, not a finding.
+    c = dict(cert)
+    c["inputs"] = {"sierra": "program.sierra.json", "casm": "casm.json"}
+    path = d / "cert.json"
+    path.write_text(r2.canonical(c))
+    p = subprocess.run([tools.hc_check, "--meta", str(d / "meta.upstream.json"), str(path)], capture_output=True, text=True)
+    out = (p.stdout + p.stderr).strip().splitlines()[-1].split(": ", 1)[-1]
+    hit = p.returncode != 1 or "OBL-GLUE-INSTANCE" not in out
+    standing += hit
+    print(f"   {'STANDING' if hit else 'fixed   '}: hc-check --meta <upstream> cert.json: exit {p.returncode}: {out[:140]}")
     return standing
 
 

@@ -97,6 +97,11 @@ pushed and read only there), O2-IV still applies: `acc` is carried as `w = acc +
 in every field of characteristic `> 2`, so it is only applied to felt252 code (every CASM value
 is a felt252; a `u*` value would never reach this shape because O1 keeps its range checks).
 
+The add's own cell holds `w'`, not `acc'`, after the rewrite. So the rewrite also requires that
+nothing but the back edge reads that cell in the same iteration. Review 3 found that without this
+condition, `x = x * 3 + i; y = y + x` (and `y = y * x`) read `x + c` (hs/hc-opt test fixtures
+`two_acc`, `acc_mul2`, which are now regression tests).
+
 ### O2-ROTATE: loop rotation
 
 The header test is duplicated before the back edge, whose `jmp` becomes the duplicated test's

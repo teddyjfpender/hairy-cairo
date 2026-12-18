@@ -1,10 +1,14 @@
 """Run hc-check on checker/test/accept (must exit 0) and checker/test/reject (must exit 1).
 
+Upstream's gas metadata is the verifier's input, never the certificate's (review 3 finding 2):
+checker/test/meta.json maps a case to the metadata file passed as `hc-check --meta`.
+
 Usage: python3 -I tools/run_checker_tests.py <path to hc-check>
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -19,13 +23,16 @@ def main() -> int:
         return 2
     checker = sys.argv[1]
     failures = 0
+    test_dir = REPO / "checker" / "test"
+    metas = json.loads((test_dir / "meta.json").read_text())
     for expected, directory in ((0, "accept"), (1, "reject")):
         cases = sorted((REPO / "checker" / "test" / directory).glob("*.json"))
         if not cases:
             print(f"no cases in checker/test/{directory}", file=sys.stderr)
             failures += 1
         for case in cases:
-            code = subprocess.run([checker, str(case)], capture_output=True, check=False).returncode
+            meta = ["--meta", str(test_dir / metas[case.name])] if case.name in metas else []
+            code = subprocess.run([checker, *meta, str(case)], capture_output=True, check=False).returncode
             ok = code == expected
             failures += not ok
             print(f"{'ok ' if ok else 'BAD'} {directory}/{case.name}: exit {code}, expected {expected}")

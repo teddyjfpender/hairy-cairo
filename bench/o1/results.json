@@ -7,12 +7,12 @@
     "o1*": "hc-opt on upstream's Sierra, then upstream 2.19.6 Sierra->CASM and VM"
   },
   "geomean_step_ratio_vs_cairo0": {
-    "upstream": 1.668,
-    "fork": 1.532,
-    "o1_loop": 1.47,
-    "o1_range": 1.506,
-    "o1": 1.324,
-    "o1_peel": 1.321
+    "upstream": 1.954,
+    "fork": 1.794,
+    "o1_loop": 1.722,
+    "o1_range": 1.764,
+    "o1": 1.55,
+    "o1_peel": 1.548
   },
   "workloads_at_step_parity": {
     "upstream": 0,
@@ -661,7 +661,7 @@
       "outputs": [
         "3017"
       ],
-      "cairo0_best_variant": "recurrence_expert",
+      "cairo0_best_variant": "recurrence_loop",
       "cairo0": {
         "recurrence_expert": {
           "steps": 3858,
@@ -672,6 +672,16 @@
             "range_check_builtin": 768
           },
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_expert.cairo --input n=256"
+        },
+        "recurrence_loop": {
+          "steps": 2836,
+          "range_check": 768,
+          "memory_holes": 0,
+          "bytecode_len": 47,
+          "builtins": {
+            "range_check_builtin": 768
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/recurrence_loop.cairo --input n=256"
         }
       },
       "arms": {
@@ -956,40 +966,40 @@
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.66,
+          "steps": 2.259,
           "range_check": 1.661,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.378
+          "memory_holes": null,
+          "bytecode_len": 3.234
         },
         "fork": {
-          "steps": 1.528,
+          "steps": 2.079,
           "range_check": 1.661,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.333
+          "memory_holes": null,
+          "bytecode_len": 3.191
         },
         "o1_loop": {
-          "steps": 1.595,
+          "steps": 2.17,
           "range_check": 1.661,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.444
+          "memory_holes": null,
+          "bytecode_len": 3.298
         },
         "o1_range": {
-          "steps": 1.264,
+          "steps": 1.719,
           "range_check": 0.997,
-          "memory_holes": 0.5,
-          "bytecode_len": 2.422
+          "memory_holes": null,
+          "bytecode_len": 2.319
         },
         "o1": {
-          "steps": 1.199,
+          "steps": 1.631,
           "range_check": 0.997,
-          "memory_holes": 0.5,
-          "bytecode_len": 2.489
+          "memory_holes": null,
+          "bytecode_len": 2.383
         },
         "o1_peel": {
-          "steps": 1.198,
+          "steps": 1.629,
           "range_check": 0.997,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.133
+          "memory_holes": null,
+          "bytecode_len": 3.0
         }
       },
       "ratios_vs_upstream": {
@@ -1039,7 +1049,7 @@
       "outputs": [
         "8955525376095528800"
       ],
-      "cairo0_best_variant": "u128_checked",
+      "cairo0_best_variant": "u128_checked_loop",
       "cairo0": {
         "u128_checked": {
           "steps": 11419,
@@ -1050,6 +1060,16 @@
             "range_check_builtin": 1800
           },
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked.cairo --input n=300"
+        },
+        "u128_checked_loop": {
+          "steps": 10520,
+          "range_check": 1800,
+          "memory_holes": 0,
+          "bytecode_len": 83,
+          "builtins": {
+            "range_check_builtin": 1800
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/u128_checked_loop.cairo --input n=300"
         }
       },
       "arms": {
@@ -1307,40 +1327,40 @@
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.762,
+          "steps": 1.913,
           "range_check": 2.334,
           "memory_holes": null,
-          "bytecode_len": 3.443
+          "bytecode_len": 3.277
         },
         "fork": {
-          "steps": 1.106,
+          "steps": 1.2,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.81
+          "bytecode_len": 2.675
         },
         "o1_loop": {
-          "steps": 1.736,
+          "steps": 1.885,
           "range_check": 2.334,
           "memory_holes": null,
-          "bytecode_len": 3.481
+          "bytecode_len": 3.313
         },
         "o1_range": {
-          "steps": 1.132,
+          "steps": 1.229,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.886
+          "bytecode_len": 2.747
         },
         "o1": {
-          "steps": 1.106,
+          "steps": 1.2,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 2.924
+          "bytecode_len": 2.783
         },
         "o1_peel": {
-          "steps": 1.106,
+          "steps": 1.2,
           "range_check": 0.834,
           "memory_holes": null,
-          "bytecode_len": 3.911
+          "bytecode_len": 3.723
         }
       },
       "ratios_vs_upstream": {
@@ -1391,7 +1411,7 @@
         "44560970",
         "1632310"
       ],
-      "cairo0_best_variant": "div12289_expert",
+      "cairo0_best_variant": "div12289_loop",
       "cairo0": {
         "div12289_expert": {
           "steps": 9499,
@@ -1402,6 +1422,16 @@
             "range_check_builtin": 1792
           },
           "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_expert.cairo --input n=256"
+        },
+        "div12289_loop": {
+          "steps": 4635,
+          "range_check": 1792,
+          "memory_holes": 0,
+          "bytecode_len": 67,
+          "builtins": {
+            "range_check_builtin": 1792
+          },
+          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I bench/o1/c0_run.py bench/o1/cairo0/div12289_loop.cairo --input n=256"
         }
       },
       "arms": {
@@ -1631,40 +1661,40 @@
       },
       "ratios_vs_cairo0": {
         "upstream": {
-          "steps": 1.134,
+          "steps": 2.323,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.145
+          "memory_holes": null,
+          "bytecode_len": 3.896
         },
         "fork": {
-          "steps": 1.08,
+          "steps": 2.213,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.12
+          "memory_holes": null,
+          "bytecode_len": 3.866
         },
         "o1_loop": {
-          "steps": 1.107,
+          "steps": 2.269,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.193
+          "memory_holes": null,
+          "bytecode_len": 3.955
         },
         "o1_range": {
-          "steps": 1.134,
+          "steps": 2.323,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.145
+          "memory_holes": null,
+          "bytecode_len": 3.896
         },
         "o1": {
-          "steps": 1.107,
+          "steps": 2.269,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 3.193
+          "memory_holes": null,
+          "bytecode_len": 3.955
         },
         "o1_peel": {
-          "steps": 1.107,
+          "steps": 2.268,
           "range_check": 0.999,
-          "memory_holes": 0.5,
-          "bytecode_len": 4.47
+          "memory_holes": null,
+          "bytecode_len": 5.537
         }
       },
       "ratios_vs_upstream": {

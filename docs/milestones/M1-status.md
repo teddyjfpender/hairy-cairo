@@ -27,7 +27,7 @@ programs, §4); the two subset libfuncs; per-libfunc forgeries; trusted gas meta
 corpus/<case>/program.cairo
   └─ oracle (cairo-lang 2.19.6)        → pinned program.sierra.json, program.casm.json, run.json
        ├─ hc-hs compile --cert-v1      → casm.json + hc-cert/sierra-casm/v1 certificate (Haskell, reference)
-       │     [--claims registry]         every registry-certifiable statement + entry table + inputs.meta
+       │     [--claims registry]         every registry-certifiable statement + entry table (gas metadata: verifier's --meta)
        └─ hc compile --cert-v1         → the same from rs/hc-compile (Rust port; baseline claims only)
             ├─ = pinned CASM            every field but `producer`
             ├─ = oracle certificate     byte for byte (baseline; registry: hc-oracle cert --claims registry)
@@ -282,6 +282,43 @@ reserves `[ap, ap + k)`). It does not check that `ap` has not moved since the fu
 
 NEEDS-VERIFICATION: the on-chain impact of under-charging or minting gas, and how the
 sequencer treats out-of-gas behaviour.
+
+## Review 3 (adversarial review of `66dd4c1`)
+
+The counterexamples are in `conformance/forgeries/review3/` (branch `review/m1c`, `1549694`,
+merged and its worktree removed). `run.py` is now a regression gate in `make conform`: A always
+runs, B when `O2_RUN` is set and C when `C0_PYTHON` is set. The reviewer measured exit 1 with 5
+counterexamples standing; after the fixes it exits 0 with 0 standing, inside `make check` with
+all three sections run.
+
+| # | Severity | Finding | Status | Fix | Regression test |
+|---|----------|---------|--------|-----|-----------------|
+| 1 | HIGH | `hc-o2`'s affine rewrite (OBL-O2-AFFINE) miscompiles loops that read the updated accumulator | **fixed** | See [O2-status §5](O2-status.md) | `hc-opt-test` `two_acc`, `acc_mul2` (21 / 23 before, 23 / 23 after); run.py B |
+| 2 | HIGH | A certificate chooses its own gas semantics through `inputs.meta` | **fixed** (binding by digest open) | `hc-check` rejects any certificate that names `inputs.meta`. Metadata comes only from the verifier: `hc-check --meta <m> <cert>...` or `hc-check sierra-casm … --meta <m>`. Every v1 verdict names the metadata file used and its row count. Both producers (`hs/hc-cert`, `rs/hc-oracle`) stop writing `inputs.meta` and still agree byte for byte. The checker tests get their metadata from `checker/test/meta.json` | `checker/test/reject/v1-inputs-meta.json` (the former accept fixture, which names `inputs.meta`); run.py A: the forged-metadata certificate is rejected, and the bare forgery with upstream's `--meta` is rejected with OBL-GLUE-INSTANCE |
+| 3 | MEDIUM | O2 headline (0.9532, 6 / 7 at parity) rests on weak Cairo 0 baselines | **fixed** | `jmp`-loop variants for recurrence, u128_checked and div12289. O2 is now 1.1165 with 3 / 7 at parity, and O1 is 1.55 | run.py C |
+| 4 | MEDIUM | `CheckSound` is vacuous on the corpus; D-EXEC undercounts gas miscompiles; partial correctness only | **partly fixed** (docs) | Partial correctness is a stated non-goal in the `check_sound` docstring (`Kernel.lean`). Still open: a D-EXEC gas-budget sweep, and a complete corpus certificate | none (no code change) |
+| 5 | LOW | `hc-opt` without `--lower-with` can emit Sierra that upstream rejects; `bench/o2` does not pass it | **open** | `--lower-with` needs metered programs, and O2's O1 arm is unmetered. The failure stays loud (`o2-run casm` exits non-zero) | none |
+| 6 | NIT | Stale gas text in `spec/HairyCairoSpec/Sierra/Libfuncs/Gas.lean` | **fixed** | The text now says `k` comes from the verifier-supplied `Meta` | Lean build |
+
+Still open from review 3:
+- binding the metadata to the Sierra program (for example a sha256 of the program in the
+  metadata) and printing a metadata digest. The checker has no SHA-256, so the verdict prints the
+  path and row count instead;
+- a checked gas solver (OBL-LF-COST / OBL-GLUE-GAS);
+- a D-EXEC gas-budget sweep, so that gas miscompiles show up as `changed`;
+- a differential fuzzer over generated loop shapes for `hc-o2`.
+
+NEEDS-VERIFICATION: any on-chain consequence of a gas-metadata mismatch.
+
+Commands for review 3 (on the fix commit's tree, before committing; macOS aarch64, 2026-12-18):
+
+| Command | Result |
+|---|---|
+| `cabal test hc-opt` before the `affineAt` fix, with the two new fixtures | 21 / 23 passed (`two_acc`, `acc_mul2` failed) |
+| `make check O1_RUN=… O2_RUN=… C0_PYTHON=…` | exit 0, "make check: all green", real 2:48.67. Includes `hc-opt-test` 23 / 23; `hc-cert` "46 programs with registry claims, 46 accepted, 0 complete"; `ok reject/v1-inputs-meta.json`; differential casm haskell = oracle 46 pass, rust = oracle 42 pass; review2 0 standing; review3 0 standing |
+| `python3 -I bench/o1/run.py` | exit 0, real 18.0 s; o1 geomean against Cairo 0 1.55 |
+| `python3 -I bench/o2/run.py` | exit 0, real 16.1 s; o2 geomean against Cairo 0 1.1165, 3 / 7 at parity |
+| `make bench` | exit 0, real 2:41.7. `parity-cairo0.json` unchanged. Only timings changed in `baseline-upstream-2.19.6.json`, so that file is not committed |
 
 ## Commands
 

@@ -60,14 +60,21 @@ the certificate's own pcs only: binding it to a deployed class's entry-point tab
 
 ## Upstream gas metadata (`--meta`)
 
-`hc-check sierra-casm <sierra> <casm> <cert> --meta <gas-meta.json>` (or `inputs.meta` in a
-certificate file) gives the checker upstream's gas amount for every `withdraw_gas` and
+`hc-check sierra-casm <sierra> <casm> <cert> --meta <gas-meta.json>` (or
+`hc-check --meta <gas-meta.json> <cert.json>...` in certificate-file mode) gives the checker upstream's gas amount for every `withdraw_gas` and
 `redeposit_gas` statement (`hc-meta/gas/v1`, written by `hc-oracle gas-meta` from upstream's
 gas solver). These amounts change what the statements *mean*, so they are never read from the
 code or the certificate: the builder emits the code for the metadata's amount and byte
 equality rejects any other (review2 finding 1). Without `--meta` the gas libfuncs are not
 certifiable and a claim of one is rejected (OBL-LF-COST). The metadata is trusted input, like
 the Sierra program: nothing checks it against a cost model yet (OBL-LF-COST / OBL-GLUE-GAS).
+
+Only the verifier supplies the metadata. A certificate that names one (`inputs.meta`) is rejected:
+before review 3 (finding 2) the checker read it from there, so a certificate could pick the
+semantics of its own gas statements (`checker/test/reject/v1-inputs-meta.json`,
+`conformance/forgeries/review3/run.py` A). Every v1 verdict ends with the metadata file used
+and its row count. Open: the metadata is not bound to the Sierra program by a digest, and the
+verdict does not print a sha256 of it (no SHA-256 in the checker yet).
 
 OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its function's
 `finalize_locals` reserves, without overlapping another, and every `alloc_local` and

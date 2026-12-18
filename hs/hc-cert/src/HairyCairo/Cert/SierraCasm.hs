@@ -19,9 +19,9 @@
 --   compares.
 -- * 'RegistryClaims': every statement the checker's registry can certify (its @families@
 --   table, §4.2.1), plus the entry table
---   (@functions[i].entry_pc@) and, when the program has gas statements, @inputs.meta@ naming
---   upstream's gas metadata (@program.gas-meta.json@, from @hc-oracle gas-meta@; the checker
---   never takes gas amounts from the certificate). A program all of whose statements the
+--   (@functions[i].entry_pc@). Gas amounts are upstream's metadata (@hc-oracle gas-meta@),
+--   which only the verifier gives the checker (@hc-check --meta@); the certificate never names
+--   it (review 3 finding 2). A program all of whose statements the
 --   registry covers gets a @complete@ certificate. The oracle's @--claims registry@ writes the
 --   same bytes (@rs/hc-oracle/src/certificate/v1.rs@).
 module HairyCairo.Cert.SierraCasm
@@ -232,9 +232,6 @@ v1CertificateWith claims prog compiled = do
   functions <- traverse function (progFunctions prog)
   statements <- traverse (statement registry) (zip [0 :: Int ..] (cpStatements compiled))
   let complete = "uncertified" `notElem` map fst statements
-      metaInput = case claims of
-        RegistryClaims | any (`elem` ["withdraw_gas", "redeposit_gas"]) (map fst statements) -> ["meta" .= gasMetaFile]
-        _ -> []
   pure $
     object
       [ "format" .= v1Format
@@ -243,7 +240,7 @@ v1CertificateWith claims prog compiled = do
       , "code_size" .= case reverse (cpStatements compiled) of
           s : _ -> siEnd s
           [] -> 0
-      , "inputs" .= object (["sierra" .= ("program.sierra.json" :: Text), "casm" .= ("program.casm.json" :: Text)] <> metaInput)
+      , "inputs" .= object (["sierra" .= ("program.sierra.json" :: Text), "casm" .= ("program.casm.json" :: Text)])
       , "functions" .= functions
       , "statements" .= map snd statements
       ]
@@ -281,10 +278,6 @@ v1CertificateWith claims prog compiled = do
         [ "ap_change" .= apChangeJson (boApChange b)
         , "refs_out" .= [map cellExprJson cells | (_, cells) <- boRefs b]
         ]
-
--- | Where a 'RegistryClaims' certificate expects upstream's gas metadata, relative to itself.
-gasMetaFile :: Text
-gasMetaFile = "program.gas-meta.json"
 
 -- | The format of upstream's gas metadata (@hc-oracle gas-meta@).
 gasMetaFormat :: Text

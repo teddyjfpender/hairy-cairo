@@ -130,7 +130,6 @@
  ],
  "inputs": {
   "casm": "../../../conformance/corpus/loop_sum/program.casm.json",
-  "meta": "../fixtures/gas-meta/loop_sum.json",
   "sierra": "../../../conformance/corpus/loop_sum/program.sierra.json"
  },
  "scope": "partial",

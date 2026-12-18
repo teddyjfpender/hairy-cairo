@@ -5,9 +5,10 @@ import HairyCairoSpec.Sierra.Libfunc
 Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs`. The gas counter
 (`GasBuiltin`) is one cell. What a gas libfunc charges is not in the Sierra program: upstream's
 gas solver (`cairo-lang-sierra-gas`) computes it from cost tables and writes it into the code as
-an immediate. The relations here therefore take the amount as a parameter `k`; the checker reads
-`k` from the code (`withdraw_gas`) or from the certificate's output reference (`redeposit_gas`)
-and byte equality / reference equality pins it.
+an immediate. The relations here therefore take the amount as a parameter `k`. The checker takes
+`k` from upstream's gas metadata (`Meta`, checker `SierraCasm/Glue.lean`), which only the
+verifier supplies (`hc-check --meta`, never the certificate), builds the code for that `k`, and
+byte equality / reference equality pins the code to it.
 
 **What is proved about gas.** For whatever `k` the code carries, the CASM counter moves exactly as
 these relations say: `withdraw_gas` succeeds iff the counter is at least `k` and then subtracts

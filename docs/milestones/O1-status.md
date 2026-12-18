@@ -11,6 +11,13 @@ changed is the certification picture in §4: `check_sound` is now proved for pro
 Sierra→CASM step was re-checked with them. The Sierra→Sierra step is still **UNCHECKED**. The
 CASM back end that follows O1 is reported in [O2-status](O2-status.md).
 
+**Update after review 3 (finding 3).** `bench/o1/cairo0/` gained `jmp`-loop Cairo 0 variants of
+recurrence, u128_checked and div12289, which beat the recursive ones (2836, 10520 and 4635 steps
+against 3858, 11419 and 9499). Re-running `python3 -I bench/o1/run.py` (exit 0) changed only the
+Cairo 0 column: steps geomean against Cairo 0 is now upstream 1.954, fork 1.794, o1 1.55 (was
+1.668, 1.532, 1.324), still 0 / 7 at parity. The tables in §2 below are the earlier run; the
+current ones are in `bench/o1/results.json`.
+
 **What was built.** `hs/hc-opt` rewrites upstream's Sierra. The result is then compiled and run
 by the **unmodified** upstream 2.19.6 Sierra→CASM compiler and VM (path S, ADR 0010). It
 implements two rules: O1-LOOP turns self tail calls into backward jumps, and O1-RANGE removes
@@ -21,7 +28,8 @@ checks whose interval facts prove they cannot fail. The design is in
 **Verdict:**
 - No workload reaches Cairo 0 step parity. That depends on `#[inline(never)]` in `div12289`
   (§2, review 2 finding 11).
-- Steps geomean against Cairo 0: upstream 1.668, the fork 1.532, o1 1.324.
+- Steps geomean against Cairo 0: upstream 1.954, the fork 1.794, o1 1.55 (after review 3's
+  stronger baselines; 1.668, 1.532, 1.324 before).
 - Range checks are at or below Cairo 0 on every workload.
 - **No win is certified.** Every `hc-cert/sierra-opt/v0` certificate is UNCHECKED: no
   `hc-check` entry and no Lean lemma exist for either rule.

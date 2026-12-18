@@ -104,8 +104,9 @@ findOracle = do
 
 -- | Every corpus program this compiler supports, compiled with 'RegistryClaims':
 --
--- * @hc-check@ accepts the certificate in file mode, with this compiler's gas metadata as
---   @program.gas-meta.json@ (named by the certificate's @inputs.meta@);
+-- * @hc-check --meta program.gas-meta.json@ accepts the certificate in file mode, with this
+--   compiler's gas metadata given by the verifier (the certificate never names it, review 3
+--   finding 2);
 -- * the checker reports no statement it could certify that the certificate leaves unclaimed,
 --   other than the gas statements that read upstream's cost table (the registry does not
 --   certify that form; the checker's count includes them). A new registry entry on the checker
@@ -143,7 +144,7 @@ registryClaims =
         Left e -> (False, False) <$ putStrLn (name <> ": " <> e)
         Right v -> do
           LBS.writeFile cert (canonicalJson v <> "\n")
-          (code, out, err) <- readProcessWithExitCode bin [cert] ""
+          (code, out, err) <- readProcessWithExitCode bin ["--meta", dir </> "program.gas-meta.json", cert] ""
           let unclaimed = countBefore " of them certifiable, left unclaimed" out
               costTable = costTableGas prog v
               accepted = code == ExitSuccess

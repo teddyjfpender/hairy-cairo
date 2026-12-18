@@ -666,13 +666,18 @@ upstream's metadata `md` only (`meaning_of_instAt`, `Sierra.implFor_sem`): the g
 `withdraw_gas` and `redeposit_gas` are `md`'s, never a code word or a certificate field. `md` is
 an explicit input of `check` and therefore a hypothesis here: the theorem is about the program
 *as upstream's gas solver costs it* (`hc-oracle gas-meta`), and says nothing if `md` is not
-upstream's. The layout amounts the artifact does supply (`align`, a local's slot, the locals
+upstream's. `hc-check` takes `md` only from the verifier (`--meta`): a certificate that names
+its own (`inputs.meta`) is rejected (review 3 finding 2). The layout amounts the artifact does supply (`align`, a local's slot, the locals
 frame size) change no statement's meaning.
 
 *The entry table is not empty.* `check` requires `entry_pc` for every function of every
 `complete` certificate (`check_entries`, `entries_given`), so the quantification over
 `(f, some e) ∈ p.funcs.zip cert.entries` covers every function. The table is bound to the
 certificate's own pcs only; binding it to a deployed class's entry-point table is open (M1-5).
+
+*Partial correctness only (a stated non-goal, review 3 finding 4).* The statement is about runs
+that return. It says nothing about a run that never returns, or that stops on a VM error, and so
+nothing about whether the CASM panics or diverges where the Sierra program would return.
 
 *Calls.* `meaning p md` gives `function_call<f>` the semantics of a call of `f` (`PStmt.call`,
 `Returns.call`): the callee's whole execution, recursion included.

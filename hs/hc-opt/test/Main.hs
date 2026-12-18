@@ -19,6 +19,7 @@ table = CostTable (Weight 3 False) (Weight 1 False) (Map.fromList [("range_check
 main :: IO ()
 main = do
   o2 <- concat <$> mapM o2Tests fixtures
+  o2r <- concat <$> mapM o2Regression regressions
   runTests $
     [ unit "empty run costs nothing" (cells (estimate table emptyReport) == 0)
     , unit "uncalibrated weights are reported" (not (allCalibrated (estimate table emptyReport)))
@@ -33,6 +34,7 @@ main = do
           == [(VarId 1, VarId 9, ty), (VarId 2, VarId 1, ty), (VarId 9, VarId 2, ty)]
     ]
       <> o2
+      <> o2r
 
 -- | Upstream's CASM for O1's Sierra of five bench/o1 workloads (o2-run casm), the name of
 -- @main@, whether @main@ takes a range-check pointer first, and the trip counts to try.
@@ -62,6 +64,27 @@ o2Tests (w, mainName, rc, maxN) = do
         case (out old (40 :: Int), out new (40 :: Int)) of
           (Right a, Right b) -> oSteps b < oSteps a
           _ -> False
+    ]
+
+-- | Review 3 (conformance/forgeries/review3/o2): loops whose body reads the accumulator the
+-- affine add just wrote (@x = x * 3 + i; y = y + x@ and @y = y * x@). OBL-O2-AFFINE carried
+-- @w = x + c@ in that cell, so the reader saw @x + c@. O2 may rewrite these loops or not, but
+-- must return what upstream's CASM returns for every trip count.
+regressions :: [(String, String)]
+regressions =
+  [ ("two_acc", "two_acc::two_acc::main")
+  , ("acc_mul2", "acc_mul2::acc_mul2::main")
+  ]
+
+o2Regression :: (String, String) -> IO [Test]
+o2Regression (w, mainName) = do
+  bytes <- BS.readFile ("test/fixtures/" <> w <> ".o1.casm.json")
+  let old = either error id (eitherDecodeStrict' bytes >>= decodeDoc) :: CasmDoc
+      (new, _) = either error id (o2Program defaultO2Options old)
+      out d n = fmap oReturn (runMain d mainName [toInteger n])
+  pure
+    [ unit ("o2 " <> w <> " returns what upstream's CASM returns for n = 0..40") $
+        and [out new n == out old n && either (const False) (const True) (out old n) | n <- [0 .. 40 :: Int]]
     ]
 
 ty :: TypeId

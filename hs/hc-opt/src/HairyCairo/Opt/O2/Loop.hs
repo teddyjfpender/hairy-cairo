@@ -618,8 +618,17 @@ inductionVar p l live copies = case lHT l of
                     BAssert (Cell AP 0) (RCell c) -> iIncAp i && null (iHints i) && oldLoc l pc c == OldAp oAcc
                     _ -> False
                   accOther = [pc | u@(pc, _) <- usesAcc, pc /= mulPc, not (accCopy u)]
+              -- The add's own cell holds w' = acc' + c after the rewrite, not acc'. Any reader of
+              -- it later in this iteration (code reachable from the add before the back edge, which
+              -- carries it to the header) would see acc' + c (review 3: y = y + x after
+              -- x = x * 3 + i), so there must be none. Code on other paths (an exit path) that
+              -- touches the same ap offset is a different cell.
+              usesNew <- fmap concat . forM (Set.toList (reachFrom addPc)) $ \pc -> if pc == lBack l then pure [] else do
+                i <- instrAt p pc
+                cells <- instrCells i
+                pure [pc | any (\c -> oldLoc l pc c == OldAp tAdd) cells]
               pure $
-                if usesT == [addPc] && null accOther
+                if usesT == [addPc] && null accOther && null usesNew
                   then Just (Affine oAcc mulPc addPc a [pc | u@(pc, _) <- usesAcc, accCopy u])
                   else Nothing
             _ -> pure Nothing

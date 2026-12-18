@@ -21,9 +21,10 @@
 //!   `hc-conform differential` compares its bytes.
 //! - [`Claims::Registry`]: every statement the checker's registry certifies (its `families`
 //!   table, docs/spec/04 §4.2.1), the entry table
-//!   (`functions[i].entry_pc`) and, when the program has gas statements, `inputs.meta` naming
-//!   upstream's gas metadata (`program.gas-meta.json`, written by `hc-oracle gas-meta`). The gas
-//!   libfuncs are claimed only in their constant-cost form (no builtin cost token charged).
+//!   (`functions[i].entry_pc`). The gas libfuncs are claimed only in their constant-cost form
+//!   (no builtin cost token charged); their amounts come from upstream's gas metadata
+//!   (`hc-oracle gas-meta`), which only the verifier gives the checker (`hc-check --meta`): the
+//!   certificate never names it (review 3 finding 2).
 
 use std::collections::BTreeMap;
 
@@ -57,13 +58,9 @@ pub const INPUTS: [(&str, &str); 2] =
 pub enum Claims {
     /// The §4.2.1 table shared by every producer (the differential's contract).
     Baseline,
-    /// Every statement the checker's registry certifies, with the entry table and the gas
-    /// metadata input.
+    /// Every statement the checker's registry certifies, with the entry table.
     Registry,
 }
-
-/// Where a [`Claims::Registry`] certificate expects upstream's gas metadata, relative to itself.
-pub const GAS_META_FILE: &str = "program.gas-meta.json";
 
 /// Fully qualified soundness lemma of each implementation (docs/spec/04 §4.2.1; the registry's
 /// `Impl.lemmaName` for the registry-only names).
@@ -407,7 +404,6 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
 
     let mut statements = Vec::with_capacity(program.statements.len());
     let mut complete = true;
-    let mut has_gas = false;
     for (idx, (statement, debug)) in program.statements.iter().zip(info).enumerate() {
         let (name, branches) = match (statement, &debug.additional_kind_info) {
             (Statement::Return(_), StatementKindDebugInfo::Return(_)) => ("return", Vec::new()),
@@ -425,7 +421,6 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
                         }
                     })
                     .unwrap_or("uncertified");
-                has_gas |= matches!(name, "withdraw_gas" | "redeposit_gas");
                 let branches = invoke
                     .result_branch_changes
                     .iter()
@@ -465,11 +460,8 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
     }
 
     let code_size = info.last().map_or(0, |s| s.end_offset);
-    let mut inputs: serde_json::Map<String, Value> =
+    let inputs: serde_json::Map<String, Value> =
         INPUTS.iter().map(|(k, v)| ((*k).to_owned(), json!(v))).collect();
-    if has_gas {
-        inputs.insert("meta".to_owned(), json!(GAS_META_FILE));
-    }
     Ok(json!({
         "format": FORMAT,
         "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
@@ -519,11 +511,12 @@ mod tests {
     }
 
     #[test]
-    fn registry_claims_name_the_gas_metadata_only_with_gas_claims() {
+    fn registry_claims_never_name_the_gas_metadata() {
+        // review 3 finding 2: the metadata is the verifier's input, not the certificate's
         let program =
             crate::sierra::read_json(&corpus().join("loop_sum/program.sierra.json")).unwrap();
         let registry = sierra_casm_with(&program, Claims::Registry).unwrap();
-        assert_eq!(registry["inputs"]["meta"], super::GAS_META_FILE);
+        assert!(registry["inputs"].get("meta").is_none());
         let program =
             crate::sierra::read_json(&corpus().join("felt_arith/program.sierra.json")).unwrap();
         let registry = sierra_casm_with(&program, Claims::Registry).unwrap();

@@ -97,9 +97,9 @@ On every subset program it is byte-identical to the oracle's (`hc-oracle cert`) 
 registry certifies, not only the §4.2.1 baseline: identities and passthroughs, structs, locals,
 and `withdraw_gas` / `redeposit_gas` in their constant-cost form (a statement that charges a
 builtin cost token reads upstream's cost table, which the registry does not certify, and stays
-`uncertified`). It also writes the entry table (`functions[i].entry_pc`) and, when it claims a
-gas statement, `inputs.meta: "program.gas-meta.json"`: the checker reads gas amounts only from
-upstream's metadata (`hc-oracle gas-meta`), never from the certificate. A program the registry
+`uncertified`). It also writes the entry table (`functions[i].entry_pc`). The checker reads gas
+amounts only from upstream's metadata (`hc-oracle gas-meta`), which the verifier passes as
+`hc-check --meta`; the certificate never names it (review 3 finding 2). A program the registry
 covers entirely gets a `complete` certificate. `hc-oracle cert --claims registry` writes the same
 bytes. The baseline stays the default because it is what `hc-conform differential` compares
 across the oracle, this compiler and `rs/hc-compile`.
@@ -109,7 +109,7 @@ must be given upstream's (`hc-oracle gas-meta`); this one exists to compare the 
 solver with upstream's and to let tests run without the oracle.
 
 The `hc-cert` test-suite compiles every supported corpus program with `--claims registry` and
-requires `hc-check` to accept it (file mode, so `inputs.meta` is exercised) with nothing
+requires `hc-check --meta program.gas-meta.json` to accept it (file mode) with nothing
 certifiable left unclaimed except cost-table gas statements. When the checker's registry gains
 an entry this fails until both claim tables (`hs/hc-cert`, `rs/hc-oracle/src/certificate/v1.rs`)
 adopt it. When `hc-oracle` is built (`HC_ORACLE`, else `rs/target/release/hc-oracle`), it also

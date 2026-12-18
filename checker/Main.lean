@@ -2,13 +2,18 @@ import HairyCairoChecker
 
 /-! `hc-check`: exit 0 iff every certificate is accepted.
 
-* `hc-check <certificate.json>...`: each file is either an M0 envelope (`format_version` 0) or
-  an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra and CASM files
-  (paths relative to the certificate).
+* `hc-check [--meta <gas-meta.json>] <certificate.json>...`: each file is either an M0 envelope
+  (`format_version` 0) or an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra
+  and CASM files (paths relative to the certificate). `--meta`, if given, is used for every v1
+  certificate on the command line.
 * `hc-check sierra-casm <program.sierra.json> <program.casm.json> <certificate.json>
   [--meta <gas-meta.json>]`: `--meta` is upstream's gas metadata (`hc-oracle gas-meta`), the
   checker's only source for `withdraw_gas` / `redeposit_gas` amounts; without it those libfuncs
-  are not certifiable. A certificate file may name it as `inputs.meta`.
+  are not certifiable.
+
+The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the verifier supplies
+it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
+certificate chose its own semantics). Every v1 verdict names the metadata file it used.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -48,10 +53,13 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       | some j => parseMeta j
       | none => pure {}
     let r ← V1.check p c t md
-    pure (r.summary t.complete)
+    let used := match meta? with
+      | some m => s!"gas metadata {m} ({md.gas.length} statements)"
+      | none => "no gas metadata"
+    pure s!"{r.summary t.complete}; {used}"
 
 /-- Checks one file; `true` iff accepted. -/
-def checkFile (path : System.FilePath) : IO Bool := do
+def checkFile (path : System.FilePath) (meta? : Option System.FilePath) : IO Bool := do
   let text ← IO.FS.readFile path
   let result ← match Json.parse text with
     | .ok j =>
@@ -59,8 +67,11 @@ def checkFile (path : System.FilePath) : IO Bool := do
         let dir := path.parent.getD "."
         match (j.getObjVal? "inputs").bind fun i => do
             pure (← i.getObjValAs? String "sierra", ← i.getObjValAs? String "casm",
-              (i.getObjValAs? String "meta").toOption) with
-        | .ok (s, c, m) => checkV1 (dir / s) (dir / c) path (m.map (dir / ·))
+              (i.getObjVal? "meta").isOk) with
+        | .ok (_, _, true) =>
+          pure (.error "inputs.meta: the gas metadata is the verifier's input (hc-check --meta), \
+            never the certificate's")
+        | .ok (s, c, false) => checkV1 (dir / s) (dir / c) path meta?
         | .error e => pure (.error s!"inputs: {e}")
       else pure (checkText text)
     | .error e => pure (.error e)
@@ -73,7 +84,8 @@ def main (args : List String) : IO UInt32 := do
   try
     match args with
     | [] =>
-      IO.eprintln "usage: hc-check <certificate.json>... | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] \
+      IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] \
         | hc-check type-sizes <sierra>"
       return 2
     | ["type-sizes", s] =>
@@ -91,10 +103,16 @@ def main (args : List String) : IO UInt32 := do
       match ← checkV1 s c t meta? with
       | .ok summary => IO.println s!"{t}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
-    | files =>
+    | args =>
+      let (meta?, files) := match args with
+        | "--meta" :: m :: fs => (some (System.FilePath.mk m), fs)
+        | fs => (none, fs)
+      if files.isEmpty then
+        IO.eprintln "usage: hc-check [--meta <gas-meta.json>] <certificate.json>..."
+        return 2
       let mut allAccepted := true
       for f in files do
-        unless (← checkFile f) do allAccepted := false
+        unless (← checkFile f meta?) do allAccepted := false
       return if allAccepted then 0 else 1
   catch e =>
     IO.eprintln s!"error: {e}"

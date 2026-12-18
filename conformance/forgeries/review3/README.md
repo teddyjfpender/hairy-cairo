@@ -1,8 +1,11 @@
 # Review 3 counterexamples (adversarial review of `main` 66dd4c1)
 
-Branch `review/m1c`. Each section of `run.py` reproduces one finding and counts it as standing.
-The runner exits 1 while any stands. It is **not** wired into `make check`, because the findings
-are open. Run it after `make rs hs lean`:
+Branch `review/m1c`, merged into `main`. Each section of `run.py` reproduces one finding and
+counts it as standing. The runner exits 1 while any stands. **All three are fixed**, so
+`make conform` now runs it as a regression gate. B runs when `O2_RUN` is set and C when
+`C0_PYTHON` is set; otherwise they are skipped. The fixes and the per-finding status are in
+[M1-status, Review 3](../../../docs/milestones/M1-status.md) and
+[O2-status §5](../../../docs/milestones/O2-status.md). Run it after `make rs hs lean`:
 
 ```
 python3 -I conformance/forgeries/review3/run.py --only A
@@ -57,3 +60,13 @@ computation as a `jmp` loop: the same range checks, and for u128_checked the sam
 With only these two baselines replaced, the O2 steps geomean is **1.0077** (committed 0.9532),
 and 4 of 7 workloads are at parity (committed 6). div12289 has the same recursive shape and was
 not rewritten: UNMEASURED.
+
+## After the fixes
+
+Measured on `main` with every section run (`make check` with `O1_RUN`, `O2_RUN` and `C0_PYTHON`
+set): exit 0, "review3: 0 counterexample(s) standing".
+- A: a certificate that names `inputs.meta` is rejected. The bare forgery is rejected with
+  upstream's `--meta` (OBL-GLUE-INSTANCE).
+- B: the affine rewrite no longer applies to `two_acc` or `acc_mul2`; 0 of 6 inputs differ.
+- C: `bench/o1/cairo0/*_loop.cairo` are the committed best for recurrence and u128_checked.
+  O2 is at a geomean of 1.1165 against Cairo 0, with 3 / 7 at parity.

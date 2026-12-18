@@ -95,7 +95,7 @@ o2CertificateJson input output sierra loops pcMap =
         , obl "OBL-O2-DELETE" f "every deleted push only defined its own cell (a copy, a constant), that cell is read only through its replacement, and no call or ret consumes it by position"
         , obl "OBL-O2-ROTATE" f "the header test duplicated before the back edge evaluates, for the next iteration, exactly the header's test"
         , obl "OBL-O2-IV" f "when present: the carried d equals sign * (s - e) at every header entry (initially by the prologue, then because d' = d + sign * step), so the exit test and every exit copy of s are unchanged"
-        , obl "OBL-O2-AFFINE" f "when present: the carried w equals acc + e / (a - 1) at every header entry, so w' = a * w + sign * d and every exit copy acc = w - c are unchanged (felt252 identities)"
+        , obl "OBL-O2-AFFINE" f "when present: the carried w equals acc + e / (a - 1) at every header entry, so w' = a * w + sign * d and every exit copy acc = w - c are unchanged (felt252 identities); the rewrite applies only when nothing but the back edge reads the add's cell w' in its own iteration (review 3)"
         , obl "OBL-O2-FLOAT" f "code after a merge of different ap offsets is kept word for word and reads no moved cell"
         , obl "OBL-O2-RELOC" f "every relative jump and call offset lands on the instruction its old target became; untouched functions are word for word the old ones"
         ]

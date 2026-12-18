@@ -49,10 +49,10 @@ C0_DIR = REPO / "bench/o1/cairo0"
 WORKLOADS = {
     "felt_loop": (1000, [0, 1, 2, 7, 64], ["felt_loop_affine"]),
     "fib": (1000, [0, 1, 2, 7, 64], ["fib_ap3"]),
-    "recurrence": (256, [0, 1, 2, 7, 64], ["recurrence_expert"]),
-    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked"]),
+    "recurrence": (256, [0, 1, 2, 7, 64], ["recurrence_expert", "recurrence_loop"]),
+    "u128_checked": (300, [0, 1, 2, 7, 64], ["u128_checked", "u128_checked_loop"]),
     # n = 257 overflows u32 in 16777213 * i + 12345: the failure path.
-    "div12289": (256, [0, 1, 2, 7, 257], ["div12289_expert"]),
+    "div12289": (256, [0, 1, 2, 7, 257], ["div12289_expert", "div12289_loop"]),
     "pedersen_chain": (64, [0, 1, 2, 7], ["pedersen_chain_expert"]),
     "poseidon_chain": (64, [0, 1, 2, 7], ["poseidon_chain_expert"]),
 }
