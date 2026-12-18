@@ -26,6 +26,7 @@ import HairyCairo.Front.Typecheck.Builtin.Signature qualified as Signature
 import HairyCairo.Front.Typecheck.Clone qualified as Clone
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Combinator qualified as Combinator
+import HairyCairo.Front.Typecheck.Deref qualified as Deref
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Ownership qualified as Ownership
 import HairyCairo.Front.Typecheck.Infer
@@ -332,17 +333,16 @@ expression env raw = case raw of
       _ -> Operator.unary env s op a
   S.EBinary _ lhs S.BDot (S.EFunctionCall _ path args) -> do
     receiver <- rec lhs
-    call env s (Just receiver) path args
+    let name = lastName (QualName (S.pathIdents path))
+    Deref.implicit env s name receiver (\x -> call env s (Just x) path args)
   S.EBinary _ lhs S.BDot (S.EPath path) -> do
     receiver <- rec lhs
-    x <- walk (exprTy receiver) >>= \case
-      App "Box" inner -> pure (intrinsic s "unbox" inner [receiver])
-      _ -> pure receiver
-    fs <- productFields env s (exprTy x)
     let n = lastName (QualName (S.pathIdents path))
-    i <- maybe (semError s ("unknown field " <> n)) pure (findIndex ((== n) . fst) fs)
-    checkField env s (exprTy x) n
-    pure (Expr (snd (fs !! i)) s (EMember x i))
+    Deref.implicit env s "field" receiver $ \x -> do
+      fs <- productFields env s (exprTy x)
+      i <- maybe (semError s ("unknown field " <> n)) pure (findIndex ((== n) . fst) fs)
+      checkField env s (exprTy x) n
+      pure (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
@@ -385,7 +385,7 @@ expression env raw = case raw of
   S.EIndexed _ a k -> do
     xs <- rec a
     i <- rec k
-    Operator.indexValue env s xs i
+    Deref.implicit env s "index" xs (\x -> Operator.indexValue env s x i)
   S.EInlineMacro _ path (S.TTNode _ _ ts) | S.pathIdents path == ["array"] -> do
     args <- syntax (Parser.parseArgTokens (concatMap Parser.treeTokens ts))
     es <- traverse (arg env) args
@@ -551,7 +551,7 @@ apply env sp q (Definition ns item _) path raw method args = do
         case () of
           _ | byRef && (hasRef || isSelf) -> unify sp actual t >> mutableRef env x
             | byRef || hasRef -> semError sp "incorrect ref modifier"
-            | isSelf, TySnapshot inner <- t -> case actual of
+            | isSelf, lastName q /= "deref", TySnapshot inner <- t -> case actual of
                 TySnapshot _ -> unify sp actual t >> pure x
                 _ -> unify sp actual inner >> pure (borrow x)
             | otherwise -> unify sp actual t >> pure x
@@ -675,13 +675,14 @@ forExpr :: Env -> Span -> S.Pattern Span -> S.Expr Span -> S.Block Span -> TC Ex
 forExpr env sp pat iterable body = do
   iter <- newVar
   value <- expression env iterable
-  (item, state, next) <- Iterator.forLoop env sp value iter
-  (env', p) <- bindPattern env item pat
-  unless (irrefutable p) (semError sp "refutable for pattern")
-  b <- block env' {loopType = Just unit} body
-  unify sp (exprTy b) unit
-  let stop = Expr never sp (EBreak Nothing)
-      match = Expr unit sp (EMatch next
-        [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
-        , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
-  pure (letExpr sp (PBind iter) state (Expr unit sp (ELoop match)))
+  Deref.implicit env sp "into_iter" value $ \input -> do
+    (item, state, next) <- Iterator.forLoop env sp input iter
+    (env', p) <- bindPattern env item pat
+    unless (irrefutable p) (semError sp "refutable for pattern")
+    b <- block env' {loopType = Just unit} body
+    unify sp (exprTy b) unit
+    let stop = Expr never sp (EBreak Nothing)
+        match = Expr unit sp (EMatch next
+          [ MatchArmC (PVariant (QualName ["Option"]) 0 p) b
+          , MatchArmC (PVariant (QualName ["Option"]) 1 PWild) stop])
+    pure (letExpr sp (PBind iter) state (Expr unit sp (ELoop match)))

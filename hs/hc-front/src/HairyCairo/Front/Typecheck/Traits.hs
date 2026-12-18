@@ -57,6 +57,7 @@ probe test = do
 -- share a single identity. A user-defined trait with that spelling does not.
 canonical :: QualName -> QualName
 canonical q@(QualName names)
+  | names `elem` [["Deref"],["core","ops","Deref"]] = QualName ["core","ops","deref","Deref"]
   | names == ["Clone"] = Clone.owner
   | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
   | (length names == 1 || take 1 names == ["core"])
@@ -341,8 +342,11 @@ bindCall env q item path = do
     Just (implName, Definition ns impl@(S.ItemImpl _ _ _ _ _ target _) _) -> do
       resolved <- lookupName env path
       let parent = canonical (QualName (itemScope resolved))
-      case (lookupTrait (index env) parent, segments) of
-        (Just (Definition _ S.ItemTrait {} _), _ : prev : _) -> do
+          viaTrait = case lookupTrait (index env) parent of
+            Just (Definition _ S.ItemTrait {} _) -> True
+            _ -> parent == QualName ["core","ops","deref","Deref"]
+      case (viaTrait, segments) of
+        (True, _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []
           let local = (initial (index env)) {scope = ns, generics = Map.fromList bindings}
           (_, offered) <- goal local target

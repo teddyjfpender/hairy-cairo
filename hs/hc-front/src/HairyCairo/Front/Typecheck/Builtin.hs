@@ -265,6 +265,8 @@ builtinCall method env sp q raw args = do
     ("append_byte", [t, v]) -> unify sp t (Named "ByteArray") >> unify sp v (uint 8) >> byRef "append_byte" unit
     ("unbox", [App "Box" a]) -> typed "unbox" a
     ("deref", [App "Box" a]) -> typed "unbox" a
+    ("deref", [TySnapshot a]) | [value] <- args ->
+      require sp "Copy" [a] >> pure (Expr a sp (EDesnap value))
     ("unbox", [TySnapshot (App "Box" a)]) -> require sp "Copy" [a] >> typed "unbox" a
     ("as_snapshot", [t]) | App tag a <- peel t, tag `elem` ["Box", "Nullable"] ->
       bySnap "forward_snapshot" (App tag (TySnapshot a))

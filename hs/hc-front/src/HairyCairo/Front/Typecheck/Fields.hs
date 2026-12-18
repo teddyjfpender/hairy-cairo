@@ -115,7 +115,13 @@ plans prog eligible body = do
         | otherwise = Local <$> newVar <*> pure t
       choose (v,(ty,paths)) = do
         t <- walk ty
-        if eligible t && Set.notMember v reserved && (copyable prog t || Map.findWithDefault 0 v uses <= 1)
+        -- Reconstructing a non-Copy wrapper from Copy fields loses the
+        -- move of the wrapper itself. A later read of one of those fields
+        -- must still be checked against the original binding's lifetime.
+        let intactUses = Map.findWithDefault 0 v uses
+            allCopy = maybe False (all (copyable prog)) (members existing t)
+            maySplit = copyable prog t || intactUses == 0 || intactUses == 1 && not allCopy
+        if eligible t && Set.notMember v reserved && maySplit
           then build t paths >>= \case
             branch@Split {} -> pure (Just (v,branch))
             Local {} -> pure Nothing

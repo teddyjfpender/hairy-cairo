@@ -36,6 +36,7 @@ traits :: [Trait]
 traits =
   [ Trait "traits" "Default" Nothing True ["T"] [static "default" []]
   , Trait "clone" "Clone" Nothing True ["T"] [view "clone" []]
+  , Trait "ops" "Deref" Nothing True ["T"] [own "deref" []]
   , Trait "traits" "Felt252DictValue" Nothing True ["T"] [static "zero_default" []]
   , Trait "array" "ArrayTrait" (Just "ArrayImpl") True ["T"]
       [ static "new" [], mut "append" ["value"], mut "append_span" ["span"], mut "pop_front" []
@@ -98,6 +99,7 @@ unsnap t = t
 -- Nominal types with a user-defined module prefix are never core containers.
 receiverTrait :: Text -> Ty -> Maybe Text
 receiverTrait "clone" = const (Just "Clone")
+receiverTrait "deref" = const (Just "Deref")
 receiverTrait n = \case
   App "Array" _ -> Just (if n == "span" then "ToSpanTrait" else "ArrayTrait")
   App "Span" _ -> Just "SpanTrait"
@@ -174,7 +176,7 @@ arguments env sp method q path raw actuals
         let ns = ["core",namespace owner]
             visible = case qualifier of
               [_] -> prefix == trait owner && prelude owner || glob ns
-              _ -> qualifier == ns <> [prefix]
+              _ -> qualifier == ns <> [prefix] || qualifier == ["core","ops","deref","Deref"]
         unless visible missing
         checked owner sig
       Nothing | strictMember -> missing
@@ -213,7 +215,7 @@ arguments env sp method q path raw actuals
       adjusted <- case (mode,actuals) of
         (Static,_) -> pure actuals
         (_,self:rest) -> do
-          value <- if method && trait owner /= "Clone" then adjust sp mode self else pure self
+          value <- if method && trait owner `notElem` ["Clone","Deref"] then adjust sp mode self else pure self
           let required = if mode == Borrow && not method then Snapshot "self" else mode
           checkReceiver env sp owner required parent value
           pure (value:rest)
@@ -249,6 +251,7 @@ checkReceiver env sp owner mode supplied expr = do
   parsed <- traverse (parseType env) supplied
   case subject of
     "Clone" -> mapM_ (unify sp caller) parsed
+    "Deref" -> mapM_ (unify sp caller) parsed
     "ToSpanTrait" -> do
       item <- case caller of
         App "Array" x -> pure x

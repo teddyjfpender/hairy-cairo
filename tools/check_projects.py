@@ -25,7 +25,7 @@ from typing import Iterator
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import UPSTREAM_VERSION  # noqa: E402
 from _project_builtins import builtins  # noqa: E402
-from _project_clone import clones  # noqa: E402
+from _project_clone import clones, dereferences  # noqa: E402
 from _project_iterators import iterators  # noqa: E402
 from _project_language import (  # noqa: E402
     Project, closures, fields_and_lints, macros, markers, nopanic, operators, ownership, patterns, projections, traits,
@@ -419,7 +419,7 @@ def main() -> int:
     args = parser.parse_args()
     projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
                 *macros(), *fields_and_lints(), *nopanic(), *patterns(), *operators(), *ownership(), *closures(),
-                *markers(), *nested_equality(), *ranges(), *iterators(), *builtins(), *clones()]
+                *markers(), *nested_equality(), *ranges(), *iterators(), *builtins(), *clones(), *dereferences()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):

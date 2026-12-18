@@ -178,3 +178,83 @@ def clones() -> Iterator[Project]:
         fn main()->u32{duplicate(@5_u32)}
     """, error="E0002")
     yield Project("reject/clone_ignored", "fn main()->u32{array![1_u32].clone();7}", warning="E2069")
+
+
+def dereferences() -> Iterator[Project]:
+    yield Project("deref/nested_containers", """
+        fn main()->(u32,u32,u32,u32) {
+            let a=BoxTrait::new(NullableTrait::new(array![3_u32,8]));
+            let b=NullableTrait::new(array![5_u32]);
+            let c=BoxTrait::new(array![9_u32,7]);
+            let d=NullableTrait::new(Some(2_u32));
+            (*a[1],b.clone().len(),*c.span().at(0),d.map(|x|x+3).unwrap())
+        }
+    """, (8, 1, 9, 5))
+    yield Project("deref/owned_loop", """
+        fn main()->(u32,u32) {
+            let a=NullableTrait::new(array![1_u32,2,3]);
+            let b=BoxTrait::new(array![4_u32,5]);
+            let mut n=0;
+            for x in a {n+=x;}
+            (n,b.into_iter().sum())
+        }
+    """, (6, 9))
+    yield Project("deref/explicit", """
+        fn main()->(u32,u32,u32) {
+            let a=BoxTrait::new(array![1_u32,2]);
+            let b=NullableTrait::new(77_u32);
+            (Deref::<Box<Array<u32>>>::deref(a).len(),core::ops::Deref::deref(b),Deref::deref(@5_u32))
+        }
+    """, (2, 77, 5), indexed=True)
+    inner = """
+        #[derive(Copy,Drop)]
+        struct Inner { n:u32 }
+        trait Read{fn read(self:@Inner)->u32;}
+        impl Reader of Read{fn read(self:@Inner)->u32{*self.n+1}}
+    """
+    generic = inner + """
+        #[derive(Drop)]
+        struct Wrap<T>{inner:T}
+        impl Reveal<T> of Deref<Wrap<T>> {
+            type Target=T;
+            fn deref(self:Wrap<T>)->T{self.inner}
+        }
+    """
+    yield Project("deref/generic", generic + """
+        fn main()->(u32,u32,u32) {
+            let a=Wrap{inner:Inner{n:5}};
+            let b=Wrap{inner:Inner{n:7}};
+            let c=Wrap{inner:array![4_u32,7]};
+            (a.read(),b.n,Deref::<Wrap<Array<u32>>>::deref(c).len())
+        }
+    """, (6, 7, 2))
+    yield Project("deref/borrowed", inner + """
+        #[derive(Drop)]
+        struct Wrap{inner:Inner}
+        impl Reveal of Deref<@Wrap> {
+            type Target=@Inner;
+            fn deref(self:@Wrap)->@Inner{self.inner}
+        }
+        fn main()->(u32,u32,u32) {
+            let x=Wrap{inner:Inner{n:11}};
+            (*(@x).n,(@x).read(),x.inner.n)
+        }
+    """, (11, 12, 11))
+    yield Project("deref/user_iter", generic + """
+        fn main()->(u32,u32,u32) {
+            let a=Wrap{inner:array![2_u32,3]};
+            let b=Wrap{inner:array![5_u32,6]};
+            let c=Wrap{inner:array![7_u32,8]};
+            (*a[0],b.into_iter().sum(),c.clone().len())
+        }
+    """, (2, 11, 2), indexed=True)
+    for name, prefix, expression, error in (
+        ("after", generic, "let x=Wrap{inner:Inner{n:5}};let n=x.n;n+x.inner.n", "E3001"),
+        ("twice", generic, "let x=Wrap{inner:Inner{n:5}};x.read()+x.read()", "E3001"),
+        ("assignment", generic, "let mut x=Wrap{inner:Inner{n:5}};x.n=2;x.n", "E2084"),
+        ("view", generic, "let x=Wrap{inner:Inner{n:5}};(@x).read()", "E0002"),
+        ("box_ref", "", "let mut x=BoxTrait::new(array![3_u32]);x.append(2);5", "E0002"),
+        ("box_twice", "", "let x=BoxTrait::new(array![3_u32]);x.len()+x.len()", "E3001"),
+        ("box_view", "", "let x=BoxTrait::new(array![3_u32]);(@x).len()", "E0002"),
+    ):
+        yield Project("reject/deref_" + name, prefix + "fn main()->u32{" + expression + "}", error=error)
