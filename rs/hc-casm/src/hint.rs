@@ -49,7 +49,7 @@ fn res_debug(r: &ResOperand) -> String {
 }
 
 /// Hints of upstream's `StarknetHint` (the rest are `CoreHint`s).
-const STARKNET_HINTS: [&str; 1] = ["SystemCall"];
+const STARKNET_HINTS: [&str; 2] = ["SystemCall", "Cheatcode"];
 
 /// Upstream's `ResOperandAsAddressFormatter`.
 fn as_address(r: &ResOperand) -> String {
@@ -112,7 +112,12 @@ impl Hint {
         let fields: Vec<String> = self
             .inputs
             .iter()
-            .map(|(n, r)| format!("{n}: {}", res_debug(r)))
+            .map(|(n, r)| match (*n, r) {
+                ("selector", ResOperand::Imm(v)) => {
+                    format!("selector: BigIntAsHex {{ value: {v} }}")
+                }
+                _ => format!("{n}: {}", res_debug(r)),
+            })
             .chain(self.outputs.iter().map(|(n, c)| format!("{n}: {}", cell_debug(*c))))
             .collect();
         if STARKNET_HINTS.contains(&self.name) {
@@ -130,6 +135,7 @@ impl Hint {
         let outs: Vec<CellRef> = self.output_cells().collect();
         let pair = |a: CellRef, b: CellRef| format!("({}, {})", memory(a), memory(b));
         Some(match (self.name, ins.as_slice(), outs.as_slice()) {
+            ("Cheatcode", [_,_,_], [_,_]) => "raise NotImplementedError(\"Cheatcode\")".into(),
             ("AllocSegment", [], [dst]) => format!("{} = segments.add()", memory(*dst)),
             ("TestLessThan", [lhs, rhs], [dst]) => {
                 format!("{} = {} < {}", memory(*dst), as_integer(lhs), as_integer(rhs))
@@ -153,6 +159,37 @@ impl Hint {
                 "import math".into(),
                 format!("{} = math.isqrt({})", memory(*dst), as_integer(v)),
             ]),
+            ("U256InvModN", [b0,b1,n0,n1], [g0,g1,s0,s1,t0,t1]) => {
+                let write = |dst, rhs: &str| format!("    {} = {rhs}", memory(dst));
+                let limbs = |name: &str, lo, hi| [
+                    write(lo,&format!("{name} & 0x{}", "f".repeat(32))),
+                    write(hi,&format!("{name} >> 128")),
+                ];
+                let mut lines = vec![
+                    "from starkware.python.math_utils import igcdex".into(),
+                    String::new(),
+                    format!("b = {} + ({} << 128)", as_integer(b0),as_integer(b1)),
+                    format!("n = {} + ({} << 128)", as_integer(n0),as_integer(n1)),
+                    String::new(),
+                    "(_, r, g) = igcdex(n, b)".into(),
+                    "if n == 1:".into(),
+                    write(*g0,"1"),write(*g1,"0"),
+                    write(*s0,&as_integer(b0)),write(*s1,&as_integer(b1)),
+                    write(*t0,"1"),write(*t1,"0"),
+                    "elif g != 1:".into(),
+                    "    if g % 2 == 0:".into(),
+                    "        g = 2".into(),
+                    "    s = b // g".into(),
+                    "    t = n // g".into(),
+                ];
+                lines.extend(limbs("g",*g0,*g1));
+                lines.extend(limbs("s",*s0,*s1));
+                lines.extend(limbs("t",*t0,*t1));
+                lines.extend(["else:".into(),"    r %= n".into(),"    k = (r * b - 1) // n".into(),write(*g0,"0")]);
+                lines.extend(limbs("r",*s0,*s1));
+                lines.extend(limbs("k",*t0,*t1));
+                block(&lines)
+            }
             ("Uint256SquareRoot", [lo, hi], [s0, s1, rl, rh, ge]) => block(&[
                 "import math;".into(),
                 format!("value = {} + {} * 2**128", as_integer(lo), as_integer(hi)),

@@ -140,7 +140,17 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KNull -> one 0
   KNullableFromBox -> one 0
   KMatchNullable -> known [0, 0]
-  KBytes31TryFromFelt -> known [5, 6]
+  KStorageBase -> one 7
+  KSintTryFromFelt range -> known [if rangeSize range == u128Bound then 2 else 3, 7]
+  KSplitU32 -> one 9
+  KVerifyU32 -> one 1
+  KIntoBox _ -> one 1
+  KLocalIntoBox -> one 2
+  KCheatcode _ -> one 2
+  KSpanFromTuple _ -> one 0
+  KTupleFromSpan _ -> known [2, 2]
+  KU256Inv -> known [46, 14]
+  KWideTryFromFelt _ -> known [5, 6]
   where
     sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)
     one x = Right [LKnown x]

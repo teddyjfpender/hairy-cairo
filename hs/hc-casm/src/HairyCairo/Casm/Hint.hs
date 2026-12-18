@@ -40,12 +40,14 @@ renderHintDebug h
   where
     body = hintName h <> " { " <> intercalate ", " fields <> " }"
     fields =
-      [n <> ": " <> resDebug r | (n, r) <- hintInputs h]
+      [n <> ": " <> field n r | (n, r) <- hintInputs h]
         <> [n <> ": " <> cellDebug c | (n, c) <- hintOutputs h]
+    field "selector" (ResImm v) = "BigIntAsHex { value: " <> show v <> " }"
+    field _ r = resDebug r
 
 -- | Hints of upstream's @StarknetHint@ (the rest are @CoreHint@s).
 starknetHints :: [String]
-starknetHints = ["SystemCall"]
+starknetHints = ["SystemCall", "Cheatcode"]
 
 cellDebug :: CellRef -> String
 cellDebug (CellRef r k) =
@@ -68,6 +70,7 @@ resDebug = \case
 -- | Upstream's Python rendering, or 'Nothing' for a hint this module does not know.
 renderHintPython :: Hint -> Maybe String
 renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutputs h)) of
+  ("Cheatcode", [_, _, _], [_, _]) -> Just "raise NotImplementedError(\"Cheatcode\")"
   ("AllocSegment", [], [dst]) -> Just (memory dst <> " = segments.add()")
   ("TestLessThan", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " < " <> int rhs)
   ("TestLessThanOrEqual", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " <= " <> int rhs)
@@ -99,6 +102,20 @@ renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutp
       , memory r1 <> " = remainder >> 128"
       ]
   ("SquareRoot", [v], [dst]) -> Just (block ["import math", memory dst <> " = math.isqrt(" <> int v <> ")"])
+  ("U256InvModN", [b0, b1, n0, n1], [g0, g1, s0, s1, t0, t1]) ->
+    let write dst v = "    " <> memory dst <> " = " <> v
+        split v lo hi = [write lo (v <> " & 0x" <> replicate 32 'f'), write hi (v <> " >> 128")]
+        load lo hi = int lo <> " + (" <> int hi <> " << 128)"
+     in Just . block $
+          [ "from starkware.python.math_utils import igcdex", ""
+          , "b = " <> load b0 b1, "n = " <> load n0 n1, ""
+          , "(_, r, g) = igcdex(n, b)", "if n == 1:"
+          , write g0 "1", write g1 "0", write s0 (int b0), write s1 (int b1)
+          , write t0 "1", write t1 "0", "elif g != 1:", "    if g % 2 == 0:"
+          , "        g = 2", "    s = b // g", "    t = n // g"
+          ] <> split "g" g0 g1 <> split "s" s0 s1 <> split "t" t0 t1
+          <> ["else:", "    r %= n", "    k = (r * b - 1) // n", write g0 "0"]
+          <> split "r" s0 s1 <> split "k" t0 t1
   ("Uint256SquareRoot", [lo, hi], [s0, s1, rl, rh, ge]) ->
     Just . block $
       [ "import math;"

@@ -229,7 +229,17 @@ libfuncCosts reg lf = case lfKind lf of
   KNull -> zero
   KNullableFromBox -> zero
   KMatchNullable -> pure [regular (steps 1), regular (steps 1)]
-  KBytes31TryFromFelt -> pure [regular (rcs 7 3), regular (rcs 9 3)]
+  KStorageBase -> pure [regular (rcs 10 3)]
+  KSintTryFromFelt range -> pure [regular (if rangeSize range == u128Bound then rcs 3 1 else rcs 5 2), regular (rcs 10 3)]
+  KSplitU32 -> pure [regular (steps 7)]
+  KVerifyU32 -> pure [regular (rcs 3 2)]
+  KIntoBox t -> (\s -> [regular (steps (max 1 s))]) <$> size t
+  KLocalIntoBox -> pure [regular (steps 2)]
+  KCheatcode _ -> pure [regular (steps 1)]
+  KSpanFromTuple _ -> zero
+  KTupleFromSpan _ -> pure [regular (steps 3), regular (steps 3)]
+  KU256Inv -> pure [regular (rcs 40 9), regular (rcs 25 7)]
+  KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
   where
     zero = pure [regular mempty]
     size t = maybe (Left "cost of an unsized type") Right (typeSize reg t)

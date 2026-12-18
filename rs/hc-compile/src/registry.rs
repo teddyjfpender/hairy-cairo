@@ -7,6 +7,8 @@
 //! Haskell reference compiler supports (`hs/hc-sierra` `Registry`); a program that uses a libfunc
 //! outside it is declined naming that libfunc.
 
+mod starknet;
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -136,6 +138,8 @@ pub enum CoreType {
     BoundedInt(BigInt, BigInt),
     /// `U128MulGuarantee`.
     U128MulGuarantee,
+    /// Unchecked 32-bit limb.
+    U32Guarantee,
     /// `bytes31`.
     Bytes31,
     /// `Nullable<T>`.
@@ -311,8 +315,28 @@ pub enum Kind {
     NullableFromBox,
     /// `match_nullable<T>`.
     MatchNullable,
-    /// `bytes31_try_from_felt252`.
-    Bytes31TryFromFelt,
+    /// Starknet storage base reduction modulo 2^251 - 256.
+    StorageBase,
+    /// Signed conversion with a half-open target interval.
+    SintTryFromFelt(Range),
+    /// Split u128 into four as yet unverified limbs.
+    SplitU32,
+    /// Consume a u32 limb guarantee.
+    VerifyU32,
+    /// Allocate a boxed value on the heap.
+    IntoBox(TypeId),
+    /// Recover a pointer to consecutive FP-relative cells.
+    LocalIntoBox,
+    /// Borrow a homogeneous boxed tuple as a span.
+    SpanFromTuple(TypeId),
+    /// Match a span by its exact cell length.
+    TupleFromSpan(TypeId),
+    /// Starknet test environment operation.
+    Cheatcode(BigInt),
+    /// Modular inversion with eight or two multiplication guarantees.
+    U256Inv,
+    /// Wide unsigned targets: bytes31, Starknet addresses and class hashes.
+    WideTryFromFelt(u32),
     /// `u{8,16,32,64,128}_sqrt`.
     UintSqrt,
     /// `u256_sqrt`.
@@ -465,98 +489,126 @@ pub struct Registry {
     entries: BTreeMap<FunctionId, usize>,
 }
 
+const FIXED: &[&str] = &[
+    "sha512_state_handle_init",
+    "sha512_state_handle_digest",
+    "class_hash_to_felt252",
+    "storage_address_to_felt252",
+    "contract_address_to_felt252",
+    "class_hash_const",
+    "storage_base_address_const",
+    "contract_address_const",
+    "contract_address_try_from_felt252",
+    "class_hash_try_from_felt252",
+    "storage_address_try_from_felt252",
+    "storage_address_from_base",
+    "storage_address_from_base_and_offset",
+    "storage_base_address_from_felt252",
+    "bytes31_const",
+    "bounded_int_is_zero",
+    "bounded_int_wrap_non_zero",
+    "u128_to_u32_guarantees",
+    "bounded_int_guarantee_verify",
+    "into_box",
+    "local_into_box",
+    "box_forward_snapshot",
+    "nullable_forward_snapshot",
+    "span_from_tuple",
+    "tuple_from_span",
+    "cheatcode",
+    "u256_guarantee_inv_mod_n",
+    "felt252_add",
+    "felt252_sub",
+    "felt252_mul",
+    "felt252_div",
+    "felt252_add_const",
+    "felt252_sub_const",
+    "felt252_mul_const",
+    "felt252_div_const",
+    "felt252_const",
+    "felt252_is_zero",
+    "store_temp",
+    "rename",
+    "drop",
+    "dup",
+    "jump",
+    "branch_align",
+    "enable_ap_tracking",
+    "disable_ap_tracking",
+    "revoke_ap_tracking",
+    "function_call",
+    "const_as_immediate",
+    "struct_construct",
+    "struct_deconstruct",
+    "struct_snapshot_deconstruct",
+    "enum_init",
+    "enum_match",
+    "enum_snapshot_match",
+    "u128_guarantee_mul",
+    "u128_mul_guarantee_verify",
+    "upcast",
+    "downcast",
+    "snapshot_take",
+    "unwrap_non_zero",
+    "array_new",
+    "array_append",
+    "withdraw_gas",
+    "withdraw_gas_all",
+    "redeposit_gas",
+    "get_builtin_costs",
+    "alloc_local",
+    "store_local",
+    "finalize_locals",
+    "bounded_int_add",
+    "bounded_int_sub",
+    "bounded_int_mul",
+    "bounded_int_trim_min",
+    "bounded_int_trim_max",
+    "bounded_int_div_rem",
+    "u512_safe_divmod_by_u256",
+    "bounded_int_constrain",
+    "enum_from_bounded_int",
+    "bitwise",
+    "pedersen",
+    "hades_permutation",
+    "u256_safe_divmod",
+    "u128s_from_felt252",
+    "bool_not_impl",
+    "array_pop_front",
+    "array_snapshot_pop_front",
+    "array_snapshot_pop_back",
+    "array_get",
+    "array_len",
+    "array_slice",
+    "unbox",
+    "const_as_box",
+    "null",
+    "nullable_from_box",
+    "match_nullable",
+    "bytes31_to_felt252",
+    "bytes31_try_from_felt252",
+    "u256_sqrt",
+    "ec_point_try_new_nz",
+    "ec_point_unwrap",
+    "ec_state_init",
+    "ec_state_add_mul",
+    "ec_state_try_finalize_nz",
+    "keccak_syscall",
+    "u128_byte_reverse",
+    "sha256_process_block_syscall",
+    "sha256_state_handle_init",
+    "sha256_state_handle_digest",
+    "array_snapshot_multi_pop_front",
+    "felt252_dict_new",
+    "felt252_dict_squash",
+    "felt252_dict_entry_get",
+    "felt252_dict_entry_finalize",
+    "u256_is_zero",
+];
 /// The generic libfunc ids this compiler implements.
 pub fn supported_generic(g: &str) -> bool {
-    const FIXED: &[&str] = &[
-        "felt252_add",
-        "felt252_sub",
-        "felt252_mul",
-        "felt252_div",
-        "felt252_add_const",
-        "felt252_sub_const",
-        "felt252_mul_const",
-        "felt252_div_const",
-        "felt252_const",
-        "felt252_is_zero",
-        "store_temp",
-        "rename",
-        "drop",
-        "dup",
-        "jump",
-        "branch_align",
-        "enable_ap_tracking",
-        "disable_ap_tracking",
-        "revoke_ap_tracking",
-        "function_call",
-        "const_as_immediate",
-        "struct_construct",
-        "struct_deconstruct",
-        "struct_snapshot_deconstruct",
-        "enum_init",
-        "enum_match",
-        "enum_snapshot_match",
-        "u128_guarantee_mul",
-        "u128_mul_guarantee_verify",
-        "upcast",
-        "downcast",
-        "snapshot_take",
-        "unwrap_non_zero",
-        "array_new",
-        "array_append",
-        "withdraw_gas",
-        "withdraw_gas_all",
-        "redeposit_gas",
-        "get_builtin_costs",
-        "alloc_local",
-        "store_local",
-        "finalize_locals",
-        "bounded_int_add",
-        "bounded_int_sub",
-        "bounded_int_mul",
-        "bounded_int_trim_min",
-        "bounded_int_trim_max",
-        "bounded_int_div_rem",
-        "u512_safe_divmod_by_u256",
-        "bounded_int_constrain",
-        "enum_from_bounded_int",
-        "bitwise",
-        "pedersen",
-        "hades_permutation",
-        "u256_safe_divmod",
-        "u128s_from_felt252",
-        "bool_not_impl",
-        "array_pop_front",
-        "array_snapshot_pop_front",
-        "array_snapshot_pop_back",
-        "array_get",
-        "array_len",
-        "array_slice",
-        "unbox",
-        "const_as_box",
-        "null",
-        "nullable_from_box",
-        "match_nullable",
-        "bytes31_to_felt252",
-        "bytes31_try_from_felt252",
-        "u256_sqrt",
-        "ec_point_try_new_nz",
-        "ec_point_unwrap",
-        "ec_state_init",
-        "ec_state_add_mul",
-        "ec_state_try_finalize_nz",
-        "keccak_syscall",
-        "u128_byte_reverse",
-        "sha256_process_block_syscall",
-        "sha256_state_handle_init",
-        "sha256_state_handle_digest",
-        "array_snapshot_multi_pop_front",
-        "felt252_dict_new",
-        "felt252_dict_squash",
-        "felt252_dict_entry_get",
-        "felt252_dict_entry_finalize",
-        "u256_is_zero",
-    ];
     FIXED.contains(&g)
+        || starknet::supports(g)
         || uint_op(g).is_some_and(|(w, op)| {
             !(w == UintWidth::U128
                 && (op == "_wide_mul" || op == "_bitwise" || op == "_try_from_felt252"))
@@ -588,7 +640,8 @@ fn uint_op(g: &str) -> Option<(UintWidth, &str)> {
 
 const SINT_WIDTHS: [u32; 5] = [8, 16, 32, 64, 128];
 
-const SINT_SUFFIXES: [&str; 7] = [
+const SINT_SUFFIXES: [&str; 8] = [
+    "_try_from_felt252",
     "_const",
     "_to_felt252",
     "_eq",
@@ -726,7 +779,7 @@ pub fn div_rem_algorithm(lhs: &Range, rhs: &Range) -> Option<DivRemAlgorithm> {
         .then_some(DivRemAlgorithm::KnownSmallLhs(root))
 }
 
-const BUILTIN_TYPES: [&str; 12] = [
+const BUILTIN_TYPES: [&str; 19] = [
     "RangeCheck",
     "RangeCheck96",
     "Bitwise",
@@ -739,6 +792,13 @@ const BUILTIN_TYPES: [&str; 12] = [
     "System",
     "AddMod",
     "MulMod",
+    "ContractAddress",
+    "ClassHash",
+    "StorageBaseAddress",
+    "StorageAddress",
+    "Secp256k1Point",
+    "Secp256r1Point",
+    "Sha512StateHandle",
 ];
 
 /// `felt252_<op><suffix>` with an operator without `_`.
@@ -798,6 +858,11 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         }
         ("Const", [Type(t), rest @ ..]) => CoreType::Const(*t, rest.to_vec()),
         ("BoundedInt", [Value(lo), Value(hi)]) => CoreType::BoundedInt(lo.clone(), hi.clone()),
+        ("BoundedIntGuarantee", [Value(lo), Value(hi)])
+            if lo.is_zero() && *hi == BigInt::from(u32::MAX) =>
+        {
+            CoreType::U32Guarantee
+        }
         ("U128MulGuarantee", []) => CoreType::U128MulGuarantee,
         ("bytes31", []) => CoreType::Bytes31,
         ("Nullable", [Type(t)]) => CoreType::Nullable(*t),
@@ -819,6 +884,7 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::Builtin
         | CoreType::Box
         | CoreType::BoundedInt(..)
+        | CoreType::U32Guarantee
         | CoreType::Bytes31
         | CoreType::Nullable(_)
         | CoreType::Sha256StateHandle
@@ -1220,6 +1286,9 @@ impl Specializer<'_> {
     }
 
     fn specialise(&self) -> Spec<Libfunc> {
+        if let Some(call) = self.system_call() {
+            return call;
+        }
         Ok(Libfunc {
             generic: self.generic().to_owned(),
             kind: self.kind()?,
@@ -1242,13 +1311,89 @@ impl Specializer<'_> {
             return Ok(Kind::FeltBinOpConst(o, c));
         }
         Ok(match g {
+            "storage_base_address_const"
+            | "contract_address_const"
+            | "class_hash_const"
+            | "bytes31_const" => {
+                let value = self.value()?;
+                let limit = match g {
+                    "bytes31_const" => BigInt::one() << 248,
+                    "storage_base_address_const" => (BigInt::one() << 251) - 256,
+                    _ => BigInt::one() << 251,
+                };
+                if value.is_negative() || value >= limit {
+                    return self.bad("constant outside type range");
+                }
+                Kind::UintConst(value)
+            }
+            "sha512_state_handle_init"
+            | "sha512_state_handle_digest"
+            | "contract_address_to_felt252"
+            | "storage_address_to_felt252"
+            | "class_hash_to_felt252"
+            | "storage_address_from_base" => {
+                self.no_args()?;
+                Kind::UintToFelt
+            }
+            "storage_address_from_base_and_offset" => {
+                self.no_args()?;
+                Kind::BoundedIntOp(FeltOp::Add)
+            }
+            "storage_base_address_from_felt252" => {
+                self.no_args()?;
+                Kind::StorageBase
+            }
+            "class_hash_try_from_felt252"
+            | "contract_address_try_from_felt252"
+            | "storage_address_try_from_felt252" => {
+                self.no_args()?;
+                Kind::WideTryFromFelt(251)
+            }
+            "bounded_int_is_zero" | "bounded_int_wrap_non_zero" => {
+                let range = self.range_of_type(self.single()?)?;
+                let has_zero = !range.lower.is_positive() && range.upper.is_positive();
+                if g == "bounded_int_is_zero" && has_zero {
+                    Kind::UintIsZero
+                } else if g == "bounded_int_wrap_non_zero"
+                    && !has_zero
+                    && range.lower > -prime()
+                    && range.upper <= prime()
+                {
+                    Kind::Upcast
+                } else {
+                    return self.bad("invalid interval for bounded zero operation");
+                }
+            }
+            "u128_to_u32_guarantees" => {
+                self.no_args()?;
+                Kind::SplitU32
+            }
+            "bounded_int_guarantee_verify" => {
+                if !matches!(self.args(), [GenericArg::Value(lo),GenericArg::Value(hi)] if lo.is_zero() && *hi == BigInt::from(u32::MAX))
+                {
+                    return self.bad("expected u32 guarantee bounds");
+                }
+                Kind::VerifyU32
+            }
+            "into_box" => Kind::IntoBox(self.single()?),
+            "local_into_box" => {
+                self.single()?;
+                Kind::LocalIntoBox
+            }
+            "span_from_tuple" => Kind::SpanFromTuple(self.single()?),
+            "tuple_from_span" => Kind::TupleFromSpan(self.single()?),
+            "cheatcode" => Kind::Cheatcode(self.value()?),
+            "u256_guarantee_inv_mod_n" => {
+                self.no_args()?;
+                Kind::U256Inv
+            }
             "felt252_const" => Kind::FeltConst(self.value()?),
             "felt252_is_zero" => {
                 self.no_args()?;
                 Kind::FeltIsZero
             }
             "store_temp" => Kind::StoreTemp(self.single()?),
-            "rename" => {
+            "rename" | "box_forward_snapshot" | "nullable_forward_snapshot" => {
                 self.single()?;
                 Kind::Rename
             }
@@ -1353,7 +1498,7 @@ impl Specializer<'_> {
                     "u128s_from_felt252" => Kind::U128sFromFelt,
                     "bool_not_impl" => Kind::BoolNot,
                     "bytes31_to_felt252" => Kind::UintToFelt,
-                    _ => Kind::Bytes31TryFromFelt,
+                    _ => Kind::WideTryFromFelt(248),
                 }
             }
             "u256_sqrt"
@@ -1471,6 +1616,7 @@ impl Specializer<'_> {
                         "_to_felt252" => Kind::UintToFelt,
                         "_eq" => Kind::UintEq,
                         "_wide_mul" if bits != 128 => Kind::UintWideMul,
+                        "_try_from_felt252" => Kind::SintTryFromFelt(Range::new(lo, hi + 1)),
                         "_diff" => Kind::SintDiff(hi - lo + 1),
                         "_overflowing_add_impl" => Kind::SintOverflowing(FeltOp::Add, lo, hi),
                         "_overflowing_sub_impl" => Kind::SintOverflowing(FeltOp::Sub, lo, hi),
@@ -1503,9 +1649,9 @@ impl Specializer<'_> {
         })
     }
 
-    /// Upstream `fixed_size_array_ty` boxed: `Box<[u32; n]>`.
-    fn u32_fixed_array_box(&self, n: usize) -> Spec<TypeId> {
-        let u = self.uint_of(UintWidth::U32)?;
+    /// Upstream `fixed_size_array_ty` boxed: `Box<[uN; n]>`.
+    fn fixed_array_box(&self, width: UintWidth, n: usize) -> Spec<TypeId> {
+        let u = self.uint_of(width)?;
         let mut args = vec![tuple_user_type()];
         args.extend(std::iter::repeat_n(GenericArg::Type(u), n));
         let t = self.concrete("Struct", args)?;
@@ -1540,6 +1686,27 @@ impl Specializer<'_> {
             branches: vec![
                 BranchSig { vars: ok, ap_change: SierraApChange::Known(false) },
                 BranchSig { vars: failure, ap_change: SierraApChange::Known(false) },
+            ],
+            fallthrough: Some(0),
+        })
+    }
+
+    fn u32_guarantee(&self) -> Spec<TypeId> {
+        self.concrete(
+            "BoundedIntGuarantee",
+            vec![GenericArg::Value(BigInt::zero()), GenericArg::Value(BigInt::from(u32::MAX))],
+        )
+    }
+
+    fn try_felt_sig(&self, ty: TypeId) -> Spec<Signature> {
+        use RefInfo::{Deferred, SameAsParam};
+        let rc = self.range_check()?;
+        let branch = |vars| BranchSig { vars, ap_change: SierraApChange::Known(false) };
+        Ok(Signature {
+            params: vec![rc, self.felt()?],
+            branches: vec![
+                branch(vec![out(rc, Deferred), out(ty, SameAsParam(1))]),
+                branch(vec![out(rc, Deferred)]),
             ],
             fallthrough: Some(0),
         })
@@ -2100,6 +2267,131 @@ impl Specializer<'_> {
                     fallthrough: Some(0),
                 }
             }
+            "sha512_state_handle_init" | "sha512_state_handle_digest" => {
+                let state = self.concrete("Sha512StateHandle", vec![])?;
+                let words = self.fixed_array_box(UintWidth::U64, 8)?;
+                let (src, dst) = if g.ends_with("_init") { (words, state) } else { (state, words) };
+                non_branch(vec![src], vec![out(dst, Deferred)], Known(false))
+            }
+            "class_hash_const"
+            | "contract_address_const"
+            | "storage_base_address_const"
+            | "bytes31_const" => {
+                let ty = match g {
+                    "class_hash_const" => "ClassHash",
+                    "contract_address_const" => "ContractAddress",
+                    "storage_base_address_const" => "StorageBaseAddress",
+                    _ => "bytes31",
+                };
+                non_branch(vec![], vec![out(self.concrete(ty, vec![])?, Deferred)], Known(true))
+            }
+            "contract_address_to_felt252" => {
+                cast_sig(self.concrete("ContractAddress", vec![])?, self.felt()?)
+            }
+            "class_hash_to_felt252" => cast_sig(self.concrete("ClassHash", vec![])?, self.felt()?),
+            "storage_address_to_felt252" => {
+                cast_sig(self.concrete("StorageAddress", vec![])?, self.felt()?)
+            }
+            "class_hash_try_from_felt252" => {
+                self.try_felt_sig(self.concrete("ClassHash", vec![])?)?
+            }
+            "contract_address_try_from_felt252" => {
+                self.try_felt_sig(self.concrete("ContractAddress", vec![])?)?
+            }
+            "storage_address_try_from_felt252" => {
+                self.try_felt_sig(self.concrete("StorageAddress", vec![])?)?
+            }
+            "storage_address_from_base" => cast_sig(
+                self.concrete("StorageBaseAddress", vec![])?,
+                self.concrete("StorageAddress", vec![])?,
+            ),
+            "storage_address_from_base_and_offset" => non_branch(
+                vec![self.concrete("StorageBaseAddress", vec![])?, self.uint_of(UintWidth::U8)?],
+                vec![out(self.concrete("StorageAddress", vec![])?, Deferred)],
+                Known(true),
+            ),
+            "storage_base_address_from_felt252" => {
+                let rc = self.range_check()?;
+                non_branch(
+                    vec![rc, self.felt()?],
+                    vec![
+                        out(rc, Deferred),
+                        out(self.concrete("StorageBaseAddress", vec![])?, NewTempVar(0)),
+                    ],
+                    Known(false),
+                )
+            }
+            "bounded_int_is_zero" => self.is_zero_sig(self.single()?)?,
+            "bounded_int_wrap_non_zero" => cast_sig(self.single()?, self.non_zero(self.single()?)?),
+            "u128_to_u32_guarantees" => non_branch(
+                vec![self.uint_of(UintWidth::U128)?],
+                vec![out(self.u32_guarantee()?, SimpleDerefs); 4],
+                Known(false),
+            ),
+            "bounded_int_guarantee_verify" => {
+                let rc = self.range_check()?;
+                non_branch(vec![rc, self.u32_guarantee()?], vec![out(rc, Deferred)], Known(false))
+            }
+            "into_box" | "local_into_box" => {
+                let t = self.single()?;
+                let heap = g == "into_box";
+                let loc = if heap { NewTempVar(0) } else { Deferred };
+                non_branch(vec![t], vec![out(self.box_of(t)?, loc)], Known(heap))
+            }
+            "box_forward_snapshot" | "nullable_forward_snapshot" => {
+                let wrap = |t| {
+                    if g == "box_forward_snapshot" { self.box_of(t) } else { self.nullable_of(t) }
+                };
+                let t = self.single()?;
+                cast_sig(self.snapshot_of(wrap(t)?)?, wrap(self.snapshot_of(t)?)?)
+            }
+            "span_from_tuple" | "tuple_from_span" => {
+                let tuple = self.single()?;
+                let elem = self.fixed_array_elem(tuple)?;
+                let span = self.snapshot_of(self.array_of(elem)?)?;
+                if g == "span_from_tuple" {
+                    non_branch(
+                        vec![self.box_of(self.snapshot_of(tuple)?)?],
+                        vec![out(span, Deferred)],
+                        Known(true),
+                    )
+                } else {
+                    let ptr = self.snapshot_of(self.box_of(tuple)?)?;
+                    Signature {
+                        params: vec![span],
+                        branches: vec![
+                            BranchSig {
+                                vars: vec![out(ptr, PartialParam(0))],
+                                ap_change: Known(false),
+                            },
+                            BranchSig { vars: vec![], ap_change: Known(false) },
+                        ],
+                        fallthrough: Some(0),
+                    }
+                }
+            }
+            "cheatcode" => {
+                let span = self.felt_span()?;
+                non_branch(vec![span], vec![out(span, NewTempVar(0))], Known(true))
+            }
+            "u256_guarantee_inv_mod_n" => {
+                let rc = self.range_check()?;
+                let u = self.u256()?;
+                let n = self.non_zero(u)?;
+                let token = out(self.concrete("U128MulGuarantee", vec![])?, SimpleDerefs);
+                let branch = |mut vars: Vec<OutVar>, count| {
+                    vars.extend(std::iter::repeat_n(token, count));
+                    BranchSig { vars, ap_change: Known(false) }
+                };
+                Signature {
+                    params: vec![rc, u, n],
+                    branches: vec![
+                        branch(vec![out(rc, Deferred), out(n, SimpleDerefs)], 8),
+                        branch(vec![out(rc, Deferred)], 2),
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
             "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
             "u256_sqrt" => {
@@ -2165,17 +2457,17 @@ impl Specializer<'_> {
             }
             "sha256_process_block_syscall" => {
                 let h = self.concrete("Sha256StateHandle", vec![])?;
-                let block = self.u32_fixed_array_box(16)?;
+                let block = self.fixed_array_box(UintWidth::U32, 16)?;
                 self.syscall_sig(&[h, block], &[h])?
             }
             "sha256_state_handle_init" => {
                 let h = self.concrete("Sha256StateHandle", vec![])?;
-                let st = self.u32_fixed_array_box(8)?;
+                let st = self.fixed_array_box(UintWidth::U32, 8)?;
                 non_branch(vec![st], vec![out(h, Deferred)], Known(false))
             }
             "sha256_state_handle_digest" => {
                 let h = self.concrete("Sha256StateHandle", vec![])?;
-                let st = self.u32_fixed_array_box(8)?;
+                let st = self.fixed_array_box(UintWidth::U32, 8)?;
                 non_branch(vec![h], vec![out(st, Deferred)], Known(false))
             }
             "array_snapshot_multi_pop_front" => {
@@ -2246,22 +2538,7 @@ impl Specializer<'_> {
                 let u = self.uint_of(UintWidth::U128)?;
                 non_branch(vec![bw, u], vec![out(bw, Deferred), out(u, Deferred)], Known(false))
             }
-            "bytes31_try_from_felt252" => {
-                let rc = self.range_check()?;
-                let f = self.felt()?;
-                let b = self.concrete("bytes31", vec![])?;
-                Signature {
-                    params: vec![rc, f],
-                    branches: vec![
-                        BranchSig {
-                            vars: vec![out(rc, Deferred), out(b, SameAsParam(1))],
-                            ap_change: Known(false),
-                        },
-                        BranchSig { vars: vec![out(rc, Deferred)], ap_change: Known(false) },
-                    ],
-                    fallthrough: Some(0),
-                }
-            }
+            "bytes31_try_from_felt252" => self.try_felt_sig(self.concrete("bytes31", vec![])?)?,
             _ if sint_op(g).is_some() => {
                 let Some((bits, op)) = sint_op(g) else { return self.unsupported() };
                 let t = self.sint_of(bits)?;
@@ -2276,6 +2553,7 @@ impl Specializer<'_> {
                         ],
                         fallthrough: Some(0),
                     },
+                    "_try_from_felt252" => self.try_felt_sig(t)?,
                     "_wide_mul" if bits != 128 => {
                         let res = self.sint_of(2 * bits)?;
                         non_branch(vec![t, t], vec![out(res, Deferred)], Known(true))

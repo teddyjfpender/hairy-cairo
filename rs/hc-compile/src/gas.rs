@@ -270,7 +270,19 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
             }
         }
         Kind::MatchNullable => two(steps(1), steps(1)),
-        Kind::Bytes31TryFromFelt => two(rcs(7, 3), rcs(9, 3)),
+        Kind::StorageBase => r(rcs(10, 3)),
+        Kind::SintTryFromFelt(range) => {
+            two(if range.size() == u128_bound() { rcs(3, 1) } else { rcs(5, 2) }, rcs(10, 3))
+        }
+        Kind::SplitU32 => r(steps(7)),
+        Kind::VerifyU32 => r(rcs(3, 2)),
+        Kind::IntoBox(t) => r(steps(size(*t)?.max(1))),
+        Kind::LocalIntoBox => r(steps(2)),
+        Kind::Cheatcode(_) => r(steps(1)),
+        Kind::SpanFromTuple(_) => r(steps(0)),
+        Kind::TupleFromSpan(_) => two(steps(3), steps(3)),
+        Kind::U256Inv => two(rcs(40, 9), rcs(25, 7)),
+        Kind::WideTryFromFelt(_) => two(rcs(7, 3), rcs(9, 3)),
         Kind::UintSqrt => r(rcs(9, 4)),
         Kind::U256Sqrt => r(rcs(30, 7)),
         Kind::U256IsZero => two(steps(2), steps(2)),

@@ -29,22 +29,7 @@ fn expected_identical() -> Vec<String> {
 }
 
 /// Programs outside the subset and the first unsupported libfunc each names.
-const DECLINED: [(&str, &str); 14] = [
-    ("bounded_guarantees", "bounded_int_is_zero"),
-    ("circuit_modmul", "try_into_circuit_modulus"),
-    ("i128_ops", "i128_try_from_felt252"),
-    ("sha512_block", "sha512_state_handle_init"),
-    ("sint_ops", "i8_try_from_felt252"),
-    ("sn_addresses", "contract_address_try_from_felt252"),
-    ("sn_calls", "contract_address_const"),
-    ("sn_cheatcode", "into_box"),
-    ("sn_events", "emit_event_syscall"),
-    ("sn_exec_info", "get_execution_info_syscall"),
-    ("sn_secp256k1", "secp256k1_new_syscall"),
-    ("sn_secp256r1", "secp256r1_new_syscall"),
-    ("sn_storage", "storage_base_address_from_felt252"),
-    ("u256_inv_mod", "u256_guarantee_inv_mod_n"),
-];
+const DECLINED: [(&str, &str); 1] = [("circuit_modmul", "try_into_circuit_modulus")];
 
 fn without_producer(mut v: Value) -> Value {
     v.as_object_mut().expect("artifact is an object").remove("producer");

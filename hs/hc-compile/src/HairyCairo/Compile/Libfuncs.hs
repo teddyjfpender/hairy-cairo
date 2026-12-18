@@ -111,7 +111,17 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KNull -> nullValue ctx
   KNullableFromBox -> identity ctx
   KMatchNullable -> matchNullable ctx
-  KBytes31TryFromFelt -> unsignedTryFromFelt ctx 248
+  KStorageBase -> storageBase ctx
+  KSintTryFromFelt range -> feltRangeReduction ctx (rangeLower range) (rangeUpper range)
+  KSplitU32 -> splitU32 ctx
+  KVerifyU32 -> verifyU32 ctx
+  KIntoBox _ -> intoBox ctx
+  KLocalIntoBox -> localBox ctx
+  KSpanFromTuple t -> spanFromTuple ctx t
+  KTupleFromSpan t -> tupleFromSpan ctx t
+  KCheatcode sel -> cheatcode ctx sel
+  KU256Inv -> u256Inverse ctx
+  KWideTryFromFelt bits -> unsignedTryFromFelt ctx bits
   KDictNew -> dictNew ctx
   KDictSquash -> dictSquash ctx
   KDictEntryGet -> dictEntryGet ctx
@@ -1270,6 +1280,31 @@ u256IsZero ctx = case refCells ctx of
       pure [("Fallthrough", [], Nothing), ("Target", [[x, y]], Just t)]
   _ -> Left (Internal "u256_is_zero: expected one u256")
 
+-- | Reduction into the storage base interval. The two mutually exclusive
+-- range proofs share their temporary cells, with the result last on stack.
+storageBase :: Ctx -> Result
+storageBase ctx = do
+  (rc0, addr0) <- two2 ctx
+  let bound = 2 ^ (251 :: Int) - 256
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 2 rc0
+    addr <- inputDeref addr0
+    aux@(x, y, xy, fixed) <- (,,,) <$> tempvar <*> tempvar <*> tempvar <*> tempvar
+    diff <- tempvar
+    small <- tempvar
+    result <- tempvar
+    limit <- constVar bound
+    hint "TestLessThan" [("lhs", addr), ("rhs", limit)] [("dst", small)]
+    jumpNz small "Keep"
+    assertBinOp result CSub addr limit
+    validateUnderLimit1 (primeP - bound) result rc aux
+    jump "Done"
+    label "Keep"
+    assertEq result addr
+    validateUnderLimit2 bound result rc (x, y, xy, fixed, diff)
+    label "Done"
+    pure [("Fallthrough", [[rc], [result]], Nothing)]
+
 -- | Upstream @build_unsigned_try_from_felt252@.
 unsignedTryFromFelt :: Ctx -> Int -> Result
 unsignedTryFromFelt ctx bits = do
@@ -1744,3 +1779,220 @@ u512Divmod ctx = case refCells ctx of
         )
       ]
   _ -> Left (InvalidArgument "u512_safe_divmod_by_u256 arguments")
+
+-- The limbs are linear guarantees. Reconstruction alone does not prove a
+-- unique split without the two range checks performed by each consumer.
+splitU32 :: Ctx -> Result
+splitU32 ctx = do
+  x0 <- one1 ctx
+  buildFromCasm ctx $ do
+    x <- inputDeref x0
+    radix <- constVar (2 ^ (32 :: Int))
+    products <- sequence (replicate 3 tempvar)
+    q <- tempvar
+    r <- tempvar
+    a <- tempvar
+    b <- tempvar
+    c <- tempvar
+    d <- tempvar
+    let pieces = [(x, q, a), (q, r, b), (r, d, c)]
+    forM_ pieces $ \(v, hi, lo) ->
+      hint "DivMod" [("lhs", v), ("rhs", radix)] [("quotient", hi), ("remainder", lo)]
+    addAp 3
+    forM_ (zip products pieces) $ \(p, (v, hi, lo)) -> do
+      assertBinOp p CMul hi radix
+      assertBinOp v CAdd p lo
+    pure [("Fallthrough", [[a], [b], [c], [d]], Nothing)]
+
+verifyU32 :: Ctx -> Result
+verifyU32 ctx = do
+  (rc0, x0) <- two2 ctx
+  buildFromCasm ctx $ do
+    rc <- inputBuffer 2 rc0
+    x <- inputDeref x0
+    writeRc rc x
+    delta <- constVar (u128Bound - 2 ^ (32 :: Int))
+    maybeTempvarBinOp CAdd x delta >>= writeRc rc
+    pure [("Fallthrough", [[rc]], Nothing)]
+
+-- Allocate one segment slice per nonempty box. A zero-sized value still
+-- needs a non-null pointer so that it can be wrapped in Nullable.
+intoBox :: Ctx -> Result
+intoBox ctx = case refCells ctx of
+  [cells] | length cells <= 32768 -> buildFromCasm ctx $ do
+    ptr <- tempvar
+    if null cells then constVar 1 >>= assertEq ptr else do
+      n <- constVar (toInteger (length cells))
+      hint "AllocConstantSize" [("size", n)] [("dst", ptr)]
+      forM_ (zip [0 ..] cells) $ \(i, c) -> do
+        src <- inputDeref c
+        doubleDeref ptr i >>= assertEq src
+    pure [("Fallthrough", [[ptr]], Nothing)]
+  _ -> Left (InvalidArgument "expected a single boxable argument")
+
+localBox :: Ctx -> Result
+localBox ctx = case refCells ctx of
+  [cells] -> do
+    let offsets = [toInteger k | EDeref (CellRef Fp k) <- cells]
+        base = case offsets of [] -> 0; (k : _) -> k
+    unless (offsets == take (length cells) [base ..]) $
+      Left (InvalidArgument "local_into_box requires consecutive FP cells")
+    build ctx [instr (Call True (Imm 0)) False] [Reloc 0 RelEndOfProgram]
+      [[[addWithConst (CellRef Ap (-2)) base]]]
+  _ -> Left (InvalidArgument "local_into_box requires one value")
+
+spanFromTuple :: Ctx -> TypeId -> Result
+spanFromTuple ctx t = do
+  ptr <- one1 ctx
+  width <- sized ctx t
+  buildFromCasm ctx $ do
+    start <- inputDeref ptr
+    end <- constVar (toInteger width) >>= binOp CAdd start
+    pure [("Fallthrough", [[start, end]], Nothing)]
+
+tupleFromSpan :: Ctx -> TypeId -> Result
+tupleFromSpan ctx t = case refCells ctx of
+  [[a, b]] -> do
+    target <- nonFallthroughTarget ctx
+    width <- sized ctx t
+    buildFromCasm ctx $ do
+      start <- inputDeref a
+      end <- inputDeref b
+      expected <- constVar (toInteger width)
+      actual <- binOp CSub end start >>= assertEqStoreTo
+      diff <- binOp CSub actual expected >>= assertEqStoreTo
+      jumpNz diff "WrongSize"
+      pure [("Fallthrough", [[start]], Nothing), ("WrongSize", [], Just target)]
+  _ -> Left (InvalidArgument "tuple_from_span requires a span")
+
+cheatcode :: Ctx -> Integer -> Result
+cheatcode ctx selector = case refCells ctx of
+  [[a, b]] -> buildFromCasm ctx $ do
+    sel <- constVar selector
+    start <- inputDeref a
+    end <- inputDeref b
+    x <- tempvar
+    y <- tempvar
+    hint "Cheatcode" [("selector", sel), ("input_start", start), ("input_end", end)]
+      [("output_start", x), ("output_end", y)]
+    addAp 2
+    pure [("Fallthrough", [[x, y]], Nothing)]
+  _ -> Left (InvalidArgument "cheatcode requires a span")
+
+-- | The inverse branch enforces r*b = n*k + 1, r < n. The other branch
+-- supplies a common factor or proves the special case n = 1. Both return
+-- linear multiplication guarantees to the caller for separate verification.
+u256Inverse :: Ctx -> Result
+u256Inverse ctx = case refCells ctx of
+  [[rc0], [xl, xh], [ml, mh]] -> do
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      rc <- inputBuffer 6 rc0
+      b0 <- inputDeref xl
+      b1 <- inputDeref xh
+      n0 <- inputDeref ml
+      n1 <- inputDeref mh
+      zero <- constVar 0
+      oneV <- constVar 1
+      radix <- constVar u128Bound
+      g0 <- tempvar
+      g1 <- tempvar
+      r0 <- tempvar
+      r1 <- tempvar
+      k0 <- tempvar
+      k1 <- tempvar
+      hint "U256InvModN" [("b0", b0), ("b1", b1), ("n0", n0), ("n1", n1)]
+        [ ("g0_or_no_inv", g0), ("g1_option", g1), ("s_or_r0", r0)
+        , ("s_or_r1", r1), ("t_or_k0", k0), ("t_or_k1", k1)
+        ]
+      jumpNz g0 "Factor"
+      mapM_ (writeRc rc) [r0, r1, k0, k1]
+      hiDiff <- tempBinOp CSub n1 r1
+      addAp 18
+      loDiff <- tempvar
+      strict <- tempvar
+      jumpNz hiDiff "DifferentHigh"
+      assertBinOp loDiff CSub n0 r0
+      assertBinOp strict CSub loDiff oneV
+      writeRc rc strict
+      jump "Products"
+      label "DifferentHigh"
+      writeRc rc hiDiff
+      label "Products"
+      let mul x y low = do
+            lo <- low
+            hi <- tempvar
+            hint "WideMul128" [("lhs", x), ("rhs", y)] [("high", hi), ("low", lo)]
+            pure (lo, hi, [x, y, hi, lo])
+          middle carry (a, b, c) (d, e, f) = do
+            val <- tempBinOp CAdd a carry
+            pos <- foldM (tempBinOp CAdd) val [b, c]
+            diff <- foldM (tempBinOp CSub) pos [d, e, f]
+            next <- tempBinOp CDiv diff radix
+            lo <- constVar (-32768)
+            hi <- constVar (u128Bound - 32768)
+            tempBinOp CSub next lo >>= writeRc rc
+            tempBinOp CAdd next hi >>= writeRc rc
+            pure next
+      (a0, a1, a) <- mul r0 b0 tempvar
+      (bLo, bHi, b) <- mul r0 b1 tempvar
+      (c0, c1, c) <- mul r1 b0 tempvar
+      (d0, d1, d) <- mul r1 b1 tempvar
+      (e0, e1, e) <- mul n0 k0 tempvar
+      (f0, f1, f) <- mul n0 k1 tempvar
+      (h0, h1, h) <- mul n1 k0 tempvar
+      (i0, i1, i) <- mul n1 k1 tempvar
+      first <- tempBinOp CAdd e0 oneV
+      diff0 <- tempBinOp CSub first a0
+      carry0 <- tempBinOp CDiv diff0 radix
+      assertBinOp carry0 CMul carry0 carry0
+      carry1 <- middle carry0 (e1, f0, h0) (a1, bLo, c0)
+      carry2 <- middle carry1 (f1, h1, i0) (c1, bHi, d0)
+      assertBinOp d1 CAdd i1 carry2
+      jump "Done"
+      label "Factor"
+      mapM_ (writeRc rc) [g0, g1, r0, r1, k0, k1]
+      nonunit <- tempvar
+      jumpNz g1 "Cofactors"
+      assertBinOp nonunit CSub g0 oneV
+      jumpNz nonunit "Cofactors"
+      assertEq n1 zero
+      assertEq n0 oneV
+      label "Cofactors"
+      (_, gs, left) <- mul g0 r0 (pure b0)
+      (_, gt, right) <- mul g0 k0 (pure n0)
+      sx <- tempvar
+      tx <- tempvar
+      small <- tempvar
+      threshold <- constVar (2 ^ (64 :: Int))
+      let bound which factor s t = do
+            flag <- tempvar
+            hint "TestLessThan" [("lhs", factor), ("rhs", threshold)] [("dst", flag)]
+            jumpNz flag which
+            assertBinOp small CAdd s t
+            jump "Merge"
+            label which
+            assertEq small factor
+      jumpNz g1 "Large"
+      assertBinOp sx CMul r1 g0
+      assertBinOp tx CMul k1 g0
+      bound "SmallLow" g0 r1 k1
+      jump "Merge"
+      label "Large"
+      assertBinOp sx CMul r0 g1
+      assertBinOp tx CMul k0 g1
+      assertEq r1 zero
+      assertEq k1 zero
+      bound "SmallHigh" g1 r0 k0
+      label "Merge"
+      delta <- constVar (u128Bound - 2 ^ (65 :: Int))
+      tempBinOp CAdd small delta >>= writeRc rc
+      assertBinOp b1 CAdd sx gs
+      assertBinOp n1 CAdd tx gt
+      jump "Failure"
+      label "Done"
+      pure
+        [ ("Fallthrough", [[rc], [r0, r1], a, b, c, d, e, f, h, i], Nothing)
+        , ("Failure", [[rc], left, right], Just target)
+        ]
+  _ -> Left (InvalidArgument "expected RC, u256 and NonZero<u256>")

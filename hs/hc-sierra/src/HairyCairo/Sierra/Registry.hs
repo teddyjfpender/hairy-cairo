@@ -112,6 +112,7 @@ data CoreType
   | TyEnum ![TypeId]
   | TyConst !TypeId ![GenericArg]
   | TyBoundedInt !Integer !Integer
+  | TyU32Guarantee
   | TyU128MulGuarantee
   | TyBytes31
   | TyNullable !TypeId
@@ -221,7 +222,17 @@ data Kind
   | KNull
   | KNullableFromBox
   | KMatchNullable
-  | KBytes31TryFromFelt
+  | KStorageBase
+  | KSintTryFromFelt !Range
+  | KSplitU32
+  | KVerifyU32
+  | KIntoBox !TypeId
+  | KLocalIntoBox
+  | KSpanFromTuple !TypeId
+  | KTupleFromSpan !TypeId
+  | KCheatcode !Integer
+  | KU256Inv
+  | KWideTryFromFelt !Int
   | KEcTryNew
   | KEcUnwrap
   | KEcStateInit
@@ -316,6 +327,18 @@ supportedGenericLibfuncs :: Set String
 supportedGenericLibfuncs =
   Set.fromList $
     [ "felt252_add", "felt252_sub", "felt252_mul", "felt252_div"
+    , "sha512_state_handle_init", "sha512_state_handle_digest"
+    , "class_hash_to_felt252", "storage_address_to_felt252", "contract_address_to_felt252"
+    , "class_hash_const", "storage_base_address_const", "contract_address_const"
+    , "contract_address_try_from_felt252", "class_hash_try_from_felt252", "storage_address_try_from_felt252"
+    , "storage_address_from_base", "storage_address_from_base_and_offset", "storage_base_address_from_felt252"
+    , "bytes31_const"
+    , "bounded_int_is_zero", "bounded_int_wrap_non_zero", "u128_to_u32_guarantees"
+    , "bounded_int_guarantee_verify"
+    , "into_box", "local_into_box", "box_forward_snapshot"
+    , "nullable_forward_snapshot", "span_from_tuple", "tuple_from_span"
+    , "cheatcode"
+    , "u256_guarantee_inv_mod_n"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -353,13 +376,58 @@ supportedGenericLibfuncs =
         , let w = uintName u
         ]
       <> concat
-        [ [ w <> "_const", w <> "_to_felt252", w <> "_eq", w <> "_diff", w <> "_overflowing_add_impl"
+        [ [ w <> "_const", w <> "_to_felt252", w <> "_try_from_felt252", w <> "_eq", w <> "_diff", w <> "_overflowing_add_impl"
           , w <> "_overflowing_sub_impl"
           ]
           <> [w <> "_wide_mul" | bits /= 128]
         | bits <- sintWidths
         , let w = "i" <> show bits
         ]
+
+      <> [(key <> "_syscall") | (key, _, _, _) <- systemCalls]
+
+-- Protocol selectors and the success branch ABI (Sierra 2.19.6, starknet/).
+-- The gas and system arguments and the revert branch are common to every call.
+data SystemType
+  = Scalar String | FeltSpan | Boolean | U256Value | MaybePoint Bool
+  | Execution Int | Sha512Block
+
+systemCalls :: [(String, String, [SystemType], [SystemType])]
+systemCalls =
+  [ ("storage_read", "StorageRead", [domain, slot], [f])
+  , ("storage_write", "StorageWrite", [domain, slot, f], [])
+  , ("get_block_hash", "GetBlockHash", [Scalar "u64"], [f])
+  , ("get_execution_info", "GetExecutionInfo", [], [Execution 1])
+  , ("get_execution_info_v2", "GetExecutionInfo", [], [Execution 2])
+  , ("get_execution_info_v3", "GetExecutionInfo", [], [Execution 3])
+  , ("get_class_hash_at", "GetClassHashAt", [addr], [hash])
+  , ("replace_class", "ReplaceClass", [hash], [])
+  , ("call_contract", "CallContract", [addr, f, FeltSpan], [FeltSpan])
+  , ("deploy", "Deploy", [hash, f, FeltSpan, Boolean], [addr, FeltSpan])
+  , ("meta_tx_v0", "MetaTxV0", [addr, f, FeltSpan, FeltSpan], [FeltSpan])
+  , ("library_call", "LibraryCall", [hash, f, FeltSpan], [FeltSpan])
+  , ("emit_event", "EmitEvent", [FeltSpan, FeltSpan], [])
+  , ("send_message_to_l1", "SendMessageToL1", [f, FeltSpan], [])
+  , ("sha512_process_block", "Sha512ProcessBlock", [state, Sha512Block], [state])
+  ]
+  <> curve "secp256k1" "Secp256k1" False
+  <> curve "secp256r1" "Secp256r1" True
+  where
+    domain = Scalar "u32"
+    slot = Scalar "StorageAddress"
+    addr = Scalar "ContractAddress"
+    hash = Scalar "ClassHash"
+    state = Scalar "Sha512StateHandle"
+    f = Scalar "felt252"
+    curve key selector r1 =
+      let pt = Scalar (selector <> "Point")
+          op suffix opName = (key <> suffix, selector <> opName,,)
+       in [ op "_new" "New" [U256Value, U256Value] [MaybePoint r1]
+          , op "_add" "Add" [pt, pt] [pt]
+          , op "_mul" "Mul" [pt, U256Value] [pt]
+          , op "_get_point_from_x" "GetPointFromX" [U256Value, Boolean] [MaybePoint r1]
+          , op "_get_xy" "GetXy" [pt] [U256Value, U256Value]
+          ]
 
 sintWidths :: [Int]
 sintWidths = [8, 16, 32, 64, 128]
@@ -368,6 +436,8 @@ builtinTypes :: [String]
 builtinTypes =
   [ "RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "GasBuiltin"
   , "BuiltinCosts", "SegmentArena", "System", "AddMod", "MulMod"
+  , "ContractAddress", "ClassHash", "StorageBaseAddress", "StorageAddress"
+  , "Secp256k1Point", "Secp256r1Point", "Sha512StateHandle"
   ]
 
 -- | Builds the registry, rejecting the first unsupported libfunc (in declaration order), then
@@ -415,6 +485,7 @@ coreType name (LongId g args) = case (g, args) of
   ("Enum", ArgUserType _ : vs) -> TyEnum <$> traverse member vs
   ("Const", ArgType t : rest) -> pure (TyConst t rest)
   ("BoundedInt", [ArgValue lo, ArgValue hi]) -> pure (TyBoundedInt lo hi)
+  ("BoundedIntGuarantee", [ArgValue 0, ArgValue 4294967295]) -> pure TyU32Guarantee
   ("U128MulGuarantee", []) -> pure TyU128MulGuarantee
   ("bytes31", []) -> pure TyBytes31
   ("Nullable", [ArgType t]) -> pure (TyNullable t)
@@ -442,6 +513,7 @@ sizeOf known core info = case core of
   TyNonZero t -> dep t
   TySnapshot t -> dep t
   TyUninitialized t -> dep t
+  TyU32Guarantee -> Just 1
   TyU128MulGuarantee -> Just 4
   TyBytes31 -> Just 1
   TyNullable _ -> Just 1
@@ -552,7 +624,18 @@ constValues r = go
 type Spec = Either RegistryError
 
 specialise :: Registry -> String -> LongId -> Spec Libfunc
-specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
+specialise r name (LongId g args) =
+  case find (\(key, _, _, _) -> key <> "_syscall" == g) systemCalls of
+    Nothing -> Libfunc g <$> kind <*> signature
+    Just (_, selector, ins, outs) -> do
+      noArgs
+      input <- traverse systemType ins
+      output <- traverse systemType outs
+      let sizes = traverse (\ty -> maybe (bad "unsized syscall argument") pure (typeSize r ty))
+      inputCells <- sizes input
+      outputCells <- sizes output
+      let call = KSyscall selector inputCells outputCells (sum inputCells)
+      Libfunc g call <$> syscallSig input output
   where
     bad :: String -> Spec a
     bad = Left . SpecializationError name
@@ -580,7 +663,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
     uintWidth = find (\w -> any (\suffix -> g == uintName w <> suffix) uintSuffixes) [minBound .. maxBound]
     uintSuffixes = ["_const", "_overflowing_add", "_overflowing_sub", "_eq", "_is_zero", "_safe_divmod", "_to_felt252", "_wide_mul", "_bitwise", "_sqrt", "_try_from_felt252"]
     uintOp w = drop (length (uintName w)) g
-    sintSuffixes = ["_const", "_to_felt252", "_eq", "_diff", "_overflowing_add_impl", "_overflowing_sub_impl", "_wide_mul"]
+    sintSuffixes = ["_try_from_felt252", "_const", "_to_felt252", "_eq", "_diff", "_overflowing_add_impl", "_overflowing_sub_impl", "_wide_mul"]
     sintWidth = find (\b -> any (\suffix -> g == "i" <> show b <> suffix) sintSuffixes) sintWidths
     sintOp b = drop (length ("i" <> show b)) g
     sintOf b = concrete ("i" <> show b) []
@@ -595,6 +678,39 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
     unitTy = concrete "Struct" [ArgUserType tupleUserType]
     boolTy = unitTy >>= \u -> concrete "Enum" [ArgUserType boolUserType, ArgType u, ArgType u]
     u256Ty = u128Ty >>= \u -> concrete "Struct" [ArgUserType u256UserType, ArgType u, ArgType u]
+    record tag fields = concrete "Struct" (ArgUserType tag : map ArgType fields)
+    spanOf tag elt = do
+      contents <- arrayOf elt >>= snapshotOf
+      record tag [contents]
+    feltSpan = felt >>= spanOf feltSpanId
+    systemType = \case
+      Scalar ty -> concrete ty []
+      FeltSpan -> feltSpan
+      Boolean -> boolTy
+      U256Value -> u256Ty
+      Sha512Block -> fixedArrayBox U64 16
+      MaybePoint r1 -> do
+        p <- concrete (if r1 then "Secp256r1Point" else "Secp256k1Point") []
+        unit <- unitTy
+        concrete "Enum" [ArgUserType (if r1 then optionRId else optionKId), ArgType p, ArgType unit]
+      Execution v -> do
+        f <- felt
+        addr <- concrete "ContractAddress" []
+        wide <- u128Ty
+        word <- uintOf U64
+        felts <- feltSpan
+        block <- record blockId [word, word, addr] >>= boxOf
+        let common = [f, addr, wide, felts, f, f, f]
+        (txTag, infoTag, extra) <- if v == 1 then pure (txId, infoId, []) else do
+          resource <- record boundsId [f, word, wide] >>= spanOf boundsSpanId
+          mode <- u32Ty
+          let limits = [resource, wide, felts, mode, mode, felts]
+          case v of
+            2 -> pure (tx2Id, info2Id, limits)
+            3 -> pure (tx3Id, info3Id, limits <> [felts])
+            _ -> bad "unknown execution info version"
+        tx <- record txTag (common <> extra) >>= boxOf
+        record infoTag [block, tx, addr, addr, f] >>= boxOf
     -- Upstream @Range::from_type@, looking through @NonZero@ when asked to.
     numericRange t = rangeOfType t
     nzInner t = entry t >>= \e -> case teCore e of
@@ -664,6 +780,22 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           below = not sameTy && rangeLower toR > rangeLower fromR
       pure (from, to, fromR, toR, above, below)
 
+    u32Bounds = [ArgValue 0, ArgValue 4294967295]
+    u32Guarantee = concrete "BoundedIntGuarantee" u32Bounds
+    addressLimit = 2 ^ (251 :: Int)
+    boundedConst limit = case args of
+      [ArgValue c] | c >= 0 && c < limit -> pure (KUintConst c)
+      _ -> bad "constant outside type range"
+    constSig ty = do
+      t <- concrete ty []
+      pure (nonBranch [] [OutVar t (Deferred DConst)] (SApKnown True))
+    tryFeltSig b = do
+      rc <- rangeCheck
+      f <- felt
+      pure (Signature [rc, f]
+        [ BranchSig [builtinOut rc, OutVar b (SameAsParam 1)] (SApKnown False)
+        , BranchSig [builtinOut rc] (SApKnown False)
+        ] (Just 0))
     kind :: Spec Kind
     kind = case g of
       _ | Just op <- stripFelt g "felt252_" "", Just o <- feltOp op -> noArgs >> pure (KFeltBinOp o)
@@ -672,6 +804,43 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
             when (o == FDiv && c == 0) (bad "division by the zero constant")
             pure (KFeltBinOpConst o c)
           _ -> bad "expected a value argument"
+      "sha512_state_handle_init" -> noArgs >> pure KUintToFelt
+      "sha512_state_handle_digest" -> noArgs >> pure KUintToFelt
+      "class_hash_const" -> boundedConst addressLimit
+      "contract_address_const" -> boundedConst addressLimit
+      "storage_base_address_const" -> boundedConst (addressLimit - 256)
+      "bytes31_const" -> boundedConst (2 ^ (248 :: Int))
+      "contract_address_to_felt252" -> noArgs >> pure KUintToFelt
+      "storage_address_to_felt252" -> noArgs >> pure KUintToFelt
+      "class_hash_to_felt252" -> noArgs >> pure KUintToFelt
+      "storage_address_from_base" -> noArgs >> pure KUintToFelt
+      "storage_address_from_base_and_offset" -> noArgs >> pure (KBoundedIntOp FAdd)
+      "storage_base_address_from_felt252" -> noArgs >> pure KStorageBase
+      "class_hash_try_from_felt252" -> noArgs >> pure (KWideTryFromFelt 251)
+      "contract_address_try_from_felt252" -> noArgs >> pure (KWideTryFromFelt 251)
+      "storage_address_try_from_felt252" -> noArgs >> pure (KWideTryFromFelt 251)
+      "bounded_int_is_zero" -> do
+        Range lo hi <- single >>= rangeOfType
+        unless (lo <= 0 && hi > 0) (bad "range excludes zero")
+        pure KUintIsZero
+      "bounded_int_wrap_non_zero" -> do
+        Range lo hi <- single >>= rangeOfType
+        unless ((lo > 0 || hi <= 0) && lo > negate primeP && hi <= primeP) (bad "range may include zero")
+        pure KUpcast
+      "u128_to_u32_guarantees" -> noArgs >> pure KSplitU32
+      "bounded_int_guarantee_verify" -> do
+        unless (args == u32Bounds) (bad "expected u32 guarantee bounds")
+        pure KVerifyU32
+      "into_box" -> KIntoBox <$> single
+      "local_into_box" -> single >> pure KLocalIntoBox
+      "span_from_tuple" -> KSpanFromTuple <$> single
+      "tuple_from_span" -> KTupleFromSpan <$> single
+      "box_forward_snapshot" -> single >> pure KRename
+      "nullable_forward_snapshot" -> single >> pure KRename
+      "cheatcode" -> case args of
+        [ArgValue sel] -> pure (KCheatcode sel)
+        _ -> bad "expected a selector"
+      "u256_guarantee_inv_mod_n" -> noArgs >> pure KU256Inv
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -770,7 +939,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       "nullable_from_box" -> single >> pure KNullableFromBox
       "match_nullable" -> single >> pure KMatchNullable
       "bytes31_to_felt252" -> noArgs >> pure KUintToFelt
-      "bytes31_try_from_felt252" -> noArgs >> pure KBytes31TryFromFelt
+      "bytes31_try_from_felt252" -> noArgs >> pure (KWideTryFromFelt 248)
       _ | Just b <- sintWidth -> case sintOp b of
           "_const" -> case args of
             [ArgValue c] -> pure (KUintConst c)
@@ -778,6 +947,7 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           "_to_felt252" -> noArgs >> pure KUintToFelt
           "_eq" -> noArgs >> pure KUintEq
           "_wide_mul" | b /= 128 -> noArgs >> pure KUintWideMul
+          "_try_from_felt252" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintTryFromFelt (Range lo (hi + 1)))
           "_diff" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintDiff (hi - lo + 1))
           "_overflowing_add_impl" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintOverflowing FAdd lo hi)
           "_overflowing_sub_impl" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintOverflowing FSub lo hi)
@@ -799,6 +969,11 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
           _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
+    forwardSnapshot wrapper = do
+      t <- single
+      src <- wrapper t >>= snapshotOf
+      dst <- snapshotOf t >>= wrapper
+      pure (castSig src dst)
     signature :: Spec Signature
     signature = case g of
       _ | Just op <- stripFelt g "felt252_" "", Just o <- feltOp op -> do
@@ -1178,23 +1353,79 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
         n <- nullableOf t
         bx <- boxOf t
         pure (Signature [n] [BranchSig [] (SApKnown True), BranchSig [OutVar bx (SameAsParam 0)] (SApKnown True)] (Just 0))
-      "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
-      "bytes31_try_from_felt252" -> do
+      "sha512_state_handle_init" -> sha512State True
+      "sha512_state_handle_digest" -> sha512State False
+      "class_hash_const" -> constSig "ClassHash"
+      "contract_address_const" -> constSig "ContractAddress"
+      "storage_base_address_const" -> constSig "StorageBaseAddress"
+      "bytes31_const" -> constSig "bytes31"
+      "contract_address_to_felt252" -> castSig <$> concrete "ContractAddress" [] <*> felt
+      "storage_address_to_felt252" -> castSig <$> concrete "StorageAddress" [] <*> felt
+      "class_hash_to_felt252" -> castSig <$> concrete "ClassHash" [] <*> felt
+      "class_hash_try_from_felt252" -> concrete "ClassHash" [] >>= tryFeltSig
+      "contract_address_try_from_felt252" -> concrete "ContractAddress" [] >>= tryFeltSig
+      "storage_address_try_from_felt252" -> concrete "StorageAddress" [] >>= tryFeltSig
+      "storage_address_from_base" -> castSig <$> concrete "StorageBaseAddress" [] <*> concrete "StorageAddress" []
+      "storage_address_from_base_and_offset" -> do
+        base <- concrete "StorageBaseAddress" []
+        off <- uintOf U8
+        slot <- concrete "StorageAddress" []
+        pure (nonBranch [base, off] [OutVar slot (Deferred DGeneric)] (SApKnown True))
+      "storage_base_address_from_felt252" -> do
         rc <- rangeCheck
         f <- felt
-        b <- concrete "bytes31" []
-        pure
-          ( Signature
-              [rc, f]
-              [BranchSig [builtinOut rc, OutVar b (SameAsParam 1)] (SApKnown False), BranchSig [builtinOut rc] (SApKnown False)]
-              (Just 0)
-          )
+        base <- concrete "StorageBaseAddress" []
+        pure (nonBranch [rc, f] [builtinOut rc, OutVar base (NewTempVar 0)] (SApKnown False))
+      "bounded_int_is_zero" -> single >>= isZeroSig
+      "bounded_int_wrap_non_zero" -> single >>= \t -> castSig t <$> nonZero t
+      "u128_to_u32_guarantees" -> do
+        t <- u128Ty
+        q <- u32Guarantee
+        pure (nonBranch [t] (replicate 4 (OutVar q SimpleDerefs)) (SApKnown False))
+      "bounded_int_guarantee_verify" -> do
+        rc <- rangeCheck
+        q <- u32Guarantee
+        pure (nonBranch [rc, q] [builtinOut rc] (SApKnown False))
+      "into_box" -> do
+        t <- single
+        ptr <- boxOf t
+        pure (nonBranch [t] [OutVar ptr (NewTempVar 0)] (SApKnown True))
+      "local_into_box" -> do
+        t <- single
+        ptr <- boxOf t
+        pure (nonBranch [t] [OutVar ptr (Deferred DAddConst)] (SApKnown False))
+      "box_forward_snapshot" -> forwardSnapshot boxOf
+      "nullable_forward_snapshot" -> forwardSnapshot nullableOf
+      "span_from_tuple" -> do
+        tuple <- single
+        ptr <- snapshotOf tuple >>= boxOf
+        arr <- fixedArrayElem tuple >>= arrayOf >>= snapshotOf
+        pure (nonBranch [ptr] [OutVar arr (Deferred DAddConst)] (SApKnown True))
+      "tuple_from_span" -> do
+        tuple <- single
+        arr <- fixedArrayElem tuple >>= arrayOf >>= snapshotOf
+        ptr <- boxOf tuple >>= snapshotOf
+        pure (Signature [arr] [BranchSig [OutVar ptr (PartialParam 0)] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+      "cheatcode" -> do
+        sp <- feltSpan
+        pure (nonBranch [sp] [OutVar sp (NewTempVar 0)] (SApKnown True))
+      "u256_guarantee_inv_mod_n" -> do
+        rc <- rangeCheck
+        u <- u256Ty
+        n <- nonZero u
+        token <- concrete "U128MulGuarantee" []
+        let branch outputs k = BranchSig
+              (builtinOut rc : outputs <> replicate k (OutVar token SimpleDerefs)) (SApKnown False)
+        pure (Signature [rc, u, n] [branch [OutVar n SimpleDerefs] 8, branch [] 2] (Just 0))
+      "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
+      "bytes31_try_from_felt252" -> concrete "bytes31" [] >>= tryFeltSig
       _ | Just b <- sintWidth -> do
           t <- sintOf b
           case sintOp b of
             "_const" -> pure (nonBranch [] [OutVar t (Deferred DConst)] (SApKnown True))
             "_to_felt252" -> castSig t <$> felt
             "_eq" -> pure (Signature [t, t] [BranchSig [] (SApKnown False), BranchSig [] (SApKnown False)] (Just 0))
+            "_try_from_felt252" -> tryFeltSig t
             "_wide_mul" | b /= 128 -> do
               res <- sintOf (2 * b)
               pure (nonBranch [t, t] [OutVar res (Deferred DGeneric)] (SApKnown True))
@@ -1256,9 +1487,15 @@ specialise r name (LongId g args) = Libfunc g <$> kind <*> signature
       _ -> Left (Unsupported g name)
 
     -- Upstream @fixed_size_array_ty@ boxed: @Box<[u32; n]>@.
-    u32FixedArrayBox n = do
-      u <- u32Ty
+    u32FixedArrayBox = fixedArrayBox U32
+    fixedArrayBox width n = do
+      u <- uintOf width
       concrete "Struct" (ArgUserType tupleUserType : replicate n (ArgType u)) >>= boxOf
+    sha512State initialise = do
+      state <- concrete "Sha512StateHandle" []
+      words64 <- fixedArrayBox U64 8
+      let (src, dst) = if initialise then (words64, state) else (state, words64)
+      pure (nonBranch [src] [OutVar dst (Deferred DGeneric)] (SApKnown False))
     -- Upstream @validate_tuple_and_fetch_ty@: a tuple of one repeated member type.
     fixedArrayElem t = entry t >>= \e -> case teCore e of
       TyStruct (m : ms) | all (== m) ms -> pure m
@@ -1345,3 +1582,52 @@ stripFelt s prefix suffix
       let core = take (length rest - length suffix) rest
        in if '_' `elem` core then Nothing else Just core
   | otherwise = Nothing
+
+-- Starknet ABI tags from the 2.19.6 UserTypeId of each core type.
+-- core::array::Span::<core::felt252>
+feltSpanId :: UserTypeId
+feltSpanId = userTypeFromDigits [3300335458, 1649952866, 1586379173, 11667290, 4275777335, 629657412, 779741659, 29027239]
+
+-- core::array::Span::<core::starknet::info::v2::ResourceBounds>
+boundsSpanId :: UserTypeId
+boundsSpanId = userTypeFromDigits [3275463916, 2204584633, 3817029685, 2573116663, 1266274150, 1911708002, 535737868, 22641539]
+
+-- core::starknet::info::v2::ResourceBounds
+boundsId :: UserTypeId
+boundsId = userTypeFromDigits [2559948040, 1166861391, 768888690, 3115389235, 508463579, 2040238187, 4011242466, 53748760]
+
+-- core::starknet::info::BlockInfo
+blockId :: UserTypeId
+blockId = userTypeFromDigits [1197262821, 1821436938, 1108156853, 1391242878, 3224343031, 11211190, 442307553, 58756208]
+
+-- core::starknet::info::TxInfo
+txId :: UserTypeId
+txId = userTypeFromDigits [3630479719, 964469688, 589680080, 3527145114, 1504305525, 1017308646, 1362188423, 48649639]
+
+-- core::starknet::info::ExecutionInfo
+infoId :: UserTypeId
+infoId = userTypeFromDigits [3026041946, 461980395, 1887956305, 253320665, 2598256096, 2661916397, 467591136, 26437443]
+
+-- core::starknet::info::v2::TxInfo
+tx2Id :: UserTypeId
+tx2Id = userTypeFromDigits [854428473, 1497185685, 907707668, 3207810791, 3627694785, 1046603912, 2050539623, 55092779]
+
+-- core::starknet::info::v2::ExecutionInfo
+info2Id :: UserTypeId
+info2Id = userTypeFromDigits [3896030695, 3626628252, 3666245939, 2540422105, 2479807331, 1532780980, 3924659496, 8211865]
+
+-- core::starknet::info::v3::TxInfo
+tx3Id :: UserTypeId
+tx3Id = userTypeFromDigits [3657327691, 3194250027, 1281646504, 164214826, 2501518279, 3383499540, 2952684013, 47943398]
+
+-- core::starknet::info::v3::ExecutionInfo
+info3Id :: UserTypeId
+info3Id = userTypeFromDigits [972165521, 489777624, 3148016842, 4114265399, 4232832184, 2281210391, 2198721004, 64857417]
+
+-- core::option::Option::<core::starknet::secp256k1::Secp256k1Point>
+optionKId :: UserTypeId
+optionKId = userTypeFromDigits [3065603930, 3260731821, 3917394180, 1086947686, 33804014, 2972481793, 701603426, 51879544]
+
+-- core::option::Option::<core::starknet::secp256r1::Secp256r1Point>
+optionRId :: UserTypeId
+optionRId = userTypeFromDigits [891635708, 3295418319, 3012862827, 3798331681, 2998134399, 63865628, 422176681, 13322033]

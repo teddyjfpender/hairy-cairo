@@ -159,7 +159,18 @@ pub fn libfunc_ap_changes(
                 known(&[6, 6])
             }
         }
-        Kind::Bytes31TryFromFelt => known(&[5, 6]),
+        Kind::StorageBase => known(&[7]),
+        Kind::SintTryFromFelt(range) => {
+            known(&[if range.size() == u128_bound() { 2 } else { 3 }, 7])
+        }
+        Kind::SplitU32 => known(&[9]),
+        Kind::VerifyU32 => known(&[1]),
+        Kind::IntoBox(_) => known(&[1]),
+        Kind::LocalIntoBox | Kind::Cheatcode(_) => known(&[2]),
+        Kind::SpanFromTuple(_) => known(&[0]),
+        Kind::TupleFromSpan(_) => known(&[2, 2]),
+        Kind::U256Inv => known(&[46, 14]),
+        Kind::WideTryFromFelt(_) => known(&[5, 6]),
         Kind::UintSqrt => vec![Known(6)],
         Kind::U256Sqrt => vec![Known(25)],
         Kind::U256IsZero => known(&[0, 0]),

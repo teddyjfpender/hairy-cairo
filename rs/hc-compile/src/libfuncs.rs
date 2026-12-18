@@ -31,7 +31,7 @@ use crate::registry::{
 use CellOperator::{Add, Div, Mul, Sub};
 
 /// Compiles one invocation (upstream `compile_invocation`).
-#[allow(clippy::match_same_arms)]
+#[allow(clippy::match_same_arms, clippy::too_many_lines)]
 pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     match &ctx.lf.kind {
         Kind::FeltBinOp(op) => felt_bin_op(ctx, *op, None),
@@ -107,7 +107,17 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         }
         Kind::NullableFromBox => identity(ctx),
         Kind::MatchNullable => match_nullable(ctx),
-        Kind::Bytes31TryFromFelt => unsigned_try_from_felt(ctx, 248),
+        Kind::StorageBase => storage_base(ctx),
+        Kind::SintTryFromFelt(range) => felt_range_reduction(ctx, &range.lower, &range.upper),
+        Kind::SplitU32 => split_u32(ctx),
+        Kind::VerifyU32 => verify_u32(ctx),
+        Kind::IntoBox(_) => into_box(ctx),
+        Kind::LocalIntoBox => local_box(ctx),
+        Kind::SpanFromTuple(t) => span_from_tuple(ctx, *t),
+        Kind::TupleFromSpan(t) => tuple_from_span(ctx, *t),
+        Kind::Cheatcode(sel) => cheatcode(ctx, sel),
+        Kind::U256Inv => u256_inverse(ctx),
+        Kind::WideTryFromFelt(bits) => unsigned_try_from_felt(ctx, *bits),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),
         Kind::U256IsZero => u256_is_zero(ctx),
@@ -1368,6 +1378,36 @@ fn u256_is_zero(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     )
 }
 
+// The field is smaller than twice the base address bound. Constrain the result
+// in the chosen interval on both paths, using identical stack slots at the join.
+fn storage_base(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let args = singles(ctx, 2)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 2, &args[0])?;
+    let addr = input_deref(&mut b, &args[1])?;
+    let aux = std::array::from_fn(|_| b.tempvar());
+    let small = b.tempvar();
+    let result = b.tempvar();
+    let bound = (BigInt::one() << 251_u32) - BigInt::from(256);
+    let limit = b.constant(bound.clone());
+    b.hint("TestLessThan", &[("lhs", addr), ("rhs", limit)], &[("dst", small)])?;
+    b.jump_nz(small, "Keep")?;
+    b.assert_bin_op(result, Sub, addr, limit)?;
+    validate_under_limit1(
+        &mut b,
+        &(prime() - &bound),
+        result,
+        rc,
+        (aux[0], aux[1], aux[2], aux[3]),
+    )?;
+    b.jump("Done")?;
+    b.label("Keep")?;
+    b.assert_eq(result, addr)?;
+    validate_under_limit2(&mut b, &bound, result, rc, aux)?;
+    b.label("Done")?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![rc], vec![result]], None)])
+}
+
 /// Upstream `build_unsigned_try_from_felt252`.
 fn unsigned_try_from_felt(ctx: &Ctx<'_>, bits: u32) -> Invoked<Compiled> {
     let cells = singles(ctx, 2)?;
@@ -2358,6 +2398,322 @@ fn array_multi_pop_front(ctx: &Ctx<'_>, popped: usize) -> Invoked<Compiled> {
         vec![
             ("Fallthrough", vec![vec![rc], vec![new_start, end], vec![start]], None),
             ("Failure", vec![vec![rc], vec![start, end]], Some(target)),
+        ],
+    )
+}
+
+// The split only enforces reconstruction. The four linear tokens must
+// each be consumed by a pair of complementary range checks.
+fn split_u32(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    let mut b = CasmBuilder::default();
+    let input = input_deref(&mut b, &cells[0])?;
+    let radix = b.constant(BigInt::one() << 32);
+    let products: [Var; 3] = std::array::from_fn(|_| b.tempvar());
+    let q1 = b.tempvar();
+    let q2 = b.tempvar();
+    let limbs: [Var; 4] = std::array::from_fn(|_| b.tempvar());
+    let chain = [input, q1, q2, limbs[3]];
+    for (pair, &limb) in chain.windows(2).zip(&limbs) {
+        b.hint(
+            "DivMod",
+            &[("lhs", pair[0]), ("rhs", radix)],
+            &[("quotient", pair[1]), ("remainder", limb)],
+        )?;
+    }
+    b.add_ap(3)?;
+    for (i, &product) in products.iter().enumerate() {
+        b.assert_bin_op(product, Mul, chain[i + 1], radix)?;
+        b.assert_bin_op(chain[i], Add, product, limbs[i])?;
+    }
+    build_from_casm(
+        ctx,
+        b,
+        vec![("Fallthrough", limbs.into_iter().map(|v| vec![v]).collect(), None)],
+    )
+}
+
+fn verify_u32(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 2, &cells[0])?;
+    let x = input_deref(&mut b, &cells[1])?;
+    b.buffer_write_and_inc(rc, x)?;
+    let offset = b.constant(u128_bound() - (BigInt::one() << 32));
+    let hi = b.maybe_tempvar_bin_op(Add, x, offset)?;
+    b.buffer_write_and_inc(rc, hi)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![rc]], None)])
+}
+
+fn into_box(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let [value] = ctx.refs else {
+        return Err(InvocationError::InvalidArgument("expected one value to box".into()));
+    };
+    let mut b = CasmBuilder::default();
+    let address = b.tempvar();
+    if value.cells.is_empty() {
+        let one = b.constant(BigInt::one());
+        b.assert_eq(address, one)?;
+    } else {
+        let width = b.constant(BigInt::from(value.cells.len()));
+        b.hint("AllocConstantSize", &[("size", width)], &[("dst", address)])?;
+        for (index, cell) in value.cells.iter().enumerate() {
+            let off = i16::try_from(index)
+                .map_err(|_| InvocationError::InvalidArgument("box too wide".into()))?;
+            let src = input_deref(&mut b, cell)?;
+            let slot = b.double_deref(address, off)?;
+            b.assert_eq(src, slot)?;
+        }
+    }
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![address]], None)])
+}
+
+// A call to the final ret leaves the caller's fp in [ap-2]. No heap
+// allocation is needed if the entire value lives at consecutive fp offsets.
+fn local_box(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let bad =
+        || InvocationError::InvalidArgument("local_into_box requires consecutive FP cells".into());
+    let [value] = ctx.refs else { return Err(bad()) };
+    let first = match value.cells.first() {
+        None => 0,
+        Some(CellExpr::Deref(CellRef { register: Register::Fp, offset })) => *offset,
+        _ => return Err(bad()),
+    };
+    for (index, cell) in value.cells.iter().enumerate() {
+        let off = i16::try_from(i64::from(first) + i64::try_from(index).map_err(|_| bad())?)
+            .map_err(|_| bad())?;
+        if cell.to_deref() != Some(CellRef::fp(off)) {
+            return Err(bad());
+        }
+    }
+    let ptr = crate::expression::add_with_const(CellRef::ap(-2), &BigInt::from(first));
+    let call = CasmInstr::new(
+        Body::Call { relative: true, target: DerefOrImm::Imm(BigInt::zero()) },
+        false,
+    );
+    build(
+        ctx,
+        vec![call],
+        vec![Reloc { instruction: 0, target: RelocTarget::EndOfProgram }],
+        vec![vec![vec![ptr]]],
+    )
+}
+
+fn span_from_tuple(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let cells = singles(ctx, 1)?;
+    let mut b = CasmBuilder::default();
+    let start = input_deref(&mut b, &cells[0])?;
+    let width = b.constant(BigInt::from(sized(ctx, t)?));
+    let end = b.bin_op(Add, start, width)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![start, end]], None)])
+}
+
+fn span_arg(ctx: &Ctx<'_>, b: &mut CasmBuilder) -> Invoked<(Var, Var)> {
+    if let [arg] = ctx.refs
+        && let [start, end] = arg.cells.as_slice()
+    {
+        return Ok((input_deref(b, start)?, input_deref(b, end)?));
+    }
+    Err(InvocationError::InvalidArgument("expected one span".into()))
+}
+
+fn tuple_from_span(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
+    let mut b = CasmBuilder::default();
+    let (start, end) = span_arg(ctx, &mut b)?;
+    let width = b.constant(BigInt::from(sized(ctx, t)?));
+    let size = b.tempvar();
+    b.assert_bin_op(size, Sub, end, start)?;
+    let difference = b.tempvar();
+    b.assert_bin_op(difference, Sub, size, width)?;
+    b.jump_nz(difference, "WrongSize")?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![start]], None),
+            ("WrongSize", vec![], Some(non_fallthrough_target(ctx)?)),
+        ],
+    )
+}
+
+fn cheatcode(ctx: &Ctx<'_>, selector: &BigInt) -> Invoked<Compiled> {
+    let mut b = CasmBuilder::default();
+    let (start, end) = span_arg(ctx, &mut b)?;
+    let tag = b.constant(selector.clone());
+    let x = b.tempvar();
+    let y = b.tempvar();
+    b.hint(
+        "Cheatcode",
+        &[("selector", tag), ("input_start", start), ("input_end", end)],
+        &[("output_start", x), ("output_end", y)],
+    )?;
+    b.add_ap(2)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![x, y]], None)])
+}
+
+// Each product contributes a high and low limb, in that order in the
+// deferred U128MulGuarantee. The low slot can be an existing input.
+fn inverse_product(b: &mut CasmBuilder, x: Var, y: Var, known: Option<Var>) -> Built<[Var; 4]> {
+    let lo = known.unwrap_or_else(|| b.tempvar());
+    let hi = b.tempvar();
+    b.hint("WideMul128", &[("lhs", x), ("rhs", y)], &[("high", hi), ("low", lo)])?;
+    Ok([x, y, hi, lo])
+}
+
+// Middle columns of n*k + 1 - b*r. The signed carry is tightly bounded by
+// three 128-bit contributions of each sign. Two range checks enforce i16.
+fn carry_column(
+    b: &mut CasmBuilder,
+    rc: Var,
+    radix: Var,
+    carry: Var,
+    plus: [Var; 3],
+    minus: [Var; 3],
+) -> Built<Var> {
+    let mut sum = temp_op(b, Add, plus[0], carry)?;
+    for &v in &plus[1..] {
+        sum = temp_op(b, Add, sum, v)?;
+    }
+    for v in minus {
+        sum = temp_op(b, Sub, sum, v)?;
+    }
+    let next = temp_op(b, Div, sum, radix)?;
+    let low = b.constant(i16::MIN);
+    let high = b.constant(u128_bound() - 32768);
+    for (op, constant) in [(Sub, low), (Add, high)] {
+        let shifted = temp_op(b, op, next, constant)?;
+        b.buffer_write_and_inc(rc, shifted)?;
+    }
+    Ok(next)
+}
+
+// Cairo 2.19.6 invocations/int/unsigned256.rs. The hint supplies either
+// r, k or a nontrivial common factor g and the two cofactors s, t.
+#[allow(clippy::too_many_lines)]
+fn u256_inverse(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let invalid = || InvocationError::InvalidArgument("expected RC, u256, NonZero<u256>".into());
+    let [range, base, modulus] = ctx.refs else { return Err(invalid()) };
+    let ([ptr], [xl, xh], [ml, mh]) =
+        (range.cells.as_slice(), base.cells.as_slice(), modulus.cells.as_slice())
+    else {
+        return Err(invalid());
+    };
+    let mut b = CasmBuilder::default();
+    let rc = input_buffer(&mut b, 6, ptr)?;
+    let x0 = input_deref(&mut b, xl)?;
+    let x1 = input_deref(&mut b, xh)?;
+    let n0 = input_deref(&mut b, ml)?;
+    let n1 = input_deref(&mut b, mh)?;
+    let one = b.constant(1);
+    let zero = b.constant(0);
+    let radix = b.constant(u128_bound());
+    let [g0, g1, r0, r1, k0, k1] = std::array::from_fn(|_| b.tempvar());
+    b.hint(
+        "U256InvModN",
+        &[("b0", x0), ("b1", x1), ("n0", n0), ("n1", n1)],
+        &[
+            ("g0_or_no_inv", g0),
+            ("g1_option", g1),
+            ("s_or_r0", r0),
+            ("s_or_r1", r1),
+            ("t_or_k0", k0),
+            ("t_or_k1", k1),
+        ],
+    )?;
+    b.jump_nz(g0, "Factor")?;
+    for limb in [r0, r1, k0, k1] {
+        b.buffer_write_and_inc(rc, limb)?;
+    }
+    // Compare most significant limbs first, requiring strict inequality.
+    let high = temp_op(&mut b, Sub, n1, r1)?;
+    b.add_ap(18)?;
+    let low = b.tempvar();
+    let strict = b.tempvar();
+    b.jump_nz(high, "High")?;
+    b.assert_bin_op(low, Sub, n0, r0)?;
+    b.assert_bin_op(strict, Sub, low, one)?;
+    b.buffer_write_and_inc(rc, strict)?;
+    b.jump("Products")?;
+    b.label("High")?;
+    b.buffer_write_and_inc(rc, high)?;
+    b.label("Products")?;
+    let mut products = Vec::with_capacity(8);
+    for (a, c) in [([r0, r1], [x0, x1]), ([n0, n1], [k0, k1])] {
+        for l in a {
+            for r in c {
+                products.push(inverse_product(&mut b, l, r, None)?);
+            }
+        }
+    }
+    let [p, q, r, s, t, u, v, w] = products.as_slice() else {
+        return internal("inverse product count");
+    };
+    let first = temp_op(&mut b, Add, t[3], one)?;
+    let delta = temp_op(&mut b, Sub, first, p[3])?;
+    let carry = temp_op(&mut b, Div, delta, radix)?;
+    b.assert_bin_op(carry, Mul, carry, carry)?;
+    let carry = carry_column(&mut b, rc, radix, carry, [t[2], u[3], v[3]], [p[2], q[3], r[3]])?;
+    let carry = carry_column(&mut b, rc, radix, carry, [u[2], v[2], w[3]], [r[2], q[2], s[3]])?;
+    b.assert_bin_op(s[2], Add, w[2], carry)?;
+    b.jump("Done")?;
+
+    b.label("Factor")?;
+    for limb in [g0, g1, r0, r1, k0, k1] {
+        b.buffer_write_and_inc(rc, limb)?;
+    }
+    let nonunit = b.tempvar();
+    b.jump_nz(g1, "Cofactors")?;
+    b.assert_bin_op(nonunit, Sub, g0, one)?;
+    b.jump_nz(nonunit, "Cofactors")?;
+    b.assert_eq(n1, zero)?;
+    b.assert_eq(n0, one)?;
+    b.label("Cofactors")?;
+    let gs = inverse_product(&mut b, g0, r0, Some(x0))?;
+    let gt = inverse_product(&mut b, g0, k0, Some(n0))?;
+    let [sx, tx, small] = std::array::from_fn(|_| b.tempvar());
+    let threshold = b.constant(BigInt::one() << 64);
+    b.jump_nz(g1, "LargeFactor")?;
+    for (g, a, c, label) in [(g0, r1, k1, "SmallLo"), (g1, r0, k0, "SmallHi")] {
+        if g == g1 {
+            b.label("LargeFactor")?;
+        }
+        b.assert_bin_op(sx, Mul, a, g)?;
+        b.assert_bin_op(tx, Mul, c, g)?;
+        if g == g1 {
+            b.assert_eq(r1, zero)?;
+            b.assert_eq(k1, zero)?;
+        }
+        let test = b.tempvar();
+        b.hint("TestLessThan", &[("lhs", g), ("rhs", threshold)], &[("dst", test)])?;
+        b.jump_nz(test, label)?;
+        b.assert_bin_op(small, Add, a, c)?;
+        b.jump("Bound")?;
+        b.label(label)?;
+        b.assert_eq(small, g)?;
+        if g == g0 {
+            b.jump("Bound")?;
+        }
+    }
+    b.label("Bound")?;
+    let shift = b.constant(u128_bound() - (BigInt::one() << 65));
+    let shifted = temp_op(&mut b, Add, small, shift)?;
+    b.buffer_write_and_inc(rc, shifted)?;
+    b.assert_bin_op(x1, Add, sx, gs[2])?;
+    b.assert_bin_op(n1, Add, tx, gt[2])?;
+    b.jump("Failure")?;
+    b.label("Done")?;
+    let mut success = vec![vec![rc], vec![r0, r1]];
+    success.extend(products.into_iter().map(Vec::from));
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", success, None),
+            (
+                "Failure",
+                vec![vec![rc], gs.to_vec(), gt.to_vec()],
+                Some(non_fallthrough_target(ctx)?),
+            ),
         ],
     )
 }
