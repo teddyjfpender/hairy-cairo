@@ -186,9 +186,59 @@ fn implementation(types: &Types<'_>, libfunc: &ConcreteLibfuncLongId) -> Option<
     })
 }
 
+/// Validate the source-level provenance of a legacy empty match.
+fn empty_arm(program: &Program, idx: usize) -> Option<bool> {
+    use cairo_lang_sierra::program::BranchTarget;
+    let entries = program.funcs.iter().map(|f| f.entry_point.0);
+    let edges = program.statements.iter().enumerate().flat_map(|(i, s)| {
+        let branches = match s {
+            Statement::Invocation(inv) => inv.branches.as_slice(),
+            Statement::Return(_) => &[],
+        };
+        branches.iter().enumerate().map(move |(k, b)| {
+            (
+                i,
+                k,
+                match b.target {
+                    BranchTarget::Fallthrough => i + 1,
+                    BranchTarget::Statement(StatementIdx(j)) => j,
+                },
+            )
+        })
+    });
+    let (parent, arm) = hc_core::claims::empty_path(idx, entries, edges)?;
+    let at = |i: usize| {
+        let Statement::Invocation(inv) = program.statements.get(i)? else { return None };
+        let long = &program.libfunc_declarations.iter().find(|d| d.id == inv.libfunc_id)?.long_id;
+        Some((inv, long.generic_id.0.as_str(), long.generic_args.as_slice()))
+    };
+    let (child, "enum_match", [GenericArg::Type(ty)]) = at(idx)? else { return None };
+    let (align, "branch_align", []) = at(idx.checked_sub(1)?)? else { return None };
+    let (outer, "enum_match", [GenericArg::Type(carrier)]) = at(parent)? else { return None };
+    let [next] = align.branches.as_slice() else { return None };
+    let long = &program.type_declarations.iter().find(|d| d.id == *carrier)?.long_id;
+    let [GenericArg::UserType(_), fields @ ..] = long.generic_args.as_slice() else { return None };
+    Some(
+        long.generic_id.0 == "Enum"
+            && child.args.len() == 1
+            && child.branches.is_empty()
+            && align.args.is_empty()
+            && matches!(next.target, BranchTarget::Fallthrough)
+            && next.results.is_empty()
+            && outer.args.len() == 1
+            && (1..=127).contains(&fields.len())
+            && fields.len() == outer.branches.len()
+            && matches!(fields.get(arm),Some(GenericArg::Type(field)) if field==ty)
+            && outer.branches.get(arm)?.results == child.args,
+    )
+}
+
 /// Supply consecutive fallthrough statements to the shared guarantee checker.
 fn paired(program: &Program, idx: usize, name: &str) -> bool {
     use hc_core::claims::Consumer;
+    if name == "enum_match_empty" {
+        return empty_arm(program, idx).unwrap_or(false);
+    }
     let at = |i: usize| {
         let Statement::Invocation(inv) = program.statements.get(i)? else { return None };
         let [br] = inv.branches.as_slice() else { return None };
@@ -385,6 +435,9 @@ fn registry_only(
         }
         "enumMatch" => {
             let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            if sizes.is_empty() {
+                return Some("enum_match_empty");
+            }
             if sizes.len() == 1 {
                 return Some("enum_match_single");
             }

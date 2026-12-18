@@ -175,6 +175,11 @@ registryOnly registry types costTable (LongId generic args) = do
       | ArgType t : _ <- args
       , Just sizes <- variants t ->
           claimIf (not (null sizes) && length sizes <= 127)
+    "enumMatch"
+      | generic == "enum_match"
+      , [ArgType t] <- args
+      , Just (LongId "Enum" [ArgUserType _]) <- Map.lookup t types ->
+          Just "enum_match_empty"
     "enumMatch" | ArgType t : _ <- args, Just [_] <- variants t -> Just "enum_match_single"
     "enumMatch" | ArgType t : _ <- args, Just [_, _] <- variants t -> Just (Text.pack name)
     "enumMatch"
@@ -451,6 +456,31 @@ v1CertificateFor target claims prog compiled = do
       Just (Invoke inv) | [BranchInfo Fallthrough ws] <- invBranches inv ->
         Just (inv, ws)
       _ -> Nothing
+    -- An empty legacy match must receive exactly one uninhabited
+    -- payload, by way of a single carrier arm and one alignment.
+    incoming i =
+      [ (parent, k, xs)
+      | (j, Invoke parent) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))
+      , (k, BranchInfo dest xs) <- zip [0 :: Int ..] (invBranches parent)
+      , (case dest of Fallthrough -> j + 1; ToStatement t -> t) == i
+      ]
+    emptyArm idx ty
+      | idx > 0
+      , all ((\entry -> entry /= idx && entry /= idx - 1) . fnEntry) (progFunctions prog)
+      , Just (Invoke child) <- statementAt prog idx
+      , [x] <- invArgs child
+      , null (invBranches child)
+      , Just (align, []) <- adjacent (idx - 1)
+      , null (invArgs align)
+      , Map.lookup (invLibfunc align) decls == Just (LongId "branch_align" [])
+      , [_] <- incoming idx
+      , [(parent, k, [y])] <- incoming (idx - 1)
+      , x == y && length (invArgs parent) == 1
+      , Just (LongId "enum_match" [ArgType carrier]) <- Map.lookup (invLibfunc parent) decls
+      , Just (LongId "Enum" (ArgUserType _ : fields)) <- Map.lookup carrier types
+      , length fields == length (invBranches parent) && length fields <= 127
+      , ArgType field : _ <- drop k fields = field == ty
+      | otherwise = False
     paired :: Int -> String -> Bool
     paired idx generic = case generic of
       "u128_guarantee_mul" -> check 2 1 False productVerifier
@@ -514,6 +544,9 @@ v1CertificateFor target claims prog compiled = do
     claim registry boxes idx long = case claims of
       Baseline -> implementationOf registry types long
       RegistryClaims
+        | LongId "enum_match" [ArgType t] <- long
+        , Just (LongId "Enum" [ArgUserType _]) <- Map.lookup t types
+        , not (emptyArm idx t) -> Nothing
         | not (paired idx (longGeneric long))
         , not (boxes && longGeneric long == "u128_to_u32_guarantees") -> Nothing
         | LongId "coupon_call" [ArgUserFunc _] <- long -> Just "coupon_call"

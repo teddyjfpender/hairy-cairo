@@ -343,6 +343,7 @@ lemmas =
   , ("enum_from_bounded_int", "HairyCairoSpec.Refine.indexEnumImpl_sound")
   , ("enum_init", "HairyCairoSpec.Refine.enumInitImpl_sound")
   , ("enum_match", "HairyCairoSpec.Refine.enumMatch2Impl_sound")
+  , ("enum_match_empty", "HairyCairoSpec.Refine.enumMatchZeroImpl_sound")
   , ("enum_match_long", "HairyCairoSpec.Refine.enumMatchNImpl_sound")
   , ("enum_match_single", "HairyCairoSpec.Refine.enumMatchOneImpl_sound")
   , ("enum_match_v2", "HairyCairoSpec.Refine.enumV2Impl_sound")
