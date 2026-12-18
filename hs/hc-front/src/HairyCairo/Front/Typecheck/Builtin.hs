@@ -3,7 +3,6 @@
 -- the target of Into/TryInto can be fixed by uses several statements later.
 module HairyCairo.Front.Typecheck.Builtin (builtin, intrinsic, mutableRef, borrow) where
 
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -12,16 +11,11 @@ import HairyCairo.Front.Resolve (itemScope)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
+import HairyCairo.Front.Typecheck.Projection (mutableRef)
 import HairyCairo.Front.Types
 
 intrinsic :: Span -> Text -> Ty -> [Expr] -> Expr
 intrinsic sp op ty = Expr ty sp . EIntrinsic op []
-
-mutableRef :: Env -> Expr -> TC Expr
-mutableRef env e = case exprKind e of
-  ERef _ -> pure e
-  EVar v | any (\(Binding w _ mut) -> w == v && mut) (Map.elems (locals env)) -> pure e {exprKind = ERef v}
-  _ -> semError (exprSpan e) "expected a mutable local for a ref parameter"
 
 borrow :: Expr -> Expr
 borrow e = Expr (TySnapshot (exprTy e)) (exprSpan e) (ESnapshot e)

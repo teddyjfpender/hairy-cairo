@@ -43,6 +43,7 @@ library
     HairyCairo.Front.Typecheck.Infer
     HairyCairo.Front.Typecheck.Pattern
     HairyCairo.Front.Typecheck.Traits
+    HairyCairo.Front.Typecheck.Projection
     HairyCairo.Front.Typecheck.Builtin
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower

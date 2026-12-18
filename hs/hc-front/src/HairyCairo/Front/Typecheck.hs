@@ -19,6 +19,7 @@ import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Pattern
+import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
@@ -42,7 +43,7 @@ checkFunction table prog q args = runTC $ do
       forM_ obs $ \(Obligation s trait ts) -> do
         _ <- Traits.selectImpl prog env' s trait ts
         pure ()
-      closed <- finish e
+      closed <- finish prog e
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       pure (FnDecl (instantiate q args) [] [] ps' ret' [] (S.fnNoPanic fn) closed)
@@ -56,10 +57,10 @@ checkFunction table prog q args = runTC $ do
 
 -- | Substitute solved inference variables everywhere, including the generic
 -- arguments recorded at calls. No defaulting occurs during code generation.
-finish :: Expr -> TC Expr
-finish (Expr ty s kind) = do
+finish :: Program -> Expr -> TC Expr
+finish prog (Expr ty s kind) = do
   t <- close s ty
-  let rec = finish
+  let rec = finish prog
       args = mapArgsM (close s)
   e <- case kind of
     ELet p a b -> ELet p <$> rec a <*> rec b
@@ -88,7 +89,7 @@ finish (Expr ty s kind) = do
       pure (EDesnap a)
     EPanic x -> EPanic <$> rec x
     _ -> pure kind
-  pure (Expr t s e)
+  pure (Projection.readField prog (Expr t s e))
 
 empty :: Span -> Expr
 empty s = Expr unit s (ETuple [])
@@ -211,13 +212,7 @@ expression env raw = case raw of
     a <- rec lhs
     b <- rec rhs
     case lookup op assignments of
-      Just operator -> do
-        ref <- mutableRef env a
-        val <- maybe (pure b) (\bin -> binary s bin a b) operator
-        unify s (exprTy val) (exprTy a)
-        case exprKind ref of
-          ERef v -> pure (Expr unit s (EAssign v val))
-          _ -> semError s "invalid assignment"
+      Just operator -> Projection.assign env s a b (binary s <$> operator)
       Nothing -> binary s op a b
   S.ETuple _ xs -> do
     es <- traverse rec xs
@@ -345,7 +340,7 @@ call env sp receiver path raw = do
         Just def@(Definition _ S.ItemFunction{} _) -> Just def
         Just def@(Definition _ S.ItemExternFunction{} _) -> Just def
         _ -> Nothing
-  case (receiver, S.pathIdents path, Map.lookup n (closures env)) of
+  invocation <- case (receiver, S.pathIdents path, Map.lookup n (closures env)) of
     (Nothing, [_], Just (Closure ps ret body captured)) -> do
       unless (length ps == length es) (semError sp "closure argument count mismatch")
       (env', bindings) <- foldM (\(ctx, acc) (S.Param s mods name ann, x) -> do
@@ -366,6 +361,7 @@ call env sp receiver path raw = do
             Nothing -> Traits.dispatch env sp q (isJust receiver)
               (\name def -> apply env sp name def path raw (isJust receiver) args)
               (builtin env sp q explicit args)
+  Projection.projectCall env invocation
 
 apply :: Env -> Span -> QualName -> Definition -> S.Path Span -> [S.Arg Span] -> Bool -> [Expr] -> TC Expr
 apply env sp q (Definition ns item _) path raw method args = do
@@ -392,7 +388,7 @@ apply env sp q (Definition ns item _) path raw method args = do
         actual <- walk (exprTy x)
         isSelf <- pure (method && S.identText name == "self")
         let byRef = S.ModRef `elem` mods
-            hasRef = case exprKind x of ERef _ -> True; _ -> False
+            hasRef = Projection.isReference x
         case () of
           _ | byRef && (hasRef || isSelf) -> unify sp actual t >> mutableRef env x
             | byRef || hasRef -> semError sp "incorrect ref modifier"
