@@ -223,7 +223,7 @@ def checkO2 (oldJ newJ certJ : Json) : Except String String := do
   unless fmt == "hc-cert/casm-o2/v0" do throw s!"format {fmt}, expected hc-cert/casm-o2/v0"
   let oldDoc ← parseDoc oldJ
   let newDoc ← parseDoc newJ
-  unless oldDoc.fns.map (·.name) == newDoc.fns.map (·.name) do throw "the function lists differ"
+  sameFunctions oldDoc newDoc
   let pcMap ← (← certJ.getObjValAs? (Array Json) "pc_map").toList.mapM fun p => do
     match ← p.getArr? with
     | #[a, b] => pure (← a.getNat?, ← b.getNat?)
@@ -233,6 +233,7 @@ def checkO2 (oldJ newJ certJ : Json) : Except String String := do
       pure (some (← l.getObjValAs? String "function", ← l.getObjVal? "witness"))
     else pure none
   let rewritten := loops.map (·.1)
+  unless rewritten.eraseDups == rewritten do throw "duplicate rewritten function"
   -- OBL-O2-RELOC: every other function word for word
   for f in oldDoc.fns do
     unless rewritten.contains f.name do

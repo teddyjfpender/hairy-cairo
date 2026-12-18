@@ -19,4 +19,8 @@ except to mark them superseded.
 | [0011](0011-checked-quotients.md) | Checked quotients for deferred references | Proposed |
 | [0012](0012-partial-checks-and-gas.md) | Check partial bodies and solve the gas wallet from local costs | Proposed |
 | [0013](0013-libfunc-refinements.md) | Specialized libfunc refinements | Proposed |
-| [0014](0014-affine-power.md) | Checked binary powering for field loops | Proposed |
+| [0014](0014-affine-power.md) | Checked binary powering for field loops | Accepted |
+| [0016](0016-unmetered-gas-actions.md) | Gas observers under explicit unmetered verification | Accepted |
+| [0017](0017-unroll.md) | Unrolling unmetered loops that use builtins | Accepted |
+| [0018](0018-system-records.md) | Certify the caller side of Starknet System records | Proposed |
+| [0019](0019-optimizer-layout.md) | Validate the executable layout before lifting CASM | Accepted |

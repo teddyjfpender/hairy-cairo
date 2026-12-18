@@ -79,10 +79,11 @@ def checkSo (oldJ newJ certJ : Json) : Except String String := do
   unless fmt == "hc-cert/casm-superopt/v0" do throw s!"format {fmt}, expected hc-cert/casm-superopt/v0"
   let oldDoc ← parseDoc oldJ
   let newDoc ← parseDoc newJ
-  unless oldDoc.fns.map (·.name) == newDoc.fns.map (·.name) do throw "the function lists differ"
+  sameFunctions oldDoc newDoc
   let fns ← (← certJ.getObjValAs? (Array Json) "functions").toList.mapM fun f => do
     pure (← f.getObjValAs? String "function", f)
   let rewritten := fns.map (·.1)
+  unless rewritten.eraseDups == rewritten do throw "duplicate rewritten function"
   unless rewritten.eraseDups.length == rewritten.length do throw "a function is listed twice"
   for f in oldDoc.fns do
     unless rewritten.contains f.name do

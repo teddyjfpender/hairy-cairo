@@ -211,6 +211,45 @@ def check_unroll(bins, here, base, s, old, new, proof):
     return len(ns), count
 
 
+def check_layout(check, work):
+    # A direct transfer to zero is well formed. Converting a negative target
+    # with Int.toNat used to disguise it as the same instruction.
+    old, candidate, proof = [work / k for k in ("jump", "candidate", "identity")]
+    ins = {"pc": 0, "inc_ap": False, "hints": [], "text": "jmp rel 0",
+           "body": {"Jump": {"relative": True, "target": {"Immediate": "0x0"}}}}
+    fn = {"name": "test", "entry": 0, "params": 0, "returns": 0}
+    doc = {"format": "o2-casm/v0", "producer": "test", "code_size": 2,
+           "functions": [fn], "instructions": [ins]}
+    old.write_text(json.dumps(doc))
+    proof.write_text(json.dumps({"format": "hc-cert/casm-o2/v0", "pc_map": [], "loops": []}))
+    run(check, "casm-o2", old, old, proof)
+    edits = [
+        lambda d: d.update(code_size=3),
+        lambda d: d["instructions"][0].update(pc=1),
+        lambda d: d["functions"][0].update(entry=1),
+        lambda d: d["functions"].append(fn),
+        lambda d: d["functions"][0].update(returns=1),
+    ]
+    for target in ("-0x1", "0x1", "0x2"):
+        edits.append(lambda d, t=target: d["instructions"][0]["body"]["Jump"]["target"].update(Immediate=t))
+    for edit in edits:
+        changed = deepcopy(doc)
+        edit(changed)
+        candidate.write_text(json.dumps(changed))
+        run(check, "casm-o2", old, candidate, proof, expect=1)
+
+    case = work / "fib"
+    first = json.loads((case / "o1").read_bytes())
+    first["functions"][0]["params"] += 1
+    candidate.write_text(json.dumps(first))
+    run(check, "o1-loop", case / "orig", candidate, expect=1)
+    cert = json.loads((case / "o2.cert").read_bytes())
+    cert["loops"] += cert["loops"]
+    candidate.write_text(json.dumps(cert))
+    run(check, "casm-o2", case / "o1", case / "o2", candidate, expect=1)
+    print(f"optimizer layout: {len(edits) + 2} mutations rejected")
+
+
 def evaluate(bins, tmp, name):
     oracle, vm, check, opt, o2, power, unroll = bins
     here = tmp / name
@@ -286,6 +325,7 @@ def main():
     names = [*HOLDOUTS, "fib", "felt_loop", "pedersen_chain", "poseidon_chain"]
     with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(4) as pool:
         counts = [sum(xs) for xs in zip(*pool.map(lambda name: evaluate(bins, Path(tmp), name), names))]
+        check_layout(bins[2], Path(tmp))
         print(f"power: {counts[0]} differential VM runs, {counts[1]} full-width checks, "
               f"{counts[2]} mutations rejected, 3 unsupported loops refused")
         print(f"unroll: {counts[3]} VM comparisons including builtin counts, "

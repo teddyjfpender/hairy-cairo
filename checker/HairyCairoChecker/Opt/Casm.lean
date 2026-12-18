@@ -204,21 +204,6 @@ def parseIns (j : Json) : Except String Ins := do
     | _ => pure ()
   pure { body, incAp, hints := (← j.getObjValAs? (Array Json) "hints").toList }
 
-/-- An `o2-casm/v0` document. -/
-def parseDoc (j : Json) : Except String Doc := do
-  let fmt ← j.getObjValAs? String "format"
-  unless fmt == "o2-casm/v0" do throw s!"format {fmt}, expected o2-casm/v0"
-  let fns ← (← j.getObjValAs? (Array Json) "functions").toList.mapM fun f => do
-    pure { name := ← f.getObjValAs? String "name", entry := ← f.getObjValAs? Nat "entry",
-           params := ← f.getObjValAs? Nat "params", returns := ← f.getObjValAs? Nat "returns" : Fn }
-  let ins ← (← j.getObjValAs? (Array Json) "instructions").toList.mapM parseIns
-  let mut pc := 0
-  let mut code : Array (Nat × Ins) := #[]
-  for i in ins do
-    code := code.push (pc, i)
-    pc := pc + i.size
-  pure { fns, code, size := pc }
-
 /-- The instruction at a pc (binary search over the ordered code). -/
 def Doc.at? (d : Doc) (pc : Nat) : Option Ins :=
   let rec go (lo hi : Nat) (fuel : Nat) : Option Ins :=
@@ -233,6 +218,51 @@ def Doc.at? (d : Doc) (pc : Nat) : Option Ins :=
         | none => none
       else none
   go 0 d.code.size 64
+
+/-- An `o2-casm/v0` document. -/
+def parseDoc (j : Json) : Except String Doc := do
+  let fmt ← j.getObjValAs? String "format"
+  unless fmt == "o2-casm/v0" do throw s!"format {fmt}, expected o2-casm/v0"
+  let fns ← (← j.getObjValAs? (Array Json) "functions").toList.mapM fun f => do
+    pure { name := ← f.getObjValAs? String "name", entry := ← f.getObjValAs? Nat "entry",
+           params := ← f.getObjValAs? Nat "params", returns := ← f.getObjValAs? Nat "returns" : Fn }
+  let rows ← j.getObjValAs? (Array Json) "instructions"
+  let mut pc := 0
+  let mut code : Array (Nat × Ins) := #[]
+  for row in rows do
+    unless (← row.getObjValAs? Nat "pc") == pc do throw s!"bad program counter at {pc}"
+    let i ← parseIns row
+    code := code.push (pc, i)
+    pc := pc + i.size
+  unless (← j.getObjValAs? Nat "code_size") == pc do throw "code size differs"
+  let d : Doc := { fns, code, size := pc }
+  let names := d.fns.map (·.name)
+  let entries := d.fns.map (·.entry)
+  unless names.eraseDups == names && entries.eraseDups == entries && entries.contains 0 do
+    throw "duplicate name, duplicate entry or missing initial function"
+  for entry in entries do
+    unless (d.at? entry).isSome do throw s!"invalid function entry {entry}"
+  -- The executor converts relative targets to Nat. Check the signed sum first,
+  -- so a negative target cannot alias the entry at zero. Calls may refer to
+  -- the return instruction in the runner's builtin-cost footer.
+  for (addr, i) in d.code do
+    let validate := fun (k : Int) (footer : Bool) => do
+      let target := (addr : Int) + k
+      unless 0 ≤ target &&
+          ((footer && target == (d.size : Int)) || (d.at? target.toNat).isSome) do
+        throw s!"invalid relative target {target} at {addr}"
+    match i.body with
+    | .jump (.imm k) true | .jnz (.imm k) _ => validate k false
+    | .call (.imm k) true => validate k true
+    | _ => pure ()
+  pure d
+
+/-- Rewriting may shift entries. Signatures and both orders must agree. -/
+def sameFunctions (a b : Doc) : Except String Unit := do
+  let signatures := fun (d : Doc) => d.fns.map (fun f => (f.name, f.params, f.returns))
+  let order := fun (d : Doc) => (d.fns.mergeSort (fun f g => f.entry ≤ g.entry)).map (·.name)
+  unless signatures a == signatures b && order a == order b do
+    throw "function order or signature changed"
 
 /-- The function whose entry is `pc`. -/
 def Doc.fnAt? (d : Doc) (pc : Nat) : Option Fn := d.fns.find? (·.entry == pc)

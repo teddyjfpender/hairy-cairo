@@ -81,7 +81,7 @@ def checkOneO1 (baseDoc o1Doc : Doc) (f : Fn) (h : Nat) : Except String String :
 def checkO1 (baseJ o1J : Json) : Except String String := do
   let baseDoc ← parseDoc baseJ
   let o1Doc ← parseDoc o1J
-  unless baseDoc.fns.map (·.name) == o1Doc.fns.map (·.name) do throw "the function lists differ"
+  sameFunctions baseDoc o1Doc
   let mut lines : List String := []
   let mut loops := 0
   for f in o1Doc.fns do

@@ -49,13 +49,6 @@ private def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
 private def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) : Except String Unit := do
   if let .ok gas := j.getObjVal? "gas" then
     unless gas == Lean.toJson false do throw "metered CASM or invalid gas flag"
-  let names := d.fns.map (·.name)
-  let entries := d.fns.map (·.entry)
-  unless names.eraseDups == names && entries.eraseDups == entries && entries.contains 0 do
-    throw "duplicate name, duplicate entry or missing initial function"
-  unless (← j.getObjValAs? Nat "code_size") == d.size do throw "code size differs"
-  for (row,(pc,_)) in (← j.getObjValAs? (Array Json) "instructions").toList.zip d.code.toList do
-    unless (← row.getObjValAs? Nat "pc") == pc do throw "bad program counter"
   let funcs ← s.getObjValAs? (Array Json) "funcs"
   unless funcs.size == d.fns.length && p.funcs.length == d.fns.length do throw "function count differs"
   let rows ← j.getObjValAs? (Array Json) "functions"
@@ -79,8 +72,7 @@ def check (fmt : String) (rule : V1.Sierra → Nat → Fn → List Ins → List 
   let b ← parseDoc new
   validateDoc p s old a
   validateDoc p s new b
-  let order := fun (d : Doc) => (d.fns.mergeSort (fun f g => f.entry ≤ g.entry)).map (·.name)
-  unless order a == order b do throw "physical function order changed"
+  sameFunctions a b
   let loops ← (← cert.getObjValAs? (Array Json) "loops").toList.mapM fun j => do
     pure (← j.getObjValAs? String "function", j)
   let changed := loops.map (·.1)
@@ -88,8 +80,6 @@ def check (fmt : String) (rule : V1.Sierra → Nat → Fn → List Ins → List 
       changed.all (fun name => (a.fnNamed? name).isSome) do throw "empty, duplicate or unknown rewrite target"
   let rows ← old.getObjValAs? (Array Json) "functions"
   for ((f,g),row) in (a.fns.zip b.fns).zip rows.toList do
-    unless f.name == g.name && f.params == g.params && f.returns == g.returns do
-      throw "signature or function order changed"
     match loops.lookup f.name with
     | some witness =>
       (rule p (← row.getObjValAs? Nat "entry_statement") f ((block a f).map (·.2)) ((block b g).map (·.2)) witness).mapError
