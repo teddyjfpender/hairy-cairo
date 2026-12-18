@@ -14,12 +14,16 @@ namespace HairyCairoSpec.Verify.Falcon.Account
 
 /-- The selected signature interface. -/
 inductive Mode where
+  /-- Check the direct signature encoding. -/
   | direct
+  /-- Check the signature with its auxiliary witness. -/
   | hinted
 
 /-- The length and addressable word slots of the public-key vector. -/
 structure Storage where
+  /-- Number of live words in the vector. -/
   size : Nat
+  /-- Storage contents by index, including slots past the live prefix. -/
   cell : Nat → Felt
 
 /-- Reads from zero through the last live index. -/
@@ -59,7 +63,9 @@ def accepts : Mode → Felt → List Felt → List Felt → Prop
 /-- The array-returning query and the three transaction entry points have
 different failure conventions. Both successful cases return the short string VALID. -/
 inductive Result where
+  /-- Successful return from an entry point, including a negative query result. -/
   | returned (value : Felt)
+  /-- A transaction entry point rejects the signature. -/
   | invalidSignature
 
 /-- The public felt encoding of VALID. -/
@@ -100,21 +106,30 @@ theorem failure (v : Mode) (s : Storage) (query : Bool) (hash : Felt) (sig : Lis
 /-- The caller-supplied hash functions are shared between the two account
 variants. Their cryptographic properties are immaterial to the simulation. -/
 structure Domain where
+  /-- Contract address used for self calls and acceptance messages. -/
   address : Felt
+  /-- Compute the identifier recorded for a stored public key. -/
   guid : List Felt → Felt
+  /-- Bind the address and current key identifier to the acceptance message. -/
   acceptanceHash : Felt → Felt → Felt
 
+/-- Message the incoming key must authorize for the current account state. -/
 def message (d : Domain) (s : Storage) : Felt := d.acceptanceHash d.address (d.guid (read s))
 
+/-- Owner changes observed by a caller. -/
 inductive Event where
+  /-- A key with this identifier became the owner. -/
   | added (guid : Felt)
+  /-- A key with this identifier ceased to be the owner. -/
   | removed (guid : Felt)
 
 /-- Successful initialization and public-key changes. The trace lists the
 oldest event first. Every new owner signs the hash bound to the current key. -/
 inductive History (d : Domain) (v : Mode) : Storage → List Event → Prop
+  /-- Initialize empty storage and announce the first key. -/
   | install {s key} : s.size = 0 → guard v key = true →
       History d v (write s key) [.added (d.guid key)]
+  /-- Replace the key after a self call with a valid acceptance signature. -/
   | rotate {s log caller key sig} :
       History d v s log → caller = d.address → guard v key = true →
       accepts v (message d s) key sig → s.size = key.length →

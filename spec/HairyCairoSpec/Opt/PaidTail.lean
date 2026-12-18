@@ -25,7 +25,9 @@ abbrev Args := List HairyCairoSpec.Sierra.Value
 
 /-- A store for each argument, in order. -/
 inductive Copy : Args → Args → Prop
+  /-- There is nothing to store for the empty tuple. -/
   | nil : Copy [] []
+  /-- Store one argument and copy the suffix in order. -/
   | step {x y xs ys} : DivisorSharing.Stores 1 x y → Copy xs ys → Copy (x :: xs) (y :: ys)
 
 theorem copied (xs ys : Args) : Copy xs ys ↔ xs = ys := by
@@ -49,6 +51,7 @@ result or supplies invariant and changing arguments to the next iteration. -/
 abbrev Body (W E R : Type) :=
   Args → State W → Bool → List E → Sum R (Args × State W) → Prop
 
+/-- Input state, withdrawal result and observed events for each iteration. -/
 abbrev History (W E : Type) := List (State W × Bool × List E)
 
 /-- A property of all paths to the recursive call, including exceptional paths. -/
@@ -59,8 +62,10 @@ def Stable (body : Body W E R) : Prop :=
 result without consuming it or performing any further effects. -/
 inductive Calls (body : Body W E R) (pay : State W → Bool) :
     Args → State W → History W E → R → Prop
+  /-- Return directly from the final invocation. -/
   | done {i s events r} : body i s (pay s) events (.inl r) →
       Calls body pay i s [(s, pay s, events)] r
+  /-- Copy both sets of arguments into a new frame and return its result. -/
   | recur {i s events j t fresh args rest r} :
       body i s (pay s) events (.inr (j,t)) → Copy j fresh → Copy t.1 args →
       Calls body pay fresh (args,t.2) rest r →
@@ -70,8 +75,10 @@ inductive Calls (body : Body W E R) (pay : State W → Bool) :
 are written before control returns to the withdrawal. -/
 inductive Backedges (body : Body W E R) (pay : State W → Bool) (i : Args) :
     State W → History W E → R → Prop
+  /-- Exit the loop with the observed result. -/
   | done {s events r} : body i s (pay s) events (.inl r) →
       Backedges body pay i s [(s, pay s, events)] r
+  /-- Retain the invariant and pass the updated arguments to the next iteration. -/
   | again {s events j t args rest r} :
       body i s (pay s) events (.inr (j,t)) → Copy t.1 args →
       Backedges body pay i (args,t.2) rest r →
