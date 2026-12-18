@@ -161,7 +161,7 @@ effects e = case exprKind e of
           <> [Named "Bitwise" | op == "u128_byte_reverse" || (ty /= bool && op `elem` ["and","or","xor"])]
           <> [Named "Pedersen" | op `elem` ["pedersen","pedersen_update"]]
           <> [Named "Poseidon" | op `elem` ["hades","poseidon_hash_span","poseidon_update","poseidon_finalize"]]
-          <> [Named "System" | syscall]
+          <> [Named "System" | syscall || op == "require_system"]
           <> [Named "RangeCheck96" | op `elem` ["circuit_start","circuit_eval","circuit_output"]]
           <> [Named "AddMod" | op == "circuit_eval"]
           <> [Named "MulMod" | op == "circuit_eval"]

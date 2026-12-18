@@ -395,6 +395,10 @@ builtinCall method env sp q raw args = do
     ("panic_with_felt252", _) -> exact "panic_with_felt252" [felt] never
     ("unsafe_panic", _) -> exact "unsafe_panic" [] never
     ("revoke_ap_tracking", _) -> exact "revoke_ap_tracking" [] unit
+    ("require_implicit", []) | q == QualName ["core","internal","require_implicit"], [arg] <- raw -> do
+      ty <- parseType env arg
+      if ty == Named "System" then typed "require_system" unit
+        else outside sp ("required implicit " <> tyName ty)
     ("print", _) -> exact "print" [array felt] unit
     ("trace", []) | [k] <- raw -> do
       i <- constInteger env k

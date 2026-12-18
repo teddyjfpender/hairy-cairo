@@ -221,6 +221,11 @@ shape types = \case
   TyFixedArray t n | n >= 0 && n <= 32767 -> Just (False, fields (replicate (fromInteger n) t))
   TySnapshot t -> fmap (map (fmap TySnapshot)) <$> shape types t
   TyCon (QualName ["core","gas","BuiltinCosts"]) [] -> Just (False, [])
+  TyCon (QualName ["core","starknet","storage","storage_base","StorageBase"]) [_] ->
+    Just (False, [("__base_address__",felt)])
+  TyCon (QualName ["core","starknet","storage","StoragePath"]) [_] ->
+    Just (False, [("__hash_state__",TyCon (QualName ["core","pedersen","HashState"]) [])])
+  TyCon (QualName ["core","pedersen","HashState"]) [] -> Just (False, [("state",felt)])
   Named "u256" -> Just (False, [("low", uint 128), ("high", uint 128)])
   Named "u384" -> Just (False, [("limb" <> decimal k, u96) | k <- [0 .. 3 :: Int]])
   App "CircuitElement" _ -> Just (False, [])
@@ -319,6 +324,9 @@ meets ds program = go Set.empty
                   Just args -> all (\(name,ty) -> nested name (substitute args ty)) constraints
            in case t of
               TySnapshot x -> tr `elem` ["Copy", "Drop"] || (tr == "PartialEq" && rec x)
+              TyCon (QualName ("core":"starknet":"storage":ns)) _ | Just _ <- program ->
+                ns `elem` [["storage_base","StorageBase"],["StoragePath"],["StoragePointer"],["StoragePointer0Offset"],
+                            ["storage_base","FlattenedStorage"]] && tr `elem` ["Copy","Drop"]
               App "Array" x -> tr `elem` ["Drop","PartialEq"] && rec x
               App "Box" x -> rec x
               App "Nullable" x -> rec x

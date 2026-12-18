@@ -752,6 +752,7 @@ intrinsic op gs t raw xs = do
             enum t 0 payload
       split [gas, Named "System"] (plain lib) xs
         [(outs, success),([err], \vs -> do [reason] <- pure vs; enum t 1 reason)]
+    ("require_system",_,[]) -> unitValue
     ("pedersen",_,_) -> oneEffect [Named "Pedersen"] "pedersen"
     ("hades",TyTuple ts,_) -> effect [Named "Poseidon"] (plain "hades_permutation") xs ts >>= construct t
     ("MAX",_,[]) | Just (_,hi) <- integerRange t -> literalValue t hi

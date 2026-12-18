@@ -39,6 +39,7 @@ import HairyCairo.Front.Typecheck.Operator qualified as Operator
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Range qualified as Range
+import HairyCairo.Front.Typecheck.Storage qualified as Storage
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
@@ -344,9 +345,11 @@ expression env raw = case raw of
     let n = lastName (QualName (S.pathIdents path))
     Deref.implicit env s "field" receiver $ \x -> do
       fs <- productFields env s (exprTy x)
-      i <- maybe (semError s ("unknown field " <> n)) pure (findIndex ((== n) . fst) fs)
-      checkField env s (exprTy x) n
-      pure (Expr (snd (fs !! i)) s (EMember x i))
+      case findIndex ((== n) . fst) fs of
+        Nothing -> Storage.project env s x n
+        Just i -> do
+          checkField env s (exprTy x) n
+          pure (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
@@ -516,7 +519,8 @@ call env sp receiver path raw = do
                         | isJust receiver && n `elem` ["eq","ne","lt","le","gt","ge"] =
                             semError sp ("comparison function " <> n <> " has no self parameter")
                         | otherwise = Range.dispatch env sp q (isJust receiver) path raw args >>= maybe known pure
-                      known = do
+                      known = Storage.dispatch env sp q (isJust receiver) path raw args >>= maybe standard pure
+                      standard = do
                         (target,explicit,adjusted) <- Signature.arguments env sp (isJust receiver) q path raw args
                         builtinCall (isJust receiver) env sp target explicit adjusted `catchError` \err -> case err of
                             FrontError "FE-SEM-0" _ detail

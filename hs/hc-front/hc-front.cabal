@@ -70,6 +70,7 @@ library
     HairyCairo.Front.Typecheck.Operator
     HairyCairo.Front.Typecheck.DerivedEq
     HairyCairo.Front.Typecheck.Range
+    HairyCairo.Front.Typecheck.Storage
     HairyCairo.Front.Typecheck.Iterator
     HairyCairo.Front.Typecheck.Iterator.Core
     HairyCairo.Front.Typecheck.Iterator.Protocol
