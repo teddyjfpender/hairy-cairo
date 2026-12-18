@@ -47,6 +47,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Words
 import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
@@ -60,6 +61,7 @@ import HairyCairoSpec.Refine.Libfuncs.Tuples
 import HairyCairoSpec.Refine.Libfuncs.Index
 import HairyCairoSpec.Refine.Libfuncs.Guarantee
 import HairyCairoSpec.Refine.Deferred
+import HairyCairoSpec.Refine.Chain
 import HairyCairoSpec.Refine.Libfuncs.System
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.FromFelt
@@ -85,5 +87,6 @@ import HairyCairoSpec.Opt.Loop
 import HairyCairoSpec.Opt.Rules
 import HairyCairoSpec.Opt.Power
 import HairyCairoSpec.Opt.Fold
+import HairyCairoSpec.Opt.Product
 import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Gas.Cost

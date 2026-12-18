@@ -2,6 +2,7 @@ import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
 import HairyCairoSpec.Refine.Glue
+import HairyCairoSpec.Refine.Chain
 
 /-! # Checking a `sierra-casm` certificate: the glue between proved statements
 
@@ -85,6 +86,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .wordWitness => "u128_to_u32_guarantees"
   | .doubleRoot => "u256_sqrt"
   | .byteReverse => "u128_byte_reverse"
   | .boxedEnum _ _ => "enum_boxed_match"
@@ -264,7 +266,7 @@ structure Report where
 /-- An additional assumption or a restriction on what the refinement establishes.
 Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
-  | .mulWitness => some "deferred"
+  | .mulWitness | .wordWitness => some "deferred"
   | .syscallFrame _ => some "external_system"
   | .builtin _ | .byteReverse => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
@@ -316,21 +318,55 @@ def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × Li
   let impl ← p.implFor decl (metaCtx md i)
   pure (impl, args, brs)
 
-/-- A multiplication witness exposed by the program. -/
-def mulAt (p : Sierra) (md : Meta) (i : Nat) : Option (List Nat × List SBranch) :=
+/-- Producers whose arithmetic depends on a subsequent sequence of checks. -/
+def deferredAt (p : Sierra) (md : Meta) (i : Nat) :
+    Option (Deferred × List Nat × List SBranch) :=
   match sourceAt p md i with
-  | some (.mulWitness, args, brs) => some (args, brs)
+  | some (.mulWitness, args, brs) => some (productDeferred, args, brs)
+  | some (.wordWitness, args, brs) => some (wordDeferred, args, brs)
   | _ => none
 
-/-- The very next invocation must check the exact last result. Neither
-a claim name nor the presence of some verifier elsewhere is sufficient. -/
-def pairedAt (p : Sierra) (md : Meta) (i : Nat) : Bool :=
-  match mulAt p md i with
+/-- Exactly the verifier for this kind of token. -/
+def consumerFor : TokenKind → Impl
+  | .product => .verifyMul
+  | .word => .verifyU32
+
+/-- Check the next sequence of consumers against the exact token ids.
+No argument consumption or result binding can shadow a pending token. -/
+def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind) :
+    Nat → List Nat → Bool
+  | _, [] => true
+  | i, t :: rest =>
+    match sourceAt p md i with
+    | some (impl, [r, arg], [⟨none, [w]⟩]) =>
+      impl == consumerFor k && arg == t && [w, r, t].all (fun x => !rest.contains x) &&
+        mark i impl && chainAt p md mark k (i+1) rest
+    | _ => false
+
+/-- A division can immediately discard its unused quotient or remainder. -/
+def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
+    (k : TokenKind) (i : Nat) (ts : List Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.drop, [x], [⟨none, []⟩]) =>
+    !ts.contains x && mark i .drop && chainAt p md mark k (i+1) ts
+  | _ => false
+
+/-- Source-level shape and variable checks. A partial certificate must
+also mark each required statement as certified. -/
+def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Nat) : Bool :=
+  match deferredAt p md i with
   | none => true
-  | some (_, brs) =>
-    match brs, sourceAt p md (i+1) with
-    | [⟨none, [_, _, token]⟩], some (.verifyMul, [_, arg], _) => token == arg
-    | _, _ => false
+  | some (d, _, [⟨none, xs⟩]) =>
+    let ids := xs.drop d.offset
+    let ts := if d.back then ids.reverse else ids
+    xs.length == d.offset + d.count && decide ids.Nodup &&
+      (chainAt p md mark d.kind (i+1) ts ||
+        d.discard && afterDrop p md mark d.kind (i+1) ts)
+  | _ => false
+
+/-- The kernel uses only the source and verifier metadata. -/
+def pairedAt (p : Sierra) (md : Meta) : Nat → Bool :=
+  pairedMarked p md (fun _ _ => true)
 
 /-- The context `Sierra.implFor` reads for statement `i`: layout from the artifact, gas from the
 metadata. -/
@@ -529,7 +565,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           | some impl => if cs.impl == "uncertified" && !cert.complete then none else some impl
           | none => none
         if impl?.isNone && available.isSome &&
-            (available != some .mulWitness || pairedAt p md i) then
+            pairedAt p md i then
           report := { report with unclaimed := report.unclaimed + 1 }
         match impl? with
         | none =>
@@ -550,10 +586,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           size := next - cs.pc
           report := { report with uncertified := report.uncertified ++ [(i, decl.generic)] }
         | some impl =>
-          if impl == .mulWitness then
-            unless pairedAt p md i &&
-                cert.stmts[i+1]?.any (·.impl == Impl.verifyMul.certName) do
-              throw s!"OBL-GLUE-HINT: statement {i} requires the next statement to verify its product"
+          unless pairedMarked p md (fun j op => cert.stmts[j]?.any (·.impl == op.certName)) i do
+            throw s!"OBL-GLUE-HINT: statement {i} requires its exact sequence of guarantee checks"
           unless cs.impl == impl.certName do
             throw s!"statement {i}: impl `{cs.impl}`, expected `{impl.certName}`"
           let jumpTo := sbranches.findSome? (·.target)

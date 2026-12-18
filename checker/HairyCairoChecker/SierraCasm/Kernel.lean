@@ -1,5 +1,4 @@
 import HairyCairoChecker.SierraCasm.Glue
-import HairyCairoSpec.Refine.Deferred
 import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
@@ -82,12 +81,12 @@ def meaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
     | none => none
   | none => none
 
-/-- The final Sierra relation has an exact product at every producer, even
-though its local machine-code proof initially allows arbitrary limbs. -/
+/-- The final Sierra relation includes the arithmetic result at every
+producer, even when its local proof requires deferred verifiers. -/
 def strictMeaning (p : Sierra) (md : Meta) (i : Nat) : Option PStmt :=
-  match mulAt p md i with
-  | some (args, brs) =>
-    some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs))
+  match deferredAt p md i with
+  | some (d, args, brs) =>
+    some (.invoke (fun _ => d.strong) args (branchTargets i brs))
   | none => meaning p md i
 
 theorem meaning_of_sourceAt {p : Sierra} {md : Meta} {i : Nat}
@@ -104,31 +103,59 @@ theorem meaning_of_sourceAt {p : Sierra} {md : Meta} {i : Nat}
     cases he
     simp only [meaning, hs, hd, hi]
 
+theorem meaning_of_deferredAt {p : Sierra} {md : Meta} {i : Nat}
+    {d : Deferred} {args : List Nat} {brs : List SBranch}
+    (h : deferredAt p md i = some (d, args, brs)) :
+    meaning p md i = some (.invoke (fun _ => d.weak) args (branchTargets i brs)) := by
+  unfold deferredAt at h
+  split at h
+  all_goals first | cases h; done | rename_i _ _ actual; cases h; exact meaning_of_sourceAt actual
+
+theorem consumerFor_sem (k : TokenKind) :
+    (consumerFor k).sem = fun _ => k.verifier := by cases k <;> rfl
+
+theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {i : Nat} {ts : List Nat}
+    (h : chainAt p md mark k i ts = true) : Chain.Checks (meaning p md) k i ts := by
+  induction ts generalizing i with
+  | nil => exact .done _
+  | cons t rest ih =>
+    rw [chainAt] at h
+    split at h
+    case h_2 => cases h
+    rename_i impl r arg w src
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, fresh⟩, _⟩, tail⟩ := h
+    have actual := meaning_of_sourceAt src
+    rw [consumerFor_sem] at actual
+    exact .step actual (by simpa [List.all_eq_true] using fresh) (ih tail)
+
+theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {i : Nat} {ts : List Nat}
+    (h : afterDrop p md mark k i ts = true) : Chain.Plan (meaning p md) k i ts := by
+  unfold afterDrop at h
+  split at h
+  case h_2 => cases h
+  rename_i x src
+  simp only [Bool.and_eq_true] at h
+  exact Or.inr ⟨x, by simpa using h.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
+
 theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     (h : pairedAt p md i = true) :
     StrengthensAt (meaning p md) (strictMeaning p md) i := by
-  unfold pairedAt at h
-  cases pair : mulAt p md i with
-  | none => exact Or.inl (by simp only [strictMeaning, pair])
-  | some witness =>
-    obtain ⟨args, brs⟩ := witness
-    have actual : sourceAt p md i = some (.mulWitness, args, brs) := by
-      unfold mulAt at pair
-      split at pair
-      · rename_i a b ha
-        cases pair
-        exact ha
-      · cases pair
-    simp only [pair] at h
-    split at h
-    case h_2 => cases h
-    rename_i h' l token rc arg bs next
-    have eq := eq_of_beq h
-    subst arg
-    exact strengthen_mul (args := args) (h := h') (l := l) (token := token)
-      (rc := rc) (brs := branchTargets (i+1) bs)
-      (meaning_of_sourceAt actual) (meaning_of_sourceAt next)
-      (by simp only [strictMeaning, pair]; rfl)
+  unfold pairedAt pairedMarked at h
+  split at h
+  · rename_i pair
+    exact Or.inl (by simp only [strictMeaning, pair])
+  · rename_i d args xs pair
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+    apply Chain.strengthen (d := d) (xs := xs) (args := args)
+      (meaning_of_deferredAt pair) h.1.2
+    · rcases h.2 with direct | ⟨_, drop⟩
+      · exact Or.inl (chainAt_sound direct)
+      · exact afterDrop_sound drop
+    · simp only [strictMeaning, pair]; rfl
+  · cases h
 
 /-- The implementation the checker builds from the artifact's layout means what `meaning` says. -/
 theorem meaning_of_instAt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {i : Nat}
@@ -954,7 +981,7 @@ theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
   by_cases hi : i < p.stmts.size
   · exact pairedAt_sound (h.1.1.1.1 i hi)
   · have empty : p.stmts[i]? = none := Array.getElem?_eq_none (by omega)
-    exact Or.inl (by simp [strictMeaning, mulAt, sourceAt, empty])
+    exact Or.inl (by simp [strictMeaning, deferredAt, sourceAt, empty])
 
 /-- The original whole-program theorem followed by discharge of all deferred
 checks. The strengthened semantics applies to both execution outcomes. -/

@@ -316,18 +316,33 @@ v1CertificateWith claims prog compiled = do
       ]
   where
     decls = Map.fromList [(ldId d, ldLong d) | d <- progLibfuncs prog]
-    -- Only the adjacent verifier can discharge this multiplication witness.
-    pairedMul idx = case (statementAt prog idx, statementAt prog (idx + 1)) of
-      (Just (Invoke producer), Just (Invoke consumer))
-        | [BranchInfo Fallthrough [_, _, token]] <- invBranches producer
-        , [_, arg] <- invArgs consumer
-        , token == arg ->
-            Map.lookup (invLibfunc consumer) decls == Just (LongId "u128_mul_guarantee_verify" [])
-      _ -> False
+    -- Every pending token must survive until its prescribed consumer.
+    adjacent i = case statementAt prog i of
+      Just (Invoke inv) | [BranchInfo Fallthrough ws] <- invBranches inv ->
+        Just (inv, ws)
+      _ -> Nothing
+    paired idx generic = case generic of
+      "u128_guarantee_mul" -> check 2 1 (LongId "u128_mul_guarantee_verify" [])
+      "u128_to_u32_guarantees" -> check 0 4
+        (LongId "bounded_int_guarantee_verify" [ArgValue 0, ArgValue (2 ^ (32 :: Int) - 1)])
+      _ -> True
+      where
+        check offset count verifier = case adjacent idx of
+          Just (_, xs) | length xs == offset + count ->
+            verify verifier (idx + 1) (drop offset xs)
+          _ -> False
+        verify _ _ [] = True
+        verify verifier i (t : rest) = case adjacent i of
+          Just (inv, [w])
+            | [r, arg] <- invArgs inv
+            , arg == t && all (`notElem` rest) [r, t, w]
+            , Map.lookup (invLibfunc inv) decls == Just verifier ->
+                verify verifier (i + 1) rest
+          _ -> False
     claim registry idx long = case claims of
       Baseline -> implementationOf registry prog long
       RegistryClaims
-        | longGeneric long == "u128_guarantee_mul" && not (pairedMul idx) -> Nothing
+        | not (paired idx (longGeneric long)) -> Nothing
         | otherwise -> maybe (registryOnly registry prog (costTable idx) long)
             Just (implementationOf registry prog long)
     -- The statement reads upstream's builtin cost table (a pre-cost token is charged).

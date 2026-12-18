@@ -247,6 +247,7 @@ families =
   , ("enum_boxed_match", "boxedEnum", "enum_boxed_match")
   , ("u128_byte_reverse", "noArgs", "u128_byte_reverse")
   , ("u256_sqrt", "noArgs", "u256_sqrt")
+  , ("u128_to_u32_guarantees", "noArgs", "u128_to_u32_guarantees")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -321,6 +322,7 @@ lemmas =
   , ("u128_mul_guarantee_verify", "HairyCairoSpec.Refine.verifyMulImpl_sound")
   , ("u128_overflowing_add", "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound")
   , ("u128_safe_divmod", "HairyCairoSpec.Refine.uint128DivmodImpl_sound")
+  , ("u128_to_u32_guarantees", "HairyCairoSpec.Refine.wordWitnessImpl_sound")
   , ("u128s_from_felt252", "HairyCairoSpec.Refine.uint128sFromFeltImpl_sound")
   , ("u256_is_zero", "HairyCairoSpec.Refine.doubleIsZeroImpl_sound")
   , ("u256_sqrt", "HairyCairoSpec.Refine.doubleRootImpl_sound")

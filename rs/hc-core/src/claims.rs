@@ -57,3 +57,42 @@ pub fn family(generic: &str) -> Option<(&'static str, &'static str)> {
 pub fn lemma(implementation: &str) -> Option<&'static str> {
     LEMMAS.iter().find(|(name, _)| *name == implementation).map(|(_, lemma)| *lemma)
 }
+
+/// A single-fallthrough statement that can discharge a pending guarantee.
+#[derive(Debug)]
+pub enum Consumer<'a, T> {
+    /// Range-check argument, guarantee, and range-check result.
+    Product(&'a T, &'a T, &'a T),
+    /// The analogous arguments for the zero-based u32 verifier.
+    Word(&'a T, &'a T, &'a T),
+}
+
+/// Apply the same ordered consumer and liveness checks as the Lean registry.
+/// The adapter supplies only single-fallthrough invocations. A consumer
+/// cannot consume or shadow any of the still-pending guarantees.
+pub fn paired<'a, T: Eq + 'a>(
+    name: &str,
+    results: Option<&'a [T]>,
+    mut step: impl FnMut(usize) -> Option<Consumer<'a, T>>,
+) -> bool {
+    let (offset, count, word) = match name {
+        "u128_guarantee_mul" => (2, 1, false),
+        "u128_to_u32_guarantees" => (0, 4, true),
+        _ => return true,
+    };
+    let Some(outputs) = results.filter(|xs| xs.len() == offset + count) else {
+        return false;
+    };
+    let tokens = &outputs[offset..];
+    for (index, token) in tokens.iter().enumerate() {
+        let (rc, arg, out) = match step(index + 1) {
+            Some(Consumer::Word(r, t, w)) if word => (r, t, w),
+            Some(Consumer::Product(r, t, w)) if !word => (r, t, w),
+            _ => return false,
+        };
+        if arg != token || [rc, arg, out].iter().any(|x| tokens[index + 1..].contains(x)) {
+            return false;
+        }
+    }
+    true
+}
