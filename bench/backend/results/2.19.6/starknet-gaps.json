@@ -1,0 +1,61 @@
+{
+  "libfuncs_coverage__libfuncs_coverage": {
+    "6178": "u256_guarantee_inv_mod_n",
+    "7352": "bounded_int_constrain",
+    "7362": "downcast",
+    "7398": "bounded_int_constrain",
+    "7511": "bounded_int_constrain",
+    "7521": "downcast",
+    "7557": "bounded_int_constrain",
+    "7670": "bounded_int_constrain",
+    "7680": "downcast",
+    "7716": "bounded_int_constrain",
+    "7829": "bounded_int_constrain",
+    "7839": "downcast",
+    "7875": "bounded_int_constrain",
+    "7988": "bounded_int_constrain",
+    "7997": "bounded_int_div_rem",
+    "7998": "downcast",
+    "8021": "bounded_int_div_rem",
+    "8034": "bounded_int_constrain",
+    "8039": "bounded_int_div_rem",
+    "8051": "bounded_int_div_rem",
+    "10543": "u256_guarantee_inv_mod_n"
+  },
+  "mintable__mintable_erc20_ownable": {
+    "2511": "enum_match",
+    "2513": "enum_match",
+    "2958": "enum_match",
+    "2960": "enum_match",
+    "3726": "enum_match",
+    "3728": "enum_match",
+    "4105": "enum_match",
+    "4107": "enum_match"
+  },
+  "multi_component__contract_with_4_components": {
+    "2567": "enum_match",
+    "2569": "enum_match",
+    "3035": "enum_match",
+    "3037": "enum_match",
+    "3824": "enum_match",
+    "3826": "enum_match",
+    "4182": "enum_match",
+    "4184": "enum_match",
+    "4495": "enum_match",
+    "4497": "enum_match"
+  },
+  "new_syntax_test_contract__counter_contract": {
+    "425": "enum_match",
+    "643": "enum_match"
+  },
+  "ownable_erc20__ownable_erc20_contract": {
+    "2258": "enum_match",
+    "2703": "enum_match",
+    "3322": "enum_match"
+  },
+  "upgradable_counter__counter_contract": {
+    "535": "enum_match",
+    "700": "enum_match",
+    "909": "enum_match"
+  }
+}

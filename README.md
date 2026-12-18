@@ -15,6 +15,9 @@ Neither backend links it.
 The native front end matches ordinary corpus results but can change whether a
 program succeeds under a tight gas budget. See the [measured transitions](bench/portfolio/README.md#metered-compatibility).
 
+The [metered backend benchmarks](bench/backend/README.md) include repeatable
+compiler timings, bytecode and hint checks, and contract entry budgets.
+
 ## Run a program
 
 After `make setup` and `make hs rs lean runners`, run these commands from the

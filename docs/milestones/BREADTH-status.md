@@ -13,7 +13,9 @@ Sierra. The board starts both optimizers from the same upstream Sierra.
 Those results cannot be combined into a claim of end-to-end source proofs
 or on-chain readiness.
 
-The full repository gate passed at `7723c55`. Focused runs cover the
+The full repository gate passed at `1cea14f`. See the
+[metered backend report](../../bench/backend/README.md) for external checks
+on 17 upstream Starknet fixtures and 11 Ekubo classes. Focused runs cover the
 [benchmark board](../../bench/board/BOARD.md) with the changes in `65b949f`,
 native gas transitions at `05279d7` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry including [test host calls](../adr/0035-cheatcode.md).

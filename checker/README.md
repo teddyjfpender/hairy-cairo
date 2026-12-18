@@ -18,6 +18,11 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `Main` | the executable |
 
+For metered contracts, the v2 local gas table binds fixed entry costs to
+Sierra function entry statements. The checker solves the wallet equations
+with these constraints. Entry selection, local prices and external effects
+remain assumptions. See the [strict verification example](../bench/backend/README.md#reproduce).
+
 Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
 
 - `test/accept/v1-<program>.json`: partial certificates for every program in
