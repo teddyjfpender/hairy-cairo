@@ -127,3 +127,23 @@ insufficient to validate this offset. Glue checks every exit against its
 Sierra destination, even for partial certificates. The whole-program
 kernel independently checks the same obligation on complete certificates.
 Changing either jump-table entry in boxes_spans is a regression test.
+
+## Addresses recovered through real calls
+
+The saved frame pointer gives local_into_box the address of consecutive
+local cells. The proof accepts negative offsets only when the original
+references evaluate successfully. It proves that unboxing the result
+recovers the original tuple. This operation makes no allocation.
+
+For const_as_box, the compiler computes an address from the saved return
+pc. The helper RET occupies the first word of its constant segment. The
+kernel checks the RET, position outside the code, full sequence of words
+and bounds independently for each invocation. Glue additionally checks
+the entire declared segment layout, including repeated types, selector
+padding and unused declarations. No unexplained trailing words are
+accepted in complete mode.
+
+Earlier complete certificates had no words after code_size. They remain
+valid with an empty segment layout. The bytecode limit for a runtime
+helper includes all static segments, even when a program uses both forms.
+The runtime helper is described in [ADR 0021](0021-priced-gas.md).

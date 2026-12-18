@@ -124,6 +124,7 @@ registryOnly registry prog costTable (LongId generic args) = do
       , Just (LongId "Struct" (_ : members)) <- Map.lookup t (typeTable prog) ->
           claimIf (isJust (traverse memberSize members))
     "allocLocal" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
+    "localBox" | ArgType t : _ <- args -> claimIf (maybe False (> 0) (typeSize registry t))
     -- @unbox@, the array pops: the element type's size (the checker's @elemSize@).
     "elemSize" | ArgType t : _ <- args -> claimIf (isJust (typeSize registry t))
     -- @array_len@ of a one-cell element (the checker's @unitElem@).
@@ -134,7 +135,8 @@ registryOnly registry prog costTable (LongId generic args) = do
     "unspentGas" -> if costTable then Just "priced_refund" else claimIf True
     -- A constant of one or more cells (the checker's @constCells@): @NonZero@ of one, a struct
     -- of them, or one cell. The plain one-cell form is the baseline's.
-    "constAsImmediate" | ArgType c : _ <- args -> claimIf (isJust (constCells (8 :: Int) c))
+    k | k == "constAsImmediate" || k == "staticBox"
+      , ArgType c : _ <- args -> claimIf (isJust (constCells (8 :: Int) c))
     -- More than two variants (@build_enum_match_long@, selector @2 (n - k) - 1@); the checker
     -- bounds the table at 127 variants. Up to two variants is the baseline's.
     "enumInit"
@@ -200,6 +202,13 @@ registryOnly registry prog costTable (LongId generic args) = do
           n <- case (tg, rest) of
             ("NonZero", [ArgType a]) -> constCells (fuel - 1) a
             ("NonZero", _) -> Nothing
+            ("Enum", [ArgValue i, ArgType a]) -> do
+              sizes <- variants ty
+              payload <- constCells (fuel - 1) a
+              case drop (fromInteger i) sizes of
+                n : _ | i >= 0 && i < fromIntegral (length sizes) && length sizes <= 127 && n == payload ->
+                  Just (1 + foldr max 0 sizes)
+                _ -> Nothing
             ("Struct", members) -> sum <$> traverse (memberConst (fuel - 1)) members
             (_, [ArgValue _]) | typeSize registry ty == Just 1 -> Just 1
             _ -> Nothing

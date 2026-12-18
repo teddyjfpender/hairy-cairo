@@ -240,6 +240,8 @@ families =
   , ("i128_overflowing_sub_impl", "signedOverflow", "signed_overflow")
   , ("withdraw_gas_all", "withdrawGasAll", "withdraw_gas_all")
   , ("get_builtin_costs", "getBuiltinCosts", "get_builtin_costs")
+  , ("local_into_box", "localBox", "local_into_box")
+  , ("const_as_box", "staticBox", "const_as_box")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -263,6 +265,7 @@ lemmas =
   , ("branch_align", "HairyCairoSpec.Refine.branchAlignImpl_sound")
   , ("builtin_record", "HairyCairoSpec.Refine.builtinImpl_sound")
   , ("const", "HairyCairoSpec.Refine.felt252ConstImpl_sound")
+  , ("const_as_box", "HairyCairoSpec.Refine.staticBoxImpl_sound")
   , ("downcast", "HairyCairoSpec.Refine.downcastImpl_sound")
   , ("downcast_both", "HairyCairoSpec.Refine.downcastBothImpl_sound")
   , ("downcast_nonnegative", "HairyCairoSpec.Refine.downcastNonnegativeImpl_sound")
@@ -288,6 +291,7 @@ lemmas =
   , ("int_wide_mul", "HairyCairoSpec.Refine.intWideMulImpl_sound")
   , ("into_box", "HairyCairoSpec.Refine.intoBoxImpl_sound")
   , ("jump", "HairyCairoSpec.Refine.jumpImpl_sound")
+  , ("local_into_box", "HairyCairoSpec.Refine.localBoxImpl_sound")
   , ("narrow_interval", "HairyCairoSpec.Refine.narrowIntervalImpl_sound")
   , ("overflowing_sub", "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound")
   , ("passthrough", "HairyCairoSpec.Refine.passthroughImpl_sound")

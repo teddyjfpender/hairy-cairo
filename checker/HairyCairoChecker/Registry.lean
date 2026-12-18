@@ -28,6 +28,7 @@ import HairyCairoSpec.Refine.Libfuncs.Overflow
 import HairyCairoSpec.Refine.Libfuncs.Prices
 import HairyCairoSpec.Refine.Runner
 import HairyCairoSpec.Refine.Libfuncs.Runner
+import HairyCairoSpec.Refine.Libfuncs.Static
 
 /-! # Registry of certified libfunc implementations
 
@@ -206,6 +207,10 @@ inductive Impl where
   | pricedWithdrawal (delta : Nat) (k : Nat) (counts : List Nat)
   /-- Return an increased counter from the runtime table, optionally with the original counter. -/
   | pricedRefund (query : Bool) (delta : Nat) (k : Nat) (counts : List Nat)
+  /-- Point at consecutive local cells through the frame saved by CALL. -/
+  | localBox (delta : Nat) (n : Nat)
+  /-- Point at the declared constant in its segment. -/
+  | staticBox (delta : Nat) (skip : Nat) (cells : List Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -246,6 +251,8 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .staticBox _ _ cells => (Sierra.constBox cells).atRun
+  | .localBox _ n => (Sierra.intoBox n).atRun
   | .pricedRefund query _ k counts => Sierra.pricedRefund query k counts
   | .pricedWithdrawal _ k counts => Sierra.pricedWithdrawal k counts
   | .getBuiltinCosts _ => Sierra.getBuiltinCosts
@@ -329,6 +336,8 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .staticBox delta skip _ => staticBoxImpl delta skip ins
+  | .localBox delta n => localBoxImpl delta n ins
   | .pricedRefund query delta k counts => pricedRefundImpl query delta k counts ins
   | .pricedWithdrawal delta k counts => pricedWithdrawalImpl delta k counts T ins
   | .getBuiltinCosts delta => getBuiltinCostsImpl delta ins
@@ -370,10 +379,12 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unspentGas k => unspentGasImpl k ins
   | .feltOpConst op k => feltOpConstImpl op k ins
 
-/-- Some statements execute a call to the RET at the end of the
-program. Its offset never enters the Sierra meaning. -/
-def Impl.helper : Impl → Option Nat
-  | .getBuiltinCosts d | .pricedWithdrawal d _ _ | .pricedRefund _ d _ _ => some d
+/-- Some statements execute a call to a RET in a constant segment
+or at the end of the program. Its offset never enters the Sierra meaning. -/
+def Impl.helper : Impl → Option RetSite
+  | .localBox d _ => some ⟨d, .runtime⟩
+  | .staticBox d skip cells => some ⟨d, .constant skip cells⟩
+  | .getBuiltinCosts d | .pricedWithdrawal d _ _ | .pricedRefund _ d _ _ => some ⟨d, .runtime⟩
   | _ => none
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
@@ -451,6 +462,8 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | staticBox delta skip cells => intro _; exact staticBoxImpl_sound h cells
+  | localBox delta n => exact localBoxImpl_sound h
   | pricedRefund query delta k counts => exact pricedRefundImpl_sound h
   | pricedWithdrawal delta k counts => exact pricedWithdrawalImpl_sound h
   | getBuiltinCosts delta => exact getBuiltinCostsImpl_sound h
@@ -561,6 +574,8 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .staticBox _ _ _ => ``HairyCairoSpec.Refine.staticBoxImpl_sound
+  | .localBox _ _ => ``HairyCairoSpec.Refine.localBoxImpl_sound
   | .pricedRefund _ _ _ _ => ``HairyCairoSpec.Refine.pricedRefundImpl_sound
   | .pricedWithdrawal _ _ _ => ``HairyCairoSpec.Refine.pricedWithdrawalImpl_sound
   | .getBuiltinCosts _ => ``HairyCairoSpec.Refine.getBuiltinCostsImpl_sound

@@ -112,11 +112,14 @@ theorem refs_eval {mem : Memory} {s v : Registers} {ins : List RefExpr} {vs : Li
   · simp [RefExpr.eval, CellExpr.eval, hpc]
 
 set_option maxHeartbeats 600000 in
-theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
+theorem contextual {kind : RetTarget} {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
     {sem : ExecSem} {ins : List RefExpr} (h : build delta rc tail = some c)
     (proof : ∀ s : Registers, s.pc + delta < 2 ^ 64 → s.fp < 2 ^ 64 →
-      tail.ImplementsH (resume sem s delta) (refs ins)) :
-    c.WithRet delta sem ins := by
+      ∀ mem (v t : Registers) n vs, v.fp = s.fp → kind.cells mem (s.pc + delta) →
+      tail.Setting (resume sem s delta mem) (refs ins) mem v vs →
+      RunIn mem (InRange v.pc tail.size) n v t → ¬ InRange v.pc tail.size t.pc →
+      ∃ i outs, tail.Outcome (resume sem s delta mem) mem v t n vs i outs) :
+    c.WithRet delta sem ins kind := by
   unfold build at h
   split at h
   case isFalse => cases h
@@ -124,7 +127,7 @@ theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at ok
   obtain ⟨⟨⟨valid, rcBase⟩, fits⟩, safeAll⟩ := ok
   cases h
-  intro mem s t n vals hs bounded frame after run exit
+  intro mem s t n vals hs cells bounded frame after run exit
   rw [size] at run exit
   obtain ⟨load, tailLoad⟩ := loaded_cons.mp hs.loaded
   rw [callInstr_size] at tailLoad
@@ -136,7 +139,7 @@ theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
   have uPc : u.pc = s.pc + delta := by
     rw [pc, Felt.ofInt_natCast, Felt.val_ofNat']
     simp only [PRIME_eq]; omega
-  have resumePc : t.pc ≠ u.pc := fun e => exit (Or.inr ⟨delta, rfl, e.trans uPc⟩)
+  have resumePc : t.pc ≠ u.pc := fun e => exit (Or.inr ⟨⟨delta, kind⟩, rfl, e.trans uPc⟩)
   obtain ⟨v, len, rfl, retLoc, ret, remaining⟩ := rest.first resumePc
   have loaded : Loaded mem u.pc retInstr.words := by
     rcases retLoc with inside | ⟨_, hl⟩
@@ -172,7 +175,7 @@ theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
       unfold InRange at inside
       exact exit (Or.inl ⟨by omega, by omega⟩)
   obtain ⟨i, outs, b, lookup, wpc, wap, wfp, steps, out, rel⟩ :=
-    proof s bounded frame mem v w m (values s vals) setting
+    proof s bounded frame mem v w m (values s vals) vFp cells setting
       (prefixRun.mono fun _ hh => hh.1) outside
   have member := List.mem_of_getElem? lookup
   have allowed := safeAll b member
@@ -190,5 +193,15 @@ theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
   · rw [size]; exact wPc
   · simp [branch, wap, shifted, Nat.add_assoc]
   · rw [count allowed mem s v]; omega
+
+/-- Most invocations do not use the recovered frame or static data. -/
+theorem sound {delta : Nat} {rc : Option (CellRef × Nat)} {tail c : Compiled}
+    {sem : ExecSem} {ins : List RefExpr} (h : build delta rc tail = some c)
+    (proof : ∀ s : Registers, s.pc + delta < 2 ^ 64 → s.fp < 2 ^ 64 →
+      tail.ImplementsH (resume sem s delta) (refs ins)) :
+    c.WithRet delta sem ins := by
+  apply contextual h
+  intro s bounded frame mem v t n vs _ _
+  exact proof s bounded frame mem v t n vs
 
 end HairyCairoSpec.Refine.ReturnCall

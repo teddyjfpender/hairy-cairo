@@ -174,8 +174,8 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
 /-- The cells of a constant type, as upstream lays them out (`extract_const_value` in
 `cairo-lang-sierra-to-casm-2.19.6/src/invocations/const_type.rs`): `Const<T, c>` for `T` of one
 cell is `[c]`; `Const<NonZero<T>, C>` is `C`'s cells; `Const<S, C₀, .., Cₖ>` for a struct `S` is
-the members' cells in order. Enums and boxes are not covered. The cells must add up to the
-type's size. -/
+the members' cells in order. Enum payloads are right-aligned after a selector and zero
+padding. The cells must add up to the type's size. -/
 def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
   | 0, _ => none
   | fuel + 1, c => do
@@ -185,6 +185,15 @@ def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
     let td ← p.types.lookup ty
     let cells ← match td.generic, cd.args.drop 1 with
       | "NonZero", [a] => typeArg a >>= p.constCells fuel
+      | "Enum", [index, payload] => do
+        let sizes ← p.enumVariants ty
+        let i ← valueArg index
+        guard (0 ≤ i && sizes.length ≤ 127)
+        let size ← sizes[i.toNat]?
+        let value ← typeArg payload >>= p.constCells fuel
+        guard (size == value.length)
+        let selector := if sizes.length ≤ 2 then i else HairyCairoSpec.Sierra.longSelector sizes.length i.toNat
+        pure (selector :: (List.replicate (sizes.foldl max 0 - size) 0 ++ value))
       | "Struct", args => do
         let parts ← args.mapM fun a => typeArg a >>= p.constCells fuel
         pure parts.flatten
@@ -195,6 +204,35 @@ def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
       | _, _ => none
     guard (p.typeSize ty == some cells.length)
     pure cells
+
+/-- Cells in a single constant segment and offsets in reverse declaration
+order. The last copy of a repeated type determines its offset. -/
+structure ConstSegment where
+  /-- Payload after the segment's RET. -/
+  cells : List Int := []
+  /-- Offsets indexed by constant type id. -/
+  positions : List (Nat × Nat) := []
+  deriving Inhabited
+
+/-- Construct segments from Sierra declarations in their original order.
+New segments must be numbered consecutively, starting at zero. -/
+def Sierra.constSegments (p : Sierra) : Option (Array ConstSegment) := do
+  let mut table := #[]
+  for (_, d) in p.libfuncs do
+    if d.generic == "const_as_box" then
+      let [a, b] := d.args | none
+      let ty ← typeArg a
+      let id ← valueArg b
+      guard (0 ≤ id && id.toNat ≤ table.size)
+      let cells ← p.constCells 8 ty
+      if id.toNat == table.size then table := table.push {}
+      let segment : ConstSegment := table[id.toNat]!
+      table := table.set! id.toNat
+        ⟨segment.cells ++ cells, (ty, segment.cells.length) :: segment.positions⟩
+  pure table
+
+/-- Every segment starts with a return instruction. -/
+def ConstSegment.words (s : ConstSegment) : List Int := retInstr.words ++ s.cells
 
 /-! ## Which registry implementation a libfunc has -/
 
@@ -255,6 +293,10 @@ inductive Family where
   | withdrawGasAll
   /-- The pointer in the runtime trailer. -/
   | getBuiltinCosts
+  /-- Frame-relative box. -/
+  | localBox
+  /-- Boxed constant in a segment after the code. -/
+  | staticBox
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -466,6 +508,8 @@ def families : List (String × Family) :=
    ("i128_overflowing_sub_impl", .signedOverflow true (2 ^ 127)),
    ("withdraw_gas_all", .withdrawGasAll),
    ("get_builtin_costs", .getBuiltinCosts),
+   ("local_into_box", .localBox),
+   ("const_as_box", .staticBox),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -493,6 +537,8 @@ structure ImplCtx where
   tokens : List Nat := []
   /-- Position of the runtime RET relative to the statement. Layout only. -/
   delta : Nat := 0
+  /-- Distance to the first constant segment. Layout only. -/
+  bodyEnd : Nat := 0
 
 /-- The registry implementation for a libfunc, re-derived from its declaration; amounts only the
 metadata knows come from `ctx` (see `ImplCtx`). -/
@@ -623,6 +669,22 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .getBuiltinCosts => do
     guard d.args.isEmpty
     pure (.getBuiltinCosts ctx.delta)
+  | .localBox => do
+    let ty ← d.args.head? >>= typeArg
+    let n ← p.typeSize ty
+    guard (0 < n)
+    pure (.localBox ctx.delta n)
+  | .staticBox => do
+    guard (d.args.length == 2)
+    let ty ← d.args.head? >>= typeArg
+    let id ← d.args[1]? >>= valueArg
+    guard (0 ≤ id)
+    let table ← p.constSegments
+    let segment ← table[id.toNat]?
+    let skip ← segment.positions.lookup ty
+    let cells ← p.constCells 8 ty
+    let offset := ((table.toList.take id.toNat).flatMap ConstSegment.words).length
+    pure (.staticBox (ctx.bodyEnd + offset) skip cells)
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)
@@ -638,7 +700,7 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
   rw [h.1, h.2]
   rcases families.lookup d.generic with _ | fam
   · rfl
-  · cases fam <;> simp [Impl.sem, Function.comp_def, Option.map_bind]
+  · cases fam <;> first | rfl | simp [Impl.sem, Function.comp_def, Option.map_bind]
     all_goals try simp [apply_ite (Option.map Impl.sem), Impl.sem]
     -- `enum_match`: the table offsets come from the code, the relation does not use them.
     congr 1; funext x; congr 1; funext sizes

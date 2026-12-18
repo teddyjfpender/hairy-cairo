@@ -85,6 +85,8 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .staticBox _ _ _ => "const_as_box"
+  | .localBox _ _ => "local_into_box"
   | .pricedRefund _ _ _ _ => "priced_refund"
   | .pricedWithdrawal _ _ _ => "withdraw_gas_priced"
   | .getBuiltinCosts _ => "get_builtin_costs"
@@ -300,7 +302,7 @@ structure Meta where
   deriving Inhabited
 
 /-- The context the *meaning* of statement `i` depends on. Only verifier amounts and counts enter it. -/
-def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0⟩
+def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
 
 /-- The Sierra invocation derived without any layout input from a certificate. -/
 def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × List SBranch) := do
@@ -331,8 +333,8 @@ def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   match cert.stmts[i]? with
   | some cs =>
     ⟨cs.align, cs.branches.map (·.refsOut), (c.bytecode.toList.drop cs.pc).take 256,
-      md.gas.lookup i, (md.usages.lookup i).getD [], c.bytecode.size - cs.pc⟩
-  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0⟩
+      md.gas.lookup i, (md.usages.lookup i).getD [], c.bytecode.size - cs.pc, cert.codeSize - cs.pc⟩
+  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
 
 theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
     (implCtx md c cert i).gas = (metaCtx md i).gas ∧
@@ -401,8 +403,14 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"
   unless cert.codeSize ≤ c.bytecode.size do
     throw "OBL-GLUE-INSTANCE: code_size exceeds the bytecode"
-  if cert.complete && cert.codeSize != c.bytecode.size then
-    throw "OBL-GLUE-INSTANCE: words after the code are not covered by a complete certificate"
+  if cert.complete || cert.stmts.any (·.impl == "const_as_box") then
+    let some segments := p.constSegments
+      | throw "OBL-GLUE-INSTANCE: malformed constant segments"
+    let words := segments.toList.flatMap ConstSegment.words
+    unless c.slice cert.codeSize words.length == words do
+      throw "OBL-GLUE-INSTANCE: constant segments differ from the Sierra declarations"
+    if cert.complete && cert.codeSize + words.length != c.bytecode.size then
+      throw "OBL-GLUE-INSTANCE: words after the code are not covered by a complete certificate"
   -- Statement 0 starts the code; every later start is checked against the end of the previous
   -- statement below, and the end of the last against `code_size` (`pcOf n`).
   let start := (cert.stmts[0]?.map (·.pc)).getD cert.codeSize
@@ -590,8 +598,11 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
           | .finalizeLocals k => finals := (i, k) :: finals
           | _ => pure ()
           report := { report with certified := report.certified + 1 }
-          if impl.helper.isSome then
-            report := { report with scopes := countScope "runtime_return" report.scopes }
+          if let some site := impl.helper then
+            unless site.placed cert.codeSize cs.pc c.bytecode.toList do
+              throw s!"OBL-GLUE-INSTANCE: statement {i} calls an invalid return site"
+            if site.kind == .runtime then
+              report := { report with scopes := countScope "runtime_return" report.scopes }
           if let some scope := proofScope impl then
             report := { report with scopes := countScope scope report.scopes }
           if comp.rcUses > 0 then

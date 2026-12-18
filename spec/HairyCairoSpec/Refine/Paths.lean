@@ -127,25 +127,34 @@ def linear (qs : Checks) (outs : List RefExpr)
     some ⟨code, [⟨.fallthrough, d, code.length, outs.map (RefExpr.shift d)⟩], uses, rc⟩
   else none
 
-theorem linear_sound {qs : Checks} {outs ins : List RefExpr} {sem : HeapSem} {c : Compiled}
+theorem linear_at {qs : Checks} {outs ins : List RefExpr} {sem : LibfuncSem} {c : Compiled}
     {rc : Option (CellRef × Nat)} {uses : Nat} (h : linear qs outs rc uses = some c)
-    (proof : ∀ mem s vs, Entry mem s (sem mem) ins vs rc uses →
-      qs.Holds mem s → Result mem s (sem mem) 0 vs outs) :
-    c.ImplementsH sem ins := by
+    {mem : Memory} {s t : Registers} {n : Nat} {vs : List Value}
+    (hs : c.Setting sem ins mem s vs) (run : RunIn mem (InRange s.pc c.size) n s t)
+    (exit : ¬ InRange s.pc c.size t.pc)
+    (proof : Entry mem s sem ins vs rc uses → qs.Holds mem s → Result mem s sem 0 vs outs) :
+    ∃ b ws, c.Outcome sem mem s t n vs b ws := by
   simp only [linear] at h
   split at h
   case isFalse => cases h
   rename_i valid
   cases h
-  intro mem s t n vs hs run exit
   obtain ⟨holds, m, rfl, rest⟩ := RunIn.asserts (qs.isAssert 0) valid hs.loaded
     (fun j hj => ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hj _⟩) run exit
   have stop : ¬ InRange s.pc (codeSize (qs.emit 0)) (s.afterAsserts (qs.emit 0)).pc := by
     simp [InRange, Registers.afterAsserts_pc]
   obtain ⟨rfl, rfl⟩ := rest.stop stop
-  obtain ⟨ws, hws, rel⟩ := proof mem s vs hs.entry (Checks.of_run rfl rfl holds)
+  obtain ⟨ws, hws, rel⟩ := proof hs.entry (Checks.of_run rfl rfl holds)
   refine ⟨0, ws, _, rfl, Registers.afterAsserts_pc _ _, Registers.afterAsserts_ap _ _,
     Registers.afterAsserts_fp _ _, rfl, ?_, rel⟩
   exact (evalRefs_shift (Registers.afterAsserts_ap _ _) (Registers.afterAsserts_fp _ _) outs).trans hws
+
+theorem linear_sound {qs : Checks} {outs ins : List RefExpr} {sem : HeapSem} {c : Compiled}
+    {rc : Option (CellRef × Nat)} {uses : Nat} (h : linear qs outs rc uses = some c)
+    (proof : ∀ mem s vs, Entry mem s (sem mem) ins vs rc uses →
+      qs.Holds mem s → Result mem s (sem mem) 0 vs outs) :
+    c.ImplementsH sem ins := by
+  intro mem s t n vs hs run exit
+  exact linear_at h hs run exit (proof mem s vs)
 
 end HairyCairoSpec.Refine

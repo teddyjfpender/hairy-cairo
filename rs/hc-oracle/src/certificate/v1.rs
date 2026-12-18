@@ -215,6 +215,7 @@ fn registry_only(
                     .all(|m| type_arg(m).and_then(|t| types.size(t)).is_some())
         }
         // Locals, unbox and array pops require a known size for the first type argument.
+        "localBox" => types.size(args.first().and_then(type_arg)?)? > 0,
         "allocLocal" | "elemSize" => types.size(args.first().and_then(type_arg)?).is_some(),
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => types.size(args.first().and_then(type_arg)?) == Some(1),
@@ -225,7 +226,9 @@ fn registry_only(
         }
         // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
         // struct of them, or one cell. The plain one-cell form is the baseline's.
-        "constAsImmediate" => const_cells(types, args.first().and_then(type_arg)?, 8).is_some(),
+        "constAsImmediate" | "staticBox" => {
+            const_cells(types, args.first().and_then(type_arg)?, 8).is_some()
+        }
         // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
         // checker bounds the table at 127 variants. Up to two variants is the baseline's.
         "enumInit" => {
@@ -321,6 +324,15 @@ fn const_cells(types: &Types<'_>, c: &ConcreteTypeId, fuel: u32) -> Option<usize
     let td = types.get(ty)?;
     let n = match (td.generic_id.0.as_str(), rest) {
         ("NonZero", [a]) => const_cells(types, type_arg(a)?, fuel - 1)?,
+        ("Enum", [i, a]) => {
+            let index = usize::try_from(value_arg(i)?).ok()?;
+            let sizes = enum_variants(types, ty)?;
+            let payload = const_cells(types, type_arg(a)?, fuel - 1)?;
+            if sizes.len() > 127 || payload != *sizes.get(index)? {
+                return None;
+            }
+            1 + sizes.into_iter().max()?
+        }
         ("Struct", members) => members
             .iter()
             .map(|a| const_cells(types, type_arg(a)?, fuel - 1))

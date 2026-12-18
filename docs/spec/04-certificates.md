@@ -44,8 +44,8 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 
 | Field | Meaning | Checked |
 |-------|---------|---------|
-| `scope` | `complete`: every statement is claimed; `partial`: only statements whose libfunc is in the registry are claimed. | A complete certificate with an uncertified statement, or with words after `code_size`, is rejected. |
-| `code_size` | Words of code (constant segments follow). | At most the bytecode length; equal to it when complete. |
+| `scope` | `complete`: every statement is claimed; `partial`: only statements whose libfunc is in the registry are claimed. | A complete certificate must claim every statement and account for every word after `code_size` as a declared constant segment. |
+| `code_size` | Words of code (constant segments follow). | At most the bytecode length. For a complete certificate the difference must equal the exact size of the derived constant segments. |
 | `functions[i].params` | Reference of each parameter of Sierra function `i` at entry. | Cells are exactly `[fp - n - 2] .. [fp - 3]` in order; sizes match the parameter types (OBL-GLUE-ENTRY). |
 
 `StatementCert` (one per Sierra statement, in order):
@@ -66,10 +66,11 @@ A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,
 What the M1 checker does per program:
 
 0. **Layout (OBL-GLUE-INSTANCE).** Statement 0 starts at pc 0, every statement starts where the
-   previous one ends, and the last ends at `code_size`; a `complete` certificate's `code_size`
-   is the whole bytecode. Every word of the code therefore belongs to exactly one statement and
-   every pc follows from the sizes of the code before it (review finding M1-5: a prefix before
-   statement 0 was accepted).
+   previous one ends, and the last ends at `code_size`. Every word of the code therefore belongs
+   to exactly one statement. A complete certificate must also account for any trailing words.
+   The checker reconstructs constant segments in declaration order. It verifies the RET at the
+   head of each segment, all constant values and the absence of additional bytes. The kernel
+   independently checks each claimed constant against the words at its computed address.
 1. **Environment propagation (OBL-GLUE-REFS).** Starting from each function entry, every
    statement's argument references are looked up in the environment (they are never read from
    the certificate). After a branch, consumed variables leave, `ap`-based references are

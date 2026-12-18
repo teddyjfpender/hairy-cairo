@@ -94,10 +94,12 @@ each reached implementation. For a well-typed execution the flattened
 Sierra return values equal the values on the CASM stack. The theorem does
 not assert termination. It allows `IllTyped` if a Sierra precondition fails.
 
-The run may stay within the original code interval or execute the loaded
-RET immediately after the bytecode. The latter is a real VM step used for
-[runtime prices](../adr/0021-priced-gas.md). The proof checks the call,
-the saved pc and frame and the table address after relocation.
+The run may stay within the original code interval or additionally execute
+loaded RETs at the head of a constant segment or immediately after the
+bytecode. These are real VM steps. The proof checks the call, the saved pc
+and frame, and each relocated address. A [runtime price lookup](../adr/0021-priced-gas.md)
+uses a runner-supplied pointer. A boxed constant receives the exact data
+reconstructed from its Sierra declaration.
 
 `check_sound_typed` eliminates the ill-typed outcome given a proof of
 invariant preservation and admissible entry arguments. `check_sound_core`

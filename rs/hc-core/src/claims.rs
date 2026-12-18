@@ -29,6 +29,8 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "trim",
     "downcast",
     "elemSize",
+    "staticBox",
+    "localBox",
     "getBuiltinCosts",
     "withdrawGasAll",
     "signedOverflow",

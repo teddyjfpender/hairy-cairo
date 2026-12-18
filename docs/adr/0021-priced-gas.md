@@ -88,7 +88,8 @@ the instruction sequence. It checks each possible exit, including the
 failure jump, and counts both instructions.
 
 The whole-program theorem covers runs confined to the original code range
-and runs that also execute this loaded RET. The same two cases apply to
+and runs that also execute this loaded RET or the loaded RET at the head
+of a constant segment. The same cases apply to
 the typed and Core refinements. Calls to other instructions outside the
 program are excluded. An invocation may use the helper only if its
 implementation proves the corresponding call and return sequence.

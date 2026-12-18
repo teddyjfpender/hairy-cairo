@@ -234,6 +234,37 @@ class Mutations:
             ("skip the cost-table pointer", 3, 1),
         ])
 
+    def static(self, local: bool):
+        """Mutate segment anchors and payloads, including a partial claim."""
+        self.words("const_as_box", [
+            ("call an adjacent data word", 1, 1),
+            ("address the wrong constant", 3, -1),
+        ])
+        for partial in (False, True):
+            cert = deepcopy(self.cert)
+            if partial:
+                cert["scope"] = "partial"
+            for off in range(cert["code_size"], len(self.casm["bytecode"])):
+                asm = deepcopy(self.casm)
+                words = asm["bytecode"]
+                words[off] = str(int(words[off]) + 1)
+                self.reject(f"edit static word {off}", "OBL-GLUE-INSTANCE", casm=asm, cert=cert)
+        if self.cert["scope"] == "complete":
+            asm = deepcopy(self.casm)
+            asm["bytecode"].append("0")
+            self.reject("unexplained constant after the segment", "OBL-GLUE-INSTANCE", casm=asm)
+        if local:
+            self.words("local_into_box", [("use a data RET for a local", 1, -1)])
+            cert = deepcopy(self.cert)
+            stmt = next(s for s in cert["statements"] if s["impl"] == "local_into_box")
+            stmt["branches"][0]["refs_out"][0][0]["deref"]["off"] += 1
+            self.reject("use saved pc instead of fp", "certificate branch disagrees", cert=cert)
+            cert = deepcopy(self.cert)
+            stmt = next(s for s in cert["statements"]
+                        if s["impl"] == "local_into_box" and "binop" in s["branches"][0]["refs_out"][0][0])
+            stmt["branches"][0]["refs_out"][0][0]["binop"]["b"]["imm"] = "6"
+            self.reject("invert a negative frame offset", "certificate branch disagrees", cert=cert)
+
     def signed(self):
         generic = "i8_overflowing_add_impl"
         i = self.ids.index(generic)
@@ -313,6 +344,9 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
         trials.arithmetic()
     elif source.name == "boxes_spans":
         trials.jump_table()
+        trials.static(True)
+    elif source.name == "nullable_box":
+        trials.static(False)
     elif source.name == "i8_math":
         trials.signed()
     elif source.name in ("hash_mix", "poseidon_hash"):

@@ -433,7 +433,7 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
       match impl.build (jumpOffset cert i brs) ins with
       | none => false
       | some comp =>
-        impl.helper.all (fun k => A.pcOf i + k == A.words.length) &&
+        impl.helper.all (fun r => r.placed (A.pcOf A.n) (A.pcOf i) A.words) &&
           sliceB A.words (A.pcOf i) (wordsOf comp.code) && comp.branches.length == brs.length &&
           A.pcOf (i + 1) == A.pcOf i + comp.size &&
           (comp.branches.zip (branchTargets i brs)).all fun (br, t, xs) =>

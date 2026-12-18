@@ -227,7 +227,7 @@ def Annot.StmtOkC (A : Annot) (i : Nat) : Prop :=
       A.frm i = some f ∧ rs.map List.length = f.ret ∧ ∀ d, f.apRet = some d → f.apOff = some d
   | some (.invoke sem args brs) => ∃ E c ins, A.env i = some E ∧ A.comp i = some c ∧
       E.get args = some ins ∧
-      (∃ helper : Option Nat, helper.all (fun k => A.pcOf i + k == A.words.length) = true ∧
+      (∃ helper : Option RetSite, helper.all (fun r => r.placed (A.pcOf A.n) (A.pcOf i) A.words) = true ∧
         c.Realizes helper sem ins) ∧
       Slice A.words (A.pcOf i) (wordsOf c.code) ∧
       c.branches.length = brs.length ∧
@@ -413,7 +413,9 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
           omega
         · have last := hv.end_le hr
           rw [Annot.size_ret hret] at last
-          have atEnd : A.pcOf i + k = A.words.length := by simpa [eq] using place
+          rw [eq] at place
+          have atEnd := RetSite.bounds (r := k) (size := A.pcOf A.n)
+            (offset := A.pcOf i) (ws := A.words) place
           have := hv.inWords
           omega
     have hsetting : c.Setting (sem ⟨mem, base + A.words.length⟩) ins mem u vals := {
@@ -444,7 +446,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
         | step h _ _ => exact h.2.1
       exact hap (m₀+1) v (hreach.append (.step live step (.done v)))
     obtain ⟨b, outs, br, hb, hwpc, hwap, hwfp, -, houts, hrel⟩ :=
-      himpl.outcome (enabled := enabled) place hpc hv.inWords hbase hsetting
+      himpl.outcome (enabled := enabled) place hpc hload hbase hsetting
         (by have := hsetting.apBound; omega) hafter
         (hp.toRunIn fun _ h => ⟨h.1, h.2.1.1⟩) hwout'
     obtain ⟨t', xs, hbrs, ⟨ht', hex, hxs, E', hE', hsub⟩, hfs, hpc'⟩ := hexit b br hb
