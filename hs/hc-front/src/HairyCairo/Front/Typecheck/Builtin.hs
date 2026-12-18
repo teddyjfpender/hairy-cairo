@@ -33,6 +33,17 @@ builtinCall method env sp q raw args = do
       metered = withdrawGas (index env)
       typed op ret = pure (intrinsic sp op ret args)
       exact op inputs ret = unifyList sp tys inputs >> typed op ret
+      affine op inputs = do
+        -- Both constructors perform the same curve check as their
+        -- nonzero variant. Only the successful payload changes type.
+        subject <- exact op inputs (option (nonzero point))
+        key <- newVar
+        let name = QualName ["Option"]
+            just = intrinsic sp "into" point [Expr (nonzero point) sp (EVar key)]
+            arm i pat payload = MatchArmC (PVariant name i pat)
+              (Expr (option point) sp (EEnumVariant name i payload))
+        pure (Expr (option point) sp (EMatch subject
+          [arm 0 (PBind key) just, arm 1 PWild (Expr unit sp (ETuple []))]))
       unary op expected ret = exact op [expected] ret
       sized defaultTy = case raw of
         [] -> defaultTy
@@ -86,6 +97,7 @@ builtinCall method env sp q raw args = do
   -- A user-defined module may not become a builtin simply because its
   -- last component happens to match a prelude function.
   case q of
+    QualName [trait,_] | trait `elem` ["Zero","One"] -> semError sp ("E0006: trait not found " <> trait)
     QualName ("core" : _) -> pure ()
     QualName [_] -> pure ()
     QualName [prefix,_] | prefix `elem`
@@ -149,11 +161,15 @@ builtinCall method env sp q raw args = do
       -- The failure token is checked and consumed immediately by lowering.
       typed "circuit_eval" (result (App "CircuitOutputs" c) (App "CircuitPartialOutputs" c))
     ("get_output",[App "CircuitOutputs" _,App "CircuitElement" _]) -> typed "circuit_output" (Named "u384")
+    ("new", _) | owner == "EcPointTrait" -> affine "ec_point_try_new_nz" [felt,felt]
+    ("new_from_x", _) | owner == "EcPointTrait" -> affine "ec_point_from_x_nz" [felt]
     ("new_nz", _) | owner == "EcPointTrait" -> exact "ec_point_try_new_nz" [felt,felt] (option (nonzero point))
     ("new_nz_from_x", _) | owner == "EcPointTrait" -> exact "ec_point_from_x_nz" [felt] (option (nonzero point))
     ("init", []) | owner == "EcStateTrait" -> typed "ec_state_init" (Named "EcState")
     ("add_mul", [Named "EcState",k,p]) -> unify sp k felt >> unify sp p (nonzero point) >> byRef "ec_state_add_mul" unit
     ("add", [Named "EcState",p]) -> unify sp p (nonzero point) >> byRef "ec_state_add" unit
+    ("sub", [Named "EcState",p]) -> unify sp p (nonzero point) >> byRef "ec_state_sub" unit
+    ("mul", [Named "EcPoint",_]) -> exact "ec_point_mul" [point,felt] point
     ("finalize", [Named "EcState"]) -> typed "ec_finalize" point
     ("finalize_nz", [Named "EcState"]) -> typed "ec_state_try_finalize_nz" (option (nonzero point))
     ("coordinates", [_]) -> exact "ec_point_unwrap" [nonzero point] (TyTuple [felt,felt])
@@ -304,6 +320,7 @@ builtinCall method env sp q raw args = do
     ("upcast", [_]) -> castTo >>= typed "upcast"
     ("bounded_int_is_zero", [a]) -> typed "is_zero_result" (App "IsZeroResult" a)
     ("is_zero", [a]) | owner `elem` ["bounded_int","zeroable"] -> typed "is_zero_result" (App "IsZeroResult" a)
+    ("is_zero", [a]) | peel a `elem` [point,nonzero point] -> semError sp "E0002: is_zero is not defined for an EC point"
     ("is_zero", [_]) -> typed "is_zero" bool
     (op, [a,b]) | op == "bounded_int_div_rem" || (op == "div_rem" && owner == "bounded_int") -> do
       (lhs,rhs) <- case raw of

@@ -69,9 +69,9 @@ traits =
   , Trait "ec" "EcPointTrait" (Just "EcPointImpl") False []
       [ static "new" ["x","y"], static "new_nz" ["x","y"]
       , static "new_from_x" ["x"], static "new_nz_from_x" ["x"]
-      , own "coordinates" [], own "x" [], own "y" [] ]
+      , own "coordinates" [], own "x" [], own "y" [], own "mul" ["scalar"] ]
   , Trait "ec" "EcStateTrait" (Just "EcStateImpl") False []
-      [static "init" [], mut "add" ["p"], mut "add_mul" ["scalar","p"], own "finalize" [], own "finalize_nz" []]
+      [static "init" [], mut "add" ["p"], mut "sub" ["p"], mut "add_mul" ["scalar","p"], own "finalize" [], own "finalize_nz" []]
   , Trait "pedersen" "PedersenTrait" (Just "PedersenImpl") False [] [static "new" ["base"]]
   , Trait "poseidon" "PoseidonTrait" (Just "PoseidonImpl") False [] [static "new" []]
   , Trait "hash" "HashStateTrait" Nothing False ["S"] [own "update" ["value"], own "finalize" []]
@@ -116,6 +116,7 @@ receiverTrait n = \case
   Named "bytes31" -> Just "Bytes31Trait"
   Named "qm31" -> Just "QM31Trait"
   App "NonZero" (Named "EcPoint") -> Just "EcPointTrait"
+  Named "EcPoint" -> Just "EcPointTrait"
   Named "EcState" -> Just "EcStateTrait"
   App "PedersenState" _ -> Just hashTrait
   Named "PoseidonState" -> Just hashTrait
@@ -169,7 +170,7 @@ arguments env sp method q path raw actuals
                 [(owner,sig)] -> checked owner sig
                 _ -> semError sp ("E2046: ambiguous method " <> n)
             _ | n == "deref" -> keep
-              | strictMember || isJust (receiverTrait n (unsnap t)) && n == "add" -> missing
+              | strictMember || isJust (receiverTrait n (unsnap t)) && n `elem` ["add","sub","mul"] -> missing
               | otherwise -> keep
   | Just owner <- find matches traits = case signature n owner of
       Just sig -> do
@@ -194,7 +195,7 @@ arguments env sp method q path raw actuals
     matches owner = prefix == trait owner || Just prefix == implementation owner
     glob ns = ns `elem` Map.findWithDefault [] (scope env) (wildcards (index env))
     -- Some intrinsics also implement free functions or unrelated traits.
-    strictMember = n `notElem` ["add","deref"] && any (isJust . signature n) traits
+    strictMember = n `notElem` ["add","sub","mul","deref"] && any (isJust . signature n) traits
     missing
       | method = semError sp ("E0002: method not found " <> n)
       | otherwise = semError sp ("E0006: function not found " <> nameText q)
@@ -217,7 +218,7 @@ arguments env sp method q path raw actuals
         (_,self:rest) -> do
           value <- if method && trait owner `notElem` ["Clone","Deref"] then adjust sp mode self else pure self
           let required = if mode == Borrow && not method then Snapshot "self" else mode
-          checkReceiver env sp owner required parent value
+          checkReceiver env sp owner n required parent value
           pure (value:rest)
         _ -> missing
       let canonical = QualName ["core",namespace owner,trait owner,n]
@@ -236,8 +237,8 @@ adjust sp mode expr = do
       adjust sp mode (Expr inner sp (EDesnap expr))
     _ -> pure expr
 
-checkReceiver :: Env -> Span -> Trait -> Receiver -> [S.Expr Span] -> Expr -> TC ()
-checkReceiver env sp owner mode supplied expr = do
+checkReceiver :: Env -> Span -> Trait -> Text -> Receiver -> [S.Expr Span] -> Expr -> TC ()
+checkReceiver env sp owner method mode supplied expr = do
   actual <- walk (exprTy expr)
   let bySnap = case mode of
         Snapshot _ -> True
@@ -274,7 +275,8 @@ checkReceiver env sp owner mode supplied expr = do
     nominal name ts = case T.stripSuffix "Trait" name of
       Just key | key == "QM31" -> pure (Just (Named "qm31"))
       Just key | key == "Bytes31" -> pure (Just (Named "bytes31"))
-      Just key | key == "EcPoint" -> pure (Just (nonzero (Named "EcPoint")))
+      Just "EcPoint" | method == "mul" -> pure (Just (Named "EcPoint"))
+      Just "EcPoint" -> pure (Just (nonzero (Named "EcPoint")))
       Just key -> do
         inferred <- sequence (replicate (length (parameters owner) - length ts) freshType)
         pure (Just (TyCon (QualName [key]) (map GType (ts <> inferred))))

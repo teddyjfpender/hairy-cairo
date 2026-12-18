@@ -193,3 +193,48 @@ def builtins() -> Iterator[Project]:
             (empty.is_null(),old.deref_or(array![]).len())
         }
     """, (1, 3), indexed=True)
+    yield Project("builtin/ec_affine", """
+        use core::ec::{EcPoint, EcPointTrait};
+        fn main()->(felt252,bool,bool) {
+            let p=EcPointTrait::new_nz_from_x(1).unwrap();
+            let q=EcPointTrait::new(x:p.x(),y:p.y()).unwrap();
+            let r:NonZero<EcPoint>=q.mul(scalar:1).try_into().unwrap();
+            (r.x(), EcPointTrait::new(0,0).is_none(), EcPointTrait::new_from_x(0).is_none())
+        }
+    """, (1, 1, 1), indexed=True)
+    yield Project("builtin/ec_sub", """
+        use core::ec::{EcPoint, EcPointTrait, EcStateTrait as State};
+        fn main()->felt252 {
+            let p:NonZero<EcPoint>=EcPointTrait::new_from_x(1).unwrap().try_into().unwrap();
+            let mut s=State::init();
+            s.sub(p:p);
+            State::sub(ref s,p);
+            s.add(p);
+            s.finalize_nz().unwrap().x()
+        }
+    """, (1,))
+    for label, body, code in (
+        ("private_neg", "s.add(-p)", "E2311"),
+        ("immutable", "s.sub(p)", "E2080"),
+        ("ref", "EcStateTrait::sub(s,p)", "E2081"),
+        ("label", "s.sub(value:p)", "E2124"),
+        ("payload", "let q:core::ec::EcPoint=p.into();s.sub(q)", "E2041"),
+        ("hidden", "s.sub(p)", "E0002"),
+    ):
+        vis = "use core::ec::EcStateTrait;" if label != "hidden" else ""
+        init = ("EcStateTrait" if vis else "core::ec::EcStateTrait") + "::init()"
+        prefix = "let s=" if label == "immutable" else "let mut s="
+        source = vis + "use core::ec::EcPointTrait;fn main()->felt252{let p=EcPointTrait::new_nz_from_x(1).unwrap();"
+        yield Project("reject/builtin_ec_" + label, source + prefix + init + ";" + body +
+                      ";s.finalize_nz().unwrap().x()}", error=code)
+    for label, body, code in (
+        ("zero", "q.is_zero()", "E0002"),
+        ("eq", "q==q", "E2311"),
+        ("scalar", "q.mul(2_u32).is_zero()", "E2041"),
+        ("wrong_label", "q.mul(value:2).is_zero()", "E2124"),
+        ("missing", "q.mul(2).is_zero()", "E0002"),
+    ):
+        prefix = "use core::ec::EcPointTrait;" if label != "missing" else ""
+        receiver = "EcPointTrait" if prefix else "core::ec::EcPointTrait"
+        yield Project("reject/builtin_ec_" + label, prefix + "fn main()->bool{let q=" + receiver +
+                      "::new_from_x(1).unwrap();" + body + "}", error=code)

@@ -30,6 +30,7 @@ components program t = case t of
   App "Box" _ -> Nothing
   App "Nullable" _ -> Nothing
   Named "StorageAddress" -> Nothing
+  Named "EcPoint" -> Nothing
   App "NonZero" item -> do
     guard (copyable program item && droppable program item)
     pure [item]
