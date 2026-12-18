@@ -1,4 +1,4 @@
-"""Differential checks for native Cairo packages, trait dispatch and field updates.
+"""Differential checks for native Cairo packages, patterns, traits and field updates.
 
 Usage: python3 -I tools/check_projects.py HC_ORACLE HC_HS [--jobs 2]
 
@@ -657,6 +657,172 @@ def nopanic() -> Iterator[Project]:
     yield Project("reject/nopanic_extern", "extern fn op(x:u32)->u32; fn main()->u32 { 3 }", error="E2116")
 
 
+def patterns() -> Iterator[Project]:
+    """Exercise first-match order, binding scope, ownership and side effects."""
+    yield Project("pattern/ordered_products", """
+        fn pick(x: (Option<u32>, Option<u32>)) -> u32 {
+            match x {
+                (Some(0), Some(n)) => n + 100,
+                (Some(n), _) | (_, Some(n)) => n,
+                (None, None) => 50,
+            }
+        }
+        fn main() -> (u32, u32, u32, u32) {
+            (pick((Some(0),Some(4))), pick((Some(7),Some(9))),
+             pick((None,Some(3))), pick((None,None)))
+        }
+    """, (104, 7, 3, 50))
+    yield Project("pattern/nested_arms", """
+        fn choose(x: Option<Option<u32>>) -> u32 {
+            match x {
+                Some(Some(1)) | Some(Some(2)) => 30,
+                Some(Some(y)) => y,
+                Some(None) => 20,
+                None => 10,
+            }
+        }
+        fn main() -> (u32, u32, u32, u32) {
+            (choose(Some(Some(2))), choose(Some(Some(5))), choose(Some(None)), choose(None))
+        }
+    """, (30, 5, 20, 10))
+    yield Project("pattern/struct_payload", """
+        #[derive(Copy,Drop)]
+        struct Entry { key: u32, value: Option<u32> }
+        fn pick(e: Option<Entry>) -> u32 {
+            match e {
+                Some(Entry {key: 9, value: Some(x)}) => x,
+                Some(Entry {key, ..}) => key,
+                None => 0,
+            }
+        }
+        fn main() -> (u32, u32, u32) {
+            (pick(Some(Entry {key:9, value:Some(17)})), pick(Some(Entry {key:8, value:None})), pick(None))
+        }
+    """, (17, 8, 0))
+    yield Project("pattern/snapshot_binding", """
+        #[derive(Copy,Drop)]
+        enum Token { Pair: (u32, u32), End }
+        fn read(t: @Token) -> u32 {
+            match t {
+                Token::End => 7,
+                other => match other { Token::Pair((x,y)) => *x + *y, _ => 0 },
+            }
+        }
+        fn main() -> (u32, u32) { (read(@Token::End), read(@Token::Pair((2,3)))) }
+    """, (7, 5))
+    yield Project("pattern/non_copy", """
+        fn take(value: Option<Option<Array<u32>>>) -> u32 {
+            match value { Some(Some(mut a)) => a.pop_front().unwrap(), _ => 0 }
+        }
+        fn main() -> (u32, u32) { (take(Some(Some(array![7]))), take(Some(None))) }
+    """, (7, 0))
+    yield Project("pattern/one_evaluation", """
+        fn next(ref n: u32) -> (Option<u32>, bool) { n+=1; (Some(n), n==1) }
+        fn main() -> (u32,u32,u32) {
+            let mut n=0;
+            let a = match next(ref n) {
+                (Some(0),true) => 5,
+                (Some(v),true) | (Some(v),false) => v + 10,
+                _ => 99,
+            };
+            let b = if let (Some(v), false) = next(ref n) && v > 1 { v } else { 9 };
+            (a,b,n)
+        }
+    """, (11, 2, 2))
+    yield Project("pattern/let_chain", """
+        fn inc(ref n: u32) -> Option<u32> { n+=1; Some(n) }
+        fn test(x: Option<Option<u32>>, ref n: u32) -> u32 {
+            if let Some(inner) = x && let Some(v) = inner && v > 3 && let Some(k) = inc(ref n) {
+                v + k
+            } else { 0 }
+        }
+        fn main() -> (u32, u32, u32, u32, u32) {
+            let mut n=0;
+            (test(None,ref n), test(Some(None),ref n), test(Some(Some(2)),ref n),
+             test(Some(Some(6)),ref n), n)
+        }
+    """, (0, 0, 0, 7, 1))
+    yield Project("pattern/let_else", """
+        fn pick(x:(Option<u32>,Option<u32>)) -> u32 {
+            let (Some(a),Some(b))=x else {return 17;};
+            a+b
+        }
+        fn main() -> (u32,u32,u32) {
+            (pick((Some(7),Some(4))), pick((Some(1),None)), pick((None,Some(3))))
+        }
+    """, (11, 17, 17))
+    yield Project("pattern/while_let", """
+        fn main() -> (u32, u32, u32) {
+            let mut a=array![1_u32,2,3,4,5];
+            let mut b=array![2_u32,3,4];
+            let mut s=0;
+            while let (Some(x),Some(y))=(a.pop_front(),b.pop_front()) {
+                if x == 2 { continue; }
+                s+=x*y;
+            }
+            (s,a.len(),b.len())
+        }
+    """, (14, 1, 0))
+    yield Project("pattern/alias_reuse", """
+        #[derive(Copy,Drop)]
+        enum Bit { Off, On }
+        use Bit::{On,Off};
+        fn inspect(pair: (Bit,Bit)) -> u32 {
+            match pair { (On,On) => 2, (On,Off) | (Off,On) => 1, (Off,Off) => 0 }
+        }
+        fn main() -> (u32, u32) { (inspect((On,On)), inspect((Off,On))) }
+    """, (2, 1))
+    yield Project("pattern/irrefutable_array", """
+        fn main() -> u32 { let [x,y]=[3,4]; x+y }
+    """, (7,))
+    choices = "#[derive(Copy, Drop)] enum Choice { A:u32, B:u32, C } "
+    for name, arms, code in (
+        ("missing_binding", "Choice::A(a)|Choice::B(_)=>a,_=>0", "E2048"),
+        ("different_binding", "Choice::A(_x)|Choice::B(_y)=>1,_=>0", "E2048"),
+        ("mut_binding", "Choice::A(mut x)|Choice::B(x)=>x,_=>0", "E2040"),
+        ("missing_arm", "Choice::A(x)=>x,Choice::B(_)=>1", "E3004"),
+        ("guard", "Choice::A(x) if x>2 => x, _=>0", "E1001"),
+    ):
+        source = choices + "fn main()->u32 { match Choice::A(3) { " + arms + " } }"
+        yield Project("reject/pattern_" + name, source, error=code)
+    for name, body, code in (
+        ("numeric_suffix", "match 3_u32 {3_u64=>1,_=>0}", "E2302"),
+        ("numeric_snapshot", "match @3_u32 {3=>1,_=>0}", "E2315"),
+        ("numeric_missing", "match 3_u32 {3=>1}", "E3004"),
+        ("missing_pair", "match (true,false) {(true,_)=>1,(_,true)=>2}", "E3004"),
+        ("array_match", "match [3_u32,4] { [a,b]=>a+b }", "E3004"),
+        ("let_else_nonexit", "let Some(v)=Some(2) else {1}; v", "E2195"),
+        ("refutable_let", "let Some(v)=Some(2); v", "E3010"),
+        ("while_guard", "while let Some(x)=Some(1_u32) && x<2 {break;} 0", "E2000"),
+        ("local_variant", "use core::option::Option::Some; Some(7).unwrap()", "E2075"),
+    ):
+        yield Project("reject/pattern_" + name, "fn main()->u32 {" + body + "}", error=code)
+    yield Project("reject/pattern_binding_types", """
+        #[derive(Copy, Drop)] enum Choice { A:u32, B:u64 }
+        fn main()->u32 { match Choice::A(3) {Choice::A(_x) | Choice::B(_x) => 1} }
+    """, error="E2039")
+    yield Project("reject/pattern_after_move", """
+        fn read(x:Option<Option<Array<u32>>>) -> u32 {
+            match x {
+                Some(None) => 0,
+                other => { let mut a=other.unwrap().unwrap(); a.pop_front().unwrap() },
+            }
+        }
+        fn main()->u32 { read(Some(Some(array![7]))) }
+    """, error="E3001")
+    for name, body, code in (
+        ("hidden_arm", "match (true,false) {(true,_)=>1,(true,true)=>2,_=>0}", "E3004"),
+        ("duplicate", "match Some(2_u32) { Some(_)=>1, Some(2)=>3, None=>0 }", "E3004"),
+        ("unreachable_else", "if let true|false = true {1} else {0}", "E3004"),
+        ("unreachable_let_else", "let x=1 else {return 2;}; x", "E3004"),
+        ("missing_payload", "match Some(4_u32) { Some=>1, None=>0 }", "E2192"),
+        ("after_if", "if let (x,y)=(1,2) {return x+y;} 7", "E3000"),
+        ("after_return", "return 1; 2", "E3000"),
+        ("after_break", "loop {break 3; continue;}", "E3000"),
+    ):
+        yield Project("reject/pattern_" + name, "fn main()->u32 {" + body + "}", warning=code)
+
+
 def materialize(project: Project, directory: Path) -> None:
     roots = {"app": project.root}
     roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
@@ -760,7 +926,7 @@ def main() -> int:
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
     projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
-                *macros(), *fields_and_lints(), *nopanic()]
+                *macros(), *fields_and_lints(), *nopanic(), *patterns()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):

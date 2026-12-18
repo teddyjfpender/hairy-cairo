@@ -1,11 +1,11 @@
--- | Resolve irrefutable bindings and the outer constructor of a match.
+-- | Resolve pattern constructors, payloads and alternative bindings.
 -- Pattern variables get fresh ids, so a shadowing let cannot change a
 -- previously resolved reference.
 module HairyCairo.Front.Typecheck.Pattern
-  ( bindPattern, bindLocal, bindFresh, constructor, variant, enumFields, productFields, irrefutable
+  ( bindPattern, bindAlternatives, bindLocal, bindFresh, constructor, variant, enumFields, productFields, irrefutable
   ) where
 
-import Control.Monad (foldM, forM, unless, when)
+import Control.Monad (foldM, forM, forM_, unless, when)
 import Data.List (findIndex)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -63,7 +63,9 @@ constructor env path = do
   forM candidate $ \ty -> do
     fields <- enumFields env s ty
     i <- maybe (semError s ("unknown enum variant " <> nameText q)) pure (findIndex ((== n) . fst) fields)
-    pure (ty, i, snd (fields !! i))
+    case drop i fields of
+      (_, payload) : _ -> pure (ty, i, payload)
+      [] -> semError s "variant index outside enum"
 
 variant :: Ty -> Int -> Expr -> Span -> Expr
 variant ty i payload s = Expr ty s (EEnumVariant (QualName [tyName ty]) i payload)
@@ -78,21 +80,21 @@ irrefutable = \case
   PLit _ -> False
 
 bindPattern :: Env -> Ty -> S.Pattern Span -> TC (Env, Pattern)
-bindPattern env ty pattern0 = do
-  let names = patternNames pattern0
-  when (Set.size (Set.fromList names) /= length names) (semError (S.patternAnn pattern0) "duplicate pattern binding")
-  go env ty pattern0
+bindPattern env ty pattern0 = go env ty pattern0
   where
     go e ty0 pat = do
       t <- walk ty0
       let s = S.patternAnn pat
           snapshot u = if peel t /= t then TySnapshot u else u
           bind n mods = do
+            when (Map.member n (introduced env e)) (semError s ("duplicate pattern binding " <> n))
             when (S.ModRef `elem` mods) (outside s "ref binding pattern")
             (e', v) <- bindFresh e n t (S.ModMut `elem` mods)
             pure (e', PBind v)
-          lit n = do
-            _ <- number s (peel t) n
+          lit (n, suffix) = do
+            when (peel t /= t) (semError s "a numeric pattern cannot match a snapshot")
+            forM_ suffix (\name -> ctor s name [] >>= unify s t)
+            _ <- number s t n
             pure (e, PLit n)
           truth b = do
             unify s (peel t) bool
@@ -119,8 +121,8 @@ bindPattern env ty pattern0 = do
         S.PEnum _ path p -> unpack path p
         S.PTrue _ -> truth True
         S.PFalse _ -> truth False
-        S.PLiteral _ raw -> fst <$> literal s False raw >>= lit
-        S.PShortString _ raw -> fst <$> literal s True raw >>= lit
+        S.PLiteral _ raw -> literal s False raw >>= lit
+        S.PShortString _ raw -> literal s True raw >>= lit
         S.PTuple _ ps -> do
           ts <- traverse (const freshType) ps
           unify s (peel t) (TyTuple ts)
@@ -146,16 +148,30 @@ bindPattern env ty pattern0 = do
           (e', pats) <- fields (map (snapshot . snd) fs) ps
           pure (e', PStruct (QualName [tyName parent]) pats)
 
-patternNames :: S.Pattern a -> [Text]
-patternNames = \case
-  S.PIdentifier _ _ i -> [S.identText i]
-  S.PPath p | [x] <- S.pathIdents p, x /= "None" -> [x]
-  S.PEnum _ _ p -> foldMap patternNames p
-  S.PTuple _ ps -> concatMap patternNames ps
-  S.PFixedSizeArray _ ps -> concatMap patternNames ps
-  S.PStruct _ _ fs -> concatMap field fs
-  _ -> []
+-- Count actual binders, excluding imported enum variants with the same
+-- spelling. Comparing ids also handles shadowing of an outer variable.
+introduced :: Env -> Env -> Map.Map Text Binding
+introduced outer inner = Map.differenceWith changed (locals inner) (locals outer)
   where
-    field (S.PSPIdentifier _ _ i) = [S.identText i]
-    field (S.PSPWithPattern _ _ _ p) = patternNames p
-    field _ = []
+    changed binding@(Binding here _ _) (Binding previous _ _)
+      | here == previous = Nothing
+      | otherwise = Just binding
+
+-- | Alternatives share a body. They must bind exactly the same names, types
+-- and mutability even when the body ignores some of those names.
+bindAlternatives :: Env -> Ty -> [S.Pattern Span] -> TC [(Env, Pattern)]
+bindAlternatives env ty alternatives = do
+  results <- traverse (bindPattern env ty) alternatives
+  case results of
+    [] -> semError unknownSpan "empty pattern alternative"
+    (first, _) : _ -> do
+      let required = introduced env first
+      forM_ (zip alternatives results) $ \(pat, (local, _)) -> do
+        let actual = introduced env local
+            sp = S.patternAnn pat
+        unless (Map.keysSet actual == Map.keysSet required)
+          (semError sp "inconsistent names in pattern alternatives")
+        forM_ (Map.intersectionWith (,) required actual) $ \(Binding _ t mut, Binding _ u mutable) -> do
+          unless (mut == mutable) (semError sp "inconsistent mutability in pattern alternatives")
+          unify sp t u
+  pure results

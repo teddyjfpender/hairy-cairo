@@ -19,6 +19,7 @@ import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Lint (checkField)
+import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
@@ -126,6 +127,22 @@ common s es = case filter (/= never) (map exprTy es) of
   [] -> pure never
   t : ts -> mapM_ (unify s t) ts >> pure t
 
+-- Implicit else branches participate in type checking even if a let
+-- pattern always matches. After pattern compilation such a branch is
+-- absent from Core, so detect control flow separately from the type.
+checkFollowing :: Expr -> [S.Statement Span] -> TC ()
+checkFollowing _ [] = pure ()
+checkFollowing val (next : _) =
+  when (stops val) (semError (foldr const unknownSpan next) "unreachable code")
+  where
+    stops x | exprTy x == never = True
+    stops (Expr _ _ kind) = case kind of
+      ELet _ a b -> stops a || stops b
+      ESeq a b -> stops a || stops b
+      EMatch a arms -> stops a || all (\(MatchArmC _ b) -> stops b) arms
+      EIf c a b -> stops c || (stops a && stops b)
+      _ -> False
+
 block :: Env -> S.Block Span -> TC Expr
 block e (S.Block sp statements) = go e statements
   where
@@ -136,6 +153,7 @@ block e (S.Block sp statements) = go e statements
           go env {closures = Map.insert name (Closure ps ret body env) (closures env), locals = Map.delete name (locals env)} rest
       S.SLet s _ pat ann raw fallback -> do
         val <- expression env raw
+        checkFollowing val rest
         t <- maybe (pure (exprTy val)) (parseType env) ann
         unify s (exprTy val) t
         (env', p) <- bindPattern env t pat
@@ -147,24 +165,32 @@ block e (S.Block sp statements) = go e statements
           Just f -> do
             alt <- block env f
             unless (exprTy alt == never) (semError s "let-else must diverge")
-            pure (Expr (exprTy body) s (EMatch val [MatchArmC p body, MatchArmC PWild alt]))
+            Match.compileMatch env s (exprTy body) val
+              [Match.Arm (Just s) [MatchArmC p body], Match.Arm (Just s) [MatchArmC PWild alt]]
       S.SExpr s _ raw semi -> do
         val <- expression env raw
+        checkFollowing val rest
         if null rest && not semi
           then pure val
           else seqExpr s val <$> go env rest
       S.SContinue s _ -> do
         unless (isJust (loopType env)) (semError s "continue outside a loop")
-        pure (Expr never s EContinue)
+        let node = Expr never s EContinue
+        checkFollowing node rest
+        pure node
       S.SBreak s _ x -> do
         ty <- maybe (semError s "break outside a loop") pure (loopType env)
         val <- traverse (expression env) x
         unify s (maybe unit exprTy val) ty
-        pure (Expr never s (EBreak val))
+        let node = Expr never s (EBreak val)
+        checkFollowing node rest
+        pure node
       S.SReturn s _ x -> do
         val <- maybe (pure (empty s)) (expression env) x
         unify s (exprTy val) (returnType env)
-        pure (Expr never s (EReturn val))
+        let node = Expr never s (EReturn val)
+        checkFollowing node rest
+        pure node
       S.SItem s item -> case item of
         S.ItemUse _ _ _ _ path -> go env {opened = Map.fromList [(n,q) | (Just n,q) <- importPaths path] <> opened env} rest
         S.ItemConst _ _ _ i ann value -> do
@@ -238,11 +264,12 @@ expression env raw = case raw of
   S.EBlock body -> block env body
   S.EMatch _ value arms -> do
     x <- rec value
-    cases <- fmap concat $ forM arms $ \(S.MatchArm _ pats body) -> forM pats $ \pat -> do
-      (env', p) <- bindPattern env (exprTy x) pat
-      MatchArmC p <$> expression env' body
-    t <- common s [b | MatchArmC _ b <- cases]
-    pure (Expr t s (EMatch x cases))
+    groups <- forM arms $ \(S.MatchArm at pats body) -> do
+      alternatives <- bindAlternatives env (exprTy x) pats
+      cases <- forM alternatives $ \(env', p) -> MatchArmC p <$> expression env' body
+      pure (Match.Arm (Just at) cases)
+    t <- common s [b | Match.Arm _ cases <- groups, MatchArmC _ b <- cases]
+    Match.compileMatch env s t x groups
   S.EIf node -> ifExpr env node
   S.ELoop _ body -> do
     t <- freshType
@@ -250,8 +277,9 @@ expression env raw = case raw of
     unify s (exprTy e) unit
     pure (Expr t s (ELoop e))
   S.EWhile _ cs body -> do
+    when (length cs > 1) (semError s "chained while conditions are unsupported in this Cairo edition")
     let env' = env {loopType = Just unit}
-    branch <- conditions env' s cs (\e -> block e body) (Expr never s (EBreak Nothing))
+    (branch, _) <- conditions env' s cs (\e -> block e body) (Expr never s (EBreak Nothing))
     unify s (exprTy branch) unit
     pure (Expr unit s (ELoop branch))
   S.EFor _ pat iterable body -> forExpr env s pat iterable body
@@ -497,22 +525,26 @@ ifExpr env (S.IfExpr sp cs yes alt) = do
     Nothing -> pure (empty sp)
     Just (S.ElseBlock _ b) -> block env b
     Just (S.ElseIf _ e) -> ifExpr env e
-  conditions env sp cs (\e -> block e yes) no
+  (branch, reachable) <- conditions env sp cs (\e -> block e yes) no
+  when (isJust alt && not reachable) (semError sp "unreachable else clause")
+  pure branch
 
-conditions :: Env -> Span -> [S.Condition Span] -> (Env -> TC Expr) -> Expr -> TC Expr
+conditions :: Env -> Span -> [S.Condition Span] -> (Env -> TC Expr) -> Expr -> TC (Expr, Bool)
 conditions env sp cs yes no = case cs of
-  [] -> yes env
+  [] -> (,False) <$> yes env
   S.CondExpr _ raw : more -> do
     cond <- expression env raw
-    body <- conditions env sp more yes no
-    choose sp cond body no
-  S.CondLet _ pats raw : more -> do
+    (body, _) <- conditions env sp more yes no
+    (,True) <$> choose sp cond body no
+  S.CondLet at pats raw : more -> do
     value <- expression env raw
-    cases <- forM pats $ \p -> do
-      (env', pat) <- bindPattern env (exprTy value) p
-      MatchArmC pat <$> conditions env' sp more yes no
+    alternatives <- bindAlternatives env (exprTy value) pats
+    (cases, reachable) <- unzip <$> forM alternatives (\(env', pat) -> do
+      (body, canFail) <- conditions env' sp more yes no
+      pure (MatchArmC pat body, canFail))
     t <- common sp (no : [x | MatchArmC _ x <- cases])
-    pure (Expr t sp (EMatch value (cases <> [MatchArmC PWild no])))
+    (branch, canFail) <- Match.compileCondition env at t value cases no
+    pure (branch, canFail || or reachable)
 
 propagate :: Env -> Span -> Expr -> TC Expr
 propagate env sp x = do

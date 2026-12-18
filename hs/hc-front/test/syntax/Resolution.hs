@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -202,6 +202,34 @@ sourceDiagnostics = and
     pair = "#[derive(Copy,Drop)] struct Pair { x:u32, y:u32 } "
     private = "mod owner { #[derive(Copy,Drop)] pub struct Pair { pub x:u32, y:u32 } pub fn new()->Pair { Pair { x:1, y:3 } } } "
     check source = collected "2024_07" True source >>= first show . monomorphise
+    accepts = isRight . check
+    rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+patterns :: Bool
+patterns = and
+  [ accepts "match (x,y) { (Some(1),Some(z))=>z, (Some(a),_)|(_,Some(a))=>a, _=>0 }"
+  , accepts "match (x,y) { (Some(a),Some(b))=>a+b, (Some(a),None)=>a, (None,_)=>0 }"
+  , accepts "match @(x,y) { (Some(a),Some(b))=>*a+*b, _=>0 }"
+  , accepts "if let Some(a)=x && a>0 && let Some(b)=y {a+b} else {0}"
+  , accepts "if let a=x && let Some(b)=a {b} else {0}"
+  , accepts "let (Some(a),Some(b))=(x,y) else {return 2;}; a+b"
+  , accepts "match x {Some(2)|Some(2)=>1, Some(_)=>0,None=>3}"
+  , rejects "non-exhaustive" "match (x,y) { (Some(_),_)=>1, (_,Some(_))=>2 }"
+  , rejects "unreachable pattern arm" "match x { Some(_)=>1, Some(2)=>2, None=>0 }"
+  , rejects "unreachable else" "if let Some(_)|None=x {1} else {0}"
+  , rejects "unreachable else" "if let a=x && let b=a {b.unwrap()} else {0}"
+  , rejects "unreachable code" "if let a=x {return a.unwrap();} 7"
+  , rejects "unreachable code" "loop {continue; break 2;}"
+  , rejects "inconsistent names" "match x {Some(_v) | None=>1}"
+  , rejects "inconsistent mutability" "match (x,y) {(Some(a),_) | (_,Some(mut a))=>a,_=>0}"
+  , rejects "duplicate pattern binding" "match (x,y) {(Some(a),Some(a))=>a,_=>0}"
+  , rejects "cannot match a snapshot" "match @x {Some(2)=>1,_=>0}"
+  , rejects "refutable let" "let Some(v)=x; v"
+  , rejects "unsupported local import" "use core::option::Option::Some; Some(2).unwrap()"
+  ]
+  where
+    check body = collected "2024_07" True ("fn main(x:Option<u32>,y:Option<u32>)->u32 {" <> body <> "}")
+      >>= first show . monomorphise
     accepts = isRight . check
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
 

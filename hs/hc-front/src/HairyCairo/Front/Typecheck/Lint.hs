@@ -113,10 +113,20 @@ block table ns fn permitted (S.Block _ body) = statements body
               Just (Definition _ S.ItemModule {} _) -> pure ()
               Just (Definition _ S.ItemExternType {} _) -> pure ()
               Just (Definition _ S.ItemConst {} _) -> pure ()
-              Nothing -> pure () -- Builtin with no attached declaration index.
+              Nothing | builtinImport q -> pure ()
               _ -> semError sp "unsupported local import"
           bind "import" False [(name, sp) | (Just name, _) <- imports] after
         _ -> semError sp "unsupported item in statement position"
+
+    -- Unlike module-level imports, a local use cannot bring a trait,
+    -- function or enum variant into scope. With no corelib attached, the
+    -- built-in type and module paths are still available for annotations.
+    builtinImport q@(QualName ("core" : _))
+      | Nothing <- corelib table =
+        itemScope q /= ["core", "traits"] &&
+        not ("Trait" `T.isSuffixOf` lastName q) &&
+        lastName q `notElem` ["Some", "None", "Ok", "Err"]
+    builtinImport _ = False
 
     use i = pure (Set.singleton (S.identText i))
     pathUses path = pure (Set.fromList (take 1 (S.pathIdents path))) `union` gather expr (genericArgs path)
