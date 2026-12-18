@@ -383,6 +383,21 @@ def generate(seed: int):
             (y, s)
         }""", unary(0, 1, 31, PRIME - 1))
 
+    # A word indexes its least significant byte first. A string indexes its
+    # first character first, both in complete words and the pending word.
+    packed = int.from_bytes(bytes(range(1, 32)), "big")
+    positions = (0, 1, 14, 15, 16, 17, 29, 30, 31, 32, 2**32 - 1)
+    yield Case("bytes31_index", """
+        fn main(raw: felt252, i: usize) -> (u8, u8) {
+            let word: bytes31 = raw.try_into().unwrap();
+            (word.at(i), word[i])
+        }""", tuple((packed, i) for i in positions) + ((0x6162, 0), (0x6162, 1)))
+    yield Case("bytearray_index", """
+        fn main(i: usize, x: u8) -> (u8, u8, usize) {
+            let mut text = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789Hello";
+            text.append_byte(x);
+            (text.at(i).unwrap_or(0), text[i], text.len())
+        }""", tuple((i, 0xfe) for i in positions + (59, 60, 61, 62, 63, 66, 67, 68)))
     yield Case("inline_alias", """
         #[inline]
         fn mix(ref x: felt252, y: felt252, ref z: felt252) -> felt252 {
