@@ -3,17 +3,18 @@
 -- builtin threading have exactly one implementation.
 module HairyCairo.Front.Lower
   ( module HairyCairo.Front.Lower.IR
-  , lower, lowerWithEstimator
+  , lower, lowerWithEstimator, lowerFor
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
 import Data.List (find)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Derive (derive)
-import HairyCairo.Front.Diagnostic (FrontError)
+import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, withdrawalArms)
@@ -26,6 +27,7 @@ import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (liftLoops)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 lower :: Bool -> Program -> Either FrontError LProgram
 lower = lowerWithEstimator Nothing
@@ -33,7 +35,10 @@ lower = lowerWithEstimator Nothing
 -- The frontend depends only on hc-sierra. An outer driver may supply a
 -- backend size measurement to enable profitable call specialization.
 lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
-lowerWithEstimator estimate metered core = do
+lowerWithEstimator = lowerFor defaultCairoTarget
+
+lowerFor :: CairoTarget -> Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
+lowerFor target estimate metered core = do
   typedProgram <- derive core
   let lifted = liftLoops typedProgram
   p <- inferEffects metered lifted {progFns = map foldBounded (progFns lifted)}
@@ -45,7 +50,8 @@ lowerWithEstimator estimate metered core = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers metered p (concat requests)
         validators <- squashHelpers metered p fns
-        LProgram (progTypes p) <$> linearise p (fns <> helpers <> validators)
+        selected <- traverse (selectEnums target) (fns <> helpers <> validators)
+        LProgram (progTypes p) <$> linearise p selected
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
   -- remove their only use of an argument. Inlining an empty function must
@@ -63,6 +69,24 @@ lowerWithEstimator estimate metered core = do
     Nothing | expanded == progFns p -> pure checked
             | otherwise -> assemble ordinary
   reachable (progRoots p) final
+
+-- Sierra 1.10 unifies value, snapshot and boxed matching. The type argument
+-- is the actual input (including the Box or Snapshot), whereas legacy
+-- libfuncs take the inner enum. Select after enum forwarding and before
+-- reference specialization so the registry and every size trial see the
+-- same operation that will be emitted.
+selectEnums :: CairoTarget -> LFunction -> Either FrontError LFunction
+selectEnums Cairo219 fn = pure fn
+selectEnums Cairo222 fn = do
+  updated <- traverse rewrite (lfnBlocks fn)
+  pure fn {lfnBlocks = updated}
+  where
+    rewrite (LBlock ss (EndMatch (Op op _) [value] arms))
+      | op `elem` ["enum_match","enum_snapshot_match","enum_boxed_match"] =
+          case Map.lookup value (lfnVars fn) of
+            Just info -> pure (LBlock ss (EndMatch (typed "enum_match_v2" (lvarTy info)) [value] arms))
+            Nothing -> lowError unknownSpan "missing enum input type"
+    rewrite block = pure block
 
 -- Mutable references are read immediately before invocation, after evaluating
 -- nested arguments. This matters for e.g. dict.insert(k, dict.get(k) + 1).

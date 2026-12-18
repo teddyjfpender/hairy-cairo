@@ -3,6 +3,7 @@
 -- declarations are valid under both versions.
 module HairyCairo.Sierra.Target
   ( CairoTarget (..)
+  , defaultCairoTarget
   , parseTarget
   , targetVersion
   , targetMarker
@@ -11,6 +12,9 @@ module HairyCairo.Sierra.Target
 -- | The compiler version also selects the Sierra libfunc vocabulary.
 data CairoTarget = Cairo219 | Cairo222
   deriving stock (Eq, Ord, Enum, Bounded, Show)
+
+defaultCairoTarget :: CairoTarget
+defaultCairoTarget = Cairo219
 
 -- | Parse canonical versions only. Never silently select a newer patch.
 parseTarget :: String -> Maybe CairoTarget

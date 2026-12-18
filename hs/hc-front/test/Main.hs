@@ -3,7 +3,7 @@ module Main (main) where
 import Data.Either (isLeft, isRight)
 import Data.Foldable (toList)
 import Data.Text (Text)
-import HairyCairo.Front (compileSource)
+import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
 import TestKit (Test, runTests, unit)
@@ -15,6 +15,24 @@ emits label source wanted = unit label $ case compileSource source True of
 
 operations :: Program -> [String]
 operations = map (longGeneric . ldLong) . progLibfuncs
+
+-- Snapshot and boxed matches must carry the concrete input type. Changing
+-- only the generic libfunc name would feed the registry the wrong layouts.
+matchTarget :: CairoTarget -> Bool -> Bool
+matchTarget target metered = case compileSourceFor target source metered of
+  Left _ -> False
+  Right p ->
+    let declarations = [(n,ty) | d <- progLibfuncs p, S.LongId n [S.ArgType ty] <- [ldLong d]]
+        heads name = [longGeneric (S.tdLong d) | (n,t) <- declarations, n == name,
+                      d <- progTypes p, S.tdId d == t]
+        legacy = ["enum_match","enum_snapshot_match"]
+    in case target of
+      Cairo219 -> all (`elem` operations p) legacy && null (heads "enum_match_v2")
+      Cairo222 -> all (`notElem` operations p) legacy && all (`elem` heads "enum_match_v2") ["Enum","Snapshot"]
+  where
+    source = "#[derive(Drop)] enum E { A:Array<u8>, B, C } "
+          <> "fn view(x:@E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } } "
+          <> "fn take(x:E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } }"
 
 rejects :: String -> Text -> Test
 rejects label source = unit label (isLeft (compileSource source True))
@@ -91,10 +109,14 @@ main = runTests
   , emits "typed ranges use native iterator state"
       "fn main(hi: u64) -> u64 { let mut total = 0; for i in 0..hi { total += i; }; total }"
       ["int_range_try_new", "int_range_pop_front"]
+  , unit "Cairo 2.22 selects Sierra 1.10 matching for owned values and snapshots"
+      (all (matchTarget Cairo222) [True,False])
+  , unit "Cairo 2.19 preserves the legacy value and snapshot match signatures"
+      (all (matchTarget Cairo219) [True,False])
   , emits "dense integer dispatch uses a range-checked enum"
       ("fn main(x: u8) -> u8 { match x { 4 => 12, 0 => 11, 2 => 9, 1 => 8, "
       <> "5 => 7, 3 => 3, 6 => 1, _ => 0 } }")
-      ["downcast", "enum_from_bounded_int", "enum_match"]
+      ["downcast", "enum_from_bounded_int", if defaultCairoTarget == Cairo222 then "enum_match_v2" else "enum_match"]
   , emits "checked increments and decrements trim just the offending endpoint"
       "fn main(x: i16) -> (i16, i16) { (x + 1, x - 1) }"
       ["bounded_int_trim_min", "bounded_int_trim_max", "bounded_int_add", "bounded_int_sub"]

@@ -538,6 +538,7 @@ needsStore name index t ref
                          "m31_add","m31_sub","m31_mul","m31_div",
                          "qm31_add","qm31_sub","qm31_mul","qm31_div"]
            || intLib name ["_eq","_wide_mul"])
+  | index == 0 && ref == Pending R.DAddConst, name == "enum_match_v2", App "Box" _ <- t = False
   | index == 0 && ref == Pending R.DAddConst =
       name `notElem` ["array_append","felt252_dict_entry_get","felt252_dict_entry_finalize", "enum_boxed_match","struct_boxed_deconstruct"]
   | otherwise = True
