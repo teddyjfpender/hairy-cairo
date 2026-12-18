@@ -67,6 +67,75 @@ Calls with changed messages, wrong lengths, out-of-range salt and an
 altered product in the hinted case returned zero from `is_valid_signature`.
 Bad invoke messages panicked. All six valid messages are public test data.
 
+## Combined optimization on six messages
+
+[The combined run](falcon-repriced.json) measures the same 126 calls on
+the two presets. Each call starts with `2^40` gas. All returned data and
+panic reasons match the reference. The ordered host operations, arguments
+and per-operation charges also agree. All 126 take fewer steps. 102 have a
+lower total charge and 24 tie. The first two columns below compare two
+Sierra programs compiled with stock Cairo. The last step count uses the
+checked off-chain CASM pass on the second program and its new gas table.
+
+| Six valid invokes | Original steps | Repriced steps | Compact steps | Total step reduction | Original gas | Repriced gas | Gas reduction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 1,934,071 | 1,880,785 | 1,807,785 | 6.53% | 261,829,740 | 256,501,140 | 2.04% |
+| Hinted | 1,246,687 | 1,182,181 | 1,105,047 | 11.36% | 188,523,900 | 182,073,300 | 3.42% |
+
+The first hinted invoke takes 207,759 → 197,008 → 184,154 steps and
+31,419,675 → 30,344,575 → 30,344,575 gas. Direct takes
+322,271 → 313,390 → 301,238 steps and 43,631,725 → 42,743,625 → 42,743,625
+gas. Neither run changes the range-check count, other builtin usage or
+memory holes on those inputs.
+
+The best measured combination saves 42.86% of steps and 30.46% of runner
+gas against the original direct account over the six invokes. This switch
+also requires the caller to provide 29 more felts and uses a different
+account class. The within-row reductions isolate the compiler contribution.
+This benchmark does not measure transaction fees, data availability,
+prover time or the cost of preparing a signature.
+
+The [repricing passes](../../docs/adr/0045-repriced-sierra.md) share
+divisor stores, reuse invariant arguments in two paid loops per class,
+and inline single-use functions. Stock class sizes change from 37,663 to
+37,760 words for direct and 32,758 to 32,751 for hinted. The off-chain
+images have 36,389 and 31,566 words. Repricing changes the class hash,
+the Sierra size and potentially the point at which gas runs out. Stock
+Cairo recompilation establishes the middle column only. The last column
+uses an off-chain image with an independent lowering receipt and
+instruction-layout replay. Both lowering checks still assume the supplied
+prices, memory and builtin behavior, and the stated host effects.
+
+## Budget boundaries and storage updates
+
+[The boundary replay](falcon-budgets.json) charges both Sierra classes at
+the same 124 isolated budgets, including seven probes per valid invoke.
+The runner starts each probe from the high-budget call's pre-state.
+It also compares the compact image against the repriced stock class,
+including gas balances and ordered effects. All 124 compact runs agree.
+
+Across the two Sierra versions, 70 calls went from panic to success.
+The other 54 still panicked. At a constructor budget of 2,498,685 both
+presets changed their error from `Syscall out of gas` to `Out of gas`.
+A high-budget call can consume less gas than the minimum
+starting budget required for success. For example the first repriced hinted invoke
+still panics at 30,344,576 and succeeds at 30,882,125. These probes
+deliberately sample tight budgets. They cannot predict user success rates.
+
+[The stateful replay](falcon-rotation.json) uses the fixed public test
+address and invokes `set_public_key`. Both simulated accounts retain the
+original 29 words after four rejected updates, then rotate and validate
+under the next owner. A second, same-key update succeeds. Each successful
+update performs 29 storage writes and emits two events. Hinted rotation
+takes 217,869 → 206,720 → 193,404 steps and 33,635,083 → 32,520,183 gas.
+Direct takes 332,449 → 323,170 → 310,541 steps and 45,854,413 → 44,926,513 gas.
+
+All 28 calls use fewer steps after both passes. Gas falls on 14 and ties
+on 12. Two rejected-caller paths cost more despite the two-step saving.
+Hinted rises from 1,409,742 to 1,411,142 and direct from 1,415,172 to
+1,417,172. The changed classes cannot be used as drop-in replacements
+where every path must preserve gas.
+
 ## Reproduce
 
 Use the [runner setup](README.md#reproduce) and the ecosystem source
@@ -88,6 +157,14 @@ python3 -I tools/falcon_graph.py --source "$work/src" --negative-controls \
   --report build/falcon-graph.json
 python3 -I bench/contracts/run.py --suite falcon-vectors --ecosystem "$work" \
   --compact-arithmetic --bundle-root build/falcon-checked --out build/falcon-vectors.json
+python3 -I bench/contracts/reprice.py --suite falcon-vectors --ecosystem "$work" \
+  --share-stores --tail-loops --inline --inline-branches --compact-arithmetic \
+  --only preset-shake-hint --only preset-shake-direct \
+  --save build/falcon-repriced --out build/falcon-repriced.json
+python3 -I bench/contracts/budgets.py --suite falcon-vectors --ecosystem "$work" \
+  --saved build/falcon-repriced --report build/falcon-repriced.json --out build/falcon-budgets.json
+python3 -I bench/contracts/extend.py --suite falcon-rotation --ecosystem "$work" \
+  --saved build/falcon-repriced --report build/falcon-repriced.json --out build/falcon-rotation.json
 ```
 
 [The Python cross-check](falcon_reference.py) independently decodes
@@ -107,7 +184,9 @@ conformance, implementation security or transaction costs.
 [The pinned source comparison](falcon-graph.json) checks the 6,912
 arithmetic nodes in both generated forward transforms, all 512 outputs,
 the shifts, bounded helper intervals, root tables and selected public
-bindings. It rejects 22 altered sources in memory. This is a separate
+bindings. It also checks the validation dispatch, the caller and
+ownership guards and the indexed key reads and writes. It rejects 30
+altered sources in memory. This is a separate
 Python structural check. The valid SHAKE fixture's squared norm is
 29,666,975 against a limit of 34,034,726.
 
@@ -155,6 +234,16 @@ also checks the key guard. Both models reject the all-zero key and
 noncanonical encodings. With registration enforced, a valid direct body
 has exactly one 29-felt extension accepted by the hinted model.
 
+[The account model](../../spec/HairyCairoSpec/Verify/FalconAccount.lean)
+carries this comparison through a logical storage vector, the three
+transaction validation entries and the query response. `histories` relates
+successful initialization and key changes in both directions, preserving
+the stored cells and owner events. `validation` gives the unique-extension
+criterion after any such history. The model treats the domain hashes
+and host inputs as parameters. It covers the key and owner logic only.
+It does not model upgrade paths, byte-level storage, reentrancy, partial
+execution, or the Starknet operating system.
+
 [The SHAKE source check](falcon-rounds.json) interprets 66 functions,
 checks symbolic packed operations against the standard schedule, and
 compares the resulting byte stream against `hashlib.shake_256`. It covers
@@ -173,6 +262,6 @@ The graph source check and the compiled-code receipts are separate
 evidence. Lean does not derive its graph from the Cairo files or prove a
 source-to-bytecode theorem for this account. The arithmetic theorem takes
 a common challenge as a parameter. The sponge results instantiate it for
-the transcribed SHAKE algorithm. They abstract account initialization,
-failure timing, host behavior and transaction costs. Cryptographic
+the transcribed SHAKE algorithm. They abstract failure timing,
+host behavior and transaction costs. Cryptographic
 security and global optimality remain outside these results.

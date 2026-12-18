@@ -22,6 +22,7 @@ address, function debug name, test input or output.
 | `--specialize-products` | Match every operation and edge of the 111-row two-limb product, recompute limb and alias facts at calls, generate the exact selected helper, check fresh IDs and all uses. |
 | `--reuse-addresses` | Check an identical pair of inputs to a Pedersen hash and storage base conversion, the intervening flow of the saved address, passthrough cursors and every earlier exit. |
 | `--share-stores` | Check all copies from a typed duplication, the exact identity stores, the division operand and every surviving label before reusing a stored divisor. |
+| `--tail-loops` | Check an unmodified invariant tuple, each argument store, the self call and direct return. Rebuild the prologue and the edge to the original withdrawal. |
 | `--inline` | Reconstruct a single-use straight-line callee, its fresh variables and permitted argument stores. |
 | `--inline-branches` | Reconstruct a single-use callee with branches, its relocated control flow, return bindings and AP tracking. |
 
@@ -39,6 +40,25 @@ shared materialization is the minimum within one uninterrupted region
 requiring a stored cell and the two supported division implementations.
 The AP layout and cost changes outside the region are checked separately.
 The result does not optimize arbitrary ways of implementing division.
+
+For a tail call the invariant cells keep their original FP locations.
+All changing arguments are stored once on entry and on each backedge.
+Every iteration still visits `withdraw_gas`. Moving a parameter to AP can
+invalidate its later use after a call with unknown AP change. The producer
+tries at most eight groupings in source order and lowers the entire
+candidate on each attempt. The independent checker validates the selected
+sites and all relocated edges. Both compilers still have to accept the
+new Sierra before the benchmark records a result.
+
+[The tail-call rule](../../spec/HairyCairoSpec/Opt/PaidTail.lean) proves
+equivalence of finite traces in a local model parameterized by the body
+and its host effects. The invariant must survive each iteration and the
+wallet decisions must agree along the trace. The proof counts local
+stores and control transfers. A path with at least one recursive call
+saves steps when the invariant occupies at least as many cells as the
+changing arguments. A path with no recursive call pays the prologue with
+no corresponding saving. The structural replay has no general proof
+connecting a Sierra body and its CASM frames to this local model.
 
 ## How to evaluate a candidate
 

@@ -577,6 +577,55 @@ def slot_codec(packing: str) -> None:
             "canonical polynomial packing extent")
 
 
+def account_boundary(account: str) -> None:
+    """Check data dependencies of the account layer separately from each verifier."""
+    # Separate the implementation from the ABI mixin that forwards the same names.
+    base = account.split("#[embeddable_as(SRC6CamelOnlyImpl)]", 1)[0]
+    once(account, "#[embeddable_as(SRC6CamelOnlyImpl)]", "end of public implementation")
+    for name in ("__validate__", "__validate_declare__", "__validate_deploy__"):
+        same(function(base, name), "self.validate_transaction::<Verifier>()", name)
+    query = function(base, "is_valid_signature")
+    same(query, "ifVerifier::verify(hash,self.read_public_key().span(),signature.span())"
+                "{starknet::VALIDATED}else{0}", "query response")
+    internal = account.replace("<implVerifier:Falcon512SignatureVerifier>(", "(")
+    same(function(internal, "validate_transaction"),
+         "lettx_info=starknet::get_tx_info().unbox();assert(Verifier::verify(tx_info.transaction_hash,"
+         "self.read_public_key().span(),tx_info.signature),Errors::INVALID_SIGNATURE);starknet::VALIDATED",
+         "transaction verification and return")
+    same(function(internal, "assert_only_self"),
+         "letcaller=starknet::get_caller_address();letself=starknet::get_contract_address();"
+         "assert(self==caller,Errors::UNAUTHORIZED);", "caller binding")
+    owner = function(internal, "assert_valid_new_owner")
+    same(owner, "letmessage_hash=PoseidonTrait::new().update_with('StarkNetMessage')"
+                ".update_with('accept_ownership').update_with(starknet::get_contract_address())"
+                ".update_with(poseidon_hash_span(current_owner)).finalize();"
+                "assert(Verifier::verify(message_hash,new_owner,signature),Errors::INVALID_SIGNATURE);",
+         "new-owner verification inputs")
+    setter = function(base, "set_public_key")
+    fragments = [
+        "self.assert_only_self();", "assert(Verifier::is_valid_public_key(new_public_key.span()),"
+        "Errors::INVALID_PUBLIC_KEY);", "letcurrent_public_key=self.read_public_key();",
+        "letremoved_owner_guid=poseidon_hash_span(current_public_key.span());",
+        "letcurrent_owner=current_public_key.span();", "letnew_owner=new_public_key.span();",
+        "self.assert_valid_new_owner::<Verifier>(current_owner,new_owner,signature);",
+        "self.emit(OwnerRemoved{removed_owner_guid});", "self._set_public_key(new_public_key);",
+    ]
+    same(setter, "".join(fragments), "rotation check, write and event order")
+    key = "self.Falcon512Account_public_key"
+    same(function(account, "read_public_key"),
+         "letmutpublic_key=array![];letlen=" + key + ".len();letmutindex=0;whileindex!=len{"
+         "public_key.append(" + key + ".at(index).read());index+=1;}public_key", "indexed storage read")
+    same(function(account, "_set_public_key"),
+         "letnew_owner_guid=poseidon_hash_span(new_public_key.span());letstored_len=" + key + ".len();"
+         "ifstored_len==0{forfeltinnew_public_key{" + key + ".push(felt);}}else{"
+         "assert(stored_len==new_public_key.len().into(),Errors::INVALID_PUBLIC_KEY);letmutindex=0;"
+         "forfeltinnew_public_key{" + key + ".at(index).write(felt);index+=1;}}"
+         "self.emit(OwnerAdded{new_owner_guid});", "fixed-width storage write")
+    init = function(internal, "initializer")
+    require(init.startswith("assert(Verifier::is_valid_public_key(public_key.span()),Errors::INVALID_PUBLIC_KEY);")
+            and init.endswith("self._set_public_key(public_key);"), "initializer registration order")
+
+
 def verification_layout(implementations: str, account: str) -> None:
     """Bind the public verifier predicates and the separate key registration checks."""
     for key in ("public_key", "new_public_key"):
@@ -640,6 +689,7 @@ def verification_layout(implementations: str, account: str) -> None:
 def verifier_paths(files: dict[str, str]) -> None:
     """Selected source bindings from the two presets to the release paths."""
     account = files["account.cairo"]
+    account_boundary(account)
     require("Verifier::verify(hash,self.read_public_key().span(),signature.span())" in account,
             "missing account signature dispatch")
     implementations = files["verifier_impls.cairo"]
@@ -744,6 +794,18 @@ def negative_controls(files: dict[str, str], nodes: list[Op], outputs: list[str]
                  "if *value==0{" + check, verifier_paths)
     exercise("registration-guard", "account.cairo", "Verifier::is_valid_public_key(new_public_key.span())",
              "true", verifier_paths)
+    for label, original, changed in [
+        ("query-failure", "starknet::VALIDATED}else{0}", "starknet::VALIDATED}else{1}"),
+        ("transaction-result", "Errors::INVALID_SIGNATURE,);starknet::VALIDATED",
+         "Errors::INVALID_SIGNATURE,);0"),
+        ("caller-comparison", "assert(self==caller,", "assert(self!=caller,"),
+        ("rotation-domain", ".update_with('accept_ownership')", ".update_with('accept_owner')"),
+        ("owner-order", "(current_owner,new_owner,signature);", "(new_owner,current_owner,signature);"),
+        ("read-index", ".at(index).read()", ".at(0).read()"),
+        ("write-index", ".at(index).write(felt)", ".at(0).write(felt)"),
+        ("stored-length", "stored_len==new_public_key.len()", "stored_len!=new_public_key.len()"),
+    ]:
+        exercise(label, "account.cairo", original, changed, verifier_paths)
     exercise("digit-upper-bound", "packing.cairo", f"type Acc8=BoundedInt<0,{Q**9-1}>;",
              f"type Acc8=BoundedInt<0,{Q**9}>;", verifier_paths)
     exercise("digit-order", "packing.cairo", "let(rest,d7)=bounded_int_div_rem(rest,PACKING_Q_NZ);",
@@ -798,12 +860,14 @@ def check(source: Path, controls: bool = False) -> dict:
                        "high_tail_zero": True, "coefficient_count": N},
         "key_registration": {"slots": 29, "nonzero": True, "canonical": True,
                              "decoders": ["unpack_512_u16", "unpack_512_zq"]},
+        "account_boundary": {"transaction_entries": 3, "query_failure": 0, "stored_key_width": 29,
+                             "rotation": ["self", "key", "owner", "removed", "write", "added"]},
         "public_paths": ["Falcon512ShakeAccountUpgradeable", "Falcon512ShakeDirectAccountUpgradeable"],
         "negative_controls": negative_controls(files, nodes, outputs, bounds, layers, perm)
         if controls else None,
         "scope": [
             "Full generated forward data flow, codec, verifier bodies and public key guards.",
-            "Selected account dispatch, norm and inverse source bindings.",
+            "Account validation, ownership guards and key storage, selected norm and inverse bindings.",
             "The Lean graph model requires an independent connection to this Cairo source.",
             "SHAKE correctness, Cairo execution and compiled bytecode remain separate obligations.",
         ],

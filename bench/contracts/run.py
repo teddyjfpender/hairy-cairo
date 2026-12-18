@@ -60,6 +60,9 @@ def select(args, parser):
     if args.suite == "falcon":
         from falcon import workloads
         selected, args.details["public_vectors"] = workloads(args.ecosystem)
+    elif args.suite == "falcon-rotation":
+        from falcon import rotation_workloads
+        selected, args.details["public_vectors"] = rotation_workloads(args.ecosystem)
     elif args.suite == "falcon-vectors":
         from falcon import vector_workloads
         selected, args.details["public_vectors"] = vector_workloads(args.ecosystem)
@@ -179,7 +182,7 @@ def main():
     bundles = parser.add_mutually_exclusive_group()
     bundles.add_argument("--save", type=Path, help="save each built bundle and reference cost table")
     bundles.add_argument("--bundle-root", type=Path, help="independently recheck existing bundles")
-    parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "clob"], default="contracts")
+    parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()

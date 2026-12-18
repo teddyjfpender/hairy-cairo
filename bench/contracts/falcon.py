@@ -99,6 +99,58 @@ def integration_vectors(root):
             yield source + "-" + name.replace("_", "-"), (key, sig, msg)
 
 
+def rotation_workloads(ecosystem):
+    """Exercise storage and account validation under the fixed test address in the public fixture."""
+    root = ecosystem / "src"
+    fixture = root / "OpenZeppelin__cairo-contracts/packages/test_common/src/falcon_512/rotation_fixture.cairo"
+    body, array = read_fixture(fixture, INTEGRATION["rotation"][0])
+    if body("account_address") != "'FALCON_ACCOUNT'.try_into().unwrap()":
+        raise ValueError("unexpected public rotation test address")
+    address = hex(int.from_bytes(b"FALCON_ACCOUNT", "big"))
+    current, sig0, msg0 = vector(root, "preset")
+    new = array("new_public_key")
+    msg1, msg2 = [int(body(n + "accept_ownership_hash"), 0) for n in ("", "second_")]
+    sig1, sig2 = [array(n + "accept_ownership_signature") for n in ("", "second_")]
+    checks = {tag: check_vector(msg, pk, sig) for tag, msg, pk, sig in (
+        ("initial", msg0, current, sig0), ("next-owner", msg1, new, sig1), ("same-owner", msg2, new, sig2))}
+    results = {}
+    for direct in (False, True):
+        size = 31 if direct else 60
+        tag = "direct" if direct else "hint"
+        first, second = sig1[:size], sig2[:size]
+
+        def rotate(key, signature, label, *, reason=None, caller=address):
+            failure = [] if reason is None else [hex(int.from_bytes(("Falcon512: " + reason).encode(), "big"))]
+            return step("set_public_key", [len(key), *key, len(signature), *signature], failure,
+                        case=label, caller=caller, status="success" if reason is None else "panic")
+
+        def validate(msg, sig, case):
+            return step("__validate__", [0], [VALID], caller=0, case=case,
+                        transaction_hash=str(msg), signature=sig[:size])
+
+        trace = [
+            step("constructor", [len(current), *current], [], caller=0, case="initialize"),
+            step("get_public_key", [], [len(current), *current], case="initial-key"),
+            validate(msg0, sig0, "initial-owner"),
+            rotate(new, first, "caller-guard", reason="unauthorized", caller=0),
+            rotate([0] * 29, first, "zero-key", reason="invalid public key"),
+            rotate(new[:-1], first, "short-key", reason="invalid public key"),
+            rotate(new, first[:-1], "short-signature", reason="invalid signature"),
+            step("get_public_key", [], [len(current), *current], case="retained-key"),
+            rotate(new, first, "rotate"),
+            step("get_public_key", [], [len(new), *new], case="new-key"),
+            validate(msg1, sig1, "new-owner"),
+            rotate(new, second, "same-key"),
+            step("get_public_key", [], [len(new), *new], case="same-key-stored"),
+            validate(msg2, sig2, "same-owner"),
+        ]
+        variant, name = ("_direct", "Direct") if direct else ("", "")
+        module = f"openzeppelin_presets::falcon_512_shake{variant}_account::Falcon512Shake{name}AccountUpgradeable"
+        results["preset-shake-" + tag] = module, [dict(c, address=address) for c in trace]
+    return results, {"fixture_sha256": {"preset": PINS["preset"], "rotation": INTEGRATION["rotation"][0]},
+                     "shake": checks}
+
+
 def vector_workloads(ecosystem):
     """Use a fresh contract address per public example, without actual migrations."""
     vectors = list(integration_vectors(ecosystem / "src"))

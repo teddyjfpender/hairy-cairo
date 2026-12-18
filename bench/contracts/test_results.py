@@ -221,6 +221,132 @@ class Repriced(unittest.TestCase):
 
 
 class Falcon(unittest.TestCase):
+    def test_combined_boundaries(self):
+        report = HERE / "falcon-repriced.json"
+        data = read(report)
+        probes = read(HERE / "falcon-budgets.json")
+        self.assertEqual(probes["report_sha256"], sha256(report.read_bytes()).hexdigest())
+        self.assertEqual(probes["cairo"], data["cairo"])
+        self.assertEqual(set(probes["contracts"]), set(data["contracts"]))
+        for name, rows in probes["contracts"].items():
+            base = data["contracts"][name]["calls"]
+            steps, schedule = plan(base, base)
+            intended = [(s["gas"], i) for s, (i, run) in zip(steps, schedule, strict=True) if run]
+            self.assertEqual([(t["budget"], t["index"]) for t in rows], intended)
+            self.assertEqual(len(rows), 62)
+            self.assertEqual(len({t["vector"] for t in rows if t["name"] == "__validate__"}), 6)
+            new = changed = 0
+            for t in rows:
+                r = base[t["index"]]
+                self.assertEqual((t["name"], t["vector"]), (r["name"], r["vector"]))
+                a, b = t["outcomes"]
+                self.assertGreater(t["compact"]["steps"], 0)
+                self.assertEqual(a["status"], "panic")
+                if b["status"] == "success":
+                    new += 1
+                    self.assertEqual((b["values"], b["effects_sha256"]), (r["values"], r["effects_sha256"]))
+                else:
+                    self.assertEqual(b["status"], "panic")
+                    if a["values"] != b["values"]:
+                        changed += 1
+                        self.assertEqual((t["name"], t["budget"]), ("constructor", 2498685))
+                        self.assertEqual([v["values"] for v in (a, b)],
+                                         [[str(int.from_bytes(s, "big"))] for s in (b"Syscall out of gas", b"Out of gas")])
+            self.assertEqual((new, changed), (35, 1))
+
+    def test_rotation(self):
+        source = HERE / "falcon-repriced.json"
+        report = read(HERE / "falcon-rotation.json")
+        self.assertEqual(report["report_sha256"], sha256(source.read_bytes()).hexdigest())
+        self.assertEqual(report["suite"], "falcon-rotation")
+        self.assertEqual(report["public_vectors"]["fixture_sha256"],
+                         {"rotation": INTEGRATION["rotation"][0], "preset": PINS["preset"]})
+        self.assertEqual(set(report["contracts"]), set(read(source)["contracts"]))
+        for name, row in report["contracts"].items():
+            base = read(source)["contracts"][name]
+            self.assertEqual(row["class_id"], base["class_id"])
+            self.assertEqual(row["output_sha256"], base["compact"]["output_sha256"])
+            self.assertEqual(len(row["calls"]), 14)
+            calls = {c["case"]: c for c in row["calls"]}
+            self.assertEqual(len(calls), 14)
+            self.assertEqual(calls["retained-key"]["values"], calls["initial-key"]["values"])
+            self.assertNotEqual(calls["new-key"]["values"], calls["initial-key"]["values"])
+            self.assertEqual(calls["same-key-stored"]["values"], calls["new-key"]["values"])
+            for k in ("initial-key", "new-key"):
+                self.assertEqual((len(calls[k]["values"]), calls[k]["values"][0]), (30, "29"))
+            for k in ("rotate", "same-key"):
+                self.assertEqual(calls[k]["syscalls"], {"EmitEvent": 2, "GetExecutionInfo": 3,
+                                                         "StorageRead": 89, "StorageWrite": 29})
+            for k in ("initial-owner", "new-owner", "same-owner"):
+                self.assertEqual(calls[k]["values"], [str(int(VALID, 0))])
+            bad = {"zero-key", "short-key", "short-signature", "caller-guard"}
+            self.assertEqual({k for k, v in calls.items() if v["status"] == "panic"}, bad)
+            worse = {}
+            for a, b in zip(row["calls"], row["compact_calls"], strict=True):
+                self.assertGreater(a["steps"][0], b["steps"])
+                x, y = a["gas_consumed"]
+                if x < y:
+                    worse[a["case"]] = y - x
+            self.assertEqual(worse, {"caller-guard": 1400 if name.endswith("hint") else 2000})
+
+    def test_combined(self):
+        doc = read(HERE / "falcon-repriced.json")
+        before = read(HERE / "falcon-vectors.json")
+        self.assertEqual((doc["format"], doc["cairo"]), ("hc-contract-repriced/v1", replay.TARGET))
+        self.assertEqual(doc["public_vectors"], before["public_vectors"])
+        self.assertEqual(set(doc["contracts"]), set(before["contracts"]))
+        expected = {
+            "hint": ((1246687, 1182181, 1105047), (188523900, 182073300), 54, 66),
+            "direct": ((1934071, 1880785, 1807785), (261829740, 256501140), 48, 60),
+        }
+        for name, r in doc["contracts"].items():
+            ref = before["contracts"][name]
+            for k in ("sierra_sha256", "entries_sha256", "module", "fixture_sha256"):
+                self.assertEqual(r[k], ref[k])
+            self.assertEqual(r["class_id"][0], ref["class_id"])
+            self.assertNotEqual(*r["class_id"])
+            trace, compact = r["report"], r["compact"]
+            self.assertEqual((trace["format"], trace["gas"]), ("hc-sierra-traces/v1", "repriced"))
+            self.assertTrue(all(trace[k] for k in ("tail_loops", "share_stores", "inline", "inline_branches")))
+            self.assertEqual(trace["rewrites"]["tail"], 2)
+            for stage in ("tail", "share", "inline", "branches", "traces"):
+                self.assertRegex(trace["sha256"][stage + ".cert.json"], "^[a-f0-9]{64}$")
+            self.assertEqual(trace["words"][0], ref["stock_words"])
+            self.assertLess(compact["words"], min(trace["words"]))
+            self.assertEqual(compact["format"], "hc-repriced-compact/v1")
+            self.assertEqual(compact["rewrites"], ["arithmetic", "superopt"])
+            base, arithmetic = r["receipt"], compact["arithmetic_receipt"]
+            self.assertEqual(base["sierra_sha256"], trace["sha256"]["program.sierra.json"])
+            self.assertEqual((base["kernel"], base["scope"], base["mode"]), (True, "complete", "metered"))
+            self.assertEqual(base["format"], "hc-check/sierra-casm/v1")
+            self.assertEqual(arithmetic["format"], "hc-check/sierra-casm-arithmetic/v1")
+            for k in ("kernel", "scope", "mode", "costs_sha256", "meta_sha256", "sierra_sha256"):
+                self.assertEqual(base[k], arithmetic[k])
+            self.assertNotEqual(base["casm_sha256"], arithmetic["casm_sha256"])
+            steps, gas, wins, count = expected[name.split("-")[-1]]
+            self.assertEqual(len(r["calls"]), count)
+            self.assertEqual(sum(c["gas_consumed"][0] > c["gas_consumed"][1] for c in r["calls"]), wins)
+            valid = []
+            for a, b, c in zip(ref["calls"], r["calls"], compact["calls"], strict=True):
+                for k in ("name", "case", "status", "values", "vector", "syscalls"):
+                    self.assertEqual(a[k], b[k])
+                for k in ("builtins", "statement", "gas_consumed"):
+                    self.assertEqual(a[k], b[k][0])
+                for k in ("steps", "memory_holes"):
+                    self.assertEqual(a[k][0], b[k][0])
+                    self.assertGreaterEqual(b[k][1], c[k])
+                self.assertGreater(b["steps"][0], c["steps"])
+                self.assertGreaterEqual(b["gas_consumed"][0], b["gas_consumed"][1])
+                self.assertEqual(b["builtins"][0], b["builtins"][1])
+                self.assertEqual(c["range_checks"], a["builtins"].get("range_check_builtin", 0))
+                self.assertRegex(b["effects_sha256"], "^[a-f0-9]{64}$")
+                if b["name"] == "__validate__" and b["case"] == "valid":
+                    self.assertLess(c["steps"], a["steps"][1])
+                    valid.append((b, c))
+            self.assertEqual(len({a["vector"] for a, _ in valid}), 6)
+            self.assertEqual(totals([a for a, _ in valid], "steps") + (sum(c["steps"] for _, c in valid),), steps)
+            self.assertEqual(totals([a for a, _ in valid], "gas_consumed"), gas)
+
     def test_rounds(self):
         doc = read(HERE / "falcon-rounds.json")
         self.assertEqual((doc["format"], doc["status"]), ("hc-falcon-rounds/v1", "matched"))
@@ -249,7 +375,7 @@ class Falcon(unittest.TestCase):
     def test_reference(self):
         graph = read(HERE / "falcon-graph.json")
         self.assertEqual((graph["status"], graph["common_operations"], graph["matching_outputs"],
-                          len(graph["negative_controls"])), ("matched", 6912, 512, 22))
+                          len(graph["negative_controls"])), ("matched", 6912, 512, 30))
         vectors = read(HERE / "falcon-vectors.json")["public_vectors"]
         self.assertEqual(vectors["fixture_sha256"],
                          dict(preset=PINS["preset"], **{k: v[0] for k, v in INTEGRATION.items()}))

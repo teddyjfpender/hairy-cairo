@@ -1,4 +1,17 @@
 {
+  "account_boundary": {
+    "query_failure": 0,
+    "rotation": [
+      "self",
+      "key",
+      "owner",
+      "removed",
+      "write",
+      "added"
+    ],
+    "stored_key_width": 29,
+    "transaction_entries": 3
+  },
   "bounds": {
     "arithmetic_helpers": 2047,
     "bounded_types": 2563,
@@ -115,6 +128,14 @@
     "zero-key-zq",
     "zero-key-u16",
     "registration-guard",
+    "query-failure",
+    "transaction-result",
+    "caller-comparison",
+    "rotation-domain",
+    "owner-order",
+    "read-index",
+    "write-index",
+    "stored-length",
     "digit-upper-bound",
     "digit-order",
     "slot-count",
@@ -148,7 +169,7 @@
   "revision": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
   "scope": [
     "Full generated forward data flow, codec, verifier bodies and public key guards.",
-    "Selected account dispatch, norm and inverse source bindings.",
+    "Account validation, ownership guards and key storage, selected norm and inverse bindings.",
     "The Lean graph model requires an independent connection to this Cairo source.",
     "SHAKE correctness, Cairo execution and compiled bytecode remain separate obligations."
   ],

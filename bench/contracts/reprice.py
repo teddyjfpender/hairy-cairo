@@ -72,6 +72,8 @@ def execute(args, name, index, work):
     cmd = [args.rust, "optimize-sierra", src, "--reprice-gas", "--entry-costs", entries, "-o", bundle]
     if args.specialize_products:
         cmd.append("--specialize-products")
+    if args.tail_loops:
+        cmd.append("--tail-loops")
     if args.share_stores:
         cmd.append("--share-stores")
     if args.reuse_addresses:
@@ -107,10 +109,14 @@ def execute(args, name, index, work):
         proof = compare(args, candidate, moved, new_stock)
         require(proof["words"] == b["stock_words"], "receipt differs from stock compiler")
         receipt = proof["receipt"]
-    return dict(module=module, fixture_sha256=sha256(encoded({"calls": calls})).hexdigest(),
+    row = dict(module=module, fixture_sha256=sha256(encoded({"calls": calls})).hexdigest(),
                 class_id=[replay.identity(old), replay.identity(new)], sierra_sha256=sha256_file(src),
                 entries_sha256=sha256_file(entries), report=report, receipt=receipt, calls=pairs,
                 sierra_felts=[len(d["sierra_program"]) for d in (old, new)])
+    if args.compact_arithmetic:
+        from combined import compact
+        row["compact"] = compact(args, work, scenario, candidate, moved, new_stock, new_class, receipt, b)
+    return row
 
 
 def summary(row):
@@ -119,6 +125,8 @@ def summary(row):
         pairs = [call[key] for call in row["calls"]]
         n, m = map(sum, zip(*pairs, strict=True))
         msg.append(f"{key} {n} -> {m}, {sum(a > b for a,b in pairs)} better, {sum(a < b for a,b in pairs)} worse")
+    if "compact" in row:
+        msg.append(f"compact steps {sum(c['steps'] for c in row['compact']['calls'])}")
     return ", ".join(msg)
 
 
@@ -132,17 +140,23 @@ def main():
     parser.add_argument("--rust", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--hs", type=Path, default=os.environ.get("HC_HS", "hc-hs"))
+    parser.add_argument("--superopt", type=Path, default=os.environ.get("HC_SUPEROPT"))
+    parser.add_argument("--compact-arithmetic", action="store_true",
+                        help="replay a gas-preserving CASM optimization on the repriced class")
     parser.add_argument("--save", type=Path, help="retain programs, classes, receipts and individual reports")
     parser.add_argument("--specialize-products", action="store_true")
+    parser.add_argument("--tail-loops", action="store_true")
     parser.add_argument("--share-stores", action="store_true")
     parser.add_argument("--reuse-addresses", action="store_true")
     parser.add_argument("--inline", action="store_true")
     parser.add_argument("--inline-branches", action="store_true")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
-    parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "clob"], default="contracts")
+    parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.compact_arithmetic and (args.explore or not args.superopt):
+        parser.error("compact arithmetic requires full replay and --superopt or HC_SUPEROPT")
     if args.out.exists():
         parser.error("choose a fresh report path")
     rows = {}
