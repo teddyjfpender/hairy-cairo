@@ -43,13 +43,14 @@ data Env = Env
   , generics :: Map Text GenericArgC
   , closures :: Map Text Closure
   , returnType :: Ty
+  , declaredNopanic :: Bool
   , loopType :: Maybe Ty
   , opened :: Map Text [Text]
   , expanding :: [QualName]
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit Nothing mempty []
+initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty []
 
 data Obligation = Obligation Span Text [Ty]
 

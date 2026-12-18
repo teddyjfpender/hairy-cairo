@@ -19,6 +19,7 @@ import HairyCairo.Front.Syntax.Literal (decodeString)
 import HairyCairo.Front.Typecheck.Builtin
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Lint (checkField)
+import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
@@ -36,7 +37,7 @@ checkFunction table prog q args = runTC $ do
       ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
       let ids = [S.identText i | S.Param _ _ i _ <- S.fnParams fn]
       unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
-      (env', ps) <- foldM addArg (base {returnType = ret}, []) (S.fnParams fn)
+      (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
       e <- block env' body
       unify sp (exprTy e) ret
       defaultNumbers
@@ -347,6 +348,7 @@ call env sp receiver path raw = do
         _ -> Nothing
   invocation <- case (receiver, S.pathIdents path, Map.lookup n (closures env)) of
     (Nothing, [_], Just (Closure ps ret body captured)) -> do
+      Nopanic.closureCall sp (declaredNopanic env)
       unless (length ps == length es) (semError sp "closure argument count mismatch")
       (env', bindings) <- foldM (\(ctx, acc) (S.Param s mods name ann, x) -> do
         t <- maybe (pure (exprTy x)) (parseType ctx) ann
@@ -366,6 +368,7 @@ call env sp receiver path raw = do
             Nothing -> Traits.dispatch env sp q (isJust receiver)
               (\name def -> apply env sp name def path raw (isJust receiver) args)
               (builtin env sp q explicit args)
+  when (declaredNopanic env) (Nopanic.invocation table sp q invocation)
   Projection.projectCall env invocation
 
 apply :: Env -> Span -> QualName -> Definition -> S.Path Span -> [S.Arg Span] -> Bool -> [Expr] -> TC Expr
@@ -412,7 +415,18 @@ apply env sp q (Definition ns item _) path raw method args = do
     else Traits.complete (Traits.programFor env) local q item
   t <- maybe (pure unit) (parseType resolved) (S.fnReturn fn)
   let callee = if extern then CallExtern (QualName [lastName q]) else CallFn q
-  pure (Expr t sp (ECall (callee concrete) values))
+      feltOp = lookup (lastName q) [("felt252_add","add"), ("felt252_sub","sub"), ("felt252_mul","mul")]
+      byValue (S.Param _ mods _ _) = S.ModRef `notElem` mods
+  case feltOp of
+    Just op | extern -> do
+      -- A user-declared extern can only use the primitive after its source
+      -- signature has been checked, including implicits and ref parameters.
+      unless (null concrete && all byValue ps && all null (S.fnImplicits fn))
+        (semError sp ("invalid extern signature for " <> nameText q))
+      unifyList sp (map exprTy values) [felt, felt]
+      unify sp t felt
+      pure (intrinsic sp op felt values)
+    _ -> pure (Expr t sp (ECall (callee concrete) values))
 
 construct :: Env -> Span -> S.Path Span -> [S.StructArg Span] -> TC Expr
 construct env sp path args = do

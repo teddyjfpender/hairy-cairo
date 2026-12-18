@@ -43,6 +43,7 @@ class Project:
     scarb: str | None = None
     root: str = "src"
     warning: str | None = None
+    error: str | None = None
 
 
 def packages() -> Iterator[Project]:
@@ -480,6 +481,63 @@ def fields_and_lints() -> Iterator[Project]:
     yield Project("lint/legacy_import", local + imported, (3,), edition="2023_10")
 
 
+def nopanic() -> Iterator[Project]:
+    """Source contracts are checked before the final panic ABI is inferred."""
+    trait = "trait Q<T> { fn q(self:T)->T nopanic; } impl W of Q<u32> { fn q(self:u32)->u32 nopanic { self } } "
+    weaker = trait.replace("->T nopanic;", "->T;")
+    generic = "fn call<T, +Q<T>>(x:T)->T nopanic { x.q() } "
+    yield Project("nopanic/trait", trait + generic + "fn main()->u32 nopanic { call(7_u32) }", (7,))
+    yield Project("nopanic/generic", """
+        #[inline(always)] fn id<T>(x:T) -> T nopanic { x }
+        fn main()->u32 nopanic { id(11) }
+    """, (11,))
+    yield Project("nopanic/method", """
+        fn main() -> u32 nopanic {
+            let mut a = array![3_u32];
+            a.append(9);
+            match a.pop_front() { Some(x) => x, None => 0 }
+        }
+    """, (3,))
+    yield Project("nopanic/boolean", "fn main()->bool nopanic { true && false || true }", (1,))
+    yield Project("nopanic/box", "fn main()->u32 nopanic { BoxTrait::new(3).unbox() }", (3,))
+    yield Project("nopanic/auto_snapshot", "fn main()->u32 nopanic { let b=BoxTrait::new(3_u32); *b.as_snapshot().unbox() }", (3,))
+    yield Project("nopanic/snapshot", "fn main()->u32 nopanic { let a=3_u32; *(@a) }", (3,))
+    yield Project("nopanic/extern", """
+        extern fn felt252_add(a:felt252,b:felt252)->felt252 nopanic;
+        extern fn felt252_sub(a:felt252,b:felt252)->felt252 nopanic;
+        extern fn felt252_mul(a:felt252,b:felt252)->felt252 nopanic;
+        fn main()->(felt252,felt252,felt252) nopanic {
+            (felt252_add(2,3), felt252_sub(8,3), felt252_mul(2,3))
+        }
+    """, (5, 5, 6))
+    yield Project("nopanic/assign", """
+        fn swap(ref x:felt252, ref y:felt252) nopanic { let t=x; x=y; y=t; }
+        fn main()->(felt252,felt252) nopanic { let mut x=7; let mut y=2; swap(ref x, ref y); (x,y) }
+    """, (2, 7))
+    for name, source in (
+        ("assign_op", "fn add(ref x:felt252) nopanic { x+=1; } fn main() {}"),
+        ("operator", "fn main()->felt252 nopanic { 3+2 }"),
+        ("negative", "fn main()->felt252 nopanic { let x=3; -x }"),
+        ("comparison", "fn main()->bool nopanic { 3_u32==3 }"),
+        ("unary", "fn main()->bool nopanic { !true }"),
+        ("unused_generic", "fn f<T,+Add<T>>(x:T,y:T)->T nopanic { x+y } fn main() {}"),
+        ("plain_call", "fn f()->u32 { 3 } fn main()->u32 nopanic { f() }"),
+        ("generic_call", "fn id<T>(x:T)->T { x } fn main()->u32 nopanic { id(1) }"),
+        ("inline", "#[inline(always)] fn f()->u32 { 3 } fn main()->u32 nopanic { f() }"),
+        ("dead_call", "fn f()->u32 { 3 } fn main()->u32 nopanic { if false { f() } else { 1 } }"),
+        ("closure", "fn main()->u32 nopanic { let f=|x:u32| nopanic { x }; f(2) }"),
+        ("trait", weaker + "fn main()->u32 nopanic { 2_u32.q() }"),
+        ("impl", weaker + "fn main()->u32 nopanic { W::q(2) }"),
+        ("witness", weaker + generic + "fn main()->u32 nopanic { call(2_u32) }"),
+        ("unwrap", "fn main()->u32 nopanic { Some(3).unwrap() }"),
+        ("array_len", "fn main()->u32 nopanic { let a=array![3_u32]; a.len() }"),
+        ("cast", "fn main()->felt252 nopanic { 3_u32.into() }"),
+        ("iterator", "fn main()->u32 nopanic { for _ in 0_u32..3 {} 1 }"),
+    ):
+        yield Project("reject/nopanic_" + name, source, error="E2115")
+    yield Project("reject/nopanic_extern", "extern fn op(x:u32)->u32; fn main()->u32 { 3 }", error="E2116")
+
+
 def materialize(project: Project, directory: Path) -> None:
     roots = {"app": project.root}
     roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
@@ -498,7 +556,7 @@ def materialize(project: Project, directory: Path) -> None:
 
 
 def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native: bool = False,
-           warning: str | None = None) -> bytes:
+           warning: str | None = None, error: str | None = None) -> bytes:
     p = subprocess.run(args, capture_output=True, timeout=60, env=env)
     err = p.stderr.decode("utf-8", errors="replace")
     if reject:
@@ -507,6 +565,8 @@ def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native:
         diagnostic = r"FE-(?:SEM|SYN)-[1-9]" if native else r"error(?:\[E\d+\])?:"
         if warning is not None:
             diagnostic = re.escape(f"warning[{warning}]:")
+        if error is not None:
+            diagnostic = re.escape(f"error[{error}]:")
         if p.returncode == 1 and re.search(diagnostic, err):
             return p.stderr
         reason = "expected rejection"
@@ -550,10 +610,14 @@ def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
         local = directory / f"{mode}_native.json"
         try:
             invoke(args.oracle, "compile", directory, "-o", reference, *flags,
-                   env=env, reject=expected is None, warning=case.warning)
-            invoke(args.hs, "compile-cairo", source, "-o", local, "--frontend", "native", *flags,
-                   env=native, reject=expected is None, native=True)
+                   env=env, reject=expected is None, warning=case.warning, error=case.error)
+            native_result = invoke(
+                args.hs, "compile-cairo", source, "-o", local, "--frontend", "native", *flags,
+                env=native, reject=expected is None, native=True,
+            )
             if expected is None:
+                if case.error in {"E2115", "E2116"} and b"nopanic" not in native_result:
+                    raise ValueError("native diagnostic did not identify the nopanic obligation")
                 continue
             if case.scarb and not flags:
                 check_scarb_inputs(case, args.hs, directory, source, native)
@@ -576,7 +640,8 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    cases = [case for case in [*packages(), *workspaces(), *traits(), *projections(), *macros(), *fields_and_lints()]
+    projects = [*packages(), *workspaces(), *traits(), *projections(), *macros(), *fields_and_lints(), *nopanic()]
+    cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
         parser.error("expected unique projects and positive case and job counts")

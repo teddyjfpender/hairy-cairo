@@ -222,8 +222,8 @@ builtin env sp q raw args = do
     ("append_byte", [t, v]) -> unify sp t (Named "ByteArray") >> unify sp v (uint 8) >> byRef "append_byte" unit
     ("unbox", [App "Box" a]) -> typed "unbox" a
     ("unbox", [TySnapshot (App "Box" a)]) -> require sp "Copy" [a] >> typed "unbox" a
-    ("as_snapshot", [TySnapshot (App tag a)]) | tag `elem` ["Box", "Nullable"] ->
-      typed "forward_snapshot" (App tag (TySnapshot a))
+    ("as_snapshot", [t]) | App tag a <- peel t, tag `elem` ["Box", "Nullable"] ->
+      bySnap "forward_snapshot" (App tag (TySnapshot a))
     ("deref", [App "Nullable" a]) -> typed "nullable_deref" a
     ("match_nullable", [App "Nullable" a]) -> typed "match_nullable" (App "FromNullableResult" a)
     ("unwrap", [App "Option" a]) -> typed "unwrap" a

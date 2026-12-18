@@ -158,6 +158,17 @@ sourceDiagnostics = and
   , accepts "fn main() -> u32 { let n=3_u32; let n=n+1; n }"
   , accepts "#[allow(unused_variables)] fn main() -> u32 { let x=2; 1 }"
   , accepts "fn f<T, impl D:Drop<T>>(x:T) {} fn main() { f(3_u32); }"
+  , accepts "fn main()->u32 nopanic { let b=BoxTrait::new(3_u32); *b.as_snapshot().unbox() }"
+  , accepts "fn id<T>(x:T)->T nopanic { x } fn main()->u32 nopanic { id(3) }"
+  , accepts "fn main()->bool nopanic { true && false || true }"
+  , rejects "nopanic" "fn add(ref x:felt252) nopanic { x+=1; } fn main() {}"
+  , rejects "nopanic" "fn f<T,+Add<T>>(x:T,y:T)->T nopanic { x+y } fn main() {}"
+  , rejects "nopanic" "fn f()->u32 { 3 } fn main()->u32 nopanic { f() }"
+  , rejects "nopanic" "extern fn f()->u32; fn main()->u32 { 1 }"
+  , isLeft (check "extern fn felt252_add(x:u32,y:u32)->u32 nopanic; fn main()->u32 { felt252_add(1,2) }")
+  , isLeft (check "extern fn felt252_mul(x:felt252,y:felt252)->u32 nopanic; fn main()->u32 { felt252_mul(1,2) }")
+  , isLeft (check "extern fn felt252_sub(ref x:felt252,y:felt252)->felt252 nopanic; fn main()->felt252 { let mut x=2; felt252_sub(ref x,1) }")
+  , rejects "nopanic" "fn main()->u32 nopanic { let a=array![3_u32]; a.len() }"
   , accepts (pair <> "fn main()->u32 { let p = Pair { x:1, y:3 }; Pair { y:2, ..p }.x }")
   , accepts (private <> "fn main()->u32 { let owner::Pair { x, .. } = owner::new(); x }")
   , rejects "unused variable x" "fn main()->u32 { let x=2; let x=1; x }"

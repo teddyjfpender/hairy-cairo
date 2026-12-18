@@ -5,7 +5,7 @@ module HairyCairo.Front.Typecheck.Lint
   ( validateUser, checkField
   ) where
 
-import Control.Monad (forM_, unless, void)
+import Control.Monad (forM_, unless, void, when)
 import Data.List (isPrefixOf)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -19,6 +19,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
 import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
+import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Types (lastName)
 
 checkField :: Env -> Span -> Ty -> Text -> TC ()
@@ -50,19 +51,20 @@ validateUser :: Index -> Either FrontError ()
 validateUser table = do
   validateImports table
   forM_ (Map.elems (items table)) $ \(Definition ns item _) -> do
-    let check attrs body = void (block table ns (allows "unused_variables" attrs) body)
+    let check attrs fn body = void (block table ns fn (allows "unused_variables" attrs) body)
     case item of
-      S.ItemFunction _ attrs _ _ body | ns /= ["core", "native"] -> check attrs body
+      S.ItemFunction _ attrs _ fn body | ns /= ["core", "native"] -> check attrs fn body
+      S.ItemExternFunction sp _ _ fn -> Nopanic.extern sp fn
       S.ItemTrait _ attrs _ _ _ (Just members) -> forM_ members $ \case
-        S.TraitFunction _ local _ (Just body) -> check (local <> attrs) body
+        S.TraitFunction _ local fn (Just body) -> check (local <> attrs) fn body
         _ -> pure ()
       _ -> pure ()
 
-block :: Index -> [Text] -> Bool -> S.Block Span -> Uses
-block table ns permitted (S.Block _ body) = statements body
+block :: Index -> [Text] -> S.FunctionDecl Span -> Bool -> S.Block Span -> Uses
+block table ns fn permitted (S.Block _ body) = statements body
   where
     statements = foldr statement (pure Set.empty)
-    nested = block table ns permitted
+    nested = block table ns fn permitted
 
     bind :: Text -> Bool -> Names -> Uses -> Uses
     bind kind suppressed names following = do
@@ -135,7 +137,10 @@ block table ns permitted (S.Block _ body) = statements body
     fallback (S.ElseBlock _ b) = nested b
     fallback (S.ElseIf _ next) = branch next
 
-    expr = \case
+    expr syntax = do
+      when (S.fnNoPanic fn) (Nopanic.source table ns fn syntax)
+      references syntax
+    references = \case
       S.EPath p -> pathUses p
       S.EParenthesized _ e -> expr e
       S.EUnary _ _ e -> expr e
