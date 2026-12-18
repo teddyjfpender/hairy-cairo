@@ -162,7 +162,10 @@ tailExpression e = at (exprSpan e) $ case exprKind e of
     enumCase v [answer positive,answer (not positive)]
   ECall target@(CallFn _ []) args -> arguments args >>= functionCall True target args
   ECall target@(CallCoupon _ []) args -> arguments args >>= functionCall True target args
-  EIntrinsic op _ [x,_] | exprTy x == felt, op `elem` ["eq","ne"] -> do
+  -- In a panicking predicate each equality branch can finish directly.
+  -- Materializing a bool before wrapping it in PanicResult prevents
+  -- equivalent true and false continuations from sharing their returns.
+  EIntrinsic op _ [x,_] | zeroable (exprTy x), op `elem` ["eq","ne"] -> do
     f <- currentFn
     if fnNoPanic f then expression e
       else condition e (boolValue True >>= finish) (boolValue False >>= finish)
@@ -228,7 +231,8 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EDesnap x -> expression x >>= \v -> one (typed "rename" ty) [v] ty
   EIf cond yes no -> condition cond (expression yes) (expression no)
   EMatch value arms -> matchExpression False expression value arms
-  EReturn x -> emitResult x
+  EIntrinsic "$inline" [] [body] -> withInlineReturns (expression body)
+  EReturn x -> explicitReturn (expression x) (emitResult x)
   EPanic x -> expression x >>= panicArray
   ECall target@(CallFn _ []) args -> arguments args >>= functionCall False target args
   ECall target@(CallCoupon _ []) args -> arguments args >>= functionCall False target args
@@ -448,7 +452,9 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
     outcome choose x = case exprKind x of
       EEnumVariant _ k (Expr _ _ (ETuple [])) | exprTy x == bool -> choose (k == 1)
       _ -> condition x (choose True) (choose False)
-    zeroable t = t == felt || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
+
+zeroable :: Ty -> Bool
+zeroable t = t == felt || case integerWidth t of Just (_,w) -> w <= 128; _ -> False
 
 bind :: Pattern -> LVar -> Build ()
 bind p v = case p of

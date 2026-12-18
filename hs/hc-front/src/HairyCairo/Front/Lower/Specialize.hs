@@ -291,7 +291,14 @@ simplify known e = arithmetic $ case exprKind e of
     let value = simplify known rhs
         next = afterWrite value known
         facts = maybe next (\fact -> bindFact p fact next) (knownValue known value)
-    in e {exprKind = ELet p value (simplify facts body)}
+        result = simplify facts body
+        -- A nested inline call can reduce to a literal behind its
+        -- argument binding. Expose it to the next call only when both
+        -- sides are scalar literals and the binding cannot fail.
+    in case (p,literal value,literal result) of
+      (PBind _,Just _,Just _) -> result
+      (PWild,Just _,Just _) -> result
+      _ -> e {exprKind = ELet p value result}
   ESeq before after ->
     let first = simplify known before
     in e {exprKind = ESeq first (simplify (afterWrite first known) after)}

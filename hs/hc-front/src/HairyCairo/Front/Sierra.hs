@@ -22,6 +22,7 @@ import HairyCairo.Front.Types
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Registry qualified as R
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Tables = Tables
   { decls :: Map QualName TypeDecl
@@ -32,6 +33,7 @@ data Tables = Tables
   , libs :: [S.LibfuncDecl]
   , functions :: Map QualName S.FunctionId
   , names :: S.Names
+  , profile :: CairoTarget
   }
 
 type Gen = StateT Tables (Either FrontError)
@@ -42,13 +44,17 @@ type Gen = StateT Tables (Either FrontError)
 publishedName :: QualName -> T.Text
 publishedName (QualName ["core","native","poseidon_absorb"]) =
   "core::poseidon::_poseidon_hash_span_inner"
+publishedName (QualName ("core":"native":f:rest))
+  | f `elem` ["keccak_u256s_be_inputs", "keccak_u256s_le_inputs", "finalize_padding",
+              "cairo_keccak", "compute_keccak_byte_array"] =
+      nameText (QualName ("core":"keccak":f:rest))
 publishedName q = nameText q
 
-initialTables :: LProgram -> Tables
-initialTables (LProgram ds fns) =
+initialTables :: CairoTarget -> LProgram -> Tables
+initialTables target (LProgram ds fns) =
   let ids = Map.fromList [(lfnName f, S.FunctionId i) | (f, i) <- zip fns [0 ..]]
       ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (publishedName q)) | (q, i) <- Map.toList ids]) mempty mempty
-  in Tables ds mempty mempty [] mempty [] ids ns
+  in Tables ds mempty mempty [] mempty [] ids ns target
 
 -- | Resolve the reference shape of every output before inserting stack
 -- stores. Registry construction requires declarations and signatures
@@ -72,7 +78,7 @@ signatureInfo annotations program@(LProgram _ fns) = do
         ids <- traverse internOp (Map.fromSet id used)
         traverse_ internType annotations
         pure (signatures,ids)
-  ((fs,ids),ts) <- runStateT collect (initialTables program)
+  ((fs,ids),ts) <- runStateT collect (initialTables defaultCairoTarget program)
   let proto = S.Program (reverse (types ts)) (reverse (libs ts)) Seq.empty fs (names ts)
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry proto)
   let lookupSig i = case R.lookupLibfunc registry i of
@@ -92,12 +98,12 @@ data Emission = Emission
   , functionLayouts :: [FunctionLayout]
   }
 
-generate :: LProgram -> Either FrontError S.Program
-generate = fmap fst . generateRecorded
+generate :: CairoTarget -> LProgram -> Either FrontError S.Program
+generate target = fmap fst . generateRecorded target
 
-generateRecorded :: LProgram -> Either FrontError (S.Program, Emission)
-generateRecorded raw@(LProgram _ fns) = do
-  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables raw)
+generateRecorded :: CairoTarget -> LProgram -> Either FrontError (S.Program, Emission)
+generateRecorded target raw@(LProgram _ fns) = do
+  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables target raw)
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
   (ordered, indices) <- orderTypes program
   check ordered
@@ -143,6 +149,7 @@ internType = build Set.empty
         when (Set.member ty seen || Set.size seen > 256)
           (outside unknownSpan ("recursive type layout " <> tyName ty))
         ds <- gets decls
+        release <- gets profile
         let child = build (Set.insert ty seen)
             arg (GType t) = S.ArgType <$> child t
             arg (GConst (ConstInt n)) = pure (S.ArgValue n)
@@ -169,6 +176,9 @@ internType = build Set.empty
             ns <- gets names
             let (user, label) = case ty of
                   TyTuple [] -> ("Tuple", "Unit")
+                  -- Legacy Sierra retained the Cairo tuple spelling for
+                  -- the non-storable output types of circuit descriptors.
+                  TyTuple _ | release == Cairo219 && circuitType ty -> ("Tuple", T.unpack (tyName ty))
                   TyTuple _ -> ("Tuple", renderLong ns (S.LongId "Tuple" args))
                   _ -> (T.unpack (tyName ty), T.unpack (tyName ty))
                 u = userTypeId user
@@ -183,7 +193,11 @@ internType = build Set.empty
                   "Uninitialized" -> S.TypeInfo False True False (any zero (typedArgs as))
                   "GasReserve" -> S.TypeInfo True True False False
                   _ -> typeInfo
-            intern (S.LongId n args) Nothing info
+                -- Gate parameters keep their fully qualified Cairo
+                -- identities, even when nested inside a Sierra type.
+                label | circuitType ty && n /= "Circuit" = Just (T.unpack (tyName ty))
+                      | otherwise = Nothing
+            intern (S.LongId n args) label info
           _ -> lowError unknownSpan ("expected a closed layout, found " <> tyName ty)
         modify' (\s -> s {known = Map.insert ty ref (known s)})
         pure ref

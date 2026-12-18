@@ -16,6 +16,55 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_native import PROFILES, UPSTREAM_VERSION, LOOPS, MODES, ROOT, invoke  # noqa: E402
 
 
+def check_deliberate(args, env, source, mode):
+    """Isolate each section even if natural mismatches eventually disappear."""
+    from copy import deepcopy
+    with tempfile.TemporaryDirectory(prefix="hc controlled comparison ") as directory:
+        work = Path(directory)
+        oracle = work / "test reference"
+        oracle.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            '  version) printf "cairo-lang %s\\n" "$HC_TEST_TARGET" ;;\n'
+            '  compile) cat "$HC_TEST_INPUT" ;;\n'
+            '  *) exit 2 ;;\n'
+            'esac\n'
+        )
+        oracle.chmod(0o700)
+        reference = work / "reference.json"
+        environment = dict(env, HC_ORACLE=str(oracle), HC_TEST_INPUT=str(reference),
+                           HC_TEST_TARGET=args.target_cairo)
+        expected = (args.work / mode / "corpus/felt_arith/native.json").read_bytes()
+        reference.write_bytes(expected)
+        cmd = [args.hc, "compile-cairo", source, "--frontend", "compare", "-o", "-",
+               "--target-cairo", args.target_cairo]
+        if mode == "unmetered":
+            cmd.append("--no-gas")
+        control = subprocess.run(cmd, timeout=120, env=environment, capture_output=True)
+        if control.returncode or control.stdout != expected:
+            raise ValueError(f"{mode}: failed comparison control or unstable native bytes: {control.stderr[:300]}")
+        old = work / "existing"
+        old.write_bytes(b"preserve this")
+        new = work / "new"
+        cmd.extend(["--casm", old, "--text", new])
+        doc = json.loads(expected)
+        for section in ("type_declarations", "libfunc_declarations", "statements", "funcs"):
+            changed = deepcopy(doc)
+            row = changed[section][0]
+            if section == "statements":
+                invocation = row["Invocation"]
+                variable = (invocation["args"] or invocation["branches"][0]["results"])[0]
+                variable["id"] += 1
+            else:
+                row["id"]["debug_name"] = "modified::name"
+            reference.write_text(json.dumps(changed, ensure_ascii=False))
+            r = subprocess.run(cmd, env=environment, timeout=120, capture_output=True)
+            if (r.returncode != 1 or b"OBL-FRONTEND" not in r.stderr
+                    or f"Sierra differs at {section}[0]".encode() not in r.stderr or r.stdout
+                    or set(work.iterdir()) != {oracle, old, reference} or old.read_bytes() != b"preserve this"):
+                raise ValueError(f"{mode}/{section} failed deliberate comparison: {r.stderr[:300]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target-cairo", choices=sorted(PROFILES), default=UPSTREAM_VERSION)
@@ -68,6 +117,9 @@ def main():
         counts = Counter(pool.map(check, selected.values()))
     if not counts[True]:
         raise ValueError("no matching front ends tested")
+    for mode in MODES:
+        check_deliberate(args, env, sources["corpus/felt_arith"], mode)
+    print("controlled frontends: stable replay, all four altered sections withheld in each gas mode")
     print(f"frontend compare: {counts[True]} exact native publications, {counts[False]} differing inputs withheld")
 
 

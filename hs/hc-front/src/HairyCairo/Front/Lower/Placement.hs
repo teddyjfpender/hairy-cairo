@@ -164,6 +164,18 @@ threadEnums raw =
   in fused {lfnBlocks = foldl' normalize blocks (blockOrder fused)}
   where
     visit join current
+      -- init_circuit_data always supplies an accumulator. Eliminate
+      -- only the immediately consumed More wrapper. A later add can
+      -- finish the circuit and its Done branch must still be checked.
+      | Just (LBlock ss (EndMatch (Op "enum_match" [Type t]) [tag] [_,MatchArmL more [v]]))
+          <- Map.lookup join blocks
+      , App "AddInputResult" c <- t
+      , Invoke (Op "enum_init" [Type u,Value 1]) [acc] [w] : prefix <- reverse ss
+      , Invoke (Op "init_circuit_data" [Type d]) _ [_,out] : _ <- prefix
+      , t == u, c == d, w == tag, out == acc, useCount current w == 1
+      , useCount current acc == 1 =
+          let routed = current {lfnBlocks = transfer blocks (join,reverse prefix,more,Map.singleton v acc)}
+          in routed {lfnBlocks = Map.restrictKeys (lfnBlocks routed) (Set.fromList (blockOrder routed))}
       | Just (LBlock [] (EndMatch (Op "enum_match" [Type t]) [tag] arms)) <- Map.lookup join blocks
       , not (null arms)
       , let count = useCount current
@@ -497,7 +509,7 @@ defer body = delay wrap nonConstant (delay productValue barrier (map snd (sortOn
     wrap (Invoke (Op "struct_construct" [Type (App "Span" _)]) [_] _) = True
     wrap _ = False
     nonConstant (Invoke (Op "struct_construct" _) fields _) =
-      not (all (`Set.member` immediate) fields)
+      null fields || not (all (`Set.member` immediate) fields)
     nonConstant _ = True
     -- Independent snapshots can precede a product that wraps an earlier
     -- one. The dependency test in delay still protects each snapshot.
@@ -509,7 +521,7 @@ defer body = delay wrap nonConstant (delay productValue barrier (map snd (sortOn
     -- member of a product that has yet to be constructed.
     barrier (Invoke (Op op _) _ _) = op `notElem`
       ["snapshot_take","felt252_dict_squash","const_as_immediate","bounded_int_add","bounded_int_sub",
-       "upcast","unbox","rename"]
+       "upcast","unbox","rename","array_append"]
     end = length body
     (_,scheduled) = foldr schedule (Map.empty,[]) (zip [0..] body)
     schedule (pos,stmt@(Invoke (Op op _) args outs)) (uses,rest) =

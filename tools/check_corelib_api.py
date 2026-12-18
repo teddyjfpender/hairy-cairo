@@ -4,6 +4,7 @@ python3 -I tools/check_corelib_api.py HC_SYNTAX --freeze NEW.json --report REPOR
 python3 -I tools/check_corelib_api.py HC_SYNTAX --check REVIEWED.json
 Add --hs HC_HS --rust HC --oracle ORACLE_222 --legacy-oracle ORACLE_219 to run
 the linked examples on both versions. No network, implicit builds or test discovery.
+For a focused diagnostic run, add --only NAME (repeatable) without a pin flag.
 
 One identity denotes a declaration, even when reached via several public paths.
 Reexports have their own records. Private implementations remain candidates for
@@ -23,65 +24,16 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
 import check_bytearrays as examples  # noqa: E402
+from _corelib_api_examples import fixtures  # noqa: E402
 from fetch_corelib import RELEASES, verify_tree  # noqa: E402
 
 SCHEMA = "hc-corelib-api-v1"
 MODES = ("metered", "unmetered")
-
-# Bind concrete cases to fully qualified declaration IDs. No method-name
-# heuristics. A trait example only exercises one particular instance.
-ADAPTERS = {
-    "word_boundaries": {
-        "core::byte_array::ByteArrayTrait::append_word_rev": "trait-method",
-        "core::byte_array::ByteArrayImpl::append_word_rev": "impl-method",
-        "core::byte_array::ByteArraySerde::serialize": "impl-method",
-    },
-    "iter_exhaustion": {
-        "core::iter::traits::collect::IntoIterator::into_iter": "trait-method",
-        "core::iter::traits::iterator::Iterator::next": "trait-method",
-        "core::byte_array::ByteArrayIntoIterator::into_iter": "impl-method",
-        "core::byte_array::ByteArrayIterator::next": "impl-method",
-    },
-    "collect_trait": {
-        "core::iter::traits::collect::FromIterator::from_iter": "trait-method",
-        "core::byte_array::ByteArrayFromIterator::from_iter": "impl-method",
-    },
-    "dict_default": {
-        "core::dict::Felt252DictDefault": "impl",
-        "core::dict::Felt252DictDefault::default": "impl-method",
-    },
-}
-
-
-def fixtures(target):
-    for case in examples.cases():
-        if case.name in ADAPTERS:
-            yield case, ADAPTERS[case.name], None
-    ctor = """
-        use core::dict::Felt252Dict;
-        fn make<T, +Felt252DictValue<T>>() -> Felt252Dict<T> { Default::default() }
-        fn main() -> (u32, u32) {
-            let mut d = make::<u32>();
-            let old = d.get(3);
-            d.insert(3, 17);
-            (old, d.get(3))
-        }
-    """
-    yield examples.Case("dict_default", ctor, (examples.Sample((0, 17)),)), ADAPTERS["dict_default"], None
-    # The concrete instantiation is legal in both releases. The earlier
-    # Default implementation also permits the unbounded generic body.
-    free = examples.Case("dict_unbounded", ctor.replace(", +Felt252DictValue<T>", ""), (examples.Sample((0, 17)),))
-    view = examples.Case("span_view", "fn main()->u32 {array![1_u32].span().span().len()}", (examples.Sample((1,)),))
-    if target == UPSTREAM_VERSION:
-        yield free, {}, ("E2311", "Felt252DictValue")
-        yield view, {"core::array::SpanToSpan": "impl", "core::array::SpanToSpan::span": "impl-method"}, None
-    else:
-        yield free, ADAPTERS["dict_default"], None
-        yield view, {}, ("E0002", "E0002")
 
 
 def digest(data):
@@ -156,25 +108,51 @@ def inventory(definitions, imports):
 def example_bindings(target):
     linked = {}
     for source, expected, reject in fixtures(target):
-        if source.name in linked or not source.samples:
-            raise ValueError(f"duplicate adapter or missing VM sample: {source.name}")
+        if (source.name in linked or not expected or not source.name or Path(source.name).is_absolute()
+                or ".." in Path(source.name).parts or bool(source.samples) == bool(reject)):
+            raise ValueError(f"duplicate or malformed adapter, samples or refusal: {source.name}")
         linked[source.name] = {"case_sha256": digest(asdict(source)), "declarations": expected,
                                "expect_rejection": list(reject) if reject else None}
-    if ADAPTERS.keys() - linked.keys():
-        raise ValueError("missing differential example")
+    if not linked:
+        raise ValueError("empty adapter inventory")
     return linked
+
+
+def check_binding(rows, binding, label):
+    """Check owner and trait as well as the concrete member's path and kind."""
+    keys = binding["declarations"]
+    for key, expected in keys.items():
+        if rows.get(key, {}).get("kind") != expected:
+            raise ValueError(f"{label} missing {expected} declaration {key}")
+        if expected not in ("impl-method", "impl-type"):
+            continue
+        owner, _, name = key.rpartition("::")
+        target = rows[owner]["target"]
+        trait_kind = "trait-method" if expected == "impl-method" else "associated-type"
+        if (keys.get(owner) != "impl" or keys.get(target) != "trait"
+                or keys.get(target + "::" + name) != trait_kind):
+            raise ValueError(f"{label} {key} must also bind {owner} and {target}::{name}")
 
 
 def reject_example(flags, folder, case, mode, diagnostic):
     here = folder / case.name / mode
     here.mkdir(parents=True)
-    source = here / "program.cairo"
-    source.write_text(case.source, encoding="utf-8")
+    source = file = here / "program.cairo"
+    if isinstance(case, examples.ProjectCase):
+        source = here / "workspace"
+        file = source / "src/lib.cairo"
+        file.parent.mkdir(parents=True)
+        (source / "cairo_project.toml").write_text(
+            f'[crate_roots]\nprogram = "src"\n[config.global]\nedition = "{case.edition}"\n',
+            encoding="utf-8")
+    file.write_text(textwrap.dedent(case.source).strip() + "\n", encoding="utf-8")
     env = dict(os.environ, HC_CORELIB=str(flags.corelib))
     args = [] if mode == "metered" else ["--no-gas"]
     code, native_reason = diagnostic
     examples.invoke(flags.oracle, "compile", source, "-o", here / "stock.json", *args,
                     env=env, reject=True, error=code)
+    if (here / "stock.json").exists():
+        raise ValueError(f"{case.name} {mode} upstream emitted Sierra for invalid input")
     native = dict(env, HC_HS=str(flags.hs.absolute()), HC_ORACLE=str(here / "no-oracle"))
     for indexed in (True, False):
         if not indexed:
@@ -183,9 +161,9 @@ def reject_example(flags, folder, case, mode, diagnostic):
             output = here / "native.json"
             error = examples.invoke(compiler, "compile-cairo", source, "-o", output, "--frontend", "native",
                                     "--target-cairo", flags.target_cairo, *args, env=native, native=True, reject=True)
-            if output.exists() or native_reason.encode() not in error:
+            if output.exists() or b"FE-SEM-1" not in error or native_reason.encode() not in error:
                 raise ValueError(f"{case.name} {mode} wrong native refusal: {error[:240]!r}")
-    return {"reference_rejection": code, "native_refusals": 4}
+    return {"reference_rejection": code, "native_reason": native_reason, "native_refusals": 4}
 
 
 def run_examples(options, target, src, cases):
@@ -198,27 +176,47 @@ def run_examples(options, target, src, cases):
     evidence = {
         "tools": {name: sha256_file(getattr(flags, name)) for name in ("oracle", "hs", "rust")},
         "harness_sha256": sha256_file(Path(examples.__file__)),
+        "runner_sha256": sha256_file(Path(__file__)),
         "cases": {},
     }
     # Share the existing strict comparisons. They check native Sierra equality
     # in both CLIs and both corelib paths, independent stock backend replay,
     # VM outcomes and metered metadata. Fail without issuing a match on errors.
+    selected = {name for name in cases if not options.only or any(token in name for token in options.only)}
+    if not selected:
+        raise ValueError(f"{target} no adapter matches --only")
+    attempted = set()
     with tempfile.TemporaryDirectory(prefix="hc-api-") as folder:
-        for case, _, diagnostic in fixtures(target):
+        for case, keys, diagnostic in fixtures(target):
+            if case.name not in selected:
+                continue
+            binding = cases[case.name]
+            if (case.name in attempted or digest(asdict(case)) != binding["case_sha256"]
+                    or keys != binding["declarations"] or list(diagnostic or ()) != (binding["expect_rejection"] or [])):
+                raise ValueError(f"{target} changed example definition for {case.name}")
+            attempted.add(case.name)
             results = {}
             for mode in MODES:
-                if diagnostic:
-                    results[mode] = reject_example(flags, Path(folder), case, mode, diagnostic)
-                    continue
-                counts = examples.check(flags, Path(folder), case, mode == "metered")
-                if counts["samples"] != len(case.samples) or any(
-                    counts[compiler + "/accepted"] != 1
-                    for compiler in ("hs-indexed", "hs-builtin", "rust-indexed", "rust-builtin")
-                ):
-                    raise ValueError(f"incomplete {target} {case.name} {mode} evidence")
-                results[mode] = dict(counts)
-            evidence["cases"][case.name] = results
-    if set(evidence["cases"]) != set(cases):
+                try:
+                    if diagnostic:
+                        results[mode] = reject_example(flags, Path(folder), case, mode, diagnostic)
+                        continue
+                    counts = examples.check(flags, Path(folder), case, mode == "metered")
+                    if counts["samples"] != len(case.samples) or any(
+                        counts[compiler + "/accepted"] != 1 or counts[compiler + "/metadata"] != int(mode == "metered")
+                        for compiler in ("hs-indexed", "hs-builtin", "rust-indexed", "rust-builtin")
+                    ):
+                        raise ValueError("incomplete differential evidence")
+                    results[mode] = dict(counts)
+                except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    message = f"{target} {case.name} {mode}: {str(exc).replace(folder, '$WORK')}"
+                    if not options.keep_going:
+                        raise ValueError(message) from exc
+                    print(message, file=sys.stderr, flush=True)
+                    options.failures += 1
+            if set(results) == set(MODES):
+                evidence["cases"][case.name] = results
+    if attempted != selected:
         raise ValueError(f"{target} missing adapter results")
     return evidence
 
@@ -231,10 +229,8 @@ def audit(options, target, src, bindings):
     modes = {}
     for mode in MODES:
         rows = read_surface(options.syntax, target, src, mode)
-        for binding in bindings.values():
-            for key, expected in binding["declarations"].items():
-                if rows.get(key, {}).get("kind") != expected:
-                    raise ValueError(f"{target} {mode} missing {expected} declaration {key}")
+        for name, binding in bindings.items():
+            check_binding(rows, binding, f"{target} {mode} {name}")
         modes[mode] = rows
     by_id = {}
     for key in sorted(set.union(*(set(rows) for rows in modes.values()))):
@@ -247,25 +243,33 @@ def audit(options, target, src, bindings):
     pins = {key: digest(entries) for key, entries in by_id.items()}
     frozen = {"tree_sha256": release.tree_sha256, "declarations": pins}
     evidence = run_examples(options, target, src, bindings) if options.hs else None
-    checked = {}
+    checked, refused = {}, {}
     if evidence:
         for name in evidence["cases"]:
+            destination = refused if bindings[name]["expect_rejection"] else checked
             for key in bindings[name]["declarations"]:
-                checked.setdefault(key, []).append(name)
+                destination.setdefault(key, []).append(name)
     stats = {}
     for mode, rows in modes.items():
         stats[mode] = {
             "by_kind": dict(Counter(row["kind"] for row in rows.values())),
             "by_exposure": dict(Counter(row["exposure"] for row in rows.values())),
+            "positive_by_kind": dict(Counter(rows[key]["kind"] for key in checked)),
+            "positive_by_exposure": dict(Counter(rows[key]["exposure"] for key in checked)),
             "unresolved_exports": sorted(k for k, r in rows.items()
                                          if r["kind"] in ("glob", "reexport") and not r["target"]),
         }
+    only_negative = len(refused.keys() - checked.keys())
     print(f"{target} {len(by_id)} entries across both gas modes, "
-          f"{len(checked)} linked to verified examples, {len(by_id) - len(checked)} untested")
+          f"{len(checked)} linked to verified examples, {only_negative} refusal-only, "
+          f"{len(by_id) - len(checked) - only_negative} untested, "
+          f"{len(refused)} with negative controls", flush=True)
     report = {
         "tree_sha256": release.tree_sha256, "summary": stats, "evidence": evidence,
         "declarations": {k: {"surface": v, "examples": checked.get(k, []),
-                             "status": "example-match" if k in checked else "untested"}
+                             "refusals": refused.get(k, []),
+                             "status": ("example-match" if k in checked else
+                                        "refusal-only" if k in refused else "untested")}
                          for k, v in by_id.items()},
     }
     return frozen, report
@@ -295,6 +299,8 @@ def main():
     parser.add_argument("--corelib", type=Path, default=RELEASES[UPSTREAM_VERSION].target / "corelib/src")
     parser.add_argument("--legacy-corelib", type=Path, default=RELEASES[LEGACY_VERSION].target / "corelib/src")
     parser.add_argument("--report", type=Path, help="full JSON report, including target delta")
+    parser.add_argument("--only", action="append", help="run cases whose names contain this substring, without pinning")
+    parser.add_argument("--keep-going", action="store_true", help="report all case failures before aborting")
     pin = parser.add_mutually_exclusive_group()
     pin.add_argument("--freeze", type=Path, help="write a new manifest for review (never overwrite)")
     pin.add_argument("--check", type=Path, help="require exact equality to reviewed manifest")
@@ -304,6 +310,9 @@ def main():
     tools = (args.hs, args.rust, args.oracle, args.legacy_oracle)
     if any(tools) and not all(tools):
         parser.error("adapter checks require --hs, --rust, --oracle and --legacy-oracle")
+    if args.only and (not args.hs or args.check or args.freeze):
+        parser.error("--only requires the compiler tools and cannot be used with a manifest")
+    args.failures = 0
     try:
         if args.report and any(path and path.resolve() == args.report.resolve() for path in (args.check, args.freeze)):
             raise ValueError("report and manifest paths must differ")
@@ -312,6 +321,8 @@ def main():
         report = {"schema": SCHEMA, "bindings": bindings, "syntax_sha256": sha256_file(args.syntax), "targets": {}}
         for target, src in [(LEGACY_VERSION, args.legacy_corelib), (UPSTREAM_VERSION, args.corelib)]:
             frozen["targets"][target], report["targets"][target] = audit(args, target, src.absolute(), bindings[target])
+        if args.failures:
+            raise ValueError(f"{args.failures} example failures, no evidence or manifest written")
         changes = delta(*(frozen["targets"][v]["declarations"] for v in (LEGACY_VERSION, UPSTREAM_VERSION)))
         report["legacy_to_current"] = changes
         print("Legacy to current", ", ".join(f"{len(names)} {change}" for change, names in changes.items()))

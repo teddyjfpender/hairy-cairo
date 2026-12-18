@@ -425,6 +425,16 @@ appendPackedWord =
      , unreachable
      , "    }"
      , "}"
+     -- Keep corelib's split_bytes31 entry separate from split_bytes31_nz.
+     -- The size estimator can inline one or the other depending on the
+     -- enum representation, so folding the zero branch into append_word
+     -- before estimating changes the metered cost on older targets.
+     , "fn split_word(word: felt252, i: " <> bound 0 30 <> ") -> (felt252, felt252) {"
+     , "    match byte_nonempty_index(i) {"
+     , "        Some(n) => split_word_nonzero(word,n),"
+     , "        None => (word,0_felt252),"
+     , "    }"
+     , "}"
      , "fn split_word_nonzero(word: felt252, n: " <> bound 1 30 <> ") -> (felt252, felt252) {"
      , "    let halves: u256 = word.into();"
      , "    match byte_fragments(n) {"
@@ -462,10 +472,7 @@ appendPackedWord =
      , T.concat [shift i | i <- [0..30]]
      , unreachable
      , "            };"
-     , "            let (first,last) = match byte_nonempty_index(spill) {"
-     , "                Some(n) => split_word_nonzero(word,n),"
-     , "                None => (word,0_felt252),"
-     , "            };"
+     , "            let (first,last) = split_word(word,spill);"
      , "            let full = first + pending_word * multiple;"
      , "            data.append(full.try_into().unwrap_or('BA_ILLEGAL_USAGE'_u128.into()));"
      , "            dest = ByteArray { data, pending_word: last, pending_word_len: spill };"
@@ -657,6 +664,20 @@ shaSource bits word width iv =
       -- A u32 word count always fits in the 64-bit bit-length field.
       -- SHA-256 instead downcasts its bit length and can fail explicitly.
       size = if width == 4 then "bits.try_into().unwrap()" else up "bits"
+      -- SHA-2/64 has an independently priced padding routine around
+      -- conversions::to_last_word. Price both boundaries, since changing
+      -- the jump-table encoding can move this match across the threshold.
+      startWords
+        | width == 4 = wordsHeader
+        | otherwise =
+            [ "fn " <> prefix <> "_padding(ref input: " <> arrayTy <> ", tail: " <> word
+                <> ", bytes: " <> count <> ") {" ]
+      wordsHeader =
+        [ "fn " <> prefix <> "_words(mut input: " <> arrayTy <> ", tail: " <> word <> ", bytes: " <> count
+              <> ") -> " <> resultTy <> " {" ]
+      afterPadding
+        | width == 4 = []
+        | otherwise = ["}"] <> wordsHeader <> ["    " <> prefix <> "_padding(ref input, tail, bytes);"]
   in [ "fn compute_" <> prefix <> "_byte_array(s: @ByteArray) -> " <> digestTy <> " {"
      , "    " <> prefix <> "_bytes(s)" <> unwrapState
      , "}"
@@ -690,9 +711,8 @@ shaSource bits word width iv =
      , "    let bytes: " <> count <> " = n.try_into().expect('`last_input_num_bytes` > " <> number (width-1) <> "');"
      , "    " <> prefix <> "_words(input, tail, bytes)" <> unwrapState
      , "}"
-     , "fn " <> prefix <> "_words(mut input: " <> arrayTy <> ", tail: " <> word <> ", bytes: " <> count
-             <> ") -> " <> resultTy <> " {"
-     , "    let bits_per_word: " <> constant wordBits <> " = " <> number wordBits <> ";"
+     ] <> startWords <>
+     [ "    let bits_per_word: " <> constant wordBits <> " = " <> number wordBits <> ";"
      , "    let bits_per_byte: " <> constant 8 <> " = 8;"
      , "    let full = bounded_int_mul(input.len(), bits_per_word);"
      , "    let partial = bounded_int_mul(bytes, bits_per_byte);"
@@ -704,7 +724,8 @@ shaSource bits word width iv =
      , "    let zeros = 15_felt252 - (input.len() % 16).into();"
      , "    " <> prefix <> "_fill(ref input, zeros, zero);"
      , "    input.append(size);"
-     , "    let mut blocks = input.span();"
+     ] <> afterPadding <>
+     [ "    let mut blocks = input.span();"
      , "    let mut state = " <> prefix <> "_state_handle_init(BoxTrait::new([" <> initWords <> "]));"
      , "    while let Some(block) = blocks.multi_pop_front::<16>() {"
      , "        state = " <> prefix <> "_process_block_syscall(state, *block).unwrap_syscall();"

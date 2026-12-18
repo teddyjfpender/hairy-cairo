@@ -116,11 +116,12 @@ delayProjections prog fn = fn {lfnBlocks = foldl' visit (lfnBlocks fn) (blockOrd
       count v == 1 && all ((> 0) . count) outs && droppable prog t
     pureRef (Op "struct_construct" [Type t]) (_:_) _ = droppable prog t
     pureRef (Op "unbox" [Type t]) [v] _ = count v == 1 && droppable prog t
-    -- Keep a single-use desnap with its unbox. A decoder may check
-    -- several later fields before it needs this word. Evaluating the
-    -- pair only on the success path keeps the original pointer live.
-    pureRef (Op "rename" [Type t]) [v] [out] =
-      t == felt && count v == 1 && count out == 1 && Set.member v unboxed
+    -- A decoder may inspect later fields before it needs this word.
+    -- Keep a single-use unbox with its desnap. Multiple consumers of
+    -- the felt are fine when they all use the same successor, checked
+    -- by choose below. Neither operation is duplicated.
+    pureRef (Op "rename" [Type t]) [v] [_] =
+      t == felt && count v == 1 && Set.member v unboxed
         && (lvarTy <$> Map.lookup v (lfnVars fn)) == Just (TySnapshot t)
     pureRef (Op name _) _ _ = name `elem`
       ["const_as_immediate","felt252_add","felt252_sub","felt252_mul",
@@ -436,6 +437,8 @@ forwardProducts prog fn = substituteValues removed (Map.fromList pairs) fn
     code = [(bid,stmt) | (bid,b) <- Map.toList (lfnBlocks fn), stmt <- lblockStmts b]
     accept (TyTuple _) = True
     accept (App "Span" _) = True
+    accept (App "PedersenState" _) = True
+    accept (Named "PoseidonState") = True
     accept t = t `elem` [uint 256, Named "ByteArray", Named "Formatter"]
     -- A linear product may also be forwarded within one basic block.
     -- Its sole consumer must split the entire product in the same order.
@@ -456,9 +459,17 @@ forwardProducts prog fn = substituteValues removed (Map.fromList pairs) fn
 -- At gotos we start afresh, since a join can also have other predecessors.
 -- Keep every field producer and all ownership checks on linear inputs.
 shareProducts :: Program -> LFunction -> LFunction
-shareProducts prog fn = substituteValues (Map.keysSet aliases) aliases fn
+shareProducts prog fn = substituteValues (Map.keysSet aliases) aliases pruned
   where
     (_,aliases) = foldl' visit (Map.empty,Map.empty) (blockOrder fn)
+    -- Every live use of an immutable receiver sees the same snapshot.
+    -- The name preserved by snapshot_take is the original receiver,
+    -- so only the second result becomes an alias. A write or a join
+    -- changes the key or starts a fresh table.
+    pruned = fn {lfnBlocks = Map.map remove (lfnBlocks fn)}
+    remove (LBlock ss term) = LBlock (filter keep ss) term
+    keep (Invoke (Op "snapshot_take" _) [v] [w,snap]) = v /= w || Map.notMember snap aliases
+    keep _ = True
     visit state@(entries,subs) bid = case Map.lookup bid (lfnBlocks fn) of
       Nothing -> state
       Just (LBlock ss term) ->
@@ -469,12 +480,15 @@ shareProducts prog fn = substituteValues (Map.keysSet aliases) aliases fn
         in (children <> entries,rewrite)
     copy v = maybe False (\info -> copyable prog (lvarTy info) && droppable prog (lvarTy info))
                          (Map.lookup v (lfnVars fn))
-    reuseProduct (seen,subs) (Invoke (Op "struct_construct" [Type t]) xs@(_:_:_) [v])
-      | copy v && all copy xs =
-          let key = (t,[Map.findWithDefault x x subs | x <- xs])
-          in case Map.lookup key seen of
-               Just old -> (seen,Map.insert v old subs)
-               Nothing -> (Map.insert key v seen,subs)
+    remember (seen,subs) op xs v =
+      let key = (op,[Map.findWithDefault x x subs | x <- xs])
+      in case Map.lookup key seen of
+           Just old -> (seen,Map.insert v old subs)
+           Nothing -> (Map.insert key v seen,subs)
+    reuseProduct state (Invoke op@(Op "struct_construct" _) xs@(_:_:_) [v])
+      | copy v && all copy xs = remember state op xs v
+    reuseProduct state (Invoke op@(Op "snapshot_take" _) [v] [w,snap])
+      | v == w && copy snap = remember state op [v] snap
     reuseProduct state _ = state
 
 -- Rebuilding a private span from the same immutable elements can reuse
@@ -859,11 +873,30 @@ joinStacks metered rank fn demand = foldr visit Map.empty (blockOrder fn)
       _ -> plans
     single = (== 1) . useCount fn
 
+-- CircuitElement and tuples of elements are copyable selectors whose
+-- only information is in their type. Erase dead constructions after
+-- lowering their arguments. Never erase the production or consumption
+-- of a circuit guarantee, the descriptor, or an evaluation.
+eraseSelectors :: LFunction -> LFunction
+eraseSelectors fn = fn {lfnBlocks = Map.map trim (lfnBlocks fn)}
+  where
+    phantom (App "CircuitElement" _) = True
+    phantom (TyTuple xs) = not (null xs) && all phantom xs
+    phantom _ = False
+    demand = demandOf fn
+    trim (LBlock ss end) =
+      let keep stmt@(Invoke (Op "struct_construct" [Type t]) _ [v]) rest@(need,_)
+            | phantom t, v `Set.notMember` need = rest
+            | otherwise = retain stmt rest
+          keep stmt rest = retain stmt rest
+          retain stmt (need,kept) = (before stmt need,stmt : kept)
+      in LBlock (snd (foldr keep (endLive demand end,[]) ss)) end
+
 linearise :: Bool -> Program -> [LFunction] -> Either FrontError [LFunction]
 linearise metered prog fns = do
   let unknown = unknownCalls fns
       schedule raw =
-        let unpacked = forwardProducts prog (unpackResults raw)
+        let unpacked = eraseSelectors (forwardProducts prog (unpackResults raw))
             arrays = shareSpans prog (foldPrivateArrays prog (boxedProjection (foldBoxes unpacked)))
             reduced = delayProjections prog (shareProducts prog (foldIdentities arrays))
             (wanted,across) = needsTracking unknown reduced

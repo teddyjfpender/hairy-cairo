@@ -6,6 +6,7 @@ module HairyCairo.Front.Derive (derive) where
 
 import Control.Monad (unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
+import Data.List (foldl')
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -237,8 +238,10 @@ build prog s method t q = do
         | Just (False,fs) <- fields ->
             let checks = each fs (\i u -> same (get 0 u i) (get 1 u i))
                 both [] = truth True
-                both [a] = a
-                both (a:rest) = branch bool a (both rest) (truth False)
+                -- The derive plugin emits an infix chain of &&. Keep
+                -- the parser's left association so the earlier failing
+                -- fields share a continuation before a fallible call.
+                both (a:rest) = foldl' (\lhs rhs -> branch bool lhs rhs (truth False)) a rest
             in pure (both checks)
         | Just (True,fs) <- fields ->
             let comparePayload u

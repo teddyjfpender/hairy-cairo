@@ -142,15 +142,24 @@ inlineCalls simplify sizes fns
       InlineHint -> True
       InlineAlways -> True
       InlineDefault -> maybe False (< 120) (Map.lookup (fnName f) measured)
-    explicitExit (Expr _ _ (EReturn _)) = True
-    explicitExit _ = False
+    -- A non-terminal return must leave the innermost call only. Keep
+    -- scalar literal exits inside a private delimiter and put argument
+    -- evaluation outside it. Leave ref effects and computed exits as
+    -- actual calls until their more general ownership transfer is priced.
+    scoped f value body = case [x | Expr _ _ (EReturn x) <- body] of
+      [] -> Just value
+      exits | not (any paramRef (fnParams f)), all (literalExit (fnReturn f)) exits ->
+        Just (Expr (fnReturn f) (exprSpan value) (EIntrinsic "$inline" [] [value]))
+      _ -> Nothing
+    literalExit ty (Expr t _ (ELit _)) = t == ty
+    literalExit _ _ = False
     eligible = Map.fromList
-      [(q,Candidate (fnParams f) (Set.toAscList (variables f)) (length body) value)
+      [(q,Candidate (fnParams f) (Set.toAscList (variables f)) (length body) expansion)
       | f <- fns, let q = fnName f
       , Set.member q called, Set.notMember q cyclic, allowed f
       , let value = tailValue (fnBody f)
       , let body = descendants value
-      , not (any explicitExit body)]
+      , Just expansion <- [scoped f value body]]
     expand f =
       let initial = case Set.lookupMax (variables f) of
             Just (VarId v) -> max 0 (v+1)

@@ -4,7 +4,8 @@
 module HairyCairo.Front.Lower.Builder
   ( Build, lowerFn, lowerFnFor, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, currentTarget, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
-  , invoke, effect, one, split, splitResults, splitCondition, withFallback, enumCase, branchBool, finish, halt
+  , invoke, effect, one, split, splitResults, splitCondition, withFallback, withInlineReturns, explicitReturn
+  , enumCase, branchBool, finish, halt
   , construct, deconstruct, enum, literalValue, constantExpr, constantOf, unitValue, boolValue, snapshot
   , arrayOf, panic, panicLiteral, panicFelt, panicArray, outOfGas, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns, squashDict, squashHelpers
@@ -50,6 +51,7 @@ data Context = Context
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
   , conditions :: [(Bool,Exit)]
+  , inlineReturns :: Maybe [Exit]
   , cursor :: !Cursor
   }
 
@@ -139,7 +141,7 @@ lowerFnFor target gasEnabled prog f action = do
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
       initial = Context prog target gasEnabled f (exprSpan (fnBody f)) 1 info mempty mempty
-        (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] (Cursor entry [] inputs Map.empty)
+        (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] Nothing (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -292,6 +294,32 @@ exitFields act = (do
   c <- gets cursor
   r <- gets resources
   pure (Just (v,c,r))) `catchError` const (pure Nothing)
+
+-- Local returns in an expanded function are ordinary value edges to the
+-- end of that expansion. Arguments are outside this scope. Nested calls
+-- save the surrounding exits, just as splitCondition saves its tests.
+-- A real panic still terminates the caller and contributes no join edge.
+withInlineReturns :: Build LVar -> Build LVar
+withInlineReturns body = do
+  start <- gets cursor
+  site <- gets location
+  parent <- gets inlineReturns
+  modify' (\s -> s {inlineReturns = Just []})
+  normal <- exitOf body
+  Just early <- gets inlineReturns
+  modify' (\s -> s {inlineReturns = parent, location = site})
+  [value] <- mergeExits start (reverse early <> catMaybes [normal])
+  pure value
+
+explicitReturn :: Build LVar -> Build LVar -> Build LVar
+explicitReturn local outer = gets inlineReturns >>= \case
+  Nothing -> outer
+  Just _ -> do
+    v <- local
+    c <- gets cursor
+    r <- gets resources
+    modify' (\s -> s {inlineReturns = (([v],c,r):) <$> inlineReturns s})
+    throwError ()
 
 -- A short-circuit expression can reach the same continuation from
 -- several tests. Record the live cursor on each edge. The continuation

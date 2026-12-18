@@ -37,7 +37,7 @@ checkWith :: Bool -> Crate Span -> Either FrontError Core.Program
 checkWith gas crate = first fromSyntax (expandWith gas crate) >>= collect >>= monomorphise
 
 compileCrate :: Crate Span -> Bool -> Either FrontError Program
-compileCrate crate gas = checkWith gas crate >>= lowerFor (crateTarget crate) Nothing gas >>= generate
+compileCrate crate gas = checkWith gas crate >>= lowerFor (crateTarget crate) Nothing gas >>= generate (crateTarget crate)
 
 compileSource :: Text -> Bool -> Either FrontError Program
 compileSource = compileSourceFor defaultCairoTarget
@@ -83,13 +83,13 @@ compileCairoRecordedFor target estimator path gas = do
     core <- library
     expanded <- first fromSyntax (expandWith gas crate)
     table <- maybe collect (collectWithCorelib . snd) core expanded
-    let cost estimate = either (const Nothing) estimate . generate
+    let cost estimate = either (const Nothing) estimate . generate target
     lowered <- monomorphise table >>= lowerFor target (cost <$> estimator) gas
-    (prog,layout) <- generateRecorded lowered
+    (prog,layout) <- generateRecorded target lowered
     pure (projectSources crate <> maybe [] fst core,prog,Recorded target gas lowered layout prog)
 
 -- | Reuse a pre-indexed corelib across a batch of crates.
 compileWithCorelib :: Index -> Crate Span -> Bool -> Either FrontError Program
 compileWithCorelib idx crate gas = do
   expanded <- first fromSyntax (expandWith gas crate)
-  collectWithCorelib idx expanded >>= monomorphise >>= lowerFor (crateTarget crate) Nothing gas >>= generate
+  collectWithCorelib idx expanded >>= monomorphise >>= lowerFor (crateTarget crate) Nothing gas >>= generate (crateTarget crate)
