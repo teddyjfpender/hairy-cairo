@@ -13,7 +13,7 @@ module HairyCairo.Front.Lower.Builder
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM_)
 import Control.Monad.Except (ExceptT (..), MonadError, catchError, runExceptT, throwError)
 import Control.Monad.State.Strict (MonadState, StateT, gets, modify', runStateT)
-import Data.List (nub, transpose)
+import Data.List (elemIndex, nub, sortOn, transpose)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes)
@@ -98,8 +98,15 @@ at sp action = do
 voidResult :: FnDecl -> Bool
 voidResult f = fnNoPanic f && fnReturn f == unit
 
+-- A loop's input order follows uses. Its extra returns follow changes.
+-- Apply the same permutation to the return types, returned values and
+-- the caller's reference destinations.
+refParameters :: FnDecl -> [a] -> [a]
+refParameters f values = map snd (sortOn rank [(v,x) | (Param v _ True,x) <- zip (fnParams f) values])
+  where rank (v,_) = maybe maxBound id (elemIndex v (fnRefOrder f))
+
 outputs :: FnDecl -> [Ty]
-outputs f = [paramTy p | p <- fnParams f, paramRef p] <> [fnReturn f | not (voidResult f)]
+outputs f = map paramTy (refParameters f (fnParams f)) <> [fnReturn f | not (voidResult f)]
 
 returns :: FnDecl -> [Ty]
 returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
@@ -370,7 +377,7 @@ lowerPanicHelpers gasEnabled p requests = forM (nub (requests <> [Nothing])) $ \
       params = case request of
         Just _ -> []
         Nothing -> [Param message felt False]
-      f = FnDecl q [] [] params panicData [] True InlineNever (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
+      f = FnDecl q [] [] params [] Map.empty panicData [] True InlineNever (Expr panicData unknownSpan (EIntrinsic "panic_payload" [] []))
   when (any ((== q) . fnName) (progFns p))
     (lowError unknownSpan ("duplicate core panic helper " <> nameText q))
   fmap fst $ lowerFn gasEnabled p f $ case request of
@@ -400,7 +407,7 @@ propagatePanic dataVar = do
 finish :: LVar -> Build a
 finish v = do
   f <- currentFn
-  refs <- traverse (getVar . paramVar) (filter paramRef (fnParams f))
+  refs <- traverse (getVar . paramVar) (refParameters f (fnParams f))
   let args = refs <> [v | not (voidResult f)]
   cleanup args
   bs <- traverse getImplicit (fnImplicits f)
@@ -413,7 +420,7 @@ finish v = do
 functionCall :: Bool -> QualName -> [Expr] -> [LVar] -> Build LVar
 functionCall tailPosition q raw args = do
   f <- findFn q
-  refs <- traverse (takeRef . fst) [(x,p) | (x,p) <- zip raw (fnParams f), paramRef p]
+  refs <- traverse takeRef (refParameters f raw)
   let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
       consume outs
         | voidResult f = zipWithM_ setVar refs outs >> unitValue
@@ -426,7 +433,7 @@ functionCall tailPosition q raw args = do
   -- Forward the callee result intact only when both success and failure have
   -- the same layout and no local cleanup or ref reordering is required.
   when (tailPosition && fnNoPanic f == fnNoPanic caller && fnReturn f == fnReturn caller
-        && refs == map paramVar (filter paramRef (fnParams caller))
+        && refs == map paramVar (refParameters caller (fnParams caller))
         && outputs f == outputs caller && Set.null live) $ do
     builtins <- traverse getImplicit (fnImplicits caller)
     halt (EndReturn (builtins <> outs))

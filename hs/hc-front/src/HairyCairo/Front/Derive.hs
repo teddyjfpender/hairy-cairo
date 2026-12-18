@@ -63,7 +63,7 @@ build :: Map.Map QualName TypeDecl -> Span -> Method -> Ty -> QualName -> Derive
 build ds s method t q = do
   let input i u = Param (VarId i) u False
       mutable i u = Param (VarId i) u True
-      fn ps ret = FnDecl q [] [] ps ret [] False InlineDefault
+      fn ps ret = FnDecl q [] [] ps [] Map.empty ret [] False InlineDefault
       bad = outside s ("cannot derive method for " <> tyName t)
       go = case method of
         Write -> fn [input 0 (TySnapshot t), mutable 1 (array felt)] unit <$> write bad

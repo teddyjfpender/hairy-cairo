@@ -17,6 +17,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
 import HairyCairo.Front.Resolve
+import HairyCairo.Front.Resolve.Source (loopLabel)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -66,7 +67,9 @@ checkInstance table prog q args = runTC $ do
       Ownership.validateConcrete env prog ps closed
       ret' <- close sp ret
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
-      pure (FnDecl name [] [] ps' ret' [] noPanic policy closed)
+      let labels = Map.fromList [(s,label) | Expr _ s (ELoop _) <- descendants closed,
+                        Just label <- [loopLabel (sourceRanges table) (scope env) sp s]]
+      pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
 -- concrete invocation. Terms outside the abstract pass are deferred to

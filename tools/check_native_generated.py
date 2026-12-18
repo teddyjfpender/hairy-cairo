@@ -531,6 +531,18 @@ def generate(seed: int):
             while i != 25 { total += i * i; i += 1; }
             (total, get_available_gas(), get_unspent_gas())
         }""", ((),))
+    yield Case("loop_reference_order", """
+        #[inline(never)]
+        fn odd(i: u32) -> bool { i % 2 != 0 }
+        fn main(n: u32) -> (u64, u32) {
+            let mut total: u64 = 0;
+            let mut i = 0;
+            while i != n {
+                if odd(i) { total += i.into(); }
+                i += 1;
+            }
+            (total, i)
+        }""", unary(0, 1, 2, 7, 10, 31))
     yield Case("dominating_immediate", """
         fn main(x: felt252, b: felt252) -> felt252 {
             let a = x + 19;

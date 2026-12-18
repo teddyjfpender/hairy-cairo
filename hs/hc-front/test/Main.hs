@@ -3,7 +3,7 @@ module Main (main) where
 import Data.Either (isLeft, isRight)
 import Data.Text (Text)
 import HairyCairo.Front (compileSource)
-import HairyCairo.Sierra.Program (Program (..), ldLong, longGeneric)
+import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import TestKit (Test, runTests, unit)
 
 emits :: String -> Text -> [String] -> Test
@@ -24,6 +24,11 @@ main :: IO ()
 main = runTests
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
   , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
+  , unit "loop debug spans include UTF-8 trivia relative to the function" (case compileSource
+      ("// α proof\n/// Counts a loop.\n#[inline(never)]\nfn main(mut n: u32) -> u32 {\n"
+      <> "    // λ\n    while n != 0 {\n        n -= 1;\n    } // end\n    n\n}\n") True of
+        Right p -> "program::program::main[65-123]" `elem` map (functionName p . fnId) (progFunctions p)
+        Left _ -> False)
   , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
       Right p -> "withdraw_gas" `notElem` operations p
       Left _ -> False)

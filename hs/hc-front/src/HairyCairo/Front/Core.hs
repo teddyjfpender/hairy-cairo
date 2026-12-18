@@ -131,6 +131,10 @@ data FnDecl = FnDecl
   , fnTyParams :: [TyVarId]
   , fnImplParams :: [(ImplVarId, QualName, [GenericArgC])]
   , fnParams :: [Param]
+  -- | A loop returns changed captures in order of first write. An empty
+  -- list keeps the declaration order of ordinary reference parameters.
+  , fnRefOrder :: [VarId]
+  , fnLoopLabels :: Map Span Text
   , fnReturn :: Ty
   , fnImplicits :: [Ty]
   , fnNoPanic :: Bool

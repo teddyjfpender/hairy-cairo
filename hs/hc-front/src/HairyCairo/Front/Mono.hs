@@ -78,7 +78,10 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               output = exprTy outer
               nonlocal = any (\e -> case exprKind e of EReturn _ -> True; _ -> False) (descendants body)
               ret = if nonlocal then App2 "LoopResult" output (fnReturn fn) else output
-              fnId = QualName [nameText (fnName fn) <> "[" <> decimal i <> "]"]
+              named label = QualName [nameText (fnName fn) <> "[" <> label <> "]"]
+              fnId = case Map.lookup sp (fnLoopLabels fn) of
+                Just label | all ((/= named label) . fnName) generated -> named label
+                _ -> named (decimal i)
               writes = written body
               byRef v t = Set.member v writes || not (copyable p t)
               free = captures body
@@ -95,6 +98,9 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
                 _ -> access e <> concatMap direct (children e)
               distinct = nub (direct body <> concatMap access (descendants body))
               params = [Param v t (byRef v t) | v <- distinct, Just t <- [Map.lookup v free]]
+              changes = nub [v | e <- descendants body,
+                                  v <- case exprKind e of ERef x -> [x]; EAssign x _ -> [x]; _ -> [],
+                                  Map.member v free]
               args = [Expr t sp (if ref then ERef v else EVar v) | Param v t ref <- params]
               call = Expr ret sp (ECall (CallFn fnId []) args)
               returning e = Expr never sp (EReturn e)
@@ -107,7 +113,7 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
                 EReturn x -> returning (wrap 1 (rewrite x))
                 _ -> runIdentity (mapChildren (Identity . rewrite) e)
               body' = Expr ret sp (ESeq (rewrite body) call)
-              helper = FnDecl fnId [] [] params ret [] False InlineDefault body'
+              helper = FnDecl fnId [] [] params changes Map.empty ret [] False InlineDefault body'
               resultId = VarId (-2 * i - 1)
               errorId = VarId (-2 * i - 2)
               ok = MatchArmC (PVariant (QualName ["LoopResult"]) 0 (PBind resultId)) (Expr output sp (EVar resultId))

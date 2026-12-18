@@ -9,6 +9,7 @@ module HairyCairo.Front.Resolve
 import Control.Applicative ((<|>))
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Data.List (inits, isPrefixOf, nub)
+import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, fromMaybe, isJust)
@@ -19,6 +20,7 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core (Marker, QualName (..))
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve.Operator qualified as Operator
+import HairyCairo.Front.Resolve.Source (Boundaries, boundaries)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..))
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -48,6 +50,7 @@ data Index = Index
   , corelib :: Maybe Index
   , withdrawGas :: Bool
   , explicitMarkers :: [Marker]
+  , sourceRanges :: Map [Text] Boundaries
   }
   deriving stock (Show)
 
@@ -171,7 +174,7 @@ collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
                       Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
-                      (crateMetered crate) []
+                      (crateMetered crate) [] Map.empty
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where
@@ -192,6 +195,8 @@ collectPackages library attached crate = do
           let withRoot = table
                 { packageRoots = Map.insert name (prefix, edition, source) (packageRoots table)
                 , packageAliases = Map.union mappings (packageAliases table)
+                , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,boundaries text)
+                                      | (key,text) <- Map.toList (crateSources unit)]) (sourceRanges table)
                 }
           current <- addModule unit entry prefix withRoot (fileItems (crateFile unit))
           foldM addPackage current (Map.elems deps)
