@@ -166,6 +166,31 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
       | none, none => none
     | _ => none
 
+/-- The cells of a constant type, as upstream lays them out (`extract_const_value` in
+`cairo-lang-sierra-to-casm-2.19.6/src/invocations/const_type.rs`): `Const<T, c>` for `T` of one
+cell is `[c]`; `Const<NonZero<T>, C>` is `C`'s cells; `Const<S, C₀, .., Cₖ>` for a struct `S` is
+the members' cells in order. Enums and boxes are not covered. The cells must add up to the
+type's size. -/
+def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
+  | 0, _ => none
+  | fuel + 1, c => do
+    let cd ← p.types.lookup c
+    guard (cd.generic == "Const")
+    let ty ← cd.args.head? >>= typeArg
+    let td ← p.types.lookup ty
+    let cells ← match td.generic, cd.args.drop 1 with
+      | "NonZero", [a] => typeArg a >>= p.constCells fuel
+      | "Struct", args => do
+        let parts ← args.mapM fun a => typeArg a >>= p.constCells fuel
+        pure parts.flatten
+      | _, [a] => do
+        let v ← valueArg a
+        guard (p.typeSize ty == some 1)
+        pure [v]
+      | _, _ => none
+    guard (p.typeSize ty == some cells.length)
+    pure cells
+
 /-! ## Which registry implementation a libfunc has -/
 
 /-- How a generic libfunc maps to the registry, before its generic arguments are read. -/
@@ -311,9 +336,12 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .feltConst => .const <$> (d.args.head? >>= valueArg)
   | .constAsImmediate =>
     let c ← d.args.head? >>= typeArg
-    let (ty, v) ← p.constValue 2 c
-    guard (p.typeSize ty == some 1)
-    pure (.const v)
+    -- One cell (`Sierra.constValue`), else the cells of a struct constant (`Sierra.constCells`).
+    (do
+      let (ty, v) ← p.constValue 2 c
+      guard (p.typeSize ty == some 1)
+      pure (.const v)) <|>
+    (.constCells <$> p.constCells 8 c)
   | .enumInit =>
     let ty ← d.args.head? >>= typeArg
     let idx ← d.args[1]? >>= valueArg

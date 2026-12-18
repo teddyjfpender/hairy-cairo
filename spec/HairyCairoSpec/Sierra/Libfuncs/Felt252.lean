@@ -24,6 +24,17 @@ def felt252Const (c : Int) : LibfuncSem where
   pre ins := ins = []
   rel b ins outs := b = 0 ∧ ins = [] ∧ outs = [[Felt.ofInt c]]
 
+/-- `const_as_immediate<C>` for a constant of several cells (a struct of constants, or a
+`NonZero` of one): no inputs, the cells `cs`. -/
+def constCells (cs : List Int) : LibfuncSem where
+  branches := 1
+  pre ins := ins = []
+  rel b ins outs := b = 0 ∧ ins = [] ∧ outs = [cs.map Felt.ofInt]
+
+theorem constCells_det (cs : List Int) : (constCells cs).Deterministic := by
+  rintro ins b b' outs outs' - ⟨rfl, -, rfl⟩ ⟨rfl, -, rfl⟩
+  exact ⟨rfl, rfl⟩
+
 /-- `felt252_is_zero`: branch 0 when zero, branch 1 (with the value as `NonZero`) otherwise. -/
 def felt252IsZero : LibfuncSem where
   branches := 2

@@ -125,15 +125,9 @@ registryOnly registry prog costTable (LongId generic args) = do
     "finalizeLocals" -> claimIf True
     "redepositGas" -> claimIf (not costTable)
     "withdrawGas" -> claimIf (not costTable)
-    -- @Const<NonZero<T>, Const<T, c>>@ of one cell (the checker's @Sierra.constValue@); the
-    -- plain form is the baseline's.
-    "constAsImmediate"
-      | ArgType c : _ <- args
-      , Just (LongId "Const" [ArgType nz, ArgType inner]) <- Map.lookup c (typeTable prog)
-      , Just (LongId "NonZero" _) <- Map.lookup nz (typeTable prog)
-      , Just (LongId "Const" [ArgType _, ArgValue _]) <- Map.lookup inner (typeTable prog)
-      , typeSize registry nz == Just 1 ->
-          claimIf True
+    -- A constant of one or more cells (the checker's @constCells@): @NonZero@ of one, a struct
+    -- of them, or one cell. The plain one-cell form is the baseline's.
+    "constAsImmediate" | ArgType c : _ <- args -> claimIf (isJust (constCells (8 :: Int) c))
     -- More than two variants (@build_enum_match_long@, selector @2 (n - k) - 1@); the checker
     -- bounds the table at 127 variants. Up to two variants is the baseline's.
     "enumInit"
@@ -163,6 +157,21 @@ registryOnly registry prog costTable (LongId generic args) = do
             )
     _ -> Nothing
   where
+    constCells fuel c
+      | fuel <= 0 = Nothing
+      | otherwise = do
+          LongId "Const" (ArgType ty : rest) <- Map.lookup c (typeTable prog)
+          LongId tg _ <- Map.lookup ty (typeTable prog)
+          n <- case (tg, rest) of
+            ("NonZero", [ArgType a]) -> constCells (fuel - 1) a
+            ("NonZero", _) -> Nothing
+            ("Struct", members) -> sum <$> traverse (memberConst (fuel - 1)) members
+            (_, [ArgValue _]) | typeSize registry ty == Just 1 -> Just 1
+            _ -> Nothing
+          if typeSize registry ty == Just n then Just n else Nothing
+    memberConst fuel = \case
+      ArgType m -> constCells fuel m
+      _ -> Nothing
     memberSize = \case
       ArgType m -> typeSize registry m
       _ -> Nothing

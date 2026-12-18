@@ -76,4 +76,29 @@ theorem felt252ConstImpl_sound {c : Int} {ins : List RefExpr} {cc : Compiled}
     exact ⟨[[Felt.ofInt c]], rfl, rfl, rfl, rfl⟩
   · cases h
 
+/-- `const_as_immediate<C>` for a constant of several cells: no code, the immediates. -/
+def constCellsImpl (cs : List Int) (ins : List RefExpr) : Option Compiled :=
+  if ins = [] then some ⟨[], [⟨.fallthrough, 0, 0, [cs.map CellExpr.imm]⟩], 0, none⟩ else none
+
+theorem eval_imms (mem : Memory) (s : Registers) :
+    ∀ cs : List Int, RefExpr.eval mem s (cs.map CellExpr.imm) = some (cs.map Felt.ofInt)
+  | [] => rfl
+  | c :: cs => by
+    simp only [RefExpr.eval, List.map_cons, List.mapM_cons, CellExpr.eval] at *
+    have := eval_imms mem s cs
+    simp only [RefExpr.eval] at this
+    simp [this]
+
+theorem constCellsImpl_sound {cs : List Int} {ins : List RefExpr} {cc : Compiled}
+    (h : constCellsImpl cs ins = some cc) : cc.Implements (constCells cs) ins := by
+  unfold constCellsImpl at h
+  split at h
+  · rename_i hins
+    cases h; subst hins
+    apply implements_of_noCode
+    intro mem s vals hvals hpre
+    cases hpre
+    exact ⟨[cs.map Felt.ofInt], by simp [evalRefs, eval_imms], rfl, rfl, rfl⟩
+  · cases h
+
 end HairyCairoSpec.Refine

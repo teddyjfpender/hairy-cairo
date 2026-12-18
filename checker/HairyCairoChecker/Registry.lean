@@ -99,6 +99,8 @@ inductive Impl where
   /-- `enum_match` for an enum with more than two variants (`build_enum_match_long`); `tbl` is
   the jump table's offsets as the code holds them (checked against the code and the targets). -/
   | enumMatchN (innerLen : Nat) (sizes : List Nat) (tbl : List Int)
+  /-- `const_as_immediate<C>` for a constant of several cells. -/
+  | constCells (cs : List Int)
   /-- `unbox<T>` for `T` of `n` cells: reads the heap. -/
   | unbox (n : Nat)
   /-- `array_pop_front<T>` (`consume`) / `array_snapshot_pop_front<T>`, `T` of `n` cells. -/
@@ -141,6 +143,7 @@ def Impl.sem : Impl → HeapSem
   | .downcast F T => fun _ => Sierra.downcast F T
   | .trim t => fun _ => boundedTrim t
   | .enumMatchN n sizes _ => fun _ => Sierra.enumMatchN n sizes
+  | .constCells cs => fun _ => Sierra.constCells cs
   | .unbox n => Sierra.unbox n
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
@@ -183,6 +186,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
   | .trim t => trimImpl t T ins
   | .enumMatchN n sizes tbl => enumMatchNImpl n sizes tbl ins
+  | .constCells cs => constCellsImpl cs ins
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
@@ -252,6 +256,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     · cases h
   | trim t => exact (trimImpl_sound h).heap
   | enumMatchN n sizes tbl => exact (enumMatchNImpl_sound h).heap
+  | constCells cs => exact (constCellsImpl_sound h).heap
   | unbox n => exact unboxImpl_sound h
   | arrayPopFront n consume => exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => exact (arrayLenImpl_sound h).heap
@@ -299,6 +304,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
   | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
   | .enumMatchN _ _ _ => ``HairyCairoSpec.Refine.enumMatchNImpl_sound
+  | .constCells _ => ``HairyCairoSpec.Refine.constCellsImpl_sound
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound

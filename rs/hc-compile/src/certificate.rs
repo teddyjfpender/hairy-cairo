@@ -67,20 +67,9 @@ fn registry_only(
         // `array_len` of a one-cell element (the checker's `unitElem`).
         "unitElem" => reg.type_size(first?) == Some(1),
         "redepositGas" | "withdrawGas" => !cost_table,
-        // `Const<NonZero<T>, Const<T, c>>` of one cell (the checker's `Sierra.constValue`); the
-        // plain form is the baseline's.
-        "constAsImmediate" => {
-            let c = long_of(prog, first?)?;
-            let [GenericArg::Type(nz), GenericArg::Type(inner)] = c.args.as_slice() else {
-                return None;
-            };
-            let inner = long_of(prog, *inner)?;
-            c.generic == "Const"
-                && long_of(prog, *nz)?.generic == "NonZero"
-                && reg.type_size(*nz) == Some(1)
-                && inner.generic == "Const"
-                && matches!(inner.args.as_slice(), [GenericArg::Type(_), GenericArg::Value(_)])
-        }
+        // A constant of one or more cells (the checker's `constCells`): `NonZero` of one, a
+        // struct of them, or one cell. The plain one-cell form is the baseline's.
+        "constAsImmediate" => const_cells(reg, prog, first?, 8).is_some(),
         // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
         // checker bounds the table at 127 variants. Up to two variants is the baseline's.
         "enumInit" => {
@@ -145,6 +134,35 @@ fn type_arg(a: Option<&GenericArg>) -> Option<TypeId> {
         Some(GenericArg::Type(t)) => Some(*t),
         _ => None,
     }
+}
+
+/// The number of cells of a constant type as the checker derives them (`Sierra.constCells`).
+fn const_cells(reg: &Registry, prog: &SierraProgram, c: TypeId, fuel: u32) -> Option<usize> {
+    if fuel == 0 {
+        return None;
+    }
+    let cd = long_of(prog, c)?;
+    if cd.generic != "Const" {
+        return None;
+    }
+    let (ty, rest) = cd.args.split_first()?;
+    let ty = type_arg(Some(ty))?;
+    let td = long_of(prog, ty)?;
+    let n = match (td.generic.as_str(), rest) {
+        ("NonZero", [a]) => const_cells(reg, prog, type_arg(Some(a))?, fuel - 1)?,
+        ("Struct", members) => members
+            .iter()
+            .map(|a| const_cells(reg, prog, type_arg(Some(a))?, fuel - 1))
+            .sum::<Option<usize>>()?,
+        (_, [GenericArg::Value(_)]) => {
+            if reg.type_size(ty) != Some(1) {
+                return None;
+            }
+            1
+        }
+        _ => return None,
+    };
+    (reg.type_size(ty) == Some(n)).then_some(n)
 }
 
 fn long_of(prog: &SierraProgram, t: TypeId) -> Option<&LongId> {
