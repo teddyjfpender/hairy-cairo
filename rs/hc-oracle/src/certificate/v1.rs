@@ -82,6 +82,7 @@ fn lemma(claims: Claims, implementation: &str) -> Option<&'static str> {
             "uint_wide_mul" => "HairyCairoSpec.Refine.uintWideMulImpl_sound",
             "downcast" => "HairyCairoSpec.Refine.downcastImpl_sound",
             "bounded_int_trim" => "HairyCairoSpec.Refine.trimImpl_sound",
+            "enum_match_long" => "HairyCairoSpec.Refine.enumMatchNImpl_sound",
             _ => "",
         };
         if !registry_only.is_empty() {
@@ -306,6 +307,23 @@ fn registry_only(
             "const"
         }
         "bounded_int_add" | "bounded_int_sub" | "bounded_int_mul" => "felt252_binop",
+        // More than two variants (`build_enum_match_long`, selector `2 (n - k) - 1`); the
+        // checker bounds the table at 127 variants.
+        "enum_init" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            let index = usize::try_from(args.get(1).and_then(value_arg)?).ok()?;
+            if sizes.len() <= 2 || sizes.len() > 127 || index >= sizes.len() {
+                return None;
+            }
+            "enum_init"
+        }
+        "enum_match" => {
+            let sizes = enum_variants(types, args.first().and_then(type_arg)?)?;
+            if sizes.len() <= 2 || sizes.len() > 127 {
+                return None;
+            }
+            "enum_match_long"
+        }
         "bounded_int_trim_min" | "bounded_int_trim_max" => {
             let [t] = args.as_slice() else { return None };
             range_of(types, type_arg(t)?)?;

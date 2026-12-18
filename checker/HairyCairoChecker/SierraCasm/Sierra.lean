@@ -307,14 +307,22 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let ty ← d.args.head? >>= typeArg
     let idx ← d.args[1]? >>= valueArg
     let sizes ← p.enumVariants ty
-    guard (sizes.length ≤ 2 && 0 ≤ idx)
+    guard (sizes.length ≤ 127 && 0 ≤ idx)
     let size ← sizes[idx.toNat]?
-    pure (.enumInit idx (sizes.foldl max 0 - size))
+    -- `get_variant_selector`: the index for up to two variants, else the jump into the table.
+    let sel := if sizes.length ≤ 2 then idx else HairyCairoSpec.Sierra.longSelector sizes.length idx.toNat
+    pure (.enumInit sel (sizes.foldl max 0 - size))
   | .enumMatch =>
     let ty ← d.args.head? >>= typeArg
     match ← p.enumVariants ty with
     | [s₀, s₁] => pure (.enumMatch (max s₀ s₁) s₀ s₁)
-    | _ => none
+    | sizes =>
+      guard (2 < sizes.length && sizes.length ≤ 127)
+      -- The table's immediates, read from the code (entry `i` is words `1 + 2 i`, `2 + 2 i`).
+      -- They are not trusted: the built code must equal the program's and every exit must reach
+      -- its Sierra target (`OBL-GLUE-INSTANCE`, `Annot.ExitTo`).
+      let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (2 + 2 * i) 0
+      pure (.enumMatchN (sizes.foldl max 0) sizes tbl)
   | .structDeconstruct =>
     let ty ← d.args.head? >>= typeArg
     let sd ← p.types.lookup ty
@@ -359,5 +367,10 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx} (h : ctx
   rcases families.lookup d.generic with _ | fam
   · rfl
   · cases fam <;> simp [Impl.sem, Function.comp_def, Option.map_bind]
+    -- `enum_match`: the table offsets come from the code, the relation does not use them.
+    congr 1; funext x; congr 1; funext sizes
+    split
+    · simp [Impl.sem]
+    · by_cases hg : 2 < sizes.length ∧ sizes.length ≤ 127 <;> simp [hg, guard, Function.comp_def, Impl.sem]
 
 end HairyCairoChecker.V1

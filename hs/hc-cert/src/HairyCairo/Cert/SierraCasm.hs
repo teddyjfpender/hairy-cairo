@@ -114,6 +114,7 @@ lemmaOf claims name = ("HairyCairoSpec.Refine." <>) <$> lookup name (table <> ex
         , ("uint_wide_mul", "uintWideMulImpl_sound")
         , ("downcast", "downcastImpl_sound")
         , ("bounded_int_trim", "trimImpl_sound")
+        , ("enum_match_long", "enumMatchNImpl_sound")
         ]
     table =
       [ ("felt252_binop", "felt252BinOpImpl_sound")
@@ -184,6 +185,22 @@ registryOnly registry prog costTable (LongId generic args) = case generic of
     , typeSize registry nz == Just 1 ->
         Just "const"
   _ | generic `elem` ["bounded_int_add", "bounded_int_sub", "bounded_int_mul"] -> Just "felt252_binop"
+  -- More than two variants (@build_enum_match_long@, selector @2 (n - k) - 1@); the checker
+  -- bounds the table at 127 variants.
+  "enum_init"
+    | ArgType t : ArgValue i : _ <- args
+    , Just sizes <- variants t
+    , length sizes > 2
+    , length sizes <= 127
+    , 0 <= i
+    , i < fromIntegral (length sizes) ->
+        Just "enum_init"
+  "enum_match"
+    | ArgType t : _ <- args
+    , Just sizes <- variants t
+    , length sizes > 2
+    , length sizes <= 127 ->
+        Just "enum_match_long"
   _
     | generic `elem` ["bounded_int_trim_min", "bounded_int_trim_max"]
     , [ArgType t] <- args
@@ -207,6 +224,9 @@ registryOnly registry prog costTable (LongId generic args) = case generic of
   where
     memberSize = \case
       ArgType m -> typeSize registry m
+      _ -> Nothing
+    variants t = case Map.lookup t (typeTable prog) of
+      Just (LongId "Enum" vargs) -> traverse (typeSize registry) [m | ArgType m <- drop 1 vargs]
       _ -> Nothing
     -- Upstream's @Range::from_type_info@, half-open, for @u8@ .. @u128@ and @BoundedInt@.
     rangeOf :: TypeId -> Maybe (Integer, Integer)
@@ -331,12 +351,14 @@ gasMetaFormat = "hc-meta/gas/v1"
 -- | This compiler's own gas metadata in the shape of @hc-oracle gas-meta@: the constant amount of
 -- every @withdraw_gas@ / @redeposit_gas@ statement. The checker trusts only upstream's; this one
 -- exists so that the two can be compared (the Haskell gas solver against upstream's) and so that
--- tests run without the oracle.
-gasMeta :: Program -> CompiledProgram -> Value
-gasMeta prog compiled =
+-- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
+-- checker recomputes and compares (OBL-META-BIND).
+gasMeta :: Text -> Program -> CompiledProgram -> Value
+gasMeta sierraSha prog compiled =
   object
     [ "format" .= gasMetaFormat
     , "upstream" .= ("cairo-lang-2.19.6" :: Text)
+    , "sierra_sha256" .= sierraSha
     , "gas" .=
         [ object ["statement" .= idx, "amount" .= gasValue (mdGas (cpMetadata compiled)) idx TConst]
         | (idx, Invoke inv) <- zip [0 :: Int ..] (foldr (:) [] (progStatements prog))

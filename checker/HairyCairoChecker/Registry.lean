@@ -94,6 +94,9 @@ inductive Impl where
   | downcast (F T : Nat)
   /-- `bounded_int_trim_min` / `bounded_int_trim_max` with trimmed value `t`. -/
   | trim (t : Int)
+  /-- `enum_match` for an enum with more than two variants (`build_enum_match_long`); `tbl` is
+  the jump table's offsets as the code holds them (checked against the code and the targets). -/
+  | enumMatchN (innerLen : Nat) (sizes : List Nat) (tbl : List Int)
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines. -/
@@ -129,6 +132,7 @@ def Impl.sem : Impl → LibfuncSem
   | .wideMul L => uintWideMul L
   | .downcast F T => Sierra.downcast F T
   | .trim t => boundedTrim t
+  | .enumMatchN n sizes _ => Sierra.enumMatchN n sizes
 
 /-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
 def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
@@ -167,6 +171,7 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .wideMul L => if L ≤ 2 ^ 64 then uintWideMulImpl ins else none
   | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
   | .trim t => trimImpl t T ins
+  | .enumMatchN n sizes tbl => enumMatchNImpl n sizes tbl ins
 
 /-- The registry's contract: everything `build` returns implements `sem`. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -232,6 +237,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
       exact downcastImpl_sound hL.1 hL.2 h
     · cases h
   | trim t => exact trimImpl_sound h
+  | enumMatchN n sizes tbl => exact enumMatchNImpl_sound h
 
 /-- Hints inside built code are constrained whenever the relation is deterministic. -/
 theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -271,6 +277,7 @@ def Impl.lemmaName : Impl → Lean.Name
   | .wideMul _ => ``HairyCairoSpec.Refine.uintWideMulImpl_sound
   | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
   | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
+  | .enumMatchN _ _ _ => ``HairyCairoSpec.Refine.enumMatchNImpl_sound
 
 /-! ## Hints
 
