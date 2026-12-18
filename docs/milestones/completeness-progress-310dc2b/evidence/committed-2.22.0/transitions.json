@@ -1,0 +1,843 @@
+{
+  "corpus/account_multisig": {
+    "sierra_sha256": "676ac4699d8e4fd773af44bbfb233961458911fbdfd76989c365b66eaf61f0ff",
+    "native_sierra_sha256": "c5d37727d0644731e3284453a7cc276d41d448d2d7c4c3921dbe605521799d9e",
+    "native": 225501,
+    "reference": 227681,
+    "budgets": [
+      225500,
+      225501,
+      225502,
+      227680,
+      227681,
+      227682
+    ],
+    "changed_status_or_values": [
+      225501,
+      225502,
+      227680
+    ],
+    "changed_gas": [
+      225500,
+      225501,
+      225502,
+      227680,
+      227681,
+      227682
+    ]
+  },
+  "corpus/amm_swap": {
+    "sierra_sha256": "23c4e307d357e37b5cfe44069647be7f1a528a664740e8fff8890f5cd0fb8d23",
+    "native_sierra_sha256": "9ebb5e94298cda70eb13ce4eed12ce06ebe8317560d78e8d800ea6f966368d7a",
+    "native": 448920,
+    "reference": 448920,
+    "budgets": [
+      448919,
+      448920,
+      448921
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/array_ops": {
+    "sierra_sha256": "969801c840ca8be40db4509e2b0b0cb1682d7e9baf2ef4d63014c865a3d85510",
+    "native_sierra_sha256": "8e8b51236bb54b5ffcbe6a823d96fe545f4db2769af78857e0f7467dac5fc414",
+    "native": 141640,
+    "reference": 141640,
+    "budgets": [
+      141639,
+      141640,
+      141641
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/bitwise_u256": {
+    "sierra_sha256": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+    "native_sierra_sha256": "d0c6aa51c3e070098061eb18900946b50ae0c0a82fb626520b825b48730406d2",
+    "native": 83950,
+    "reference": 83950,
+    "budgets": [
+      83949,
+      83950,
+      83951
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/boxed_enum_gas": {
+    "sierra_sha256": "08a9c52c8542ceafb60f9e173a794b533ace28f9da7425a9cc7ec6bb2a70a740",
+    "native_sierra_sha256": "6c2fce15138ced128202ebfa87db75ae1644de6d5c9f1e8bbcb34bb5319c9d40",
+    "native": 2780,
+    "reference": 2780,
+    "budgets": [
+      2779,
+      2780,
+      2781
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/boxes_spans": {
+    "sierra_sha256": "90c4d75cab303655dd0dabd4dd701ea8fd20c5c6c80321353916c8e404bed829",
+    "native_sierra_sha256": "152faf3d9e9ba57103b26209e89a9a24382a011366d646a704904a4d8343dbd1",
+    "native": 1099511627776,
+    "reference": 1099511627776,
+    "budgets": [
+      1099511627775,
+      1099511627776,
+      1099511627777
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/byte_array": {
+    "sierra_sha256": "73acac7d3eeafc52a7494a4c185d6a2fd4ee844dd19524011c0d72eb368326e4",
+    "native_sierra_sha256": "87cbcb7fdbcbf482e6b37ac4eaefcdddcf96a6528d5cd7d41c68d0a872b884d1",
+    "native": 212670,
+    "reference": 212670,
+    "budgets": [
+      212669,
+      212670,
+      212671
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/bytes31_ops": {
+    "sierra_sha256": "61a5f5f3df597f14902f58c907c3e5829cd293084118352497b4755bc6351ec5",
+    "native_sierra_sha256": "792da9a3178d64fe9397ed50acaa52092b98ca89ba9deffe1299c1fb42f60182",
+    "native": 326490,
+    "reference": 327560,
+    "budgets": [
+      326489,
+      326490,
+      326491,
+      327559,
+      327560,
+      327561
+    ],
+    "changed_status_or_values": [
+      326490,
+      326491,
+      327559
+    ],
+    "changed_gas": [
+      326489,
+      326490,
+      326491,
+      327559,
+      327560,
+      327561
+    ]
+  },
+  "corpus/closures": {
+    "sierra_sha256": "29fef9e48f90837ef59f95dbb99ed83f7850c67566d103beb126a8b53e8103c4",
+    "native_sierra_sha256": "d0915553659c358e5c9d2b61a1ebb07cc162c11daccf421968b8258a94300bff",
+    "native": 73310,
+    "reference": 73310,
+    "budgets": [
+      73309,
+      73310,
+      73311
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/dict_entries": {
+    "sierra_sha256": "0e6a618f7f830d1452ac2159077de7f28adccbda9872aff24b094047300bec0e",
+    "native_sierra_sha256": "41d0d141282f79da713d2b4424bf0523ba57bb6974f7447f12ad3e7887a95b61",
+    "native": 25570,
+    "reference": 25570,
+    "budgets": [
+      25569,
+      25570,
+      25571
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/dict_entry": {
+    "sierra_sha256": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+    "native_sierra_sha256": "01c9f2812503e803a4a44ff82ccaefa71418930ef7ad21b66c61b6e63e2c2c63",
+    "native": 190570,
+    "reference": 190570,
+    "budgets": [
+      190569,
+      190570,
+      190571
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/dict_felt": {
+    "sierra_sha256": "90aae238e296c84d86a578c6839b4e64fbb75af692f7d8e483fffc3643cdd572",
+    "native_sierra_sha256": "e4a783fb5a2227f45bd4d9f90c4f97c0b4e34c5277af36fa2c0f4ef2e9348f76",
+    "native": 468530,
+    "reference": 468530,
+    "budgets": [
+      468529,
+      468530,
+      468531
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/enum_payloads": {
+    "sierra_sha256": "b104913eb5542bab01d116b1fda3d85c3804448847d86662ed48c71ae9b5cf28",
+    "native_sierra_sha256": "8f731b8e8960b7b8570a17d0476a8f029ec8d637bf9609d487c81cb5d0a36021",
+    "native": 29100,
+    "reference": 29100,
+    "budgets": [
+      29099,
+      29100,
+      29101
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/erc20_allowance": {
+    "sierra_sha256": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+    "native_sierra_sha256": "637f083f138e6c7930a8e0c70c7afc54e9e317106ea3079b4d511ea155caa3af",
+    "native": 260564,
+    "reference": 260564,
+    "budgets": [
+      260563,
+      260564,
+      260565
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/erc20_event_serde": {
+    "sierra_sha256": "a61da02b8381ab317c79b2772bb1a9ace8ba161e26a1940f50d767f6d58ff9c9",
+    "native_sierra_sha256": "2cc1f1062a034f8dab586d591470aa2d8aaaca1a407ec132b09a294b2d1b58dc",
+    "native": 46740,
+    "reference": 46740,
+    "budgets": [
+      46739,
+      46740,
+      46741
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/erc20_supply_u256": {
+    "sierra_sha256": "5969a97af208f73b7c2dda24a3e64c96bac832a07ea0e3cb8395466a50b76d50",
+    "native_sierra_sha256": "386e8baac919414e02a60a1eddf35be945066e63895b5dae6e3fbeb9f30fb165",
+    "native": 62790,
+    "reference": 62790,
+    "budgets": [
+      62789,
+      62790,
+      62791
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/erc20_transfer": {
+    "sierra_sha256": "40882c499fa2c34172efce8fb388f04e0459ebd8c44a1e663b2d39658b814b97",
+    "native_sierra_sha256": "b741b9fd9197620c7fa6302d29b873beb6ff138a1ddd0e4ec5ddec2c61b4c542",
+    "native": 188610,
+    "reference": 188610,
+    "budgets": [
+      188609,
+      188610,
+      188611
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/felt_compare": {
+    "sierra_sha256": "e226d3aada6a442a7b74f64be8c30b156707ba8c30ac74edbab4f4b39bfc986d",
+    "native_sierra_sha256": "cfa8242f9bf462565b4e899cbba26d50fcb16aef663943b76bb153eaa01a2671",
+    "native": 37610,
+    "reference": 37610,
+    "budgets": [
+      37609,
+      37610,
+      37611
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/felt_div": {
+    "sierra_sha256": "f12aca17e606a87b826bed15be96780f005b8fc7dca53069de2590c9737e15dc",
+    "native_sierra_sha256": "c1e34071b33e1d9c68ee247f61df9ba9ff996228464bcad8e1ad1392e15111b0",
+    "native": 27310,
+    "reference": 27310,
+    "budgets": [
+      27309,
+      27310,
+      27311
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/gas_balance": {
+    "sierra_sha256": "55873bf259dfd7c15fd1cdb6ae91955d35df00384f2edc809a35f1131a1c19ba",
+    "native_sierra_sha256": "8651451804eba3e403d36b43a1073280f987736c8e7f4842df64f5ea0e6308e2",
+    "native": 1099511627776,
+    "reference": 1099511627776,
+    "budgets": [
+      1099511627775,
+      1099511627776,
+      1099511627777
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/gas_with_builtins": {
+    "sierra_sha256": "3f837b7b26309fbf07fe917469bbc7925bff4f083431930f586d32eb3e871bdb",
+    "native_sierra_sha256": "004ab0f7abf242b53d0406afa126f942903eba7b224b59b249945dd4a0202f52",
+    "native": 1099511627776,
+    "reference": 1099511627776,
+    "budgets": [
+      1099511627775,
+      1099511627776,
+      1099511627777
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/generics_traits": {
+    "sierra_sha256": "1f5486b9f873a003af28aae9457338f17c9e3b9a5e943c3d6983e0ae090c8100",
+    "native_sierra_sha256": "8c69f95d8b199a3da9793d14a2ee1e8bc4e7fc40b7e5db3024028abd9ce788d3",
+    "native": 18910,
+    "reference": 18910,
+    "budgets": [
+      18909,
+      18910,
+      18911
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/hash_mix": {
+    "sierra_sha256": "9583a6ce2080cf89cc342b8d770b0093b688d9074024f1aee9e899444a4f5522",
+    "native_sierra_sha256": "531cd6bda3bcdc797ef1d2bd7462d661a09cf023b92bd7d196c9e6b8e844bcd8",
+    "native": 23583,
+    "reference": 23583,
+    "budgets": [
+      23582,
+      23583,
+      23584
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/insertion_sort": {
+    "sierra_sha256": "4ae24db1b1a40b6b376af9fd7bc4f2b1beb210c038a1fb37ec3097e6a6898295",
+    "native_sierra_sha256": "f9934d4e26b63aaea4d05578249efcf36e555eea1502c526804f1b7265b9c5f7",
+    "native": 191570,
+    "reference": 191570,
+    "budgets": [
+      191569,
+      191570,
+      191571
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/keccak_u256": {
+    "sierra_sha256": "0dc1542f34ed91f1cfee088c71b3d08c1e5ede62c727213a73a771c7f6e34686",
+    "native_sierra_sha256": "231b0c54bac7de31726e606c7863c8cfaee3ba8c4535a5ebf780a13dd37ca2ef",
+    "native": 267082,
+    "reference": 265482,
+    "budgets": [
+      265481,
+      265482,
+      265483,
+      267081,
+      267082,
+      267083
+    ],
+    "changed_status_or_values": [
+      265482,
+      265483,
+      267081
+    ],
+    "changed_gas": [
+      265481,
+      265482,
+      265483,
+      267081,
+      267082,
+      267083
+    ]
+  },
+  "corpus/loop_break": {
+    "sierra_sha256": "4447dd90ba0835176f2e6ed008a21f9e2b68f2b11fe167857c9599157927f8ac",
+    "native_sierra_sha256": "f803e15f07eb747964e82db91e22a0725483ede7ece4c114866feabbb9d4787f",
+    "native": 1604150,
+    "reference": 1604150,
+    "budgets": [
+      1604149,
+      1604150,
+      1604151
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/loop_sum": {
+    "sierra_sha256": "c501684dcde956b37fcac33d1755996885cc694d1779bf0401a082e043c4815a",
+    "native_sierra_sha256": "3d13bf424bdc1932ea98821d853abec71bff4c9c597ced6a9064485f0d2a2723",
+    "native": 465270,
+    "reference": 465270,
+    "budgets": [
+      465269,
+      465270,
+      465271
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/merkle_claim": {
+    "sierra_sha256": "5ce3f6e2c0f746a7f18da8282689afdd9ad59f0116959dba63f782da1b819c40",
+    "native_sierra_sha256": "287be7e67a34d7f249d1e4480d75c406fd6aad7d20f26a035d8ad7fab512d539",
+    "native": 146670,
+    "reference": 146670,
+    "budgets": [
+      146669,
+      146670,
+      146671
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/multicall_calldata": {
+    "sierra_sha256": "3b18f5b0057ca4a564933b32fd299419e18014aad0683b05b4e4d4962b4e442e",
+    "native_sierra_sha256": "2f41fa5ca89ce30ab4d69a5422c459a5fd994a5258341993a5c630ff940b9a73",
+    "native": 77440,
+    "reference": 61630,
+    "budgets": [
+      61629,
+      61630,
+      61631,
+      77439,
+      77440,
+      77441
+    ],
+    "changed_status_or_values": [
+      61630,
+      61631,
+      77439
+    ],
+    "changed_gas": [
+      61629,
+      61630,
+      61631,
+      77439,
+      77440,
+      77441
+    ]
+  },
+  "corpus/mutual_recursion": {
+    "sierra_sha256": "a97a23bfa17c8853e61d0e0cec7fc4fd1c0c8486a499f78794d26e7d61e5a60c",
+    "native_sierra_sha256": "6285063c6b12fc553c15f6320bf12d31fcd24779d37710a498ac4244836a8483",
+    "native": 497460,
+    "reference": 497460,
+    "budgets": [
+      497459,
+      497460,
+      497461
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/nested_arrays": {
+    "sierra_sha256": "ff618ac924aba9f5f59dea3c8664e7a9c9108cb19f66efe3d4990e1c360d24c7",
+    "native_sierra_sha256": "523e4980348191090f58ecacf9a7145c9e06394512e7930c2b23162520909483",
+    "native": 82860,
+    "reference": 82860,
+    "budgets": [
+      82859,
+      82860,
+      82861
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/nullable_box": {
+    "sierra_sha256": "f97a2ae147cb9d67f2c9887ce0cfb1fc538be9e7135e9a22bf56d7ba278c7d43",
+    "native_sierra_sha256": "1b52bfdeb7755f1bce40a90aad583b10a67a14192613252478fe2413fdd028e4",
+    "native": 13160,
+    "reference": 13160,
+    "budgets": [
+      13159,
+      13160,
+      13161
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/option_result": {
+    "sierra_sha256": "b4e6508f8e04807ce1e9fec01e7f93842876b3d17f563f34eab1cb587696f467",
+    "native_sierra_sha256": "dfa66e6d6e7e4c951d74bd355984e52ad60205d507297c10edf1b53850441ca6",
+    "native": 38730,
+    "reference": 38730,
+    "budgets": [
+      38729,
+      38730,
+      38731
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/panic_message": {
+    "sierra_sha256": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+    "native_sierra_sha256": "be98029ab44f01c56f3250122d378cb91178f083e1360306e555b186b635bf3c",
+    "native": 84940,
+    "reference": 79240,
+    "budgets": [
+      79239,
+      79240,
+      79241,
+      84939,
+      84940,
+      84941
+    ],
+    "changed_status_or_values": [
+      79240,
+      79241,
+      84939
+    ],
+    "changed_gas": [
+      79240,
+      79241,
+      84939,
+      84940,
+      84941
+    ]
+  },
+  "corpus/pedersen_hash": {
+    "sierra_sha256": "11147e69dd3124adc1fad5fd50816847dda445b094472cf818081b6ccbba0cdd",
+    "native_sierra_sha256": "5c7e28be495007012eea12d9d86cc94eafd9268a506097afbaa798fec76fcc03",
+    "native": 59150,
+    "reference": 59150,
+    "budgets": [
+      59149,
+      59150,
+      59151
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/poseidon_hash": {
+    "sierra_sha256": "d0c4fc15c5588d097863995eaf933f51b2fcbf82c1a329e528f8d1210c4a7bc8",
+    "native_sierra_sha256": "e393143cd97d38cbe5eeaf9bbe32f4f73012d3d77af8d3fa124e0248df09ac8d",
+    "native": 18144,
+    "reference": 18144,
+    "budgets": [
+      18143,
+      18144,
+      18145
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/range_iterator": {
+    "sierra_sha256": "8886d5fd7f3c536d3d68b2bc20bbec8ce46562bdcf1ae2859c5c5e280fed45a6",
+    "native_sierra_sha256": "87189c2c84b0004ba488f7cd8a2df4efeedb876d7c0b3913309c84fd5bcbdb30",
+    "native": 30860,
+    "reference": 30860,
+    "budgets": [
+      30859,
+      30860,
+      30861
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/range_signed": {
+    "sierra_sha256": "fb3672540705c5d0aae01a3fb7cf367fece8bcd87609cdcd83c08602af695d0f",
+    "native_sierra_sha256": "95e4df678b002ead27fe66098fbfd0f278c42c53674801089aa7a29a58e36249",
+    "native": 37620,
+    "reference": 37620,
+    "budgets": [
+      37619,
+      37620,
+      37621
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/recursion_fib": {
+    "sierra_sha256": "c02d51281c2e4d1b2d84a28f0aec8488b1272a0a9495bc64edff70fb6d8900bd",
+    "native_sierra_sha256": "2b43c80b94a115fea39a2f03d6aebfb7dc3ad363c71aeff9d21fa55ae0ccc84d",
+    "native": 3728930,
+    "reference": 3728930,
+    "budgets": [
+      3728929,
+      3728930,
+      3728931
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/serde_roundtrip": {
+    "sierra_sha256": "9bb2f6dbd84e70eddf64f7ec4108706f8eee5308d6a35485cf93ce01cf1cb3b2",
+    "native_sierra_sha256": "15f88435acb486de4332467436cdb9c96dd476d00ad08461ca22bb21f1bc87dc",
+    "native": 84200,
+    "reference": 60070,
+    "budgets": [
+      60069,
+      60070,
+      60071,
+      84199,
+      84200,
+      84201
+    ],
+    "changed_status_or_values": [
+      60070,
+      60071,
+      84199
+    ],
+    "changed_gas": [
+      60069,
+      60070,
+      60071,
+      84199,
+      84200,
+      84201
+    ]
+  },
+  "corpus/sha256_words": {
+    "sierra_sha256": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+    "native_sierra_sha256": "31875b592a877323df75f2a9423b42fc2f43b1b7dd6980ee16aa5ee363e5dcca",
+    "native": 1805846,
+    "reference": 1801656,
+    "budgets": [
+      1801655,
+      1801656,
+      1801657,
+      1805845,
+      1805846,
+      1805847
+    ],
+    "changed_status_or_values": [
+      1801656,
+      1801657,
+      1805845
+    ],
+    "changed_gas": [
+      1801655,
+      1801656,
+      1801657,
+      1805845,
+      1805846,
+      1805847
+    ]
+  },
+  "corpus/sha512_block": {
+    "sierra_sha256": "e93895f710680175c8c41d7d187c42edf2a6034385c726ccc7d118804c37254a",
+    "native_sierra_sha256": "95ca4fbfecb0ffa01ceaff4b5ac3569fe2a756b827a0946774322539f5bbddc0",
+    "native": 5020245,
+    "reference": 5279565,
+    "budgets": [
+      5020244,
+      5020245,
+      5020246,
+      5279564,
+      5279565,
+      5279566
+    ],
+    "changed_status_or_values": [
+      5020244,
+      5020245,
+      5020246,
+      5279564
+    ],
+    "changed_gas": [
+      5020244,
+      5020245,
+      5020246,
+      5279564,
+      5279565,
+      5279566
+    ]
+  },
+  "corpus/shifts_pow2": {
+    "sierra_sha256": "953b207eb37045e872eebf9aeb7d0d38f884d4505378eeb96d42789edbd0c55c",
+    "native_sierra_sha256": "7df8b799cf57458eec41602ae52f03f2ba5ce9f4402d7b19e5440bc0bce997f0",
+    "native": 39473,
+    "reference": 39473,
+    "budgets": [
+      39472,
+      39473,
+      39474
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_calls": {
+    "sierra_sha256": "03a5068356326995316e5f1c191bc0116d0f6cfce7831bea86ace0e36c9aafde",
+    "native_sierra_sha256": "93f3522a00291abbe9f4083e75632af901c024db81a84a7c4ec69625fcdc709b",
+    "native": 313890,
+    "reference": 313890,
+    "budgets": [
+      313889,
+      313890,
+      313891
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_cheatcode": {
+    "sierra_sha256": "19c4d25aca3352991f4e0defba2ac4136426d53ce76da878d6c6ba2db8343630",
+    "native_sierra_sha256": "a8fed7f1371eb74306052bf23c7446b5f243026f9f83992c5fd93677d3279cce",
+    "native": 15710,
+    "reference": 15710,
+    "budgets": [
+      15709,
+      15710,
+      15711
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_events": {
+    "sierra_sha256": "550698ed8b89a7afcdda3dfdbe9438cc670424131b55ef15f3678de9cbf7b163",
+    "native_sierra_sha256": "4321e674bb89854597196a7854a6e9f293d93f4b56de14d6a0db0c18a198b2b9",
+    "native": 47410,
+    "reference": 47410,
+    "budgets": [
+      47409,
+      47410,
+      47411
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_exec_info": {
+    "sierra_sha256": "2a3556e60adab367ecd01c7342decc6550ac8d767aae0741363687fe554df684",
+    "native_sierra_sha256": "15f7c73fd1dc90b561b04a536d58fd629c0b24220cabc5d01add8c87cf323dc3",
+    "native": 70200,
+    "reference": 70200,
+    "budgets": [
+      70199,
+      70200,
+      70201
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_secp256k1": {
+    "sierra_sha256": "abcce5710d8c3a0c21d49b429417c39c5d097e64b1a00a8693605afb2e43652a",
+    "native_sierra_sha256": "31953f913e6c83cc9f2dba2d2e99d51ece1691d82ad107cf80c2b0ffe3327e8d",
+    "native": 13170852,
+    "reference": 13170852,
+    "budgets": [
+      13170851,
+      13170852,
+      13170853
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_secp256r1": {
+    "sierra_sha256": "5b76bee67c14963557e525ee014e68ec16d90b7bd136da8b3e5cb51f45f34b80",
+    "native_sierra_sha256": "2cf7a4773f066dd54a9588541540f5fb50ff3b67a86c14ff2511a51caa1bc27f",
+    "native": 13170852,
+    "reference": 13170852,
+    "budgets": [
+      13170851,
+      13170852,
+      13170853
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/sn_storage": {
+    "sierra_sha256": "fa7cfd5c7280a7fef449f32b54b8f3207d3af8ce65e3ab8e7d84b472ac51f2bb",
+    "native_sierra_sha256": "6cf1e52a3549687e3f6fc293a7db05109ff5462e4793f4e3da25ae8c3446f7b7",
+    "native": 245070,
+    "reference": 245070,
+    "budgets": [
+      245069,
+      245070,
+      245071
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/span_slice": {
+    "sierra_sha256": "5ec3517685a288766eca412f3475e201351f74dfb03e21c55b95015bc262043a",
+    "native_sierra_sha256": "52cf28bbf05cc8fac87c28d696e4078d0e4b596ec3b5e2df2b2be71abd26ad2e",
+    "native": 28210,
+    "reference": 28210,
+    "budgets": [
+      28209,
+      28210,
+      28211
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/tx_nonce_hash": {
+    "sierra_sha256": "cd3ebef1574105223f5a6a0f4a6ef1829ad4e88837c1825965089355ec1a7b75",
+    "native_sierra_sha256": "74b5e7b11d686a159a2b79abc3e250a1a806a08f3421585562416046d752db45",
+    "native": 186573,
+    "reference": 187403,
+    "budgets": [
+      186572,
+      186573,
+      186574,
+      187402,
+      187403,
+      187404
+    ],
+    "changed_status_or_values": [
+      186573,
+      186574,
+      187402
+    ],
+    "changed_gas": [
+      186572,
+      186573,
+      186574,
+      187402,
+      187403,
+      187404
+    ]
+  },
+  "corpus/u16_math": {
+    "sierra_sha256": "9e97bf833c8782a62a80deb2eb3b38a934b90dcecb545e3a6f3324eda245a2e8",
+    "native_sierra_sha256": "9721244b4e6af14838065548d1aff4ef8442d92f3eadb0ec6bb13289817e0992",
+    "native": 425310,
+    "reference": 425310,
+    "budgets": [
+      425309,
+      425310,
+      425311
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/u256_checked_math": {
+    "sierra_sha256": "538a2c5aecbfcb980777cca767b1275af4dadf1af949f7884a5dacd09790a4c2",
+    "native_sierra_sha256": "1fb8239be541f4b9d2189f48db1b4331477b8b503050f5fdc0533b625a6276c9",
+    "native": 243060,
+    "reference": 243060,
+    "budgets": [
+      243059,
+      243060,
+      243061
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  },
+  "corpus/u256_divmod": {
+    "sierra_sha256": "c9a8873d99f0b6d6ffbe373902f12d24184996385ebfc801041a3b357a1f46e7",
+    "native_sierra_sha256": "c43a24cfcbed17efb865a5af0d10fd6bcc1a05a065c55f98f162bc75635b24d0",
+    "native": 497510,
+    "reference": 497510,
+    "budgets": [
+      497509,
+      497510,
+      497511
+    ],
+    "changed_status_or_values": [],
+    "changed_gas": []
+  }
+}
