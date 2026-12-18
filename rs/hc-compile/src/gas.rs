@@ -14,7 +14,8 @@
 //! Only what the bytes depend on is consumed by the compiler ([`GasInfo::value`]); the gas wallet
 //! upstream threads through annotations to double-check these values is not modelled.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
+use std::rc::Rc;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
 use num_bigint::BigInt;
@@ -98,7 +99,7 @@ fn rcs(s: i64, r: i64) -> ConstCost {
 /// Upstream `BranchCost`, with a separate variant for negative function costs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BranchCost {
-    Regular(ConstCost, BTreeMap<Token, i64>),
+    Regular(ConstCost, Pre),
     /// Constant part, and the callee's entry statement.
     Function(ConstCost, usize),
     Refund(usize),
@@ -110,11 +111,11 @@ enum BranchCost {
 }
 
 fn regular(c: ConstCost) -> BranchCost {
-    BranchCost::Regular(c, BTreeMap::new())
+    BranchCost::Regular(c, Pre::zero())
 }
 
 fn builtin(t: Token, n: i64, c: ConstCost) -> BranchCost {
-    BranchCost::Regular(c, BTreeMap::from([(t, n)]))
+    BranchCost::Regular(c, Pre::from([(t, n)]))
 }
 
 /// Upstream `BuiltinCostsType::cost_computation_steps`.
@@ -168,7 +169,7 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
                 C::Eval(_, a, m) => {
                     let c = BranchCost::Regular(
                         steps(if *a == 0 { 15 } else { 22 }),
-                        BTreeMap::from([(Token::AddMod, count(*a)?), (Token::MulMod, count(*m)?)]),
+                        Pre::from([(Token::AddMod, count(*a)?), (Token::MulMod, count(*m)?)]),
                     );
                     vec![c.clone(), c]
                 }
@@ -418,57 +419,48 @@ impl CostValue for Post {
     }
 }
 
-/// Upstream `PreCost`: a token map whose arithmetic drops zero entries, whose minimum keeps only
-/// the tokens both sides have, and whose maximum keeps every token either side has.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Pre(BTreeMap<Token, i64>);
+/// Seven builtin tokens. Zero represents an absent key in the upstream
+/// sparse map. These are token discriminants, not builtin table offsets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Pre([i64; PRECOST_TOKENS.len()]);
 
-/// Upstream `merge_collection` on a `SmallOrderedMap` (zero results are removed, zero inputs
-/// never inserted).
-fn merge(f: impl Fn(i64, i64) -> i64, a: &BTreeMap<Token, i64>, b: &BTreeMap<Token, i64>) -> Pre {
-    let mut acc = a.clone();
-    for (&k, &v) in b {
-        match acc.get(&k).copied() {
-            Some(old) => {
-                let n = f(old, v);
-                if n == 0 {
-                    acc.remove(&k);
-                } else {
-                    acc.insert(k, n);
-                }
-            }
-            None => {
-                if v != 0 {
-                    acc.insert(k, f(0, v));
-                }
-            }
+impl<const N: usize> From<[(Token, i64); N]> for Pre {
+    fn from(items: [(Token, i64); N]) -> Self {
+        let mut result = Self::zero();
+        for (token, value) in items {
+            result.0[token as usize] = value;
         }
+        result
     }
-    Pre(acc)
+}
+
+impl Pre {
+    fn zip(self, rhs: Self, op: impl Fn(i64, i64) -> i64) -> Self {
+        Self(std::array::from_fn(|i| op(self.0[i], rhs.0[i])))
+    }
 }
 
 impl CostValue for Pre {
     fn add(&self, o: &Self) -> Self {
-        merge(|x, y| x + y, &self.0, &o.0)
+        self.zip(*o, |x, y| x + y)
     }
     fn sub(&self, o: &Self) -> Self {
-        merge(|x, y| x - y, &self.0, &o.0)
+        self.zip(*o, |x, y| x - y)
     }
     fn min(&self, o: &Self) -> Self {
-        Self(self.0.iter().filter_map(|(k, v)| o.0.get(k).map(|w| (*k, (*v).min(*w)))).collect())
+        self.zip(*o, |x, y| if x == 0 || y == 0 { 0 } else { x.min(y) })
     }
     fn max(&self, o: &Self) -> Self {
-        let mut m = self.0.clone();
-        for (k, v) in &o.0 {
-            m.entry(*k).and_modify(|x| *x = (*x).max(*v)).or_insert(*v);
-        }
-        Self(m)
+        self.zip(*o, |x, y| match (x, y) {
+            (0, n) | (n, 0) => n,
+            _ => x.max(y),
+        })
     }
     fn rectify(&self) -> Self {
-        Self(self.0.iter().filter(|(_, v)| **v > 0).map(|(k, v)| (*k, *v)).collect())
+        Self(self.0.map(|v| v.max(0)))
     }
     fn zero() -> Self {
-        Self(BTreeMap::new())
+        Self([0; PRECOST_TOKENS.len()])
     }
 }
 
@@ -495,7 +487,7 @@ struct PreContext;
 impl Context for PreContext {
     type C = Pre;
     fn full_cost(&self, c: &Pre) -> Vec<(Token, i64)> {
-        PRECOST_TOKENS.iter().map(|t| (*t, c.0.get(t).copied().unwrap_or(0))).collect()
+        PRECOST_TOKENS.into_iter().zip(c.0).collect()
     }
     fn withdrawal(&self, _: usize, _: bool, wallet: &Pre, future: &Pre) -> Pre {
         future.sub(wallet)
@@ -509,7 +501,7 @@ impl Context for PreContext {
     ) -> Pre {
         let cost = match bc {
             BranchCost::Withdraw(true, _) => return Pre::zero(),
-            BranchCost::Regular(_, pre) => Pre(pre.clone()),
+            BranchCost::Regular(_, pre) => *pre,
             BranchCost::Function(_, entry) => wallet_at(*entry),
             BranchCost::Refund(entry) => Pre::zero().sub(&wallet_at(*entry)),
             _ => Pre::zero(),
@@ -517,7 +509,7 @@ impl Context for PreContext {
         cost.add(&wallet_at(target))
     }
     fn to_map(&self, c: &Pre) -> BTreeMap<Token, i64> {
-        c.0.iter().filter(|(_, v)| **v != 0).map(|(k, v)| (*k, *v)).collect()
+        PRECOST_TOKENS.into_iter().zip(c.0).filter(|(_, v)| *v != 0).collect()
     }
 }
 
@@ -608,7 +600,7 @@ impl GasInfo {
 
 /// Upstream `compute_precost_info`.
 pub fn compute_precost(prog: &SierraProgram, reg: &Registry) -> Result<GasInfo, String> {
-    compute_costs(prog, reg, &PreContext, &BTreeMap::new())
+    GasGraph::new(prog, reg)?.pre(prog)
 }
 
 /// Upstream `compute_postcost_info` for the `i32` (`Const`) cost.
@@ -618,81 +610,113 @@ pub fn compute_postcost(
     ap_var: &dyn Fn(usize) -> i64,
     pre: &GasInfo,
 ) -> Result<GasInfo, String> {
-    post_with_costs(prog, reg, ap_var, pre, &BTreeMap::new())
+    GasGraph::new(prog, reg)?.post(prog, ap_var, pre, &BTreeMap::new())
 }
 
-pub(crate) fn post_with_costs(
-    prog: &SierraProgram,
-    reg: &Registry,
-    ap_var: &dyn Fn(usize) -> i64,
-    pre: &GasInfo,
-    costs: &BTreeMap<usize, i64>,
-) -> Result<GasInfo, String> {
-    let enforced = costs.iter().map(|(&k, &v)| (k, Post(v))).collect();
-    compute_costs(prog, reg, &PostContext { ap_var, pre: &pre.variables }, &enforced)
+/// The branch costs, targets and traversal orders do not depend on the
+/// current wallet. Compute once for both phases. Many statements use the
+/// same specialized libfunc, so only allocate a branch cost table once.
+pub(crate) struct GasGraph {
+    costs: Vec<Rc<[BranchCost]>>,
+    targets: Vec<Vec<usize>>,
+    wallet_order: Vec<usize>,
+    flow_order: Vec<usize>,
+}
+
+impl GasGraph {
+    pub(crate) fn new(prog: &SierraProgram, reg: &Registry) -> Result<Self, String> {
+        let n = prog.statements.len();
+        let mut costs = Vec::with_capacity(n);
+        let mut declarations = BTreeMap::new();
+        let empty: Rc<[BranchCost]> = Rc::from([]);
+        let mut targets: Vec<Vec<usize>> = Vec::with_capacity(n);
+        for (i, st) in prog.statements.iter().enumerate() {
+            match st {
+                Statement::Return(_) => {
+                    costs.push(Rc::clone(&empty));
+                    targets.push(Vec::new());
+                }
+                Statement::Invoke(inv) => {
+                    let cs = match declarations.entry(inv.libfunc) {
+                        Entry::Occupied(e) => Rc::clone(e.get()),
+                        Entry::Vacant(e) => {
+                            let lf = reg
+                                .libfunc(inv.libfunc)
+                                .ok_or_else(|| format!("unknown libfunc at statement {i}"))?;
+                            let table: Rc<[BranchCost]> = libfunc_costs(reg, lf)?.into();
+                            Rc::clone(e.insert(table))
+                        }
+                    };
+                    if cs.len() != inv.branches.len() {
+                        return Err(format!("gas branch count mismatch at statement {i}"));
+                    }
+                    costs.push(cs);
+                    targets
+                        .push(inv.branches.iter().map(|b| next_statement(i, b.target)).collect());
+                }
+            }
+        }
+        if prog.functions.iter().any(|f| f.entry >= n)
+            || targets.iter().flatten().any(|t| *t >= n)
+            || declarations.values().flat_map(|cs| cs.iter()).any(|bc| {
+                matches!(bc,
+            BranchCost::Function(_, t) | BranchCost::Refund(t) if *t >= n)
+            })
+        {
+            return Err("gas analysis: entry or branch target outside program".into());
+        }
+        // Each source is expanded once by the traversal. Stamp destinations by
+        // source to preserve first occurrence order without a set per instruction,
+        // including on large enum dispatches and shared call/return targets.
+        let mut seen = vec![n; n];
+        let wallet_order = reverse_topological(n, |i| {
+            let mut deps = Vec::with_capacity(targets[i].len());
+            let mut visit = |target: usize| {
+                if seen[target] != i {
+                    seen[target] = i;
+                    deps.push(target);
+                }
+            };
+            for (&target, cost) in targets[i].iter().zip(costs[i].iter()) {
+                match cost {
+                    BranchCost::Function(_, entry) | BranchCost::Refund(entry) => visit(*entry),
+                    BranchCost::Withdraw(true, _) => continue,
+                    _ => {}
+                }
+                visit(target);
+            }
+            deps
+        });
+        let flow_order = reverse_topological(n, |i| targets[i].clone());
+        Ok(Self { costs, targets, wallet_order, flow_order })
+    }
+
+    pub(crate) fn pre(&self, prog: &SierraProgram) -> Result<GasInfo, String> {
+        compute_costs(prog, self, &PreContext, &BTreeMap::new())
+    }
+
+    pub(crate) fn post(
+        &self,
+        prog: &SierraProgram,
+        ap_var: &dyn Fn(usize) -> i64,
+        pre: &GasInfo,
+        costs: &BTreeMap<usize, i64>,
+    ) -> Result<GasInfo, String> {
+        let enforced = costs.iter().map(|(&k, &v)| (k, Post(v))).collect();
+        compute_costs(prog, self, &PostContext { ap_var, pre: &pre.variables }, &enforced)
+    }
 }
 
 /// Upstream `compute_costs`.
 #[allow(clippy::too_many_lines)]
 fn compute_costs<X: Context>(
     prog: &SierraProgram,
-    reg: &Registry,
+    graph: &GasGraph,
     ctx: &X,
     enforced: &BTreeMap<usize, X::C>,
 ) -> Result<GasInfo, String> {
     let n = prog.statements.len();
-    let mut costs: Vec<Vec<BranchCost>> = Vec::with_capacity(n);
-    let mut targets: Vec<Vec<usize>> = Vec::with_capacity(n);
-    for (i, st) in prog.statements.iter().enumerate() {
-        match st {
-            Statement::Return(_) => {
-                costs.push(Vec::new());
-                targets.push(Vec::new());
-            }
-            Statement::Invoke(inv) => {
-                let lf = reg
-                    .libfunc(inv.libfunc)
-                    .ok_or_else(|| format!("unknown libfunc at statement {i}"))?;
-                let cs = libfunc_costs(reg, lf)?;
-                if cs.len() != inv.branches.len() {
-                    return Err(format!("gas branch count mismatch at statement {i}"));
-                }
-                costs.push(cs);
-                targets.push(inv.branches.iter().map(|b| next_statement(i, b.target)).collect());
-            }
-        }
-    }
-    if prog.functions.iter().any(|f| f.entry >= n)
-        || targets.iter().flatten().any(|t| *t >= n)
-        || costs.iter().flatten().any(|bc| {
-            matches!(bc,
-            BranchCost::Function(_, t) | BranchCost::Refund(t) if *t >= n)
-        })
-    {
-        return Err("gas analysis: entry or branch target outside program".into());
-    }
-    // Each source is expanded once by the traversal. Stamp destinations by
-    // source to preserve first occurrence order without a set per instruction,
-    // including on large enum dispatches and shared call/return targets.
-    let mut seen = vec![n; n];
-    let wallet_order = reverse_topological(n, |i| {
-        let mut deps = Vec::with_capacity(targets[i].len());
-        let mut visit = |target: usize| {
-            if seen[target] != i {
-                seen[target] = i;
-                deps.push(target);
-            }
-        };
-        for (&target, cost) in targets[i].iter().zip(&costs[i]) {
-            match cost {
-                BranchCost::Function(_, entry) | BranchCost::Refund(entry) => visit(*entry),
-                BranchCost::Withdraw(true, _) => continue,
-                _ => {}
-            }
-            visit(target);
-        }
-        deps
-    });
+    let GasGraph { costs, targets, wallet_order, flow_order } = graph;
     let mut fixed = vec![None; n];
     for (&i, target) in enforced {
         *fixed.get_mut(i).ok_or("entry cost outside program")? = Some(target);
@@ -701,8 +725,8 @@ fn compute_costs<X: Context>(
     // Both wallet passes visit the same order. Never reset a previous
     // solution, as a dependency cycle can read the prior value.
     let prepare = |tv: Option<&[Option<X::C>]>, w: &mut [X::C]| {
-        for &i in &wallet_order {
-            let bcs = &costs[i];
+        for &i in wallet_order {
+            let bcs = costs[i].as_ref();
             let at = |j| wallet_at(w, j);
             let required = targets[i]
                 .iter()
@@ -721,14 +745,14 @@ fn compute_costs<X: Context>(
     let mut excess: Vec<Option<X::C>> = vec![None; n];
     let mut finalized = vec![false; n];
     // Unseen targets and a path carrying zero excess are different states.
-    for &i in reverse_topological(n, |i| targets[i].clone()).iter().rev() {
+    for &i in flow_order.iter().rev() {
         finalized[i] = true;
         let wallet = &wallets[i];
         let current = fixed[i].map_or_else(
             || excess[i].take().unwrap_or_else(X::C::zero),
             |target| target.sub(wallet).rectify(),
         );
-        let bcs = &costs[i];
+        let bcs = costs[i].as_ref();
         let at = |j| wallet_at(&wallets, j);
         for (&t, bc) in targets[i].iter().zip(bcs) {
             if finalized[t] {
@@ -753,8 +777,8 @@ fn compute_costs<X: Context>(
         }
         // A finalized entry can no longer receive contributions. Reuse its
         // slot for the target of the second pass where one is required.
-        excess[i] = (bcs.len() > 1 || matches!(bcs.as_slice(), [BranchCost::Redeposit]))
-            .then(|| wallet.add(&current));
+        excess[i] =
+            (bcs.len() > 1 || matches!(bcs, [BranchCost::Redeposit])).then(|| wallet.add(&current));
     }
     prepare(Some(&excess), &mut wallets);
     for (&i, target) in enforced {
@@ -773,10 +797,10 @@ fn compute_costs<X: Context>(
     };
     let at = |j: usize| wallet_at(&wallets, j);
     for i in 0..n {
-        let bcs = &costs[i];
+        let bcs = costs[i].as_ref();
         if bcs.is_empty()
             || matches!(
-                bcs.as_slice(),
+                bcs,
                 [BranchCost::Regular(..) | BranchCost::BranchAlign | BranchCost::Function(..)]
             )
         {
@@ -819,7 +843,6 @@ fn compute_costs<X: Context>(
 #[cfg(test)]
 mod tests {
     use super::{CostValue, Pre, Token, cost_computation_steps};
-    use std::collections::BTreeMap;
 
     #[test]
     fn cost_computation_steps_follow_upstream() {
@@ -835,14 +858,14 @@ mod tests {
 
     #[test]
     fn precost_arithmetic_drops_zeros_and_min_intersects() {
-        let a = Pre(BTreeMap::from([(Token::Bitwise, 2), (Token::Pedersen, 1)]));
-        let b = Pre(BTreeMap::from([(Token::Bitwise, 2), (Token::Poseidon, 3)]));
-        assert_eq!(a.sub(&b), Pre(BTreeMap::from([(Token::Pedersen, 1), (Token::Poseidon, -3)])));
-        assert_eq!(a.min(&b), Pre(BTreeMap::from([(Token::Bitwise, 2)])));
+        let a = Pre::from([(Token::Bitwise, 2), (Token::Pedersen, 1)]);
+        let b = Pre::from([(Token::Bitwise, 2), (Token::Poseidon, 3)]);
+        assert_eq!(a.sub(&b), Pre::from([(Token::Pedersen, 1), (Token::Poseidon, -3)]));
+        assert_eq!(a.min(&b), Pre::from([(Token::Bitwise, 2)]));
         assert_eq!(
             a.max(&b),
-            Pre(BTreeMap::from([(Token::Pedersen, 1), (Token::Poseidon, 3), (Token::Bitwise, 2)]))
+            Pre::from([(Token::Pedersen, 1), (Token::Poseidon, 3), (Token::Bitwise, 2)])
         );
-        assert_eq!(a.sub(&b).rectify(), Pre(BTreeMap::from([(Token::Pedersen, 1)])));
+        assert_eq!(a.sub(&b).rectify(), Pre::from([(Token::Pedersen, 1)]));
     }
 }

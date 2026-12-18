@@ -13,7 +13,7 @@ use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
 use num_bigint::BigInt;
 use num_traits::{One, Zero};
 
-use crate::gas::{GasInfo, Token, compute_postcost, compute_precost, cost_computation_steps};
+use crate::gas::{GasGraph, GasInfo, Token, cost_computation_steps};
 use crate::registry::{
     DivRemAlgorithm, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
 };
@@ -312,14 +312,11 @@ pub(crate) fn metadata_with_costs(
     reg: &Registry,
     costs: &BTreeMap<usize, i64>,
 ) -> Result<Metadata, String> {
-    let pre = compute_precost(prog, reg)?;
+    let graph = GasGraph::new(prog, reg)?;
+    let pre = graph.pre(prog)?;
     let (values, functions) = compute_ap_changes(prog, reg, &pre)?;
     let ap_var = |i: usize| values.get(&i).copied().unwrap_or(0);
-    let post = if costs.is_empty() {
-        compute_postcost(prog, reg, &ap_var, &pre)?
-    } else {
-        crate::gas::post_with_costs(prog, reg, &ap_var, &pre, costs)?
-    };
+    let post = graph.post(prog, &ap_var, &pre, costs)?;
     Ok(Metadata { variable_values: values, function_ap_change: functions, gas: pre.combine(&post) })
 }
 
