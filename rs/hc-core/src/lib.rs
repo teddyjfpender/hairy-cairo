@@ -13,8 +13,10 @@ pub mod claims;
 pub mod digest;
 pub mod entry;
 pub mod resources;
+mod target;
 
 pub use canonical::{CanonicalError, to_canonical};
 pub use certificate::{CERTIFICATE_FORMAT_VERSION, CertificateEnvelope, Stage};
 pub use digest::sha256_hex;
 pub use resources::ResourceReport;
+pub use target::CairoTarget;
