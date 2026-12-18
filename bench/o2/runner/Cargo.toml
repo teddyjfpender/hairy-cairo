@@ -24,4 +24,5 @@ cairo-lang-casm = { version = "=2.19.6", features = ["serde"] }
 cairo-lang-runner = "=2.19.6"
 cairo-lang-runnable-utils = "=2.19.6"
 cairo-lang-sierra = "=2.19.6"
+cairo-lang-sierra-to-casm = "=2.19.6"
 cairo-lang-utils = "=2.19.6"

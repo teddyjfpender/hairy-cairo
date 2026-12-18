@@ -27,6 +27,7 @@ use cairo_lang_runner::{
     build_hints_dict,
 };
 use cairo_lang_sierra::program::{Program, VersionedProgram};
+use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
@@ -45,6 +46,9 @@ enum Command {
         path: PathBuf,
         #[arg(short, long)]
         out: PathBuf,
+        /// Lower with gas metadata (upstream's cost solver), for a program compiled with gas.
+        #[arg(long)]
+        gas: bool,
     },
     /// Write a CASM JSON (`o2-run casm` shape) as the CASM artifact `hc-check sierra-casm` reads
     /// (bytecode words and per-instruction hints, as conformance/corpus/*/program.casm.json).
@@ -62,6 +66,10 @@ enum Command {
         /// A runtime argument of `::main` (decimal felt252), in order.
         #[arg(long = "arg")]
         args: Vec<String>,
+        /// Gas to provide (the program was compiled with gas; its CASM is lowered with gas
+        /// metadata). Omit for a program compiled without gas.
+        #[arg(long)]
+        available_gas: Option<usize>,
         /// Label printed in the output.
         #[arg(long, default_value = "")]
         label: String,
@@ -70,8 +78,8 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Casm { path, out } => casm(path, out),
-        Command::Run { path, casm, args, label } => run(path, casm, args, label),
+        Command::Casm { path, out, gas } => casm(path, out, gas),
+        Command::Run { path, casm, args, available_gas, label } => run(path, casm, args, available_gas, label),
         Command::Artifact { path, out } => artifact(path, out),
     }
 }
@@ -86,9 +94,13 @@ fn function_name(f: &cairo_lang_sierra::program::Function) -> String {
     f.id.debug_name.as_ref().map(ToString::to_string).unwrap_or_else(|| format!("F{}", f.id.id))
 }
 
-fn casm(path: PathBuf, out: PathBuf) -> Result<()> {
+fn metadata(gas: bool) -> Option<MetadataComputationConfig> {
+    gas.then(MetadataComputationConfig::default)
+}
+
+fn casm(path: PathBuf, out: PathBuf, gas: bool) -> Result<()> {
     let program = load(&path)?;
-    let builder = RunnableBuilder::new(program.clone(), None)?;
+    let builder = RunnableBuilder::new(program.clone(), metadata(gas))?;
     let cairo = builder.casm_program();
     if !cairo.consts_info.segments.is_empty() {
         bail!("constant segments are not supported by the O2 pilot");
@@ -122,7 +134,8 @@ fn casm(path: PathBuf, out: PathBuf) -> Result<()> {
     let statements: Vec<usize> = info.iter().map(|s| s.start_offset).collect();
     let doc = json!({
         "format": "o2-casm/v0",
-        "producer": "cairo-lang 2.19.6 (o2-run casm, no gas)",
+        "producer": if gas { "cairo-lang 2.19.6 (o2-run casm, gas)" } else { "cairo-lang 2.19.6 (o2-run casm, no gas)" },
+        "gas": gas,
         "code_size": pc,
         "functions": functions,
         "statements": statements,
@@ -206,17 +219,24 @@ fn instruction_from_json(v: &Value) -> Result<Instruction> {
     Ok(Instruction { body: parsed, inc_ap: flag(&v["inc_ap"])?, hints })
 }
 
-fn run(path: PathBuf, casm: Option<PathBuf>, args: Vec<String>, label: String) -> Result<()> {
+fn run(
+    path: PathBuf,
+    casm: Option<PathBuf>,
+    args: Vec<String>,
+    available_gas: Option<usize>,
+    label: String,
+) -> Result<()> {
     let program = load(&path)?;
-    let builder = RunnableBuilder::new(program.clone(), None)?;
-    let runner = SierraCasmRunner::new(program, None, OrderedHashMap::default(), None)?;
+    let meta = metadata(available_gas.is_some());
+    let builder = RunnableBuilder::new(program.clone(), meta.clone())?;
+    let runner = SierraCasmRunner::new(program, meta, OrderedHashMap::default(), None)?;
     let function = runner.find_function("::main")?;
     let args = args
         .iter()
         .map(|a| Felt::from_dec_str(a).map(Arg::Value).map_err(|e| anyhow!("argument {a}: {e:?}")))
         .collect::<Result<Vec<_>>>()?;
     let (mut hint_processor, ctx) =
-        runner.prepare_starknet_context(function, args, None, StarknetState::default())?;
+        runner.prepare_starknet_context(function, args, available_gas, StarknetState::default())?;
     let (ctx, bytecode_len) = match &casm {
         None => {
             let len = builder.casm_program().assemble().bytecode.len();
@@ -283,6 +303,10 @@ fn run(path: PathBuf, casm: Option<PathBuf>, args: Vec<String>, label: String) -
         "memory_holes": basic.n_memory_holes,
         "builtins": builtins,
         "bytecode_len": bytecode_len,
+        "gas": available_gas.is_some(),
+        "gas_consumed": available_gas.zip(result.gas_counter.as_ref()).map(|(available, left)| {
+            (Felt::from(available) - left).to_string()
+        }),
     });
     println!("{}", serde_json::to_string(&out)?);
     Ok(())

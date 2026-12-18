@@ -4,7 +4,7 @@
 -- an UNCHECKED @hc-cert/casm-o2/v0@ certificate out, a JSON report on stdout.
 --
 -- > hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <program.sierra.json>]
--- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--v1 <in-v1.json> <out-v1.json>]
+-- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--skip <function>]... [--v1 <in-v1.json> <out-v1.json>]
 --
 -- O2-RANGE is off unless @--range@ is given: it assumes the entry's caller passes a value of the
 -- declared type (review 4, finding 4); @--no-range@ is kept as a no-op for old command lines.
@@ -19,6 +19,7 @@ import Data.Aeson (Value (..), eitherDecodeStrict', encode, object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Data.Scientific (toBoundedInteger)
 import qualified Data.Text as T
 import qualified Data.Vector as V
@@ -59,6 +60,7 @@ parse ("--no-ptr" : r) a = parse r a {aOpts = (aOpts a) {o2Ptr = False}}
 parse ("--no-range" : r) a = parse r a {aOpts = (aOpts a) {o2Range = False}}
 parse ("--range" : r) a = parse r a {aOpts = (aOpts a) {o2Range = True}}
 parse ("--no-dead-ret" : r) a = parse r a {aOpts = (aOpts a) {o2DeadRet = False}}
+parse ("--skip" : f : r) a = parse r a {aOpts = (aOpts a) {o2Skip = Set.insert f (o2Skip (aOpts a))}}
 parse (f : r) a | Nothing <- aIn a, take 1 f /= "-" = parse r a {aIn = Just f}
 parse (x : _) _ = Left ("unexpected argument " <> x)
 
@@ -88,7 +90,7 @@ main = do
   args <- either (die' 2) pure (parse argv (Args Nothing Nothing Nothing Nothing defaultO2Options Nothing))
   (input, out, cert) <- case (aIn args, aOut args, aCert args) of
     (Just i, Just o, Just c) -> pure (i, o, c)
-    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret]"
+    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--skip <function>]..."
   bytes <- BS.readFile input
   doc <- either (die' 2) pure (eitherDecodeStrict' bytes >>= decodeDoc)
   types <- case aSierra args of
