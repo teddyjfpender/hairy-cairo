@@ -2,7 +2,7 @@
 -- verification of every wide-multiply and division guarantee. Literal
 -- conversions use exact integers and the signed interval of their target.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, literalDivisor, literalTry, narrowDivision, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
+  ( numeric, unitStep, literalDivisor, literalTry, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
   , multiplicationHelpers
   ) where
 
@@ -123,29 +123,6 @@ literalDivisor op [x, Expr t _ (ELit n)]
         (q,r) <- divmodValue v d
         pure (if op == "div" then q else r))
 literalDivisor _ _ = Nothing
-
--- A division by a positive constant gives exact static bounds on both
--- outputs. If the selected bound fits the destination, the TryInto
--- cannot fail. Use the bounded division directly, keeping the range
--- check that constrains the quotient and remainder.
-narrowDivision :: Ty -> Expr -> Maybe (Expr, LVar -> Build LVar)
-narrowDivision target (Expr t _ (EIntrinsic op _ [x,Expr rhs _ (ELit divisor)]))
-  | op `elem` ["mod","div"], exprTy x == t, rhs == t
-  , Just (False,w) <- integerWidth t, w <= 128
-  , Just (False,dest) <- integerWidth target, dest < w
-  , divisor > 0, divisor < 2 ^ w
-  , let maxQ = (2 ^ w - 1) `quot` divisor
-        maxR = divisor - 1
-        bound = if op == "mod" then maxR else maxQ
-  , bound < 2 ^ dest =
-      Just (x, \v -> do
-        let d = bounded divisor divisor
-        value <- literalValue (nonzero d) divisor
-        [q,r] <- effect [rc] (Op "bounded_int_div_rem" [Type t,Type d])
-                        [v,value] [bounded 0 maxQ,bounded 0 maxR]
-        one (Op "upcast" [Type (bounded 0 bound),Type target])
-            [if op == "mod" then r else q] target)
-narrowDivision _ _ = Nothing
 
 zeroCase :: LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
 zeroCase x zero non = do

@@ -45,7 +45,7 @@ lowerFor target estimate metered core = do
   let lifted = liftLoops typedProgram
   p <- inferEffects metered lifted {progFns = map foldBounded (progFns lifted)}
   let compile fn = do
-        (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
+        (lowered,panics) <- lowerFnFor target metered p fn (tailExpression (fnBody fn))
         let shared = joinTails (threadEnums (threadProducts p lowered))
         pure (if metered && gas `elem` fnImplicits fn then redeposit shared else shared, panics)
       assemble pairs = do
@@ -254,14 +254,10 @@ expression (Expr ty sp kind) = at sp $ case kind of
     | nonzero t == ty, Just (False,_) <- integerWidth t, n > 0 -> literalValue ty n
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
     | nameOf (exprTy x) /= "Span" -> do
-        gasEnabled <- isMetered
-        -- Fusing a user-written TryInto removes a charged range check.
-        -- Keep the source operation when gas is observable.
-        case narrowDivision ty x of
-          Just (arg,divide) | not gasEnabled -> expression arg >>= divide
-          _ -> do
-            v <- expression x
-            convert ty v pure (panic "Option::unwrap failed.")
+        -- The reference Sierra keeps the narrowing check in both modes.
+        -- Bounds-based division rewrites belong to the optimizer.
+        v <- expression x
+        convert ty v pure (panic "Option::unwrap failed.")
   EIntrinsic "poseidon_finalize" _ [state] | Just words' <- poseidonInputs state ->
     poseidonDigest words'
   EIntrinsic n _ args | Just a <- arrayFront n args -> do
@@ -337,11 +333,10 @@ condition e yes no = at (exprSpan e) $ case exprKind e of
   EIntrinsic "is_zero" _ [x] -> expression x >>= \v -> zeroCase v yes (const no)
   EIntrinsic cmp _ [a,b] | cmp `elem` ["eq","ne"]
     , zeroable (exprTy a) || (exprTy a == uint 256 && ELit 0 `elem` [exprKind a,exprKind b]) -> do
-    metered <- isMetered
     let (same,different) = if cmp == "eq" then (yes,no) else (no,yes)
-        -- Derived u256 equality short-circuits on the low limb. Its
-        -- two nonzero edges carry distinct metered branch costs.
-        test v | metered && t == uint 256 = do
+        -- Derived u256 equality short-circuits on the low limb in both
+        -- modes. Keep its two distinct nonzero edges.
+        test v | t == uint 256 = do
               [lo,hi] <- snapshot v >>= deconstruct
               let readLimb x = one (typed "rename" (uint 128)) [x] (uint 128)
                   limbs capture = do

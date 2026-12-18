@@ -51,6 +51,21 @@ literal _ = Nothing
 -- Checked integer expressions fold only when the exact result fits in
 -- the target type. A failing expression keeps its normal panic path.
 arithmetic :: Expr -> Expr
+arithmetic (Expr t sp (EIntrinsic "unwrap" _
+    [Expr _ _ (EIntrinsic "try_into" _ [Expr src _ (ELit n)])]))
+  | src == felt, t == nonzero felt, n `mod` primeP /= 0 = Expr t sp (ELit (n `mod` primeP))
+arithmetic (Expr t sp (EIntrinsic "felt252_div" _ [a,Expr divisor _ (ELit n)]))
+  | t == felt, divisor == nonzero felt, n `mod` primeP == 1 = a
+  | t == felt, divisor == nonzero felt, n `mod` primeP /= 0
+  , Just x <- literal a =
+      let -- Remainders and the corresponding coefficients of n in
+          -- Bézout's identity. A NonZero residue has gcd 1 with p.
+          inverse _ 0 previous _ = previous
+          inverse r s previous current =
+            let (q,next) = quotRem r s
+            in inverse s next current (previous - q*current)
+          y = inverse primeP (n `mod` primeP) 0 1
+      in Expr t sp (ELit ((x*y) `mod` primeP))
 arithmetic (Expr t sp (EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [a])]))
   | scalar t, Just (Just n) <- literalTry t a = Expr t sp (ELit n)
 arithmetic (Expr t sp (EIntrinsic "upcast" _ [Expr src _ (ELit n)]))
@@ -210,6 +225,7 @@ knownValue :: Known -> Expr -> Maybe Fact
 knownValue known (Expr _ _ (EVar v)) = Map.lookup v known
 knownValue _ (Expr (App "NonZero" t) _ (ELit n))
   | n > 0, nameOf t == "BoundedInt" = Just (Scalar n)
+  | t == felt, n `mod` primeP /= 0 = Just (Scalar (n `mod` primeP))
 knownValue _ (Expr t _ (ELit n)) | nameOf t == "BoundedInt" = Just (Scalar n)
 knownValue facts (Expr _ _ (ETuple es))
   | not (null es), all ((== "BoundedInt") . nameOf . exprTy) es =

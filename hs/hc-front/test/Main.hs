@@ -36,6 +36,26 @@ matchTarget target metered = case compileSourceFor target source metered of
           <> "fn view(x:@E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } } "
           <> "fn take(x:E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } }"
 
+-- Every proof emitted by eval/get_output must be discharged using the
+-- target corelib's verifier, including when no gas counter is requested.
+circuitTarget :: CairoTarget -> Bool -> Bool
+circuitTarget target metered = case compileSourceFor target source metered of
+  Left _ -> False
+  Right p ->
+    let legacy = ["u96_limbs_less_than_guarantee_verify", "u96_single_limb_less_than_guarantee_verify",
+                  "u96_guarantee_verify"]
+        current = "u96_limbs_less_than_guarantee_verify_v2"
+    in case target of
+      Cairo219 -> all (`elem` operations p) legacy && current `notElem` operations p
+      Cairo222 -> all (`notElem` operations p) legacy && current `elem` operations p
+  where
+    source = "use core::circuit::{AddInputResultTrait, CircuitElement, CircuitInput, CircuitInputs, "
+          <> "CircuitModulus, CircuitOutputsTrait, EvalCircuitTrait, circuit_mul, u384}; "
+          <> "fn eval(a:u384,b:u384)->u384 { let x=CircuitElement::<CircuitInput<0>> {}; "
+          <> "let y=CircuitElement::<CircuitInput<1>> {}; let out=circuit_mul(x,y); "
+          <> "let m=TryInto::<_,CircuitModulus>::try_into([7919,0,0,0]).unwrap(); "
+          <> "let r=(out,).new_inputs().next(a).next(b).done().eval(m).unwrap(); r.get_output(out) }"
+
 rejects :: String -> Text -> Test
 rejects label source = unit label (isLeft (compileSource source True))
 
@@ -129,6 +149,16 @@ main = runTests $ CoreLint.tests <> LowerLint.tests <>
       (all (matchTarget Cairo222) [True,False])
   , unit "Cairo 2.19 preserves the legacy value and snapshot match signatures"
       (all (matchTarget Cairo219) [True,False])
+  , unit "Circuit result and failure guarantees use the target verifier"
+      (and [circuitTarget target metered | target <- [Cairo219,Cairo222], metered <- [True,False]])
+  , unit "Narrowed quotient and u256 branch keep both checked limb operations with gas disabled"
+      (let source = "fn narrow(x:u128,n:u256)->u64 { if n!=0 { "
+                 <> "(x/0x10000000000000000).try_into().unwrap() } else { 0 } }"
+           canonical mode = case compileSource source mode of
+             Right p -> all (`elem` operations p) ["u128_safe_divmod","u128_is_zero","downcast"]
+                     && all (`notElem` operations p) ["bounded_int_div_rem","u256_is_zero"]
+             Left _ -> False
+       in all canonical [False,True])
   , unit "Cairo 2.22 SpanToSpan reuses the span while 2.19 rejects this receiver"
       (let source = "fn main()->u32 {let s=array![1_u32].span(); *s.span().at(0)}"
        in isRight (compileSourceFor Cairo222 source True) && isLeft (compileSourceFor Cairo219 source True))

@@ -7,6 +7,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Lower.Builder hiding (outputs)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..))
 import Data.Text (Text)
 
 rc96, addMod, mulMod, modulus, failure, lt4 :: Ty
@@ -15,12 +16,30 @@ addMod = Named "AddMod"
 mulMod = Named "MulMod"
 modulus = Named "CircuitModulus"
 failure = Named "CircuitFailureGuarantee"
-lt4 = TyCon (QualName ["U96LimbsLtGuarantee"]) [GConst (ConstInt 4)]
+lt4 = lessThan 4
 
+lessThan :: Integer -> Ty
+lessThan n = TyCon (QualName ["U96LimbsLtGuarantee"]) [GConst (ConstInt n)]
+
+-- Both corelibs consume the affine guarantee on success and on failed
+-- inversion. In 2.19 the equal-leading-limb arm passes the remaining
+-- proof to the next step. Every terminal arm supplies one U96Guarantee.
 verify :: LVar -> Build ()
 verify proof = do
-  [] <- effect [rc96] (Op "u96_limbs_less_than_guarantee_verify_v2" [Value 4]) [proof] []
+  target <- currentTarget
+  [] <- case target of
+    Cairo222 -> effect [rc96] (Op "u96_limbs_less_than_guarantee_verify_v2" [Value 4]) [proof] []
+    Cairo219 -> do
+      token <- firstDifference 4 proof
+      effect [rc96] (plain "u96_guarantee_verify") [token] []
   pure ()
+  where
+    witness = Named "U96Guarantee"
+    firstDifference 1 v = one (plain "u96_single_limb_less_than_guarantee_verify") [v] witness
+    firstDifference n v =
+      split [] (Op "u96_limbs_less_than_guarantee_verify" [Value n]) [v]
+        [ ([lessThan (n-1)], \vs -> do [rest] <- pure vs; firstDifference (n-1) rest)
+        , ([witness], \vs -> do [token] <- pure vs; pure token)]
 
 constants :: Build [LVar]
 constants = traverse (\n -> literalValue (bounded n n) n) [0,1]
