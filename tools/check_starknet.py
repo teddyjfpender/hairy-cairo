@@ -397,6 +397,93 @@ def execute_dispatch(hs: Path, oracle: Path, tmp: Path) -> None:
                     and values[2] - values[1] == length, f"{entry}: incorrect safe dispatcher result")
 
 
+EVENTS = """#[starknet::component]
+pub mod Counter {
+    #[storage] pub struct Storage {}
+    #[derive(Drop, starknet::Event)]
+    pub struct Changed { #[key] pub index: u32, pub quantity: u256 }
+    #[event] #[derive(Drop, starknet::Event)]
+    pub enum Event { Changed: Changed }
+    pub fn record<C, +Drop<C>, +HasComponent<C>>(ref self: ComponentState<C>) {
+        self.emit(Changed { index: 13, quantity: 17 });
+    }
+}
+#[starknet::contract]
+pub mod App {
+    use super::Counter;
+    component!(path: Counter, storage: count, event: CounterEvent);
+    #[storage] pub struct Storage { #[substorage(v0)] pub count: Counter::Storage }
+    #[derive(Drop, starknet::Event)] pub struct Other { pub value: u64 }
+    #[event] #[derive(Drop, starknet::Event)]
+    pub enum Event { #[flat] CounterEvent: Counter::Event, Other: Other }
+    #[external(v0)]
+    pub fn fire(ref self: ContractState) {
+        Counter::record(ref self.count);
+        self.emit(Other { value: 19 });
+        self.emit(Event::Other(Other { value: 21 }));
+    }
+}
+fn main() -> (felt252, felt252, felt252, felt252, u32, u32) {
+    let item = Counter::Changed { index:13, quantity:0x100000000000000000000000000000011 };
+    let inner: Counter::Event = item.into();
+    let event: App::Event = inner.into();
+    let mut keys = array![];
+    let mut data = array![];
+    starknet::Event::append_keys_and_data(@event, ref keys, ref data);
+    let mut ks = keys.span();
+    let mut ds = data.span();
+    let value = starknet::Event::<App::Event>::deserialize(ref ks, ref ds).unwrap();
+    match value {
+        App::Event::CounterEvent(Counter::Event::Changed(c)) =>
+            (*keys.at(0), *keys.at(1), *data.at(0), *data.at(1), c.index, ks.len()),
+        App::Event::Other(_) => panic!("unexpected variant"),
+    }
+}
+fn tagged() -> (u64,u32,u32) {
+    let item = App::Event::Other(App::Other { value:37 });
+    let mut keys = array![];
+    let mut data = array![];
+    starknet::Event::append_keys_and_data(@item, ref keys, ref data);
+    let mut ks = keys.span();
+    let mut ds = data.span();
+    let value = starknet::Event::<App::Event>::deserialize(ref ks, ref ds).unwrap();
+    match value {
+        App::Event::CounterEvent(_) => panic!("unexpected variant"),
+        App::Event::Other(o) => (o.value, ks.len(), ds.len()),
+    }
+}
+fn emit_events() -> u32 {
+    let mut state = App::unsafe_new_contract_state();
+    App::fire(ref state);
+    7
+}
+"""
+
+
+def execute_events(syntax: Path, hs: Path, oracle: Path, tmp: Path) -> None:
+    """Check the event wire layout, flat fallback and the actual emitter syscall."""
+    src = tmp / "events.cairo"
+    src.write_text(EVENTS, encoding="utf-8")
+    check_expansion(syntax, src, ["impl ContractStateEventEmitter", "impl ChangedIsEvent",
+                                  "impl EventIntoEvent0", "impl EventIntoEvent1"])
+    # selector!("Changed"), verified with the pinned Scarb plugin. A flat
+    # component variant must not prepend its own selector.
+    changed = 0x6B509EC4B01924719CEF447B6ABA95B203FE19AE6E96554BECEE93DD9C926B
+    for flags in ((), ("--no-gas",)):
+        sierra = compile_program(hs, oracle, src, tmp, flags)
+        for entry, expected in (("main", [changed, 13, 17, 1, 13, 2]), ("tagged", [37, 0, 0]), ("emit_events", [7])):
+            status = "success"
+            if flags and entry == "emit_events":
+                status, expected = "panic", [int.from_bytes(b"Syscall out of gas", "big")]
+            result = json.loads(checked(oracle, "run", sierra, "--entry", "::" + entry, *flags))
+            require(result["status"] == status and list(map(int, result["values"])) == expected,
+                    f"{entry}: unexpected event result {result}")
+    for bad in ("struct Payload<T> { item: T }", "enum Envelope<T> { Item: T }",
+                "struct Payload { #[nested] item: u32 }", "enum Envelope { #[serde] Item: u32 }"):
+        src.write_text("#[derive(starknet::Event)] " + bad, encoding="utf-8")
+        run(syntax, "--expand", src, "E2200")
+
+
 def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
     """Run the source-level helper in the pinned VM, including actual storage effects."""
     project = tmp / "storage"
@@ -452,8 +539,9 @@ def main() -> None:
         if args.hs:
             execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
+            execute_events(args.syntax, args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native wrappers, dispatchers and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
+            print("Native wrappers, dispatchers, events and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
                   "and 4 invalid accesses passed")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")

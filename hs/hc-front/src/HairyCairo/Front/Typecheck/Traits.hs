@@ -66,6 +66,7 @@ canonical q@(QualName names)
   | names `elem` [["Deref"],["core","ops","Deref"]] = QualName ["core","ops","deref","Deref"]
   | names == ["Clone"] = Clone.owner
   | names == ["Serde"] = QualName ["core","serde","Serde"]
+  | names == ["core","starknet","Event"] = QualName ["core","starknet","event","Event"]
   | names == ["Felt252DictValue"] = QualName ["core","traits","Felt252DictValue"]
   | (length names == 1 || take 1 names == ["core"])
   , lastName q `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"] = QualName ["core", lastName q]
@@ -125,8 +126,14 @@ protocol env sp name t =
 -- ordinary method resolver.
 deferredCast :: Env -> Span -> Text -> Ty -> Bool
 deferredCast env sp op src =
-  op `elem` ["into","try_into"] && (integerWidth src /= Nothing || src == felt)
+  op `elem` ["into","try_into"] && (integerWidth src /= Nothing || src == felt || userType)
   && hasOverload env sp op
+  where
+    -- Nested event enums and custom conversions often live in the
+    -- destination's module. Keep the destination open until it is known.
+    userType = case src of
+      TyCon q _ -> Map.member q (declarations env)
+      _ -> False
 
 deferredDefault :: Env -> Span -> QualName -> Bool
 deferredDefault env sp q = lastName q == "default"
@@ -156,6 +163,7 @@ selectOverload program env sp op inputs output = do
       args = map (GType . exprTy) inputs <> [GType target]
   search program env [] sp (overloadTrait op,args) Nothing [] >>= \case
     Nothing -> pure (EIntrinsic op [] inputs)
+    Just (GImpl selected []) | selected == overloadTrait "into" -> pure (EIntrinsic op [] inputs)
     Just (GImpl (QualName owner) actual) -> do
       closed <- mapArgsM (close sp) actual
       pure (ECall (CallFn (QualName (owner <> [op])) closed) inputs)
@@ -252,6 +260,7 @@ witness program stack env = \case
 builtinTrait :: QualName -> Bool
 builtinTrait (QualName ["core", name]) = name `elem` ["Copy", "Drop", "Destruct", "PanicDestruct"]
 builtinTrait (QualName ["core","traits","Felt252DictValue"]) = True
+builtinTrait (QualName ["core","traits","Into"]) = True
 builtinTrait (QualName ["core","serde","Serde"]) = True
 builtinTrait q | Just _ <- Identity.canonical q = True
 builtinTrait q | Just _ <- Function.mode q = True
@@ -267,6 +276,7 @@ builtinWitness program q args = case (lastName q, args) of
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
+  ("Into", [GType input, GType output]) -> input == output && Set.null (freeTypes input)
   (tr, [GType ty]) | Just _ <- Identity.canonical q -> Identity.supported tr ty
   (tr, [GType ty]) -> primitive tr ty
   (tr, [GType lhs, GType rhs]) | Just base <- lookup tr assignments ->
@@ -449,7 +459,8 @@ bindCall env q item path = do
       let parent = canonical (QualName (itemScope resolved))
           viaTrait = case lookupTrait (index env) parent of
             Just (Definition _ S.ItemTrait {} _) -> True
-            _ -> parent == QualName ["core","ops","deref","Deref"]
+            _ -> parent `elem` [QualName ["core","ops","deref","Deref"],
+                                QualName ["core","starknet","event","Event"]]
       case (viaTrait, segments) of
         (True, _ : prev : _) -> do
           bindings <- bindGenerics env sp (paramsOf impl) []

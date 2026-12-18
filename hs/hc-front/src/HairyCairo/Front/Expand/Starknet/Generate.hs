@@ -2,7 +2,7 @@
 -- carries handles to its component states. Access to ordinary storage and
 -- emitting the nested event still require Starknet's external effects.
 module HairyCairo.Front.Expand.Starknet.Generate
-  ( state, binding, interface, wrapper
+  ( state, binding, interface, wrapper, declarations
   ) where
 
 import Control.Monad (forM, forM_, when)
@@ -60,9 +60,9 @@ binding sp parts name event = declarations sp
   , "fn get_contract(self: @" <> ty <> ") -> @ContractState { @unsafe_new_contract_state() }"
   , "fn get_contract_mut(ref self: " <> ty <> ") -> ContractState { unsafe_new_contract_state() }"
   , "fn emit<S, impl IntoImp: core::traits::Into<S, " <> prefix <> "Event>>(ref self: " <> ty <> ", event: S) {"
-  , "let mut __state = unsafe_new_contract_state();"
   , "let __event = Event::" <> event <> "(IntoImp::into(event));"
-  , "starknet::EventEmitter::emit(ref __state, __event);"
+  , "let mut __state = unsafe_new_contract_state();"
+  , "ContractStateEventEmitter::emit(ref __state, __event);"
   , "} }"
   ]
   where
