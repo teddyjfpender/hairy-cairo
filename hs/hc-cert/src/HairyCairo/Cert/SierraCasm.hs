@@ -118,6 +118,7 @@ registryOnly registry prog costTable (LongId generic args) = do
     "fixed" -> claimIf True
     "feltConst" | ArgValue _ : _ <- args -> claimIf True
     "feltOpConst" | ArgValue _ : _ <- args -> claimIf True
+    "traceFlag" | [ArgValue _] <- args -> claimIf True
     "qmConst" -> claimIf True
     "structDeconstruct"
       | ArgType t : _ <- args

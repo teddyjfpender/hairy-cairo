@@ -299,6 +299,8 @@ inductive Family where
   | staticBox
   /-- Variant sizes from Sierra. Long jump destinations checked against each exit. -/
   | boxedEnum
+  /-- Trace with exactly one immediate flag. -/
+  | traceFlag
   /-- `array_len<T>`: certified for `T` of one cell (upstream divides by the size otherwise). -/
   | unitElem (i : Impl)
 
@@ -523,6 +525,8 @@ def families : List (String × Family) :=
    ("felt252_dict_new", .unitElem .dictNew),
    ("felt252_dict_entry_get", .unitElem .dictGet),
    ("felt252_dict_entry_finalize", .unitElem .dictFinalize),
+   ("print", .noArgs (.diagnostic .print)),
+   ("trace", .traceFlag),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
@@ -708,6 +712,9 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     guard (0 < sizes.length && sizes.length ≤ 127)
     let tbl := (List.range (sizes.length - 1)).map fun i => ctx.code.getD (3 + 2 * i) 0
     pure (.boxedEnum sizes tbl)
+  | .traceFlag => do
+    let [n] ← d.args.mapM valueArg | none
+    pure (.diagnostic (.trace n))
   | .unitElem i =>
     let ty ← d.args.head? >>= typeArg
     guard (p.typeSize ty == some 1)

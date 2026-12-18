@@ -260,6 +260,8 @@ pub const FAMILIES: &[(&str, &str, &str)] = &[
     ("felt252_dict_new", "unitElem", "dict_new"),
     ("felt252_dict_entry_get", "unitElem", "dict_get"),
     ("felt252_dict_entry_finalize", "unitElem", "dict_finalize"),
+    ("print", "noArgs", "diagnostic"),
+    ("trace", "traceFlag", "diagnostic"),
     ("array_len", "unitElem", "array_len"),
 ];
 
@@ -283,6 +285,7 @@ pub const LEMMAS: &[(&str, &str)] = &[
     ("builtin_record", "HairyCairoSpec.Refine.builtinImpl_sound"),
     ("const", "HairyCairoSpec.Refine.felt252ConstImpl_sound"),
     ("const_as_box", "HairyCairoSpec.Refine.staticBoxImpl_sound"),
+    ("diagnostic", "HairyCairoSpec.Refine.diagnosticImpl_sound"),
     ("dict_finalize", "HairyCairoSpec.Refine.dictFinalizeImpl_sound"),
     ("dict_get", "HairyCairoSpec.Refine.dictGetImpl_sound"),
     ("dict_new", "HairyCairoSpec.Refine.dictNewImpl_sound"),

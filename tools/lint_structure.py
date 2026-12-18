@@ -150,7 +150,7 @@ DICTIONARY_SCOPES = {
 }
 PROOF_SCOPES = {
     *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",
-    "gas_metadata", "runtime_table", "runtime_return",
+    "gas_metadata", "runtime_table", "runtime_return", "external_debug",
 }
 MIN_CORPUS = 40
 MIN_RECIPES = 200
@@ -349,6 +349,9 @@ def check_libfuncs() -> None:
         if (name.endswith("_syscall") and meta.get("status") in {"certified", "improved"}
                 and meta.get("proof_scope") != "external_system"):
             fail("DEP-4", f"{name}: syscall records require an external System contract")
+        if (name in ("print", "trace") and meta.get("status") in {"certified", "improved"}
+                and meta.get("proof_scope") != "external_debug"):
+            fail("DEP-4", f"{name}: debug host outputs require a separate scope")
         if (name in DICTIONARY_SCOPES and meta.get("status") in {"certified", "improved"}
                 and meta.get("proof_scope") != DICTIONARY_SCOPES[name]):
             fail("DEP-4", f"{name}: missing dictionary contract scope")

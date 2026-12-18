@@ -217,6 +217,7 @@ fn registry_only(
     let claimable = match kind {
         "noArgs" | "signedOverflow" | "withdrawGasAll" | "getBuiltinCosts" => args.is_empty(),
         "feltConst" | "feltOpConst" => args.first().and_then(value_arg).is_some(),
+        "traceFlag" => matches!(args.as_slice(), [GenericArg::Value(_)]),
         "structDeconstruct" => {
             let s = types.get(args.first().and_then(type_arg)?)?;
             s.generic_id.0 == "Struct"

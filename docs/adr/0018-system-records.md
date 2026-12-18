@@ -50,6 +50,7 @@ proof_scope field records these additional limits in libfunc.toml.
 | Scope | Established | External or separate obligation |
 | --- | --- | --- |
 | external_system | Starknet call frame | Handler response and effects |
+| external_debug | Trace flag or print buffers and a VM step with no results | Logging, host output and validity of the referenced span |
 | external_air | Builtin record | Computation performed by the builtin |
 | external_arena | Arena counter update and indexed start | Bounded counters, address bounds and distinct starts |
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
@@ -104,3 +105,15 @@ Negative controls change the arena stride, segment pointer, key,
 previous and new values, and final entry pointer. They remove or repeat
 each dictionary hint and replay the first access at the second position.
 These test the record checks independently of the consistency premise.
+
+## Diagnostics
+
+For a trace or print operation, the checker regenerates the exact hint
+from the specialized declaration and input references. Evaluating the
+arguments yields the declared trace flag or the supplied array's two
+endpoints, including static pointer offsets. The single VM instruction
+advances the PC by two words, leaves the registers unchanged otherwise
+and supplies no return values. The checker reports external_debug. No
+claim is made about a host log, whether printing terminates for arbitrary
+pointers or what an operator sees. A cheatcode may supply unconstrained
+values back to the VM and remains unclaimed.

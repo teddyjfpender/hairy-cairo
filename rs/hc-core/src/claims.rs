@@ -33,6 +33,7 @@ pub const KNOWN_FAMILIES: &[&str] = &[
     "trim",
     "downcast",
     "elemSize",
+    "traceFlag",
     "boxedEnum",
     "staticBox",
     "localBox",

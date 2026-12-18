@@ -115,6 +115,7 @@ fn registry_only(
             libfunc.args.is_empty()
         }
         "feltConst" | "feltOpConst" => matches!(libfunc.args.first(), Some(GenericArg::Value(_))),
+        "traceFlag" => matches!(libfunc.args.as_slice(), [GenericArg::Value(_)]),
         "structDeconstruct" => {
             let s = long_of(prog, first?)?;
             s.generic == "Struct"

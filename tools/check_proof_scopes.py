@@ -110,6 +110,26 @@ class Mutations:
         cert["statements"][i]["hints"][0]["constrained_by"]["lemma"] = "other"
         self.reject("wrong proof", "OBL-GLUE-HINT", cert=cert)
 
+    def diagnostics(self):
+        for op in ("print", "trace"):
+            self.words(op, [(f"allocate a cell during {op}", 1, 1)])
+            idx = self.ids.index(op)
+            base = self.cert["statements"][idx]
+            if base["impl"] != "diagnostic" or len(base["hints"]) != 1:
+                raise ValueError(f"unverified diagnostic {op}")
+            cert = deepcopy(self.cert)
+            cert["statements"][idx]["branches"][0]["ap_change"] += 1
+            self.reject(f"change {op} allocation", "certificate branch disagrees", cert=cert)
+            for name in ("omit", "duplicate", "alter"):
+                asm = deepcopy(self.casm)
+                row = next(r for r in asm["instructions"] if r["pc"] == base["pc"])
+                if name == "alter":
+                    row["hints"][0] = (row["hints"][0].replace("value: 17", "value: 18")
+                                       .replace("offset: -2", "offset: -1"))
+                else:
+                    row["hints"] *= 0 if name == "omit" else 2
+                self.reject(f"{name} {op} request", "OBL-GLUE-HINT", casm=asm)
+
     def jump_table(self):
         # Table offsets are read from the artifact. Even a partial certificate
         # must check the destination against each corresponding Sierra edge.
@@ -434,6 +454,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name == "debug_branch":
+        trials.diagnostics()
     elif source.name == "bounded_guarantees":
         trials.words("u128_to_u32_guarantees", [
             ("truncate the low word", 3, -1),
