@@ -2,6 +2,8 @@
 #
 #   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
+#   make ci       check and qualify a relocatable host preview in a clean checkout
+#   make package  build and validate the local preview only
 #   make bench    scoreboard in bench/results/
 #   make forge    regenerate the Sierra->CASM forgery recipes (review the diff)
 #
@@ -52,10 +54,10 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean conform bench check ci package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve all three Rust workspaces
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -96,6 +98,7 @@ lint: lint-structure lint-rs lint-hs
 
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
+	$(PYTHON) tools/test_package.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -196,6 +199,15 @@ fuzz-o2: runners hs lean
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform
 	@echo "make check: all green"
+
+## ci: require the complete test gate before creating an isolated preview.
+ci: check
+	$(MAKE) package
+
+## package: local, unsigned host artifact. The oracle and VM only run during qualification.
+package: hs rs lean runners check-corelib
+	$(PYTHON) tools/package_preview.py create --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run \
+	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT)
 
 ## libfuncs: regenerate libfuncs/ from the upstream libfunc id list
 libfuncs: rs

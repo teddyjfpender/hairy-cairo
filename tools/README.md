@@ -13,6 +13,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |
+| `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
+| `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
 | `fetch_corelib.py` | downloads and verifies the v2.19.6 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |

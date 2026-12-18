@@ -202,6 +202,26 @@ for the gate must point to the same pinned tree's absolute `corelib/src` path.
 The O1 and O2 regression tests use the locally built runners by default.
 Set `C0_PYTHON` to a Cairo 0 environment for live historical remeasurement.
 
+## Qualify a local preview
+
+Run `make setup` and then `make -j3 ci` in a clean checkout. The second
+command runs the full gate and produces a host-specific, unsigned archive
+under `build/packages/`. For a packaging-only check use `make package`.
+The package keeps the compiler, checker and optimizers together.
+The [preview instructions](docs/preview.md) include example commands and the
+assumptions behind them. The archive excludes the oracle, corelib and VM.
+
+The packaging test moves the tools outside the repository, clears the tool
+search path and uses an empty home directory. It checks metered and unmetered
+receipts, replays an optimized bundle, executes four inputs in the pinned VM
+and requires a changed executable to fail replay. `preview.json` records the
+commit, archive digest and smoke test results. A separate check with a trusted
+digest reads every archive member without executing any packaged binary.
+
+```sh
+python3 -I tools/package_preview.py verify "$ARCHIVE" --sha256 "$EXPECTED_SHA256"
+```
+
 ## Status
 
 This compiler is experimental. See the [checkpoint](docs/milestones/BREADTH-status.md)
