@@ -184,8 +184,8 @@ Use `hc-check sierra-casm-complete` with the same arguments as
 runs inside `hc verify --require-complete` for every included lowering.
 A single unproved Sierra statement makes the program partial. The Rust
 driver reports the number of gaps and the first eight zero-based statement
-indices with their libfunc IDs. For example, `#3 u128_to_u32_guarantees`
-points to the invocation at index 3 in the Sierra JSON. A loop counts
+indices with their libfunc IDs. A diagnostic beginning with `#3`
+points to the fourth statement in the Sierra JSON. A loop counts
 once per static statement regardless of its runtime iteration count.
 The [typed refinement decision](docs/adr/0022-typed-refinement.md) explains
 which conclusions require additional witnesses.
@@ -199,6 +199,22 @@ may be reachable from several functions. `make conform` produces
 `build/conform/proof-gaps.json` from freshly verified certificates, which
 may improve on the floor. Both reports count the pinned metered Sierra
 inputs and exclude alternative lowerings emitted by the native front end.
+
+The pinned regression floor requires **100 complete programs** covering
+**26,612 statements**. Of those programs, 37 use explicit external contracts.
+For instance, the [BLAKE proof](docs/adr/0034-returned-word-guarantees.md)
+checks callers that consume the returned word guarantees. Direct callers
+outside the program still need to enforce the documented bounds.
+
+After `make check`, use `make readiness` to inspect that run’s proof receipts,
+native source comparisons, gas probes and optimized replays. The report
+links each input to the hashes recorded during the run. Inspect an individual
+case with `python3 -I tools/check_readiness.py --program loop_sum`.
+Use `--require complete` to fail on partial lowerings across those suites,
+`--require gas` for the measured gas comparisons, `--require sierra` for
+agreement after declaration renumbering, or `--require all` for all three.
+The last two compatibility criteria remain open. This report summarizes
+local evidence and cannot replace rerunning the checker.
 
 **Read the scope in the checker verdict.** The whole-program Lean theorem
 [`check_sound`](checker/HairyCairoChecker/SierraCasm/Kernel.lean) applies to

@@ -76,15 +76,15 @@ does not prove all its specializations.
 | --- | --- |
 | Generic libfunc IDs with an exercised lowering | 287/287 |
 | Generic IDs with a proved specialization in the catalogue | 287/287 |
-| Complete whole-program certificates | 99/100 |
-| Statements left unproved in the registry certificates | 4/26,612 |
+| Complete whole-program certificates | 100/100 |
+| Statements left unproved in the registry certificates | 0/26,612 |
 | Gas amounts matching both producers, the oracle and the Lean wallet solver | 688/688 |
 
 The latest registry counts apply to the pinned inputs. A statement
 is a single position in Sierra, counted once regardless of how many times
 it executes. A single missing proof makes a whole program partial. Strict
-mode published 99 complete lowerings and withheld one. Of the 99,
-36 rely on at least one explicitly named `external_*` contract. For example,
+mode published all 100 complete lowerings at `f679374`. Of these,
+37 rely on at least one explicitly named `external_*` contract. For example,
 [`erc20_transfer`](../../conformance/corpus/erc20_transfer/program.cairo)
 now includes the dictionary squash at statement 209 of 423. Its
 [history proof](../adr/0032-dictionary-squash.md) reconstructs ordered
@@ -93,12 +93,15 @@ range checks and wallet conditions remain explicit. The three
 `sn_cheatcode` calls have checked selectors and input and output pointers.
 Their effects require an `external_cheatcode` handler contract.
 
-| Group in the [pinned statement list](../../conformance/registry-floor.json) | Unproved statements |
-| --- | ---: |
-| u128 to u32 guarantees escaping a helper | 4 |
+The [pinned statement list](../../conformance/registry-floor.json) has no
+remaining gaps. Four returned u32 word guarantees in a BLAKE helper
+carry the [boxed guarantee contract](../adr/0034-returned-word-guarantees.md).
+Every internal caller must consume them. A direct external caller must
+satisfy the additional bounds. The checker reports this distinction.
 
-Native Sierra can contain different calls. At `7723c55` its certificates
-were complete for 88 of 100 metered programs and 87 of 99 unmetered programs.
+Native Sierra can contain different calls. In the same verification run,
+native lowerings were complete for 97 of 100 metered programs and 96 of
+99 unmetered programs. All 14 loop workload lowerings were complete.
 These figures describe the lowering of each emitted Sierra program. Partial
 certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
 states the hypotheses and the ill-typed invocation alternative for a complete

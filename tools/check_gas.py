@@ -192,6 +192,12 @@ def main() -> None:
             data = report(CORPUS.parent, work)
             if (data["complete"], data["statements"], data["unproved"]) != (complete, statements, unproved):
                 raise ValueError("proof gap report disagrees with the checker")
+            # Strict publications already passed the independent digest and
+            # scope checks above. Preserve their external assumptions too.
+            data["receipts"] = {
+                name: json.loads((work / name / "strict.json").read_bytes())
+                for name, program in data["programs"].items() if not program["unproved"]
+            }
             target = Path(options[-1])
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(data, indent=2) + "\n")

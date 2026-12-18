@@ -1,0 +1,236 @@
+"""Reconcile evidence from one conformance run, with an optional strict corpus gate.
+
+A passing regression floor permits known differences. This report enumerates
+them for the exact programs tested. It is neither a certificate nor a claim of
+production readiness.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from contextlib import redirect_stderr
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+TOOLS = Path(__file__).resolve().parent
+PORTFOLIO = TOOLS.parent / "bench/portfolio"
+sys.path[:0] = [str(TOOLS), str(PORTFOLIO)]
+from _common import sha256_file, UPSTREAM_VERSION  # noqa: E402
+import check_budgets  # noqa: E402
+from check_native import CORPUS, ROOT, LOOPS, MODES, canonical, check_floor  # noqa: E402
+from check_optimized import QUICK  # noqa: E402
+import gas  # noqa: E402
+import proof_gaps  # noqa: E402
+
+EVIDENCE = ("native", "proof-gaps", "gas", "transitions", "optimized")
+POLICIES = {
+    "complete": ("pinned_partial", "native_partial", "optimized_partial"),
+    "gas": ("spend_or_probe", "transition_outcome", "transition_counter", "transition_position"),
+    "sierra": ("sierra_difference",),
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def checked_proofs(data, corpus=CORPUS):
+    """Recompute positions, labels and counts against the pinned bytes."""
+    floor = proof_gaps.report(corpus.parent)
+    require(data["basis"] == "checked-certificates", "expected checked proofs, got a regression floor")
+    for key in ("format", "inputs", "program_count", "statements"):
+        require(data[key] == floor[key], f"incorrect proof {key}")
+    require(data["programs"].keys() == floor["programs"].keys(), "incomplete pinned inventory")
+    expected = {name for name, row in data["programs"].items() if not row["unproved"]}
+    require(expected == data["receipts"].keys(), "missing or unexpected strict receipt")
+    counts = Counter()
+    complete = 0
+    for name, row in data["programs"].items():
+        pinned = floor["programs"][name]
+        indices = [g["index"] for g in row["unproved"]]
+        require(set(indices) <= {g["index"] for g in pinned["unproved"]}, f"{name}: lost proof")
+        sierra = (corpus / name / "program.sierra.json").read_bytes()
+        require(row == proof_gaps.describe(sierra, pinned["sha256"], indices), f"{name}: stale proof details")
+        counts.update(g["operation"] for g in row["unproved"])
+        complete += not indices
+        if not indices:
+            receipt = data["receipts"][name]
+            require(receipt["scope"] == "complete" and receipt["kernel"] is True and receipt["mode"] == "metered"
+                    and receipt["format"] == "hc-check/sierra-casm/v1"
+                    and receipt["sierra_sha256"] == pinned["sha256"], f"{name}: inconsistent receipt")
+            scopes = receipt["proof_scopes"]
+            require(isinstance(scopes, dict) and all(type(n) is int and n > 0 for n in scopes.values()),
+                    f"{name}: invalid receipt scopes")
+    missing = sum(counts.values())
+    require(data["complete"] == complete and data["unproved"] == missing
+            and data["proved"] == data["statements"] - missing
+            and data["by_operation"] == dict(counts), "proof totals disagree")
+
+
+def check_transition(name, result, native):
+    require(result["sierra_sha256"] == native["reference_sha256"]
+            and result["native_sierra_sha256"] == native["native_sha256"],
+            f"{name}: gas transition uses different Sierra")
+    boundaries = [result[side] for side in ("native", "reference")]
+    require(all(type(x) is int and 0 <= x <= check_budgets.GAS for x in boundaries),
+            f"{name}: invalid transition")
+    expected = sorted({max(0, x+d) for x in boundaries for d in (-1, 0, 1)})
+    require(result["budgets"] == expected, f"{name}: incomplete transition probes")
+    for key in ("changed_status_or_values", "changed_gas"):
+        changes = result[key]
+        require(changes == sorted(set(changes)) and set(changes) <= set(expected),
+                f"{name}: invalid {key} probes")
+
+
+def native_case(row, source, reference, work):
+    require(row["source_sha256"] == sha256_file(source), f"{source}: stale source")
+    if row["status"] == "both_reject":
+        return {"status": "both_reject", "source_sha256": row["source_sha256"]}
+    require(row["status"] == "pass", f"{source}: missing successful run")
+    for key, path in [("native", work / "native.json"), ("reference", reference),
+                      ("certificate", work / "local0.cert"), ("certificate", work / "local1.cert")]:
+        require(row[f"{key}_sha256"] == sha256_file(path), f"{source}: stale {key}")
+    native = json.loads((work / "native.json").read_bytes())
+    upstream = json.loads(reference.read_bytes())
+    cert = json.loads((work / "local0.cert").read_bytes())
+    same = canonical(native, True, keep_names=True) == canonical(upstream, True, keep_names=True)
+    require(row["renumbered"] is same, f"{source}: wrong front-end comparison")
+    missing = [i for i, s in enumerate(cert["statements"]) if s["impl"] == "uncertified"]
+    scope = "partial" if missing else "complete"
+    require(len(native["statements"]) == len(cert["statements"]) and row["scope"] == cert["scope"] == scope,
+            f"{source}: wrong native proof scope")
+    return {"status": "pass", "scope": scope, "missing": missing, "sierra_match": same,
+            "source_sha256": row["source_sha256"], "native_sha256": row["native_sha256"],
+            "reference_sha256": row["reference_sha256"], "certificate_sha256": row["certificate_sha256"],
+            "samples": len(row["samples"]), "same_resources": all(s["same_resources"] for s in row["samples"])}
+
+
+def optimized_cases(rows, programs):
+    expected = {f"{mode}/{name}" for mode in ("native", "upstream") for name in set(LOOPS) | QUICK}
+    require(rows.keys() == expected, "unexpected optimized replay inventory")
+    partial = []
+    for key, row in rows.items():
+        side, name = key.split("/")
+        program = programs[("o1/" if name in LOOPS else "corpus/") + name]["unmetered"]
+        require(row["format"] == "hc-offchain/v1" and row["gas"] is False, f"{key}: wrong bundle mode")
+        digest = program["native_sha256" if side == "native" else "reference_sha256"]
+        require(row["sierra_sha256"] == digest, f"{key}: replay references different Sierra")
+        if side == "native":
+            require(row["lowering"]["base"] == program["scope"], f"{key}: inconsistent lowering scope")
+        require("base" in row["lowering"] and set(row["lowering"].values()) <= {"partial", "complete"},
+                f"{key}: malformed lowering scope")
+        if "partial" in row["lowering"].values():
+            partial.append(key)
+    return sorted(partial)
+
+
+def reconcile(folder):
+    paths = {key: folder / f"{key}.json" for key in EVIDENCE}
+    hashes = {p.name: sha256_file(p) for p in paths.values()}
+    docs = {key: json.loads(p.read_bytes()) for key, p in paths.items()}
+    native, proofs, spend, edges, optimized = (docs[key] for key in EVIDENCE)
+    checked_proofs(proofs)
+    sources = {"corpus/" + f.parent.name: f for f in CORPUS.glob("*/program.cairo")}
+    sources.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS})
+    check_floor(native, json.loads((CORPUS.parent / "native-floor.json").read_bytes()), sources)
+    with redirect_stderr(io.StringIO()):
+        require(gas.summarize(native) == spend, "gas spend disagrees with native runs")
+    require(edges.keys() == spend.keys(), "different gas and transition cases")
+    gas.check_floor(spend, json.loads((PORTFOLIO / "results/gas.json").read_bytes()))
+    check_budgets.check_floor(edges, json.loads((PORTFOLIO / "results/transitions.json").read_bytes()))
+    issues = {k: [] for group in POLICIES.values() for k in group}
+    programs = {}
+    for name, source in sorted(sources.items()):
+        case = programs[name] = {}
+        if name.startswith("corpus/"):
+            case["pinned"] = proofs["programs"][source.parent.name]
+            if case["pinned"]["unproved"]:
+                issues["pinned_partial"].append(name)
+            else:
+                case["receipt"] = proofs["receipts"][source.parent.name]
+        for mode in MODES:
+            work = folder / "native-programs" / mode / name
+            base = source.with_suffix(".sierra.json") if "pinned" in case and mode == "metered" else work / "base.json"
+            result = case[mode] = native_case(native[name][mode], source, base, work)
+            if result["status"] == "both_reject":
+                require((name, mode) == ("corpus/boxed_enum_gas", "unmetered"), f"new refusal for {name}")
+                continue
+            if result["missing"]:
+                issues["native_partial"].append(f"{mode}/{name}")
+            if not result["sierra_match"]:
+                issues["sierra_difference"].append(f"{mode}/{name}")
+        if name in edges:
+            edge = edges[name]
+            check_transition(name, edge, case["metered"])
+            case["transition"] = edge
+            case["spend"] = spend[name]
+            for key, condition in [
+                    ("spend_or_probe", not spend[name]["parity"]),
+                    ("transition_position", edge["reference"] != edge["native"]),
+                    ("transition_outcome", edge["changed_status_or_values"]),
+                    ("transition_counter", edge["changed_gas"])]:
+                if condition:
+                    issues[key].append(name)
+    issues["optimized_partial"] = optimized_cases(optimized, programs)
+    require(hashes == {p.name: sha256_file(p) for p in paths.values()}, "evidence changed during reconciliation")
+    criteria = {k: not any(issues[issue] for issue in group) for k, group in POLICIES.items()}
+    executed = [r[mode] for r in programs.values() for mode in MODES if r[mode]["status"] == "pass"]
+    external = {name: sorted(k for k in receipt["proof_scopes"] if k.startswith("external_"))
+                for name, receipt in proofs["receipts"].items()}
+    return {"format": "hc-readiness/v1", "cairo": UPSTREAM_VERSION, "evidence_sha256": hashes,
+            "criteria": criteria, "issues": issues, "programs": programs,
+            "pinned_external": {name: deps for name, deps in external.items() if deps},
+            "totals": {"pinned": proofs["program_count"], "pinned_complete": proofs["complete"],
+                       "statements": proofs["statements"], "unproved": proofs["unproved"],
+                       "native_cases": len(executed), "paired_refusals": 2*len(programs)-len(executed),
+                       "native_complete": sum(x["scope"] == "complete" for x in executed),
+                       "sierra_matches": sum(x["sierra_match"] for x in executed),
+                       "optimized_cases": len(optimized), "metered_counters": len(spend),
+                       "gas_matches": sum(not any(n in issues[k] for k in POLICIES["gas"]) for n in spend)}}
+
+
+def display(report):
+    t = report["totals"]
+    print(f"Pinned Sierra   {t['pinned_complete']}/{t['pinned']} complete, "
+          f"{t['unproved']}/{t['statements']} statements unproved")
+    print(f"Of the complete pinned lowerings, {len(report['pinned_external'])} use external contracts.")
+    print(f"Native Sierra   {t['native_complete']}/{t['native_cases']} complete lowerings, "
+          f"{t['sierra_matches']} match after declaration renumbering, paired refusals {t['paired_refusals']}")
+    print(f"Metered corpus  {t['gas_matches']}/{t['metered_counters']} match spend and transition probes")
+    print("Corpus criteria   " + "   ".join(f"{k} {'pass' if v else 'open'}" for k, v in report["criteria"].items()))
+    print("Only measured inputs are covered. External contracts and checker assumptions still apply.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work", type=Path, default=ROOT / "build/conform")
+    parser.add_argument("--write", action="store_true", help="write readiness.json alongside the evidence")
+    parser.add_argument("--program", help="show measurements for corpus/NAME or o1/NAME")
+    parser.add_argument("--require", action="append", choices=[*POLICIES, "all"], default=[])
+    args = parser.parse_args()
+    try:
+        report = reconcile(args.work)
+        if args.program:
+            name = args.program if "/" in args.program else "corpus/" + args.program
+            print(json.dumps(report["programs"][name], indent=2))
+        else:
+            display(report)
+        if args.write:
+            with tempfile.TemporaryDirectory(dir=args.work) as tmp:
+                file = Path(tmp) / "readiness.json"
+                file.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+                file.replace(args.work / file.name)
+        required = POLICIES if "all" in args.require else args.require
+        failed = [key for key in required if not report["criteria"][key]]
+        if failed:
+            sys.exit("Open corpus criteria: " + ", ".join(failed))
+    except (OSError, KeyError, TypeError, IndexError, ValueError) as error:
+        sys.exit(f"Invalid readiness evidence ({error}). Run make check to refresh it.")
+
+
+if __name__ == "__main__":
+    main()

@@ -55,10 +55,10 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check ci proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve all three Rust workspaces
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -138,6 +138,7 @@ conform: rs hs lean runners check-corelib
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
+	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
@@ -184,6 +185,11 @@ conform: rs hs lean runners check-corelib
 	O1_RUN="$(or $(O1_RUN),$(abspath $(RUNNERS))/release/o1-run)" $(PYTHON) $(FORGERIES)/review2/run.py
 	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
+	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write
+
+## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run
+readiness:
+	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write
 
 ## bench: scoreboard of every benchmark and corpus program (compile times: median of 5 runs),
 ## and the Cairo 0 parity scoreboard (ADR 0009; hairy-cairo rows need hc-check, from make lean)

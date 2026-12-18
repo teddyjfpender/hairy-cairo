@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import sha256_file  # noqa: E402
 from check_sierra import CORPUS, ROOT, casm  # noqa: E402
 
 GAS = 1 << 40
@@ -224,7 +225,7 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
     base = here / "base.json"
     our = here / "native.json"
     ref_casm = here / "oracle.casm"
-    results = {}
+    results = {"source_sha256": sha256_file(source)}
     stage = "frontend"
     try:
         invoke(args.hs, "compile-cairo", source, "-o", our, "--frontend", "native", *flags, native=True)
@@ -261,6 +262,11 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
         else:
             invoke(args.oracle, "compile", source, "-o", base, *flags)
         reference = json.loads(base.read_bytes())
+        results["native_sha256"] = sha256_file(our)
+        results["reference_sha256"] = sha256_file(base)
+        results["certificate_sha256"] = sha256_file(cert)
+        if sha256_file(source) != results["source_sha256"]:
+            raise Failed("source changed during compilation")
         results["exact"] = our.read_bytes() == base.read_bytes()
         results["without_debug_names"] = canonical(reference, False) == canonical(local, False)
         results["renumbered"] = canonical(reference, True, keep_names=True) == canonical(local, True, keep_names=True)

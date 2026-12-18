@@ -47,6 +47,10 @@ def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
     sample, = row["samples"]
     if sample["inputs"] or row["status"] != "pass" or not row["measured_gas"]:
         raise ValueError(f"{name}: expected a passing metered ::main with no inputs")
+    native_digest, reference_digest = sha256_file(native), sha256_file(upstream)
+    if (row.get("native_sha256", native_digest) != native_digest
+            or row.get("reference_sha256", reference_digest) != reference_digest):
+        raise ValueError(f"{name}: changed input program for budget comparison")
     primary = (sample["status"], sample["values"])
 
     @cache
@@ -80,7 +84,8 @@ def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
             changes.append(budget)
         if left[2] != right[2]:
             counters.append(budget)
-    return {"sierra_sha256": sha256_file(upstream), "native": local, "reference": reference,
+    return {"sierra_sha256": reference_digest, "native_sierra_sha256": native_digest,
+            "native": local, "reference": reference,
             "budgets": budgets, "changed_status_or_values": changes, "changed_gas": counters}
 
 

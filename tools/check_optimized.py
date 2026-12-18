@@ -19,6 +19,9 @@ from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
 
 
+QUICK = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
+
+
 def invoke(*cmd, env=None, success=True):
     result = subprocess.run(cmd, env=env, capture_output=True, timeout=120)
     if (success and result.returncode != 0) or (not success and result.returncode not in (1, 2, 3)):
@@ -202,7 +205,7 @@ def compare(args, work, env, mode, name, source):
             raise ValueError("stock VM hole count changed")
         if profile["standalone_holes"] is not None:
             bare = json.loads(invoke(*actual, "--standalone"))
-            if any(bare[k] != got[k] for k in ("status", "values", "steps", "builtins", "bytecode_len")):
+            if any(bare[k] != got[k] for k in ("status", "values", "steps", "builtins", "bytecode_len", "gas_counter")):
                 raise ValueError(f"{name}: standalone execution differs")
             if bare["memory_holes"] != profile["standalone_holes"] or profile["cost_pointer_accessed"]:
                 raise ValueError(f"{name}: inconsistent runtime memory profile")
@@ -214,7 +217,7 @@ def compare(args, work, env, mode, name, source):
                   for label, r in (("before_rc", ref), ("after_rc", got))}
         if zero_range and rc != {"before_rc": 1, "after_rc": 0}:
             raise ValueError(f"{name} {mode} {n}: expected exactly one eliminated range check: {rc}")
-        if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed")):
+        if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed", "gas_counter")):
             raise ValueError(f"execution differs on {name} {mode} {n}: {ref} vs {got}")
         rows.append({"n": n, "before": ref["steps"], "after": got["steps"], **profile, **rc})
         if name in LOOPS and n == LOOPS[name] and "fold" in built["rewrites"]:
@@ -258,7 +261,7 @@ def check_ledger_bundle(args, work, env):
              (8, 8, 88), (8, 8, 89), (8, 8, 100), (7, 3, 102)]
     for mode in ("native", "upstream"):
         bundle = work / f"ledger-{mode}"
-        flags = ["--no-gas", "--require-rewrite", "--frontend", mode]
+        flags = ["--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         cert = bundle / "fold.cert.json"
@@ -269,10 +272,9 @@ def check_ledger_bundle(args, work, env):
         offline = dict(setup, HC_FOLD="/disabled/fold")
         if json.loads(invoke(*replay, env=offline)) != built:
             raise ValueError(f"{mode} changed transfer batch on replay")
-        scope = built["lowering"]["base"]
-        if scope not in ("complete", "partial"):
-            raise ValueError(f"unknown base scope {scope}")
-        invoke(*replay, "--require-complete", env=offline, success=scope == "complete")
+        if built["lowering"] != {"base": "complete"}:
+            raise ValueError("incomplete dictionary squash")
+        invoke(*replay, "--reject-external", env=offline, success=False)
         for batch in cases:
             argv = [a for x in batch for a in ("--arg", str(x))]
             cmd = [args.runner, "run", bundle / "base.sierra.json", *argv]
@@ -517,12 +519,12 @@ def main():
     env = dict(os.environ, O2_RUN=str(args.runner))
     env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
     cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}
-    quick = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
+
     for source in sorted(CORPUS.glob("*/program.cairo")):
         name = source.parent.name
         # This program explicitly requires a metered API. The native gate
         # verifies the paired unmetered refusal.
-        if name != "boxed_enum_gas" and (args.full or name in quick):
+        if name != "boxed_enum_gas" and (args.full or name in QUICK):
             cases[name] = source
     with tempfile.TemporaryDirectory(prefix="hc-optimized-") as tmp, ThreadPoolExecutor(args.jobs) as pool:
         work = Path(tmp)
