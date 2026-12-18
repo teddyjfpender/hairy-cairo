@@ -47,6 +47,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.ByteReverse
 import HairyCairoSpec.Refine.Libfuncs.BoxedEnum
 import HairyCairoSpec.Refine.Libfuncs.Storage

@@ -85,6 +85,7 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .doubleRoot => "u256_sqrt"
   | .byteReverse => "u128_byte_reverse"
   | .boxedEnum _ _ => "enum_boxed_match"
   | .storageBase => "storage_base_address_from_felt252"

@@ -382,6 +382,19 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     if source.name == "sn_storage":
         trials.system()
         trials.storage()
+    elif source.name == "integer_sqrt":
+        trials.words("u256_sqrt", [
+            ("weaken the root digit bound", 4, -1),
+            ("omit high remainder bit check", 7, 1 << 32),
+            ("divide the signed carry by an incorrect radix", 12, 1),
+            ("alter the signed carry bias", 14, 1),
+            ("drop a cross term", 18, -(1 << 32)),
+            ("reconstruct the wrong high digit", 24, 1 << 32),
+            ("return a truncated root", 26, -1),
+            ("use the wrong remainder weight", 29, 1),
+            ("jump past the last check", 34, 3),
+            ("use an incorrect correction on the second arm", 39, -1),
+        ])
     elif source.name == "keccak_u256":
         trials.reversal()
     elif source.name == "boxed_enum_gas":

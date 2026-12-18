@@ -194,3 +194,16 @@ first 2^128 powers are distinct modulo d, so d is at least 2^128. Two
 such factors would exceed the modulus. The proof uses only Lean core
 and the existing felt representation. No primality hypothesis enters the
 checker. The separate inverse validation in ADR 0011 remains unchanged.
+
+## Double-limb square root
+
+For u256_sqrt we assume the two input cells hold u128 numbers and use
+the seven actual range checks. A hinted root digit can be larger than
+2^64. The bound on the sum of both digits still makes each of the three
+partial products exact in the field. Biasing the signed carry by 2^127
+gives equalities on bounded naturals. Idempotence forces the remainder's
+high cell to be zero or one. Combining the products proves that the
+input is the square plus this nonnegative remainder. Both arms of the
+final conditional bound the remainder by twice the root, irrespective
+of the hint's branch flag. This implies the strict upper inequality and
+the unique floor root, including the maximum u256 input.
