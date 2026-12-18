@@ -116,7 +116,7 @@ HS_ALLOWED = {
     "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front"},
 }
 # DEP-10: the crates each Rust crate may depend on. Production crates (hc-core, hc-sierra,
-# hc-casm, hc-compile, hc-cli) never reach hc-oracle; only hc-oracle links upstream (DEP-6).
+# hc-casm, hc-compile, hc-cli) never reach hc-oracle or the upstream test runner (DEP-6).
 # hc-compile (the production Sierra->CASM compiler, M1 rs track) sits where hs/hc-compile sits
 # in the Haskell graph (DEP-9).
 RS_ALLOWED = {
@@ -125,14 +125,18 @@ RS_ALLOWED = {
     "hc-casm": {"hc-core"},
     "hc-compile": {"hc-core", "hc-sierra", "hc-casm"},
     "hc-cli": {"hc-core", "hc-sierra", "hc-casm", "hc-compile"},
+    "runner": set(),
     "hc-oracle": {"hc-core"},
     "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
     "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
 }
-RS_UPSTREAM_LINKER = "hc-oracle"
+# The legacy runner is a test binary using bench/o2/runner/src/main.rs.
+# A production crate may never link either upstream consumer.
+RS_UPSTREAM_LINKERS = {("rs", "hc-oracle"), ("rs/oracle-219", "hc-oracle"),
+                       ("rs/oracle-219", "runner")}
 RS_WORKSPACES = {
     "rs": (RS_CRATES, UPSTREAM_VERSION),
-    "rs/oracle-219": (["hc-oracle", "hc-bench", "hc-conform"], LEGACY_VERSION),
+    "rs/oracle-219": (["hc-oracle", "hc-bench", "hc-conform", "runner"], LEGACY_VERSION),
 }
 # DEP-7: text that marks a file as copied from upstream cairo-lang.
 UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
@@ -250,11 +254,25 @@ def check_lean_deps() -> None:
         fail("DEP-2", f"spec/ and checker/ pin different toolchains: {toolchains}")
 
 
+# ADR 0047 specifies these two public receipt fields. Require both exact
+# labels in the decoder and continue rejecting every other reference.
+LIR_RECEIPT_LABELS = (
+    '"theorem": "HairyCairoChecker.LirSierra.backward",',
+    '"composition": "HairyCairoChecker.LirSierra.check_sound_typed",',
+)
+
+
 def check_impl_deps() -> None:
     for root in ("hs", "rs"):
         for suffix in (".hs", ".rs", ".cabal", ".toml", ".project"):
             for path in files(REPO / root, suffix):
-                if CHECKER_INTERNALS.search(path.read_text()):
+                text = path.read_text()
+                if path == REPO / "rs/hc-cli/src/lir.rs":
+                    for label in LIR_RECEIPT_LABELS:
+                        if text.count(label) != 1:
+                            fail("DEP-3", f"expected a single public receipt field {label}")
+                        text = text.replace(label, "", 1)
+                if CHECKER_INTERNALS.search(text):
                     fail("DEP-3", f"{path.relative_to(REPO)} references checker internals")
 
 
@@ -279,9 +297,9 @@ def check_upstream_pin() -> None:
                 fail("DEP-6", f"{root}/Cargo.lock contains {name} {version}, expected {expected}")
         for crate in crates:
             upstream = {d for d in crate_deps(root, crate) if d.startswith("cairo-lang-")}
-            if upstream and crate != RS_UPSTREAM_LINKER:
-                fail("DEP-6", f"{root}/{crate} links {sorted(upstream)}, only {RS_UPSTREAM_LINKER} may")
-            if crate == RS_UPSTREAM_LINKER:
+            if upstream and (root, crate) not in RS_UPSTREAM_LINKERS:
+                fail("DEP-6", f"{root}/{crate} links {sorted(upstream)}, only the oracle and test runner may")
+            if (root, crate) in RS_UPSTREAM_LINKERS:
                 declared = tomllib.loads((REPO / root / crate / "Cargo.toml").read_text())["dependencies"]
                 for dep in upstream:
                     if dep not in deps or not isinstance(declared[dep], dict) or not declared[dep].get("workspace"):

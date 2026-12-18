@@ -133,7 +133,7 @@ private def representation (p : Sierra) (i : Nat) (t : Op) (r : Json) :
         kind == "U256Limbs" do throw "LIR: incorrect u256 limbs"
     return .limbs
   unless kind == "Opaque" && !["BoundedInt","u8","u16","u32","u64","u128",
-      "i8","i16","i32","i64","i128"].contains t.name do throw "LIR: invalid opaque layout"
+      "i8","i16","i32","i64","i128"].contains t.name do throw "LIR: invalid Opaque layout"
   return .opaqueValue
 
 /-- Type properties used by the linearity and interval checks. -/
