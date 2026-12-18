@@ -20,9 +20,10 @@ Cairo --upstream 2.19.6--> Sierra --hc-opt (O1: loop stores, range on)--> Sierra
 * O1 (UNCHECKED, `hc-cert/sierra-opt/v0`) turns every self tail call into a backward `jmp` to a
   header in the same function and removes range checks its facts prove redundant.
 * Upstream lowers Sierra' unchanged. That CASM is the input of O2.
-* `hc-o2` rewrites each function that has exactly that shape (one backward `jmp rel` to a header
-  inside the function) and copies every other function word for word, recomputing only relative
-  jump and call offsets.
+* `hc-o2` runs three program-level steps around the loop rewrite, in this order: O2-RANGE on entry
+  functions, O2-INLINE on calls inside loop regions, then the loop rewrite (O2.3), then
+  O2-DEADRET between rewritten functions (O2.3b). Every function none of them touches is copied
+  word for word, with only relative jump and call offsets recomputed.
 
 The input is the CASM upstream emits; O2 does not lower Sierra itself. That keeps the pilot to the
 part of path C that the census says matters (loop frames and copies, `docs/research/cairo0-gap.md`
@@ -114,6 +115,120 @@ The function's prologue is replaced by pushes of the new frame in offset order: 
 (hoisted constants, `c`), then each frame offset's initial value (an argument, a constant, `d0`,
 `w0`, or `0` for a gap). The pass refuses any prologue that is not pure pushes.
 
+### O2-EXITDUP: the exit block after the rotated back edge (r4)
+
+With rotation, the duplicated test's fallthrough used to `jmp` to the exit. When the exit
+(the header test's fallthrough) is a straight line of at most 16 region instructions ending in
+`ret` or `jmp`, a copy of it is laid out after the back edge instead. The copy runs at the
+same ap offset and with the same deletion list as the original, because the back edge reaches
+the exit exactly as the header does (the frame is periodic). One step per loop run; the code
+grows by the block's size. Obligation OBL-O2-EXITDUP.
+
+### O2-BOUND: an add-immediate fused into a constant sum (r4)
+
+In a straight line,
+
+```
+A:  [X] = [R] + a, ap++        X read by nothing but A and B (on A's paths)
+B:  [K] = [Y] + [X]            K holds a constant c (a pushed immediate on the line, or a prologue constant)
+```
+
+becomes `B': [fp + h] = [Y] + [R]` with a new fp home `h` holding `c - a`; `A` is deleted. `Y`
+gets the value it had (`c - a - R`), so nothing else changes. The cell `A`'s `ap++` allocated
+moves into `X`'s slot (a deletion whose replacement is `X`'s location), so no hole appears.
+Upstream emits the shape for the `r < c` bound of a division by a constant (`r + 1`, then
+`c = (c - 1 - r) + (r + 1)`, then a range check of `c - 1 - r`): recurrence's loop and the inlined
+`reduce` of div12289 save one step per iteration, against one prologue push. Obligation
+OBL-O2-BOUND. Value-preserving: the range-checked cell keeps its value, so the rewrite does not
+rely on what the range-check builtin accepts.
+
+### O2-COPY: copies anywhere in the body (r4)
+
+O2-FRAME only deleted the tail's copies. O2-COPY tries every other hint-free pure copy
+`[ap + 0] = [x], ap++` of the region (not a header test, not the back edge) whose cell no `call`
+or `ret` consumes by position, one at a time: each is kept deleted if the loop still builds.
+Readers then read `x`. A copy whose position is referenced before it (a cell written ahead) is
+refused by the write-ahead rule of O2.4. This removes the argument and result copies that
+O2-INLINE leaves around an inlined body. Obligation OBL-O2-COPY.
+
+### O2-PTR: pointer increments folded into offsets (r4)
+
+A push `q = p + k` (an immediate `k < 2^14`, `p` known before `q`) whose readers after it use `q`
+only as a dereference base (`[[q] + j]`), as the `op0` of an add of an immediate, or as the source
+of a non-tail copy, and which is not a header frame position, is deleted: `[[q] + j]` becomes
+`[[p] + (k + j)]` and `q + k'` becomes `p + (k + k')`. This is the range-check pointer chain
+around an inlined call (`rc + 2`, then `rc + 3`, then `rc + 2` becomes one `rc + 7`, the Cairo 0
+shape). A reader of any other kind makes the build fail and the candidate is dropped (the
+renderer never silently turns a folded pointer into a cell). Obligation OBL-O2-PTR.
+
+### O2-INLINE: loop-free callees inside a loop (r4)
+
+Runs before the loop rewrite, one call site at a time, re-analysing the program after each. A
+`call rel` inside a loop region is inlined when:
+
+1. the back edge is reachable from it (calls on panic paths run once; copying them only grows
+   the code);
+2. the callee is not the caller, has at most 96 instructions, no backward jump, every pc with a
+   single ap offset, every `ret` with the same ap change `Δ`, never reads `[fp - 1]` or
+   `[fp - 2]`, and only relative jumps and calls;
+3. every header frame cell is pushed after the call (`K_old + o >= t_call + 2`).
+
+The callee's body replaces the call, run at the call's ap with no return frame: at callee offset
+`t`, `[fp + k]` (`k >= 0`) becomes `[ap + k - t]` and an argument `[fp + c]` (`c <= -3`) becomes
+`[ap + c + 2 - t]`; each `ret` becomes a `jmp` to the return point, except the last one, which
+falls through. After the call, ap is 2 lower: for every (pc, ap) after the call on its paths
+(explored from the return point, back edge cut), a reference to a cell pushed before the call
+moves up by 2; a reference to the two dropped frame cells, or one below the call on one path and
+above it on another, is refused. Code that both the call's paths and paths without the call reach
+(div12289's shared panic tails) is copied for the call's paths, laid out at the end of the
+caller; jumps (and fallthroughs, with a bridging `jmp`) after the call go to the copy. The loop
+rewrite then sees the callee's body as part of the loop. Obligation OBL-O2-INLINE (per site).
+
+`#[inline(never)]` is an upstream inlining hint for Sierra generation; inlining the CASM of a
+call changes no value the program computes. The Cairo 0 references keep a call per iteration in
+u128_checked (`u128_checked_loop` calls `kernel`), so u128_checked's lead over Cairo 0 comes from
+a rewrite a Cairo 0 programmer could also do by hand.
+
+### O2-RANGE: the entry's range test, by the argument's type (r4)
+
+In a function no other function calls (an entry point), upstream's lowering of
+`int_range_try_new(0, end)` with `end` the last parameter:
+
+```
+P0: [ap + 0] = 0, ap++
+P1: [fp + -3] = [ap + 0] + [ap + -1], ap++       d = end - 0
+P2: jmp rel T if [ap + 0] != 0, ap++  %{ memory[ap] = d < 2**128 %}
+F:  ...                                          d < 0: an empty range
+T:  [ap + -2] = [[fp + r] + 0]                   range check of d
+    [ap + 0] = [fp + r] + 1, ap++                the range-check pointer after it
+```
+
+When `end`'s Sierra type (from `--sierra`) is `u8`, `u16`, `u32`, `u64`, `u128` or `usize`, `end`
+is below `2^128` by the type, so `F` is unreachable and the range check proves nothing new. P0,
+P1, P2 and the check are deleted, the pointer is passed on unchanged (one range-check cell
+fewer), copies of P0's cell become the immediate `0`, the code after the test reads cells pushed
+before P0 3 deeper, code only `F` reached is dropped, and a `jmp` to the next instruction left
+behind is dropped. The function's ap change drops by 3, which only its callers could observe;
+it has none. After a call whose callee has no fixed ap change, the code must read nothing below
+the callee's return cells (checked). Obligation OBL-O2-RANGE.
+
+**Assumption (stated in every certificate):** the caller passes a value of the declared type.
+Upstream's own code assumes this of every typed value (a `u32` add checks the sum, not the
+operands). Without `--sierra` the rewrite never applies.
+
+### O2.3b O2-DEADRET: return cells nobody reads (r4)
+
+After the loop rewrite, for a function `g` with exactly one call site, no fixed ap change (a
+rewritten loop), whose caller and itself O2 already rewrote: the return cells the caller never
+reads are not pushed. The caller's code after the call is explored from the return point; a read
+below the return cells, or a `ret` or `call` that consumes a return cell by position, refuses.
+Every `ret` of `g` must be preceded by exactly its return pushes (a straight line, no jump into
+it, each a plain push that reads nothing above ap). Dead pushes are deleted, kept ones
+re-addressed, and the caller's reads of return cells re-addressed. On fib this removes the
+returned `IntRange` (two pushes and the recomputation of its start) and `b`. Functions O2 did not
+otherwise rewrite are left alone, so no function loses its carried `sierra-casm/v1` claims for
+it. Obligation OBL-O2-DEADRET.
+
 ## O2.4 Deletion safety
 
 A push is deleted only if:
@@ -127,6 +242,19 @@ A push is deleted only if:
 The first rule exists because a test caught its absence: folding the constant `0` that a panic
 exit pushes as the `PanicResult` variant broke recurrence (O2.8).
 
+Two further rules (r4):
+
+4. **Deletion lists name pcs, not positions.** Two branches reuse the same ap offsets for
+   different cells. Until r4 the replacement of a deleted cell was looked up by its position
+   across the whole region, so a deletion on one branch could redirect a reader on another. No
+   review-3 workload had two deleted pushes at one position; after O2-INLINE, u128_checked did
+   (the constant `5` on the hot path and a panic message on a panic path), and the gate caught
+   the wrong output. Each path's list now holds the deleted pcs on that path.
+5. **Cells written ahead.** A hint or an `[ap + k]` assert may write a cell above ap. Its
+   position moves by the deletions below it that happen *after* the writer, as it does at its
+   later readers; those deletions must be the same on every path from the writer, and a
+   position referenced before its own deletion refuses the plan.
+
 ## O2.5 What O2 does not do
 
 * **Holes.** u128_checked keeps 2701 holes: kernel's `ap += 9` pads its success branch to the
@@ -134,10 +262,15 @@ exit pushes as the `PanicResult` variant broke recurrence (O2.8).
 * **Gas.** The pilot is unmetered only; no gas batching (A.7).
 * **Loops it cannot see.** One back edge per function, a pure-push prologue, a header test
   ending in `jnz` to the body. A loop O1 did not rewrite is invisible to O2.
-* **Interprocedural cleanup.** Call/return copies (main pushes `IntRange`, the loop returns it,
-  main drops it) stay; this is most of fib's 9-step gap to Cairo 0.
-* **Inlining.** `#[inline(never)]` callees (kernel, reduce) keep their calls, as in the Cairo 0
-  references.
+* **Interprocedural cleanup** beyond O2-RANGE and O2-DEADRET: main's range-check pointer local
+  (`ap += 1`, save, reload around the call) and the call into the loop function stay.
+* **Inlining of functions with loops,** or of calls off the back-edge path.
+* **Checked arithmetic.** Each `u32`/`u64` overflow check keeps its hint-driven `jnz` and
+  materialises the value before its shifted range-checked copy. That is div12289's remaining gap
+  (O2-status §1): the `jnz` is what makes the panic path provable, which the Cairo 0 references
+  do not provide (they fail instead of panicking).
+* **Variant threading.** An inlined callee's `PanicResult` tag is still pushed and tested by the
+  caller, and kernel's `ap += 9` padding (u128_checked's 2701 holes) stays.
 
 ## O2.6 Soundness argument (informal, UNCHECKED)
 
@@ -157,11 +290,27 @@ class. Whether stwo-cairo or the bootloader accept this CASM shape (backward `jn
 `ap` advancing per iteration) is **NEEDS-VERIFICATION** against their pinned sources; o2-run runs
 it under upstream's own entry wrapper and VM.
 
+The r4 rewrites follow the same pattern. EXITDUP duplicates code that runs at an identical
+(ap, deletion list) state. BOUND and COPY replace an existentially used cell by an equal
+expression. PTR rewrites addresses into equal addresses. INLINE is the CASM call semantics
+unfolded: the callee's frame is the caller's ap with the two frame cells removed, and every
+caller reference moves with ap. RANGE and DEADRET remove computations whose results no reader
+observes, RANGE under the stated type assumption.
+
 ## O2.8 Evidence
 
 * `bench/o2/run.py`: every O2 variant equals upstream's status and values on every workload at
   the scoreboard input and on the differential inputs (zero-trip, one-trip, div12289's panic).
 * `hc-opt-test`: an independent CASM interpreter (`hs/hc-opt/test/CasmVm.hs`) runs upstream's
   CASM and O2's on 100 random trip counts per fixture (five workloads) and requires equal returns.
+  It runs `o2Program` with the default options, so it covers O2-INLINE, O2-COPY, O2-PTR,
+  O2-BOUND and O2-EXITDUP; O2-RANGE and O2-DEADRET need `--sierra` and are covered by `run.py`
+  only.
+* `bench/o2/run.py` (r4) also runs the ablations `o2_r3` (every r4 rewrite off, which reproduces
+  review 3's figures) and `o2_local` (EXITDUP, BOUND, RANGE), each against upstream at every
+  differential input.
+* A session-scratch sweep (not in the repository; O2-status, Commands) ran 13 flag
+  configurations over trip counts 0..150 (div12289 0..300) and the two review-3 fixtures over
+  0..60: 13351 runs, 0 mismatches.
 
 Tested, not proved. Review reminder: a human reviews this addendum before it is accepted.

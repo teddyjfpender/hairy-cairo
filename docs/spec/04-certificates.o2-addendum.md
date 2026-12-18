@@ -25,6 +25,7 @@ certified end to end.**
   "target": "off-chain (ADR 0010 path C)",
   "assumptions": ["..."],
   "obligations": [{"id": "OBL-O2-…", "function": "<name>", "statement": "…", "status": "UNCHECKED"}],
+  "inlined": [{"kind": "range | inline | dead-return", "caller": "<name>", "call_pc": <pc>, "callee": "…", …}],
   "loops": [{"function": "<name>", "applied": true, "witness": {…}}],
   "pc_map": [[<old pc>, <new pc>], …]
 }
@@ -37,7 +38,16 @@ lists every old instruction that survives at its new pc.
 (old pcs), `fp_homes` (what each prologue home holds), `frame` (each state cell's old offset ->
 new location), `induction_variable` (slot, test and step pcs, sign, `e`, and `affine` with `a`
 and its pcs, or `null`), `rotated`, `prologue` (the old frame's initial sources), `glue_cells`,
-`header_test`, `tail`.
+`header_test`, `tail`, and (r4) `exit_duplicated` (the exit pcs copied after the back edge),
+`mid_copies` (deleted non-tail copies), `pointer_folds` (`pc`, `base`, `offset`) and
+`bound_fusions` (`deleted_pc`, `assert_pc`, `x`, `home`, `c_minus_a`).
+
+`inlined` (r4) lists the program-level steps in the order they ran: `range` (O2-RANGE, the
+entry function, the pc of `d = end - start`, the parameter type), `inline` (O2-INLINE, the call's
+pc, the callee, its ap change, the caller instructions moved, the callee instructions copied and
+the shared instructions copied) and `dead-return` (O2-DEADRET, the call's pc, the callee, minus
+the number of return cells dropped; there `callee_instructions` counts the deleted pushes). Each `pc` is a pc of the program that step started from
+(after the steps before it), not of the input; `pc_map` composes all steps.
 
 ## O2C.2 Obligations (all UNCHECKED)
 
@@ -54,6 +64,17 @@ addendum O2.6):
 | OBL-O2-AFFINE | when present: carried `w = acc + e / (a - 1)` at every header entry (felt252 identity) |
 | OBL-O2-FLOAT | code after a merge of different ap offsets is word for word and reads no moved cell |
 | OBL-O2-RELOC | relative jump and call offsets land on their old targets' new pcs; untouched functions are word for word |
+| OBL-O2-EXITDUP | (r4, when present) the exit copy after the back edge runs at the original's ap offset and deletion list |
+| OBL-O2-BOUND | (r4, when present) `X = R + a; c = Y + X` became `(c - a) = Y + R` with `X` read nowhere else, so `Y` keeps its value |
+| OBL-O2-COPY | (r4, when present) each deleted non-tail copy was a fresh push of a known cell, referenced by nothing before it, consumed by no call or ret by position |
+| OBL-O2-PTR | (r4, when present) each folded `q = p + k` was read only as a dereference base, an add of an immediate or a copy source |
+| OBL-O2-INLINE | (r4, per site) the callee's body at the call's ap without the return frame; caller references to cells pushed before the call moved up by 2; shared tails copied |
+| OBL-O2-RANGE | (r4, per site) the out-of-range branch of `int_range_try_new(0, end)` is unreachable because `end` is unsigned and below `2^128` by its Sierra type; ASSUMPTION: the caller passes a well-typed value |
+| OBL-O2-DEADRET | (r4, per site) the dropped return cells are read by no instruction and consumed by no `ret` or `call` of the only caller |
+
+The certificate's `assumptions` now also state the O2-RANGE type assumption and that, after a
+call whose callee has no fixed ap change, upstream's code reads nothing pushed before the call
+ap-relatively (O2-RANGE checks it for the code it moves).
 
 What a checker entry needs (open): replay the witness's location map over the old and new
 instruction lists (SIM, DELETE, FLOAT, RELOC are syntactic given the map, so they need no proof
