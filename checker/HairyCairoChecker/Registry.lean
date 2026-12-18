@@ -50,6 +50,7 @@ import HairyCairoSpec.Refine.Libfuncs.Modulus
 import HairyCairoSpec.Refine.Libfuncs.Evaluate
 import HairyCairoSpec.Refine.Libfuncs.Failure
 import HairyCairoSpec.Refine.Libfuncs.ModInverse
+import HairyCairoSpec.Refine.Libfuncs.Packed
 
 /-! # Registry of certified libfunc implementations
 
@@ -294,6 +295,12 @@ inductive Impl where
   | circuitFailure
   /-- Unsigned 256-bit modular inversion with two product verification paths. -/
   | inverse
+  /-- Packed M31 or QM31 arithmetic over reduced coefficients. -/
+  | qmBinary (scalar : Bool) (op : Qm.Op)
+  /-- Pack four M31 coefficients at 36-bit intervals. -/
+  | qmPack
+  /-- Recover four reduced M31 coefficients from a packed element. -/
+  | qmUnpack
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -334,6 +341,9 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .qmUnpack => fun _ => Sierra.Qm.unpack
+  | .qmPack => fun _ => Sierra.Qm.pack
+  | .qmBinary scalar op => fun _ => Sierra.Qm.binary scalar op
   | .inverse => fun _ => Sierra.inverseWitness
   | .circuitFailure => Sierra.Circuit.failure.atRun
   | .circuitEval l => (Sierra.Circuit.evaluate l).atRun
@@ -450,6 +460,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .qmUnpack => qmUnpackImpl ins
+  | .qmPack => qmPackImpl ins
+  | .qmBinary _ op => qmBinaryImpl op ins
   | .inverse => inverseImpl T ins
   | .circuitFailure => circuitFailureImpl ins
   | .circuitEval l => circuitEvalImpl l T ins
@@ -608,6 +621,9 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | qmUnpack => intro _; exact (qmUnpackImpl_sound h).heap
+  | qmPack => intro _; exact (qmPackImpl_sound h).heap
+  | qmBinary scalar op => intro _; exact (qmBinaryImpl_sound scalar h).heap
   | inverse => intro _; exact (inverseImpl_sound h).heap
   | circuitFailure => intro _; exact circuitFailureImpl_sound h
   | circuitEval l => intro _; exact circuitEvalImpl_sound h
@@ -751,6 +767,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .qmUnpack => ``HairyCairoSpec.Refine.qmUnpackImpl_sound
+  | .qmPack => ``HairyCairoSpec.Refine.qmPackImpl_sound
+  | .qmBinary _ _ => ``HairyCairoSpec.Refine.qmBinaryImpl_sound
   | .inverse => ``HairyCairoSpec.Refine.inverseImpl_sound
   | .circuitFailure => ``HairyCairoSpec.Refine.circuitFailureImpl_sound
   | .circuitEval _ => ``HairyCairoSpec.Refine.circuitEvalImpl_sound
@@ -1069,6 +1088,10 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
      (16, renderWideMul ((tmp 0).shift 7) (d.shift 7) (tmp 1) (tmp 0)),
      (23, renderOrder ((tmp 0).shift 12) (e.shift 12) (tmp 2)),
      (35, renderOrder ((tmp 1).shift 13) (d.shift 13) (tmp 1))]
+  | .qmUnpack, [_, [.deref x]] =>
+    [(0, renderDivMod x (2 ^ 36) (tmp 1) (tmp 0)),
+     (0, renderDivMod (tmp 1) (2 ^ 36) (tmp 3) (tmp 2)),
+     (0, renderDivMod (tmp 3) (2 ^ 36) (tmp 5) (tmp 4))]
   | .wordWitness, [[.deref a]] =>
     [(0, renderDivMod a (2 ^ 32) (tmp 3) (tmp 5)),
      (0, renderDivMod (tmp 3) (2 ^ 32) (tmp 4) (tmp 6)),

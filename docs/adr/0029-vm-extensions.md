@@ -52,3 +52,20 @@ with a balanced tree. At least one factor in a nontrivial factorization
 of 2^31 − 1 would be in this range. The cancellation and permutation
 argument in `Refine.Fermat` now serves both the Cairo and Mersenne
 moduli. Both uses prove cancellation for their own modulus.
+
+## Refinement of M31 and QM31
+
+The Sierra arithmetic relation requires a reduced encoding of each
+input. An M31 input must also lie in the base field. Division takes a
+nonzero denominator. The proof of uniqueness for reversed multiplication
+uses a multiplicative inverse derived from conjugation. The two norm
+tests reduce to the nonsquareness of −1 and 5 modulo 2^31 − 1.
+Euler tests on the base field discharge both obligations in the kernel.
+
+Packing constructs the radix-2^36 representation. Unpacking uses the
+four individual range checks and the upper bound on their sum to show
+each proposed digit is below 2^36. The arithmetic then fits below the
+Cairo prime. Uniqueness of the digit decomposition recovers the stricter
+2^31 − 1 bound from the input. The argument uses no assumption about
+the three division hints. The hostile cases in check_proof_scopes.py
+also try changed opcodes, operands, radices, bounds, hints and outputs.

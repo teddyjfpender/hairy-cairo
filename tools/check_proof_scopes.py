@@ -60,6 +60,36 @@ class Mutations:
             words[pc + offset] = str(int(words[pc + offset]) + delta)
             self.reject(name, "OBL-GLUE-INSTANCE", casm=asm)
 
+    def packed(self):
+        for field in ("m31", "qm31"):
+            for op in ("add", "sub", "mul", "div"):
+                self.words(f"{field}_{op}", [
+                    ("replace the opcode by a Stone instruction", 0, -(3 << 63)),
+                    ("change the arithmetic source", 0, 1 << 16),
+                    ("change the destination", 0, -1),
+                ])
+        self.words("m31_div", [("alter the constant divisor", 1, -1)])
+        for generic in ("qm31_pack", "qm31_unpack"):
+            self.words(generic, [(f"change radix at {i}", i, -1) for i in (1, 4, 7)])
+        self.words("qm31_unpack", [
+            *((f"substitute a different limb at {i}", i, 1) for i in range(9, 13)),
+            ("omit the second limb", 13, -(2 << 32)),
+            ("add one partial sum twice", 15, -(1 << 32)),
+            ("use a larger bound for the sum", 17, -1),
+            ("range check a different sum", 18, -1),
+        ])
+        i = self.ids.index("qm31_unpack")
+        pc = self.cert["statements"][i]["pc"]
+        for j in range(3):
+            asm = deepcopy(self.casm)
+            hints = next(r["hints"] for r in asm["instructions"] if r["pc"] == pc)
+            hints[j] = re.sub(r"offset: -?[0-9]+", "offset: 37", hints[j], count=1)
+            self.reject(f"change the {j}th input to DivMod", "OBL-GLUE-HINT", casm=asm)
+        for j in range(1, 5):
+            cert = deepcopy(self.cert)
+            cert["statements"][i]["branches"][0]["refs_out"][j][0]["deref"]["off"] -= 1
+            self.reject(f"read another offset for limb {j}", "certificate branch disagrees", cert=cert)
+
     def system(self):
         # sn_storage. The first storage_read has a four-cell request, gas, flag, and payload.
         generic = "storage_read_syscall"
@@ -700,6 +730,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
                 raise ValueError("cross-function guarantee must stay unclaimed")
         cert["statements"][i]["impl"] = "u128_to_u32_guarantees"
         trials.reject("claim an unverified split", "OBL-GLUE-HINT", cert=cert)
+    elif source.name == "qm31_ops":
+        trials.packed()
     elif source.name == "integer_sqrt":
         trials.words("u256_sqrt", [
             ("weaken the root digit bound", 4, -1),

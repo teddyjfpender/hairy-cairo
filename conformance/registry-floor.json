@@ -61,7 +61,7 @@
   "panic_path": {"sha256": "e1d09f4a68bbd70a25c5d1cea3f2f738557499e63977f9fa6e109967392fced7", "unproved": []},
   "pedersen_hash": {"sha256": "ea78e5419821cc27638b570088f8532d452b5ae5aa24a67c8de7a58ef2b1f951", "unproved": []},
   "poseidon_hash": {"sha256": "63c0b76724b1d567534493cd71c028a85a321da56f4544d769f008e54135a24b", "unproved": []},
-  "qm31_ops": {"sha256": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b", "unproved": [1, 2, 4, 7, 10, 11, 14, 16, 17, 27, 28]},
+  "qm31_ops": {"sha256": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b", "unproved": []},
   "range_iterator": {"sha256": "a8b9c174b853a57f18cae398961d4af349c1484edc2e36de2016e8366d7be2c6", "unproved": []},
   "range_signed": {"sha256": "9f7acbc8f2519e5c32d965fb4aa4152df85339140897c3dbf63ecb3f0896858e", "unproved": []},
   "recursion_fib": {"sha256": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0", "unproved": []},

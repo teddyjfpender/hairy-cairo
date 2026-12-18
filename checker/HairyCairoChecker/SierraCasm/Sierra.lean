@@ -639,6 +639,16 @@ def families : List (String × Family) :=
    ("eval_circuit", .circuit),
    ("circuit_failure_guarantee_verify", .noArgs .circuitFailure),
    ("u256_guarantee_inv_mod_n", .noArgs .inverse),
+   ("m31_add", .noArgs (.qmBinary true .add)),
+   ("m31_sub", .noArgs (.qmBinary true .sub)),
+   ("m31_mul", .noArgs (.qmBinary true .mul)),
+   ("m31_div", .noArgs (.qmBinary true .div)),
+   ("qm31_add", .noArgs (.qmBinary false .add)),
+   ("qm31_sub", .noArgs (.qmBinary false .sub)),
+   ("qm31_mul", .noArgs (.qmBinary false .mul)),
+   ("qm31_div", .noArgs (.qmBinary false .div)),
+   ("qm31_pack", .noArgs .qmPack),
+   ("qm31_unpack", .noArgs .qmUnpack),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's

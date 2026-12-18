@@ -11,6 +11,7 @@ import HairyCairoSpec.Casm.Ast
 import HairyCairoSpec.Casm.Memory
 import HairyCairoSpec.Casm.Blake
 import HairyCairoSpec.Casm.Packed
+import HairyCairoSpec.Casm.Reciprocal
 import HairyCairoSpec.Casm.Step
 import HairyCairoSpec.Casm.Semantics
 import HairyCairoSpec.Casm.Run
@@ -49,6 +50,7 @@ import HairyCairoSpec.Refine.Libfuncs.Arith
 import HairyCairoSpec.Refine.Libfuncs.Bounded
 import HairyCairoSpec.Refine.Libfuncs.Box
 import HairyCairoSpec.Refine.Libfuncs.ArrayRead
+import HairyCairoSpec.Refine.Libfuncs.Packed
 import HairyCairoSpec.Refine.Libfuncs.ModInverse
 import HairyCairoSpec.Refine.Libfuncs.Failure
 import HairyCairoSpec.Refine.Libfuncs.Evaluate
@@ -97,6 +99,7 @@ import HairyCairoSpec.Refine.Env
 import HairyCairoSpec.Refine.Field
 import HairyCairoSpec.Refine.Fermat
 import HairyCairoSpec.Refine.Mersenne
+import HairyCairoSpec.Refine.Tower
 import HairyCairoSpec.Refine.Quotient
 import HairyCairoSpec.Refine.Curve
 import HairyCairoSpec.Refine.Flow
@@ -116,4 +119,5 @@ import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Opt.ZeroRange
 import HairyCairoSpec.Opt.WideFold
 import HairyCairoSpec.Opt.Compact
+import HairyCairoSpec.Opt.Sort
 import HairyCairoSpec.Gas.Cost

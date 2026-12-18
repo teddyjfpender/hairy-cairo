@@ -1,4 +1,5 @@
 import HairyCairoSpec.Casm.Semantics
+import HairyCairoSpec.Refine.Tower
 
 /-! Executable controls, separate from the refinement proofs. The message
 digests were generated with Python hashlib.blake2s and read as eight
@@ -44,6 +45,8 @@ private def checkPacked : IO Unit := do
   let u : Packed.Q := ⟨⟨0, 0⟩, ⟨1, 0⟩⟩
   check "i squared" (i.mul i == Packed.base 2147483646)
   check "u squared" (u.mul u == ⟨⟨2, 1⟩, ⟨0, 0⟩⟩)
+  check "QM31 division" ((a.mul b.inv).mul b == a)
+  check "M31 reciprocal" (Packed.reciprocal 17 == 252645135)
 
 private def ap (k : Int) : CellRef := ⟨.ap, k⟩
 
@@ -62,4 +65,4 @@ def main : IO Unit := do
   checkBlake
   checkPacked
   checkAssembly
-  IO.println "VM operations passed four BLAKE2s messages, five QM31 identities and five opcode checks"
+  IO.println "VM operations passed four BLAKE2s messages, seven QM31 identities and five opcode checks"
