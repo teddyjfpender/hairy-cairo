@@ -3,6 +3,8 @@
 -- | Commands of the @hc-hs@ executable.
 module HairyCairo.Cli
   ( Command (..)
+  , CairoOptions (..)
+  , Frontend (..)
   , CompileOutputs (..)
   , Claims (..)
   , Failure (..)
@@ -11,7 +13,10 @@ module HairyCairo.Cli
   , usage
   ) where
 
+import Control.Monad (guard)
 import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
+import Data.List (nub)
+import Data.Maybe (catMaybes)
 import qualified Data.ByteString.Lazy as LBS
 import Data.Foldable (traverse_)
 import qualified Data.ByteString.Lazy.Char8 as LBS8
@@ -23,23 +28,44 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1CertificateWith)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
-import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgram, renderCompileError)
+import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgramWithGas, renderCompileError)
+import HairyCairo.Cli.Upstream (compileUpstream)
+import HairyCairo.Front (compileCairo, renderFrontError, unsupported)
 import HairyCairo.Sierra.Assembly (readSierra)
+import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Render (renderProgram)
 import qualified HairyCairo.Sierra.Registry as Registry
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
 import HairyCairo.Sierra.Text (parseSections)
+import System.Directory (canonicalizePath)
 
 -- | A parsed command line.
 data Command
   = Compile FilePath FilePath CompileOutputs
   -- ^ Sierra JSON input, CASM output, the optional outputs.
+  | CompileCairo FilePath FilePath CairoOptions
+  -- ^ Cairo source input, Sierra output, the optional outputs.
   | CertCasm FilePath FilePath FilePath
   -- ^ Sierra JSON input, CASM artifact, certificate output.
   | SierraText FilePath
   | SierraSections FilePath
   | Version
+  deriving stock (Eq, Show)
+
+-- | The frontend is always selected explicitly or by the native default.
+-- A native refusal never invokes the reference compiler.
+data Frontend = Native | Upstream
+  deriving stock (Eq, Show)
+
+data CairoOptions = CairoOptions
+  { frontend :: Frontend
+  , metered :: Bool
+  , textOutput :: Maybe FilePath
+  , casmOutput :: Maybe FilePath
+  , certificateOutput :: Maybe FilePath
+  , cairoGasMeta :: Maybe FilePath
+  }
   deriving stock (Eq, Show)
 
 -- | What @compile@ writes besides the CASM.
@@ -52,6 +78,7 @@ data CompileOutputs = CompileOutputs
   -- ^ Which statements the v1 certificate claims (@--claims baseline|registry@).
   , coGasMeta :: Maybe FilePath
   -- ^ This compiler's gas metadata, in the shape of @hc-oracle gas-meta@.
+  , coMetered :: Bool
   }
   deriving stock (Eq, Show)
 
@@ -60,7 +87,9 @@ usage :: String
 usage =
   unlines
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
-    , "         [--claims baseline|registry] [--gas-meta <gas-meta.json>]"
+    , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas]"
+    , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
+    , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json>"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
@@ -70,18 +99,44 @@ usage =
 -- | Parses arguments.
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
+  ("compile-cairo" : src : "-o" : out : rest) -> do
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing) False rest
+    let paths = cairoPaths src out opts
+    guard (length (nub paths) == length paths)
+    guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing))
+    guard (metered opts || cairoGasMeta opts == Nothing)
+    guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
+    pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["sierra-text", path] -> Just (SierraText path)
-  ("compile" : sierra : "-o" : out : rest) ->
-    Compile sierra out <$> compileOptions (CompileOutputs Nothing Nothing Baseline Nothing) rest
+  ("compile" : sierra : "-o" : out : rest) -> do
+    opts <- compileOptions (CompileOutputs Nothing Nothing Baseline Nothing True) rest
+    let paths = sierraPaths sierra out opts
+    guard (length (nub paths) == length paths)
+    guard (coMetered opts || coGasMeta opts == Nothing)
+    pure (Compile sierra out opts)
   ["cert-casm", sierra, casm, "-o", out] -> Just (CertCasm sierra casm out)
   ["sierra-sections", path] -> Just (SierraSections path)
   ["version"] -> Just Version
   _ -> Nothing
 
+cairoOptions :: CairoOptions -> Bool -> [String] -> Maybe CairoOptions
+cairoOptions opts selected = \case
+  [] -> Just opts
+  ("--frontend" : name : rest) | not selected -> do
+    mode <- lookup name [("native", Native), ("upstream", Upstream)]
+    cairoOptions opts {frontend = mode} True rest
+  ("--no-gas" : rest) | metered opts -> cairoOptions opts {metered = False} selected rest
+  ("--text" : dst : rest) | Nothing <- textOutput opts -> cairoOptions opts {textOutput = Just dst} selected rest
+  ("--gas-meta" : dst : rest) | Nothing <- cairoGasMeta opts -> cairoOptions opts {cairoGasMeta = Just dst} selected rest
+  ("--casm" : dst : rest) | Nothing <- casmOutput opts -> cairoOptions opts {casmOutput = Just dst} selected rest
+  ("--cert-v1" : dst : rest) | Nothing <- certificateOutput opts -> cairoOptions opts {certificateOutput = Just dst} selected rest
+  _ -> Nothing
+
 compileOptions :: CompileOutputs -> [String] -> Maybe CompileOutputs
 compileOptions outs = \case
   [] -> Just outs
+  ("--no-gas" : rest) | coMetered outs -> compileOptions outs {coMetered = False} rest
   ("--cert" : path : rest) | Nothing <- coM0 outs -> compileOptions outs {coM0 = Just path} rest
   ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions outs {coV1 = Just path} rest
   ("--claims" : "baseline" : rest) -> compileOptions outs {coClaims = Baseline} rest
@@ -109,11 +164,51 @@ data Failure = Unsupported String | Failure String
 
 -- | Runs a command.
 runCommand :: Command -> IO (Either Failure ())
-runCommand = \case
-  Version -> Right () <$ putStrLn "hc-hs 0.0.0 (reference Sierra->CASM compiler, Sierra v1, upstream cairo-lang 2.19.6)"
-  Compile sierra out (CompileOutputs cert v1 claims metaOut) -> do
+runCommand command = case command of
+  CompileCairo src out opts -> guarded (cairoPaths src out opts)
+  Compile src out opts -> guarded (sierraPaths src out opts)
+  CertCasm src casm out -> guarded [src, casm, out]
+  _ -> execute command
+  where
+    guarded paths = do
+      absolute <- traverse canonicalizePath paths
+      if length (nub absolute) /= length paths
+        then pure (Left (Failure "input and output paths must be distinct"))
+        else execute command
+
+cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
+cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts]
+
+sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
+sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts]
+
+execute :: Command -> IO (Either Failure ())
+execute = \case
+  Version -> Right () <$ putStrLn "hc-hs 0.0.0 (Cairo subset, Sierra v1, upstream cairo-lang 2.19.6)"
+  CompileCairo src out opts -> do
+    input <- case frontend opts of
+      Native -> do
+        result <- compileCairo src (metered opts)
+        pure $ case result of
+          Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
+          Right p -> Right (encodeProgram p, p)
+      Upstream -> do
+        result <- compileUpstream src (metered opts)
+        pure $ either (Left . Failure) Right $ do
+          bytes <- result
+          prog <- decodeProgram bytes
+          pure (bytes, prog)
+    case input of
+      Left err -> pure (Left err)
+      Right (bytes, prog) -> do
+        if out == "-" then BS.putStr bytes else BS.writeFile out bytes
+        traverse_ (\path -> writeFile path (renderProgram prog)) (textOutput opts)
+        case casmOutput opts of
+          Nothing -> pure (Right ())
+          Just dst -> runCommand (Compile out dst (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts)))
+  Compile sierra out (CompileOutputs cert v1 claims metaOut useGas) -> do
     bytes <- BS.readFile sierra
-    let compile p = case compileProgram p of
+    let compile p = case compileProgramWithGas useGas p of
           Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
           Left err@(RegistryFailure (Registry.UnsupportedType _)) -> Left (Unsupported (renderCompileError err))
           Left err -> Left (Failure (renderCompileError err))
