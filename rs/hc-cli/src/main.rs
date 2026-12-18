@@ -78,6 +78,9 @@ struct Backend {
     /// Output a v1 certificate for the CASM.
     #[arg(long = "cert-v1")]
     cert_v1: Option<PathBuf>,
+    /// Also write structured CASM for the optimizer.
+    #[arg(long = "o2-ir")]
+    o2_ir: Option<PathBuf>,
     /// Write this compiler's solved gas amounts, bound to the input bytes.
     #[arg(long, conflicts_with = "no_gas")]
     gas_meta: Option<PathBuf>,
@@ -181,11 +184,14 @@ fn compile_cairo(
 ) -> Result<(), Failure> {
     let cert = options.cert_v1.as_deref();
     let meta = options.gas_meta.as_deref();
-    if casm.is_none() && (cert.is_some() || meta.is_some() || options.claims.is_some()) {
-        return Err(anyhow!("--cert-v1, --gas-meta and --claims require --casm").into());
+    let ir = options.o2_ir.as_deref();
+    if casm.is_none()
+        && (cert.is_some() || ir.is_some() || meta.is_some() || options.claims.is_some())
+    {
+        return Err(anyhow!("--cert-v1, --gas-meta, --o2-ir and --claims require --casm").into());
     }
     let json = (out != Path::new("-")).then_some(out);
-    distinct_paths(source, &[json, text, casm, cert, meta])?;
+    distinct_paths(source, &[json, text, casm, cert, meta, ir])?;
     let bytes = frontend_bytes(source, frontend, !options.no_gas)?;
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
     if let Some(dst) = casm {
@@ -221,6 +227,14 @@ fn compile(
     };
     let artifact = hc_compile::certificate::casm_artifact(&compiled, "hc 0.0.0")
         .map_err(|e| anyhow!("{e}"))?;
+    let ir = if options.o2_ir.is_some() {
+        Some(
+            hc_compile::ir::o2_document(program, &compiled, !options.no_gas)
+                .map_err(Failure::Unsupported)?,
+        )
+    } else {
+        None
+    };
     let certificate = match cert {
         Some(_) => {
             let claims = match claims {
@@ -236,6 +250,10 @@ fn compile(
     };
     std::fs::write(out, serde_json::to_string(&artifact).map_err(anyhow::Error::from)? + "\n")
         .with_context(|| format!("writing {}", out.display()))?;
+    if let (Some(path), Some(doc)) = (&options.o2_ir, ir) {
+        let text = hc_core::to_canonical(&doc).map_err(|e| anyhow!("{e}"))?;
+        std::fs::write(path, text + "\n").with_context(|| format!("writing {}", path.display()))?;
+    }
     if let Some(path) = gas_meta {
         let meta = hc_compile::certificate::gas_meta(program, &compiled, bytes);
         let text = hc_core::to_canonical(&meta).map_err(|e| anyhow!("{e}"))?;
@@ -253,7 +271,12 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Compile { sierra, out, options } => {
             distinct_paths(
                 &sierra,
-                &[Some(&out), options.cert_v1.as_deref(), options.gas_meta.as_deref()],
+                &[
+                    Some(&out),
+                    options.cert_v1.as_deref(),
+                    options.gas_meta.as_deref(),
+                    options.o2_ir.as_deref(),
+                ],
             )?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;

@@ -33,7 +33,17 @@ the given instructions. It runs them with upstream's hint processor and VM, so b
 segments and the result parsing are upstream's. Without `--casm`, the scoreboard requires the
 same steps, values and holes as `o1-run`.
 
-`o2-casm/v0` (`o2-run casm`) is JSON:
+Both independent backends can write this IR without linking the reference
+compiler. Use `hc compile-sierra program.sierra.json -o base.casm.json --o2-ir base.ir.json`
+or the same flags with `hc-hs`. Include `--no-gas` for an unmetered build.
+`compile-cairo` accepts `--o2-ir` alongside `--casm`. If a program needs a
+constant segment or an opcode extension outside this format, omit `--o2-ir`
+to get the ordinary CASM artifact. Both exporters refuse a lossy conversion
+with exit code 3. The conformance gate compares their instructions, hints,
+signature sizes, statement maps and reassembled words against the pinned
+lowering in `o2-run`.
+
+The `o2-casm/v0` JSON document contains these fields.
 
 - `functions`: `name`, `entry` pc, `entry_statement`, and `params`/`returns` cell counts;
 - `statements`: Sierra statement -> pc;

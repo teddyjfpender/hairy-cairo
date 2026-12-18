@@ -22,6 +22,7 @@ pub mod dict;
 pub mod expression;
 pub mod gas;
 pub mod invocation;
+pub mod ir;
 pub mod libfuncs;
 pub mod registry;
 

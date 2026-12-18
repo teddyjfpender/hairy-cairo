@@ -28,6 +28,7 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertificate, gasMeta, v1CertificateWith)
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
+import HairyCairo.Compile.IR (o2Document)
 import HairyCairo.Compile (CompileError (..), CompiledProgram (..), compileProgramWithGas, renderCompileError)
 import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Front (compileCairo, renderFrontError, unsupported)
@@ -65,6 +66,7 @@ data CairoOptions = CairoOptions
   , casmOutput :: Maybe FilePath
   , certificateOutput :: Maybe FilePath
   , cairoGasMeta :: Maybe FilePath
+  , cairoIR :: Maybe FilePath
   }
   deriving stock (Eq, Show)
 
@@ -79,6 +81,7 @@ data CompileOutputs = CompileOutputs
   , coGasMeta :: Maybe FilePath
   -- ^ This compiler's gas metadata, in the shape of @hc-oracle gas-meta@.
   , coMetered :: Bool
+  , coIR :: Maybe FilePath
   }
   deriving stock (Eq, Show)
 
@@ -87,9 +90,9 @@ usage :: String
 usage =
   unlines
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
-    , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas]"
+    , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
-    , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas]"
+    , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json>"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
@@ -100,17 +103,17 @@ usage =
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
   ("compile-cairo" : src : "-o" : out : rest) -> do
-    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing) False rest
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing) False rest
     let paths = cairoPaths src out opts
     guard (length (nub paths) == length paths)
-    guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing))
+    guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing && cairoIR opts == Nothing))
     guard (metered opts || cairoGasMeta opts == Nothing)
     guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) -> do
-    opts <- compileOptions (CompileOutputs Nothing Nothing Baseline Nothing True) rest
+    opts <- compileOptions (CompileOutputs Nothing Nothing Baseline Nothing True Nothing) rest
     let paths = sierraPaths sierra out opts
     guard (length (nub paths) == length paths)
     guard (coMetered opts || coGasMeta opts == Nothing)
@@ -128,6 +131,7 @@ cairoOptions opts selected = \case
     cairoOptions opts {frontend = mode} True rest
   ("--no-gas" : rest) | metered opts -> cairoOptions opts {metered = False} selected rest
   ("--text" : dst : rest) | Nothing <- textOutput opts -> cairoOptions opts {textOutput = Just dst} selected rest
+  ("--o2-ir" : dst : rest) | Nothing <- cairoIR opts -> cairoOptions opts {cairoIR = Just dst} selected rest
   ("--gas-meta" : dst : rest) | Nothing <- cairoGasMeta opts -> cairoOptions opts {cairoGasMeta = Just dst} selected rest
   ("--casm" : dst : rest) | Nothing <- casmOutput opts -> cairoOptions opts {casmOutput = Just dst} selected rest
   ("--cert-v1" : dst : rest) | Nothing <- certificateOutput opts -> cairoOptions opts {certificateOutput = Just dst} selected rest
@@ -141,6 +145,7 @@ compileOptions outs = \case
   ("--cert-v1" : path : rest) | Nothing <- coV1 outs -> compileOptions outs {coV1 = Just path} rest
   ("--claims" : "baseline" : rest) -> compileOptions outs {coClaims = Baseline} rest
   ("--claims" : "registry" : rest) -> compileOptions outs {coClaims = RegistryClaims} rest
+  ("--o2-ir" : path : rest) | Nothing <- coIR outs -> compileOptions outs {coIR = Just path} rest
   ("--gas-meta" : path : rest) | Nothing <- coGasMeta outs -> compileOptions outs {coGasMeta = Just path} rest
   _ -> Nothing
 
@@ -177,10 +182,10 @@ runCommand command = case command of
         else execute command
 
 cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
-cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts]
+cairoPaths src out opts = src : out : catMaybes [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts]
 
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
-sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts]
+sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts]
 
 execute :: Command -> IO (Either Failure ())
 execute = \case
@@ -205,8 +210,8 @@ execute = \case
         traverse_ (\path -> writeFile path (renderProgram prog)) (textOutput opts)
         case casmOutput opts of
           Nothing -> pure (Right ())
-          Just dst -> runCommand (Compile out dst (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts)))
-  Compile sierra out (CompileOutputs cert v1 claims metaOut useGas) -> do
+          Just dst -> runCommand (Compile out dst (CompileOutputs Nothing (certificateOutput opts) RegistryClaims (cairoGasMeta opts) (metered opts) (cairoIR opts)))
+  Compile sierra out (CompileOutputs cert v1 claims metaOut useGas irOut) -> do
     bytes <- BS.readFile sierra
     let compile p = case compileProgramWithGas useGas p of
           Left err@(RegistryFailure (Registry.Unsupported _ _)) -> Left (Unsupported (renderCompileError err))
@@ -215,22 +220,26 @@ execute = \case
           Right c -> Right (p, c)
     case either (Left . Failure) compile (readSierra bytes) of
       Left err -> pure (Left err)
-      Right (prog, compiled) -> either (pure . Left . Failure) id $ do
-        artifact <- casmArtifact compiled
-        certificate <- traverse (const (v1CertificateWith claims prog compiled)) v1
-        pure $ do
-          LBS.writeFile out (Data.Aeson.encode artifact <> "\n")
-          inputSha <- digest sierra
-          outputSha <- digest out
-          written <- case cert of
-            Nothing -> pure (Right ())
-            Just path -> case encodingCertificate inputSha outputSha compiled of
-              Left err -> pure (Left (Failure err))
-              Right v -> Right () <$ LBS.writeFile path (Data.Aeson.encode v <> "\n")
-          traverse_ (\path -> do sha <- digest sierra; LBS.writeFile path (canonicalJson (gasMeta sha prog compiled) <> "\n")) metaOut
-          case (v1, certificate) of
-            (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
-            _ -> pure written
+      Right (prog, compiled) ->
+        case traverse (\path -> (,) path <$> o2Document prog compiled useGas) irOut of
+          Left reason -> pure (Left (Unsupported reason))
+          Right ir -> either (pure . Left . Failure) id $ do
+            artifact <- casmArtifact compiled
+            certificate <- traverse (const (v1CertificateWith claims prog compiled)) v1
+            pure $ do
+              LBS.writeFile out (Data.Aeson.encode artifact <> "\n")
+              traverse_ (\(path, doc) -> LBS.writeFile path (canonicalJson doc <> "\n")) ir
+              inputSha <- digest sierra
+              outputSha <- digest out
+              written <- case cert of
+                Nothing -> pure (Right ())
+                Just path -> case encodingCertificate inputSha outputSha compiled of
+                  Left err -> pure (Left (Failure err))
+                  Right v -> Right () <$ LBS.writeFile path (Data.Aeson.encode v <> "\n")
+              traverse_ (\path -> do sha <- digest sierra; LBS.writeFile path (canonicalJson (gasMeta sha prog compiled) <> "\n")) metaOut
+              case (v1, certificate) of
+                (Just path, Just c) -> (written <$) (LBS.writeFile path (canonicalJson c <> "\n"))
+                _ -> pure written
   SierraText path -> do
     parsed <- readSierra <$> BS.readFile path
     case parsed of
