@@ -34,8 +34,11 @@ three files, compiler target and metering choice. Compare these with your
 expected inputs. The proof starts at the saved blocks. Source elaboration
 and the transformations that produced those blocks remain outside its
 scope. To extend the result to CASM, check a complete Sierra certificate
-against the same Sierra bytes. The composition theorem retains the
-downstream typing, execution and builtin assumptions.
+against the same Sierra bytes. Under the downstream execution and builtin
+assumptions, `LirSierra.check_sound` gives matching return values or a
+reachable violation of a primitive precondition. The stronger
+`LirSierra.check_sound_typed` requires separate semantic typing evidence
+and admissible arguments to exclude that second outcome.
 
 For metered contracts, the v2 local gas table binds fixed entry costs to
 Sierra function entry statements. The checker solves the wallet equations

@@ -77,14 +77,34 @@ Bounded sums, differences and products use the closed intervals in
 checker rejects ambiguous field representations and requires an actual
 registry specialization before accepting even an unused result.
 
+`Core.Lir.BoundedOp.result` connects those interval calculations to the
+Sierra field operation. Given admissible inputs and a valid result
+interval, the field cell has exactly one integer decoding in that
+interval. `Core.Lir.Representation.limbs_exact` gives the corresponding
+low-first reconstruction for two unsigned 128-bit limbs.
+`Core.Lir.realizes_related` transfers numerical facts from Sierra slots
+to their typed bindings. An arbitrary initial cell can still violate
+its declared type. These lemmas preserve the need for admissible inputs.
+
+The [range lemmas](../../checker/HairyCairoChecker/LirSierra/Ranges.lean)
+connect the registry's signed, unsigned and field downcasts to those
+same intervals. They identify the chosen branch and updated range-check
+cursor. The file also covers endpoint trimming, interval splitting,
+division with a positive divisor and verification of a 32-bit guarantee.
+The guarantee obtains its bound from the verifier relation itself.
+
 At a call or return, every nonempty argument must occupy its position
 in a known suffix of the stack. Aliases can preserve an existing
 position. A goto can pass that position through a join only if all
 predecessors agree. A match target discards this evidence because of
 possible alignment. A separate pass follows the reverse call graph
 to identify calls with fixed AP changes. It checks each tracking
-transition and requires a common AP origin at joins. Concrete cell expressions,
-alignment amounts and gas costs remain downstream checks.
+transition and requires a common AP origin at joins. Concrete cell
+expressions, alignment amounts and gas costs remain downstream checks.
+The [placement theorem](../../checker/HairyCairoChecker/LirSierra/Motion.lean)
+extracts the logical value transfer at a reached placement instruction
+and the next frame bindings. Allocation only fixes the local's width.
+The matching store discards its uninitialized contents.
 
 The checker compares every reconstructed Sierra invocation, argument,
 branch, result, return, function signature and entry with the ordinary
@@ -100,13 +120,23 @@ reader and its structural checks define the elaboration. The proof
 compares that elaboration with the decoded target and transports returns
 through consumption, rebinding, branch transfer and new call frames.
 
+`HairyCairoChecker.LirSierra.check_sound` composes replay with successful
+complete Sierra-to-CASM verification for the same Sierra, entry,
+arguments and gas semantics. It preserves the downstream execution,
+memory, AP, range-check and external-effect hypotheses. Under those
+assumptions, a VM return implies one of two outcomes.
+
+* The Lowered function returns the exact values left on the VM stack.
+* A reachable primitive precondition fails. Both Lowered and Sierra
+  have finite execution prefixes reaching such a failure, possibly in
+  a recursive callee. A Cairo panic is an ordinary ABI return here.
+
 `HairyCairoChecker.LirSierra.check_sound_typed` additionally requires
-successful complete Sierra-to-CASM verification for the same Sierra,
-entry, argument values and gas semantics. It carries the downstream
-typing, memory, AP and range-check hypotheses. The caller supplies
-semantic typing evidence and any external effects required by the
-primitive relations. A LIR receipt alone establishes neither a complete
-CASM proof nor permission to deploy.
+a semantic typing invariant and a proof that the actual arguments
+satisfy its entry predicate. This rules out the second outcome.
+Neither structural replay nor the complete CASM checker supplies these
+extra premises. A standalone Lowered receipt binds only the first stage.
+It cannot establish complete CASM verification or permission to deploy.
 
 `tools/check_lir.py` runs the native producer with an unusable oracle
 path, verifies the saved witness, separately compiles that Sierra with

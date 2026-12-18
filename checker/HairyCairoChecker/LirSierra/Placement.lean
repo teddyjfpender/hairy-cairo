@@ -125,12 +125,16 @@ private def Stack.advance (s : Stack) (zero : Std.HashSet Nat) (row : Statement)
     unless s.packed xs do throw s!"LIR: call arguments are not packed {xs}"
     return ({} : Stack).push ys
   | "into_box" | "const_as_box" => return ({} : Stack).push ys
-  | "rename" | "dup" | "snapshot_take" =>
+  -- Struct construction concatenates the operand cells in order. With
+  -- exactly one nonempty operand this is the identical contiguous value,
+  -- with no AP advance. The signature and all zero widths are checked
+  -- before placement. Never combine positions of distinct stack pushes.
+  | "rename" | "dup" | "snapshot_take" | "struct_construct" =>
     let [x] := xs | return keep
     let some i := s.slots[x]? | return keep
     return { keep with slots := ys.foldl (fun m v => m.insert v i) keep.slots }
   | "enable_ap_tracking" | "disable_ap_tracking" | "drop" | "alloc_local" | "store_local"
-  | "const_as_immediate" | "struct_construct" | "enum_init" => return keep
+  | "const_as_immediate" | "enum_init" => return keep
   -- No other AP change or result position is assumed. A later explicit
   -- store can always start a new suffix independent of older cells.
   | _ => return {}

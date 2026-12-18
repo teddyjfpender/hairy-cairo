@@ -505,4 +505,75 @@ theorem backward {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : N
     · rw [consume_related, assign_related]
       exact outer g
 
+/-- A finite Lowered execution prefix that attempts to apply a primitive
+outside its semantic domain. A panic result is an ordinary return, never
+one of these counterexamples. Failure may occur in any recursive frame. -/
+inductive IllTyped (code : Code) (h : RunContext) : Scope → Point → Store → Prop where
+  /-- The current primitive observes an inadmissible tuple. -/
+  | here {g : Scope} {i : Point} {s : Store} {sem : ExecSem} {args : List Binder}
+      {edges : List (Point × List Binder)} {ins : List Refine.Value} :
+      code g i = some (.apply sem args edges) → read s args = some ins →
+      ¬ (sem h).pre ins → IllTyped code h g i s
+  /-- Follow a valid operation and one branch to the failure. -/
+  | apply {g : Scope} {i : Point} {s : Store} {sem : ExecSem} {args : List Binder}
+      {edges : List (Point × List Binder)} {b : Nat} {ins outs : List Refine.Value}
+      {dst : Point} {xs : List Binder} :
+      code g i = some (.apply sem args edges) → read s args = some ins →
+      (sem h).pre ins → (sem h).rel b ins outs → edges[b]? = some (dst,xs) →
+      outs.length = xs.length → IllTyped code h g dst (assign (consume s args) xs outs) →
+      IllTyped code h g i s
+  /-- The failing invocation is inside the called function. -/
+  | callIn {g k : Scope} {i entry next : Point} {s : Store} {ps args xs : List Binder}
+      {ins : List Refine.Value} :
+      code g i = some (.call k entry ps args xs next) → read s args = some ins →
+      IllTyped code h k entry (parameters ps ins) → IllTyped code h g i s
+  /-- The callee returns successfully and execution later reaches the failure. -/
+  | callRet {g k : Scope} {i entry next : Point} {s : Store} {ps args xs : List Binder}
+      {ins outs : List Refine.Value} :
+      code g i = some (.call k entry ps args xs next) → read s args = some ins →
+      Returns code h k entry (parameters ps ins) outs → outs.length = xs.length →
+      IllTyped code h g next (assign (consume s args) xs outs) → IllTyped code h g i s
+
+/-- The same simulation that transports returns also transports reachable
+precondition violations. It needs no argument validity or preservation
+invariant, including for callees. -/
+theorem backward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Nat}
+    {v : Env Refine.Value} (bad : Refine.IllTyped p h i v) (g : Scope) :
+    IllTyped (resolve l p) h g (l.point i) (related g v) := by
+  induction bad generalizing g with
+  | @here i v sem args edges ins code got invalid =>
+    refine IllTyped.here (sem := sem) (args := names g args)
+      (edges := edges.map fun e => (l.point e.1,names g e.2)) (ins := ins) ?_ ?_ invalid
+    · simp only [resolve, Layout.point, code]
+    · rw [read_related, got]
+  | @invoke i v sem args edges b ins outs dst xs code got pre rel edge len _ ih =>
+    refine IllTyped.apply (sem := sem) (args := names g args)
+      (edges := edges.map fun e => (l.point e.1,names g e.2)) (b := b)
+      (ins := ins) (outs := outs) (dst := l.point dst) (xs := names g xs) ?_ ?_ pre rel ?_ ?_ ?_
+    · simp only [resolve, Layout.point, code]
+    · rw [read_related, got]
+    · simp [List.getElem?_map, edge]
+    · simpa [names] using len
+    · rw [consume_related, assign_related]
+      exact ih g
+  | @callIn i v entry ps args xs ins code got _ ih =>
+    refine IllTyped.callIn (k := l.scope entry) (entry := l.point entry) (next := l.point (i+1))
+      (ps := names (l.scope entry) ps) (args := names g args) (xs := names g xs)
+      (ins := ins) ?_ ?_ ?_
+    · simp only [resolve, Layout.point, code]
+    · rw [read_related, got]
+    · rw [parameters_related]
+      exact ih _
+  | @callRet i v entry ps args xs ins outs code got run len _ ih =>
+    refine IllTyped.callRet (k := l.scope entry) (entry := l.point entry) (next := l.point (i+1))
+      (ps := names (l.scope entry) ps) (args := names g args) (xs := names g xs)
+      (ins := ins) (outs := outs) ?_ ?_ ?_ ?_ ?_
+    · simp only [resolve, Layout.point, code]
+    · rw [read_related, got]
+    · rw [parameters_related]
+      exact backward run _
+    · simpa [names] using len
+    · rw [consume_related, assign_related]
+      exact ih g
+
 end HairyCairoSpec.Core.Lir
