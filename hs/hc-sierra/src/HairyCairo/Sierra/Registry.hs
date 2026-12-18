@@ -109,6 +109,7 @@ data CoreType
   | TyUninitialized !TypeId
   | TyBox !TypeId
   | TyArray !TypeId
+  | TyIntRange !TypeId
   | TyStruct ![TypeId]
   | TyEnum ![TypeId]
   | TyConst !TypeId ![GenericArg]
@@ -235,6 +236,20 @@ data Kind
   | KCheatcode !Integer
   | KCircuit !C.CircuitOp
   | KU256Inv
+  | KBoolAnd
+  | KBoolXor
+  | KBoolOr
+  | KStructBoxed ![TypeId]
+  | KArrayPopConsume !TypeId
+  | KUnspentGas
+  | KReserveGas
+  | KUtilizeGas
+  | KDebugPrint
+  | KTrace !Integer
+  | KUnsafePanic
+  | KEnumBoxed ![TypeId]
+  | KRangeNew
+  | KRangePop
   | KWideTryFromFelt !Int
   | KEcTryNew
   | KEcUnwrap
@@ -244,7 +259,7 @@ data Kind
   | KSyscall !String ![Int] ![Int] !Int
   -- ^ Upstream @build_syscalls@: the selector, the input sizes and the success output sizes; and
   -- the @arg_size@ of its @syscall_cost@.
-  | KArrayMultiPopFront !Int
+  | KArrayMultiPop !Int !Bool
   -- ^ The popped size.
   | KU128ByteReverse
   | KDictNew
@@ -346,6 +361,13 @@ supportedGenericLibfuncs =
     , "get_circuit_output", "try_into_circuit_modulus", "circuit_failure_guarantee_verify"
     , "into_u96_guarantee", "u96_guarantee_verify", "u96_limbs_less_than_guarantee_verify"
     , "u96_limbs_less_than_guarantee_verify_v2", "u96_single_limb_less_than_guarantee_verify"
+    , "bool_and_impl", "bool_or_impl", "bool_xor_impl"
+    , "bool_to_felt252", "squashed_felt252_dict_entries", "struct_boxed_deconstruct"
+    , "array_pop_front_consume", "array_snapshot_multi_pop_back"
+    , "get_available_gas", "get_unspent_gas", "gas_reserve_create"
+    , "gas_reserve_utilize", "print", "trace"
+    , "unsafe_panic"
+    , "enum_boxed_match", "int_range_try_new", "int_range_pop_front"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -441,7 +463,7 @@ sintWidths = [8, 16, 32, 64, 128]
 
 builtinTypes :: [String]
 builtinTypes =
-  [ "RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "GasBuiltin"
+  [ "RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "GasBuiltin", "GasReserve"
   , "BuiltinCosts", "SegmentArena", "System", "AddMod", "MulMod"
   , "ContractAddress", "ClassHash", "StorageBaseAddress", "StorageAddress"
   , "Secp256k1Point", "Secp256r1Point", "Sha512StateHandle"
@@ -489,6 +511,7 @@ coreType name (LongId g args) = case (g, args) of
   ("Uninitialized", [ArgType t]) -> pure (TyUninitialized t)
   ("Box", [ArgType t]) -> pure (TyBox t)
   ("Array", [ArgType t]) -> pure (TyArray t)
+  ("IntRange", [ArgType t]) -> pure (TyIntRange t)
   ("Struct", ArgUserType _ : ms) -> TyStruct <$> traverse member ms
   ("Enum", ArgUserType _ : vs) -> TyEnum <$> traverse member vs
   ("Const", ArgType t : rest) -> pure (TyConst t rest)
@@ -531,6 +554,7 @@ sizeOf known core info = case core of
   TyBox _ -> Just 1
   TyBoundedInt _ _ -> Just 1
   TyArray _ -> Just 2
+  TyIntRange _ -> Just 2
   TyNonZero t -> dep t
   TySnapshot t -> dep t
   TyUninitialized t -> dep t
@@ -777,9 +801,15 @@ specialise layouts r name (LongId g args) =
       "mul" -> Just FMul
       "div" -> Just FDiv
       _ -> Nothing
+    boxedFields t = entry t >>= \e -> case teCore e of
+      TySnapshot inner -> structMembers inner >>= traverse snapshotOf
+      _ -> structMembers t
     structMembers t = entry t >>= \e -> case teCore e of
       TyStruct ms -> pure ms
       _ -> bad "not a struct"
+    boxedVariants t = entry t >>= \e -> case teCore e of
+      TySnapshot inner -> enumVariants inner >>= traverse snapshotOf
+      _ -> enumVariants t
     enumVariants t = entry t >>= \e -> case teCore e of
       TyEnum vs -> pure vs
       _ -> bad "not an enum"
@@ -905,6 +935,34 @@ specialise layouts r name (LongId g args) =
         unless (n > 1) (bad "expected multiple limbs")
         pure (KCircuit (C.CompareLimbs (fromInteger n)))
       "u96_limbs_less_than_guarantee_verify_v2" -> KCircuit . C.CompareAll . fromInteger <$> limbs
+      "bool_and_impl" -> noArgs >> pure KBoolAnd
+      "bool_or_impl" -> noArgs >> pure KBoolOr
+      "bool_xor_impl" -> noArgs >> pure KBoolXor
+      "bool_to_felt252" -> noArgs >> pure KUpcast
+      "squashed_felt252_dict_entries" -> single >> pure KUpcast
+      "struct_boxed_deconstruct" -> single >>= boxedFields >>= pure . KStructBoxed
+      "array_pop_front_consume" -> KArrayPopConsume <$> single
+      "get_available_gas" -> noArgs >> pure KDup
+      "get_unspent_gas" -> noArgs >> pure KUnspentGas
+      "gas_reserve_create" -> noArgs >> pure KReserveGas
+      "gas_reserve_utilize" -> noArgs >> pure KUtilizeGas
+      "print" -> noArgs >> pure KDebugPrint
+      "unsafe_panic" -> noArgs >> pure KUnsafePanic
+      "trace" -> case args of
+        [ArgValue flag] -> pure (KTrace flag)
+        _ -> bad "expected one trace flag"
+      "enum_boxed_match" -> KEnumBoxed <$> (single >>= boxedVariants)
+      op | op == "int_range_try_new" || op == "int_range_pop_front" -> do
+        t <- single
+        e <- entry t
+        case teCore e of
+          TyUint _ -> pure ()
+          TySint _ -> pure ()
+          TyBoundedInt _ _ -> pure ()
+          _ -> bad "expected an integer range"
+        width <- rangeSize <$> rangeOfType t
+        if op == "int_range_pop_front" then pure KRangePop else
+          if width <= u128Bound then pure KRangeNew else bad "integer range exceeds 128 bits"
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -973,10 +1031,12 @@ specialise layouts r name (LongId g args) =
       -- @build_identity@, no cost, no ap change: the same as an integer's @to_felt252@.
       "sha256_state_handle_init" -> noArgs >> pure KUintToFelt
       "sha256_state_handle_digest" -> noArgs >> pure KUintToFelt
-      "array_snapshot_multi_pop_front" -> do
+      n | n == "array_snapshot_multi_pop_front" || n == "array_snapshot_multi_pop_back" -> do
         popped <- single
         _ <- fixedArrayElem popped
-        maybe (bad "unsized popped type") (pure . KArrayMultiPopFront) (typeSize r popped)
+        case typeSize r popped of
+          Just count | count > 0 -> pure (KArrayMultiPop count (n == "array_snapshot_multi_pop_back"))
+          _ -> bad "empty or unsized popped type"
       "u128_byte_reverse" -> noArgs >> pure KU128ByteReverse
       "felt252_dict_new" -> single >> pure KDictNew
       "felt252_dict_squash" -> single >> pure KDictSquash
@@ -1312,7 +1372,7 @@ specialise layouts r name (LongId g args) =
         h <- concrete "Sha256StateHandle" []
         st <- u32FixedArrayBox 8
         pure (nonBranch [h] [OutVar st (Deferred DGeneric)] (SApKnown False))
-      "array_snapshot_multi_pop_front" -> do
+      n | n == "array_snapshot_multi_pop_front" || n == "array_snapshot_multi_pop_back" -> do
         popped <- single
         t <- fixedArrayElem popped
         rc <- rangeCheck
@@ -1321,7 +1381,7 @@ specialise layouts r name (LongId g args) =
         pure
           ( Signature
               [rc, sa]
-              [ BranchSig [builtinOut rc, OutVar sa SimpleDerefs, OutVar bx (PartialParam 1)] (SApKnown False)
+              [ BranchSig [builtinOut rc, OutVar sa SimpleDerefs, OutVar bx (if n == "array_snapshot_multi_pop_back" then NewTempVar 0 else PartialParam 1)] (SApKnown False)
               , BranchSig [builtinOut rc, OutVar sa (SameAsParam 1)] (SApKnown False)
               ]
               (Just 0)
@@ -1542,6 +1602,75 @@ specialise layouts r name (LongId g args) =
         let branch outputs k = BranchSig
               (builtinOut rc : outputs <> replicate k (OutVar token SimpleDerefs)) (SApKnown False)
         pure (Signature [rc, u, n] [branch [OutVar n SimpleDerefs] 8, branch [] 2] (Just 0))
+      bop | bop == "bool_and_impl" || bop == "bool_or_impl" || bop == "bool_xor_impl" -> do
+        b <- boolTy
+        pure (nonBranch [b,b] [OutVar b (Deferred DGeneric)] (SApKnown (bop == "bool_and_impl")))
+      "bool_to_felt252" -> castSig <$> boolTy <*> felt
+      "squashed_felt252_dict_entries" -> do
+        t <- single
+        dict <- concrete "SquashedFelt252Dict" [ArgType t]
+        f <- felt
+        triple <- concrete "Struct" [ArgUserType tupleUserType, ArgType f, ArgType t, ArgType t]
+        castSig dict <$> arrayOf triple
+      "struct_boxed_deconstruct" -> do
+        t <- single
+        boxed <- boxOf t
+        fields <- boxedFields t
+        sizes <- traverse zero fields
+        boxes <- traverse boxOf fields
+        let field b atBase = OutVar b (if atBase then SameAsParam 0 else Deferred DAddConst)
+        pure (nonBranch [boxed] (zipWith field boxes (scanl (&&) True sizes)) (SApKnown True))
+      "array_pop_front_consume" -> do
+        t <- single
+        a <- arrayOf t
+        bx <- boxOf t
+        pure (Signature [a]
+          [ BranchSig [OutVar a (Deferred DAddConst), OutVar bx (PartialParam 0)] (SApKnown False)
+          , BranchSig [] (SApKnown False)
+          ] (Just 0))
+      query | query == "get_available_gas" || query == "get_unspent_gas" -> do
+        counter <- gasTy
+        u <- u128Ty
+        let counterOnly = query == "get_available_gas"
+        pure (nonBranch [counter] [OutVar counter (SameAsParam 0),
+          OutVar u (if counterOnly then SameAsParam 0 else Deferred DGeneric)] (SApKnown counterOnly))
+      "gas_reserve_create" -> do
+        rc <- rangeCheck
+        counter <- gasTy
+        u <- u128Ty
+        reserve <- concrete "GasReserve" []
+        pure (Signature [rc,counter,u]
+          [ BranchSig [builtinOut rc,OutVar counter (NewTempVar 0),OutVar reserve (SameAsParam 2)] (SApKnown False)
+          , BranchSig [builtinOut rc,OutVar counter (SameAsParam 1)] (SApKnown False)
+          ] (Just 0))
+      "gas_reserve_utilize" -> do
+        counter <- gasTy
+        reserve <- concrete "GasReserve" []
+        pure (nonBranch [counter,reserve] [OutVar counter (Deferred DGeneric)] (SApKnown True))
+      "print" -> do
+        a <- felt >>= arrayOf
+        pure (nonBranch [a] [] (SApKnown True))
+      "trace" -> pure (nonBranch [] [] (SApKnown False))
+      "unsafe_panic" -> pure (Signature [] [] Nothing)
+      "enum_boxed_match" -> do
+        e <- single
+        ptr <- boxOf e
+        fields <- boxedVariants e >>= traverse boxOf
+        let branch ty = BranchSig [OutVar ty (Deferred DAddConst)] (SApKnown (length fields <= 1))
+        pure (Signature [ptr] (map branch fields) (if null fields then Nothing else Just 0))
+      "int_range_try_new" -> do
+        t <- single
+        rc <- rangeCheck
+        interval <- concrete "IntRange" [ArgType t]
+        let branch = BranchSig [builtinOut rc,OutVar interval SimpleDerefs] (SApKnown False)
+        pure (Signature [rc,t,t] [branch,branch] (Just 0))
+      "int_range_pop_front" -> do
+        t <- single
+        interval <- concrete "IntRange" [ArgType t]
+        pure (Signature [interval]
+          [ BranchSig [] (SApKnown False)
+          , BranchSig [OutVar interval (Deferred DAddConst), OutVar t (PartialParam 0)] (SApKnown False)
+          ] (Just 0))
       "bytes31_to_felt252" -> castSig <$> concrete "bytes31" [] <*> felt
       "bytes31_try_from_felt252" -> concrete "bytes31" [] >>= tryFeltSig
       _ | Just b <- sintWidth -> do

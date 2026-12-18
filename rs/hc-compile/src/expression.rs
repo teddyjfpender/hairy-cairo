@@ -128,7 +128,7 @@ impl CellExpr {
     }
 
     /// `[c]` or `[c] + k` (k an `i32`) as a base cell and offset.
-    fn to_deref_with_offset(&self) -> Option<(CellRef, i64)> {
+    pub(crate) fn to_deref_with_offset(&self) -> Option<(CellRef, i64)> {
         match self {
             Self::Deref(c) => Some((*c, 0)),
             Self::BinOp(CellOperator::Add, c, DerefOrImm::Imm(k)) => {

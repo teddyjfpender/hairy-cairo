@@ -93,6 +93,7 @@ data BranchCost
   | BCWithdraw !Bool !Bool
   -- ^ Success, with a builtin cost table.
   | BCRedeposit
+  | BCUnspent
   deriving stock (Eq, Show)
 
 regular :: ConstCost -> BranchCost
@@ -162,7 +163,7 @@ libfuncCosts reg lf = case lfKind lf of
   KEcUnwrap -> zero
   -- Upstream @syscall_cost@: @SYSTEM_CALL_STEPS + 5 + arg_size@ on both branches.
   KSyscall _ _ _ argSize -> let c = regular (steps (100 + 5 + argSize)) in pure [c, c]
-  KArrayMultiPopFront _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
+  KArrayMultiPop _ _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
   KU128ByteReverse -> pure [builtin TBitwise 4 (steps 24)]
   -- Upstream @core_libfunc_cost_base@ with @SEGMENT_ARENA_ALLOCATION_COST@ (8 steps),
   -- @DICT_SQUASH_FIXED_COST@ (57 steps, 3 range checks) and @DICT_SQUASH_UNIQUE_KEY_COST@ (46
@@ -255,6 +256,24 @@ libfuncCosts reg lf = case lfKind lf of
   KSpanFromTuple _ -> zero
   KTupleFromSpan _ -> pure [regular (steps 3), regular (steps 3)]
   KU256Inv -> pure [regular (rcs 40 9), regular (rcs 25 7)]
+  KBoolAnd -> zero
+  KBoolOr -> pure [regular (steps 2)]
+  KBoolXor -> pure [regular (steps 1)]
+  KStructBoxed _ -> zero
+  KArrayPopConsume _ -> pure [regular (steps 2), regular (steps 3)]
+  KUnspentGas -> pure [BCUnspent]
+  KReserveGas -> pure [regular (rcs 3 1), regular (rcs 5 1)]
+  KUtilizeGas -> zero
+  KDebugPrint -> pure [regular (steps 1)]
+  KTrace _ -> pure [regular (steps 1)]
+  KUnsafePanic -> pure []
+  KEnumBoxed fields -> pure $ case length fields of
+    0 -> []
+    1 -> [regular mempty]
+    2 -> replicate 2 (regular (steps 2))
+    n -> regular (steps 2) : replicate (n - 1) (regular (steps 3))
+  KRangeNew -> pure [regular (rcs 3 1),regular (rcs 5 1)]
+  KRangePop -> pure (replicate 2 (regular (steps 2)))
   KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
   where
     zero = pure [regular mempty]
@@ -346,6 +365,7 @@ postContext apVar pre = Context full withdrawal requirement
                  in Post (if ap == 0 then 0 else constCostValue (ConstCost 1 ap 0 0))
               BCFunction c entry -> addC (walletAt entry) (Post (constCostValue c))
               BCWithdraw False table -> withdrawCost idx False table
+              BCUnspent -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
               BCRedeposit -> Post (constCostValue (steps (costComputationSteps False (usage idx))))
          in addC cost (walletAt target)
 
@@ -476,6 +496,7 @@ computeCosts prog reg ctx toMap = do
                     (\m' (tok, amount) -> insertNew (i, tok) (max amount 0) m' >>= insertNew (t, tok) (max (negate amount) 0))
                     m
                     (cxFullCost ctx w)
+                BCUnspent -> foldM (\m' (tok, amount) -> insertNew (i, tok) amount m') m (cxFullCost ctx wallet)
                 BCRedeposit -> foldM (\m' (tok, amount) -> insertNew (i, tok) amount m') m (cxFullCost ctx (subC wallet req))
                 _
                   | length bcs > 1 -> foldM (\m' (tok, amount) -> insertNew (t, tok) amount m') m (cxFullCost ctx (subC wallet req))

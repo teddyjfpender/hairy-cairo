@@ -78,7 +78,7 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KEcTryNew -> known [6, 6]
   KEcUnwrap -> one 0
   KSyscall {} -> known [2, 2]
-  KArrayMultiPopFront _ -> known [3, 3]
+  KArrayMultiPop _ _ -> known [3, 3]
   KU128ByteReverse -> one 16
   KDictNew -> one 6
   KDictSquash -> Right [LUnknown]
@@ -163,6 +163,20 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KSpanFromTuple _ -> one 0
   KTupleFromSpan _ -> known [2, 2]
   KU256Inv -> known [46, 14]
+  KBoolAnd -> one 0
+  KBoolOr -> one 2
+  KBoolXor -> one 1
+  KStructBoxed _ -> one 0
+  KArrayPopConsume _ -> known [1,1]
+  KUnspentGas -> one (costComputationSteps False usage)
+  KReserveGas -> known [2,3]
+  KUtilizeGas -> one 0
+  KDebugPrint -> one 0
+  KTrace _ -> one 0
+  KUnsafePanic -> known []
+  KEnumBoxed fields -> known (replicate (length fields) (if length fields > 1 then 1 else 0))
+  KRangeNew -> known [2,3]
+  KRangePop -> known [1,1]
   KWideTryFromFelt _ -> known [5, 6]
   where
     sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)

@@ -132,6 +132,8 @@ pub enum CoreType {
     Box,
     /// `Array<T>`.
     Array,
+    /// A checked pair of integers.
+    IntRange,
     /// `Struct<ut, members…>`.
     Struct(Vec<TypeId>),
     /// `Enum<ut, variants…>`.
@@ -341,6 +343,29 @@ pub enum Kind {
     Cheatcode(BigInt),
     /// Modular inversion with eight or two multiplication guarantees.
     U256Inv,
+    /// Products, differences and sums over boolean discriminants.
+    BoolAnd,
+    BoolXor,
+    BoolOr,
+    /// Component pointers, parameterized by unboxed field types.
+    StructBoxed(Vec<TypeId>),
+    /// A linear pop discards an empty array.
+    ArrayPopConsume(TypeId),
+    /// Read the counter plus the remaining local wallet.
+    UnspentGas,
+    /// Move gas into and out of a linear reserve.
+    ReserveGas,
+    UtilizeGas,
+    /// Observable debugging operations.
+    DebugPrint,
+    Trace(BigInt),
+    /// A terminal branch with a deliberately unsatisfiable constraint.
+    UnsafePanic,
+    /// Boxed match, with variants in tag order.
+    EnumBoxed(Vec<TypeId>),
+    /// Construct and step a checked integer range.
+    RangeNew,
+    RangePop,
     /// Wide unsigned targets: bytes31, Starknet addresses and class hashes.
     WideTryFromFelt(u32),
     /// `u{8,16,32,64,128}_sqrt`.
@@ -366,7 +391,7 @@ pub enum Kind {
     /// `arg_size` of its `syscall_cost`.
     Syscall(&'static str, Vec<usize>, Vec<usize>, i64),
     /// `array_snapshot_multi_pop_front`: the popped size.
-    ArrayMultiPopFront(usize),
+    ArrayMultiPop(usize, bool),
     /// `u128_byte_reverse`.
     U128ByteReverse,
     /// `felt252_dict_new<T>`.
@@ -524,6 +549,24 @@ const FIXED: &[&str] = &[
     "tuple_from_span",
     "cheatcode",
     "u256_guarantee_inv_mod_n",
+    "bool_and_impl",
+    "bool_or_impl",
+    "bool_xor_impl",
+    "bool_to_felt252",
+    "squashed_felt252_dict_entries",
+    "struct_boxed_deconstruct",
+    "array_pop_front_consume",
+    "array_snapshot_multi_pop_back",
+    "get_available_gas",
+    "get_unspent_gas",
+    "gas_reserve_create",
+    "gas_reserve_utilize",
+    "print",
+    "trace",
+    "unsafe_panic",
+    "enum_boxed_match",
+    "int_range_try_new",
+    "int_range_pop_front",
     "felt252_add",
     "felt252_sub",
     "felt252_mul",
@@ -787,7 +830,7 @@ pub fn div_rem_algorithm(lhs: &Range, rhs: &Range) -> Option<DivRemAlgorithm> {
         .then_some(DivRemAlgorithm::KnownSmallLhs(root))
 }
 
-const BUILTIN_TYPES: [&str; 19] = [
+const BUILTIN_TYPES: [&str; 20] = [
     "RangeCheck",
     "RangeCheck96",
     "Bitwise",
@@ -795,6 +838,7 @@ const BUILTIN_TYPES: [&str; 19] = [
     "Poseidon",
     "EcOp",
     "GasBuiltin",
+    "GasReserve",
     "BuiltinCosts",
     "SegmentArena",
     "System",
@@ -858,6 +902,7 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("Uninitialized", [Type(t)]) => CoreType::Uninitialized(*t),
         ("Box", [Type(_)]) => CoreType::Box,
         ("Array", [Type(_)]) => CoreType::Array,
+        ("IntRange", [Type(_)]) => CoreType::IntRange,
         ("Struct", [UserType(_), ms @ ..]) => {
             CoreType::Struct(ms.iter().map(member).collect::<Result<_, _>>()?)
         }
@@ -899,7 +944,10 @@ fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo)
         | CoreType::Nullable(_)
         | CoreType::Sha256StateHandle
         | CoreType::Felt252Dict => Some(1),
-        CoreType::Array | CoreType::EcPoint | CoreType::SquashedFelt252Dict => Some(2),
+        CoreType::Array
+        | CoreType::IntRange
+        | CoreType::EcPoint
+        | CoreType::SquashedFelt252Dict => Some(2),
         CoreType::EcState => Some(3),
         CoreType::NonZero(t) | CoreType::Snapshot(t) | CoreType::Uninitialized(t) => dep(t),
         CoreType::U128MulGuarantee => Some(4),
@@ -1248,10 +1296,28 @@ impl Specializer<'_> {
         })
     }
 
+    fn boxed_fields(&self, t: TypeId) -> Spec<Vec<TypeId>> {
+        match self.entry(t)?.core {
+            CoreType::Snapshot(inner) => {
+                self.struct_members(inner)?.into_iter().map(|ty| self.snapshot_of(ty)).collect()
+            }
+            _ => self.struct_members(t),
+        }
+    }
+
     fn struct_members(&self, t: TypeId) -> Spec<Vec<TypeId>> {
         match &self.entry(t)?.core {
             CoreType::Struct(ms) => Ok(ms.clone()),
             _ => self.bad("not a struct"),
+        }
+    }
+
+    fn boxed_variants(&self, t: TypeId) -> Spec<Vec<TypeId>> {
+        match self.entry(t)?.core {
+            CoreType::Snapshot(inner) => {
+                self.enum_variants(inner)?.into_iter().map(|ty| self.snapshot_of(ty)).collect()
+            }
+            _ => self.enum_variants(t),
         }
     }
 
@@ -1405,6 +1471,55 @@ impl Specializer<'_> {
             "u256_guarantee_inv_mod_n" => {
                 self.no_args()?;
                 Kind::U256Inv
+            }
+            "bool_and_impl" | "bool_or_impl" | "bool_xor_impl" | "bool_to_felt252" => {
+                self.no_args()?;
+                match g {
+                    "bool_and_impl" => Kind::BoolAnd,
+                    "bool_or_impl" => Kind::BoolOr,
+                    "bool_xor_impl" => Kind::BoolXor,
+                    _ => Kind::Upcast,
+                }
+            }
+            "squashed_felt252_dict_entries" => {
+                self.single()?;
+                Kind::Upcast
+            }
+            "struct_boxed_deconstruct" => Kind::StructBoxed(self.boxed_fields(self.single()?)?),
+            "array_pop_front_consume" => Kind::ArrayPopConsume(self.single()?),
+            "get_available_gas"
+            | "get_unspent_gas"
+            | "gas_reserve_create"
+            | "gas_reserve_utilize"
+            | "print"
+            | "unsafe_panic" => {
+                self.no_args()?;
+                match g {
+                    "get_available_gas" => Kind::Dup,
+                    "get_unspent_gas" => Kind::UnspentGas,
+                    "gas_reserve_create" => Kind::ReserveGas,
+                    "gas_reserve_utilize" => Kind::UtilizeGas,
+                    "print" => Kind::DebugPrint,
+                    _ => Kind::UnsafePanic,
+                }
+            }
+            "trace" => Kind::Trace(self.value()?),
+            "enum_boxed_match" => Kind::EnumBoxed(self.boxed_variants(self.single()?)?),
+            "int_range_try_new" | "int_range_pop_front" => {
+                let t = self.single()?;
+                if !matches!(
+                    self.entry(t)?.core,
+                    CoreType::Uint(_) | CoreType::Sint(_) | CoreType::BoundedInt(..)
+                ) {
+                    return self.bad("expected an integer range");
+                }
+                if g == "int_range_pop_front" {
+                    Kind::RangePop
+                } else if self.range_of_type(t)?.size() <= u128_bound() {
+                    Kind::RangeNew
+                } else {
+                    return self.bad("integer range exceeds 128 bits");
+                }
             }
             "felt252_const" => Kind::FeltConst(self.value()?),
             "felt252_is_zero" => {
@@ -1562,12 +1677,12 @@ impl Specializer<'_> {
                     _ => Kind::DictEntryFinalize,
                 }
             }
-            "array_snapshot_multi_pop_front" => {
+            "array_snapshot_multi_pop_front" | "array_snapshot_multi_pop_back" => {
                 let popped = self.single()?;
                 self.fixed_array_elem(popped)?;
                 match self.r.type_size(popped) {
-                    Some(n) => Kind::ArrayMultiPopFront(n),
-                    None => return self.bad("unsized popped type"),
+                    Some(n) if n > 0 => Kind::ArrayMultiPop(n, g.ends_with("_back")),
+                    _ => return self.bad("empty or unsized popped type"),
                 }
             }
             "alloc_local" => Kind::AllocLocal(self.single()?),
@@ -2021,7 +2136,7 @@ impl Specializer<'_> {
                 let r = if i.zero_sized { ZeroSized } else { NewLocalVar };
                 non_branch(vec![u, t], vec![out(t, r)], Known(true))
             }
-            "finalize_locals" => non_branch(vec![], vec![], Known(false)),
+            "finalize_locals" | "trace" => non_branch(vec![], vec![], Known(false)),
             "bounded_int_add" | "bounded_int_sub" => {
                 let (lhs, rhs, lr, rr) = self.bounded_args()?;
                 let (lo, hi) = if g == "bounded_int_add" {
@@ -2411,6 +2526,132 @@ impl Specializer<'_> {
                     fallthrough: Some(0),
                 }
             }
+            "bool_and_impl" | "bool_or_impl" | "bool_xor_impl" => {
+                let b = self.bool_ty()?;
+                non_branch(vec![b, b], vec![out(b, Deferred)], Known(g == "bool_and_impl"))
+            }
+            "bool_to_felt252" => cast_sig(self.bool_ty()?, self.felt()?),
+            "squashed_felt252_dict_entries" => {
+                let t = self.single()?;
+                let dict = self.concrete("SquashedFelt252Dict", vec![GenericArg::Type(t)])?;
+                let triple = self.concrete(
+                    "Struct",
+                    vec![
+                        tuple_user_type(),
+                        GenericArg::Type(self.felt()?),
+                        GenericArg::Type(t),
+                        GenericArg::Type(t),
+                    ],
+                )?;
+                cast_sig(dict, self.array_of(triple)?)
+            }
+            "struct_boxed_deconstruct" => {
+                let t = self.single()?;
+                let mut at_base = true;
+                let mut outputs = Vec::new();
+                for field in self.boxed_fields(t)? {
+                    let info = if at_base { SameAsParam(0) } else { Deferred };
+                    outputs.push(out(self.box_of(field)?, info));
+                    at_base &= self.zero(field)?;
+                }
+                non_branch(vec![self.box_of(t)?], outputs, Known(true))
+            }
+            "array_pop_front_consume" => {
+                let t = self.single()?;
+                let mut sig = pop_sig(self.array_of(t)?, self.box_of(t)?, PartialParam(0));
+                sig.branches[1].vars.clear();
+                sig
+            }
+            "get_available_gas" | "get_unspent_gas" => {
+                let gas = self.concrete("GasBuiltin", vec![])?;
+                let u128_ty = self.uint_of(UintWidth::U128)?;
+                let counter_only = g == "get_available_gas";
+                non_branch(
+                    vec![gas],
+                    vec![
+                        out(gas, SameAsParam(0)),
+                        out(u128_ty, if counter_only { SameAsParam(0) } else { Deferred }),
+                    ],
+                    Known(counter_only),
+                )
+            }
+            "gas_reserve_create" => {
+                let rc = self.range_check()?;
+                let gas = self.concrete("GasBuiltin", vec![])?;
+                let reserve = self.concrete("GasReserve", vec![])?;
+                Signature {
+                    params: vec![rc, gas, self.uint_of(UintWidth::U128)?],
+                    branches: vec![
+                        BranchSig {
+                            vars: vec![
+                                out(rc, Deferred),
+                                out(gas, NewTempVar(0)),
+                                out(reserve, SameAsParam(2)),
+                            ],
+                            ap_change: Known(false),
+                        },
+                        BranchSig {
+                            vars: vec![out(rc, Deferred), out(gas, SameAsParam(1))],
+                            ap_change: Known(false),
+                        },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
+            "gas_reserve_utilize" => {
+                let gas = self.concrete("GasBuiltin", vec![])?;
+                non_branch(
+                    vec![gas, self.concrete("GasReserve", vec![])?],
+                    vec![out(gas, Deferred)],
+                    Known(true),
+                )
+            }
+            "print" => non_branch(vec![self.array_of(self.felt()?)?], vec![], Known(true)),
+            "unsafe_panic" => Signature { params: vec![], branches: vec![], fallthrough: None },
+            "enum_boxed_match" => {
+                let t = self.single()?;
+                let fields = self.boxed_variants(t)?;
+                let n = fields.len();
+                let branches = fields
+                    .into_iter()
+                    .map(|f| {
+                        Ok(BranchSig {
+                            vars: vec![out(self.box_of(f)?, Deferred)],
+                            ap_change: Known(n <= 1),
+                        })
+                    })
+                    .collect::<Spec<Vec<_>>>()?;
+                Signature {
+                    params: vec![self.box_of(t)?],
+                    branches,
+                    fallthrough: (n > 0).then_some(0),
+                }
+            }
+            "int_range_try_new" => {
+                let t = self.single()?;
+                let rc = self.range_check()?;
+                let range = self.concrete("IntRange", vec![GenericArg::Type(t)])?;
+                let case = BranchSig {
+                    vars: vec![out(rc, Deferred), out(range, SimpleDerefs)],
+                    ap_change: Known(false),
+                };
+                Signature { params: vec![rc, t, t], branches: vec![case; 2], fallthrough: Some(0) }
+            }
+            "int_range_pop_front" => {
+                let t = self.single()?;
+                let range = self.concrete("IntRange", vec![GenericArg::Type(t)])?;
+                Signature {
+                    params: vec![range],
+                    branches: vec![
+                        BranchSig { vars: vec![], ap_change: Known(false) },
+                        BranchSig {
+                            vars: vec![out(range, Deferred), out(t, PartialParam(0))],
+                            ap_change: Known(false),
+                        },
+                    ],
+                    fallthrough: Some(0),
+                }
+            }
             "bytes31_to_felt252" => cast_sig(self.concrete("bytes31", vec![])?, self.felt()?),
             "u256_is_zero" => self.is_zero_sig(self.u256()?)?,
             "u256_sqrt" => {
@@ -2489,7 +2730,7 @@ impl Specializer<'_> {
                 let st = self.fixed_array_box(UintWidth::U32, 8)?;
                 non_branch(vec![h], vec![out(st, Deferred)], Known(false))
             }
-            "array_snapshot_multi_pop_front" => {
+            "array_snapshot_multi_pop_front" | "array_snapshot_multi_pop_back" => {
                 let popped = self.single()?;
                 let t = self.fixed_array_elem(popped)?;
                 let rc = self.range_check()?;
@@ -2502,7 +2743,14 @@ impl Specializer<'_> {
                             vars: vec![
                                 out(rc, Deferred),
                                 out(sa, SimpleDerefs),
-                                out(bx, PartialParam(1)),
+                                out(
+                                    bx,
+                                    if g.ends_with("_back") {
+                                        NewTempVar(0)
+                                    } else {
+                                        PartialParam(1)
+                                    },
+                                ),
                             ],
                             ap_change: Known(false),
                         },

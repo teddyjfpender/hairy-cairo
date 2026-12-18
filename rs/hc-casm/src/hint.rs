@@ -120,7 +120,9 @@ impl Hint {
             })
             .chain(self.outputs.iter().map(|(n, c)| format!("{n}: {}", cell_debug(*c))))
             .collect();
-        if STARKNET_HINTS.contains(&self.name) {
+        if self.name == "AddTrace" {
+            format!("External({} {{ {} }})", self.name, fields.join(", "))
+        } else if STARKNET_HINTS.contains(&self.name) {
             format!("Starknet({} {{ {} }})", self.name, fields.join(", "))
         } else {
             format!("Core(Core({} {{ {} }}))", self.name, fields.join(", "))
@@ -135,6 +137,11 @@ impl Hint {
         let outs: Vec<CellRef> = self.output_cells().collect();
         let pair = |a: CellRef, b: CellRef| format!("({}, {})", memory(a), memory(b));
         Some(match (self.name, ins.as_slice(), outs.as_slice()) {
+            ("AddTrace",[flag],[]) => format!("AddTrace {{ flag: {} }}",as_integer(flag)),
+            ("DebugPrint",[start,end],[]) => block(&[
+                format!("curr = {}",as_address(start)),format!("end = {}",as_address(end)),
+                "while curr != end:".into(),"    print(hex(memory[curr]))".into(),"    curr += 1".into(),
+            ]),
             ("EvalCircuit",[na,a,nm,m],[]) => block(&[
                 "from starkware.cairo.lang.builtins.modulo.mod_builtin_runner import ModBuiltinRunner".into(),
                 String::new(),"ModBuiltinRunner.fill_memory(".into(),"        memory=memory,".into(),

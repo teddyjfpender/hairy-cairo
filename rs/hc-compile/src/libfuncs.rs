@@ -119,6 +119,23 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::TupleFromSpan(t) => tuple_from_span(ctx, *t),
         Kind::Cheatcode(sel) => cheatcode(ctx, sel),
         Kind::U256Inv => u256_inverse(ctx),
+        Kind::BoolAnd | Kind::BoolOr | Kind::BoolXor => boolean(ctx),
+        Kind::StructBoxed(fields) => boxed_fields(ctx, fields),
+        Kind::ArrayPopConsume(t) => array_pop(ctx, *t, true),
+        Kind::UnspentGas => redeposit_gas(ctx),
+        Kind::ReserveGas => small_diff(ctx, &u128_bound()),
+        Kind::UtilizeGas => {
+            let cells = singles(ctx, 2)?;
+            let mut b = CasmBuilder::default();
+            let counter = input_deref(&mut b, &cells[0])?;
+            let reserve = input_deref(&mut b, &cells[1])?;
+            let total = b.bin_op(Add, counter, reserve)?;
+            build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![total]], None)])
+        }
+        Kind::DebugPrint | Kind::Trace(_) | Kind::UnsafePanic => diagnostics(ctx),
+        Kind::EnumBoxed(variants) => boxed_enum(ctx, variants),
+        Kind::RangeNew => checked_range(ctx),
+        Kind::RangePop => next_in_range(ctx),
         Kind::WideTryFromFelt(bits) => unsigned_try_from_felt(ctx, *bits),
         Kind::UintSqrt => uint_sqrt(ctx),
         Kind::U256Sqrt => u256_sqrt(ctx),
@@ -130,7 +147,7 @@ pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         Kind::EcStateAddMul => ec_state_add_mul(ctx),
         Kind::EcStateFinalize => ec_state_finalize(ctx),
         Kind::Syscall(selector, ins, outs, _) => syscall(ctx, selector, ins, outs),
-        Kind::ArrayMultiPopFront(popped) => array_multi_pop_front(ctx, *popped),
+        Kind::ArrayMultiPop(popped, back) => array_multi_pop(ctx, *popped, *back),
         Kind::U128ByteReverse => u128_byte_reverse(ctx),
         Kind::DictNew => crate::dict::dict_new(ctx),
         Kind::DictSquash => crate::dict::dict_squash(ctx),
@@ -269,39 +286,115 @@ fn enum_match(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
             .ok_or_else(|| InvocationError::Internal("variant".into()))?;
         outputs.push(vec![inner[start..].to_vec()]);
     }
-    let targets = ctx.inv.branches[1..]
-        .iter()
-        .map(|b| match b.target {
-            BranchTarget::Statement(s) => Ok(s),
-            BranchTarget::Fallthrough => internal("malformed invocation"),
-        })
-        .collect::<Invoked<Vec<usize>>>()?;
-    let zero = || DerefOrImm::Imm(BigInt::zero());
-    if ctx.inv.branches.len() <= 2 {
-        match targets.as_slice() {
-            [] => build(ctx, vec![], vec![], outputs),
-            [t1] => build(
-                ctx,
-                vec![CasmInstr::new(Body::Jnz { condition: selector, target: zero() }, false)],
-                vec![Reloc::statement(0, *t1)],
-                outputs,
-            ),
-            _ => internal("unreachable"),
-        }
-    } else {
-        let mut instrs = vec![CasmInstr::new(
+    enum_dispatch(ctx, selector, vec![], outputs)
+}
+
+fn boxed_enum(ctx: &Ctx<'_>, fields: &[TypeId]) -> Invoked<Compiled> {
+    if fields.is_empty() {
+        return build(ctx, vec![], vec![], vec![]);
+    }
+    let fail = || InvocationError::InvalidArgument("boxed enum address".into());
+    let (base, offset) = singles(ctx, 1)?[0].to_deref_with_offset().ok_or_else(fail)?;
+    let offset = i16::try_from(offset).map_err(|_| fail())?;
+    let sizes = fields.iter().map(|&f| sized(ctx, f)).collect::<Invoked<Vec<_>>>()?;
+    let max = sizes.iter().copied().max().unwrap_or(0);
+    let mut prefix = Vec::new();
+    if sizes.len() > 1 {
+        prefix.push(CasmInstr::new(
+            Body::AssertEq(CellRef::ap(0), ResOperand::DoubleDeref(base, offset)),
+            true,
+        ));
+    }
+    let adjusted = crate::expression::cell_apply_known(prefix.len(), base).ok_or_else(fail)?;
+    let mut outputs = Vec::new();
+    for size in sizes {
+        let padding = i16::try_from(max - size).map_err(|_| fail())?;
+        let k = offset.checked_add(1).and_then(|n| n.checked_add(padding)).ok_or_else(fail)?;
+        outputs.push(vec![vec![crate::expression::add_with_const(adjusted, &BigInt::from(k))]]);
+    }
+    enum_dispatch(ctx, CellRef::ap(-1), prefix, outputs)
+}
+
+// Long matches use the same reverse jump table for inline and boxed values.
+fn enum_dispatch(
+    ctx: &Ctx<'_>,
+    selector: CellRef,
+    mut instructions: Vec<CasmInstr>,
+    outputs: Vec<Vec<Vec<CellExpr>>>,
+) -> Invoked<Compiled> {
+    let mut relocations = Vec::new();
+    let large = ctx.inv.branches.len() > 2;
+    if large {
+        instructions.push(CasmInstr::new(
             Body::Jump { relative: true, target: DerefOrImm::Deref(selector) },
             false,
-        )];
-        instrs.extend(
-            targets
-                .iter()
-                .map(|_| CasmInstr::new(Body::Jump { relative: true, target: zero() }, false)),
-        );
-        let relocs =
-            targets.iter().rev().enumerate().map(|(i, s)| Reloc::statement(i + 1, *s)).collect();
-        build(ctx, instrs, relocs, outputs)
+        ));
     }
+    for branch in ctx.inv.branches.iter().skip(1).rev() {
+        let BranchTarget::Statement(dest) = branch.target else {
+            return internal("unexpected fallthrough");
+        };
+        relocations.push(Reloc::statement(instructions.len(), dest));
+        let target = DerefOrImm::Imm(BigInt::zero());
+        instructions.push(CasmInstr::new(
+            if large {
+                Body::Jump { relative: true, target }
+            } else {
+                Body::Jnz { condition: selector, target }
+            },
+            false,
+        ));
+    }
+    build(ctx, instructions, relocations, outputs)
+}
+
+// An empty or inverted interval is represented by (end, end). In both
+// branches the range check constrains the direction selected by the hint.
+fn checked_range(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let input = singles(ctx, 3)?;
+    let mut b = CasmBuilder::default();
+    let first = input_deref(&mut b, &input[1])?;
+    let last = input_deref(&mut b, &input[2])?;
+    let rc = input_buffer(&mut b, 1, &input[0])?;
+    let distance = temp_op(&mut b, Sub, last, first)?;
+    let bound = b.constant(u128_bound());
+    let valid = b.tempvar();
+    b.hint("TestLessThan", &[("lhs", distance), ("rhs", bound)], &[("dst", valid)])?;
+    b.jump_nz(valid, "Ascending")?;
+    let corrected = temp_op(&mut b, Add, distance, bound)?;
+    b.buffer_write_and_inc(rc, corrected)?;
+    b.jump("Empty")?;
+    b.label("Ascending")?;
+    b.buffer_write_and_inc(rc, distance)?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![vec![rc], vec![first, last]], None),
+            ("Empty", vec![vec![rc], vec![last, last]], Some(non_fallthrough_target(ctx)?)),
+        ],
+    )
+}
+
+fn next_in_range(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = ref_cells(ctx);
+    let [interval] = cells.as_slice() else { return internal("range parameter") };
+    let [lo, hi] = interval.as_slice() else { return internal("range size") };
+    let mut b = CasmBuilder::default();
+    let current = input_deref(&mut b, lo)?;
+    let end = input_deref(&mut b, hi)?;
+    let one = b.constant(1);
+    let next = b.bin_op(Add, current, one)?;
+    let distance = temp_op(&mut b, Sub, end, current)?;
+    b.jump_nz(distance, "Next")?;
+    build_from_casm(
+        ctx,
+        b,
+        vec![
+            ("Fallthrough", vec![], None),
+            ("Next", vec![vec![next, end], vec![current]], Some(non_fallthrough_target(ctx)?)),
+        ],
+    )
 }
 
 fn store_temp(ctx: &Ctx<'_>, t: TypeId) -> Invoked<Compiled> {
@@ -634,6 +727,16 @@ fn small_diff(ctx: &Ctx<'_>, limit: &BigInt) -> Invoked<Compiled> {
     b.jump("Overflow")?;
     b.label("NoOverflow")?;
     b.buffer_write_and_inc(rc, a_minus_b)?;
+    if matches!(ctx.lf.kind, Kind::ReserveGas) {
+        return build_from_casm(
+            ctx,
+            b,
+            vec![
+                ("Fallthrough", vec![vec![rc], vec![a_minus_b], vec![y]], None),
+                ("Overflow", vec![vec![rc], vec![x]], Some(t)),
+            ],
+        );
+    }
     let overflow_res = if *limit == u128_bound() { fixed } else { wrapping };
     build_from_casm(
         ctx,
@@ -1068,8 +1171,9 @@ fn withdraw_given_table(
     ])
 }
 
-/// Upstream `build_calculate_unspent_gas` for `redeposit_gas`.
+/// Upstream `build_calculate_unspent_gas` for queries and redeposits.
 fn redeposit_gas(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let query = matches!(ctx.lf.kind, Kind::UnspentGas);
     let cells = singles(ctx, 1)?;
     if !uses_builtin_tokens(ctx) {
         let c = cells[0].to_deref().ok_or_else(|| {
@@ -1077,7 +1181,9 @@ fn redeposit_gas(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         })?;
         let out =
             crate::expression::add_with_const(c, &BigInt::from(token_usage(ctx, Token::Const)));
-        return build(ctx, vec![], vec![], vec![vec![vec![out]]]);
+        let values =
+            if query { vec![vec![CellExpr::Deref(c)], vec![out]] } else { vec![vec![out]] };
+        return build(ctx, vec![], vec![], vec![values]);
     }
     let (pre, pre_relocs) = cost_table_pre();
     let mut b = CasmBuilder::default();
@@ -1087,7 +1193,8 @@ fn redeposit_gas(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     b.assert_eq(costs, ptr)?;
     let total = total_requested(ctx, &mut b, costs)?;
     let updated = b.bin_op(Add, gas, total)?;
-    build_from_casm_pre(ctx, pre, pre_relocs, b, vec![("Fallthrough", vec![vec![updated]], None)])
+    let values = if query { vec![vec![gas], vec![updated]] } else { vec![vec![updated]] };
+    build_from_casm_pre(ctx, pre, pre_relocs, b, vec![("Fallthrough", values, None)])
 }
 
 fn get_builtin_costs(ctx: &Ctx<'_>) -> Invoked<Compiled> {
@@ -1213,6 +1320,67 @@ fn hades_permutation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         b,
         vec![("Fallthrough", vec![vec![p], vec![r0], vec![r1], vec![r2]], None)],
     )
+}
+
+fn diagnostics(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let mut b = CasmBuilder::default();
+    match &ctx.lf.kind {
+        Kind::Trace(flag) => {
+            let n = b.constant(flag.clone());
+            b.hint("AddTrace", &[("flag", n)], &[])?;
+        }
+        Kind::DebugPrint => {
+            let refs = ref_cells(ctx);
+            let [array] = refs.as_slice() else { return internal("print array") };
+            let [s, e] = array.as_slice() else { return internal("print pointers") };
+            let start = input_buffer(&mut b, 0, s)?;
+            let end = input_buffer(&mut b, 0, e)?;
+            b.hint("DebugPrint", &[("start", start), ("end", end)], &[])?;
+        }
+        Kind::UnsafePanic => {
+            b.fail()?;
+            return build_from_casm(ctx, b, vec![]);
+        }
+        _ => return internal("expected diagnostic"),
+    }
+    b.add_ap(0)?;
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![], None)])
+}
+
+// Boolean values are the two field elements 0 and 1. Keep the last
+// expression deferred so a consumer can combine it with its store.
+fn boolean(ctx: &Ctx<'_>) -> Invoked<Compiled> {
+    let cells = singles(ctx, 2)?;
+    let mut b = CasmBuilder::default();
+    let x = input_deref(&mut b, &cells[0])?;
+    let y = input_deref(&mut b, &cells[1])?;
+    let value = match ctx.lf.kind {
+        Kind::BoolAnd => b.bin_op(Mul, x, y)?,
+        Kind::BoolOr => {
+            let sum = temp_op(&mut b, Add, x, y)?;
+            let product = temp_op(&mut b, Mul, x, y)?;
+            b.bin_op(Sub, sum, product)?
+        }
+        Kind::BoolXor => {
+            let diff = temp_op(&mut b, Sub, x, y)?;
+            b.bin_op(Mul, diff, diff)?
+        }
+        _ => return internal("expected binary boolean operation"),
+    };
+    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![value]], None)])
+}
+
+fn boxed_fields(ctx: &Ctx<'_>, fields: &[TypeId]) -> Invoked<Compiled> {
+    let invalid = || InvocationError::InvalidArgument("boxed struct pointer".into());
+    let (base, offset) = singles(ctx, 1)?[0].to_deref_with_offset().ok_or_else(invalid)?;
+    let mut at = i16::try_from(offset).map_err(|_| invalid())?;
+    let mut refs = Vec::with_capacity(fields.len());
+    for &field in fields {
+        refs.push(vec![crate::expression::add_with_const(base, &BigInt::from(at))]);
+        let size = i16::try_from(sized(ctx, field)?).map_err(|_| invalid())?;
+        at = at.checked_add(size).ok_or_else(invalid)?;
+    }
+    build(ctx, vec![], vec![], vec![refs])
 }
 
 /// Upstream `build_bool_not`.
@@ -1687,10 +1855,15 @@ fn array_pop(ctx: &Ctx<'_>, t: TypeId, front: bool) -> Invoked<Compiled> {
     b.label("NonEmpty")?;
     let size_v = b.constant(size);
     let exits = if front {
+        let empty = if matches!(ctx.lf.kind, Kind::ArrayPopConsume(_)) {
+            vec![]
+        } else {
+            vec![vec![start, end]]
+        };
         let new_start = b.bin_op(Add, start, size_v)?;
         vec![
             ("Fallthrough", vec![vec![new_start, end], vec![start]], None),
-            ("Failure", vec![vec![start, end]], Some(target)),
+            ("Failure", empty, Some(target)),
         ]
     } else {
         let new_end = b.bin_op(Sub, end, size_v)?;
@@ -2360,7 +2533,7 @@ fn ec_state_finalize(ctx: &Ctx<'_>) -> Invoked<Compiled> {
 }
 
 /// Upstream `build_array_snapshot_multi_pop_front` (`array.rs`).
-fn array_multi_pop_front(ctx: &Ctx<'_>, popped: usize) -> Invoked<Compiled> {
+fn array_multi_pop(ctx: &Ctx<'_>, popped: usize, back: bool) -> Invoked<Compiled> {
     let cells = ref_cells(ctx);
     let bad = || {
         InvocationError::InvalidArgument(
@@ -2391,14 +2564,19 @@ fn array_multi_pop_front(ctx: &Ctx<'_>, popped: usize) -> Invoked<Compiled> {
     b.label("HasEnoughElements")?;
     let popped_size = b.constant(popped);
     let rc_v = b.tempvar();
-    let new_start = temp_op(&mut b, Add, start, popped_size)?;
-    b.assert_bin_op(rc_v, Sub, end, new_start)?;
+    let (left, right, item) = if back {
+        let last = temp_op(&mut b, Sub, end, popped_size)?;
+        (start, last, last)
+    } else {
+        (temp_op(&mut b, Add, start, popped_size)?, end, start)
+    };
+    b.assert_bin_op(rc_v, Sub, right, left)?;
     b.buffer_write_and_inc(rc, rc_v)?;
     build_from_casm(
         ctx,
         b,
         vec![
-            ("Fallthrough", vec![vec![rc], vec![new_start, end], vec![start]], None),
+            ("Fallthrough", vec![vec![rc], vec![left, right], vec![item]], None),
             ("Failure", vec![vec![rc], vec![start, end]], Some(target)),
         ],
     )

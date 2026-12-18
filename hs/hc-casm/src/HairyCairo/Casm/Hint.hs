@@ -35,6 +35,7 @@ hintOutputCells = map snd . hintOutputs
 -- @Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))@.
 renderHintDebug :: Hint -> String
 renderHintDebug h
+  | hintName h == "AddTrace" = "External(" <> body <> ")"
   | hintName h `elem` starknetHints = "Starknet(" <> body <> ")"
   | otherwise = "Core(Core(" <> body <> "))"
   where
@@ -70,6 +71,11 @@ resDebug = \case
 -- | Upstream's Python rendering, or 'Nothing' for a hint this module does not know.
 renderHintPython :: Hint -> Maybe String
 renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutputs h)) of
+  ("AddTrace", [flag], []) -> Just ("AddTrace { flag: " <> int flag <> " }")
+  ("DebugPrint", [start, end], []) -> Just . block $
+    [ "curr = " <> address start, "end = " <> address end, "while curr != end:"
+    , "    print(hex(memory[curr]))", "    curr += 1"
+    ]
   ("EvalCircuit", [na, a, nm, m], []) -> Just . block $
     [ "from starkware.cairo.lang.builtins.modulo.mod_builtin_runner import ModBuiltinRunner"
     , "", "ModBuiltinRunner.fill_memory(", "        memory=memory,"

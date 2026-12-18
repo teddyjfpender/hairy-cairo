@@ -65,7 +65,7 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KUintTryFromFelt limit -> feltRangeReduction ctx 0 limit
   KEcTryNew -> ecTryNew ctx
   KSyscall selector ins outs _ -> syscall ctx selector ins outs
-  KArrayMultiPopFront size -> arrayMultiPopFront ctx size
+  KArrayMultiPop size back -> arrayMultiPop ctx size back
   KU128ByteReverse -> u128ByteReverse ctx
   KEcUnwrap -> ecUnwrap ctx
   KEcStateInit -> ecStateInit ctx
@@ -123,6 +123,37 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KTupleFromSpan t -> tupleFromSpan ctx t
   KCheatcode sel -> cheatcode ctx sel
   KU256Inv -> u256Inverse ctx
+  KBoolAnd -> boolean ctx KBoolAnd
+  KBoolOr -> boolean ctx KBoolOr
+  KBoolXor -> boolean ctx KBoolXor
+  KStructBoxed fields -> boxedFields ctx fields
+  KArrayPopConsume t -> arrayPop ctx t True
+  KUnspentGas -> redepositGas ctx
+  KReserveGas -> smallDiff ctx u128Bound
+  KUtilizeGas -> case refCells ctx of
+    [[g0], [r0]] -> buildFromCasm ctx $ do
+      counter <- inputDeref g0
+      reserve <- inputDeref r0
+      total <- binOp CAdd counter reserve
+      pure [("Fallthrough", [[total]], Nothing)]
+    _ -> Left (InvalidArgument "gas_reserve_utilize arguments")
+  KDebugPrint -> case refCells ctx of
+    [[start0, end0]] -> buildFromCasm ctx $ do
+      start <- inputBuffer 0 start0
+      end <- inputBuffer 0 end0
+      hint "DebugPrint" [("start", start), ("end", end)] []
+      addAp 0
+      pure [("Fallthrough", [], Nothing)]
+    _ -> Left (InvalidArgument "print expects one array")
+  KTrace flag -> buildFromCasm ctx $ do
+    flagVar <- constVar flag
+    hint "AddTrace" [("flag", flagVar)] []
+    addAp 0
+    pure [("Fallthrough", [], Nothing)]
+  KUnsafePanic -> buildFromCasm ctx (fail' >> pure [])
+  KEnumBoxed variants -> boxedEnum ctx variants
+  KRangeNew -> checkedRange ctx
+  KRangePop -> nextInRange ctx
   KWideTryFromFelt bits -> unsignedTryFromFelt ctx bits
   KDictNew -> dictNew ctx
   KDictSquash -> dictSquash ctx
@@ -181,23 +212,73 @@ enumMatch ctx t = case refCells ctx of
                           [o] -> sized ctx (ovType o)
                           _ -> Left (Internal "enum_match branches have one output")) (sigBranches (lfSig (cxLibfunc ctx)))
     let outputs = [[drop (length inner - s) inner] | s <- sizes]
-    targets <- traverse target (drop 1 (invBranches (cxInvocation ctx)))
-    if length (invBranches (cxInvocation ctx)) <= 2
-      then case targets of
-        [] -> build ctx [] [] outputs
-        [t1] -> build ctx [instr (Jnz selector (Imm 0)) False] [Reloc 0 (RelStatement t1)] outputs
-        _ -> Left (Internal "unreachable")
-      else
-        build
-          ctx
-          (instr (Jump True (Deref selector)) False : map (const (instr (Jump True (Imm 0)) False)) targets)
-          [Reloc (i + 1) (RelStatement s) | (i, s) <- zip [0 ..] (reverse targets)]
-          outputs
+    enumDispatch ctx selector [] outputs
   _ -> Left (InvalidArgument "enum_match takes one argument")
+
+boxedEnum :: Ctx -> [TypeId] -> Result
+boxedEnum ctx [] = build ctx [] [] []
+boxedEnum ctx fields = do
+  cell <- one1 ctx
+  let invalid = InvalidArgument "boxed enum address"
+      check k = unless (k >= -32768 && k <= 32767) (Left invalid)
+  (base, offset) <- maybe (Left invalid) Right (toDerefWithOffset cell)
+  check offset
+  sizes <- traverse (sized ctx) fields
+  let prefix = [instr (AssertEq (CellRef Ap 0) (ResDoubleDeref base (fromInteger offset))) True | length fields > 1]
+      largest = maximum sizes
+      offsets = [offset + 1 + toInteger (largest - size) | size <- sizes]
+  mapM_ check offsets
+  adjusted <- maybe (Left invalid) Right (cellApplyKnown (length prefix) base)
+  enumDispatch ctx (CellRef Ap (-1)) prefix [[[addWithConst adjusted k]] | k <- offsets]
+
+enumDispatch :: Ctx -> CellRef -> [CasmInstr] -> [[[CellExpr]]] -> Result
+enumDispatch ctx selector prefix outputs = do
+  targets <- traverse target (drop 1 (invBranches (cxInvocation ctx)))
+  let (table, branch) = case targets of
+        [_] -> (prefix, Jnz selector (Imm 0))
+        _ -> (prefix <> [instr (Jump True (Deref selector)) False | not (null targets)], Jump True (Imm 0))
+      jumps = replicate (length targets) (instr branch False)
+      relocations = zipWith (\i s -> Reloc i (RelStatement s)) [length table ..] (reverse targets)
+  build ctx (table <> jumps) relocations outputs
   where
     target = \case
       BranchInfo (ToStatement s) _ -> Right s
       _ -> Left (Internal "malformed invocation")
+
+-- | A descending interval gives the empty range (end, end).
+checkedRange :: Ctx -> Result
+checkedRange ctx = do
+  (rc0, x, y) <- three3 ctx
+  target <- nonFallthroughTarget ctx
+  buildFromCasm ctx $ do
+    start <- inputDeref x
+    end <- inputDeref y
+    rc <- inputBuffer 1 rc0
+    delta <- tempBinOp CSub end start
+    bound <- constVar u128Bound
+    valid <- tempvar
+    hint "TestLessThan" [("lhs",delta),("rhs",bound)] [("dst",valid)]
+    jumpNz valid "Ascending"
+    corrected <- tempBinOp CAdd delta bound
+    writeRc rc corrected
+    jump "Empty"
+    label "Ascending"
+    writeRc rc delta
+    pure [("Fallthrough", [[rc],[start,end]], Nothing), ("Empty", [[rc],[end,end]], Just target)]
+
+nextInRange :: Ctx -> Result
+nextInRange ctx = case refCells ctx of
+  [[lo, hi]] -> do
+    target <- nonFallthroughTarget ctx
+    buildFromCasm ctx $ do
+      current <- inputDeref lo
+      end <- inputDeref hi
+      oneV <- constVar 1
+      next <- binOp CAdd current oneV
+      distance <- tempBinOp CSub end current
+      jumpNz distance "Next"
+      pure [("Fallthrough", [], Nothing), ("Next", [[next,end],[current]], Just target)]
+  _ -> Left (InvalidArgument "int_range_pop_front requires an integer range")
 
 sized :: Ctx -> TypeId -> Either InvocationError Int
 sized ctx t = maybe (Left (Internal "unsized type")) Right (typeSize (cxRegistry ctx) t)
@@ -443,7 +524,9 @@ smallDiff ctx limit = do
     label "NoOverflow"
     writeRc rc aMinusB
     let overflowRes = if limit == u128Bound then fixed else wrapping
-    pure [("Fallthrough", [[rc], [aMinusB]], Nothing), ("Overflow", [[rc], [overflowRes]], Just t)]
+    pure $ case lfKind (cxLibfunc ctx) of
+      KReserveGas -> [("Fallthrough", [[rc], [aMinusB], [b]], Nothing), ("Overflow", [[rc], [a]], Just t)]
+      _ -> [("Fallthrough", [[rc], [aMinusB]], Nothing), ("Overflow", [[rc], [overflowRes]], Just t)]
 
 divRem :: Ctx -> Range -> Range -> Result
 divRem ctx lhs rhs = do
@@ -1039,11 +1122,13 @@ withdrawGivenTable ctx t rc gas costs = do
 -- | Upstream @build_calculate_unspent_gas@ for @redeposit_gas@.
 redepositGas :: Ctx -> Result
 redepositGas ctx = do
+  let query = lfKind (cxLibfunc ctx) == KUnspentGas
   gas0 <- one1 ctx
   if not (usesBuiltinTokens ctx)
     then do
       c <- maybe (Left (InvalidArgument "redeposit_gas counter is not a deref")) Right (toDeref gas0)
-      build ctx [] [] [[[addWithConst c (toInteger (tokenUsage ctx TConst))]]]
+      let total = addWithConst c (toInteger (tokenUsage ctx TConst))
+      build ctx [] [] [if query then [[gas0], [total]] else [[total]]]
     else do
       let (pre, preRelocs, fetch) = costTablePointer
       buildFromCasmPre ctx pre preRelocs $ do
@@ -1053,7 +1138,7 @@ redepositGas ctx = do
         assertEq costs ptr
         total <- totalRequested ctx costs
         updated <- binOp CAdd gas total
-        pure [("Fallthrough", [[updated]], Nothing)]
+        pure [("Fallthrough", if query then [[gas], [updated]] else [[updated]], Nothing)]
 
 getBuiltinCosts :: Ctx -> Result
 getBuiltinCosts ctx = do
@@ -1160,6 +1245,35 @@ hadesPermutation ctx = do
       r2 <- getRefAndInc p
       pure [("Fallthrough", [[p], [r0], [r1], [r2]], Nothing)]
     _ -> Left (Internal "argument count")
+
+-- Only the intermediates need temporary cells. The consumer can
+-- materialise the result directly in its own destination.
+boolean :: Ctx -> Kind -> Result
+boolean ctx op = case refCells ctx of
+  [[x0], [y0]] -> buildFromCasm ctx $ do
+    x <- inputDeref x0
+    y <- inputDeref y0
+    result <- case op of
+      KBoolOr -> do
+        total <- tempBinOp CAdd x y
+        productXY <- tempBinOp CMul x y
+        binOp CSub total productXY
+      KBoolXor -> do
+        difference <- tempBinOp CSub x y
+        binOp CMul difference difference
+      _ -> binOp CMul x y
+    pure [("Fallthrough", [[result]], Nothing)]
+  _ -> Left (InvalidArgument "binary boolean operands")
+
+boxedFields :: Ctx -> [TypeId] -> Result
+boxedFields ctx fields = do
+  value <- one1 ctx
+  let invalid = InvalidArgument "boxed struct pointer"
+  (base, offset) <- maybe (Left invalid) Right (toDerefWithOffset value)
+  sizes <- traverse (sized ctx) fields
+  let starts = scanl (+) offset (map toInteger sizes)
+  unless (all (\k -> k >= -32768 && k <= 32767) starts) (Left invalid)
+  build ctx [] [] [[ [addWithConst base k] | k <- take (length fields) starts ]]
 
 -- | Upstream @build_bool_not@.
 boolNot :: Ctx -> Result
@@ -1530,15 +1644,18 @@ arrayPop ctx t front = case refCells ctx of
       if front
         then do
           newStart <- binOp CAdd start sizeV
-          pure [("Fallthrough", [[newStart, end], [start]], Nothing), ("Failure", [[start, end]], Just target)]
+          let empty = case lfKind (cxLibfunc ctx) of
+                KArrayPopConsume _ -> []
+                _ -> [[start, end]]
+          pure [("Fallthrough", [[newStart, end], [start]], Nothing), ("Failure", empty, Just target)]
         else do
           newEnd <- binOp CSub end sizeV
           pure [("Fallthrough", [[start, newEnd], [newEnd]], Nothing), ("Failure", [[start, end]], Just target)]
   _ -> Left (InvalidArgument "array pop arguments")
 
 -- | Upstream @build_multi_pop_front@ with @extend_multi_pop_failure_checks@.
-arrayMultiPopFront :: Ctx -> Int -> Result
-arrayMultiPopFront ctx popped = case refCells ctx of
+arrayMultiPop :: Ctx -> Int -> Bool -> Result
+arrayMultiPop ctx popped back = case refCells ctx of
   [[rc0], [s0, e0]] -> do
     target <- nonFallthroughTarget ctx
     buildFromCasm ctx $ do
@@ -1558,11 +1675,17 @@ arrayMultiPopFront ctx popped = case refCells ctx of
       label "HasEnoughElements"
       poppedSize <- constVar (toInteger popped)
       rcV <- tempvar
-      newStart <- tempBinOp CAdd start poppedSize
-      assertBinOp rcV CSub end newStart
+      (left, right, item) <- if back
+        then do
+          ptr <- tempBinOp CSub end poppedSize
+          pure (start, ptr, ptr)
+        else do
+          next <- tempBinOp CAdd start poppedSize
+          pure (next, end, start)
+      assertBinOp rcV CSub right left
       writeRc rc rcV
       pure
-        [ ("Fallthrough", [[rc], [newStart, end], [start]], Nothing)
+        [ ("Fallthrough", [[rc], [left, right], [item]], Nothing)
         , ("Failure", [[rc], [start, end]], Just target)
         ]
   _ -> Left (InvalidArgument "array_snapshot_multi_pop_front takes a range check and an array")

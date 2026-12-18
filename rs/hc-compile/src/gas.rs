@@ -105,6 +105,7 @@ enum BranchCost {
     /// Success, with a builtin cost table.
     Withdraw(bool, bool),
     Redeposit,
+    Unspent,
 }
 
 fn regular(c: ConstCost) -> BranchCost {
@@ -306,6 +307,23 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::SpanFromTuple(_) => r(steps(0)),
         Kind::TupleFromSpan(_) => two(steps(3), steps(3)),
         Kind::U256Inv => two(rcs(40, 9), rcs(25, 7)),
+        Kind::BoolAnd | Kind::StructBoxed(_) => r(steps(0)),
+        Kind::BoolOr => r(steps(2)),
+        Kind::BoolXor => r(steps(1)),
+        Kind::ArrayPopConsume(_) => two(steps(2), steps(3)),
+        Kind::UnspentGas => vec![BranchCost::Unspent],
+        Kind::ReserveGas => two(rcs(3, 1), rcs(5, 1)),
+        Kind::UtilizeGas => zero(),
+        Kind::DebugPrint | Kind::Trace(_) => r(steps(1)),
+        Kind::UnsafePanic => vec![],
+        Kind::EnumBoxed(fields) => match fields.len() {
+            0 => vec![],
+            1 => zero(),
+            2 => two(steps(2), steps(2)),
+            n => (0..n).map(|i| regular(steps(if i == 0 { 2 } else { 3 }))).collect(),
+        },
+        Kind::RangeNew => two(rcs(3, 1), rcs(5, 1)),
+        Kind::RangePop => two(steps(2), steps(2)),
         Kind::WideTryFromFelt(_) => two(rcs(7, 3), rcs(9, 3)),
         Kind::UintSqrt => r(rcs(9, 4)),
         Kind::U256Sqrt => r(rcs(30, 7)),
@@ -317,7 +335,7 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
         Kind::Syscall(_, _, _, arg_size) => {
             two(steps(100 + 5 + arg_size), steps(100 + 5 + arg_size))
         }
-        Kind::ArrayMultiPopFront(_) => two(rcs(4, 1), rcs(5, 1)),
+        Kind::ArrayMultiPop(..) => two(rcs(4, 1), rcs(5, 1)),
         Kind::U128ByteReverse => vec![builtin(Token::Bitwise, 4, steps(24))],
         Kind::EcStateInit => r(steps(7)),
         Kind::EcStateAddMul => vec![builtin(Token::EcOp, 1, steps(5))],
@@ -509,7 +527,7 @@ impl Context for PostContext<'_> {
             }
             BranchCost::Function(c, entry) => wallet_at(*entry).add(&Post(c.value())),
             BranchCost::Withdraw(false, table) => self.withdraw_cost(idx, false, *table),
-            BranchCost::Redeposit => {
+            BranchCost::Redeposit | BranchCost::Unspent => {
                 Post(steps(cost_computation_steps(false, self.usage(idx))).value())
             }
         };
@@ -721,6 +739,11 @@ fn compute_costs<X: Context>(
                     for (tok, amount) in ctx.full_cost(&w) {
                         insert((i, tok), amount.max(0))?;
                         insert((t, tok), (-amount).max(0))?;
+                    }
+                }
+                BranchCost::Unspent => {
+                    for (tok, amount) in ctx.full_cost(&wallet) {
+                        insert((i, tok), amount)?;
                     }
                 }
                 BranchCost::Redeposit => {
