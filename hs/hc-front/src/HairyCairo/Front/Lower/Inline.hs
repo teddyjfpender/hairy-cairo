@@ -1,0 +1,148 @@
+-- | Expand eligible calls after checking ownership in the original
+-- functions. The argument bindings are ordinary Core lets. Ref arguments
+-- denote caller bindings, read after all explicit values are evaluated.
+module HairyCairo.Front.Lower.Inline (inlineCalls, reachable) where
+
+import Control.Monad.State.Strict (State, evalState, get, put)
+import Data.Functor.Identity (Identity (..))
+import Data.Graph (SCC (..), stronglyConnComp)
+import Data.List (foldl')
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Sequence qualified as Seq
+import Data.Set (Set)
+import Data.Set qualified as Set
+import HairyCairo.Front.Core
+import HairyCairo.Front.Lower.IR
+import HairyCairo.Front.Mono (calls, descendants, mapChildren)
+
+-- Keep declarations in breadth-first discovery order. Only non-generic
+-- source roots are mandatory. Specialized callees, loop bodies, generated
+-- trait methods and panic helpers are emitted on their first live use.
+reachable :: [QualName] -> LProgram -> LProgram
+reachable [] program = program
+reachable roots program = program {lprogFunctions = walk Set.empty (Seq.fromList roots)}
+  where
+    allFns = Map.fromList [(lfnName f,f) | f <- lprogFunctions program]
+    references (LBlock ss end) =
+      let ops = [op | Invoke op _ _ <- ss] <> case end of
+            EndMatch op _ _ -> [op]
+            _ -> []
+      in [q | Op _ args <- ops, UserFn q <- args]
+    walk done pending = case Seq.viewl pending of
+      Seq.EmptyL -> []
+      q Seq.:< rest | Set.member q done -> walk done rest
+                    | Just f <- Map.lookup q allFns ->
+                         let uses = concat [references b | bid <- blockOrder f,
+                                            Just b <- [Map.lookup bid (lfnBlocks f)]]
+                         in f : walk (Set.insert q done) (rest <> Seq.fromList uses)
+                    | otherwise -> walk (Set.insert q done) rest
+
+patternVars :: Pattern -> Set VarId
+patternVars pat = case pat of
+  PBind v -> Set.singleton v
+  PStruct _ ps -> foldMap patternVars ps
+  PTuple ps -> foldMap patternVars ps
+  PVariant _ _ p -> patternVars p
+  _ -> Set.empty
+
+variables :: FnDecl -> Set VarId
+variables fn = Set.fromList (map paramVar (fnParams fn)) <> foldMap occurrence (descendants (fnBody fn))
+  where
+    occurrence e = case exprKind e of
+      ERef v -> Set.singleton v
+      EVar v -> Set.singleton v
+      EAssign v _ -> Set.singleton v
+      ELet p _ _ -> patternVars p
+      EMatch _ arms -> foldMap (\(MatchArmC p _) -> patternVars p) arms
+      _ -> Set.empty
+
+rename :: (VarId -> VarId) -> Expr -> Expr
+rename key = go
+  where
+    pat = \case
+      PBind v -> PBind (key v)
+      PStruct q ps -> PStruct q (map pat ps)
+      PTuple ps -> PTuple (map pat ps)
+      PVariant q i p -> PVariant q i (pat p)
+      other -> other
+    go e =
+      let inner = runIdentity (mapChildren (Identity . go) e)
+      in inner {exprKind = case exprKind inner of
+          EVar v -> EVar (key v)
+          ERef v -> ERef (key v)
+          EAssign v rhs -> EAssign (key v) rhs
+          ELet p x y -> ELet (pat p) x y
+          EMatch x arms -> EMatch x [MatchArmC (pat p) b | MatchArmC p b <- arms]
+          other -> other}
+
+-- A tail return becomes the value of the inlined expression. Keep a real
+-- call for non-tail early exits so a return cannot escape into the caller.
+tailValue :: Expr -> Expr
+tailValue e = case exprKind e of
+  EReturn x -> tailValue x
+  ESeq (Expr _ _ (EReturn x)) _ -> tailValue x
+  ESeq a b -> e {exprKind = ESeq a (tailValue b)}
+  ELet p x b -> e {exprKind = ELet p x (tailValue b)}
+  EIf c yes no -> e {exprKind = EIf c (tailValue yes) (tailValue no)}
+  EMatch x arms -> e {exprKind = EMatch x [MatchArmC p (tailValue b) | MatchArmC p b <- arms]}
+  _ -> e
+
+data Candidate = Candidate [Param] [VarId] Int Expr
+
+type Expansion = State (Int,Int)
+
+inlineCalls :: (Expr -> Expr) -> [Int] -> [FnDecl] -> [FnDecl]
+inlineCalls simplify sizes fns
+  | Map.null eligible = fns
+  | otherwise = map expand fns
+  where
+    graph = [(fnName f,fnName f,calls (fnBody f)) | f <- fns]
+    cyclic = Set.fromList [q | CyclicSCC qs <- stronglyConnComp graph, q <- qs]
+    called = Set.fromList (concat [uses | (_,_,uses) <- graph])
+    measured = Map.fromList (zip (map fnName fns) sizes)
+    allowed f = case fnInline f of
+      InlineNever -> False
+      InlineHint -> True
+      InlineAlways -> True
+      InlineDefault -> maybe False (< 120) (Map.lookup (fnName f) measured)
+    explicitExit (Expr _ _ (EReturn _)) = True
+    explicitExit _ = False
+    eligible = Map.fromList
+      [(q,Candidate (fnParams f) (Set.toAscList (variables f)) (length body) value)
+      | f <- fns, let q = fnName f
+      , Set.member q called, Set.notMember q cyclic, allowed f
+      , let value = tailValue (fnBody f)
+      , let body = descendants value
+      , not (any explicitExit body)]
+    expand f =
+      let initial = case Set.lookupMax (variables f) of
+            Just (VarId v) -> max 0 (v+1)
+            Nothing -> 0
+          -- Leave residual calls if a fan-out of tiny functions would
+          -- otherwise expand exponentially in the size of the input.
+          budget = max 4096 (4 * length (descendants (fnBody f)))
+      in f {fnBody = evalState (visit (fnBody f)) (initial,budget)}
+    visit :: Expr -> Expansion Expr
+    visit original = do
+      e <- mapChildren visit original
+      (start,remaining) <- get
+      case exprKind e of
+        ECall (CallFn q []) args
+          | Just (Candidate params vars size body) <- Map.lookup q eligible
+          , size <= remaining, length params == length args
+          , let supplied = zip params args
+                refs = [(v,w) | (Param v _ True, Expr _ _ (ERef w)) <- supplied]
+          , length refs == length (filter paramRef params)
+          , Set.size (Set.fromList (map snd refs)) == length refs -> do
+              let mapping :: Map VarId VarId
+                  mapping = Map.fromList refs <> Map.fromList (zip vars (map VarId [start..]))
+                  key v = Map.findWithDefault v v mapping
+                  bindValue inner (Param _ _ True,_) = inner
+                  bindValue inner (Param v _ False,arg) =
+                    Expr (exprTy e) (exprSpan e) (ELet (PBind (key v)) arg inner)
+              put (start + length vars,remaining-size)
+              expanded <- visit (rename key body)
+              pure (simplify (foldl' bindValue expanded (reverse supplied)))
+        _ -> pure e
+
