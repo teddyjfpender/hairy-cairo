@@ -6,6 +6,11 @@ default profile targets Cairo 2.22.0. Use `--target-cairo 2.19.6` for
 the legacy profile. See the [contract results](bench/ecosystem/README.md)
 and the [execution benchmarks](bench/board/README.md) for measured coverage.
 
+The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
+which results agree with Cairo 2.19.6, and which claims the checker can prove.
+The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
+the remaining work and acceptance tests for Haskell, Rust and Lean.
+
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`
 uses the same front end via `hc-hs` and then performs its own CASM lowering.

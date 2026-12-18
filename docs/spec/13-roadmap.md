@@ -4,6 +4,10 @@ Milestones are ordered; each has exit criteria that are checkable by a command. 
 dates: the exit criteria are the contract. Requirement ids refer to
 [REQUIREMENTS.md](../../REQUIREMENTS.md).
 
+For the remaining work across these milestones, see the
+[implementation plan](16-feature-completeness.md) and its
+[measured baseline](../milestones/completeness-baseline.md).
+
 ## M0 Scaffold
 
 Goal: the repository exists in its canonical shape and every check runs, even if it
