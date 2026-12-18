@@ -134,6 +134,7 @@ data FnDecl = FnDecl
   -- | A loop returns changed captures in order of first write. An empty
   -- list keeps the declaration order of ordinary reference parameters.
   , fnRefOrder :: [VarId]
+  -- | Fully qualified debug names of source loops, by their original spans.
   , fnLoopLabels :: Map Span Text
   , fnReturn :: Ty
   , fnImplicits :: [Ty]
