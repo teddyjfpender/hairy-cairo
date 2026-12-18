@@ -145,6 +145,78 @@ def gas_boundaries(vm, base, native, inputs, gas_pair):
             for b in sorted(budgets)]
 
 
+def sample_inputs(name: str) -> list[list[str]]:
+    if name.startswith("corpus/"):
+        return [[]]
+    stem = name.removeprefix("o1/")
+    values = [0, 1, 2, 7, 21, 63, LOOPS[stem]]
+    if stem == "div12289":
+        values += [255, 257]
+    return [[str(value)] for value in values]
+
+
+def floor_entry(name: str, mode: str, result: dict) -> list[str]:
+    """An exact runtime match covers all inputs, steps, holes and builtin counts."""
+    if result["status"] == "both_reject" and mode == "unmetered" and name.startswith("corpus/"):
+        return ["both_reject"]
+    if result["status"] != "pass":
+        raise ValueError(f"{name} {mode}: cannot score {result['status']}")
+    samples = result["samples"]
+    if [s["inputs"] for s in samples] != sample_inputs(name):
+        raise ValueError(f"{name} {mode}: missing or changed VM samples")
+    matches = ["pass"]
+    if result["renumbered"]:
+        matches.append("renumbered")
+    if all(sample["same_resources"] for sample in samples):
+        matches.append("same_resources")
+    return matches
+
+
+def proposed_floor(rows: dict) -> str:
+    """Keep each case on a separate line for reviewable diffs."""
+    entries = []
+    for name, row in sorted(rows.items()):
+        record = {mode: floor_entry(name, mode, row[mode]) for mode in MODES}
+        if name.startswith("o1/"):
+            record["inputs"] = sample_inputs(name)
+        entries.append(f"  {json.dumps(name)}: {json.dumps(record)}")
+    return "{\n" + ",\n".join(entries) + "\n}\n"
+
+
+def check_floor(rows: dict, floor: dict, cases, modes=MODES, *, selected=None) -> None:
+    """Compare a whole run or an explicit subset against the complete inventory."""
+    if not isinstance(floor, dict) or floor.keys() != set(cases):
+        raise ValueError("changed native case set, review missing and new programs")
+    required = set(cases if selected is None else selected)
+    if not required or not required <= floor.keys() or rows.keys() != required:
+        raise ValueError("incomplete native measurement set")
+    for name, entry in floor.items():
+        keys = set(MODES)
+        if name.startswith("o1/"):
+            keys.add("inputs")
+            if not isinstance(entry, dict) or entry.get("inputs") != sample_inputs(name):
+                raise ValueError(f"{name}: changed O1 input set")
+        if not isinstance(entry, dict) or entry.keys() != keys:
+            raise ValueError(f"{name}: malformed native floor entry")
+        for mode in MODES:
+            expected = entry[mode]
+            allowed = [["pass"], ["pass", "renumbered"], ["pass", "same_resources"],
+                       ["pass", "renumbered", "same_resources"]]
+            if mode == "unmetered" and name.startswith("corpus/"):
+                allowed.append(["both_reject"])
+            if expected not in allowed:
+                raise ValueError(f"{name} {mode}: malformed native floor criteria")
+    failures = []
+    for name, row in rows.items():
+        for mode in modes:
+            actual = floor_entry(name, mode, row[mode])
+            missing = sorted(set(floor[name][mode]) - set(actual))
+            if missing:
+                failures.append(f"{name} {mode}: lost {', '.join(missing)}")
+    if failures:
+        raise ValueError("\n".join(failures))
+
+
 def evaluate(args, source: Path, case: str, mode: str, work: Path):
     here = work / mode / case
     here.mkdir(parents=True, exist_ok=True)
@@ -194,14 +266,8 @@ def evaluate(args, source: Path, case: str, mode: str, work: Path):
         results["renumbered"] = canonical(reference, True, keep_names=True) == canonical(local, True, keep_names=True)
         results["renumbered_without_names"] = canonical(reference, True) == canonical(local, True)
         stage = "execution"
-        samples = [[]]
-        if case.startswith("o1/"):
-            ns = [0, 1, 2, 7, 21, 63, LOOPS[source.stem]]
-            if source.stem == "div12289":
-                ns += [255, 257]
-            samples = [[str(n)] for n in ns]
         rows = []
-        for inputs in samples:
+        for inputs in sample_inputs(case):
             def execute(sierra):
                 gas = ["--available-gas", str(GAS)] if mode == "metered" else []
                 argv = [v for a in inputs for v in ["--arg", a]]
@@ -283,12 +349,24 @@ def main():
                         help="enable boundary probes and fail on any metered divergence")
     parser.add_argument("--metered-corpus", action="store_true",
                         help="only run the pinned metered corpus, without recompiling reference source")
+    parser.add_argument("--floor", type=Path,
+                        help="require the saved normalized Sierra and VM matches per program and mode")
+    parser.add_argument("--propose-floor", type=Path,
+                        help="write a reviewable candidate floor after a complete strict run")
     parser.add_argument("--work", type=Path)
     args = parser.parse_args()
+    if args.floor or args.propose_floor:
+        args.strict = True
+    if args.propose_floor and (args.only or args.metered_corpus):
+        parser.error("--propose-floor requires all cases in both modes")
+    paths = [path.resolve() for path in (args.floor, args.propose_floor, args.report) if path]
+    if len(paths) != len(set(paths)):
+        parser.error("use distinct floor, proposal and report paths")
     if args.require_gas_parity:
         args.gas_boundaries = args.strict = True
     cases = {"corpus/" + path.parent.name: path for path in sorted(CORPUS.glob("*/program.cairo"))}
     cases.update({"o1/" + name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in sorted(LOOPS)})
+    inventory = set(cases)
     modes = ("metered",) if args.metered_corpus else MODES
     if args.metered_corpus:
         cases = {k: p for k, p in cases.items() if k.startswith("corpus/")}
@@ -340,6 +418,17 @@ def main():
                         errors.extend(o1_errors(name, mode, row[mode]))
     if errors:
         sys.exit("\n".join(errors))
+    try:
+        if args.floor:
+            check_floor(rows, json.loads(args.floor.read_bytes()), inventory, modes, selected=cases)
+        if args.propose_floor:
+            if rows.keys() != inventory:
+                raise ValueError("cannot propose a partial native floor")
+            text = proposed_floor(rows)
+            args.propose_floor.parent.mkdir(parents=True, exist_ok=True)
+            args.propose_floor.write_text(text)
+    except (ValueError, OSError) as exc:
+        sys.exit(f"native floor: {exc}")
 
 
 if __name__ == "__main__":

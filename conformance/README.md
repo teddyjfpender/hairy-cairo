@@ -14,6 +14,24 @@ Everything hairy-cairo emits is compared against something it does not control.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 
+## Native front-end regression checks
+
+`make conform` checks [the native floor](native-floor.json) for each corpus and
+O1 program in both gas modes. `pass` means that both native backends matched
+the oracle CASM and the pinned VM returned the same outcome and values.
+`both_reject` records a verified rejection of a gas-only API in unmetered
+mode. The `renumbered` check preserves all Sierra names and allows only
+identifier renumbering. `same_resources` requires exact step, memory-hole and
+builtin counts on every listed input. Bytecode length and gas remain separate
+measurements. A match on another program cannot compensate for a lost match.
+
+To propose a new floor, rerun the complete `tools/check_native.py` command
+from `make conform` with `--propose-floor build/native-floor.next.json`.
+Review `git diff --no-index conformance/native-floor.json build/native-floor.next.json`
+before updating the tracked file. Subset runs with `--only` or
+`--metered-corpus` can check the selected programs against the existing
+floor. Generating a proposal requires both modes and the full inventory.
+
 ## Coverage of the corpus
 
 Arithmetic: felt252 (including field division and comparisons through u256), u8, u16, u32,
