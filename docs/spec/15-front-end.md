@@ -1,0 +1,180 @@
+# 15 Front end
+
+The Cairo front end turns a Cairo 2.x crate (the corelib plus user code) into Sierra that
+`hc-compile` lowers to certified CASM. It lives in `hs/hc-front` and is developed by three
+agents in parallel (fe-syntax, fe-sem, fe-lower); this chapter fixes the pipeline, the IRs,
+the Haskell module boundaries and who owns what, so the three can build against each other.
+
+It refines [03 §3.1-3.3](03-pipeline-and-IRs.md): where the two disagree on the front end,
+this chapter wins (03 §3.2 placed linearity and panics in Core; here they move to Lowered,
+§15.4, mirroring upstream, where `cairo-lang-lowering` makes them explicit).
+
+Target language: exactly what cairo-lang 2.19.6 accepts (ADR 0002). The front end is
+**not certified** (SPEC non-goal before M6); it is validated by differential testing against
+the oracle. It is **refuse-or-agree**: an unsupported construct is a reported error with an
+id (`FE-SYN-n`, `FE-SEM-n`, `FE-LOW-n`), never a silent miscompile.
+
+## 15.1 Pipeline
+
+```
+ files ──load──▶ Syntax ──expand──▶ Syntax ──resolve/check──▶ Core ──mono──▶ Core(closed)
+ (crate tree)    (per file,          (plugins and inline       (typed, trait-     (INV-CORE-1)
+                  spans)              macros desugared)         resolved)
+                                                                       │
+                       Sierra (hc-sierra Program) ◀──gen── Lowered ◀──lower
+                       │                                   (ownership, drop/dup, panics
+                       ▼                                    as enums, loops as recursion,
+                    hc-compile (certified Sierra→CASM)      flat blocks)
+```
+
+| Stage | Module(s) | Input → output | Owner |
+|-------|-----------|----------------|-------|
+| load | `HairyCairo.Front.Syntax.Crate` | crate root path → `Crate Span` (module tree, `mod x;` resolved to files) | fe-syntax |
+| lex | `HairyCairo.Front.Lexer` | `Text` → `[Token]` | fe-syntax |
+| parse | `HairyCairo.Front.Parser` | `[Token]` → `SyntaxFile Span` | fe-syntax |
+| print | `HairyCairo.Front.Pretty` | `SyntaxFile a` → `Text` (re-parses to the same tree) | fe-syntax |
+| dump | `HairyCairo.Front.Syntax.Dump` | `SyntaxFile a` → canonical dump (§15.6) | fe-syntax |
+| expand | `HairyCairo.Front.Expand` | `Crate Span` → `Crate Span`: `#[derive]`, `#[generate_trait]`, inline macros (`array!`, `panic!`, `assert!`, `format!`, `write!`, `println!`, `selector!`, `consteval_int!`, user `macro` items), `#[starknet::contract]` (NEEDS-VERIFICATION: plugin scope matches Scarb's default for 2.19.6) | fe-sem |
+| resolve | `HairyCairo.Front.Resolve` | names, `use`, visibility, module items | fe-sem |
+| check | `HairyCairo.Front.Typecheck` | inference, trait/impl selection, associated items, closures, `Core.Program` | fe-sem |
+| mono | `HairyCairo.Front.Mono` | `Core.Program` → closed monomorphic `Core.Program` | fe-sem |
+| lower | `HairyCairo.Front.Lower` | `Core.Program` → `Lowered.Program` | fe-lower |
+| gen | `HairyCairo.Front.Sierra` | `Lowered.Program` → `HairyCairo.Sierra.Program.Program` | fe-lower |
+| facade | `HairyCairo.Front` | `compileCairo`: the whole chain, one error type | fe-lower (fe-syntax seeds it) |
+
+Further passes go in submodules of the owning stage (`HairyCairo.Front.Typecheck.Infer`,
+`HairyCairo.Front.Lower.Borrow`, ...). No module imports a later stage. `hc-front` depends on
+`hc-core` and `hc-sierra` (DEP-9 as amended in 11 §11.3; the gen stage needs Sierra types).
+
+## 15.2 Syntax (`HairyCairo.Front.Syntax`, fe-syntax)
+
+An abstract syntax tree that keeps every distinction upstream's green tree makes
+(`cairo-lang-syntax-2.19.6/src/node/ast.rs`, cited, not copied) and drops trivia and
+separators. Every node carries an annotation `a`; the parser produces `a = Span`
+(`Span { spanStart, spanEnd }`, byte offsets into the file, as upstream's `TextOffset`).
+All node types derive `Functor`, so `() <$ t` erases spans and `parse (pretty t) == t`
+holds up to that erasure (INV-SYN-2).
+
+Shape (constructor names follow upstream's `SyntaxKind`s so the dump in §15.6 is a
+mechanical map):
+
+- `SyntaxFile a = SyntaxFile a [Item a]`.
+- `Item`: `ItemConst`, `ItemModule` (inline body or `;`), `ItemUse`, `ItemFunction`
+  (`const fn` too), `ItemExternFunction`, `ItemExternType`, `ItemTrait`, `ItemImpl`,
+  `ItemImplAlias`, `ItemStruct`, `ItemEnum`, `ItemTypeAlias`, `ItemInlineMacro`,
+  `ItemMacroDeclaration`; each with attributes and visibility (`pub`, `pub(crate)`).
+- `TraitItem`: function (with or without default body), type, const, impl.
+  `ImplItem`: function, type alias, const, impl alias and the nested items upstream accepts.
+- `Expr`: path, literals (number with optional suffix, short string `'..'` with optional
+  suffix, byte-array string `".."`, `true`, `false`), parenthesised, tuple, unary
+  (`! ~ - @ * &`), binary (every operator including `.` member access and `= += -= *= /= %=`,
+  `.. ..=`), function call, struct constructor (with `..tail`), block, `match`, `if` (condition
+  lists with `let` and `&&`), `loop`, `while`, `for`, closure, `?`, field-init shorthand,
+  indexing, inline macro (token trees kept verbatim), fixed-size array, `_`.
+- `Statement`: `let` (with type and `else` block), expression (with or without `;`),
+  `continue`, `return`, `break` (optional value), item (`const`, `use`, `type`).
+- `Pattern`: `_`, literals, identifier (with `ref`/`mut`), struct, tuple, enum (with
+  optional inner pattern), fixed-size array, path; or-patterns at match arms and `let`
+  conditions.
+- Paths: segments with optional generic arguments (`Foo::<T>` in expressions, `Foo<T>` in
+  types), named generic arguments (`T: u8`), `$` placeholders (macro expansions).
+- Generic parameters: type, `const N: T`, `impl I: Tr<..>[Assoc: T]`, anonymous `+Tr`,
+  negative `-Tr`.
+
+| Id | Invariant |
+|----|-----------|
+| INV-SYN-1 | Every span is within the file and a node's span contains its children's spans. |
+| INV-SYN-2 | `parse (pretty t) == t` after erasing spans, for every tree the parser produces. |
+| INV-SYN-3 | The parser accepts a file iff upstream's parser reports no error diagnostic for it (checked differentially on the corpus and the corelib, §15.6). |
+| INV-SYN-4 | Accepted files have the same tree shape as upstream (canonical dump equality, §15.6). |
+
+Errors: `SyntaxError { errId :: Text (FE-SYN-n), errSpan :: Span, errMessage :: Text }`.
+The parser stops at the first error (no recovery: we compile or refuse, we are not an IDE).
+
+## 15.3 Core (`HairyCairo.Front.Core`, fe-sem)
+
+Resolved, typed and trait-resolved; generic but monomorphisable. Names are fully qualified
+(`QualName ["core","array","ArrayImpl","append"]`), every expression carries its type, every
+method call and operator is a call to a concrete impl function or to an impl parameter of the
+enclosing generic function, every `use`, alias and macro is gone, closures are explicit
+values with captured variables listed. Loops, `break`/`continue`/`return`, `?` and panics stay
+structured (Lower removes them). `HairyCairo.Front.Mono` instantiates generics from the
+entry points, producing closed Core (INV-CORE-1).
+
+The type skeleton (`Ty`, `Expr`, `Pattern`, `FnDecl`, `TypeDecl`, `Program`) is committed as a
+stub by fe-syntax so fe-lower can code against it; fe-sem owns and may extend it (additive
+changes; a renamed constructor is announced in the commit message).
+
+| Id | Invariant |
+|----|-----------|
+| INV-CORE-1 | After Mono: closed and monomorphic, no type or impl variables. |
+| INV-CORE-2 | Well-typed: every node's type agrees with its children under the Core typing rules. |
+| INV-CORE-4 | Implicits explicit on every function (RangeCheck, GasBuiltin, ...), as upstream infers them. |
+| INV-CORE-6 | Every `extern` call names a libfunc in the pinned registry (`libfuncs/index.json`). |
+| INV-CORE-7 | Every trait call resolved: no method syntax, operator or `impl` lookup remains. |
+
+## 15.4 Lowered (`HairyCairo.Front.Lower`, fe-lower)
+
+The Haskell form of 03 §3.3 (LIR), modelled on upstream `cairo-lang-lowering`
+(`objects.rs`): functions of flat blocks of statements over SSA variables, block ends
+`Return | Panic | Goto | Match`. Relative to Core: ownership explicit (`Dup` needs `Copy`,
+`Drop` needs `Drop`, snapshots and desnaps explicit), panics as `PanicResult` enums
+(INV-CORE-5 moves here as INV-LOW-5), loops as recursive functions with their captured
+variables as parameters, `?` and `break`/`continue`/`return` as block ends, implicits threaded
+(gas withdrawal points placed as upstream places them).
+
+| Id | Invariant |
+|----|-----------|
+| INV-LOW-1 | SSA, every use dominated by its definition (= INV-LIR-1). |
+| INV-LOW-3 | Linear: each variable consumed exactly once except through explicit `Dup`/`Drop` (was INV-CORE-3). |
+| INV-LOW-5 | A function that can panic returns `PanicResult<T>`; `Panic` ends only such functions (was INV-CORE-5). |
+| INV-LOW-7 | No `NotSet` block ends (= INV-LIR-7). |
+
+## 15.5 Sierra (`HairyCairo.Front.Sierra`, fe-lower)
+
+Generates `HairyCairo.Sierra.Program.Program` (the type `hc-compile` already consumes):
+type and libfunc declarations with upstream's long ids, statements, function signatures,
+debug names. The target is upstream's own Sierra for the same source, so that the
+byte-identity ladder of §15.7 is reachable (store/rename/drop placement as
+`cairo-lang-sierra-generator-2.19.6` does it, cited, not copied).
+
+## 15.6 Differential testing of the syntax stage
+
+`hc-oracle` gains a `hc-parse-dump` binary: it parses a file with upstream's parser
+(`cairo_lang_parser::utils::SimpleParserDatabase`) and prints a canonical dump; the Haskell
+side prints the same dump from its tree (`HairyCairo.Front.Syntax.Dump`). The dump is a
+bracketed preorder walk over a fixed set of node kinds (expressions, statements, patterns,
+items, members, variants, parameters, attributes, generic arguments and parameters, use paths,
+arguments, match arms, conditions) that emits the text of identifier, number, string, short
+string, `true`, `false` and `_` terminals and of the operator of each unary and binary
+expression. Trivia, keywords and separators are not emitted. Equality of dumps checks tree
+shape, precedence, associativity and which tokens land where (INV-SYN-4); a file upstream
+rejects must be rejected by us too (INV-SYN-3).
+
+## 15.7 Fidelity ladder (per corpus program)
+
+| Level | Meaning | Check |
+|-------|---------|-------|
+| F0 | not parsed | — |
+| F1 | parses with no error | `hc-front-syntax-test` |
+| F2 | dump equals upstream's | `hc-parse-dump` differential |
+| F3 | resolves and type-checks to Core; Core lint clean | fe-sem tests |
+| F4 | lowers and generates Sierra that `hc-sierra` validates (INV-SIERRA-*) | fe-lower tests |
+| F5 | our Sierra agrees with the oracle's by execution on generated inputs (D-FRONT, REQ-FID-6) | `hc-conform` |
+| F6 | our Sierra equals the oracle's up to debug names | `hc-conform` |
+
+Hairy lesson: reproduce upstream exactly (F6) before improving; improvements to the
+front end's output are made only after F6 and only with the cost model's measurements.
+Coverage numbers are recorded in `docs/milestones/` from commands, never estimated.
+
+## 15.8 Ownership and merge rules
+
+| Paths | Owner |
+|-------|-------|
+| `src/HairyCairo/Front/{Syntax,Lexer,Parser,Pretty}*`, `test/syntax/`, `rs/hc-oracle/src/bin/hc-parse-dump.rs` | fe-syntax |
+| `src/HairyCairo/Front/{Core,Expand,Resolve,Typecheck,Mono}*`, `test/sem/` | fe-sem |
+| `src/HairyCairo/Front/{Lower,Sierra}*`, `src/HairyCairo/Front.hs`, `test/lower/` | fe-lower |
+
+Each agent has its own test-suite (`hc-front-syntax-test`, `hc-front-sem-test`,
+`hc-front-lower-test`) so test mains do not conflict; `hc-front.cabal` edits are additive
+lines in the owner's block of `exposed-modules`.
