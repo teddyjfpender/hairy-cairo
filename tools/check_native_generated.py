@@ -489,6 +489,14 @@ def generate(seed: int):
             let y = 0 * tick(ref x) + (x + 1) * 0;
             (x, y)
         }""", unary(0, 1, 253, 254, 255))
+    yield Case("specialize_continuation", """
+        use core::testing::{get_available_gas, get_unspent_gas};
+        fn main() -> (u64, u128, u128) {
+            let mut i: u64 = 0;
+            let mut total: u64 = 0;
+            while i != 25 { total += i * i; i += 1; }
+            (total, get_available_gas(), get_unspent_gas())
+        }""", ((),))
     yield Case("dominating_immediate", """
         fn main(x: felt252, b: felt252) -> felt252 {
             let a = x + 19;

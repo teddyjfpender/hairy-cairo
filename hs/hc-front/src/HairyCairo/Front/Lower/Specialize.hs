@@ -1,14 +1,14 @@
 -- | Measured scalar argument specialization. A function can have one
 -- candidate per distinct literal tuple at its incoming call sites. A
--- recursive continuation may retain only a strict subset of those facts,
--- so changing counters cannot generate an unbounded sequence of instances.
+-- recursive continuation may retain a subset of those facts. Repeated
+-- choices share a body, and changing counters lose their specialization.
 module HairyCairo.Front.Lower.Specialize (specializeCalls, foldScalars) where
 
 import Data.Functor.Identity (Identity (..))
 import Data.List (foldl')
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isNothing)
+import Data.Maybe (isJust, isNothing)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import HairyCairo.Front.Core
@@ -147,22 +147,41 @@ work f = length [() | Expr _ _ node <- descendants (fnBody f), relevant node]
     relevant (EIntrinsic op _ _) = op `elem` ["add","sub","mul","div","mod"]
     relevant _ = False
 
--- Collect constants from SSA definitions. The lowered call still receives
--- all implicit arguments and reference results retain their original ABI.
-site :: Map QualName FnDecl -> Maybe Request -> LFunction -> LStatement -> Maybe Request
-site declarations previous caller (Invoke (Op "function_call" [UserFn q]) args _)
-  | q /= lfnName caller, Just fn <- Map.lookup q declarations =
-      let values = Map.fromList [(v,n) | LBlock ss _ <- Map.elems (lfnBlocks caller)
-                         , Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v] <- ss
-                         , scalar t]
-          literals = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
+-- An ordinary call can use all literal SSA definitions. For recursive
+-- continuations retain facts through single-entry arms only. A join ends
+-- that propagation: commoned constants can correspond to distinct writes
+-- to the same reference in the original branches.
+siteValues :: Maybe Request -> LFunction -> BlockId -> Map LVar Integer
+siteValues previous fn = case previous of
+  Nothing -> const (foldMap (own . lblockStmts) (lfnBlocks fn))
+  Just _ -> \bid -> Map.findWithDefault Map.empty bid facts
+  where
+    own ss = Map.fromList [(v,n)
+              | Invoke (Op "const_as_immediate" [Type (TyCon _ [GType t,GConst (ConstInt n)])]) [] [v] <- ss
+              , scalar t]
+    facts = foldl' expand Map.empty (blockOrder fn)
+    expand table bid = case Map.lookup bid (lfnBlocks fn) of
+      Nothing -> table
+      Just (LBlock ss end) ->
+        let values = own ss <> Map.findWithDefault Map.empty bid table
+            successors = case end of
+              EndMatch _ _ arms -> [to | MatchArmL to _ <- arms]
+              _ -> []
+        in foldl' (\m k -> Map.insert k values m) table (bid:successors)
+
+-- The lowered call still receives all implicit arguments and reference
+-- results retain their original ABI.
+site :: Map QualName FnDecl -> Maybe Request -> QualName -> Map LVar Integer -> LStatement -> Maybe Request
+site declarations previous caller values (Invoke (Op "function_call" [UserFn q]) args _)
+  | q /= caller, Just fn <- Map.lookup q declarations =
+      let literals = [Map.lookup v values | v <- drop (length (fnImplicits fn)) args]
           unchanged x y = if x == y then x else Nothing
           choice = case previous of
             Just (base,old) | base == q -> zipWith unchanged literals old
             Just _ -> []
             Nothing -> literals
-      in if all isNothing choice || Just (q,choice) == previous then Nothing else Just (q,choice)
-site _ _ _ _ = Nothing
+      in if all isNothing choice then Nothing else Just (q,choice)
+site _ _ _ _ _ = Nothing
 
 dynamic :: Choice -> [LVar] -> [LVar]
 dynamic choice args =
@@ -173,8 +192,10 @@ specializeCalls :: ([Lowered] -> Maybe [Int]) -> (FnDecl -> Either FrontError Lo
                 -> [FnDecl] -> [Lowered] -> Maybe [Lowered]
 specializeCalls measure lower fns base =
   let declarations = Map.fromList [(fnName fn,fn) | fn <- fns, fnInline fn /= InlineNever]
-      requests parent f = Set.fromList
-        [key | LBlock ss _ <- Map.elems (lfnBlocks f), s <- ss, Just key <- [site declarations parent f s]]
+      requests parent f =
+        let values = siteValues parent f
+        in Set.fromList [key | (bid,LBlock ss _) <- Map.toList (lfnBlocks f), s <- ss,
+                          Just key <- [site declarations parent (lfnName f) (values bid) s]]
       incoming = foldMap (requests Nothing . fst) base
       enumerate seen acc todo = case Set.minView (todo Set.\\ seen) of
         Nothing -> acc
@@ -198,20 +219,26 @@ specializeCalls measure lower fns base =
       profitable (q,_) (candidate,_) = case (Map.lookup q sizes, Map.lookup (lfnName candidate) sizes) of
         (Just original,Just reduced) -> reduced > 0 && 10 * reduced < 8 * original
         _ -> False
-      accepted = Map.filterWithKey profitable proposed
+      -- Apply the size threshold to an ordinary call. Once its body is
+      -- selected, the recursive calls inside it can retain the surviving
+      -- subset of the same facts even when that smaller subset would not
+      -- have justified specializing an independent call.
+      accepted = Map.keysSet (Map.filterWithKey profitable proposed)
       reachable visited pending = case Set.minView (pending Set.\\ visited) of
         Nothing -> visited
-        Just (key,rest) -> case Map.lookup key accepted of
+        Just (key,rest) -> case Map.lookup key proposed of
           Nothing -> reachable visited rest
           Just (f,_) -> reachable (Set.insert key visited) (rest <> requests (Just key) f)
-      fresh = Map.restrictKeys accepted (reachable Set.empty incoming)
-      rewrite parent f s@(Invoke _ args outs)
-        | Just key@(_,choice) <- site declarations parent f s
+      fresh = Map.restrictKeys proposed (reachable Set.empty (incoming `Set.intersection` accepted))
+      rewrite parent q values s@(Invoke _ args outs)
+        | Just key@(_,choice) <- site declarations parent q values s
+        , isJust parent || Set.member key accepted
         , Just (target,_) <- Map.lookup key fresh =
             Invoke (Op "function_call" [UserFn (lfnName target)]) (dynamic choice args) outs
         | otherwise = s
       visit parent (f,panics) =
-        let block b = b {lblockStmts = map (rewrite parent f) (lblockStmts b)}
-        in (f {lfnBlocks = fmap block (lfnBlocks f)},panics)
+        let values = siteValues parent f
+            block bid b = b {lblockStmts = map (rewrite parent (lfnName f) (values bid)) (lblockStmts b)}
+        in (f {lfnBlocks = Map.mapWithKey block (lfnBlocks f)},panics)
       helpers = [visit (Just key) body | (key,body) <- Map.toAscList fresh]
   in if Map.null fresh then Nothing else Just (map (visit Nothing) base <> helpers)
