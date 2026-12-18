@@ -947,3 +947,36 @@ def closures() -> Iterator[Project]:
     yield Project("reject/closure_environment", """
         fn f<T,+Copy<T>>(x:T)->T{let g=||x;g()} fn main()->u32{3}
     """, error="E3002")
+
+
+def markers() -> Iterator[Project]:
+    """Explicit Copy and Drop are checked at their declared specialization."""
+    wrapper = "struct Wrap<T>{value:T} "
+    yield Project("marker/specialized", wrapper + """
+        impl Dup of Copy<Wrap<u32>>;
+        impl Discard of Drop<Wrap<u32>>;
+        fn twice<T,+Copy<T>>(x:T)->(T,T){(x,x)}
+        fn main()->u32{let (a,b)=twice(Wrap{value:7_u32});a.value+b.value}
+    """, (14,))
+    yield Project("marker/constrained", wrapper + """
+        impl Dup<T,impl C:Copy<T>> of Copy<Wrap<T>>;
+        impl Discard<T,+Drop<T>> of Drop<Wrap<T>>;
+        #[derive(Copy,Drop)] struct Batch{data:Wrap<u32>}
+        fn repeat(x:Batch)->(Batch,Batch){(x,x)}
+        fn main()->u32{let (a,b)=repeat(Batch{data:Wrap{value:9}});a.data.value*b.data.value}
+    """, (81,))
+    yield Project("marker/enum", """
+        enum Choice<X,Y>{A:X,B:Y}
+        type Small=Choice<(),u32>;
+        impl Free of Drop<Small>;
+        fn main()->u32{let _v:Small=Choice::B(7);3}
+    """, (3,))
+    for name, marker, body, code in (
+        ("missing_copy_bound", "impl A<T> of Copy<Wrap<T>>;", "", "E2110"),
+        ("missing_drop_bound", "impl A<T> of Drop<Wrap<T>>;", "", "E2111"),
+        ("array", "impl A of Copy<Wrap<Array<u32>>>;", "", "E2110"),
+        ("wrong_instance", "impl A of Drop<Wrap<u32>>;", "fn bad(x:Wrap<u64>){}", "E3002"),
+        ("duplicate", "impl A of Copy<Wrap<u32>>;impl B of Copy<Wrap<u32>>;",
+         "fn bad(x:Wrap<u32>)->(Wrap<u32>,Wrap<u32>){(x,x)}", "E3001"),
+    ):
+        yield Project("reject/marker_" + name, wrapper + marker + body + " fn main()->u32{1}", error=code)
