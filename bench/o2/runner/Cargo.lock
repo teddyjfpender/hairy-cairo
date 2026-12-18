@@ -1985,6 +1985,7 @@ dependencies = [
  "cairo-lang-runnable-utils",
  "cairo-lang-runner",
  "cairo-lang-sierra",
+ "cairo-lang-sierra-to-casm",
  "cairo-lang-utils",
  "clap",
  "num-bigint",

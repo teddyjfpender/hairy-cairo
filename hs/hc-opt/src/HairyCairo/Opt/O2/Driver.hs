@@ -5,7 +5,7 @@
 --
 -- > hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> [--sierra <program.sierra.json>]
 -- >       (--checker <hc-check> | --unchecked)
--- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--v1 <in-v1.json> <out-v1.json>]
+-- >       [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--skip <function>]... [--v1 <in-v1.json> <out-v1.json>]
 --
 -- __Certified or refused__ (Hairy lesson L6). With a checker (@--checker@, else the @HC_CHECK@
 -- environment variable) hc-o2 emits only output @hc-check casm-o2@ accepts: it checks the whole
@@ -86,6 +86,7 @@ parse ("--no-ptr" : r) a = parse r a {aOpts = (aOpts a) {o2Ptr = False}}
 parse ("--no-range" : r) a = parse r a {aOpts = (aOpts a) {o2Range = False}}
 parse ("--range" : r) a = parse r a {aOpts = (aOpts a) {o2Range = True}}
 parse ("--no-dead-ret" : r) a = parse r a {aOpts = (aOpts a) {o2DeadRet = False}}
+parse ("--skip" : f : r) a = parse r a {aOpts = (aOpts a) {o2Skip = Set.insert f (o2Skip (aOpts a))}}
 parse (f : r) a | Nothing <- aIn a, take 1 f /= "-" = parse r a {aIn = Just f}
 parse (x : _) _ = Left ("unexpected argument " <> x)
 
@@ -253,7 +254,7 @@ main = do
   args <- either (die' 2) pure (parse argv (Args Nothing Nothing Nothing Nothing defaultO2Options Nothing Nothing False))
   (input, out, cert) <- case (aIn args, aOut args, aCert args) of
     (Just i, Just o, Just c) -> pure (i, o, c)
-    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> (--checker <hc-check> | --unchecked) [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--v1 <in> <out>]"
+    _ -> die' 2 "usage: hc-o2 <in.casm.json> -o <out.casm.json> --cert <cert.json> (--checker <hc-check> | --unchecked) [--sierra <f>] [--no-rotate] [--no-copies] [--no-iv] [--no-const] [--no-exit-dup] [--no-bound] [--no-inline] [--no-loops] [--no-mid-copies] [--no-ptr] [--range | --no-range] [--no-dead-ret] [--skip <function>]... [--v1 <in> <out>]"
   envChecker <- lookupEnv "HC_CHECK"
   let checker
         | aUnchecked args = Nothing

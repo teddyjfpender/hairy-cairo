@@ -69,7 +69,7 @@ data O2Options = O2Options
   , o2ParamTypes :: !(Map.Map String [String])
   -- ^ Sierra parameter types (generic ids) per function name, from @--sierra@; O2-RANGE needs them
   , o2Skip :: !(Set.Set String)
-  -- ^ functions no rewrite may touch (certified-or-refuse: hc-o2 puts here every function whose
+  -- ^ functions no rewrite may touch (@--skip F@ or a function whose
   -- rewrite @hc-check casm-o2@ rejected, and they stay word for word upstream's)
   , o2Override :: !(Map.Map String O2Options)
   -- ^ per-function options (certified-or-refuse: the weaker option set under which the checker
@@ -199,6 +199,27 @@ prologue p entry h = go entry []
           fall <- fallOf p pc
           go fall (s : acc)
 
+-- | O2-PREHEADER: the code reachable from the entry without passing the header @h@, kept word for
+-- word. It must reach @h@ with one ap offset @a@ (the header frame is then @[fp + 0 .. a - 1]@,
+-- read by the glue as 'SFp' cells), lie before @h@, stay in the function, and share no code with
+-- the loop region (checked in 'build'). Returns the sources, the preheader pcs and @a@.
+preheader :: Prog -> Int -> Int -> Int -> String -> P ([Src], [Int], Int)
+preheader p entry end h why0 = do
+  let succs pc ap
+        | pc < entry || pc >= end = Left ("the preheader leaves its function at pc " <> show pc)
+        | otherwise = step p (apDelta p []) pc ap
+  -- the preheader is kept word for word, so its own merges may join different ap offsets; only
+  -- the header must be reached with one
+  pairs <- either (\e -> Left (why0 <> "; preheader: " <> e)) pure (reachPairs' succs (== h) entry 0)
+  a <- case [x | (pc, x) <- pairs, pc == h] of
+    [] -> Left (why0 <> "; preheader: the entry never reaches the header")
+    [x] -> pure x
+    xs -> Left (why0 <> "; preheader: the header is reached with ap offsets " <> show xs)
+  let pre = filter (/= h) (Set.toList (Set.fromList (map fst pairs)))
+  unless (all (< h) pre) (Left (why0 <> "; preheader: code after the header"))
+  when (a <= 0) (Left (why0 <> "; preheader: no header frame"))
+  pure (map SFp [0 .. a - 1], pre, a)
+
 -- | Initial value of header cell @o@ (first entry), from the prologue or an argument.
 srcOfHeader :: [Src] -> Int -> P Src
 srcOfHeader srcs o =
@@ -230,6 +251,13 @@ data Loop = Loop
   , lExit :: !Int
   , lTail :: ![Int]
   -- ^ the straight-line pushes right before the back edge
+  , lPre :: ![Int]
+  -- ^ O2-PREHEADER: the code from the entry to the header when it is not a pure-push prologue
+  -- (a peeled first iteration, a test before the loop). Kept word for word; its jumps to the
+  -- header land on the glue, which reads the header frame from the cells it wrote. Empty: the
+  -- pure-push prologue, which the glue replaces.
+  , lBase :: !Int
+  -- ^ fp offset of the glue's first cell (0, or the preheader's ap offset at the header)
   }
 
 findLoops :: Prog -> [(String, Int, Int, Int, Int)]
@@ -247,7 +275,9 @@ findLoops p =
 
 analyse :: Prog -> (String, Int, Int, Int, Int) -> P Loop
 analyse p (name, entry, end, h, j) = do
-  srcs <- prologue p entry h
+  (srcs, pre, base) <- case prologue p entry h of
+    Right s -> pure (s, [], 0)
+    Left why -> preheader p entry end h why
   let delta = apDelta p []
       succs pc ap
         | pc < h || pc >= end = Left ("the loop region leaves its function at pc " <> show pc)
@@ -317,6 +347,8 @@ analyse p (name, entry, end, h, j) = do
       , lBody = body
       , lExit = exit
       , lTail = tailFrom j []
+      , lPre = pre
+      , lBase = base
       }
   where
     prev pc xs = last (takeWhile (/= pc) xs)
@@ -489,7 +521,7 @@ resolve l pl list = go (0 :: Int)
             | t >= 0, t `elem` positions -> case Map.lookup t posPc of
                 Just (RLoc x) -> go (n + 1) x
                 Just (RConst v) -> pure (NImm v)
-                Just (RHome h) -> pure (NFp h)
+                Just (RHome h) -> pure (NFp (lBase l + h))
                 Just (ROff x k) -> go (n + 1) x >>= \case
                   NImm v -> pure (NImm ((v + k) `mod` primeP))
                   NOff b k' -> pure (NOff b ((k + k') `mod` primeP))
@@ -591,7 +623,7 @@ plan p opts l consts hoisted fuses = do
           let immHomes = [v | (_, SImm v) <- homes]
               homeLoc o = \case
                 SFp c -> (o, Invariant (NFp c))
-                SImm v -> (o, Invariant (NFp (length hoisted + length fuseVals + length (takeWhile (/= v) immHomes))))
+                SImm v -> (o, Invariant (NFp (lBase l + length hoisted + length fuseVals + length (takeWhile (/= v) immHomes))))
               carry = Map.fromList ([(o, Frame q) | (o, q) <- placed] <> [homeLoc o s | (o, s) <- homes])
           affineHome <- case iv >>= \v -> (,) v <$> ivAffine v of
             Nothing -> pure []
@@ -895,7 +927,7 @@ renderFixed p l pl pc = do
       | pc `elem` afExitCopies af -> do
           -- acc = w - c
           w <- either Left (maybe (Left "affine slot is not a cell") Right . toCell tNew) (resolve l pl list (OldAp (afSlot af)))
-          pure (BAssert w (RBin OAdd (Cell AP 0) (DCell (Cell FP (length (plHomes pl) - 1)))))
+          pure (BAssert w (RBin OAdd (Cell AP 0) (DCell (Cell FP (lBase l + length (plHomes pl) - 1)))))
       | pc == afAddPc af, Just v <- iv, ivSign v == -1 -> do
           -- w' = t - d, as t = w' + d
           (tCell, dCell) <- case iBody i of
@@ -949,19 +981,27 @@ glue l pl = do
       qmin = minimum (0 : map fst frame)
       homes = map push (plHomes pl)
   cells <- forM [qmin .. -1] $ \q -> case lookup q frame of
-    Nothing -> pure (push (RImm 0))
+    Nothing -> pure gap
     Just o
       | Just v <- plIV pl, ivSlot v == o -> ivInit v
       | Just v <- plIV pl, Just af <- ivAffine v, afSlot af == o -> do
           acc0 <- srcOfHeader (lSrcs l) o
-          let c = Cell FP (length (plHomes pl) - 1)
+          let c = Cell FP (lBase l + length (plHomes pl) - 1)
           pure $ case acc0 of
             SFp a -> push (RBin OAdd (Cell FP a) (DCell c))
             SImm x -> push (RBin OAdd c (DImm x))
       | otherwise -> pushSrc <$> srcOfHeader (lSrcs l) o
-  pure (homes <> cells)
+  pure (homes <> gaps cells)
   where
     push r = Instr (BAssert (Cell AP 0) r) True []
+    -- O2-GAP: a frame cell no state variable occupies is never read; a run of two or more is
+    -- skipped with one @ap += g@ (one step, g holes) instead of g pushes of 0 (g steps)
+    gap = push (RImm 0)
+    gaps xs = case span (== gap) xs of
+      ([], []) -> []
+      ([], y : ys) -> y : gaps ys
+      ([g], ys) -> g : gaps ys
+      (gs, ys) -> Instr (BAddAp (RImm (fromIntegral (length gs)))) False [] : gaps ys
     pushSrc = \case SFp c -> push (RCell (Cell FP c)); SImm v -> push (RImm v)
     ivInit v = do
       s0 <- srcOfHeader (lSrcs l) (ivSlot v)
@@ -1178,6 +1218,9 @@ build p opts l consts0 fuses = do
   g <- glue l pl
   let regionPcs = sort (Map.keys (lT l) <> Map.keys (lFloat l))
       deleted = Map.keysSet (plDeleted pl)
+  unless (null (lPre l)) $ do
+    unless (o2Rotate opts) (Left "a preheader needs the rotated loop (the back edge would target the glue)")
+    when (any (`elem` regionPcs) (lPre l)) (Left "the preheader shares code with the loop region")
   -- O2-EXITDUP: the straight-line exit block (fallthrough from the header test's exit up to
   -- the first ret or jmp, at most 16 instructions, all in the region) is copied after the
   -- rotated back edge, which then needs no jmp. The copy runs at the same ap offset and
@@ -1211,8 +1254,12 @@ build p opts l consts0 fuses = do
       else (\n -> [(Just pc, n)]) <$> render p l pl pc
   -- labels for deleted pcs fall to the next emitted instruction
   let code0 = concat rendered
-      glueCode = [(Just (lEntry l), NInstr i Nothing) | i <- take 1 g] <> [(Nothing, NInstr i Nothing) | i <- drop 1 g]
-      code = glueCode <> code0
+      glueCode = [(Just (if null (lPre l) then lEntry l else lHeader l), NInstr i Nothing) | i <- take 1 g] <> [(Nothing, NInstr i Nothing) | i <- drop 1 g]
+      -- O2-PREHEADER: the preheader word for word (its jumps to the header land on the glue,
+      -- labelled with the header's pc; the header itself is then reached only by fallthrough)
+      preCode = [(Just pc, NInstr i (targetOf pc i)) | pc <- lPre l, Just i <- [Map.lookup pc (pMap p)]]
+      unlabelHeader = if null (lPre l) || null g then id else map (\(lab, n) -> (if lab == Just (lHeader l) then Nothing else lab, n))
+      code = preCode <> glueCode <> unlabelHeader code0
       witness =
         object
           [ "header_pc" .= lHeader l
@@ -1222,14 +1269,16 @@ build p opts l consts0 fuses = do
           , "deleted_pushes" .= [object ["pc" .= pc, "replaced_by" .= showRepl r] | (pc, r) <- Map.toList (plDeleted pl)]
           , "fp_homes" .= map (\r -> instrText (Instr (BAssert (Cell AP 0) r) True [])) (plHomes pl)
           , "frame" .= [object ["old" .= o, "new" .= showCarry c] | (o, c) <- Map.toList (plCarry pl)]
-          , "induction_variable" .= fmap (\v -> object ["slot" .= ivSlot v, "sign" .= ivSign v, "invariant" .= showLoc (ivE v), "test_pc" .= ivTestPc v, "step_pc" .= ivStepPc v, "exit_copies" .= ivExitCopies v, "affine" .= fmap (\af -> object ["slot" .= afSlot af, "a" .= show (afA af), "mul_pc" .= afMulPc af, "add_pc" .= afAddPc af, "exit_copies" .= afExitCopies af, "c_home" .= ("fp:" <> show (length (plHomes pl) - 1))]) (ivAffine v)]) (plIV pl)
+          , "induction_variable" .= fmap (\v -> object ["slot" .= ivSlot v, "sign" .= ivSign v, "invariant" .= showLoc (ivE v), "test_pc" .= ivTestPc v, "step_pc" .= ivStepPc v, "exit_copies" .= ivExitCopies v, "affine" .= fmap (\af -> object ["slot" .= afSlot af, "a" .= show (afA af), "mul_pc" .= afMulPc af, "add_pc" .= afAddPc af, "exit_copies" .= afExitCopies af, "c_home" .= ("fp:" <> show (lBase l + length (plHomes pl) - 1))]) (ivAffine v)]) (plIV pl)
           , "rotated" .= o2Rotate opts
           , "exit_duplicated" .= maybe [] id exitChain
           , "mid_copies" .= [pc | (pc, RLoc _) <- Map.toList (plDeleted pl), pc `notElem` lTail l, maybe True (\v -> pc /= ivTestPc v) (plIV pl), isCopy pc]
           , "pointer_folds" .= [object ["pc" .= pc, "base" .= showLoc x, "offset" .= show k] | (pc, ROff x k) <- Map.toList (plDeleted pl)]
           , "bound_fusions" .= [object ["deleted_pc" .= fuA f, "assert_pc" .= fuB f, "x" .= fuX f, "home" .= ("fp:" <> show h), "c_minus_a" .= show (fuC f)] | f <- fuses, Just (h, _, _) <- [Map.lookup (fuB f) (plFuse pl)]]
           , "prologue" .= map showSrc (lSrcs l)
-          , "glue_cells" .= length g
+          , "preheader" .= lPre l
+          , "glue_cells" .= sum [case iBody i of BAddAp (RImm k) -> fromInteger k; _ -> 1 :: Int | i <- g]
+          , "glue_gaps_skipped" .= sum [fromInteger k :: Int | Instr (BAddAp (RImm k)) _ _ <- g]
           , "header_test" .= lHT l
           , "tail" .= lTail l
           ]
@@ -1275,7 +1324,9 @@ relocate p replaced = do
         Just x -> Right x
         Nothing -> case Map.lookupGE old labels of
           Just (_, x) -> Right x
-          Nothing -> Left ("no label for old pc " <> show old)
+          Nothing
+            | old == pSize p -> Left "a call to the end of the code (an end-of-program pointer: get_builtin_costs, box_from_fp); O2 has no relocation rule for it and casm-o2 none for the pointer it yields"
+            | otherwise -> Left ("no label for old pc " <> show old)
   out <- forM (zip items newPcs) $ \((_, NInstr i target), pc) -> case target of
     Nothing -> pure i
     Just t -> do
