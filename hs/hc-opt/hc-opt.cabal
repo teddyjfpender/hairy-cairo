@@ -26,6 +26,10 @@ library
     HairyCairo.Opt.O2.Driver
     HairyCairo.Opt.O2.Loop
     HairyCairo.Opt.Range
+    HairyCairo.Opt.Repr
+    HairyCairo.Opt.Repr.Analysis
+    HairyCairo.Opt.Repr.Domain
+    HairyCairo.Opt.Repr.Strengthen
     HairyCairo.Opt.Sierra
   build-depends:
     , aeson

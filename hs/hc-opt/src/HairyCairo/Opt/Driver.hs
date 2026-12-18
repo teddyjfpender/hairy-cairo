@@ -16,6 +16,8 @@ import Data.Either (rights)
 import HairyCairo.Opt.Certificate
 import HairyCairo.Opt.Loop
 import HairyCairo.Opt.Range (RangeOutcome (..), rangePass)
+import HairyCairo.Opt.Repr (ReprResult (..), reprCertificate, reprPass)
+import HairyCairo.Opt.Repr.Analysis (Analysis (..))
 import HairyCairo.Opt.Sierra (userTypeNames, writeProgramFile)
 import HairyCairo.Sierra.Json (decodeProgram)
 import qualified Data.ByteString as BS
@@ -35,6 +37,8 @@ data LoopSetting = LoopOff | LoopOn !EntryMode
 data Options = Options
   { optLoop :: !LoopSetting
   , optRange :: !Bool
+  , optRepr :: !Bool
+  -- ^ the representation pass (analysis, check strengthening, then O1-RANGE); implies the range rule
   , optAllowMetered :: !Bool
   -- ^ off by default: the pilot targets unmetered (off-chain executable) programs first
   }
@@ -42,13 +46,15 @@ data Options = Options
 
 -- | Both passes on, entry stores, unmetered programs only.
 defaultOptions :: Options
-defaultOptions = Options (LoopOn EntryStores) True False
+defaultOptions = Options (LoopOn EntryStores) True False False
 
 declaresGeneric :: Program -> String -> Bool
 declaresGeneric p g = any ((== g) . longGeneric . ldLong) (progLibfuncs p) || any ((== g) . longGeneric . tdLong) (progTypes p)
 
 -- | Runs the selected passes (range first, so its facts see the original loop shape; then loops).
-optimise :: Options -> FilePath -> FilePath -> Program -> Either String (Program, Certificate, Value)
+-- With @--repr on@ the result also carries the program after the representation pass and before
+-- the loop rule (what @hc-check sierra-repr@ compares with the source) and the pass result.
+optimise :: Options -> FilePath -> FilePath -> Program -> Either String (Program, Certificate, Value, Maybe (Program, ReprResult))
 optimise opts src out p0 = do
   let metered = declaresGeneric p0 "GasBuiltin" || declaresGeneric p0 "withdraw_gas"
       observers = filter (declaresGeneric p0) refusedGasObservers
@@ -58,7 +64,10 @@ optimise opts src out p0 = do
   if metered && not (optAllowMetered opts)
     then Left "refused: the program is gas-metered; pass --allow-metered to accept the gas relation recorded in the certificate"
     else pure ()
-  (p1, ranges) <- if optRange opts then rangePass p0 else pure (p0, [])
+  (p1, ranges, repr) <-
+    if optRepr opts
+      then (\(p, r) -> (p, rrRanges r, Just (p, r))) <$> reprPass p0
+      else (\(p, r) -> (p, r, Nothing)) <$> (if optRange opts then rangePass p0 else pure (p0, []))
   (p2, loops) <- case optLoop opts of
     LoopOff -> pure (p1, [])
     LoopOn mode -> loopPass mode p1
@@ -98,15 +107,26 @@ optimise opts src out p0 = do
               .= [ object ["function" .= roFunction r, "rewrites" .= length (roObligations r), "notes" .= roNotes r]
                  | r <- ranges
                  ]
+          , "repr"
+              .= fmap
+                ( \(_, r) ->
+                    object
+                      [ "strengthened" .= length (rrStrengthened r)
+                      , "fact_statements" .= length (anEnv (rrAnalysis r))
+                      , "analysis_rounds" .= anRounds (rrAnalysis r)
+                      ]
+                )
+                repr
           , "obligations" .= length (certObligations cert)
           , "certificate_status" .= ("UNCHECKED" :: String)
           ]
-  pure (p2, cert, report)
+  pure (p2, cert, report, repr)
 
 usage :: String
 usage =
   "usage: hc-opt <in.sierra.json> -o <out.sierra.json> --cert <cert.json> \
-  \[--loop stores|peel|off] [--range on|off] [--allow-metered] [--lower-with <hc-oracle>]"
+  \[--loop stores|peel|off] [--range on|off] [--repr on|off [--repr-cert <c> --repr-mid <m>]] \
+  \[--allow-metered] [--lower-with <hc-oracle>]"
 
 data Cli = Cli
   { cliIn :: Maybe FilePath
@@ -115,6 +135,10 @@ data Cli = Cli
   , cliOpts :: Options
   , cliLower :: Maybe FilePath
   -- ^ @--lower-with <hc-oracle>@: refuse any output upstream's Sierra->CASM does not lower
+  , cliReprCert :: Maybe FilePath
+  -- ^ @--repr-cert <file>@: the @hc-cert/sierra-repr/v0@ certificate (needs @--repr-mid@)
+  , cliReprMid :: Maybe FilePath
+  -- ^ @--repr-mid <file>@: the program after the representation pass, before the loop rule
   }
 
 parse :: [String] -> Cli -> Either String Cli
@@ -135,6 +159,14 @@ parse args c = case args of
       "off" -> Right False
       _ -> Left usage
     parse rest c {cliOpts = (cliOpts c) {optRange = on}}
+  "--repr" : m : rest -> do
+    on <- case m of
+      "on" -> Right True
+      "off" -> Right False
+      _ -> Left usage
+    parse rest c {cliOpts = (cliOpts c) {optRepr = on}}
+  "--repr-cert" : f : rest -> parse rest c {cliReprCert = Just f}
+  "--repr-mid" : f : rest -> parse rest c {cliReprMid = Just f}
   "--allow-metered" : rest -> parse rest c {cliOpts = (cliOpts c) {optAllowMetered = True}}
   "--lower-with" : f : rest -> parse rest c {cliLower = Just f}
   f : rest | cliIn c == Nothing, take 1 f /= "-" -> parse rest c {cliIn = Just f}
@@ -150,15 +182,21 @@ parse args c = case args of
 main :: IO ()
 main = do
   args <- getArgs
-  case parse args (Cli Nothing Nothing Nothing defaultOptions Nothing) of
-    Right (Cli (Just input) (Just out) (Just certPath) opts lower) -> do
+  case parse args (Cli Nothing Nothing Nothing defaultOptions Nothing Nothing Nothing) of
+    Right (Cli (Just input) (Just out) (Just certPath) opts lower reprCert reprMid) -> do
       bytes <- BS.readFile input
       case (,) <$> decodeProgram bytes <*> eitherDecodeStrict' bytes of
         Left err -> die 1 ("cannot read " <> input <> ": " <> err)
         Right (p, raw) -> case optimise opts input out p of
           Left why -> die 3 why
-          Right (p', cert, report) -> do
+          Right (p', cert, report, repr) -> do
             writeProgramFile (userTypeNames raw) out p'
+            case (repr, reprCert, reprMid) of
+              (Just (mid, r), Just rc, Just rm) -> do
+                writeProgramFile (userTypeNames raw) rm mid
+                BL.writeFile rc (encode (reprCertificate input rm r) <> "\n")
+              (_, Nothing, Nothing) -> pure ()
+              _ -> die 2 "--repr-cert and --repr-mid go together, with --repr on"
             lowered <- maybe (pure (Right ())) (lowerWith out) lower
             case lowered of
               Left why -> do
