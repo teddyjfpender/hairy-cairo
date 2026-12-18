@@ -435,6 +435,17 @@ def projections() -> Iterator[Project]:
 
 
 def macros() -> Iterator[Project]:
+    gate = '#[feature("deprecated-consteval-int-macro")] '
+    expression = "consteval_int!((7&3)^5)"
+    yield Project("macro/consteval", gate + "fn main()->u32 { " + expression + " }", (6,))
+    yield Project("macro/consteval_module", gate + "mod child; fn main()->u32 { child::value() }", (6,), {
+        "src/child.cairo": "pub fn value()->u32 { " + expression + " }",
+    })
+    yield Project("macro/consteval_statement", "fn main()->u32 { " + gate + "let n=" + expression + "; n }", (6,))
+    yield Project("reject/consteval_ungated", "fn main()->u32 { " + expression + " }", warning="E2200")
+    yield Project("reject/consteval_adjacent", gate + "const N:u32=2; fn main()->u32 { "
+                  + expression + " }", warning="E2200")
+    yield Project("reject/consteval_feature_shape", "#[feature(1)] fn main()->u32 { 3 }", error="E2152")
     flag = ("user_defined_inline_macros",)
     twice = "macro twice { ($x:expr) => { $x * 2 }; } "
     sum_macro = "macro sum { ($($x:expr),*) => { 0 $(+ $x)* }; } "

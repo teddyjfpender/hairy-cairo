@@ -205,17 +205,22 @@ expansion :: Bool
 expansion = and
   [ contains "array![one(), two()]" "append(one());"
   , contains "array![array![1], array![2]]" "append(2);"
-  , contains "consteval_int!(-7 / 3)" "-2"
-  , contains "consteval_int!((7 & 3) ^ 5)" "6"
+  , consteval "consteval_int!(-7 / 3)" "-2"
+  , consteval "consteval_int!((7 & 3) ^ 5)" "6"
+  , isLeft (expanded (function "consteval_int!(2 + 3)"))
+  , all (isLeft . expanded . gated) ["consteval_int!(1 / 0)", "consteval_int!(1_u8)"]
   , contains "selector!(\"Transfer\")" "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9"
   , contains "assert!(1  == 2)" "core::panics::panic("
   , contains "panic!(\"{}: {:x}\", x, y)" "core::fmt::LowerHex::fmt"
   , contains "format!(\"{{{0:?}}} {name}\", x)" "core::fmt::Debug::fmt"
   , all (isLeft . expanded . function)
-      ["array!(1)", "panic!(1)", "consteval_int!(1 / 0)", "consteval_int!(1_u8)", "selector!(1)",
+      ["array!(1)", "panic!(1)", "selector!(1)",
        "format!(\"{}\")", "format!(\"a\", 1)", "write!(f, \"{:q}\", x)", "unknown!()"]
   ]
-  where contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
+  where
+    gated input = "#[feature(\"deprecated-consteval-int-macro\")] " <> function input
+    consteval input needle = either (const False) (T.isInfixOf needle) (expanded (gated input))
+    contains input needle = either (const False) (T.isInfixOf needle) (expanded (function input))
 
 declarative :: Bool
 declarative = and

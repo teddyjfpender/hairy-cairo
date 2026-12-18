@@ -2,12 +2,14 @@
 -- indexed first so imported macros and forward references are order-independent.
 module HairyCairo.Front.Expand (expand, expandWith) where
 
-import Control.Monad (when)
+import Control.Monad (foldM, when)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+import HairyCairo.Front.Expand.Attributes (itemAttributes)
 import HairyCairo.Front.Expand.Builtin (builtin)
 import HairyCairo.Front.Expand.Construct (Expansion, decimal, invalid, unsupported)
 import HairyCairo.Front.Expand.Hygiene (patternNames)
@@ -16,6 +18,7 @@ import HairyCairo.Front.Parser (parseExprTokens, parseStatementTokens, treeToken
 import HairyCairo.Front.Resolve (cratePrefix)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate
+import HairyCairo.Front.Syntax.Literal (decodeString)
 
 data Context = Context
   { source :: Maybe Text
@@ -24,6 +27,7 @@ data Context = Context
   , registry :: Macros
   , scope :: [Text]
   , locals :: Set Text
+  , features :: Set Text
   }
 
 expand :: Crate Span -> Expansion (Crate Span)
@@ -44,11 +48,43 @@ expandConfigured macros crate = do
     expandModule key (file, syntax) = (file,) <$> expandFile key syntax
     expandFile key (SyntaxFile a items) = do
       let text = Map.lookup key (crateSources crate)
-          ctx = Context text (generatedPrefix macros) [] macros (cratePrefix crate ++ key) Set.empty
-      SyntaxFile a <$> moduleItems ctx items
+          ctx = Context text (generatedPrefix macros) [] macros (cratePrefix crate ++ key) Set.empty Set.empty
+      inherited <- withFeatures ctx (moduleFeatures crate key)
+      SyntaxFile a <$> moduleItems inherited items
+
+-- A module feature extends to submodules, including out-of-line files.
+-- An item feature applies to that declaration. Trait and impl methods have
+-- their own feature lists, independent of the enclosing item.
+moduleFeatures :: Crate Span -> [Text] -> [Attribute Span]
+moduleFeatures crate = descendModule [] (fileItems (crateFile crate))
+  where
+    descendModule _ _ [] = []
+    descendModule prefixPath body (key : rest) =
+      let path = prefixPath <> [key]
+          outOfLine = maybe [] (fileItems . snd) (Map.lookup path (crateModules crate))
+       in case [(attrs, children) | ItemModule _ attrs _ n children <- body, identText n == key] of
+            (attrs, children) : _ -> attrs <> descendModule path (fromMaybe outOfLine children) rest
+            _ -> []
+
+withFeatures :: Context -> [Attribute Span] -> Expansion Context
+withFeatures = foldM add
+  where
+    add ctx (Attribute sp name args)
+      | pathIdents name /= ["feature"] = pure ctx
+      | otherwise = case args of
+          Just [Arg _ [] (ArgUnnamed (EString _ literal))] -> do
+            feature <- either (invalid sp) pure (decodeString literal)
+            pure ctx {features = Set.insert feature (features ctx)}
+          _ -> invalid sp "expected a feature attribute with a single string argument"
 
 moduleItems :: Context -> [Item Span] -> Expansion [Item Span]
-moduleItems ctx = traverse (expandItem (walk ctx))
+moduleItems ctx = traverse $ \item -> do
+  scoped <- withFeatures ctx (itemAttributes item)
+  let local = case item of
+        ItemTrait {} -> ctx
+        ItemImpl {} -> ctx
+        _ -> scoped
+  expandItem (walk local) item
 
 withLocals :: Context -> Set Text -> Context
 withLocals ctx names = ctx {locals = locals ctx <> names}
@@ -71,12 +107,13 @@ expandBlock ctx (Block a body) = Block a <$> statements ctx body
 -- are visible to following statements in the surrounding source block.
 statements :: Context -> [Statement Span] -> Expansion [Statement Span]
 statements _ [] = pure []
-statements ctx (current : rest) = do
+statements outer (current : rest) = do
   case [attrAnn attr | attr <- attrs current, pathIdents (attrPath attr) == ["cfg"]] of
     sp : _ -> invalid sp "cfg is not a valid statement attribute"
     [] -> pure ()
-  expanded <- expandStatement
-  let next = withLocals ctx (foldMap names expanded)
+  activeContext <- withFeatures outer (attrs current)
+  expanded <- expandStatement activeContext
+  let next = withLocals outer (foldMap names expanded)
   (expanded ++) <$> statements next rest
   where
     attrs = \case
@@ -85,11 +122,11 @@ statements ctx (current : rest) = do
       SContinue _ as -> as
       SReturn _ as _ -> as
       SBreak _ as _ -> as
-      SItem {} -> []
+      SItem _ item -> itemAttributes item
     names (SLet _ _ pat _ _ _) = patternNames pat
     names _ = Set.empty
-    ordinary = (: []) <$> statement (walk ctx) current
-    expandStatement = case current of
+    ordinary ctx = (: []) <$> statement (walk ctx) current
+    expandStatement ctx = case current of
       SExpr _ _ (EInlineMacro site path tree) terminated -> do
         child <- descend ctx site path tree
         inline (registry ctx) (scope ctx) (locals ctx) (prefix child) site path tree >>= \case
@@ -99,8 +136,8 @@ statements ctx (current : rest) = do
             pure (terminate terminated body)
           Nothing | pathIdents path == ["expose"], terminated, TTNode _ _ children <- tree ->
             parseStatementTokens (concatMap treeTokens children) >>= statements child
-          Nothing -> ordinary
-      _ -> ordinary
+          Nothing -> ordinary ctx
+      _ -> ordinary ctx
     terminate False body = body
     terminate True body = case reverse body of
       SExpr sp as value _ : before -> reverse (SExpr sp as value True : before)
@@ -136,7 +173,10 @@ walk ctx = Walker declaration oneStatement expr
     member (Member a attrs vis n ty) = Member a attrs vis n <$> expr ty
     variant (Variant a attrs n ty) = Variant a attrs n <$> traverse expr ty
     trait = \case
-      TraitFunction a attrs fn body -> TraitFunction a attrs <$> decl fn <*> traverse (bodyOf fn) body
+      TraitFunction a attrs fn body -> do
+        scoped <- withFeatures ctx attrs
+        let local = withLocals scoped (parameters (fnParams fn))
+        TraitFunction a attrs <$> decl fn <*> traverse (expandBlock local) body
       TraitType a attrs n ps -> TraitType a attrs n <$> generics ps
       TraitConst a attrs n ty -> TraitConst a attrs n <$> expr ty
       TraitImpl a attrs n p -> TraitImpl a attrs n <$> path p
@@ -192,7 +232,10 @@ walk ctx = Walker declaration oneStatement expr
         child <- descend ctx a p tree
         inline (registry ctx) (scope ctx) (locals ctx) (prefix child) a p tree >>= \case
           Just tokens -> parseExprTokens tokens >>= expression (walk child {source = Nothing})
-          Nothing -> builtin (source ctx) (prefix child) a p tree >>= expression (walk child)
+          Nothing -> do
+            when (pathIdents p == ["consteval_int"] && Set.notMember "deprecated-consteval-int-macro" (features ctx))
+              (invalid a "deprecated consteval_int! requires feature deprecated-consteval-int-macro")
+            builtin (source ctx) (prefix child) a p tree >>= expression (walk child)
       atomic -> pure atomic
     argument (Arg a mods clause) = Arg a mods <$> case clause of
       ArgUnnamed e -> ArgUnnamed <$> expr e
