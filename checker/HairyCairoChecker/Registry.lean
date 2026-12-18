@@ -37,6 +37,7 @@ import HairyCairoSpec.Refine.Libfuncs.DoubleRoot
 import HairyCairoSpec.Refine.Libfuncs.Words
 import HairyCairoSpec.Refine.Libfuncs.DoubleDiv
 import HairyCairoSpec.Refine.Libfuncs.QuadDiv
+import HairyCairoSpec.Refine.Libfuncs.Dictionary
 
 /-! # Registry of certified libfunc implementations
 
@@ -235,6 +236,12 @@ inductive Impl where
   | doubleDiv
   /-- Unsigned 512-bit division with five multiplication guarantees. -/
   | quadDiv
+  /-- Three-field segment-arena transition and indexed start address. -/
+  | dictNew
+  /-- Key, previous value and next dictionary entry pointer. -/
+  | dictGet
+  /-- Final value immediately before the dictionary entry pointer. -/
+  | dictFinalize
   deriving Repr, DecidableEq
 
 /-- The Sierra relation an implementation refines, at a heap (`HeapSem`); including boxes and builtin records. -/
@@ -275,6 +282,9 @@ def Impl.sem : Impl → ExecSem
   | .unbox n => (Sierra.unbox n).atRun
   | .arrayPopFront n consume => fun _ => Sierra.arrayPopFront n consume
   | .arrayLen => fun _ => Sierra.arrayLen
+  | .dictFinalize => Sierra.dictFinalize.atRun
+  | .dictGet => Sierra.dictGet.atRun
+  | .dictNew => Sierra.dictNew.atRun
   | .quadDiv => fun _ => Sierra.quadDivWitness
   | .doubleDiv => fun _ => Sierra.doubleDivWitness
   | .wordWitness => fun _ => Sierra.wordWitness
@@ -368,6 +378,9 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .unbox n => unboxImpl n ins
   | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
   | .arrayLen => arrayLenImpl ins
+  | .dictFinalize => dictFinalizeImpl ins
+  | .dictGet => dictGetImpl ins
+  | .dictNew => dictNewImpl ins
   | .quadDiv => quadDivImpl ins
   | .doubleDiv => doubleDivImpl ins
   | .wordWitness => wordWitnessImpl ins
@@ -502,6 +515,9 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | unbox n => intro _; exact unboxImpl_sound h
   | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
   | arrayLen => intro _; exact (arrayLenImpl_sound h).heap
+  | dictFinalize => intro _; exact dictFinalizeImpl_sound h
+  | dictGet => intro _; exact dictGetImpl_sound h
+  | dictNew => intro _; exact dictNewImpl_sound h
   | quadDiv => intro _; exact (quadDivImpl_sound h).heap
   | doubleDiv => intro _; exact (doubleDivImpl_sound h).heap
   | wordWitness => intro _; exact (wordWitnessImpl_sound h).heap
@@ -622,6 +638,9 @@ def Impl.lemmaName : Impl → Lean.Name
   | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
   | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
   | .arrayLen => ``HairyCairoSpec.Refine.arrayLenImpl_sound
+  | .dictFinalize => ``HairyCairoSpec.Refine.dictFinalizeImpl_sound
+  | .dictGet => ``HairyCairoSpec.Refine.dictGetImpl_sound
+  | .dictNew => ``HairyCairoSpec.Refine.dictNewImpl_sound
   | .quadDiv => ``HairyCairoSpec.Refine.quadDivImpl_sound
   | .doubleDiv => ``HairyCairoSpec.Refine.doubleDivImpl_sound
   | .wordWitness => ``HairyCairoSpec.Refine.wordWitnessImpl_sound
@@ -715,6 +734,12 @@ def renderOrder (a b dst : CellRef) : String :=
   s!"Core(Core(TestLessThan \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
     dst: {renderCell dst} }))"
 
+/-- Buffer arguments to dictionary and System hints include their exact static offset. -/
+def renderBuffer (p : CellRef) (k : Nat) : String :=
+  let base := renderCell p
+  if k = 0 then s!"Deref({base})" else
+    s!"BinOp(BinOpOperand \{ op: Add, a: {base}, b: Immediate(BigIntAsHex \{ value: {k} }) })"
+
 /-- Check the advertised linear split parameters as well as the constrained code. -/
 def renderLinearSplit (value : CellRef) (limit M : Nat) (x y : CellRef) : String :=
   s!"Core(Core(LinearSplit \{ value: Deref({renderCell value}), \
@@ -785,13 +810,27 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
      (21, renderDivMod (tmp 2) (2 ^ 128) ⟨.ap, -1⟩ (lo.shift 12))]
+  | .dictNew, [r] =>
+    match r.asBuffer with
+    | some (p, k) =>
+      [(0, s!"Core(Core(AllocFelt252Dict \{ segment_arena_ptr: {renderBuffer p k} }))")]
+    | none => []
+  | .dictGet, [r, [.deref key]] =>
+    match r.asBuffer with
+    | some (p, k) =>
+      [(0, s!"Core(Core(Felt252DictEntryInit \{ dict_ptr: {renderBuffer p k}, \
+        key: Deref({renderCell key}) }))")]
+    | none => []
+  | .dictFinalize, [r, [.deref v]] =>
+    match r.asBuffer with
+    | some (p, k) =>
+      [(0, s!"Core(Core(Felt252DictEntryUpdate \{ dict_ptr: {renderBuffer p k}, \
+        value: Deref({renderCell v}) }))")]
+    | none => []
   | .syscallFrame op, _ :: r :: _ =>
     match r.asBuffer with
     | some (p, k) =>
-      let base := renderCell (p.shift 1)
-      let arg := if k = 0 then s!"Deref({base})" else
-        s!"BinOp(BinOpOperand \{ op: Add, a: {base}, b: Immediate(BigIntAsHex \{ value: {k} }) })"
-      [(2 + op.request, s!"Starknet(SystemCall \{ system: {arg} })")]
+      [(2 + op.request, s!"Starknet(SystemCall \{ system: {renderBuffer (p.shift 1) k} })")]
     | none => []
   | .uint128sFromFelt, [_, ra] =>
     match ra.asDeref with

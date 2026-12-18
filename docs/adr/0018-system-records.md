@@ -51,6 +51,8 @@ proof_scope field records these additional limits in libfunc.toml.
 | --- | --- | --- |
 | external_system | Starknet call frame | Handler response and effects |
 | external_air | Builtin record | Computation performed by the builtin |
+| external_arena | Arena counter update and indexed start | Bounded counters, address bounds and distinct starts |
+| external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
 | gas_metadata | Counter update at the supplied amount | Pricing inputs from ADR 0012 |
 | equation | Multiplication equation for division | Interpretation as field inversion |
@@ -66,8 +68,40 @@ for its stated relations, including the memory-backed ones. The common
 premises on well-typed inputs, memory, range checks and code placement still
 apply. Partial scope has the additional obligations described in ADR 0012.
 
-Run tools/check_proof_scopes.py with hc-oracle and hc-check. It checks
+Run tools/check_proof_scopes.py with hc-oracle, hc-check, hc and hc-hs. It checks
 the reported scopes of genuine registry certificates against the metadata
 on the corpus, then rejects changes to words, branches, argument cells,
 selector, gas, segment references, response layout, hints and citations.
 The older forgery recipes and baseline certificate bytes stay unchanged.
+
+## Dictionary records
+
+A new dictionary reads the three preceding arena cells. The code must
+preserve the info pointer and finalization count, increment the allocation
+count and return the start at the indexed info slot. The unconditional
+theorem proves the equations as field operations. Dictionary.ArenaContract
+states when they are exact natural computations and distinct info slots
+cannot point to the same start. This leaves arena management external.
+
+A get checks the key at the actual effective address, returns the next
+cell and advances past the third cell. A finalize checks the new value
+in the cell immediately before its argument and returns the pointer
+unchanged. The proof records the natural addresses and their relationship
+to the field pointers. Canonical in-range addresses force the finalization
+to line up with the third cell.
+
+A history starts with zero at every key. Its inductive step requires a
+contiguous three-cell record with the correct previous value and updates
+only that key. Dictionary.Contract requires two adjacent prefixes of this
+same history at the actual addresses of the get and finalize. Under this
+assumption dict_result proves lookup and update. History.unique proves
+that a prefix determines the abstract map. The no_skip, no_stale and
+consecutive theorems rule out skipped or duplicated positions and stale
+reads. Dictionary consistency remains external until the separate
+felt252_dict_squash implementation is proved. Programs containing that
+operation still receive partial certificates.
+
+Negative controls change the arena stride, segment pointer, key,
+previous and new values, and final entry pointer. They remove or repeat
+each dictionary hint and replay the first access at the second position.
+These test the record checks independently of the consistency premise.

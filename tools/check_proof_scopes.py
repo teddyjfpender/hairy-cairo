@@ -294,6 +294,57 @@ class Mutations:
             branch["refs_out"][0][0]["binop"]["b"]["imm"] = "4"
             self.reject("shift the variant payload", "certificate branch disagrees", cert=cert)
 
+    def dictionary(self):
+        new = "felt252_dict_new"
+        read = "felt252_dict_entry_get"
+        close = "felt252_dict_entry_finalize"
+        self.words(new, [
+            ("use wrong previous info address", 0, 1 << 32),
+            ("swap segment counters", 1, 1 << 32),
+            ("copy the wrong arena pointer", 3, 1 << 16),
+            ("skip an arena slot", 5, 1),
+            ("overwrite finalization count", 6, 1 << 32),
+            ("change arena record stride", 9, -1),
+            ("return another info slot", 10, 1 << 32),
+        ])
+        self.words(read, [("switch key", 0, 1), ("read another record", 0, 3 << 32)])
+        self.words(close, [("write over the previous value", 0, -(1 << 32)),
+                           ("use another update", 0, -1)])
+        for name in (new, read, close):
+            i = self.ids.index(name)
+            stmt = self.cert["statements"][i]
+            for repeat in (0, 2):
+                asm = deepcopy(self.casm)
+                row = next(r for r in asm["instructions"] if r["pc"] == stmt["pc"])
+                if len(row["hints"]) != 1:
+                    raise ValueError("missing dictionary hint fixture")
+                row["hints"] *= repeat
+                self.reject(f"repeat dictionary hint {name} {repeat} times", "OBL-GLUE-HINT",
+                            casm=asm)
+            cert = deepcopy(self.cert)
+            out = cert["statements"][i]["branches"][0]["refs_out"]
+            imm = out[0][0]["binop"]["b"]
+            imm["imm"] = str(int(imm["imm"]) + 3)
+            self.reject(f"skip a record in {name}", "certificate branch disagrees", cert=cert)
+        for name in (read, close):
+            first = self.ids.index(name)
+            second = self.ids.index(name, first+1)
+            a, b = (self.cert["statements"][i]["pc"] for i in (first, second))
+            asm = deepcopy(self.casm)
+            rows = {r["pc"]: r for r in asm["instructions"]}
+            rows[b]["hints"] = rows[a]["hints"]
+            self.reject(f"repeat first {name} instead of accessing second", "OBL-GLUE-HINT", casm=asm)
+            asm = deepcopy(self.casm)
+            asm["bytecode"][b] = asm["bytecode"][a]
+            self.reject(f"copy earlier {name} instruction", "OBL-GLUE-INSTANCE", casm=asm)
+        for name in (new, read):
+            cert = deepcopy(self.cert)
+            out = cert["statements"][self.ids.index(name)]["branches"][0]["refs_out"]
+            out[1][0]["double_deref"][1] += 1
+            self.reject(f"return wrong {name} heap cell", "certificate branch disagrees", cert=cert)
+        if self.cert["statements"][self.ids.index("felt252_dict_squash")]["impl"] != "uncertified":
+            raise ValueError("dictionary records must not imply a proof of squash")
+
     def reversal(self):
         self.words("u128_byte_reverse", [
             ("reverse with a damaged mask", 2, -1),
@@ -415,6 +466,8 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
             ("jump past the last check", 34, 3),
             ("use an incorrect correction on the second arm", 39, -1),
         ])
+    elif source.name == "dict_entries":
+        trials.dictionary()
     elif source.name == "keccak_u256":
         trials.reversal()
     elif source.name == "boxed_enum_gas":

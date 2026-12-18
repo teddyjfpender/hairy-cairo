@@ -130,6 +130,13 @@ advance. Interpreting a response as the result of a particular operation
 requires the specified external contract. The checker reports the scope
 of these statements independently of whether every statement is claimed.
 
+For dictionaries the VM proof binds each allocation, lookup and
+finalization to its actual heap records. The abstract map theorem uses
+`Dictionary.Contract` for a consistent history. The allocation theorem
+uses `Dictionary.ArenaContract` for address bounds and distinct starts.
+The checker reports the two scopes separately. The squash protocol
+remains unproved.
+
 ## 5.4 Axiom and tactic policy
 
 - Forbidden in `spec/` and `checker/`: `sorry`, `admit`, `axiom` declarations,

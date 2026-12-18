@@ -139,7 +139,15 @@ CHECKER_IMPORTS = re.compile(r"^(HairyCairoSpec(\.|$)|HairyCairoChecker(\.|$)|In
 # Mentioning the checker in prose is fine; linking or reaching into it is not.
 CHECKER_INTERNALS = re.compile(r"HairyCairoChecker|\.\./checker|checker/\.lake|checker/HairyCairo")
 LIBFUNC_STATUSES = {"unimplemented", "reproduced", "certified", "improved"}
-PROOF_SCOPES = {"deferred", "external_system", "external_air", "allocation", "gas_metadata", "equation", "runtime_table", "runtime_return"}
+DICTIONARY_SCOPES = {
+    "felt252_dict_new": "external_arena",
+    "felt252_dict_entry_get": "external_dictionary",
+    "felt252_dict_entry_finalize": "external_dictionary",
+}
+PROOF_SCOPES = {
+    *DICTIONARY_SCOPES.values(), "deferred", "external_system", "external_air", "allocation",
+    "gas_metadata", "equation", "runtime_table", "runtime_return",
+}
 MIN_CORPUS = 40
 MIN_RECIPES = 200
 # Forgery classes and the obligations that must reject them (docs/spec/09 §9.3, 04 §4.3).
@@ -337,6 +345,9 @@ def check_libfuncs() -> None:
         if (name.endswith("_syscall") and meta.get("status") in {"certified", "improved"}
                 and meta.get("proof_scope") != "external_system"):
             fail("DEP-4", f"{name}: syscall records require an external System contract")
+        if (name in DICTIONARY_SCOPES and meta.get("status") in {"certified", "improved"}
+                and meta.get("proof_scope") != DICTIONARY_SCOPES[name]):
+            fail("DEP-4", f"{name}: missing dictionary contract scope")
         for data in ("cost.json", "lower_bound.json"):
             value = json.loads((directory / data).read_text())
             if "status" not in value:

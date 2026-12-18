@@ -250,6 +250,9 @@ families =
   , ("u128_to_u32_guarantees", "noArgs", "u128_to_u32_guarantees")
   , ("u256_safe_divmod", "noArgs", "u256_safe_divmod")
   , ("u512_safe_divmod_by_u256", "noArgs", "u512_safe_divmod_by_u256")
+  , ("felt252_dict_new", "unitElem", "dict_new")
+  , ("felt252_dict_entry_get", "unitElem", "dict_get")
+  , ("felt252_dict_entry_finalize", "unitElem", "dict_finalize")
   , ("array_len", "unitElem", "array_len")
   ]
 
@@ -274,6 +277,9 @@ lemmas =
   , ("builtin_record", "HairyCairoSpec.Refine.builtinImpl_sound")
   , ("const", "HairyCairoSpec.Refine.felt252ConstImpl_sound")
   , ("const_as_box", "HairyCairoSpec.Refine.staticBoxImpl_sound")
+  , ("dict_finalize", "HairyCairoSpec.Refine.dictFinalizeImpl_sound")
+  , ("dict_get", "HairyCairoSpec.Refine.dictGetImpl_sound")
+  , ("dict_new", "HairyCairoSpec.Refine.dictNewImpl_sound")
   , ("downcast", "HairyCairoSpec.Refine.downcastImpl_sound")
   , ("downcast_both", "HairyCairoSpec.Refine.downcastBothImpl_sound")
   , ("downcast_nonnegative", "HairyCairoSpec.Refine.downcastNonnegativeImpl_sound")

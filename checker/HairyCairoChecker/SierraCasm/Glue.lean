@@ -86,6 +86,9 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .unbox _ => "unbox"
   | .arrayPopFront _ _ => "array_pop_front"
   | .arrayLen => "array_len"
+  | .dictFinalize => "dict_finalize"
+  | .dictGet => "dict_get"
+  | .dictNew => "dict_new"
   | .quadDiv => "u512_safe_divmod_by_u256"
   | .doubleDiv => "u256_safe_divmod"
   | .wordWitness => "u128_to_u32_guarantees"
@@ -270,6 +273,8 @@ Names match the optional proof_scope in the per-ID metadata. -/
 def proofScope : Impl → Option String
   | .mulWitness | .wordWitness | .doubleDiv | .quadDiv => some "deferred"
   | .syscallFrame _ => some "external_system"
+  | .dictNew => some "external_arena"
+  | .dictGet | .dictFinalize => some "external_dictionary"
   | .builtin _ | .byteReverse => some "external_air"
   | .arrayNew | .intoBox _ => some "allocation"
   | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"

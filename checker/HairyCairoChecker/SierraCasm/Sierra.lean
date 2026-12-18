@@ -520,6 +520,9 @@ def families : List (String × Family) :=
    ("u128_to_u32_guarantees", .noArgs .wordWitness),
    ("u256_safe_divmod", .noArgs .doubleDiv),
    ("u512_safe_divmod_by_u256", .noArgs .quadDiv),
+   ("felt252_dict_new", .unitElem .dictNew),
+   ("felt252_dict_entry_get", .unitElem .dictGet),
+   ("felt252_dict_entry_finalize", .unitElem .dictFinalize),
    ("array_len", .unitElem .arrayLen)]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
