@@ -40,7 +40,8 @@ class Project:
     edition: str = "2024_07"
     unmetered: tuple[int, ...] | None = None
     indexed: bool = False
-    scarb: bool = False
+    scarb: str | None = None
+    root: str = "src"
     warning: str | None = None
 
 
@@ -99,7 +100,7 @@ def packages() -> Iterator[Project]:
         "Scarb.toml": '[package]\nname = "app"\nversion = "1.0.0"\nedition = "2024_07"\n'
                       '[dependencies]\narithmetic = { path = "deps/arithmetic" }\n',
     }
-    for scarb in (True, False):
+    for scarb in ("Scarb.toml", None):
         label = "scarb_path" if scarb else "crate_roots"
         yield Project("modules/" + label, "use arithmetic::triple; fn main() -> u32 { triple(14) }",
                       (42,), dep_files, config=dep_config, scarb=scarb)
@@ -107,7 +108,7 @@ def packages() -> Iterator[Project]:
                   files=dep_files)
     yield Project("reject/crate_private", "use arithmetic::triple; fn main() -> u32 { triple(10) }",
                   files={**dep_files, "deps/arithmetic/src/lib.cairo": dep_source.replace("pub ", "pub(crate) ")},
-                  config=dep_config, scarb=True)
+                  config=dep_config, scarb="Scarb.toml")
     yield Project("reject/private", "mod m { fn value() -> u32 { 1 } } fn main() -> u32 { m::value() }")
     yield Project("reject/ambiguous_globs", """
         mod a { pub fn read() -> u32 { 1 } } mod b { pub fn read() -> u32 { 2 } }
@@ -118,6 +119,86 @@ def packages() -> Iterator[Project]:
     yield Project("reject/duplicate", "fn main() {} fn main() {}")
     yield Project("reject/import_cycle", "use x as y; use y as x; fn main() {}")
     yield Project("reject/orphan_module", "mod absent; fn main() {}")
+
+
+def workspaces() -> Iterator[Project]:
+    workspace = """
+        [workspace]
+        members = ["packages/*", "deps/*"]
+        [workspace.package]
+        edition = "2024_07"
+        version = "1.0.0"
+        [workspace.dependencies]
+        arithmetic = {path = "deps/arithmetic"}
+    """
+    package = """
+        [package]
+        name = "app"
+        edition.workspace = true
+        version.workspace = true
+        [dependencies]
+        arithmetic.workspace = true
+    """
+    arithmetic = """
+        [package]
+        name = "arithmetic"
+        edition = {workspace = true}
+        version.workspace = true
+    """
+    config = """
+        [config.override.app]
+        edition = "2024_07"
+        [config.override.app.dependencies]
+        arithmetic = { discriminator = "arithmetic" }
+    """
+    files = {
+        "Scarb.toml": workspace,
+        "packages/app/Scarb.toml": package,
+        "deps/arithmetic/Scarb.toml": arithmetic,
+        "deps/arithmetic/src/lib.cairo": "pub fn square(x:u32)->u32 { x*x }",
+    }
+    source = "use arithmetic::square; fn main() -> u32 { square(7) }"
+    yield Project("workspace/member", source, (49,), files, config=config,
+                  scarb="packages/app", root="packages/app/src")
+    yield Project("workspace/inline", source, (49,), {
+        **files, "packages/app/Scarb.toml": package.replace("arithmetic.workspace = true",
+                                                            "arithmetic = { workspace = true }"),
+    }, config=config, scarb="packages/app/Scarb.toml", root="packages/app/src")
+    yield Project("workspace/metadata", source, (49,), {
+        **files,
+        "Scarb.toml": workspace.replace("deps/arithmetic", r"deps/arithmet\u0069c"),
+        "packages/app/Scarb.toml": package + '''
+            [package.metadata]
+            notes = """
+            # Embedded configuration text is documentation.
+            [dependencies]
+            imaginary = "1.2.3"
+            """
+        ''',
+    }, config=config, scarb="packages/app", root="packages/app/src")
+    yield Project("workspace/single", "fn main()->u32 { 11 }", (11,), {
+        "Scarb.toml": workspace.replace('"packages/*", "deps/*"', '"packages/?pp"'),
+        "packages/app/Scarb.toml": package.partition("[dependencies]")[0],
+    }, scarb="Scarb.toml", root="packages/app/src")
+    yield Project("workspace/root_package", source, (49,), {
+        **{k: v for k, v in files.items() if not k.startswith("packages/")},
+        "Scarb.toml": workspace + package,
+    }, config=config, scarb="Scarb.toml")
+    yield Project("workspace/transitive", source, (49,), {
+        **files, "Scarb.toml": workspace + '\nops = {path = "deps/ops"}\n',
+        "deps/arithmetic/Scarb.toml": arithmetic + "\n[dependencies.ops]\nworkspace = true\n",
+        "deps/arithmetic/src/lib.cairo": "pub fn square(x:u32)->u32 { ops::multiply(x,x) }",
+        "deps/ops/Scarb.toml": arithmetic.replace('"arithmetic"', '"ops"'),
+        "deps/ops/src/lib.cairo": "pub fn multiply(x:u32, y:u32)->u32 { x*y }",
+    }, config=config + """
+        [config.override.arithmetic]
+        edition = "2024_07"
+        [config.override.arithmetic.dependencies]
+        ops = { discriminator = "ops" }
+    """, scarb="packages/app", root="packages/app/src")
+    yield Project("reject/workspace_private", source, files={
+        **files, "deps/arithmetic/src/lib.cairo": "fn square(x:u32)->u32 { x*x }",
+    }, config=config, scarb="packages/app", root="packages/app/src")
 
 
 def traits() -> Iterator[Project]:
@@ -400,7 +481,7 @@ def fields_and_lints() -> Iterator[Project]:
 
 
 def materialize(project: Project, directory: Path) -> None:
-    roots = {"app": "src"}
+    roots = {"app": project.root}
     roots.update({p.split("/")[1]: p.removesuffix("/lib.cairo") for p in project.files
                   if p.startswith("deps/") and p.endswith("/src/lib.cairo")})
     config = "[crate_roots]\n" + "".join(f'{k} = "{v}"\n' for k, v in roots.items())
@@ -409,7 +490,7 @@ def materialize(project: Project, directory: Path) -> None:
         config += "[config.global.experimental_features]\n"
         flags = set(project.features) | {"negative_impls", "associated_item_constraints"}
         config += "".join(f"{flag} = {str(flag in project.features).lower()}\n" for flag in sorted(flags))
-    for path, text in {**project.files, "src/lib.cairo": project.source,
+    for path, text in {**project.files, f"{project.root}/lib.cairo": project.source,
                        "cairo_project.toml": config + project.config}.items():
         file = directory / path
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -437,10 +518,27 @@ def invoke(*args: str | Path, env: dict[str, str], reject: bool = False, native:
     raise ValueError(f"{Path(args[0]).name} {args[1]} {reason}, exit {p.returncode} {summary}")
 
 
+def check_scarb_inputs(case: Project, compiler: Path, directory: Path, source: Path, env: dict[str, str]) -> None:
+    """Every consulted manifest must be protected from accidental overwrite."""
+    p = subprocess.run([compiler, "compile-cairo", source, "-o", "-", "--frontend", "native", "--with-sources"],
+                       capture_output=True, timeout=60, env=env)
+    lines = [line.removeprefix("hc-sources ") for line in p.stderr.decode().splitlines()
+             if line.startswith("hc-sources ")]
+    if p.returncode or len(lines) != 1:
+        raise ValueError("expected one hc-sources record from native frontend")
+    expected = {f"{case.root}/lib.cairo"}
+    expected.update(name for name in case.files if name.endswith(("Scarb.toml", ".cairo")))
+    base = directory.resolve()
+    paths = [Path(name).resolve() for name in json.loads(lines[0])]
+    actual = {path.relative_to(base).as_posix() for path in paths if path.is_relative_to(base)}
+    if expected != actual:
+        raise ValueError(f"wrong source list, missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
+
+
 def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
     directory = work / case.name
     materialize(case, directory)
-    source = directory / "Scarb.toml" if case.scarb else directory
+    source = directory / case.scarb if case.scarb else directory
     env = dict(os.environ, HC_CORELIB=str(args.corelib))
     native = dict(env, HC_ORACLE=str(work / "nonexistent-oracle"))
     if not (case.indexed or args.full_corelib):
@@ -457,6 +555,8 @@ def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
                    env=native, reject=expected is None, native=True)
             if expected is None:
                 continue
+            if case.scarb and not flags:
+                check_scarb_inputs(case, args.hs, directory, source, native)
             for sierra in (reference, local):
                 result = json.loads(invoke(args.oracle, "run", sierra, *flags, env=env))
                 values = tuple(int(v) for v in result["values"])
@@ -476,7 +576,7 @@ def main() -> int:
     parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", CACHE)))
     parser.add_argument("--full-corelib", action="store_true", help="enable the pinned index for every native case")
     args = parser.parse_args()
-    cases = [case for case in [*packages(), *traits(), *projections(), *macros(), *fields_and_lints()]
+    cases = [case for case in [*packages(), *workspaces(), *traits(), *projections(), *macros(), *fields_and_lints()]
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
         parser.error("expected unique projects and positive case and job counts")

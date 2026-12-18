@@ -51,6 +51,7 @@ library
   other-modules:
     HairyCairo.Front.Parser.Stream
     HairyCairo.Front.Resolve.Manifest
+    HairyCairo.Front.Resolve.Scarb
     HairyCairo.Front.Parser.Macro
     HairyCairo.Front.Syntax.Render
     HairyCairo.Front.Expand.Builtin

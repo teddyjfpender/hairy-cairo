@@ -9,44 +9,26 @@ module HairyCairo.Front.Resolve.Project
   ) where
 
 import Control.Monad (forM, unless, when)
-import Control.Monad.Except (ExceptT (..), runExceptT, throwError)
-import Data.ByteString qualified as BS
+import Control.Monad.Except (ExceptT (..), runExceptT)
 import Data.List (nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
-import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding (decodeUtf8')
 import HairyCairo.Front.Expand.Attributes (enabled)
-import HairyCairo.Front.Parser (SyntaxError (..))
+import HairyCairo.Front.Parser (SyntaxError)
 import HairyCairo.Front.Resolve.Manifest
-import HairyCairo.Front.Syntax (Span (..))
+import HairyCairo.Front.Resolve.Scarb
+import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax.Crate
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist)
 import System.FilePath (takeDirectory, takeExtension, takeFileName, (</>))
-import System.IO.Error (tryIOError)
-
-type Load = ExceptT SyntaxError IO
-
-problem :: Text -> Load a
-problem = throwError . SyntaxError "FE-SYN-6" (Span 0 0)
-
-unavailable :: Text -> Load a
-unavailable = throwError . SyntaxError "FE-SEM-0" (Span 0 0)
-
-fileIO :: IO a -> Load a
-fileIO action = ExceptT $ do
-  result <- tryIOError action
-  pure $ case result of
-    Left ex -> Left (SyntaxError "FE-SYN-6" (Span 0 0) (T.pack (show ex)))
-    Right a -> Right a
 
 loadProject :: FilePath -> IO (Either SyntaxError (Crate Span))
 loadProject = loadProjectWith True
 
 -- | A direct Cairo file, a directory with lib.cairo or src/lib.cairo, a Cairo
--- project manifest, or a Scarb package with local path dependencies.
+-- project manifest, or a Scarb package or workspace with local dependencies.
 loadProjectWith :: Bool -> FilePath -> IO (Either SyntaxError (Crate Span))
 loadProjectWith metered path = runExceptT (load Set.empty False path)
   where
@@ -101,27 +83,13 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
             [] -> problem "missing [crate_roots] in cairo_project.toml"
             (_, main) : rest -> pure main {crateDependencies = Map.fromList rest, crateManifests = [root]}
         "Scarb.toml" -> do
-          fields <- manifest root
-          name <- maybe (unavailable "expected a Scarb package with [package].name") pure
-            (stringAt ["package", "name"] fields)
-          let edition = fromMaybe "2023_01" (stringAt ["package", "edition"] fields)
-              entry = fromMaybe "src/lib.cairo" (stringAt ["lib", "path"] fields)
-          main <- library name edition (base </> T.unpack entry)
-          features <- case lookup ["package", "experimental-features"] fields of
-            Nothing -> pure Set.empty
-            Just (Array flags) -> Set.fromList <$> forM flags (\case
-              Quoted flag -> pure flag
-              _ -> problem "expected a quoted experimental feature")
-            _ -> problem "expected an array of experimental features"
-          let deps = entries "dependencies" fields
-              names = nub [n | (n : _, _) <- deps, n `notElem` ["core", "starknet"]]
-              localPath n = case lookup [n] deps of
-                Just (Record options) -> stringAt ["path"] options
-                _ -> stringAt [n, "path"] deps
-          libraries <- forM names $ \n -> case localPath n of
-            Just dir -> (n,) <$> load active True (base </> T.unpack dir)
-            Nothing -> unavailable ("expected local path dependency for " <> n)
-          pure main {crateDependencies = Map.fromList libraries, crateFeatures = features, crateManifests = [root]}
+          plan <- resolveScarb root
+          let selected = scarbManifest plan
+          when (Set.member selected ancestors) (problem ("cyclic project dependency " <> T.pack selected))
+          main <- library (scarbName plan) (scarbEdition plan) (scarbEntry plan)
+          libraries <- traverse (load (Set.insert selected active) True) (scarbPaths plan)
+          pure main {crateDependencies = libraries, crateFeatures = scarbFeatures plan,
+                     crateManifests = scarbInputs plan}
         "lib.cairo" -> do
           let stem = takeFileName (if isDirectory then target else base)
           library (T.pack stem) "2023_01" root
@@ -135,12 +103,6 @@ loadProjectWith metered path = runExceptT (load Set.empty False path)
             present <- fileIO (doesFileExist (base </> candidate))
             if present then pure (base </> candidate) else first rest
       first choices
-
-manifest :: FilePath -> Load Manifest
-manifest file = do
-  bytes <- fileIO (BS.readFile file)
-  text <- either (const (problem ("invalid UTF-8 in " <> T.pack file))) pure (decodeUtf8' bytes)
-  either problem pure (readManifest file text)
 
 -- | All package roots in deterministic dependency order.
 sourceRoots :: Crate a -> [FilePath]

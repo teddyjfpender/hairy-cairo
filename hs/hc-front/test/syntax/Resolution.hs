@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, traits, sourceDiagnostics) where
+module Resolution (resolution, project, workspace, traits, sourceDiagnostics) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -18,7 +18,7 @@ import HairyCairo.Front.Resolve.Corelib (loadCorelibAt)
 import HairyCairo.Front.Resolve.Project
 import HairyCairo.Front.Syntax (Span (..))
 import HairyCairo.Front.Syntax.Crate
-import System.Directory (createDirectory)
+import System.Directory (canonicalizePath, createDirectory, createDirectoryIfMissing)
 import System.FilePath ((</>))
 
 collected :: Text -> Bool -> Text -> Either String Index
@@ -177,3 +177,55 @@ sourceDiagnostics = and
     check source = collected "2024_07" True source >>= first show . monomorphise
     accepts = isRight . check
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+-- An explicit member of a virtual workspace inherits edition and paths
+-- from the root. A local dependency resolves relative to its own manifest.
+workspace :: FilePath -> IO Bool
+workspace path0 = do
+  dir <- canonicalizePath path0
+  let app = dir </> "members" </> "app"
+      dep = dir </> "members" </> "lib" </> "math"
+      config path = path </> "Scarb.toml"
+      source path = path </> "src" </> "lib.cairo"
+      rootConfig patternText fields =
+        "[workspace]\nmembers = ['" <> patternText <> "']\n[workspace.package]\n"
+        <> "version = '1.0.0'\nedition = '2024_07'\n[workspace.dependencies]\n" <> fields
+      location = "arith = { path = 'members/lib/math' }\n"
+      member fields = "[package]\nname = 'app'\nversion.workspace = true\nedition.workspace = true\n"
+        <> "[dependencies]\n" <> fields
+      inherit = member "arith.workspace = true\n"
+      lib = "[package]\nname = 'arith'\n"
+      rootWith patternText = writeFile (config dir) (rootConfig patternText location)
+      installMember = writeFile (config app)
+      installDep = writeFile (config dep)
+      check result = case result of
+        Left _ -> False
+        Right crate ->
+          let paths = projectSources crate
+              expected = [config dir, config app, source app, config dep, source dep]
+           in cratePackage crate == Just (Package "app" "2024_07" False)
+              && Map.keys (crateDependencies crate) == ["arith"]
+              && length paths == length expected && all (`elem` paths) expected
+              && isRight (first show (expand crate) >>= first show . collect >>= first show . monomorphise)
+  mapM_ (createDirectoryIfMissing True . (</> "src")) [app, dep]
+  writeFile (source app) "use arith::inc; fn main()->u32 { inc(2) }"
+  writeFile (source dep) "pub fn inc(x:u32)->u32 { x+1 }"
+  installMember inherit
+  installDep (lib <> "edition = { workspace = true }\nversion.workspace = true\n")
+  rootWith "members/**"
+  explicit <- loadProject app
+  many <- loadProject dir
+  installDep (lib <> "edition = '2024_07'\n")
+  rootWith "members/?pp"
+  single <- loadProject dir
+  installMember (member "arith = {workspace=true, path='../lib/math'}\n")
+  conflict <- loadProject app
+  installMember (member "arith = {workspace=true}\n")
+  writeFile (config dir) (rootConfig "members/a*" "")
+  missing <- loadProject app
+  rootWith "members/lib/*"
+  excluded <- loadProject app
+  rootWith "members/a*"
+  installDep (lib <> "edition = '2024_07'\n[dependencies]\napp.path='../../app'\n")
+  cyclic <- loadProject dir
+  pure (check explicit && check single && all isLeft [many, conflict, missing, excluded, cyclic])
