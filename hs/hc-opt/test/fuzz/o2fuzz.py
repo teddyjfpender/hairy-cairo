@@ -245,7 +245,7 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
     o1r = {n: outcome(sh([tools["o1_run"], "run", o1, "--arg", n])) for n in ns}
     rec["expected"] = {str(n): up[n] for n in ns}
     bad_o1 = [n for n in ns if not same(up[n], o1r[n])]
-    p = sh([tools["hc_o2"], d / "o1.casm.json", "-o", o2, "--cert", d / "o2.cert.json", "--sierra", o1, *O2_FLAGS])
+    p = sh([tools["hc_o2"], d / "o1.casm.json", "-o", o2, "--cert", d / "o2.cert.json", "--sierra", o1, "--unchecked", *O2_FLAGS])
     o2_applied = False
     bad_o2: list[int] = []
     if p.returncode == 3:

@@ -26,6 +26,7 @@ cairo-lang-filesystem.workspace = true
 cairo-lang-runner.workspace = true
 cairo-lang-runnable-utils.workspace = true
 cairo-lang-sierra.workspace = true
+cairo-lang-sierra-gas.workspace = true
 cairo-lang-sierra-to-casm.workspace = true
 cairo-lang-sierra-type-size.workspace = true
 cairo-lang-utils.workspace = true

@@ -69,7 +69,7 @@ def lower(t, src: Path, d: Path):
 
 def o2(t, d: Path, o1: Path, label: str, flags):
     out, cert = d / f"{label}.casm.json", d / f"{label}.cert.json"
-    p = sh([t["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, *flags], timeout=120)
+    p = sh([t["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, "--unchecked", *flags], timeout=120)
     if p.returncode:
         raise RuntimeError(f"hc-o2 {label}: {p.stderr[-400:]}")
     return out, cert

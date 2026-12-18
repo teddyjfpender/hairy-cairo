@@ -50,7 +50,7 @@ def main():
         sh([o1r, "sierra", WL / f"{name}.cairo", "--corelib", CORELIB, "-o", base])
         sh([opt, base, "-o", o1, "--cert", d / "o1.cert.json", "--range", "on", "--loop", "stores"])
         sh([o2r, "casm", o1, "-o", d / "o1.casm.json"])
-        p = sh([o2, d / "o1.casm.json", "-o", d / "o2.casm.json", "--cert", d / "o2.cert.json", "--sierra", o1, *FLAGS])
+        p = sh([o2, d / "o1.casm.json", "-o", d / "o2.casm.json", "--cert", d / "o2.cert.json", "--sierra", o1, "--unchecked", *FLAGS])
         cert = json.loads((d / "o2.cert.json").read_text())
         g = sh([chk, "casm-o2", d / "o1.casm.json", d / "o2.casm.json", d / "o2.cert.json"])
         ns = NS.get(name, ["0", "1", "2", "3", "7", "20"])

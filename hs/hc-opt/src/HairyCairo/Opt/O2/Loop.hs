@@ -68,6 +68,12 @@ data O2Options = O2Options
   -- ^ O2-DEADRET: return cells the only caller never reads are not pushed
   , o2ParamTypes :: !(Map.Map String [String])
   -- ^ Sierra parameter types (generic ids) per function name, from @--sierra@; O2-RANGE needs them
+  , o2Skip :: !(Set.Set String)
+  -- ^ functions no rewrite may touch (certified-or-refuse: hc-o2 puts here every function whose
+  -- rewrite @hc-check casm-o2@ rejected, and they stay word for word upstream's)
+  , o2Override :: !(Map.Map String O2Options)
+  -- ^ per-function options (certified-or-refuse: the weaker option set under which the checker
+  -- accepted a function whose full rewrite it rejected); their own skip and override are ignored
   }
   deriving stock (Eq, Show)
 
@@ -76,7 +82,15 @@ data O2Options = O2Options
 -- returns an empty range where the rewritten code runs on; review 4, finding 4). It is opt-in
 -- (@hc-o2 --range@) and its savings are reported apart from the default.
 defaultO2Options :: O2Options
-defaultO2Options = O2Options True True True True True True True True True True False True Map.empty
+defaultO2Options = O2Options True True True True True True True True True True False True Map.empty Set.empty Map.empty
+
+-- | The options for one function: its override, else the program's.
+optsFor :: O2Options -> String -> O2Options
+optsFor opts name = Map.findWithDefault opts name (o2Override opts)
+
+-- | Whether a function may be touched by a pass that the given option enables.
+allowed :: O2Options -> (O2Options -> Bool) -> String -> Bool
+allowed opts flag name = not (Set.member name (o2Skip opts)) && flag (optsFor opts name)
 
 type P a = Either String a
 
@@ -996,16 +1010,17 @@ o2Program opts doc = (\(d, r, _, _) -> (d, r)) <$> o2ProgramMap opts doc
 -- pc) and the O2-INLINE reports (each inlined call site).
 o2ProgramMap :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)], [InlineReport])
 o2ProgramMap opts doc0 = do
-  (docR, ranges, mapR) <- if o2Range opts then rangeProgram (o2ParamTypes opts) doc0 else pure (doc0, [], identityMap doc0)
-  (doc, inlines0, mapI) <- if o2Inline opts then inlineProgram docR else pure (docR, [], identityMap docR)
+  (docR, ranges, mapR) <- if o2Range opts then rangeProgram (allowed opts o2Range) (o2ParamTypes opts) doc0 else pure (doc0, [], identityMap doc0)
+  (doc, inlines0, mapI) <- if o2Inline opts then inlineProgram (allowed opts o2Inline) docR else pure (docR, [], identityMap docR)
   let mI = Map.fromList mapI
       map0 = [(old, maybe mid snd (Map.lookupGE mid mI)) | (old, mid) <- mapR]
       inlines = ranges <> inlines0
   (docL, reports, map1) <- if o2Loops opts then loopPass opts doc else pure (doc, [], identityMap doc)
   -- O2-DEADRET touches only functions O2 already rewrote (so it never costs a function that
   -- would otherwise stay word for word upstream's, and keep its sierra-casm/v1 claims)
-  let touched = Set.fromList ([lrFunction r | r@(LoopReport _ (Right _)) <- reports] <> map irCaller inlines)
-  (doc', deadRets, map2) <- if o2DeadRet opts then deadRetProgram touched docL else pure (docL, [], identityMap docL)
+  let touched = Set.fromList ([lrFunction r | r@(LoopReport _ (Right _)) <- reports] <> map irCaller inlines) `Set.difference` o2Skip opts
+      deadOk = Set.filter (o2DeadRet . optsFor opts) touched
+  (doc', deadRets, map2) <- if o2DeadRet opts then deadRetProgram deadOk docL else pure (docL, [], identityMap docL)
   let m1 = Map.fromList map1
       m2 = Map.fromList map2
       thru m d x = case Map.lookupGE x m of
@@ -1018,9 +1033,9 @@ o2ProgramMap opts doc0 = do
 loopPass :: O2Options -> CasmDoc -> P (CasmDoc, [LoopReport], [(Int, Int)])
 loopPass opts doc = do
   let p = mkProg doc
-      loops = findLoops p
+      loops = [lp | lp@(name, _, _, _, _) <- findLoops p, not (Set.member name (o2Skip opts))]
   results <- forM loops $ \lp@(name, _, _, _, _) ->
-    pure $ case transformLoop p opts lp of
+    pure $ case transformLoop p (optsFor opts name) lp of
       Left why -> (name, Left why)
       Right x -> (name, Right x)
   let applied = [(name, x) | (name, Right x) <- results]
@@ -1313,8 +1328,8 @@ data Label = LOld !Int | LInl !Int !Int | LDup !Int !Int
 -- never reads its return frame (@[fp - 1]@, @[fp - 2]@), and whose removal of the call's two frame
 -- cells the caller can absorb ('inlineSite'). Returns the new program, the sites and the pc map
 -- (every original pc -> its pc in the result; an inlined call maps to its copy's first word).
-inlineProgram :: CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
-inlineProgram doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+inlineProgram :: (String -> Bool) -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+inlineProgram ok doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
   where
     go n doc acc m
       | n >= 16 = pure (doc, reverse acc, Map.toList m)
@@ -1322,7 +1337,8 @@ inlineProgram doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize
           let p = mkProg doc
               sites =
                 [ (l, c)
-                | lp <- findLoops p
+                | lp@(name, _, _, _, _) <- findLoops p
+                , ok name
                 , Right l <- [analyse p lp]
                 , (c, _) <- Map.toList (lT l)
                 , c /= lBack l
@@ -1530,8 +1546,8 @@ relocateL p items = do
 -- deleted ones 3 deeper, and code only @F@ reached is dropped (a jump to the next instruction
 -- left behind is dropped too). The function's ap change drops by 3, so only functions without
 -- callers in the program qualify. ASSUMPTION: the caller passes a value of the declared type.
-rangeProgram :: Map.Map String [String] -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
-rangeProgram types doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
+rangeProgram :: (String -> Bool) -> Map.Map String [String] -> CasmDoc -> P (CasmDoc, [InlineReport], [(Int, Int)])
+rangeProgram ok types doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map instrSize (docInstrs doc0)) in Map.fromList (zip pcs pcs))
   where
     go n doc acc m
       | n >= 8 = pure (doc, reverse acc, Map.toList m)
@@ -1542,6 +1558,7 @@ rangeProgram types doc0 = go (0 :: Int) doc0 [] (let pcs = scanl (+) 0 (map inst
                 [ (last tys, f, pc)
                 | f <- pFuncs p
                 , not (Set.member (fEntry f) called)
+                , ok (fName f)
                 , Just tys <- [Map.lookup (fName f) types]
                 , not (null tys)
                 , last tys `elem` ["u8", "u16", "u32", "u64", "u128", "usize"]

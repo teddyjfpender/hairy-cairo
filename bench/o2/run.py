@@ -136,7 +136,7 @@ def carry_v1(name, o1, o2, o2_casm):
         return {"status": "not applicable", "reason": "hc-hs: " + proc.stderr.strip().splitlines()[-1]}
     v1_o2 = WORK / f"{name}.o2.v1.json"
     artifact = WORK / f"{name}.o2.artifact.json"
-    carry = [o2, WORK / f"{name}.o1.casm.json", "-o", WORK / f"{name}.o2.v1check.casm.json", "--cert", WORK / f"{name}.o2.v1check.cert.json", "--v1", v1, v1_o2]
+    carry = [o2, WORK / f"{name}.o1.casm.json", "-o", WORK / f"{name}.o2.v1check.casm.json", "--cert", WORK / f"{name}.o2.v1check.cert.json", "--checker", HC_CHECK, "--v1", v1, v1_o2]
     run(carry, json_out=False)
     if (WORK / f"{name}.o2.v1check.casm.json").read_bytes() != o2_casm.read_bytes():
         raise RuntimeError(f"{name}: hc-o2 is not deterministic")
@@ -172,12 +172,18 @@ def main():
         for label, args in O2_VARIANTS.items():
             out = WORK / f"{name}.{label}.casm.json"
             cert = WORK / f"{name}.{label}.cert.json"
-            cmd = [o2, o1_casm, "-o", out, "--cert", cert, "--sierra", o1, *args]
+            # certified or refused (Hairy L6): hc-o2 emits only what hc-check casm-o2 accepts;
+            # a function whose rewrite is rejected stays upstream's (or a weaker accepted rewrite)
+            cmd = [o2, o1_casm, "-o", out, "--cert", cert, "--sierra", o1, "--checker", HC_CHECK, *args]
             report = json.loads(run(cmd, json_out=False).strip().splitlines()[-1])
             certificate = json.loads(cert.read_text())
+            if report["status"] != "ACCEPTED" or certificate["gate"]["verdict"] != "accepted":
+                raise RuntimeError(f"{name} {label}: hc-o2 output not accepted by hc-check casm-o2")
             reports[label] = {
                 "command": show(cmd),
                 "certificate": {"format": certificate["format"], "status": certificate["status"]},
+                "gate": {"accepted": certificate["gate"]["accepted"],
+                         "rejected": [r["function"] for r in certificate["gate"]["rejected"]]},
                 "loops": [
                     {"function": lp["function"], "applied": lp["applied"]}
                     | ({"reason": lp["reason"]} if not lp["applied"] else {
@@ -256,7 +262,9 @@ def main():
     doc = {
         "description": "O2 pilot (bench/o2/README.md). Runtime inputs; unmetered (no gas); off-chain "
         "only (ADR 0010 path C). Every figure was produced by the command recorded next to it. "
-        "hc-opt and hc-o2 certificates are UNCHECKED: nothing here is certified.",
+        "Every o2* arm is hc-o2's certified-or-refuse output: hc-check casm-o2 accepted it (a function whose "
+        "rewrite was rejected is upstream's, or a weaker accepted rewrite; see hc_o2.*.gate). casm-o2's lift "
+        "(LIFT-1..7) is trusted, and hc-opt's O1 certificate is UNCHECKED: nothing here is certified end to end.",
         "runners": {
             "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; "
             "steps, holes and builtins of the program with each serialize_word(x) replaced by a tempvar (no output I/O, "
