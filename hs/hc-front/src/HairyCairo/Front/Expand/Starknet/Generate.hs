@@ -2,7 +2,7 @@
 -- carries handles to its component states. Access to ordinary storage and
 -- emitting the nested event still require Starknet's external effects.
 module HairyCairo.Front.Expand.Starknet.Generate
-  ( state, binding, interface
+  ( state, binding, interface, wrapper
   ) where
 
 import Control.Monad (forM, forM_, when)
@@ -115,9 +115,9 @@ interface sp vis key params actions = do
                 Nothing -> ETuple site []
                 Just t -> t
               args = [GenericArgUnnamed site ret]
-              wrapper = Segment site (Ident site "SyscallResult") (Just (GenericArgs False args))
+              resultType = Segment site (Ident site "SyscallResult") (Just (GenericArgs False args))
               root = Segment site (Ident site "starknet") Nothing
-              ty = if safe then Just (EPath (Path site False [root,wrapper])) else fnReturn fn
+              ty = if safe then Just (EPath (Path site False [root,resultType])) else fnReturn fn
               method = fn {fnParams = receiver : rest, fnReturn = ty}
           pure (TraitFunction site [] method Nothing)
         _ -> invalid (fnAnn fn) "E2200: a Starknet interface method must begin with self"
@@ -152,3 +152,38 @@ methodBody ty safe library fn =
     decode = case fnReturn fn of
       Nothing -> "()"
       Just _ -> "core::serde::Serde::<" <> ret <> ">::deserialize(ref __ret_data__).expect('Returned data too short')"
+
+-- Wrap a free, implemented or embedded entry in Starknet's
+-- Span<felt252> calling convention. Infer argument types at the call
+-- rather than copying the foreign component's private type aliases into
+-- the contract. Reference results precede the ordinary return value.
+wrapper :: Text -> Text -> Maybe Text -> Bool -> FunctionDecl Span -> Expansion [Item Span]
+wrapper prefix callee slot raw fn = declarations (fnAnn fn) $
+  [ "#[inline(never)] fn __wrapper__" <> prefix <> name <> "(mut __data: Span<felt252>) -> Span<felt252> {"
+  , "core::internal::require_implicit::<starknet::System>();"
+  , "core::internal::revoke_ap_tracking();"
+  , "let Some(_) = core::gas::withdraw_gas() else { core::panic_with_felt252('Out of gas'); };"
+  ] <> map decode args <>
+  [ "assert(__data.is_empty(), 'Input too long for arguments');"
+  , "let mut __state = unsafe_new_contract_state();"
+  ] <> result <> ["}"]
+  where
+    name = identText (fnName fn)
+    args = [(T.pack (show i),ModRef `elem` mods) | (i,Param _ mods _ _) <- zip [1 :: Int ..] (drop 1 (fnParams fn))]
+    decode (key,byRef) = "let " <> (if byRef then "mut " else "") <> "__arg_" <> key <>
+      " = core::serde::Serde::deserialize(ref __data).expect('Failed to deserialize param #" <> key <> "');"
+    view = case fnParams fn of
+      Param _ _ _ (Just (EUnary _ UAt _)) : _ -> True
+      _ -> False
+    receiver = (if view then "@" else "ref ") <> "__state" <> maybe "" ("." <>) slot
+    inputs = receiver : [(if byRef then "ref " else "") <> "__arg_" <> key | (key,byRef) <- args]
+    invoke = callee <> name <> "(" <> T.intercalate ", " inputs <> ")"
+    encode value = "core::serde::Serde::serialize(@" <> value <> ", ref __output);"
+    hasValue = isJust (fnReturn fn)
+    result
+      | raw = [invoke]
+      | otherwise =
+          [(if hasValue then "let __answer = " else "") <> invoke <> ";"
+          ,"let mut __output: Array<felt252> = ArrayTrait::new();"]
+          <> [encode ("__arg_" <> key) | (key,True) <- args]
+          <> [encode "__answer" | hasValue] <> ["__output.span()"]

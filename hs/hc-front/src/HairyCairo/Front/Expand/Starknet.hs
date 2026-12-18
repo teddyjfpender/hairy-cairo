@@ -248,14 +248,14 @@ validateEntry attrs fn = do
       (plugin site "raw_output does not permit reference parameters")
     unless (maybe False isSpan (fnReturn fn)) (plugin sp "raw_output requires Span<felt252>")
 
-entries :: Index -> [Text] -> [Item Span] -> Expansion [Entry]
-entries table ns body = concat <$> traverse scan body
+entries :: Index -> [Text] -> [Binding] -> [Item Span] -> Expansion [(Entry,[Item Span])]
+entries table ns links body = concat <$> traverse scan body
   where
     scan = \case
-      ItemFunction _ attrs _ fn _ -> method (QualName ns) False attrs fn
+      ItemFunction _ attrs _ fn _ -> method (QualName ns) "" "" Nothing False attrs fn
       ItemImpl _ attrs _ name _ _ methods ->
-        implementation (QualName (ns <> [identText name])) attrs (fromMaybe [] methods)
-      ItemImplAlias a attrs _ _ _ path | identifier attrs "abi" == Just "embed_v0" -> do
+        implementation (QualName (ns <> [identText name])) (identText name) Nothing attrs (fromMaybe [] methods)
+      ItemImplAlias a attrs _ alias _ path | identifier attrs "abi" == Just "embed_v0" -> do
         -- #[embeddable_as] introduces a new name beside the generic
         -- component implementation. It may be imported under a local alias.
         q <- case reverse (pathIdents path) of
@@ -267,21 +267,30 @@ entries table ns body = concat <$> traverse scan body
               | (actual,Definition _ (ItemImpl _ as _ _ _ _ (Just methods)) _) <- impls table
               , actual == q || (itemScope actual == itemScope q && identifier as "embeddable_as" == Just (lastName q))]
         case possible of
-          [(real,methods)] -> implementation real attrs methods
+          [(real,methods)] ->
+            let link = find ((== QualName (itemScope real)) . bindingTarget) links
+            in implementation real (identText alias) link attrs methods
           [] -> unsupported a ("unresolved embedded Starknet implementation " <> nameText q)
           _ -> invalid a ("E2118: ambiguous embedded implementation " <> nameText q)
       _ -> pure []
-    implementation owner attrs methods =
+    implementation owner local link attrs methods =
       let embedded = identifier attrs "abi" == Just "embed_v0"
           exposed = embedded || identifier attrs "abi" == Just "per_item"
-      in concat <$> sequence [method owner embedded as fn | exposed, ItemFunction _ as _ fn _ <- methods]
-    method owner embedded attrs fn
+          path = case link of
+            Nothing -> local
+            Just binding -> T.intercalate "::" (bindingPath binding <> [lastName owner])
+      in concat <$> sequence [method owner (local <> "__") (path <> "::") (bindingSlot <$> link) embedded as fn
+                              | exposed, ItemFunction _ as _ fn _ <- methods]
+    method owner prefix path slot embedded attrs fn
       | has ["constructor"] attrs = expose "constructor"
       | has ["l1_handler"] attrs = expose "l1_handler"
       | embedded || has ["external"] attrs = expose "external"
       | otherwise = pure []
       where
-        expose kind = validateEntry attrs fn >> pure [entry owner kind fn]
+        expose kind = do
+          validateEntry attrs fn
+          code <- Generate.wrapper prefix path slot (has ["raw_output"] attrs) fn
+          pure [(entry owner kind fn,code)]
 
 -- Consume component! after the ordinary declaration macros have settled.
 -- The report is a source-level inventory. It does not assert that the body
@@ -308,7 +317,9 @@ inspect table crate = do
         body <- maybe (plugin sp "a Starknet module requires an inline body") pure children
         storage <- layout (contract attrs) sp body
         links <- bindings table name storage body
-        exposed <- if contract attrs then entries table name body else pure []
+        compiled <- if contract attrs then entries table name links body else pure []
+        let exposed = map fst compiled
+            wrappers = concatMap snd compiled
         let record = Unit (QualName name) (contract attrs)
               [identText field | Member _ _ _ field _ <- storageFields storage]
               [identText tag | Variant _ _ tag _ <- eventTags storage] links exposed
@@ -318,7 +329,7 @@ inspect table crate = do
         generated <- Generate.state sp (contract attrs) (defaultEvent storage) (substates storage)
         attached <- concat <$> traverse (\link -> Generate.binding (bindingSite link)
           (bindingPath link) (bindingImpl link) (bindingEvent link)) links
-        pure (Report [record] [] <> inner,[ItemModule sp attrs vis key (Just (decls <> generated <> attached))])
+        pure (Report [record] [] <> inner,[ItemModule sp attrs vis key (Just (decls <> generated <> attached <> wrappers))])
       ItemModule sp attrs vis key (Just body) -> do
         (inner,decls) <- declarations (ns <> [identText key]) body
         pure (inner,[ItemModule sp attrs vis key (Just decls)])

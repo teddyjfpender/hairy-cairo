@@ -225,6 +225,41 @@ def package(binary: Path, tmp: Path) -> int:
     return len(changes)
 
 
+WRAPPERS = """#[starknet::interface]
+pub trait ICounter<T> {
+    fn set(ref self: T, x: u32);
+    fn get(self: @T) -> u32;
+}
+#[starknet::contract]
+pub mod Counter {
+    use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+    #[storage] struct Storage { n:u32 }
+    #[abi(embed_v0)]
+    impl CounterImpl of super::ICounter<ContractState> {
+        fn set(ref self: ContractState,x: u32) { self.n.write(x); }
+        fn get(self: @ContractState) -> u32 { self.n.read() }
+    }
+    #[external(v0)]
+    fn increment(ref self:ContractState,ref value:u32) -> u32 {
+        value += 1;
+        value + self.n.read()
+    }
+    #[external(v0)] #[raw_output]
+    fn data(self:@ContractState)->Span<felt252> { array![3, 8].span() }
+    pub fn exercise() -> (u32,felt252,felt252,felt252,felt252) {
+        let out = __wrapper__CounterImpl__set(array![42].span());
+        let read = __wrapper__CounterImpl__get(array![].span());
+        let changed = __wrapper__increment(array![6].span());
+        let raw = __wrapper__data(array![].span());
+        (out.len(), *read[0], *changed[0], *changed[1], *raw[1])
+    }
+    pub fn missing() { let _ = __wrapper__CounterImpl__set(array![].span()); }
+    pub fn extra() { let _ = __wrapper__CounterImpl__get(array![3].span()); }
+}
+fn main()->(u32,felt252,felt252,felt252,felt252) { Counter::exercise() }
+"""
+
+
 DISPATCH = """#[starknet::interface]
 pub trait IOps<T> {
     fn fetch(self: @T, key: u32) -> felt252;
@@ -297,16 +332,36 @@ def checked(*args: str | Path) -> str:
     return proc.stdout
 
 
+def compile_program(hs: Path, oracle: Path, src: Path, tmp: Path, flags: tuple[str, ...] = ()) -> Path:
+    sierra, casm, upstream = [tmp / name for name in ("program.json", "local.json", "reference.json")]
+    checked(hs, "compile-cairo", src, "-o", sierra, "--casm", casm, "--frontend", "native", *flags)
+    checked(oracle, "casm", sierra, "-o", upstream, *flags)
+    actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
+    for field in ("instructions", "bytecode"):
+        require(expected[field] == actual[field], f"{src}: CASM {field} mismatch")
+    return sierra
+
+
+def execute_wrappers(hs: Path, oracle: Path, tmp: Path) -> None:
+    """Call generated wrappers via a Cairo harness in the containing module."""
+    src = tmp / "wrapped.cairo"
+    src.write_text(WRAPPERS, encoding="utf-8")
+    sierra = compile_program(hs, oracle, src, tmp)
+    for entry, status, expected in (
+        ("main", "success", [0, 42, 7, 49, 8]),
+        ("missing", "panic", [int.from_bytes(b"Failed to deserialize param #1", "big")]),
+        ("extra", "panic", [int.from_bytes(b"Input too long for arguments", "big")]),
+    ):
+        result = json.loads(checked(oracle, "run", sierra, "--entry", "::" + entry))
+        require(result["status"] == status and list(map(int, result["values"])) == expected,
+                f"{entry}: unexpected wrapper response {result}")
+
+
 def execute_dispatch(hs: Path, oracle: Path, tmp: Path) -> None:
     """Undeployed targets give deterministic host errors for both kinds of dispatch."""
     src = tmp / "dispatch.cairo"
     src.write_text(DISPATCH, encoding="utf-8")
-    sierra, casm, upstream = [tmp / name for name in ("dispatch.json", "local.json", "reference.json")]
-    checked(hs, "compile-cairo", src, "-o", sierra, "--casm", casm, "--frontend", "native")
-    checked(oracle, "casm", sierra, "-o", upstream)
-    actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
-    for field in ("instructions", "bytecode"):
-        require(expected[field] == actual[field], f"dispatcher CASM {field} mismatch")
+    sierra = compile_program(hs, oracle, src, tmp)
     for entry, errors in (
         ("fetch", [b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED"]),
         ("read_safe", None),
@@ -333,13 +388,8 @@ def execute_storage(hs: Path, oracle: Path, tmp: Path) -> None:
         '[crate_roots]\nprobe = "."\n[config.global]\nedition = "2024_07"\n', encoding="utf-8")
     src = project / "lib.cairo"
     src.write_text(STORAGE, encoding="utf-8")
-    sierra, casm, upstream = [tmp / name for name in ("program.json", "local.json", "reference.json")]
-    for flags in ([], ["--no-gas"]):
-        checked(hs, "compile-cairo", project, "-o", sierra, "--casm", casm, "--frontend", "native", *flags)
-        checked(oracle, "casm", sierra, "-o", upstream, *flags)
-        actual, expected = (json.loads(path.read_text()) for path in (casm, upstream))
-        for field in ("instructions", "bytecode"):
-            require(expected[field] == actual[field], f"storage CASM {field} mismatch")
+    for flags in ((), ("--no-gas",)):
+        sierra = compile_program(hs, oracle, project, tmp, flags)
         result = json.loads(checked(oracle, "run", sierra, *flags))
         if flags:
             # --no-gas gives the syscall handler a zero budget. Propagate
@@ -380,9 +430,10 @@ def main() -> None:
         passed, rejected = pinned(args.syntax, Path(d))
         extra = package(args.syntax, Path(d))
         if args.hs:
+            execute_wrappers(args.hs, args.oracle, Path(d))
             execute_dispatch(args.hs, args.oracle, Path(d))
             execute_storage(args.hs, args.oracle, Path(d))
-            print("Native dispatchers and component storage: CASM parity, metered VM outputs, zero-budget syscall panic "
+            print("Native wrappers, dispatchers and storage: CASM parity, metered VM outputs, zero-budget syscall panic "
                   "and 4 invalid accesses passed")
     print(f"Cairo {UPSTREAM_VERSION} Starknet source expansion: {passed} plugin fixtures, "
           f"{rejected} plugin diagnostics, 1 Scarb package and {extra} malformed variants passed")

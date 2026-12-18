@@ -103,6 +103,14 @@ inferEffects metered p = do
       -- itself. The circuit, ec, gas and integer modules follow them.
       order = map Named ["RangeCheck", "SegmentArena", "AddMod", "MulMod", "RangeCheck96", "EcOp",
                          "GasBuiltin", "Bitwise", "Pedersen", "Poseidon", "System"]
+      -- The Starknet wrapper ABI fixes a different builtin order, including
+      -- System for entries whose body does not itself make a syscall.
+      precedence f
+        | "__wrapper__" `T.isPrefixOf` lastName (fnName f)
+        , any (\case Expr _ _ (EIntrinsic "require_system" _ _) -> True; _ -> False) (descendants (fnBody f)) =
+            map Named ["Pedersen", "RangeCheck", "Bitwise", "EcOp", "Poseidon", "SegmentArena",
+                       "RangeCheck96", "AddMod", "MulMod", "GasBuiltin", "System"]
+        | otherwise = order
   -- Deleting the paying functions must leave a DAG. Keep this check
   -- independent of the choice of representatives and traversal order.
   let residual = [edge | edge@(q,_,_) <- costGraph, Set.notMember q paid]
@@ -116,7 +124,7 @@ inferEffects metered p = do
       _ -> pure ()
     let (bs, canPanic) = Map.findWithDefault (mempty, False) (fnName f) solved
     when (fnNoPanic f && canPanic) (semError (exprSpan (fnBody f)) ("nopanic function may panic: " <> nameText (fnName f)))
-    pure f {fnBody = withGas f, fnImplicits = filter (`Set.member` bs) order, fnNoPanic = not canPanic}
+    pure f {fnBody = withGas f, fnImplicits = filter (`Set.member` bs) (precedence f), fnNoPanic = not canPanic}
   pure p {progFns = annotated}
   where
     cyclic (CyclicSCC _) = True
