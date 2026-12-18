@@ -353,6 +353,7 @@ lineariseFn prog unknown raw = do
       (tracked,scheduled) = placement unknown (needsTracking unknown reduced) reduced
       fn = insertLocals prog unknown tracked scheduled
       d = demandOf fn
+      counts = useCount fn
       joins = joinStacks fn d
       plus = Set.fromList [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                              , Invoke (Op "array_append" _) _ [v] <- statements]
@@ -361,7 +362,7 @@ lineariseFn prog unknown raw = do
                         , op `elem` ["store_local", "function_call", "get_available_gas", "array_new", "into_box",
                                      "bounded_int_wrap_non_zero", "unwrap_non_zero",
                                      "blake2s_compress", "blake2s_finalize", "u128_guarantee_mul",
-                                     "bounded_int_div_rem"] || intLib op ["_sqrt","_safe_divmod"]
+                                     "bounded_int_div_rem","u256_sqrt"] || intLib op ["_sqrt","_safe_divmod"]
                         , v <- outs]
                         <> [v | LBlock statements _ <- Map.elems (lfnBlocks fn)
                               , Invoke (Op "get_unspent_gas" _) _ (v : _) <- statements]
@@ -391,7 +392,7 @@ lineariseFn prog unknown raw = do
           _ -> destruct prog (available Set.\\ required)
         let previous = Nothing : map Just ss
             sharedBoxes = Set.fromList
-              [v | Invoke (Op "local_into_box" _) _ [v] <- ss, useCount fn v > 1]
+              [v | Invoke (Op "local_into_box" _) _ [v] <- ss, counts v > 1]
             firstUse ready (prev,stmt@(Invoke _ args _),after) =
               let new = (Set.fromList args `Set.intersection` sharedBoxes) Set.\\ ready
               in (ready <> new,(prev,stmt,after,Set.toAscList new))

@@ -180,7 +180,13 @@ emitFunction start f = do
           pure (S.BranchInfo dst (map var vs))
         invoke op ins bs
   code <- fmap concat $ forM chunks $ \(_, ss, e) -> (<>) <$> traverse stmt ss <*> traverse emitEnd (maybe [] pure e)
-  let (parameters,statements) = renumber (map var (lfnParams f)) code
+  let -- Reserve both identifiers of a local before emitting its prologue.
+      slots = Map.fromList [(slot,v) | (_,ss,_) <- chunks
+                        , Invoke (Op "store_local" _) [slot,_] [v] <- ss]
+      reserved = concat [[var v,var slot] | (_,ss,_) <- chunks
+                         , Invoke (Op "alloc_local" _) [] [slot] <- ss
+                         , Just v <- [Map.lookup slot slots]]
+      (parameters,statements) = renumber (map var (lfnParams f)) reserved code
   pure (S.Function fid params returns (zip parameters params) start, statements)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
@@ -290,15 +296,15 @@ orderTypes p = do
 
 -- Allocate function-local Sierra identifiers in first-appearance order.
 -- The ownership pass may introduce a dup before its original consumer.
-renumber :: [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement])
-renumber params code = (map use params,map statement code)
+renumber :: [S.VarId] -> [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement])
+renumber params reserved code = (map use params,map statement code)
   where
     variables (S.Return vs) = vs
     variables (S.Invoke (S.Invocation _ vs branches)) = vs <> concatMap S.biResults branches
     add table v
       | Map.member v table = table
       | otherwise = Map.insert v (S.VarId (toInteger (Map.size table))) table
-    mapping = foldl' add Map.empty (params <> concatMap variables code)
+    mapping = foldl' add Map.empty (params <> reserved <> concatMap variables code)
     use v = Map.findWithDefault v v mapping
     branch (S.BranchInfo dest vs) = S.BranchInfo dest (map use vs)
     statement (S.Return vs) = S.Return (map use vs)

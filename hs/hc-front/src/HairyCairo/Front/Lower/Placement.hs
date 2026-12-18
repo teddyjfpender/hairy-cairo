@@ -2,16 +2,47 @@
 -- ap-relative values. A function has an unknown change if it is recursive,
 -- invokes a non-static primitive, or reaches another such function.
 module HairyCairo.Front.Lower.Placement
-  ( unknownCalls, unstable, placement, delayStores
+  ( unknownCalls, unstable, placement, delayStores, joinFailures
   ) where
 
 import Data.Graph (SCC (..), stronglyConnComp)
-import Data.List (find, foldl')
+import Data.List (find, foldl', transpose)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import HairyCairo.Front.Core (QualName)
 import HairyCairo.Front.Lower.IR
+
+-- Share the identical return tail of failures with the same constant
+-- panic payload. Each incoming edge still runs its own drops. Only the
+-- differing builtin outputs must be passed to the shared block.
+joinFailures :: LFunction -> LFunction
+joinFailures fn = foldl' merge fn (Map.elems groups)
+  where
+    groups = Map.fromListWith (<>)
+      [ ((callee,result),[(bid,ss,reverse prefix,tagged)])
+      | (bid,LBlock ss (EndReturn outs)) <- Map.toList (lfnBlocks fn)
+      , [Invoke (Op "function_call" [UserFn callee]) [] [code],
+         Invoke (Op "enum_init" [Type result,Value 1]) [inner] [tagged]] <- [ss]
+      , inner == code, final:prefix <- [reverse outs], final == tagged]
+    merge current arms@((_,ss,_,tagged):_:_) =
+      let oldVars = lfnVars current
+          oldBlocks = lfnBlocks current
+          target = case Map.lookupMax oldBlocks of
+            Just (BlockId n,_) -> BlockId (n+1)
+            Nothing -> BlockId 0
+          next = case Map.lookupMax oldVars of
+            Just (LVar n,_) -> n+1
+            Nothing -> 0
+          columns = transpose [vs | (_,_,vs,_) <- arms]
+          dests = [if all (== x) xs then x else LVar i | (x:xs,i) <- zip columns [next..]]
+          info = Map.fromList [(dst,v) | (x:_,dst) <- zip columns dests, dst /= x
+                                           , Just v <- [Map.lookup x oldVars]]
+          edge args = EndGoto target [(dst,src) | (dst,src) <- zip dests args, dst /= src]
+          jumps = Map.fromList [(bid,LBlock [] (edge args)) | (bid,_,args,_) <- arms]
+          shared = LBlock ss (EndReturn (dests <> [tagged]))
+      in current {lfnVars = oldVars <> info, lfnBlocks = Map.insert target shared (jumps <> oldBlocks)}
+    merge current _ = current
 
 type Unknown = Set QualName
 
@@ -82,6 +113,15 @@ placement unknown needed fn
       Just (EndGoto b _) -> [b]
       Just (EndMatch _ _ arms) -> [b | MatchArmL b _ <- arms]
       _ -> []
+    parents = Map.fromListWith (<>) [(to,[bid]) | bid <- order, to <- edges bid]
+    -- Regions must have a single entry and exit. A shared panic tail can
+    -- otherwise receive both an enabled and a disabled AP state on two
+    -- different edges. Such shapes use normal local-slot preservation.
+    closed start join region =
+      let predecessors bid = Map.findWithDefault [] bid parents
+          enters bid = all (\b -> b == start || Set.member b region) (predecessors bid)
+          exits bid = all (\b -> b == join || Set.member b region) (edges bid)
+      in all enters (Set.insert join region) && all exits (Set.insert start region)
     reachable = foldr (\bid table -> Map.insert bid
                   (Set.insert bid (foldMap (\b -> Map.findWithDefault Set.empty b table) (edges bid))) table)
                 Map.empty order
@@ -99,7 +139,7 @@ placement unknown needed fn
       , Just join <- find (`Set.member` shared) order
       , Set.member join needed
       , let region = allIds Set.\\ reach join
-      , all known region =
+      , all known region && closed bid join region =
           ( Set.insert join (covered <> region)
           , Set.insert bid enable
           , Set.insert join (disable <> Set.filter returning region))
