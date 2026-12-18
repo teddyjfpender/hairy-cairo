@@ -79,6 +79,10 @@ equal a b = do
       x <- binaryOp "felt252_sub" felt a b
       zeroCase x (boolValue True) (const (boolValue False))
     Named "bool" -> binaryOp "bool_xor_impl" bool a b >>= invert
+    Named "bytes31" -> do
+      x <- one (plain "bytes31_to_felt252") [a] felt
+      y <- one (plain "bytes31_to_felt252") [b] felt
+      equal x y
     _ | Just _ <- members ds t -> do
           xs <- deconstruct a
           ys <- deconstruct b
@@ -340,9 +344,19 @@ numeric op t xs = case (op,xs) of
     zero <- literalValue t 0
     if t == felt then binaryOp "felt252_sub" t zero a else
       withOverflow "sub" zero a (\i x -> if i == 0 then pure x else panic (nameOf t <> "_neg Underflow"))
-  ("bit_not",[a]) | Just (False,w) <- integerWidth t -> do
-    mask <- literalValue t (2 ^ w - 1)
-    arith Wrapping "sub" mask a
+  ("bit_not",[a]) | t == u256 -> do
+    limbs <- deconstruct a
+    traverse (numeric "bit_not" u128 . pure) limbs >>= construct t
+  ("bit_not",[a]) | Just (False,w) <- integerWidth t, w <= 128 -> do
+    -- MAX - x is always in the original unsigned range. Both the mask
+    -- and the result carry their range as a BoundedInt, avoiding an
+    -- unnecessary overflow branch and implicit RangeCheck.
+    let hi = 2 ^ w - 1
+        unitMask = bounded hi hi
+        domain = bounded 0 hi
+    mask <- literalValue unitMask hi
+    bits' <- one (Op "bounded_int_sub" [Type unitMask, Type t]) [mask,a] domain
+    one (Op "upcast" [Type domain, Type t]) [bits'] t
   ("felt252_div",[a,b]) -> binaryOp "felt252_div" felt a b
   ("sqrt",[a]) -> do
     ty <- varType a
