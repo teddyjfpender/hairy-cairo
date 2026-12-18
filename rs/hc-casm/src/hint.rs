@@ -135,6 +135,13 @@ impl Hint {
         let outs: Vec<CellRef> = self.output_cells().collect();
         let pair = |a: CellRef, b: CellRef| format!("({}, {})", memory(a), memory(b));
         Some(match (self.name, ins.as_slice(), outs.as_slice()) {
+            ("EvalCircuit",[na,a,nm,m],[]) => block(&[
+                "from starkware.cairo.lang.builtins.modulo.mod_builtin_runner import ModBuiltinRunner".into(),
+                String::new(),"ModBuiltinRunner.fill_memory(".into(),"        memory=memory,".into(),
+                format!("        add_mod=({}, builtin_runners[\"add_mod_builtin\"], {}),",as_address(a),as_integer(na)),
+                format!("        mul_mod=({}, builtin_runners[\"mul_mod_builtin\"], {}),",as_address(m),as_integer(nm)),
+                ")".into(),
+            ]),
             ("Cheatcode", [_,_,_], [_,_]) => "raise NotImplementedError(\"Cheatcode\")".into(),
             ("AllocSegment", [], [dst]) => format!("{} = segments.add()", memory(*dst)),
             ("TestLessThan", [lhs, rhs], [dst]) => {

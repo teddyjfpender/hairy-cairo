@@ -70,6 +70,13 @@ resDebug = \case
 -- | Upstream's Python rendering, or 'Nothing' for a hint this module does not know.
 renderHintPython :: Hint -> Maybe String
 renderHintPython h = case (hintName h, map snd (hintInputs h), map snd (hintOutputs h)) of
+  ("EvalCircuit", [na, a, nm, m], []) -> Just . block $
+    [ "from starkware.cairo.lang.builtins.modulo.mod_builtin_runner import ModBuiltinRunner"
+    , "", "ModBuiltinRunner.fill_memory(", "        memory=memory,"
+    , "        add_mod=(" <> address a <> ", builtin_runners[\"add_mod_builtin\"], " <> int na <> "),"
+    , "        mul_mod=(" <> address m <> ", builtin_runners[\"mul_mod_builtin\"], " <> int nm <> "),"
+    , ")"
+    ]
   ("Cheatcode", [_, _, _], [_, _]) -> Just "raise NotImplementedError(\"Cheatcode\")"
   ("AllocSegment", [], [dst]) -> Just (memory dst <> " = segments.add()")
   ("TestLessThan", [lhs, rhs], [dst]) -> Just (memory dst <> " = " <> int lhs <> " < " <> int rhs)

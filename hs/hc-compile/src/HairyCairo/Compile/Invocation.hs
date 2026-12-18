@@ -122,6 +122,8 @@ data RelocTarget
   -- ^ A constant segment's start (its @ret@ word).
   | RelConst !Int !TypeId
   -- ^ A constant in a constant segment.
+  | RelCircuit !TypeId
+  -- ^ Circuit descriptor segment start.
   | RelEndOfProgram
   -- ^ Past the code and every constant segment.
   deriving stock (Eq, Show)

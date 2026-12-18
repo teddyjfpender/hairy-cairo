@@ -23,6 +23,7 @@ library
     HairyCairo.Compile.Topological
     HairyCairo.Compile.Invocation
     HairyCairo.Compile.Libfuncs
+    HairyCairo.Compile.Circuit
     HairyCairo.Compile.Dict
   build-depends:   base >=4.18 && <5, bytestring, containers, hc-sierra, hc-casm
 

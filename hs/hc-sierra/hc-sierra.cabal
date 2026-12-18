@@ -17,6 +17,7 @@ library
   import:          warnings
   hs-source-dirs:  src
   exposed-modules:
+    HairyCairo.Sierra.Circuit
     HairyCairo.Sierra.Json
     HairyCairo.Sierra.Program
     HairyCairo.Sierra.Registry

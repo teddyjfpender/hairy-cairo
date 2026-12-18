@@ -8,11 +8,8 @@
 --
 -- Differences from upstream, none of which changes the bytes of an accepted program:
 --
--- * Gas is outside the subset. Programs using gas libfuncs are rejected, so the gas wallet that
---   upstream threads through annotations (and only ever checks) is not modelled.
--- * Locals (@alloc_local@, @store_local@, @finalize_locals@) are outside the subset, so the
---   frame state is not modelled.
--- * Constant segments (@const_as_box@) are outside the subset, so the bytecode has no data tail.
+-- * The gas solver reproduces the static charges but the additional wallet validation
+--   performed by upstream on the annotations is not modelled here.
 -- * Upstream panics (internal invariant failures) are reported as errors.
 module HairyCairo.Compile
   ( CompileError (..)
@@ -40,6 +37,7 @@ import HairyCairo.Compile.ApChange
 import HairyCairo.Compile.Invocation
 import HairyCairo.Compile.Libfuncs (compileInvocation)
 import HairyCairo.Sierra.Json (decodeProgram)
+import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -172,6 +170,9 @@ compileProgram prog = do
     target starts codeEnd consts = \case
       RelStatement t ->
         maybe (Left (AssemblyError ("relocation to unknown statement #" <> show t))) Right (Map.lookup t starts)
+      RelCircuit ty -> case Map.lookup ty (csCircuits consts) of
+        Nothing -> Left (AssemblyError "unknown circuit offset table")
+        Just offset -> Right (codeEnd + offset)
       RelEndOfProgram -> Right (codeEnd + csTotalSize consts)
       RelSegment seg -> (\sg -> codeEnd + csOffset sg) <$> segment consts seg
       RelConst seg ty -> do
@@ -401,9 +402,10 @@ data ConstSegment = ConstSegment
   -- ^ From the end of the code.
   }
 
--- | Upstream @ConstsInfo@ (without circuits, which are outside the subset).
+-- | Ordinary constants followed by circuit offset tables.
 data ConstsInfo = ConstsInfo
   { csSegments :: ![(Int, ConstSegment)]
+  , csCircuits :: !(Map TypeId Int)
   , csTotalSize :: !Int
   }
 
@@ -411,12 +413,17 @@ data ConstsInfo = ConstsInfo
 -- its constant to its segment; segments must be numbered in order of first use.
 constSegments :: Registry -> Program -> Either String ConstsInfo
 constSegments reg prog = do
-  filled <- foldM add [] [lf | d <- progLibfuncs prog, Just lf <- [lookupLibfunc reg (ldId d)]]
-  let ordered = reverse filled
+  let declarations = [lf | d <- progLibfuncs prog, Just lf <- [lookupLibfunc reg (ldId d)]]
+      circuits = [(t, table) | lf <- declarations, KCircuit (C.Descriptor t _ _ table) <- [lfKind lf]]
+  filled <- foldM add [] declarations
+  let ordinary = reverse filled
+      tables = zip [length ordinary ..] [ConstSegment table [] 0 | (_, table) <- circuits]
+      ordered = ordinary <> tables
   unless (map fst ordered == [0 .. length ordered - 1]) (Left "const segments out of order")
   let offsets = scanl (+) 0 [1 + length (csValues sg) | (_, sg) <- ordered]
       placed = [(i, sg {csOffset = o}) | ((i, sg), o) <- zip ordered offsets]
-  pure (ConstsInfo placed (last offsets))
+      starts = Map.fromList (zip (map fst circuits) (drop (length ordinary) offsets))
+  pure (ConstsInfo placed starts (last offsets))
   where
     add acc lf = case lfKind lf of
       KConstAsBox seg ty -> do

@@ -47,11 +47,22 @@ pub fn libfunc_ap_changes(
     usage: impl Fn(Token) -> i64,
     lf: &Libfunc,
 ) -> Result<Vec<LibApChange>, String> {
+    use crate::registry::CircuitOp as C;
     use LibApChange::Known;
     let known = |xs: &[usize]| xs.iter().map(|&x| Known(x)).collect::<Vec<_>>();
     let size = |t| reg.type_size(t).ok_or_else(|| "unsized element type".to_owned());
     let steps = |table: bool| usize::try_from(cost_computation_steps(table, &usage)).unwrap_or(0);
     Ok(match &lf.kind {
+        Kind::Circuit(c) => match c {
+            C::Modulus | C::Compare(2..) => known(&[1, 1]),
+            C::Init(..) | C::Compare(_) | C::Verify => known(&[0]),
+            C::Input => known(&[2, 2]),
+            C::Descriptor(..) => known(&[6]),
+            C::Eval(..) => known(&[4, 4]),
+            C::Output(_) => known(&[5]),
+            C::Failure => known(&[12]),
+            C::CompareAll(n) => known(&[*n]),
+        },
         Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
             vec![Known(usize::from(*op == crate::registry::FeltOp::Div))]
         }

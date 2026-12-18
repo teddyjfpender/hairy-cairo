@@ -154,6 +154,30 @@ fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String
     let r = |c: ConstCost| vec![regular(c)];
     let two = |a: ConstCost, b: ConstCost| vec![regular(a), regular(b)];
     Ok(match &lf.kind {
+        Kind::Circuit(op) => {
+            use crate::registry::CircuitOp as C;
+            let count = |n: usize| i64::try_from(n).map_err(|_| "oversized circuit".to_owned());
+            let with_rc = |n, rc| r(ConstCost { range_checks96: rc, ..steps(n) });
+            match op {
+                C::Modulus => two(steps(6), steps(7)),
+                C::Init(_, n) => with_rc(0, count(*n)?),
+                C::Input => two(steps(7), steps(7)),
+                C::Descriptor(..) => r(steps(6)),
+                C::Eval(_, a, m) => {
+                    let c = BranchCost::Regular(
+                        steps(if *a == 0 { 15 } else { 22 }),
+                        BTreeMap::from([(Token::AddMod, count(*a)?), (Token::MulMod, count(*m)?)]),
+                    );
+                    vec![c.clone(), c]
+                }
+                C::Output(_) => r(steps(5)),
+                C::Failure => with_rc(32, 6),
+                C::Verify => with_rc(1, 1),
+                C::Compare(1) => zero(),
+                C::Compare(_) => two(steps(2), steps(2)),
+                C::CompareAll(n) => with_rc(count(2 * n + 1)?, 1),
+            }
+        }
         Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
             r(steps(if *op == FeltOp::Div { 5 } else { 0 }))
         }

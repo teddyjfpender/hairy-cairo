@@ -130,6 +130,8 @@ pub struct BranchChanges {
 /// Upstream `Relocation`: where an instruction's immediate must point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelocTarget {
+    /// Start of the circuit descriptor segment.
+    Circuit(TypeId),
     /// A statement's start.
     Statement(usize),
     /// A constant segment's start (its `ret` word).

@@ -22,6 +22,7 @@ import Data.Maybe (isJust)
 import qualified Data.Sequence as Seq
 import HairyCairo.Compile.Gas
 import HairyCairo.Compile.Topological (reverseTopological)
+import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -140,6 +141,18 @@ libfuncApChanges reg usage lf = case lfKind lf of
   KNull -> one 0
   KNullableFromBox -> one 0
   KMatchNullable -> known [0, 0]
+  KCircuit op -> case op of
+    C.Modulus -> known [1, 1]
+    C.Init {} -> one 0
+    C.Input -> known [2, 2]
+    C.Descriptor {} -> one 6
+    C.Eval {} -> known [4, 4]
+    C.Output _ -> one 5
+    C.VerifyFailure -> one 12
+    C.VerifyU96 -> one 0
+    C.CompareLimbs 1 -> one 0
+    C.CompareLimbs _ -> known [1, 1]
+    C.CompareAll n -> one n
   KStorageBase -> one 7
   KSintTryFromFelt range -> known [if rangeSize range == u128Bound then 2 else 3, 7]
   KSplitU32 -> one 9

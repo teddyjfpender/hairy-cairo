@@ -46,6 +46,7 @@ import qualified Data.Map.Strict as Map
 
 import Data.Set (Set)
 import qualified Data.Set as Set
+import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 
 -- | A half-open integer range @[lower, upper)@.
@@ -112,6 +113,7 @@ data CoreType
   | TyEnum ![TypeId]
   | TyConst !TypeId ![GenericArg]
   | TyBoundedInt !Integer !Integer
+  | TyCircuit !(Maybe Int)
   | TyU32Guarantee
   | TyU128MulGuarantee
   | TyBytes31
@@ -231,6 +233,7 @@ data Kind
   | KSpanFromTuple !TypeId
   | KTupleFromSpan !TypeId
   | KCheatcode !Integer
+  | KCircuit !C.CircuitOp
   | KU256Inv
   | KWideTryFromFelt !Int
   | KEcTryNew
@@ -339,6 +342,10 @@ supportedGenericLibfuncs =
     , "nullable_forward_snapshot", "span_from_tuple", "tuple_from_span"
     , "cheatcode"
     , "u256_guarantee_inv_mod_n"
+    , "init_circuit_data", "add_circuit_input", "get_circuit_descriptor", "eval_circuit"
+    , "get_circuit_output", "try_into_circuit_modulus", "circuit_failure_guarantee_verify"
+    , "into_u96_guarantee", "u96_guarantee_verify", "u96_limbs_less_than_guarantee_verify"
+    , "u96_limbs_less_than_guarantee_verify_v2", "u96_single_limb_less_than_guarantee_verify"
     , "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"
     , "felt252_const", "felt252_is_zero"
     , "store_temp", "rename"
@@ -451,9 +458,10 @@ buildRegistry p = do
   let byLong = Map.fromList [(tdLong d, tdId d) | d <- progTypes p]
       functions = Map.fromList [(fnId f, f) | f <- progFunctions p]
       partial = Registry types byLong Map.empty functions
+  layouts <- either (Left . SpecializationError "Circuit") Right (C.circuitLayouts tupleUserType p)
   libfuncs <-
     Map.fromList
-      <$> traverse (\d -> (ldId d,) <$> specialise partial (libfuncName p (ldId d)) (ldLong d)) (progLibfuncs p)
+      <$> traverse (\d -> (ldId d,) <$> specialise layouts partial (libfuncName p (ldId d)) (ldLong d)) (progLibfuncs p)
   pure partial {regLibfuncs = libfuncs}
   where
     addType acc d = do
@@ -486,6 +494,19 @@ coreType name (LongId g args) = case (g, args) of
   ("Const", ArgType t : rest) -> pure (TyConst t rest)
   ("BoundedInt", [ArgValue lo, ArgValue hi]) -> pure (TyBoundedInt lo hi)
   ("BoundedIntGuarantee", [ArgValue 0, ArgValue 4294967295]) -> pure TyU32Guarantee
+  ("CircuitInput", [ArgValue k]) | k >= 0 -> pure (TyCircuit Nothing)
+  ("Circuit", [ArgType _]) -> pure (TyCircuit Nothing)
+  ("InverseGate", [ArgType _]) -> pure (TyCircuit Nothing)
+  (op, [ArgType _, ArgType _]) | elem op ["AddModGate", "SubModGate", "MulModGate"] -> pure (TyCircuit Nothing)
+  ("CircuitDescriptor", [ArgType _]) -> pure (TyCircuit (Just 4))
+  ("CircuitModulus", []) -> pure (TyCircuit (Just 4))
+  ("CircuitInputAccumulator", [ArgType _]) -> pure (TyCircuit (Just 2))
+  ("CircuitData", [ArgType _]) -> pure (TyCircuit (Just 1))
+  ("CircuitOutputs", [ArgType _]) -> pure (TyCircuit (Just 5))
+  ("CircuitPartialOutputs", [ArgType _]) -> pure (TyCircuit (Just 6))
+  ("CircuitFailureGuarantee", []) -> pure (TyCircuit (Just 8))
+  ("U96Guarantee", []) -> pure (TyCircuit (Just 1))
+  ("U96LimbsLtGuarantee", [ArgValue n]) | n >= 1 && n <= 4 -> pure (TyCircuit (Just (2 * fromInteger n)))
   ("U128MulGuarantee", []) -> pure TyU128MulGuarantee
   ("bytes31", []) -> pure TyBytes31
   ("Nullable", [ArgType t]) -> pure (TyNullable t)
@@ -513,6 +534,7 @@ sizeOf known core info = case core of
   TyNonZero t -> dep t
   TySnapshot t -> dep t
   TyUninitialized t -> dep t
+  TyCircuit n -> n
   TyU32Guarantee -> Just 1
   TyU128MulGuarantee -> Just 4
   TyBytes31 -> Just 1
@@ -623,8 +645,8 @@ constValues r = go
 
 type Spec = Either RegistryError
 
-specialise :: Registry -> String -> LongId -> Spec Libfunc
-specialise r name (LongId g args) =
+specialise :: Map TypeId C.Layout -> Registry -> String -> LongId -> Spec Libfunc
+specialise layouts r name (LongId g args) =
   case find (\(key, _, _, _) -> key <> "_syscall" == g) systemCalls of
     Nothing -> Libfunc g <$> kind <*> signature
     Just (_, selector, ins, outs) -> do
@@ -782,6 +804,18 @@ specialise r name (LongId g args) =
 
     u32Bounds = [ArgValue 0, ArgValue 4294967295]
     u32Guarantee = concrete "BoundedIntGuarantee" u32Bounds
+    circuit t = maybe (bad "not a declared circuit") pure (Map.lookup t layouts)
+    wrapped tag t = concrete tag [ArgType t]
+    rc96 = concrete "RangeCheck96" []
+    mulMod = concrete "MulMod" []
+    u96 = boundedInt 0 (2 ^ (96 :: Int) - 1)
+    guarantee = concrete "U96Guarantee" []
+    lt n = concrete "U96LimbsLtGuarantee" [ArgValue n]
+    four tag t = concrete "Struct" (ArgUserType tag : replicate 4 (ArgType t))
+    limbs = case args of
+      [ArgValue n] | n >= 1 && n <= 4 -> pure n
+      _ -> bad "expected 1 to 4 limbs"
+    u384Id = userTypeFromDigits [3482695867, 3335550585, 335746935, 247416870, 4036788311, 2831610486, 1100625393, 56484342]
     addressLimit = 2 ^ (251 :: Int)
     boundedConst limit = case args of
       [ArgValue c] | c >= 0 && c < limit -> pure (KUintConst c)
@@ -841,6 +875,36 @@ specialise r name (LongId g args) =
         [ArgValue sel] -> pure (KCheatcode sel)
         _ -> bad "expected a selector"
       "u256_guarantee_inv_mod_n" -> noArgs >> pure KU256Inv
+      "try_into_circuit_modulus" -> noArgs >> pure (KCircuit C.Modulus)
+      "init_circuit_data" -> do
+        l <- single >>= circuit
+        pure (KCircuit (C.Init (C.inputEnd l) (C.cellCount l)))
+      "add_circuit_input" -> single >>= circuit >> pure (KCircuit C.Input)
+      "get_circuit_descriptor" -> do
+        t <- single
+        l <- circuit t
+        pure (KCircuit (C.Descriptor t (length (C.addGates l)) (length (C.mulGates l)) (C.descriptor l)))
+      "eval_circuit" -> do
+        l <- single >>= circuit
+        pure (KCircuit (C.Eval (C.inputEnd l) (length (C.addGates l)) (length (C.mulGates l))))
+      "get_circuit_output" -> do
+        (t, gate) <- two
+        l <- circuit t
+        case Map.lookup gate (C.positions l) of
+          Nothing -> bad "gate is not in the circuit"
+          Just i -> pure (KCircuit (C.Output (i * 4)))
+      "circuit_failure_guarantee_verify" -> noArgs >> pure (KCircuit C.VerifyFailure)
+      "into_u96_guarantee" -> do
+        Range lo hi <- single >>= rangeOfType
+        unless (lo >= 0 && hi <= 2 ^ (96 :: Int)) (bad "u96 range exceeded")
+        pure KRename
+      "u96_guarantee_verify" -> noArgs >> pure (KCircuit C.VerifyU96)
+      "u96_single_limb_less_than_guarantee_verify" -> noArgs >> pure (KCircuit (C.CompareLimbs 1))
+      "u96_limbs_less_than_guarantee_verify" -> do
+        n <- limbs
+        unless (n > 1) (bad "expected multiple limbs")
+        pure (KCircuit (C.CompareLimbs (fromInteger n)))
+      "u96_limbs_less_than_guarantee_verify_v2" -> KCircuit . C.CompareAll . fromInteger <$> limbs
       "felt252_const" -> case args of
         [ArgValue c] -> pure (KFeltConst c)
         _ -> bad "expected a value argument"
@@ -969,6 +1033,8 @@ specialise r name (LongId g args) =
           _ -> Left (Unsupported g name)
       _ -> Left (Unsupported g name)
 
+    normal vars = BranchSig vars (SApKnown False)
+    simple t = OutVar t SimpleDerefs
     forwardSnapshot wrapper = do
       t <- single
       src <- wrapper t >>= snapshotOf
@@ -976,6 +1042,65 @@ specialise r name (LongId g args) =
       pure (castSig src dst)
     signature :: Spec Signature
     signature = case g of
+      "try_into_circuit_modulus" -> do
+        values <- u96 >>= four tupleUserType
+        modulus <- concrete "CircuitModulus" []
+        pure (Signature [values] [normal [OutVar modulus (SameAsParam 0)], normal []] (Just 0))
+      "init_circuit_data" -> do
+        rc <- rc96
+        acc <- single >>= wrapped "CircuitInputAccumulator"
+        pure (nonBranch [rc] [builtinOut rc, OutVar acc (Deferred DGeneric)] (SApKnown True))
+      "add_circuit_input" -> do
+        t <- single
+        acc <- wrapped "CircuitInputAccumulator" t
+        completed <- wrapped "CircuitData" t
+        values <- guarantee >>= four tupleUserType
+        pure (Signature [acc, values] [normal [simple completed], normal [simple acc]] (Just 0))
+      "get_circuit_descriptor" -> do
+        desc <- single >>= wrapped "CircuitDescriptor"
+        pure (nonBranch [] [OutVar desc (NewTempVar 0)] (SApKnown False))
+      "eval_circuit" -> do
+        t <- single
+        add <- concrete "AddMod" []
+        mul <- mulMod
+        params <- sequence [wrapped "CircuitDescriptor" t, wrapped "CircuitData" t,
+                            concrete "CircuitModulus" [], boundedInt 0 0, boundedInt 1 1]
+        ok <- wrapped "CircuitOutputs" t
+        partial <- wrapped "CircuitPartialOutputs" t
+        proof <- concrete "CircuitFailureGuarantee" []
+        let result extra = normal (builtinOut add : OutVar mul (Deferred DGeneric) : map simple extra)
+        pure (Signature (add : mul : params) [result [ok], result [partial, proof]] (Just 0))
+      "get_circuit_output" -> do
+        outputs <- two >>= wrapped "CircuitOutputs" . fst
+        value <- u96 >>= four u384Id
+        proof <- lt 4
+        pure (nonBranch [outputs] [simple value, simple proof] (SApKnown False))
+      "circuit_failure_guarantee_verify" -> do
+        rc <- rc96
+        mul <- mulMod
+        ps <- sequence [concrete "CircuitFailureGuarantee" [], boundedInt 0 0, boundedInt 1 1]
+        proof <- lt 4
+        pure (nonBranch (rc : mul : ps) [builtinOut rc, builtinOut mul, simple proof] (SApKnown False))
+      "into_u96_guarantee" -> castSig <$> single <*> guarantee
+      "u96_guarantee_verify" -> do
+        rc <- rc96
+        t <- guarantee
+        pure (nonBranch [rc, t] [builtinOut rc] (SApKnown True))
+      "u96_single_limb_less_than_guarantee_verify" -> do
+        t <- lt 1
+        q <- guarantee
+        pure (nonBranch [t] [OutVar q (Deferred DGeneric)] (SApKnown True))
+      "u96_limbs_less_than_guarantee_verify" -> do
+        n <- limbs
+        t <- lt n
+        rest <- lt (n - 1)
+        diff <- guarantee
+        pure (Signature [t] [normal [OutVar rest (PartialParam 0)],
+              BranchSig [OutVar diff (NewTempVar 0)] (SApKnown True)] (Just 0))
+      "u96_limbs_less_than_guarantee_verify_v2" -> do
+        rc <- rc96
+        t <- limbs >>= lt
+        pure (nonBranch [rc, t] [builtinOut rc] (SApKnown False))
       _ | Just op <- stripFelt g "felt252_" "", Just o <- feltOp op -> do
           f <- felt
           second <- if o == FDiv then nonZero f else pure f

@@ -1,8 +1,5 @@
 //! Golden tests against the pinned upstream corpus (`conformance/corpus/`, produced by cairo-lang
-//! 2.19.6): every program in the subset compiles to the pinned CASM artifact (every field but
-//! `producer`), and every other program is declined naming its first unsupported libfunc, the
-//! same one the Haskell compiler names (`hs/hc-compile/test/Main.hs`). The programs that must be
-//! identical are the Rust row of `conformance/expected-support.json`.
+//! 2.19.6). All corpus programs must match the oracle (every field but the producer).
 
 use std::path::PathBuf;
 
@@ -28,18 +25,14 @@ fn expected_identical() -> Vec<String> {
     names
 }
 
-/// Programs outside the subset and the first unsupported libfunc each names.
-const DECLINED: [(&str, &str); 1] = [("circuit_modmul", "try_into_circuit_modulus")];
-
 fn without_producer(mut v: Value) -> Value {
     v.as_object_mut().expect("artifact is an object").remove("producer");
     v
 }
 
 #[test]
-fn subset_programs_match_the_oracle_and_the_rest_are_declined() {
+fn all_programs_match_the_oracle() {
     let mut identical = Vec::new();
-    let mut declined = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(corpus())
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -49,27 +42,36 @@ fn subset_programs_match_the_oracle_and_the_rest_are_declined() {
     for dir in dirs {
         let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
         let bytes = std::fs::read(dir.join("program.sierra.json")).unwrap();
-        match hc_compile::compile_sierra_json(&bytes) {
-            Ok((_, compiled)) => {
-                let ours = hc_compile::certificate::casm_artifact(&compiled, "test").unwrap();
-                let pinned: Value =
-                    serde_json::from_slice(&std::fs::read(dir.join("program.casm.json")).unwrap())
-                        .unwrap();
-                assert_eq!(without_producer(ours), without_producer(pinned), "{name}");
-                identical.push(name);
-            }
-            Err(e) => {
-                assert!(e.is_unsupported(), "{name}: {e}");
-                declined.push((name, e.to_string()));
-            }
-        }
+        let (_, compiled) =
+            hc_compile::compile_sierra_json(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let ours = hc_compile::certificate::casm_artifact(&compiled, "test").unwrap();
+        let pinned: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("program.casm.json")).unwrap()).unwrap();
+        assert_eq!(without_producer(ours), without_producer(pinned), "{name}");
+        identical.push(name);
     }
     assert_eq!(identical, expected_identical());
-    let first: Vec<(&str, &str)> = declined
-        .iter()
-        .map(|(n, e)| (n.as_str(), e.split(' ').nth(2).unwrap_or_default()))
-        .collect();
-    assert_eq!(first, DECLINED);
+}
+
+#[test]
+fn unknown_generic_is_refused_even_with_a_supported_debug_name() {
+    let source = std::fs::read(corpus().join("circuit_modmul/program.sierra.json")).unwrap();
+    let mut p: Value = serde_json::from_slice(&source).unwrap();
+    let d = p["libfunc_declarations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|d| d["long_id"]["generic_id"] == "try_into_circuit_modulus")
+        .unwrap();
+    d["long_id"]["generic_id"] = "unknown_test_operation".into();
+    let Err(err) = hc_compile::compile_sierra_json(&serde_json::to_vec(&p).unwrap()) else {
+        panic!("unsupported operation was compiled")
+    };
+    assert!(err.is_unsupported());
+    assert_eq!(
+        err.to_string(),
+        "unsupported libfunc unknown_test_operation (first declared as try_into_circuit_modulus)"
+    );
 }
 
 /// Under registry claims, every supported program's certificate equals `hc-oracle cert --claims

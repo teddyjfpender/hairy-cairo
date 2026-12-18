@@ -35,6 +35,7 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import HairyCairo.Compile.Topological (reverseTopological)
+import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -229,6 +230,21 @@ libfuncCosts reg lf = case lfKind lf of
   KNull -> zero
   KNullableFromBox -> zero
   KMatchNullable -> pure [regular (steps 1), regular (steps 1)]
+  KCircuit op -> case op of
+    C.Modulus -> pure (map (regular . steps) [6, 7])
+    C.Init _ n -> pure [regular (ConstCost 0 0 0 n)]
+    C.Input -> pure (replicate 2 (regular (steps 7)))
+    C.Descriptor {} -> pure [regular (steps 6)]
+    C.Eval _ adds muls ->
+      let used = Map.fromList [(TAddMod, adds), (TMulMod, muls)]
+          fee = steps (if adds == 0 then 15 else 22)
+       in pure (replicate 2 (BCRegular fee used))
+    C.Output _ -> pure [regular (steps 5)]
+    C.VerifyFailure -> pure [regular (ConstCost 32 0 0 6)]
+    C.VerifyU96 -> pure [regular (ConstCost 1 0 0 1)]
+    C.CompareLimbs 1 -> zero
+    C.CompareLimbs _ -> pure (replicate 2 (regular (steps 2)))
+    C.CompareAll n -> pure [regular (ConstCost (2 * n + 1) 0 0 1)]
   KStorageBase -> pure [regular (rcs 10 3)]
   KSintTryFromFelt range -> pure [regular (if rangeSize range == u128Bound then rcs 3 1 else rcs 5 2), regular (rcs 10 3)]
   KSplitU32 -> pure [regular (steps 7)]

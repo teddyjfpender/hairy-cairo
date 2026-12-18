@@ -7,6 +7,8 @@
 //! Haskell reference compiler supports (`hs/hc-sierra` `Registry`); a program that uses a libfunc
 //! outside it is declined naming that libfunc.
 
+mod circuit;
+pub use circuit::CircuitOp;
 mod starknet;
 
 use std::collections::BTreeMap;
@@ -110,6 +112,8 @@ impl UintWidth {
 /// What a concrete type is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CoreType {
+    /// Circuit metadata has no size. Runtime circuit objects have a fixed cell count.
+    Circuit(Option<usize>),
     /// `felt252`.
     Felt252,
     /// `u8` … `u128`.
@@ -183,6 +187,8 @@ pub enum FeltOp {
 /// The concrete libfuncs of the subset, with what compiling them needs.
 #[derive(Debug, Clone)]
 pub enum Kind {
+    /// Circuit operation specialised against the gate graph.
+    Circuit(CircuitOp),
     /// `felt252_{add,sub,mul,div}`.
     FeltBinOp(FeltOp),
     /// `felt252_{op}_const<c>`.
@@ -484,6 +490,7 @@ pub struct Registry {
     /// Types.
     pub types: BTreeMap<TypeId, TypeEntry>,
     by_long: BTreeMap<LongId, TypeId>,
+    circuits: BTreeMap<TypeId, circuit::Layout>,
     /// Libfuncs.
     pub libfuncs: BTreeMap<LibfuncId, Libfunc>,
     entries: BTreeMap<FunctionId, usize>,
@@ -608,6 +615,7 @@ const FIXED: &[&str] = &[
 /// The generic libfunc ids this compiler implements.
 pub fn supported_generic(g: &str) -> bool {
     FIXED.contains(&g)
+        || circuit::IDS.contains(&g)
         || starknet::supports(g)
         || uint_op(g).is_some_and(|(w, op)| {
             !(w == UintWidth::U128
@@ -871,13 +879,15 @@ fn core_type(name: &str, long: &LongId) -> Result<CoreType, RegistryError> {
         ("Sha256StateHandle", []) => CoreType::Sha256StateHandle,
         ("Felt252Dict" | "Felt252DictEntry", [Type(_)]) => CoreType::Felt252Dict,
         ("SquashedFelt252Dict", [Type(_)]) => CoreType::SquashedFelt252Dict,
-        _ => return Err(RegistryError::UnsupportedType(name.to_owned())),
+        _ => circuit::circuit_type(long)
+            .ok_or_else(|| RegistryError::UnsupportedType(name.to_owned()))?,
     })
 }
 
 fn size_of(known: &BTreeMap<TypeId, TypeEntry>, core: &CoreType, info: TypeInfo) -> Option<usize> {
     let dep = |t: &TypeId| known.get(t).and_then(|e| e.size);
     match core {
+        CoreType::Circuit(cells) => *cells,
         CoreType::Felt252
         | CoreType::Uint(_)
         | CoreType::Sint(_)
@@ -941,7 +951,13 @@ impl Registry {
         }
         let by_long = p.types.iter().map(|d| (d.long.clone(), d.id)).collect();
         let entries = p.functions.iter().map(|f| (f.id, f.entry)).collect();
-        let mut registry = Self { types, by_long, libfuncs: BTreeMap::new(), entries };
+        let mut registry = Self {
+            types,
+            by_long,
+            circuits: circuit::layouts(p)?,
+            libfuncs: BTreeMap::new(),
+            entries,
+        };
         let mut libfuncs = BTreeMap::new();
         for d in &p.libfuncs {
             let lf = Specializer { r: &registry, p, name: p.libfunc_name(d.id), long: &d.long }
@@ -1286,6 +1302,9 @@ impl Specializer<'_> {
     }
 
     fn specialise(&self) -> Spec<Libfunc> {
+        if circuit::IDS.contains(&self.generic()) {
+            return self.circuit();
+        }
         if let Some(call) = self.system_call() {
             return call;
         }

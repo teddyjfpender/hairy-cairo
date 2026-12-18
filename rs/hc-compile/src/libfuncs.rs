@@ -9,6 +9,7 @@
 
 // Variable names follow the upstream bodies (`a`, `b`, `q`, `r`, ...) so the two read side by side.
 #![allow(clippy::many_single_char_names)]
+mod circuit;
 use hc_casm::{Body, CasmInstr, CellRef, DerefOrImm, Register, ResOperand};
 use hc_sierra::{BranchTarget, TypeId};
 use num_bigint::BigInt;
@@ -34,6 +35,7 @@ use CellOperator::{Add, Div, Mul, Sub};
 #[allow(clippy::match_same_arms, clippy::too_many_lines)]
 pub fn compile_invocation(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     match &ctx.lf.kind {
+        Kind::Circuit(c) => circuit::compile(ctx, c),
         Kind::FeltBinOp(op) => felt_bin_op(ctx, *op, None),
         Kind::FeltBinOpConst(op, c) => felt_bin_op(ctx, *op, Some(c)),
         Kind::FeltConst(c) | Kind::UintConst(c) => {

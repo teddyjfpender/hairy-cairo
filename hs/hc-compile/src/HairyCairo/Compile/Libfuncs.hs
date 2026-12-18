@@ -18,6 +18,7 @@ import HairyCairo.Casm.Expression
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile.ApChange (Metadata (..))
+import HairyCairo.Compile.Circuit (compileCircuit)
 import HairyCairo.Compile.Dict (dictEntryFinalize, dictEntryGet, dictNew, dictSquash)
 import HairyCairo.Compile.Gas (Token (..), precostTokens, tokenOffset)
 import HairyCairo.Compile.Invocation
@@ -111,6 +112,7 @@ compileInvocation ctx = case lfKind (cxLibfunc ctx) of
   KNull -> nullValue ctx
   KNullableFromBox -> identity ctx
   KMatchNullable -> matchNullable ctx
+  KCircuit op -> compileCircuit ctx op
   KStorageBase -> storageBase ctx
   KSintTryFromFelt range -> feltRangeReduction ctx (rangeLower range) (rangeUpper range)
   KSplitU32 -> splitU32 ctx

@@ -487,6 +487,12 @@ impl Loop<'_> {
                     .ok_or_else(|| CompileError::Assembly("unknown const segment".into()))
             };
             match t {
+                RelocTarget::Circuit(t) => consts
+                    .circuits
+                    .get(&t)
+                    .copied()
+                    .map(|offset| code_end + offset)
+                    .ok_or_else(|| CompileError::Assembly("missing circuit segment".into())),
                 RelocTarget::Statement(st) => starts.get(st).copied().ok_or_else(|| {
                     CompileError::Assembly(format!("relocation to unknown statement #{st}"))
                 }),
@@ -541,8 +547,9 @@ struct ConstSegment {
     offset: usize,
 }
 
-/// Upstream `ConstsInfo` (without circuits, which are outside the subset).
+/// Constant segments followed by circuit offset tables.
 struct ConstsInfo {
+    circuits: BTreeMap<TypeId, usize>,
     segments: Vec<(usize, ConstSegment)>,
     total_size: usize,
 }
@@ -567,12 +574,28 @@ fn const_segments(reg: &Registry, prog: &SierraProgram) -> Result<ConstsInfo, St
     if segments.iter().enumerate().any(|(k, (i, _))| k != *i) {
         return Err("const segments out of order".into());
     }
+    let mut circuits = BTreeMap::new();
+    for decl in &prog.libfuncs {
+        if let Some(Kind::Circuit(crate::registry::CircuitOp::Descriptor(t, _, _, table))) =
+            reg.libfunc(decl.id).map(|lf| &lf.kind)
+        {
+            let idx = segments.len();
+            circuits.insert(*t, idx);
+            segments.push((
+                idx,
+                ConstSegment { values: table.clone(), const_offsets: vec![], offset: 0 },
+            ));
+        }
+    }
     let mut offset = 0;
     for (_, sg) in &mut segments {
         sg.offset = offset;
         offset += 1 + sg.values.len();
     }
-    Ok(ConstsInfo { segments, total_size: offset })
+    for idx in circuits.values_mut() {
+        *idx = segments[*idx].1.offset;
+    }
+    Ok(ConstsInfo { circuits, segments, total_size: offset })
 }
 
 /// Upstream `check_basic_structure`.

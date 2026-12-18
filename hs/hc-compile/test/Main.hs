@@ -1,9 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Golden tests against the pinned upstream corpus (@conformance/corpus/@, produced by
--- cairo-lang 2.19.6): every program in the subset compiles to byte-identical bytecode with the
--- same instruction placement, text (hint lines included) and hint renderings; every other program
--- is rejected naming its first unsupported libfunc.
+-- cairo-lang 2.19.6). Check every instruction, hint and bytecode word on the entire corpus.
 module Main (main) where
 
 import Control.Monad (filterM)
@@ -21,10 +19,6 @@ import TestKit (Test, runTests, unit)
 
 corpusDir :: FilePath
 corpusDir = "../../conformance/corpus"
-
--- | Corpus programs outside the subset, with the generic libfunc they must be rejected for.
-expectedRejections :: [(String, String)]
-expectedRejections = [("circuit_modmul", "try_into_circuit_modulus")]
 
 -- | An upstream instruction: pc, size, text (hint lines included) and hints (Rust @Debug@).
 data Placed = Placed Int Int String [String]
@@ -44,16 +38,13 @@ programDirs = do
     then pure []
     else sort <$> (listDirectory corpusDir >>= filterM (\d -> doesFileExist (corpusDir </> d </> "program.sierra.json")))
 
--- | One program: byte identity, or the expected rejection.
+-- | Any new pinned program must also match upstream.
 golden :: String -> Test
 golden name = unit ("corpus " <> name) $ ioProperty $ do
   sierra <- BS.readFile (corpusDir </> name </> "program.sierra.json")
-  case (compileSierraJson sierra, lookup name expectedRejections) of
-    (Left (RegistryFailure (Unsupported g _)), Just expected) ->
-      pure (counterexample ("rejected for " <> g <> ", expected " <> expected) (g == expected))
-    (Left e, _) -> pure (counterexample (renderCompileError e) False)
-    (Right _, Just expected) -> pure (counterexample ("compiled, but expected a rejection for " <> expected) False)
-    (Right compiled, Nothing) -> compare' compiled <$> eitherDecodeFileStrict (corpusDir </> name </> "program.casm.json")
+  case compileSierraJson sierra of
+    Left e -> pure (counterexample (renderCompileError e) False)
+    Right compiled -> compare' compiled <$> eitherDecodeFileStrict (corpusDir </> name </> "program.casm.json")
   where
     compare' :: CompiledProgram -> Either String Artifact -> Property
     compare' _ (Left err) = counterexample err False
@@ -73,8 +64,13 @@ golden name = unit ("corpus " <> name) $ ioProperty $ do
 rejectionMessage :: Test
 rejectionMessage = unit "rejections name the first unsupported libfunc" $ ioProperty $ do
   sierra <- BS.readFile (corpusDir </> "circuit_modmul" </> "program.sierra.json")
-  pure $ case compileSierraJson sierra of
-    Left e -> counterexample (renderCompileError e) (renderCompileError e == "unsupported libfunc try_into_circuit_modulus (first declared as try_into_circuit_modulus)")
+  let original = "\"generic_id\": \"try_into_circuit_modulus\""
+      (prefix, rest) = BS.breakSubstring original sierra
+      changed = prefix <> "\"generic_id\": \"unknown_test_operation\"" <> BS.drop (BS.length original) rest
+  pure $ case compileSierraJson changed of
+    Left e@(RegistryFailure (Unsupported generic concrete)) ->
+      counterexample (renderCompileError e) (generic == "unknown_test_operation" && concrete == "try_into_circuit_modulus")
+    Left e -> counterexample (renderCompileError e) False
     Right _ -> counterexample "compiled" False
 
 main :: IO ()
