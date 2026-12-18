@@ -68,7 +68,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
                 "decline must return the original code")
     else:
         witness = read(bundle / "superopt.cert.json")
-        require(witness["format"] == "hc-cert/casm-metered-pack/v1" and witness["compact"]
+        require(witness["format"] == "hc-cert/casm-metered-pack/v2" and witness["compact"]
                 and witness["functions"] == [], "unexpected metered witness")
         require(len(read(bundle / "base.casm.json")["bytecode"]) > report["output_words"],
                 "metered rewrite did not reduce bytecode")

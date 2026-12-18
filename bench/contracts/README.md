@@ -6,6 +6,28 @@ and [ecosystem](../ecosystem/README.md) suites. The latter includes the
 standalone Death Mountain NFT renderer. The main game requires Dojo and
 is outside the suite.
 
+## First measured layout
+
+The [v2 layout run](layout.json) uses checked stack reservations and
+direct branches. All 66 high-budget calls matched their expected return
+data, visible gas, builtin counts and syscall traces. Across this mix
+of calls, 45 used fewer VM steps and 21 tied. No call used more steps or
+memory holes. The five complete classes shrank from 202,943 to 202,131 words.
+
+| Workload | Calls | Fewer steps | Upstream steps | Packed steps |
+| --- | ---: | ---: | ---: | ---: |
+| Ekubo Core | 17 | 12 | 19,493 | 19,281 |
+| OpenZeppelin ERC20 | 11 | 4 | 2,455 | 2,438 |
+| Death Mountain renderer | 9 | 7 | 13,044 | 13,030 |
+| Vesu SingletonV2 | 14 | 11 | 5,982 | 5,899 |
+| Vesu Pool | 15 | 11 | 6,077 | 5,994 |
+| Total | 66 | 45 | 47,051 | 46,642 |
+
+The swap took 8,932 → 8,811 steps, spent 2,612,604 runner gas in both
+versions and returned 989 for 1,000 in. ERC20 `transfer_from` took
+573 → 566 and `token_uri` took 10,813 → 10,807. The aggregate step
+reduction is 0.87% and depends on the choice of calls.
+
 ## Reproduce
 
 Use the pinned versions and build instructions in those suites. Run the

@@ -1,0 +1,1919 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "death-mountain-renderer": {
+      "base_receipt": {
+        "casm_sha256": "737bec1ee35439e942d83c6b384f2a4390864488f52657a4e5533513040b7e18",
+        "certificate_sha256": "16992339e670b3a008fba8b82d8c169081e251f086649731242a0d947e081f78",
+        "costs_sha256": "6bab717fd6b3c4551d26c21237f2a7c0d57f40fefd6fe002c7064976db81c8d5",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "2966f7c49f46c5cee591c5f12d456700f210ab41277de9033e4ec5fc594a4946",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 48,
+          "external_air": 37,
+          "external_system": 45,
+          "gas_metadata": 407,
+          "range_check": 173,
+          "runtime_return": 134
+        },
+        "scope": "complete",
+        "sierra_sha256": "93ef5c5102232704aaa3939f3850a629047b853db699a7394155d1decfcc2e28"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "poseidon_builtin": 3,
+            "range_check_builtin": 40
+          },
+          "effects_keccak": "4b3817405080723cc00295afec739a074cc5f325572ddcab3ac171faca37d807",
+          "gas_consumed": 188633,
+          "gas_counter": 1099511439143,
+          "memory_holes": [
+            25,
+            25
+          ],
+          "name": "constructor",
+          "statement": 3315,
+          "status": "success",
+          "steps": [
+            687,
+            686
+          ],
+          "syscalls": {
+            "StorageWrite": 7
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 6,
+            "range_check_builtin": 23
+          },
+          "effects_keccak": "b306fa369a19bcd56c2086906c39d822f69129ebbcb95767d84bab7a94a5149c",
+          "gas_consumed": 225900,
+          "gas_counter": 1099511401876,
+          "memory_holes": [
+            325,
+            325
+          ],
+          "name": "mint",
+          "statement": 0,
+          "status": "success",
+          "steps": [
+            359,
+            358
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 5,
+            "StorageWrite": 5
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "576fce8394654eb87673db3c72d12e8b58b45ff0702c7c8ebe91e74848bad88a",
+          "gas_consumed": 32710,
+          "gas_counter": 1099511595066,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "owner_of",
+          "statement": 685,
+          "status": "success",
+          "steps": [
+            90,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "11"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 1,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "c0fe389e06a05f0b9e132a9d87994d6648dfff23c1413d60e56a23140e2f54d4",
+          "gas_consumed": 43640,
+          "gas_counter": 1099511584136,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "balance_of",
+          "statement": 563,
+          "status": "success",
+          "steps": [
+            89,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 1417
+          },
+          "effects_keccak": "495ab3052950d4b981ff1122ac15dff931cb473f413dcaab2662a30363a8a935",
+          "gas_consumed": 1328930,
+          "gas_counter": 1099510298846,
+          "memory_holes": [
+            1312,
+            1312
+          ],
+          "name": "token_uri",
+          "statement": 355,
+          "status": "success",
+          "steps": [
+            10813,
+            10807
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "3",
+            "217559824197960344904318929093003035478027793684151853320045684280068239214",
+            "60474024987417302759872008748016857090814116968537604737417389221104153716",
+            "202147903195342984364819085852960826044490712381518081272749798842337422880",
+            "6382381496881021284256312162842528014228861",
+            "18"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 4,
+            "range_check_builtin": 15
+          },
+          "effects_keccak": "e9475b5335de3caab777bed18aa191705d78a1759e8adc800bb0700461052712",
+          "gas_consumed": 91600,
+          "gas_counter": 1099511536176,
+          "memory_holes": [
+            57,
+            57
+          ],
+          "name": "approve",
+          "statement": 1440,
+          "status": "success",
+          "steps": [
+            222,
+            220
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 16,
+            "range_check_builtin": 52
+          },
+          "effects_keccak": "b6097ac86aa206fd3d5608c2571d51d33c92591d4261137adfe85c67d13d3083",
+          "gas_consumed": 361880,
+          "gas_counter": 1099511265896,
+          "memory_holes": [
+            136,
+            136
+          ],
+          "name": "transfer_from",
+          "statement": 1198,
+          "status": "success",
+          "steps": [
+            605,
+            603
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 8,
+            "StorageWrite": 6
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "85cc007bbec7b165582ae14de5568b50174cdf4ce889a115030e6d66d8867faa",
+          "gas_consumed": 32710,
+          "gas_counter": 1099511595066,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "owner_of",
+          "statement": 685,
+          "status": "success",
+          "steps": [
+            90,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "33"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 1,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "0a8359d9a1b0bb86820ba9fbaee257ec070ae9debc49cdf930a8c64b9a85fc59",
+          "gas_consumed": 43640,
+          "gas_counter": 1099511584136,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "balance_of",
+          "statement": 563,
+          "status": "success",
+          "steps": [
+            89,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        }
+      ],
+      "candidate_words": 15085,
+      "class_id": "ed794d8da0d4b08fef213c71366885ac2d34ace701378a9e97d8e04f40d3c24f",
+      "entries_sha256": "d46a11222a373ef3c2c2bcdc7632a7185406b48b83bc23f446b0b9cb91d0d937",
+      "fixture_sha256": "fe9cf66186f9018e5358d32a7d16eedc808559edbcce1d24f20e8c08ef856091",
+      "manifest_sha256": "9e511635272254d7775fc7d778bebbea6ed1f8b0e1a8e8929e3db3445e5c6ca1",
+      "module": "ls2_renderer::ERC721Upgradeable",
+      "output_sha256": "91deb6f166fce5aa7145e4c0dee390b7bfaa55718c721dbb6e14bee4f44ad37c",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "93ef5c5102232704aaa3939f3850a629047b853db699a7394155d1decfcc2e28",
+      "stock_words": 15167
+    },
+    "ekubo": {
+      "base_receipt": {
+        "casm_sha256": "40297ef2c38d2d4cac658dc2ce5fd4a9f9f363539717e25e26d97e22fc9b4a86",
+        "certificate_sha256": "b140aa00e656bf75066c8c096dff1f1b8067fd00178d55665a9a354748b3ff89",
+        "costs_sha256": "9f15556184e6fdce32b0ed04e267376ebafce73bd769d5e70eb44096f9355600",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "20805f8a7c0fd1ee2c34a33bad870740d75cb72b1ee786110a07fd7a3552510d",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 79,
+          "deferred": 68,
+          "external_air": 254,
+          "external_system": 141,
+          "gas_metadata": 824,
+          "range_check": 612,
+          "runtime_return": 136
+        },
+        "scope": "complete",
+        "sierra_sha256": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "range_check_builtin": 7
+          },
+          "effects_keccak": "857de351e5089aa81ecec7c9c1ea6f55dfb02bf92f818d2efcdc95b4bb83b43f",
+          "gas_consumed": 57140,
+          "gas_counter": 1099511570636,
+          "memory_holes": [
+            11,
+            11
+          ],
+          "name": "constructor",
+          "statement": 5116,
+          "status": "success",
+          "steps": [
+            124,
+            123
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 4
+          },
+          "effects_keccak": "f9c3e9c3f6d8122d800d754b45db869067d38ed96bd9b5cc93728693ec5cc466",
+          "gas_consumed": 18480,
+          "gas_counter": 1099511609296,
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "get_owner",
+          "statement": 4881,
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "42"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 27,
+            "pedersen_builtin": 10,
+            "range_check_builtin": 89
+          },
+          "effects_keccak": "a8f7b5bdef21ca4707220c7160c207e25d8860216da8537f72a0c1a7d4363e6c",
+          "gas_consumed": 584921,
+          "gas_counter": 1099511042855,
+          "memory_holes": [
+            2547,
+            2547
+          ],
+          "name": "initialize_pool",
+          "statement": 3703,
+          "status": "success",
+          "steps": [
+            951,
+            944
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": [
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 38
+          },
+          "effects_keccak": "fea512addbbe8cac964077b66ea09324d30a9df7f5a3b7dd85aef2857f64eae6",
+          "gas_consumed": 61880,
+          "gas_counter": 1099511565896,
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "get_pool_price",
+          "statement": 463,
+          "status": "success",
+          "steps": [
+            221,
+            220
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0",
+            "1",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 16
+          },
+          "effects_keccak": "659e3fc45e42d7f0a6a0538824e30fb1ba1145a177e44cae08f5097d369babf2",
+          "gas_consumed": 51090,
+          "gas_counter": 1099511576686,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": 611,
+          "status": "success",
+          "steps": [
+            145,
+            144
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 15
+          },
+          "effects_keccak": "5ddd4030d7c99f1fd8129c1cece6e8e8f67cf7474a748548151d84b927f6b3a4",
+          "gas_consumed": 64900,
+          "gas_counter": 1099511562876,
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": 696,
+          "status": "success",
+          "steps": [
+            135,
+            134
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 54,
+            "pedersen_builtin": 114,
+            "range_check_builtin": 1123
+          },
+          "effects_keccak": "a737693003c9c6904343d8421ddd88869ea3c68b38442355c67e40bd7f8c57fa",
+          "gas_consumed": 2446972,
+          "gas_counter": 1099509180804,
+          "memory_holes": [
+            3682,
+            3682
+          ],
+          "name": "update_position",
+          "statement": 3972,
+          "status": "success",
+          "steps": [
+            7205,
+            7132
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 24,
+            "StorageWrite": 14
+          },
+          "values": [
+            "4962643",
+            "0",
+            "4962643",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 57,
+            "pedersen_builtin": 26,
+            "range_check_builtin": 1561
+          },
+          "effects_keccak": "bc29b8cf8c8219364e9dc1f7decaae06157b79bbbcf851ffecb257f876dcf550",
+          "gas_consumed": 2612604,
+          "gas_counter": 1099509015172,
+          "memory_holes": [
+            7842,
+            7842
+          ],
+          "name": "swap",
+          "statement": 4283,
+          "status": "success",
+          "steps": [
+            8932,
+            8811
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 10,
+            "StorageWrite": 6
+          },
+          "values": [
+            "1000",
+            "0",
+            "989",
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 16
+          },
+          "effects_keccak": "640f996603fff9246320b1118fd8c92da952b5e033c761c24183063d61aed84e",
+          "gas_consumed": 51090,
+          "gas_counter": 1099511576686,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_pool_liquidity",
+          "statement": 611,
+          "status": "success",
+          "steps": [
+            145,
+            144
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1000000000"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 39
+          },
+          "effects_keccak": "04d14c33f3e80255987e27311390a3d03f6640e56f8983074a9299ff29efc891",
+          "gas_consumed": 61780,
+          "gas_counter": 1099511565996,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "get_pool_price",
+          "statement": 463,
+          "status": "success",
+          "steps": [
+            227,
+            226
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "340282030041728722151939677011487970083",
+            "0",
+            "2",
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 5,
+            "range_check_builtin": 15
+          },
+          "effects_keccak": "74f30ade41f5fa7e499f89336ec41d960a1b0d2fa08493781470060257fd3b10",
+          "gas_consumed": 64900,
+          "gas_counter": 1099511562876,
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "get_pool_fees_per_liquidity",
+          "statement": 696,
+          "status": "success",
+          "steps": [
+            135,
+            134
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3402823669209384634633746074317",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 12
+          },
+          "effects_keccak": "6b2a9be2dd2f908f7bea0acd60efb9269b3b34192b50543ddcf9eb2402856372",
+          "gas_consumed": 36930,
+          "gas_counter": 1099511590846,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": 292,
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4963643",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 12
+          },
+          "effects_keccak": "c38e5c8ea4a2c88156cbbb3a325259c1ed1845f683086334bae79c13a7add271",
+          "gas_consumed": 36930,
+          "gas_counter": 1099511590846,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "get_locker_delta",
+          "statement": 292,
+          "status": "success",
+          "steps": [
+            111,
+            111
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "4961654",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 14
+          },
+          "effects_keccak": "476eb46399fb1724bab2b1c45f64add43204ebde7e7f0ae28032b4a600f58d89",
+          "gas_consumed": 40200,
+          "gas_counter": 1099511587576,
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": 198,
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "2"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 8,
+            "range_check_builtin": 32
+          },
+          "effects_keccak": "99dd0426cc9d0204d7e296cb8c7b34c3b439b40bc666d5c99f2b650765fe32c2",
+          "gas_consumed": 208840,
+          "gas_counter": 1099511418936,
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": 3378,
+          "status": "success",
+          "steps": [
+            417,
+            415
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5036357"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 8,
+            "range_check_builtin": 32
+          },
+          "effects_keccak": "c1bb365638aa5abfe8854e527412b8faeee832386f2ce6a08e1385fc509998c9",
+          "gas_consumed": 208840,
+          "gas_counter": 1099511418936,
+          "memory_holes": [
+            65,
+            65
+          ],
+          "name": "load",
+          "statement": 3378,
+          "status": "success",
+          "steps": [
+            417,
+            415
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 3
+          },
+          "values": [
+            "5038346"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 14
+          },
+          "effects_keccak": "7557d5a4b6cbd35dc304ba7fb8466119a9696deb45ab845789cb8c6812f1c3dd",
+          "gas_consumed": 40200,
+          "gas_counter": 1099511587576,
+          "memory_holes": [
+            13,
+            13
+          ],
+          "name": "get_locker_state",
+          "statement": 198,
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "0"
+          ]
+        }
+      ],
+      "candidate_words": 45546,
+      "class_id": "4acb78565bea40aa5ddb76988330ac1e211081479ee651838cb9ee34d1a851e0",
+      "entries_sha256": "fe5bfcbe631a7db544432d01c980382937d25be646b74468e783232d3001ccef",
+      "fixture_sha256": "34adac36b247393a0c00e51711838ea2f9e0ae7bf57f871186bc8ac505bea61a",
+      "manifest_sha256": "82b837aa3a24c130a679dfb6ee562d08ac703ea00700622710bdcac2bba72e7c",
+      "module": "ekubo_Core",
+      "output_sha256": "fcbcefb151e2119023469ce38f0a7b58e60182cbfec6bb5cf8096cf9d6daa784",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75",
+      "stock_words": 45740
+    },
+    "openzeppelin": {
+      "base_receipt": {
+        "casm_sha256": "171a5003a9d5c8870329950b3d0adcfd592ae1d94ec5dba091767804f0e487b7",
+        "certificate_sha256": "63cc07e111d336bbb694fe138299cbb9941b14e5a17729066b456366f72c7648",
+        "costs_sha256": "3306a405655b77ea3294ae3335d562ffc1641b0cb55445f13ef82982af01864b",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "7ef81fb2a149acc14933af6258aa40d924bceb27ca1977c20556ab04c53f4593",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 27,
+          "external_air": 17,
+          "external_system": 40,
+          "gas_metadata": 201,
+          "range_check": 97,
+          "runtime_return": 87
+        },
+        "scope": "complete",
+        "sierra_sha256": "1d5dd774b1e6154f4c6a4c3ede97d15051af653c6c033eb23391e52ef8a92c55"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "poseidon_builtin": 2,
+            "range_check_builtin": 48
+          },
+          "effects_keccak": "a0086a56abf990334ab3b0bf650094e1c2ea85caa35c54041e17becb3bfb63b6",
+          "gas_consumed": 346962,
+          "gas_counter": 1099511280814,
+          "memory_holes": [
+            69,
+            69
+          ],
+          "name": "constructor",
+          "statement": 2149,
+          "status": "success",
+          "steps": [
+            854,
+            849
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "StorageRead": 5,
+            "StorageWrite": 10
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 3
+          },
+          "effects_keccak": "c70572a5f7596077350940b6f6b65ee00db7018afcd323cfe96c8cb4bf81df1d",
+          "gas_consumed": 35770,
+          "gas_counter": 1099511592006,
+          "memory_holes": [
+            17,
+            17
+          ],
+          "name": "total_supply",
+          "statement": 431,
+          "status": "success",
+          "steps": [
+            55,
+            55
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1000",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 1,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "85b37944cdb50ebc902e029901ae4bfbcb58dcf970f79716062518af8ed8b3be",
+          "gas_consumed": 43540,
+          "gas_counter": 1099511584236,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "balance_of",
+          "statement": 497,
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1000",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 4
+          },
+          "effects_keccak": "fcc56b1c835922af4baaa1aa0212fc296eff26e764fbef7cbcf4de2ed3066395",
+          "gas_consumed": 18480,
+          "gas_counter": 1099511609296,
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "owner",
+          "statement": 84,
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "11"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 4,
+            "range_check_builtin": 28
+          },
+          "effects_keccak": "6c31939aff659d99939add6e73e4bb54b3258ce664366c2ccaf1167093092a9e",
+          "gas_consumed": 196330,
+          "gas_counter": 1099511431446,
+          "memory_holes": [
+            69,
+            69
+          ],
+          "name": "transfer",
+          "statement": 744,
+          "status": "success",
+          "steps": [
+            359,
+            355
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 4,
+            "StorageWrite": 4
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "6b37244b573888e55819fe9a81d79d55356ead6b8060b7b8206b4d55435417f6",
+          "gas_consumed": 76430,
+          "gas_counter": 1099511551346,
+          "memory_holes": [
+            32,
+            32
+          ],
+          "name": "approve",
+          "statement": 1225,
+          "status": "success",
+          "steps": [
+            158,
+            157
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageWrite": 2
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 8,
+            "range_check_builtin": 43
+          },
+          "effects_keccak": "77c659c70a875de401f2787a8375d9e78d4fbb9880df0b51b8b206bedb1e2dcd",
+          "gas_consumed": 306170,
+          "gas_counter": 1099511321606,
+          "memory_holes": [
+            88,
+            88
+          ],
+          "name": "transfer_from",
+          "statement": 955,
+          "status": "success",
+          "steps": [
+            573,
+            566
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 1,
+            "StorageRead": 6,
+            "StorageWrite": 6
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 12
+          },
+          "effects_keccak": "6d2959ce7f607ee5d4b4886a7a171b4829d7c313a67c80cec7b7cdd1c347d3b6",
+          "gas_consumed": 49400,
+          "gas_counter": 1099511578376,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "allowance",
+          "statement": 604,
+          "status": "success",
+          "steps": [
+            104,
+            104
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "50",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 1,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "0f3056e48edbce47c8fbfe3903839e34d174a8d6d888da3eb410b91723457f79",
+          "gas_consumed": 43540,
+          "gas_counter": 1099511584236,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "balance_of",
+          "statement": 497,
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "835",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 1,
+            "range_check_builtin": 9
+          },
+          "effects_keccak": "6f30bd700dadb18ae9b6a08ee0b6b5348eb7711bc59691fd451422ea0aed491d",
+          "gas_consumed": 43540,
+          "gas_counter": 1099511584236,
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "balance_of",
+          "statement": 497,
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "165",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 3
+          },
+          "effects_keccak": "c70572a5f7596077350940b6f6b65ee00db7018afcd323cfe96c8cb4bf81df1d",
+          "gas_consumed": 35770,
+          "gas_counter": 1099511592006,
+          "memory_holes": [
+            17,
+            17
+          ],
+          "name": "total_supply",
+          "statement": 431,
+          "status": "success",
+          "steps": [
+            55,
+            55
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1000",
+            "0"
+          ]
+        }
+      ],
+      "candidate_words": 8580,
+      "class_id": "65ef4efbd70fc2a63d722bdb106e3b803940a7c9a7ee830bd5c940a37cece5a5",
+      "entries_sha256": "b5ede68649fb051c6fa3738adce34543de5b1c4b745b2c761c2f02b9bb6701a9",
+      "fixture_sha256": "95a1b974dc81c22c8f616dd3cbd169fc43d066c86b13d01d7f927cc2c30124af",
+      "manifest_sha256": "80da12c957e55a65871653a2d1786221c581b53bc66544d00dc36a8b7cee3333",
+      "module": "openzeppelin_presets::erc20::ERC20Upgradeable",
+      "output_sha256": "9ca51071820b26ded71c76e6f05630e7155fa98074f12a66bf7317a8109ae52f",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "1d5dd774b1e6154f4c6a4c3ede97d15051af653c6c033eb23391e52ef8a92c55",
+      "stock_words": 8604
+    },
+    "vesu": {
+      "base_receipt": {
+        "casm_sha256": "7c98d68b3164ef7cf8924795633d16ca0284e8d49af86bc1c25c5dafd02a4eed",
+        "certificate_sha256": "8da4b919105666899c3cbd24f1627f27dc5a583dc64549e3a2ea534fb338dbc2",
+        "costs_sha256": "761872e7881d0097e86536da98a39ab55d137c0c0ca3a4aa2e3b9946b45bd026",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "4962e1bacc9946094fc1a449bd027785d31ec078dff6fdeae878661666181f2b",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 191,
+          "deferred": 27,
+          "external_air": 89,
+          "external_system": 177,
+          "gas_metadata": 1767,
+          "range_check": 581,
+          "runtime_return": 354,
+          "runtime_table": 2
+        },
+        "scope": "complete",
+        "sierra_sha256": "9eb17b232977419a1d67c9c6cfe7b5ec115d11539db5880c989a62bea4f96f45"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "range_check_builtin": 13
+          },
+          "effects_keccak": "59177717cea51eee402c86681b9de4c87fb6f8f0a41825b002cd2873e4afcae4",
+          "gas_consumed": 114810,
+          "gas_counter": 1099511512966,
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "constructor",
+          "statement": 9584,
+          "status": "success",
+          "steps": [
+            220,
+            219
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 4
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 4
+          },
+          "effects_keccak": "5ce138c589686236fac1e1c0112924c927bcb92db5f961a7a4a517cae37c11e9",
+          "gas_consumed": 18480,
+          "gas_counter": 1099511609296,
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "singleton_v1",
+          "statement": 0,
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "101"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 165
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76130,
+          "gas_counter": 1099511551646,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "calculate_debt",
+          "statement": 2738,
+          "status": "success",
+          "steps": [
+            631,
+            622
+          ],
+          "syscalls": {},
+          "values": [
+            "153",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 78180,
+          "gas_counter": 1099511549596,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 2945,
+          "status": "success",
+          "steps": [
+            644,
+            634
+          ],
+          "syscalls": {},
+          "values": [
+            "99",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 165
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76330,
+          "gas_counter": 1099511551446,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "calculate_debt",
+          "statement": 2738,
+          "status": "success",
+          "steps": [
+            632,
+            623
+          ],
+          "syscalls": {},
+          "values": [
+            "154",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 77980,
+          "gas_counter": 1099511549796,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 2945,
+          "status": "success",
+          "steps": [
+            641,
+            631
+          ],
+          "syscalls": {},
+          "values": [
+            "98",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76130,
+          "gas_counter": 1099511551646,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "calculate_debt",
+          "statement": 2738,
+          "status": "success",
+          "steps": [
+            637,
+            627
+          ],
+          "syscalls": {},
+          "values": [
+            "153",
+            "500"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 167
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 78180,
+          "gas_counter": 1099511549596,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 2945,
+          "status": "success",
+          "steps": [
+            650,
+            639
+          ],
+          "syscalls": {},
+          "values": [
+            "99",
+            "320"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76330,
+          "gas_counter": 1099511551446,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "calculate_debt",
+          "statement": 2738,
+          "status": "success",
+          "steps": [
+            638,
+            628
+          ],
+          "syscalls": {},
+          "values": [
+            "154",
+            "500"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 167
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 77980,
+          "gas_counter": 1099511549796,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 2945,
+          "status": "success",
+          "steps": [
+            647,
+            636
+          ],
+          "syscalls": {},
+          "values": [
+            "98",
+            "320"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 3,
+            "range_check_builtin": 7
+          },
+          "effects_keccak": "7fe327ff7d717d9c746548c24ec2a1e18a8c1f8fab5ce132c2a4148c593ce4b8",
+          "gas_consumed": 87040,
+          "gas_counter": 1099511540736,
+          "memory_holes": [
+            60,
+            60
+          ],
+          "name": "modify_delegation",
+          "statement": 7458,
+          "status": "success",
+          "steps": [
+            213,
+            212
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 3,
+            "range_check_builtin": 10
+          },
+          "effects_keccak": "fbd9f50bbe99ecc2b6b21fba8ccae779a9c1bac5f44bc74f0eb515f640e11d2b",
+          "gas_consumed": 36750,
+          "gas_counter": 1099511591026,
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "delegation",
+          "statement": 2425,
+          "status": "success",
+          "steps": [
+            90,
+            90
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 3,
+            "range_check_builtin": 7
+          },
+          "effects_keccak": "1a7e3d0f6f7808b9c5881bd5eded2186f61e4b977ba33d6177bdca2d48a7903e",
+          "gas_consumed": 87140,
+          "gas_counter": 1099511540636,
+          "memory_holes": [
+            60,
+            60
+          ],
+          "name": "modify_delegation",
+          "statement": 7458,
+          "status": "success",
+          "steps": [
+            214,
+            213
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 3,
+            "range_check_builtin": 10
+          },
+          "effects_keccak": "f7231a0d11cf41bdb80cf0d782ef94936a122776481d31dbdc5b192227a4245b",
+          "gas_consumed": 36950,
+          "gas_counter": 1099511590826,
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "delegation",
+          "statement": 2425,
+          "status": "success",
+          "steps": [
+            92,
+            92
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        }
+      ],
+      "candidate_words": 70305,
+      "class_id": "43f7e05abe8a6eeda62221f0b51ec404ebe103da793d0c24037eb1feab17ba82",
+      "entries_sha256": "07add3fb6a753db9023ed647624da947ef59492ff485279d05130d90ba8f5796",
+      "fixture_sha256": "f2a16dc1623edbf9cab17ed94afb23c734da3f73a34de3a25350c9411a0adc84",
+      "manifest_sha256": "93fcc599e6a3e606d680da5459d5f68fc8aac639d02d8ad09668f61c08cbadbb",
+      "module": "vesu::singleton_v2::SingletonV2",
+      "output_sha256": "8128d29d4e5b7a67e11d45b081c096e08dd64754cc1e31d1a053fad385e8021e",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "9eb17b232977419a1d67c9c6cfe7b5ec115d11539db5880c989a62bea4f96f45",
+      "stock_words": 70551
+    },
+    "vesu-v2": {
+      "base_receipt": {
+        "casm_sha256": "f13bc62e51dc9089d4fd621052bba6bbb0e426f377db8303ad0a949c921f08b1",
+        "certificate_sha256": "becb84230ebb404502533f8bee058b794c5aebf52262f7ce13aa57b6f0a5ac88",
+        "costs_sha256": "b9adadcbcee6776ac7a6f57c0c5284dbcea6fe822c221aa7023f58785ec3fde6",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "917a71d67bb636c8c25f77edf680635fb8df350174890bf471516c5e0dc7f7a7",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 205,
+          "deferred": 42,
+          "external_air": 47,
+          "external_system": 179,
+          "gas_metadata": 1512,
+          "range_check": 645,
+          "runtime_return": 220
+        },
+        "scope": "complete",
+        "sierra_sha256": "6816a3a1f9cbdd7bd498330f6bf0ccf777c4cb50f1614b5516787772609ccad6"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "range_check_builtin": 13
+          },
+          "effects_keccak": "2e7deecd7bcca9fb15f559d9555531e7c2e349f9b6a9d3351b039f96a08ad97b",
+          "gas_consumed": 166710,
+          "gas_counter": 1099511461066,
+          "memory_holes": [
+            7,
+            7
+          ],
+          "name": "constructor",
+          "statement": 7872,
+          "status": "success",
+          "steps": [
+            286,
+            285
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 1,
+            "StorageWrite": 7
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 1
+          },
+          "effects_keccak": "ee24dc2c7812b4ad85f6356f16cec9a9d762d15d6a7bcb36d372de69b611c8d7",
+          "gas_consumed": 17570,
+          "gas_counter": 1099511610206,
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "pool_name",
+          "statement": 0,
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1347374924"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 4
+          },
+          "effects_keccak": "1634f121779fd825d8f8afe7544b3114f75249223237c1df22e388a8ae882986",
+          "gas_consumed": 18480,
+          "gas_counter": 1099511609296,
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "oracle",
+          "statement": 2968,
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "13"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 165
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76130,
+          "gas_counter": 1099511551646,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "calculate_debt",
+          "statement": 5143,
+          "status": "success",
+          "steps": [
+            631,
+            622
+          ],
+          "syscalls": {},
+          "values": [
+            "153",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 78180,
+          "gas_counter": 1099511549596,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 5350,
+          "status": "success",
+          "steps": [
+            644,
+            634
+          ],
+          "syscalls": {},
+          "values": [
+            "99",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 165
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76330,
+          "gas_counter": 1099511551446,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "calculate_debt",
+          "statement": 5143,
+          "status": "success",
+          "steps": [
+            632,
+            623
+          ],
+          "syscalls": {},
+          "values": [
+            "154",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 77980,
+          "gas_counter": 1099511549796,
+          "memory_holes": [
+            19,
+            19
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 5350,
+          "status": "success",
+          "steps": [
+            641,
+            631
+          ],
+          "syscalls": {},
+          "values": [
+            "98",
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76130,
+          "gas_counter": 1099511551646,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "calculate_debt",
+          "statement": 5143,
+          "status": "success",
+          "steps": [
+            637,
+            627
+          ],
+          "syscalls": {},
+          "values": [
+            "153",
+            "500"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 167
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 78180,
+          "gas_counter": 1099511549596,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 5350,
+          "status": "success",
+          "steps": [
+            650,
+            639
+          ],
+          "syscalls": {},
+          "values": [
+            "99",
+            "320"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 166
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 76330,
+          "gas_counter": 1099511551446,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "calculate_debt",
+          "statement": 5143,
+          "status": "success",
+          "steps": [
+            638,
+            628
+          ],
+          "syscalls": {},
+          "values": [
+            "154",
+            "500"
+          ]
+        },
+        {
+          "builtins": {
+            "range_check_builtin": 167
+          },
+          "effects_keccak": "518674ab2b227e5f11e9084f615d57663cde47bce1ba168b4c19c7ee22a73d70",
+          "gas_consumed": 77980,
+          "gas_counter": 1099511549796,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "calculate_nominal_debt",
+          "statement": 5350,
+          "status": "success",
+          "steps": [
+            647,
+            636
+          ],
+          "syscalls": {},
+          "values": [
+            "98",
+            "320"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 7
+          },
+          "effects_keccak": "353e1b9eefd2f01d71b0b31ceeb10863d401133fc7010c04a832ef81f75fe00c",
+          "gas_consumed": 99490,
+          "gas_counter": 1099511528286,
+          "memory_holes": [
+            61,
+            61
+          ],
+          "name": "modify_delegation",
+          "statement": 1959,
+          "status": "success",
+          "steps": [
+            222,
+            221
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 10
+          },
+          "effects_keccak": "88f41df54f65a477633748138874956b9c98677bf25900d44038f95e879b230b",
+          "gas_consumed": 31900,
+          "gas_counter": 1099511595876,
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "delegation",
+          "statement": 2086,
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 7
+          },
+          "effects_keccak": "2037652b343dc22febd35f153f497ce0c97ac98eb93b94b36bfd242c10f1fdc7",
+          "gas_consumed": 99590,
+          "gas_counter": 1099511528186,
+          "memory_holes": [
+            61,
+            61
+          ],
+          "name": "modify_delegation",
+          "statement": 1959,
+          "status": "success",
+          "steps": [
+            224,
+            223
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 2,
+            "range_check_builtin": 10
+          },
+          "effects_keccak": "1c9d8b1f8c9354fc6811acc678615c1ccd264f5dac3d5c2556dfb31005b896f3",
+          "gas_consumed": 32100,
+          "gas_counter": 1099511595676,
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "delegation",
+          "statement": 2086,
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0"
+          ]
+        }
+      ],
+      "candidate_words": 62615,
+      "class_id": "e1785dab418f436135c2dd234d7130af1035c76b2b286995387bd9bab7c83c4f",
+      "entries_sha256": "627c046b6e89b1644d5e3d88ec1984de89129984f95fad60540ed19d1b178758",
+      "fixture_sha256": "dc6262d8e703899a5035a19df3d2c3e39ebe9838bd1704ed06762daff25cc7e3",
+      "manifest_sha256": "db1bca6fb32a334cfe99fd2c3a23bec9b4f61f71720e99dcc46910a07a7b4d7e",
+      "module": "vesu::pool::Pool",
+      "output_sha256": "2ae7d562e89416665e3d2e57ae35599d3135c710fe4053d85c23a8106ef2d286",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "6816a3a1f9cbdd7bd498330f6bf0ccf777c4cb50f1614b5516787772609ccad6",
+      "stock_words": 62881
+    }
+  },
+  "format": "hc-contract-execution/v1"
+}

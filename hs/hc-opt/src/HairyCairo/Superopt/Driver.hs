@@ -22,7 +22,7 @@ import Control.Monad (unless, when)
 import HairyCairo.Core.Output (writeArtifacts)
 import HairyCairo.Opt.O2.Checked (verdict, withScratch)
 import HairyCairo.Superopt.Code
-import HairyCairo.Superopt.Compact (compact)
+import HairyCairo.Superopt.Compact (compact, meteredCompact)
 import HairyCairo.Superopt.Flow (Flow (..), analyse)
 import HairyCairo.Superopt.Rewrite
 import System.Directory (getTemporaryDirectory)
@@ -163,12 +163,13 @@ main = do
     then pure (SoResult doc [] [] [] [])
     else superopt (aOpts args) accept doc >>= either (die' 3 . ("refused: " <>)) pure
   let changed = [f | (_,f,_) <- srApplied r]
-  (result, addresses, packed) <- either (die' 3) pure (compact changed (srDoc r))
+  (result, addresses, packed) <- either (die' 3) pure $
+    if metered then meteredCompact doc else compact changed (srDoc r)
   let relocation = Map.fromList addresses
       moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [Map.lookup middle relocation]]
       cert
         | metered = object
-            [ "format" .= ("hc-cert/casm-metered-pack/v1" :: String)
+            [ "format" .= ("hc-cert/casm-metered-pack/v2" :: String)
             , "compact" .= packed
             , "functions" .= ([] :: [Value])
             ]

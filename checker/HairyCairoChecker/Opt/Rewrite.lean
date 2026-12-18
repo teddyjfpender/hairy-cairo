@@ -62,7 +62,16 @@ def validateDoc (p : V1.Sierra) (s j : Json) (d : Doc) (metered : Bool := false)
     let entry ← row.getObjValAs? Nat "entry_statement"
     let [sf] := funcs.toList.filter fun v => (v.getObjValAs? Nat "entry_point").toOption == some entry
       | throw "missing or ambiguous Sierra entry"
-    let name ← (← sf.getObjVal? "id").getObjValAs? String "debug_name"
+    let ident ← sf.getObjVal? "id"
+    let name ← match ident.getObjVal? "debug_name" with
+      | .ok (.str str) => pure str
+      | .ok .null | .error _ => do
+        unless metered do throw "missing debug name"
+        -- Sierra classes omit display names. Both producers name each
+        -- such function by its numeric Sierra id, not its entry PC.
+        let id ← ident.getObjValAs? Nat "id"
+        pure s!"F{id}"
+      | _ => throw "invalid debug name"
     unless name == f.name && (d.at? f.entry).isSome do throw "invalid CASM function entry"
 
 /-- Apply a per-function rule after validating metadata and all relocations.

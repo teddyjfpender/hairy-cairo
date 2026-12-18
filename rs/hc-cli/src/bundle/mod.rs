@@ -45,7 +45,7 @@ pub(crate) struct Options {
     #[arg(long, required_unless_present = "preserve_gas", conflicts_with = "preserve_gas")]
     no_gas: bool,
     /// Preserve the original metered Sierra and charges. Only checked
-    /// stack compaction is enabled. Requires complete lowering evidence.
+    /// stack and branch compaction is enabled. Requires complete lowering evidence.
     #[arg(long, requires = "costs")]
     preserve_gas: bool,
     /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
@@ -290,7 +290,11 @@ fn rewrite(
     ensure!(ir.get("statements").is_none(), "stale statement map on rewrite");
     if metered {
         ensure!(
-            ir["gas"] == true && cert["format"] == "hc-cert/casm-metered-pack/v1",
+            ir["gas"] == true
+                && matches!(
+                    cert["format"].as_str(),
+                    Some("hc-cert/casm-metered-pack/v1" | "hc-cert/casm-metered-pack/v2")
+                ),
             "missing gas-preserving evidence"
         );
     } else {

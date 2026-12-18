@@ -46,7 +46,7 @@ of that directory and the original program for independent replay.
   flag works with `--require-complete` on optimization and replay.
 * For metered off-chain optimization use `--preserve-gas --costs TABLE`
   in place of `--no-gas` on both `optimize` and `verify`. This requires
-  a complete base proof and allows only checked stack compaction. The
+  a complete base proof and allows checked stack and branch compaction. The
   caller supplies trusted costs independently on each invocation. The
   executable CASM lift and source front end have separate trust boundaries.
 * The upstream oracle, corelib, VM, Scarb, proof generation and deployment

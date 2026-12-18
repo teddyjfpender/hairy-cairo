@@ -185,7 +185,7 @@ that lack structured IR.
 
 The [metered route](docs/adr/0042-metered-compaction.md) keeps the Sierra
 program and its charges. It requires complete lowering evidence, then
-checks local CASM stack compaction. It skips all other optimizers. Use
+checks CASM stack compaction and direct branches. It skips all other optimizers. Use
 `make corpus` for the following example after building the tools above.
 
 ```sh
@@ -201,7 +201,7 @@ rs/target/release/hc verify build/amm --against "$src" --sierra \
 build/runners/release/o2-run run "$src" --casm build/amm/output.ir.json --available-gas 448920
 ```
 
-The example takes 3,069 VM steps compared with 3,116 upstream. Both runs
+The example takes 3,051 VM steps compared with 3,116 upstream. Both runs
 consume 384,120 gas and return the same data. Both panic given 448,919
 gas. Always supply the trusted source and matching costs separately
 when verifying. For constrained Sierra, pass the same `--entry-costs`

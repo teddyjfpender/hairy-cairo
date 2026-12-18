@@ -22,21 +22,32 @@ v2 cost table with the same entry budgets. A table bound to an ordinary
 program cannot authorize a constrained lowering.
 
 The original structured CASM must reassemble to the checked bytecode and
-hints. Only the local compaction rules from [0030](0030-checked-superopt.md)
-are eligible. Neither changes the values read or written by the ordinary
-instructions, including those that implement gas accounting. The combined
+hints. The local compaction rules from [0030](0030-checked-superopt.md)
+preserve the values read or written by the ordinary instructions,
+including those that implement gas accounting. The combined
 AP advance has the same total displacement. A segment allocation, if
 present, still writes to the same absolute cell. Jump targets must survive.
 The driver skips all Sierra rewrites and symbolic loop search.
 
 `hc-superopt --preserve-gas` proposes changes. The separate checker
-`hc-check casm-superopt` accepts a `hc-cert/casm-metered-pack/v1`
-witness only when its loop list is empty. Both input and output must
+`hc-check casm-superopt` replays the original `hc-cert/casm-metered-pack/v1`
+format and an indexed `hc-cert/casm-metered-pack/v2` layout. Both require
+an empty loop list. Both input and output must
 declare metering. Check the original function entry offsets against
 the original Sierra statement map, and omit the invalidated map after
 relocation. Replay reconstructs each packed function, verifies every
 preserved function and checks code shrinkage. The default fallback is
 the original executable. `--require-rewrite` rejects that fallback.
+
+The v2 layout can also remove a hint-free, untargeted jump to the next
+instruction and thread a direct branch through one unconditional jump.
+A skipped jump cannot update AP or carry a hint. The checker independently
+derives the original incoming edges, owners, targets and new PCs. It
+checks both displacements of each recognized gas-table read, including
+the address relative to the return PC saved by the call to the footer.
+Other computed or absolute jumps are refused. See the [branch
+lemmas](../../spec/HairyCairoSpec/Opt/Direct.lean). Without debug names
+the metered checker accepts only the producer's canonical numeric label.
 
 ## Scope
 
