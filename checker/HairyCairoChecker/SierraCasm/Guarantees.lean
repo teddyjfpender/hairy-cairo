@@ -170,15 +170,19 @@ theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     apply skipStore_sound (mark := mark)
     exact .step (consumerAt_sound src) (by simpa [List.all_eq_true] using fresh) (ih tail)
 
-theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {k : TokenKind} {i : Nat} {ts : List Nat}
-    {ordinary : List Nat} (h : afterDrop p md mark k i ts ordinary = true) : Chain.Plan (meaning p md) k i ts := by
-  unfold afterDrop at h
-  split at h
-  case h_2 => cases h
-  rename_i x src
-  simp only [Bool.and_eq_true] at h
-  exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
+theorem checkResults_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {ts ordinary : List Nat} {n i : Nat}
+    (h : checkResults p md mark k ts n i ordinary = true) :
+    Chain.Checks (meaning p md) k i ts := by
+  induction n generalizing i ordinary with
+  | zero => exact chainAt_sound h
+  | succ n ih =>
+    rw [checkResults] at h
+    split at h
+    · rename_i x src
+      simp only [Bool.and_eq_true] at h
+      exact .discard (by simpa using h.1.1.1) (meaning_of_sourceAt src) (ih h.2)
+    · exact chainAt_sound h
 
 theorem tupleOp_sound {impl : Impl} {op : TupleChecks.Op}
     (h : tupleOp impl = some op) : impl.sem = (fun _ => op.sem) := by
@@ -290,11 +294,9 @@ theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     apply Chain.strengthen (d := d) (xs := xs) (args := args)
       (meaning_of_deferredAt pair) h.1.2
-    · rcases h.2 with (direct | ⟨_, drop⟩) | ⟨rev, direct | ⟨_, drop⟩⟩
-      · exact Or.inl (Or.inl (chainAt_sound direct))
-      · exact Or.inl (afterDrop_sound drop)
-      · exact Or.inr ⟨rev, Or.inl (chainAt_sound direct)⟩
-      · exact Or.inr ⟨rev, afterDrop_sound drop⟩
+    · rcases h.2 with direct | ⟨rev, reverse⟩
+      · exact Or.inl (checkResults_sound direct)
+      · exact Or.inr ⟨rev, checkResults_sound reverse⟩
     · simp only [arithmeticMeaning, pair]; rfl
   · cases h
 

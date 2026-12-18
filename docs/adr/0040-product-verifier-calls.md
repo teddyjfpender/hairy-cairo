@@ -36,6 +36,15 @@ later type failure in the caller. The final arithmetic relation follows
 for all products, including the five obligations of wide division.
 No external assumption or additional certificate field is needed.
 
+### Discarded arithmetic results
+
+A caller can discard both ordinary results before checking a product.
+Track the two distinct result names and remove each after its first
+drop. Never discard the range-check output or a pending product.
+Each certified drop preserves the entire list of pending values by
+the same environment lemma used for verified products. The checker
+then requires the original verification sequence in full.
+
 ### Tuple helpers on the failure branch of modular inversion
 
 The failure arm can pass both guarantees in one struct. The checker

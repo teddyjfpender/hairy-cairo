@@ -505,13 +505,18 @@ def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKi
         chainAt p md mark k (j+1) rest
     | _ => false
 
-/-- A division or multiplication can immediately discard one unused ordinary result. -/
-def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
-    (k : TokenKind) (i : Nat) (ts ordinary : List Nat) : Bool :=
-  match sourceAt p md i with
-  | some (.drop, [x], [⟨none, []⟩]) =>
-    !ts.contains x && ordinary.contains x && mark i .drop && chainAt p md mark k (i+1) ts
-  | _ => false
+/-- A product or division may discard either or both ordinary results
+before verification. Remove each discarded binding from the candidates.
+The range-check pointer and every pending guarantee must survive. -/
+def checkResults (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (ts : List Nat) : Nat → Nat → List Nat → Bool
+  | 0, i, _ => chainAt p md mark k i ts
+  | n+1, i, ordinary =>
+    match sourceAt p md i with
+    | some (.drop, [x], [⟨none, []⟩]) =>
+      !ts.contains x && ordinary.contains x && mark i .drop &&
+        checkResults p md mark k ts n (i+1) (ordinary.filter (· != x))
+    | _ => chainAt p md mark k i ts
 
 /-- Follow ordinary drops, stores and gas refunds. Source size bounds the traversal
 even on malformed programs. -/
@@ -616,8 +621,8 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
     -- Only the pair of ordinary results before the tokens may be dropped.
     -- For division this excludes the preceding range-check pointer.
     let ordinary := (xs.take d.offset).drop (d.offset - 2)
-    let check := fun ts => chainAt p md mark d.kind (i+1) ts ||
-      d.discard && afterDrop p md mark d.kind (i+1) ts ordinary
+    let check := fun ts => checkResults p md mark d.kind ts
+      (if d.discard then 2 else 0) (i+1) ordinary
     xs.length == d.offset + d.count && decide ids.Nodup &&
       (check ids || d.back && check ids.reverse)
   | _ => false

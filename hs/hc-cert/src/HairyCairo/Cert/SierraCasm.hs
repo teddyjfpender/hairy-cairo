@@ -609,12 +609,14 @@ v1CertificateFor target claims prog compiled = do
                   _ -> verify verifier (idx + 1) ts
           _ -> False
           where
-            afterDrop ordinary ts = case adjacent (idx + 1) of
-              Just (inv, [])
-                | [x] <- invArgs inv
-                , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
-                , x `elem` ordinary && x `notElem` ts -> verify verifier (idx + 2) ts
-              _ -> verify verifier (idx + 1) ts
+            afterDrop ordinary ts = next (idx + 1) ordinary
+              where
+                next i remaining = case adjacent i of
+                  Just (inv, [])
+                    | [x] <- invArgs inv
+                    , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
+                    , x `elem` remaining && x `notElem` ts -> next (i + 1) (filter (/= x) remaining)
+                  _ -> verify verifier i ts
         saved i = case adjacent i of
           Just (inv, [y])
             | [x] <- invArgs inv

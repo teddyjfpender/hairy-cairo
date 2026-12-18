@@ -245,10 +245,10 @@ Selecting a comparison arm by hint cannot evade either bound. The VM
 itself forces the other cross term to vanish. The single carry between
 limbs is a bit by the Cairo primality proof.
 
-One multiplication remains in a linear guarantee. Either its verifier
-runs immediately or one unused quotient or remainder is dropped first.
-The kernel checks the source variable identities, and a partial claim
-also requires the intervening drop and the verifier to be claimed.
+One multiplication remains in a linear guarantee. Its verifier may
+follow drops of the unused quotient, remainder or both. The kernel
+checks the source variable identities. A partial claim must also
+certify every intervening drop and the verifier.
 Together these obligations prove natural quotient and remainder, with
 canonical u128 limbs, for every 256-bit input and nonzero divisor.
 

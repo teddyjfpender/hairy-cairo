@@ -27,10 +27,10 @@ The historical baseline and the certificate format remain unchanged.
   checked upper comparison supplies both exits, including the rejection
   at T, with one range-check cell. The new determinism proof establishes
   that successful execution forces the same result for every hint.
-* For a two-limb multiplication, allow one immediate drop of either
-  ordinary result. Require both the drop and verification of the exact
-  outstanding token to be claimed. The existing continuation proof
-  establishes that the drop preserves the token and the verifier
+* For a two-limb multiplication, allow immediate drops of either or both
+  ordinary results. Require every drop and verification of the exact
+  outstanding token to be claimed. The continuation proof
+  establishes that each drop preserves the token and the verifier
   enforces the original product equation. Neither use of the result
   before verification nor a later unrelated verifier meets this rule.
 

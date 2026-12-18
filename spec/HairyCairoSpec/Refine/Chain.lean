@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 /-! # Discharging a sequence of linear guarantees
 
 All obligations must be consumed on the actual Sierra path. A valid
-sequence can discard an unused division output before its checks.
+sequence can discard unused ordinary outputs before its checks.
 Each consumer's typing precondition follows from facts established by
 the producer alone. Neither a malformed hint nor a subsequent ill-typed
 instruction can excuse a missing verification.
@@ -88,7 +88,7 @@ structure Deferred where
     b = 0 ∧ outs.length = offset + count ∧ (∀ t ∈ outs.drop offset, kind.Ready t) ∧
       ((∀ t ∈ outs.drop offset, kind.Valid t) → strong.rel b ins outs)
 
-/-- A multiplication producer, checked immediately or after discarding one limb. -/
+/-- A multiplication producer, checked immediately or after discarding unused limbs. -/
 def productDeferred : Deferred where
   kind := .product
   offset := 2
@@ -349,6 +349,10 @@ inductive Checks (P : Nat → Option PStmt) (k : TokenKind) : Nat → List Nat �
   | save {i x : Nat} {xs : List Nat} :
     P i = some (.invoke (fun _ => identity) [x] [(i+1,[x])]) →
     Checks P k (i+1) xs → Checks P k i xs
+  /-- Removing an ordinary output does not affect a pending guarantee. -/
+  | discard {i x : Nat} {xs : List Nat} :
+    x ∉ xs → P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) →
+    Checks P k (i+1) xs → Checks P k i xs
   /-- The next verifier consumes one token and preserves all remaining tokens. -/
   | step {i r t w : Nat} {rest : List Nat} :
     Consumer P k i r t w →
@@ -364,6 +368,15 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
   | @save i x xs stmt _ ih =>
     obtain ⟨_, _, _, input, ⟨_, v, rfl, rfl⟩, after⟩ := tail.next stmt identity_typed
     exact ih after ((restored input xs).trans get) ready
+  | @discard i x xs fresh stmt _ ih =>
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next stmt (by
+      intro vs get
+      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
+        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
+      obtain ⟨v, _, _, rfl, rfl⟩ := get
+      exact ⟨v, rfl⟩)
+    have kept := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
+    exact ih after (kept.trans get) ready
   | @step i r t w rest stmt fresh _ ih =>
     simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.pure_def, Option.some.injEq] at get
@@ -375,31 +388,12 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
     have saved := getAfter (V := V.drop [r, t]) v (fresh w (by simp))
     exact ⟨ok, ih after (saved.trans (kept.trans hys)) ready.2⟩
 
-/-- A division can immediately discard its unused quotient or remainder. -/
-def Plan (P : Nat → Option PStmt) (k : TokenKind) (i : Nat) (xs : List Nat) : Prop :=
-  Checks P k i xs ∨ (∃ x, x ∉ xs ∧ P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) ∧
-    Checks P k (i+1) xs)
-
-theorem Plan.valid (plan : Plan P k i xs) (tail : Continues P H i V)
-    (get : V.get xs = some ys) (ready : ∀ t ∈ ys, k.Ready t) :
-    ∀ t ∈ ys, k.Valid t := by
-  rcases plan with direct | ⟨x, fresh, drop, rest⟩
-  · exact direct.valid tail get ready
-  · obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next drop (by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨v, _, _, rfl, rfl⟩ := get
-      exact ⟨v, rfl⟩)
-    have kept := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
-    exact rest.valid after (kept.trans get) ready
-
 /-- The checker derives this plan only from the source instructions. -/
 theorem strengthen {d : Deferred} {args : List Nat}
     (producer : P i = some (.invoke (fun _ => d.weak) args [(i+1, xs)]))
     (fresh : (xs.drop d.offset).Nodup)
-    (plan : Plan P d.kind (i+1) (xs.drop d.offset) ∨
-      (d.back = true ∧ Plan P d.kind (i+1) (xs.drop d.offset).reverse))
+    (plan : Checks P d.kind (i+1) (xs.drop d.offset) ∨
+      (d.back = true ∧ Checks P d.kind (i+1) (xs.drop d.offset).reverse))
     (strict : Q i = some (.invoke (fun _ => d.strong) args [(i+1, xs)])) :
     StrengthensAt P Q i := by
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => d.pre, ?_⟩

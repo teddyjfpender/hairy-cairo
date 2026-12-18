@@ -1344,7 +1344,7 @@ def reject_source(trial: Mutations, program: dict, label: str, reason: str):
         trial.command[2], trial.command[-1] = source, meta
 
 
-def call_products(generic: str) -> str:
+def call_products(generic: str, *, discard: bool = False) -> str:
     """Make the verifier a separate function, writing each argument back to its own name."""
     types = "".join(declared_type(name, name, linear=True) for name in ("RangeCheck", "U128MulGuarantee"))
     types += declared_type("u128", "u128")
@@ -1367,30 +1367,63 @@ def call_products(generic: str) -> str:
         pointer = f"r{i}" if i else "rc"
         checks.extend([f"save({token}) -> ({token});", f"apply({pointer}, {token}) -> (r{i+1});"])
     sequence = "\n".join(checks)
+    if discard:
+        stores, results, tail = "drop", "", "return(end);"
+        # Both orders of deletion occur independently of token order.
+        drops = ("first(x) -> ();", "second(y) -> ();")
+        lead = "\n".join(drops if first == second else reversed(drops)) + "\n"
+    else:
+        stores, results, lead = "store_temp", f", {first}, {second}", ""
+        tail = "first(x) -> (lo);\nsecond(y) -> (hi);\nreturn(end, lo, hi);"
     return types + f"""
 libfunc op = {generic};
 libfunc verify = u128_mul_guarantee_verify;
 libfunc store = store_temp<RangeCheck>;
 libfunc save = store_temp<U128MulGuarantee>;
-libfunc first = store_temp<{first}>;
-libfunc second = store_temp<{second}>;
+libfunc first = {stores}<{first}>;
+libfunc second = {stores}<{second}>;
 libfunc apply = function_call<user@demo::verify>;
 
 op({args}) -> ({prefix}x, y, {tokens});
-store(rc) -> (rc);
+{lead}store(rc) -> (rc);
 {sequence}
 store(r{count}) -> (end);
-first(x) -> (lo);
-second(y) -> (hi);
-return(end, lo, hi);
+{tail}
 helper:
 verify(source, token) -> (out);
 store(out) -> (saved);
 return(saved);
 
-demo::main@0({"rc" if not prefix else "rc0"}: RangeCheck, a: {lhs}, b: {rhs}) -> (RangeCheck, {first}, {second});
+demo::main@0({"rc" if not prefix else "rc0"}: RangeCheck, a: {lhs}, b: {rhs}) -> (RangeCheck{results});
 demo::verify@helper(source: RangeCheck, token: U128MulGuarantee) -> (RangeCheck);
 """
+
+
+def check_both_drops(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
+    """Every intervening drop must be both eligible and certified."""
+    count = 0
+    for name in ("u128_guarantee_mul", "u256_safe_divmod", "u512_safe_divmod_by_u256"):
+        trial, report = checked_sample(oracle, checker, compilers, root / ("discard_" + name),
+                                       call_products(name, discard=True))
+        if b"deferred=1" not in report or trial.ids[1:3] != ["drop", "drop"]:
+            raise ValueError(f"missing deferred proof of both discarded outputs of {name}")
+        for site in (1, 2, trial.ids.index("function_call") - 1):
+            edited = deepcopy(trial.cert)
+            edited["scope"] = "partial"
+            edited["statements"][site].update(impl="uncertified", hints=[])
+            trial.reject("omit a drop or a verifier argument", "OBL-GLUE-HINT", cert=edited)
+        original = json.loads(trial.command[2].read_bytes())
+        rows = original["statements"]
+        outputs = rows[0]["Invocation"]["branches"][0]["results"]
+        bad = {"drop twice": rows[1]["Invocation"]["args"][0], "drop token": outputs[-1]}
+        if name != "u128_guarantee_mul":
+            bad["drop pointer"] = outputs[0]
+        for label, value in bad.items():
+            source = deepcopy(original)
+            source["statements"][2]["Invocation"]["args"] = [value]
+            reject_source(trial, source, label, "OBL-GLUE-HINT")
+        count += trial.count
+    return count
 
 
 def check_call_products(oracle: Path, checker: Path, compilers: tuple[Path, ...], root: Path) -> int:
@@ -1634,6 +1667,7 @@ def check_boundaries(oracle: Path, checker: Path, compilers: tuple[Path, ...], r
         program = split_number(False).replace("u16", "i64").replace("i8", target)
         cases.append(("two_sided_" + name, program, "downcast_both", offsets))
     count = check_call_products(oracle, checker, compilers, root)
+    count += check_both_drops(oracle, checker, compilers, root)
     count += check_tuple_inverse(oracle, checker, compilers, root)
     for name, program, impl, offsets in cases:
         trial, _ = check(name, program)
