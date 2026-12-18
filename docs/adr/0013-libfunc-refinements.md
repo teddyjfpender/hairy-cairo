@@ -207,3 +207,13 @@ input is the square plus this nonnegative remainder. Both arms of the
 final conditional bound the remainder by twice the root, irrespective
 of the hint's branch flag. This implies the strict upper inequality and
 the unique floor root, including the maximum u256 input.
+
+## Nested conditional paths
+
+Some multi-limb operations jump from several nested arms to the same
+continuation. Refine/Flow.lean composes assertions, fixed allocation,
+forward jumps and conditional arms. Each fragment carries a proof about
+an arbitrary surrounding VM execution. The builder checks alignment of
+the allocation pointer and the exit address at every join. Two extra
+constructors of StepCount express consecutive blocks and nested tests,
+retaining exact executed lengths and a proved upper bound.

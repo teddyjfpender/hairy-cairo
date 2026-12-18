@@ -52,6 +52,10 @@ inductive StepCount where
   | fixed (n : Nat)
   /-- The two exact counts for a zero or nonzero test of the named cell. -/
   | test (cell : CellRef) (z nz : Nat)
+  /-- Concatenate exact counts for consecutive blocks. -/
+  | thenDo (first next : StepCount)
+  /-- Count a conditional instruction and the selected nested arm. -/
+  | fork (cell : CellRef) (z nz : StepCount)
   deriving DecidableEq, Repr
 
 instance : Coe Nat StepCount := ⟨.fixed⟩
@@ -61,6 +65,8 @@ instance (n : Nat) : OfNat StepCount n := ⟨.fixed n⟩
 def StepCount.eval (mem : Memory) (s : Registers) : StepCount → Nat
   | .fixed n => n
   | .test cell z nz => if cell.read mem s = some 0 then z else nz
+  | .thenDo a b => a.eval mem s + b.eval mem s
+  | .fork cell z nz => 1 + (if cell.read mem s = some 0 then z.eval mem s else nz.eval mem s)
 
 @[simp] theorem StepCount.eval_fixed (mem : Memory) (s : Registers) (n : Nat) :
     StepCount.eval mem s (.fixed n) = n := rfl
@@ -69,12 +75,18 @@ def StepCount.eval (mem : Memory) (s : Registers) : StepCount → Nat
 def StepCount.upper : StepCount → Nat
   | .fixed n => n
   | .test _ z nz => max z nz
+  | .thenDo a b => a.upper + b.upper
+  | .fork _ z nz => 1 + max z.upper nz.upper
 
 theorem StepCount.eval_le_upper (steps : StepCount) (mem : Memory) (s : Registers) :
     steps.eval mem s ≤ steps.upper := by
-  cases steps with
+  induction steps with
   | fixed => exact Nat.le_refl _
   | test =>
+    simp only [StepCount.eval, StepCount.upper]
+    split <;> omega
+  | thenDo a b ha hb => exact Nat.add_le_add ha hb
+  | fork c z nz hz hn =>
     simp only [StepCount.eval, StepCount.upper]
     split <;> omega
 

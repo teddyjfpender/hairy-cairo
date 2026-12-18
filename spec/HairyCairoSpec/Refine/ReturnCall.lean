@@ -93,7 +93,7 @@ theorem count {delta : Nat} {b : BranchImpl} (h : safe delta b = true)
   simp only [safe, Bool.and_eq_true] at h
   cases e : b.steps with
   | fixed n => simp [branch, e, StepCount.upper]
-  | test c z nz => simp [e] at h
+  | test _ _ _ | thenDo _ _ | fork _ _ _ => simp [e] at h
 
 theorem refs_eval {mem : Memory} {s v : Registers} {ins : List RefExpr} {vs : List Value}
     (ap : v.ap = s.ap + 2) (fp : v.fp = s.fp) (hs : evalRefs mem s ins = some vs)
