@@ -138,3 +138,21 @@ The differential inputs pass on every arm: n in {0, 1, 2, 7, 64}, and for div122
   declared as one.
 
 Review reminder: a human reviews these figures and claims before they are relied on.
+
+### Unmetered memory measurements
+
+Use `--memory-profile` with `o2-run run` for paired measurements on the
+same pinned Rust VM. The stock runner adds a pointer to a table of builtin
+prices immediately after the last bytecode word. The extra run observes
+the VM access bit of that particular cell. If the cell is unused, another
+run omits both the table and the pointer at initialization. The instruction
+stream, wrapper, arguments, hints and VM layout remain the same. A different
+return value, panic, step count, gas counter or builtin count fails the
+comparison. The top-level hole count always comes from the original run.
+Neither execution adjusts holes after measurement.
+
+Use `--standalone` to select the latter runtime directly. Both options
+require unmetered Sierra with no gas withdrawals or explicit builtin
+price lookup. Dictionary and syscall programs may still have a gas token.
+The paired measurement compares that token too. This is a comparison of
+VM layouts and resource counts, with no change to the verified artifact.

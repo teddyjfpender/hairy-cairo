@@ -41,6 +41,8 @@ def reject_changes(hc, env, work):
     for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
+    for flag in ("--standalone", "--memory-profile"):
+        invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
     invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
     other = work / "native-fib" / "base.sierra.json"
     invoke(hc, "verify", moved, "--against", other, *flags, env=standalone, success=False)
@@ -163,14 +165,26 @@ def compare(args, work, env, mode, name, source):
         if n is not None:
             cmd.extend(["--arg", str(n)])
         ref = json.loads(invoke(*cmd))
-        got = json.loads(invoke(*cmd, "--casm", output))
+        actual = [*cmd, "--casm", output]
+        got = json.loads(invoke(*actual, "--memory-profile"))
+        profile = got["memory_profile"]
+        if got["memory_holes"] != profile["stock_holes"]:
+            raise ValueError("stock VM hole count changed")
+        if profile["standalone_holes"] is not None:
+            bare = json.loads(invoke(*actual, "--standalone"))
+            if any(bare[k] != got[k] for k in ("status", "values", "steps", "builtins", "bytecode_len")):
+                raise ValueError(f"{name}: standalone execution differs")
+            if bare["memory_holes"] != profile["standalone_holes"] or profile["cost_pointer_accessed"]:
+                raise ValueError(f"{name}: inconsistent runtime memory profile")
+        if name in LOOPS and n == LOOPS[name] and profile["standalone_holes"] is None:
+            raise ValueError(f"{name}: missing standalone measurement")
         rc = {}
         if "fold" in built["rewrites"]:
             rc = {label: r["builtins"].pop("range_check_builtin", 0)
                   for label, r in (("before_rc", ref), ("after_rc", got))}
         if any(ref[k] != got[k] for k in ("status", "values", "builtins", "gas_consumed")):
             raise ValueError(f"execution differs on {name} {mode} {n}: {ref} vs {got}")
-        rows.append({"n": n, "before": ref["steps"], "after": got["steps"], **rc})
+        rows.append({"n": n, "before": ref["steps"], "after": got["steps"], **profile, **rc})
         if name in LOOPS and n == LOOPS[name] and "fold" in built["rewrites"]:
             if got["steps"] >= ref["steps"] or rc["after_rc"] >= rc["before_rc"]:
                 raise ValueError(f"{name}: expected a reduction in both steps and range checks")
@@ -217,7 +231,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    env = dict(os.environ)
+    env = dict(os.environ, O2_RUN=str(args.runner))
     env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
     cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}
     quick = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}

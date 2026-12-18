@@ -10,6 +10,8 @@
 //!   program only supplies `main`'s signature (argument and return layout) and the entry code.
 //!   It prints status, values and resources as one JSON line.
 
+mod profile;
+
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -70,6 +72,12 @@ enum Command {
         /// metadata). Omit for a program compiled without gas.
         #[arg(long)]
         available_gas: Option<usize>,
+        /// Repeat on the same VM with and without the runtime cost table.
+        #[arg(long, conflicts_with = "available_gas")]
+        memory_profile: bool,
+        /// Run without a cost table. Only supported for unmetered code.
+        #[arg(long, conflicts_with_all = ["available_gas", "memory_profile"])]
+        standalone: bool,
         /// Label printed in the output.
         #[arg(long, default_value = "")]
         label: String,
@@ -79,7 +87,8 @@ enum Command {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Casm { path, out, gas } => casm(path, out, gas),
-        Command::Run { path, casm, args, available_gas, label } => run(path, casm, args, available_gas, label),
+        Command::Run { path, casm, args, available_gas, label, memory_profile, standalone } =>
+            run(path, casm, args, available_gas, label, memory_profile, standalone),
         Command::Artifact { path, out } => artifact(path, out),
     }
 }
@@ -225,8 +234,17 @@ fn run(
     args: Vec<String>,
     available_gas: Option<usize>,
     label: String,
+    memory_profile: bool,
+    standalone: bool,
 ) -> Result<()> {
     let program = load(&path)?;
+    // Dictionaries and syscalls can thread a gas token even in unmetered
+    // Sierra. Preserve and compare its value. The table itself is optional.
+    if (standalone || memory_profile) && program.libfunc_declarations.iter().any(|decl|
+        matches!(decl.long_id.generic_id.0.as_str(), "withdraw_gas" | "withdraw_gas_all" | "get_builtin_costs")
+    ) {
+        bail!("standalone measurements require an unmetered program without runtime cost access");
+    }
     let meta = metadata(available_gas.is_some());
     let builder = RunnableBuilder::new(program.clone(), meta.clone())?;
     let runner = SierraCasmRunner::new(program, meta, OrderedHashMap::default(), None)?;
@@ -236,7 +254,7 @@ fn run(
         .map(|a| Felt::from_dec_str(a).map(Arg::Value).map_err(|e| anyhow!("argument {a}: {e:?}")))
         .collect::<Result<Vec<_>>>()?;
     let (mut hint_processor, ctx) =
-        runner.prepare_starknet_context(function, args, available_gas, StarknetState::default())?;
+        runner.prepare_starknet_context(function, args.clone(), available_gas, StarknetState::default())?;
     let (ctx, bytecode_len) = match &casm {
         None => {
             let len = builder.casm_program().assemble().bytecode.len();
@@ -280,34 +298,49 @@ fn run(
             (PreparedStarknetContext { hints_dict, bytecode, builtins }, len)
         }
     };
-    let result = runner
-        .run_function_with_prepared_starknet_context(function, &mut hint_processor, ctx)
-        .context("run failed")?;
-    let basic = &result.used_resources.basic_resources;
-    let (status, values) = match &result.value {
+    let measurements = memory_profile
+        .then(|| profile::measure(&builder, &runner, function, &args, &ctx, &hint_processor))
+        .transpose()?;
+    let (value, steps, holes, builtins, gas_counter) = if standalone {
+        let run = profile::execute(&builder, &runner, function, &args, &ctx, &hint_processor, false)?;
+        (run.value, run.steps, run.holes, run.counts, run.gas)
+    } else {
+        let result = runner
+            .run_function_with_prepared_starknet_context(function, &mut hint_processor, ctx)
+            .context("run failed")?;
+        let basic = &result.used_resources.basic_resources;
+        let builtins = basic.builtin_instance_counter.iter()
+            .filter(|(_, count)| **count > 0)
+            .map(|(name, count)| (name.to_string(), Value::from(*count)))
+            .collect();
+        (result.value, basic.n_steps, basic.n_memory_holes, builtins, result.gas_counter)
+    };
+    let (status, values) = match &value {
         RunResultValue::Success(values) => ("success", values),
         RunResultValue::Panic(values) => ("panic", values),
     };
-    let builtins: serde_json::Map<String, Value> = basic
-        .builtin_instance_counter
-        .iter()
-        .filter(|(_, count)| **count > 0)
-        .map(|(name, count)| (name.to_string(), Value::from(*count)))
-        .collect();
-    let out = json!({
+    let mut out = json!({
         "compiler": label,
         "casm": casm.as_ref().map(|p| p.display().to_string()),
         "status": status,
         "values": values.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "steps": basic.n_steps,
-        "memory_holes": basic.n_memory_holes,
+        "steps": steps,
+        "memory_holes": holes,
         "builtins": builtins,
         "bytecode_len": bytecode_len,
         "gas": available_gas.is_some(),
-        "gas_consumed": available_gas.zip(result.gas_counter.as_ref()).map(|(available, left)| {
+        "gas_consumed": available_gas.zip(gas_counter.as_ref()).map(|(available, left)| {
             (Felt::from(available) - left).to_string()
         }),
     });
+    if standalone {
+        out["runtime"] = json!("standalone");
+    }
+    if let Some((stock, standalone)) = measurements {
+        out["memory_profile"] = stock.compare(
+            &value, gas_counter.as_ref(), steps, holes, &builtins, standalone.as_ref(),
+        )?;
+    }
     println!("{}", serde_json::to_string(&out)?);
     Ok(())
 }
