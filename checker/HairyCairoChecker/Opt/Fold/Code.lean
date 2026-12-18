@@ -272,15 +272,42 @@ private def program (p : Plan) : Gen Unit := do
   | _ => emit (skip n (result (advance p 0) (.imm 0) zero))
   match p.rule with
   | .ledger t s a b => ledger p n (arg p t) (arg p s) a b
-  | .merge .. => pure ()  -- recursive entry is built separately
+  | .merge .. | .secondOrder .. => pure ()  -- recursive entry is built separately
   | .wide lo hi b => wide p n lo hi b
   | .square s t bias scale => square p n s t bias scale
   | .division s t m => division p n s t m
   | .recurrence x a b m => recurrence p n x a b m
 
+-- The two most recent results are at AP-1 and AP-1-stride.
+-- The counter is always at AP-2. Each iteration appends exactly
+-- stride cells, so advancing the window takes no copy. Initialization
+-- fills the earlier intermediate cells with the input to avoid holes.
+private def rolling (p : Plan) (d : SecondOrder.Coefficients) : List Ins :=
+  let n := arg p 0
+  let scaleA := d.a.val != 1
+  let scaleB := d.b.val != 1
+  let bias := d.c.val != 0
+  let extra := [scaleA,scaleB,bias].count true
+  let prior : Int := -3 - (extra : Int)
+  let a := if scaleA then [push (.bin true (ap (-1)) (.imm d.a.val))] else []
+  let b := if scaleB then [push (.bin true (ap (prior - a.length)) (.imm d.b.val))] else []
+  let x : Int := if scaleA then 0 else -1
+  let y : Int := if scaleB then a.length else prior
+  let plus := fun (offset : Int) =>
+    push (.bin false (ap (x-offset)) (.cell (ap (y-offset))))
+  let dec := push (.bin false (ap (-2 - (extra : Int))) (.imm (-1)))
+  let body := a ++ b ++ if bias then
+    [plus ((extra : Int)-1), dec, push (.bin false (ap (-2)) (.imm d.c.val))]
+    else [dec, plus ((extra : Int)+1)]
+  skip n [push (.imm d.first.val),ret] ++ [push (.imm d.first.val)] ++
+    List.replicate extra (push (.cell n)) ++
+    [push (.bin false n (.imm (-1))),push (.imm d.second.val)] ++ skip (ap (-2)) [ret] ++
+    body ++ [⟨.jnz (.imm (-(words body : Int))) (ap (-2)),false,[]⟩,ret]
+
 /-- Expected prefix, including all branch destinations and fallback calls. -/
 def entryCode (p : Plan) (oldEntry : Nat) : Except String (List Ins) := do
   if let .merge .. := p.rule then return ← Merge.entryCode oldEntry
+  if let .secondOrder d := p.rule then return rolling p d
   let body := ((program p).run {}).2.code.toList
   let target := words body + oldEntry
   let mut pc := 0

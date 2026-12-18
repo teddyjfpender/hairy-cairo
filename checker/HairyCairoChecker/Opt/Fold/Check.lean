@@ -30,6 +30,9 @@ def check (s old new cert : Json) : Except String String := do
   validateDoc prog s new b
   let some f := a.fnNamed? p.name | throw "no original entry"
   let returns ← match p.rule with
+    | .secondOrder .. => do
+      unless (← old.getObjValAs? Bool "gas") == false do throw "require an unmetered base"
+      pure 1
     | .ledger .. => do
       unless (← old.getObjValAs? Bool "gas") == false do throw "require an unmetered base"
       pure 7

@@ -277,9 +277,13 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let mut scopes = json!({"base":base.scope});
     let mut passes = Vec::new();
     // Specialized checks use the original statement map. A whole-entry
-    // fold keeps the original panic path, so never specialize it again.
+    // fold consumes that map, so never specialize its output a second time.
     let mut specialized = None;
     if let Some(doc) = &base.ir {
+        // This cheap filter controls proposal cost only. Both building
+        // and replay re-derive the full recurrence from the source.
+        let scalar =
+            base.program.functions.iter().any(|f| f.params.len() == 1 && f.ret_types.len() == 1);
         for (level, stage, marker) in [
             (Through::Fold, "fold", "int_range_pop_front"),
             (Through::Product, "product", "u128_guarantee_mul"),
@@ -287,6 +291,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
             if options.through >= level
                 && base.program.libfuncs.iter().any(|d| {
                     d.long.generic == marker
+                        || (stage == "fold" && scalar && d.long.generic == "felt252_is_zero")
                         || (stage == "fold"
                             && matches!(
                                 d.long.generic.as_str(),
