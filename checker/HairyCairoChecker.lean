@@ -17,6 +17,7 @@ import HairyCairoChecker.Opt.Power
 import HairyCairoChecker.Opt.Unroll
 import HairyCairoChecker.Opt.O1
 import HairyCairoChecker.Opt.So
+import HairyCairoChecker.Opt.Superopt
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoChecker.Opt.Concrete

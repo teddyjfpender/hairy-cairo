@@ -80,6 +80,7 @@ export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
 export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
 export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
 export HC_PRODUCT="$(cd hs && cabal list-bin --offline hc-product)"
+export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
 export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
@@ -124,6 +125,12 @@ can reduce nine range checks to three. It checks both output limbs, including
 the high limb that signals overflow. This optimization also starts from
 the original unmetered lowering. The checker reconstructs every affected
 range-check, stack access, branch and hint operand.
+
+The [final CASM pass](docs/adr/0030-checked-superopt.md) checks loop
+simplifications and combines adjacent stack reservations. It may also
+run when there is no loop. This stage must preserve builtin usage and
+cannot increase bytecode size in a bundle. To omit it, set
+`--through product` on both commands.
 
 Without `--require-complete`, a partial certificate leaves its unproved
 statements as assumptions. Without `--require-rewrite`, the driver can keep

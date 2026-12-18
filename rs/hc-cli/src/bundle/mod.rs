@@ -31,6 +31,7 @@ enum Through {
     Unroll,
     Fold,
     Product,
+    Superopt,
 }
 
 #[derive(Debug, clap::Args)]
@@ -55,8 +56,8 @@ pub(crate) struct Options {
     #[arg(long)]
     require_rewrite: bool,
     /// Limit the allowed rewrites. The default also considers unmetered
-    /// folds and narrow products on the original lowering.
-    #[arg(long, value_enum, default_value = "product")]
+    /// guarded folds, narrow products and final CASM compaction.
+    #[arg(long, value_enum, default_value = "superopt")]
     through: Through,
 }
 
@@ -229,6 +230,13 @@ fn rewrite(
         ir.get("gas").is_none() && ir.get("statements").is_none(),
         "unexpected base metadata on rewrite"
     );
+    if stage == "superopt" {
+        let size = ir["code_size"].as_u64().context("missing superoptimizer size")?;
+        ensure!(
+            size <= doc["code_size"].as_u64().context("missing old size")?,
+            "superoptimizer increased bytecode size"
+        );
+    }
     ir::assemble_o2(&ir, PRODUCER).map_err(anyhow::Error::msg)?;
     for (a, b) in doc["functions"]
         .as_array()
@@ -304,7 +312,12 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     let stages: &[(Through, &str)] = if specialized.is_some() {
         &[]
     } else {
-        &[(Through::O2, "o2"), (Through::Power, "power"), (Through::Unroll, "unroll")]
+        &[
+            (Through::O2, "o2"),
+            (Through::Power, "power"),
+            (Through::Unroll, "unroll"),
+            (Through::Superopt, "superopt"),
+        ]
     };
     if let Some(mut doc) = specialized.or_else(|| chosen.and_then(|l| l.ir)).or(base.ir) {
         for &(level, stage) in stages {

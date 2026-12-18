@@ -39,7 +39,7 @@ def reject_changes(hc, env, work):
     flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
-    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_HS", "HC_ORACLE"):
+    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_SUPEROPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
     for flag in ("--standalone", "--memory-profile"):
@@ -252,6 +252,87 @@ def check_wide_bundle(args, work, env):
     print("wide product sum: both front ends replayed with complete lowering, 10 VM comparisons")
 
 
+def check_superopt(args, work, env):
+    """Require compact stack layout, reject changed hints, exercise opt-in loop growth."""
+    plain = work / "upstream-generics_traits"
+    base = plain / "base.sierra.json"
+    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    command = [args.hc, "verify", plain, "--against", base, *flags]
+    offline = dict(env, HC_SUPEROPT="/disabled/superopt", HC_ORACLE="/disabled/oracle")
+    summary = json.loads(invoke(*command, env=offline))
+    if "superopt" not in summary["rewrites"]:
+        raise ValueError("lost upstream stack reservation compaction")
+    invoke(*command, "--through", "product", env=offline, success=False)
+    source, old = plain / "o1.sierra.json", plain / "o2.ir.json"
+    out, cert = plain / "superopt.ir.json", plain / "superopt.cert.json"
+    docs = [source, old, out, cert]
+    artifact = json.loads(out.read_bytes())
+    original = json.loads(old.read_bytes())
+    if original["code_size"] - artifact["code_size"] < 2:
+        raise ValueError("expected fewer words")
+    before, after = [json.loads(invoke(args.runner, "run", source, "--casm", path)) for path in (old, out)]
+    if before["steps"] <= after["steps"] or any(
+            before[k] != after[k] for k in ("memory_holes", "builtins", "status", "values")):
+        raise ValueError("expected compact execution with identical results and memory costs")
+
+    edits = 0
+
+    def reject(index, change):
+        nonlocal edits
+        data = json.loads(docs[index].read_bytes())
+        change(data)
+        paths = docs.copy()
+        paths[index] = work / "altered.json"
+        paths[index].write_text(json.dumps(data))
+        invoke(args.check, "casm-superopt", *paths, success=False)
+        edits += 1
+
+    for i in (1, 2):
+        reject(i, lambda d: d.update(gas=True))
+        reject(i, lambda d: d["functions"][0].update(entry_statement=1))
+        reject(i, lambda d: d["instructions"][0]["body"]["AddAp"].update(Immediate="0x7"))
+        reject(i, lambda d: d["instructions"][-1].update(inc_ap=True))
+    reject(2, lambda d: d["instructions"][0]["hints"][0]["AllocSegment"]["dst"].update(offset=0))
+    reject(2, lambda d: d["instructions"][0].update(hints=[]))
+    reject(2, lambda d: d["instructions"][0]["hints"].append(d["instructions"][0]["hints"][0]))
+    reject(3, lambda d: d.update(compact=[]))
+    reject(3, lambda d: d["compact"].extend(d["compact"]))
+    reject(3, lambda d: d.update(format="hc-cert/casm-superopt/v0"))
+    reject(3, lambda d: d.update(extra=True))
+    metered = CORPUS / "generics_traits/program.sierra.json"
+    invoke(args.check, "casm-superopt", metered, *docs[1:], success=False)
+    sentinel = work / "must survive"
+    sentinel.write_text("sentinel")
+    for inp, verifier in ((metered, args.check), (source, "true"), (source, "false")):
+        dest = work / "declined"
+        invoke(args.superopt, inp, old, "-o", dest, "--cert", sentinel, "--checker", verifier,
+               success=False)
+        if dest.exists() or sentinel.read_text() != "sentinel":
+            raise ValueError("declined superoptimizer proposal changed output")
+
+    # A duplicated tail can improve runtime at a substantial size cost.
+    # No increase is permitted in the default executable or bundle path.
+    loop = work / "native-felt_loop"
+    docs = [loop / "o1.sierra.json", loop / "power.ir.json", work / "tail.json", work / "tail.cert"]
+    tail = [args.superopt, *docs[:2], "-o", docs[2], "--cert", docs[3], "--checker", args.check]
+    invoke(*tail, success=False)
+    if docs[2].exists() or docs[3].exists():
+        raise ValueError("default superopt published growing code")
+    invoke(*tail, "--allow-growth")
+    invoke(args.check, "casm-superopt", *docs)
+    for key in ("cut_old", "cut_new"):
+        reject(3, lambda d: d["functions"][0].update({key: 0}))
+    reject(3, lambda d: d["functions"][0].update(map=[]))
+    reject(3, lambda d: d["functions"].extend(d["functions"]))
+    reject(3, lambda d: d["compact"].append(d["functions"][0]["function"]))
+    for n in (0, 1, 2, 3, 7, 12, 63, 64, 1000, 32767, 2**32-1):
+        runs = [json.loads(invoke(args.runner, "run", docs[0], "--casm", doc, "--arg", str(n)))
+                for doc in docs[1:3]]
+        if any(runs[0][k] != runs[1][k] for k in ("status", "values", "builtins")):
+            raise ValueError(f"superoptimized loop differed at {n}")
+    print(f"superopt: stack compaction and 11 loop executions, {edits} alterations rejected")
+
+
 def check_product_bundle(args, work, env):
     """The local substitution must work with complete lowering and no rewriter in replay."""
     src = work / "scale.cairo"
@@ -355,7 +436,7 @@ def check_proposals(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold", "product"]
+    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold", "product", "superopt"]
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
@@ -380,6 +461,7 @@ def main():
         reject_changes(args.hc, env, work)
         check_proposals(args, work)
         check_wide_bundle(args, work, env)
+        check_superopt(args, work, env)
         check_product_bundle(args, work, env)
         check_portfolio(args, work, env)
     if args.report:

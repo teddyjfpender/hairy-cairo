@@ -15,7 +15,7 @@ from public_input import PROFILE, check_public, prepare_profile  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = "97de423073372ee5e397c261e7c1ebbeb41c5b68924d77dc3de072e9de703b51"
-STAGES = ("base", "o1", "o2", "power", "unroll", "fold", "product")
+STAGES = ("base", "o1", "o2", "power", "unroll", "fold", "product", "superopt")
 
 
 def digest(path):

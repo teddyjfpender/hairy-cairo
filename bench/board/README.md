@@ -23,6 +23,13 @@ candidate never contributes its timings. A row labelled `certified` refers to
 the O2 comparison only. The checker assumes the CASM lift is faithful. Complete
 Sierra-to-CASM certificates have a separate [coverage report](../../docs/milestones/BREADTH-status.md).
 
+The [final superoptimizer](../../docs/adr/0030-checked-superopt.md)
+may combine adjacent stack reservations or simplify a loop after
+translation validation. It also runs on unmetered programs where O2
+finds no rewrite. Every tested input must preserve all builtin counts
+and its status and return values. The board refuses a step or bytecode
+increase in this stage.
+
 In unmetered mode both paths first try a [guarded integer fold](../../docs/adr/0023-guarded-integer-folds.md)
 on the original Sierra and CASM. This bypasses O1 and O2 for a matching
 entry. The guard can change the number of range checks. Every tested

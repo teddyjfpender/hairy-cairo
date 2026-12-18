@@ -31,6 +31,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:
   every loop function of the CASM upstream emits for O1's Sierra against the tail-recursive
   function upstream emits for the original Sierra (`HairyCairoChecker/Opt/O1.lean`).
+* `hc-check casm-superopt <sierra> <old> <new> <certificate>` checks
+  unmetered loop rewrites and exact stack compaction, including hints.
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
   `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
@@ -212,6 +214,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check casm-unroll <sierra> <old> <new> <cert> \
         | hc-check casm-power <sierra> <old> <new> <cert> \
         | hc-check o1-loop <upstream casm> <o1 casm> \
+        | hc-check casm-superopt <sierra> <old casm> <new casm> <cert> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
         | hc-check type-sizes <sierra>"
       return 2
@@ -250,6 +253,10 @@ def main (args : List String) : IO UInt32 := do
       match Opt.checkO1 (← readJson base) (← readJson o1) with
       | .ok summary => IO.println s!"{o1}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{o1}: rejected: {reason}"; return 1
+    | ["casm-superopt", s, old, new, cert] =>
+      match Opt.Superopt.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-so", old, new, cert] =>
       match Opt.checkSo (← readJson old) (← readJson new) (← readJson cert) with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0

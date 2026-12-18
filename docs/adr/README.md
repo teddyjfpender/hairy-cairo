@@ -33,3 +33,4 @@ except to mark them superseded.
 | [0026](0026-circuit-and-vm.md) | Prove circuit constraints and isolate VM extensions | Proposed |
 | [0027](0027-unsigned-range.md) | Specialize a zero-based unsigned range at a pure loop entry | Accepted |
 | [0028](0028-wide-fold.md) | Guard a checked two-limb product sum | Accepted |
+| [0030](0030-checked-superopt.md) | Check loop proposals and stack compaction before publication | Accepted |

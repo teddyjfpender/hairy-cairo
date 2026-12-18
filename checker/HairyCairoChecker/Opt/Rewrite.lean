@@ -24,7 +24,8 @@ private def block (d : Doc) (f : Fn) : List (Nat × Ins) :=
   let (_, last) := d.range f
   d.code.toList.filter (fun (pc,_) => f.entry ≤ pc && pc < last)
 
-private def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
+/-- Exact preservation of one function, allowing relocation of direct calls. -/
+def checkKept (a b : Doc) (f g : Fn) : Except String Unit := do
   let (_, stop) := a.range f
   let old := block a f
   let new := block b g

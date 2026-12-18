@@ -38,6 +38,11 @@ library
     HairyCairo.Opt.Repr.Domain
     HairyCairo.Opt.Repr.Strengthen
     HairyCairo.Opt.Sierra
+    HairyCairo.Superopt.Code
+    HairyCairo.Superopt.Compact
+    HairyCairo.Superopt.Driver
+    HairyCairo.Superopt.Flow
+    HairyCairo.Superopt.Rewrite
   build-depends:
     , aeson
     , base        >=4.18 && <5
@@ -76,6 +81,12 @@ test-suite hc-opt-test
   main-is:        Main.hs
   other-modules:  CasmVm O2Check Fuzz Gate
   build-depends:  base, hc-core:test-kit, hc-opt, containers, hc-core, hc-sierra, aeson, bytestring, directory, process
+
+executable hc-superopt
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Superopt.hs
+  build-depends:  base, hc-opt
 
 executable hc-power
   import:         warnings

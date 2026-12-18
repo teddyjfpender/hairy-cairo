@@ -1,7 +1,7 @@
 # Checked off-chain algorithm selection
 
 Select one unmetered build for a specified distribution of runtime inputs. The compiler
-tries prefixes of its existing O1, O2, powering and unrolling pipeline, including a
+tries O1, O2, powering, unrolling and final compaction, including a
 baseline with no rewrites. The final variants also consider a guarded
 integer fold or a shorter verifier for a narrow product on the original entry. A successful fold retains the original panic path
 and runs independently of the other rewrites. The search replays every build with complete lowering
@@ -26,6 +26,7 @@ export HC_O2=$(cd hs && cabal list-bin --offline hc-o2)
 export HC_POWER=$(cd hs && cabal list-bin --offline hc-power)
 export HC_FOLD=$(cd hs && cabal list-bin --offline hc-fold)
 export HC_PRODUCT=$(cd hs && cabal list-bin --offline hc-product)
+export HC_SUPEROPT=$(cd hs && cabal list-bin --offline hc-superopt)
 export HC_UNROLL=$(cd hs && cabal list-bin --offline hc-unroll)
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 for case in fib felt_loop; do

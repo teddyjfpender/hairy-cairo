@@ -12,7 +12,7 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
              `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
              checker accepts (or nothing is rewritten). Only accepted output is scored.
   hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
-  Both pipelines first try hc-fold or hc-product on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, replaying each accepted change.
+  Both pipelines first try hc-fold or hc-product on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, then hc-superopt, replaying each accepted change.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
 
@@ -130,7 +130,7 @@ def show(cmd):
     # Record portable commands even when the binaries were copied aside
     # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
-    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "O1_RUN_FORK", "FORK_CORELIB"):
+    for key in ("HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "HC_SUPEROPT", "O1_RUN_FORK", "FORK_CORELIB"):
         if path := os.environ.get(key):
             text = text.replace(path, "$" + key)
     if C0_PYTHON:
@@ -347,6 +347,11 @@ def one(name, prog, mode, tools):
                             "before_memory_holes": prior["memory_holes"], "after": result})
         record[stage] = {"status": "checked", "command": show(cmd), "check": show(replay),
                            "before": before, "samples": samples}
+        if stage == "superopt":
+            if any(r["after"]["steps"] > r["before_steps"] for r in samples):
+                raise SystemExit(f"{name}: superoptimizer increased VM steps")
+            if samples[0]["after"]["bytecode_len"] > before["bytecode_len"]:
+                raise SystemExit(f"{name}: superoptimizer increased bytecode size")
         if zero_range:
             record[stage]["zero_range"] = True
         return output, samples[0]["after"]
@@ -384,7 +389,7 @@ def one(name, prog, mode, tools):
                         raise SystemExit(f"{name}/{mode}/{tag}: casm-o2 ACCEPTED a miscompile ({bad}); {show(cmd)}")
                     res = shape(jline(sh([O2_RUN, "run", sierra, "--casm", out_casm, *argv(prog["ref"]), *gas_args(mode)])))
                     rec.update(status="certified", config=label, skipped=list(skip), rewritten=sorted(set(applied) | set(callers)), command=show(cmd), check=show([HC_CHECK, "casm-o2", casm_in, out_casm, cert]))
-                    for stage in ("power", "unroll"):
+                    for stage in ("power", "unroll", "superopt"):
                         out_casm, res = checked_pass(stage, sierra, out_casm, rec, tag, res)
                     return res, rec, out_casm
                 m = re.search(r"rejected: (.+?)(?: \((?:old|new|base)\))?: ", v)
@@ -394,6 +399,13 @@ def one(name, prog, mode, tools):
                 skip.append(m.group(1))
         nothing = all(a.get("result") == "nothing rewritten" or str(a.get("result", "")).startswith("hc-o2 refused") for a in rec["attempts"])
         rec["status"] = "no-rewrite" if nothing else "refused"
+        # Stack compaction also applies to straight-line functions. Keep
+        # the pre-pass output even when every O2 candidate was refused.
+        if mode == "unmetered":
+            before = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm_in, *argv(prog["ref"])])))
+            after, result = checked_pass("superopt", sierra, casm_in, rec, tag, before)
+            if after != casm_in:
+                return result, rec, after
         return None, rec, casm_in
 
     # Both specialized rules use the original Sierra statement boundaries.
@@ -580,7 +592,7 @@ def summarise(rows):
             "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
             **{"strict_" + stage: [r["program"] for r in rs if
                                     r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
-               for stage in ("fold", "product", "power", "unroll")},
+               for stage in ("fold", "product", "power", "unroll", "superopt")},
             "distinct_geomean_steps_vs_cairo0": comparison(distinct),
             "strict_faster_than_upstream": sum(r["arms"]["hairy_strict"]["steps"] < r["arms"]["upstream"]["steps"] for r in rs),
             "strict_slower_than_upstream": [r["program"] for r in rs if r["arms"]["hairy_strict"]["steps"] > r["arms"]["upstream"]["steps"]],
@@ -601,7 +613,7 @@ def md(doc):
         "# Benchmark board", "",
         "Generated by `python3 -I bench/board/run.py`. See [method and limits](README.md) and [raw data](results.json).", "",
         "`hairy` allows unchecked O1 rewrites. `strict` requires checker acceptance of O1 rewrites. "
-        "Both require checker acceptance of O2, powering, typed range specialization, unrolling, narrow products and guarded folds. The executable lifts are trusted.", "",
+        "Both require checker acceptance of O2, powering, typed range specialization, unrolling, narrow products, guarded folds and final compaction. The executable lifts are trusted.", "",
         "Cells give steps / range checks / memory holes. Lower step ratios are better.", "",
     ]
     for mode in MODES:
@@ -704,7 +716,7 @@ def md(doc):
             c = lambda k: f"{a[k]['steps']}/{a[k]['range_check']}/{a[k]['memory_holes']}" if k in a else "-"  # noqa: E731
             o2 = r.get("o2", {})
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
-            for stage in ("fold", "product", "power", "unroll"):
+            for stage in ("fold", "product", "power", "unroll", "superopt"):
                 if o2.get(stage, {}).get("status") == "checked":
                     tag += " + " + stage
             gas = ""
@@ -731,6 +743,7 @@ def main():
     ap.add_argument("--mode", choices=MODES, action="append")
     args = ap.parse_args()
     tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
+             "superopt": os.environ.get("HC_SUPEROPT") or cabal_bin("hc-opt:exe:hc-superopt"),
              "product": os.environ.get("HC_PRODUCT") or cabal_bin("hc-opt:exe:hc-product"),
              "fold": os.environ.get("HC_FOLD") or cabal_bin("hc-opt:exe:hc-fold"),
              "power": os.environ.get("HC_POWER") or cabal_bin("hc-opt:exe:hc-power"),
@@ -759,7 +772,7 @@ def main():
     doc = {
         "format": "hc-board/v0",
         "description": "One scoreboard over every program (bench/board/README.md). Runtime inputs where the program takes "
-        "them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering and unrolling under "
+        "them. All arms can see corpus constants. Guarded folds and specialized products use the original Sierra. Remaining rows try O1 + O2 + checked powering, unrolling and final compaction under "
         "certified-or-refuse. Every scored O2 output passed hc-check casm-o2 under the trusted lift. "
         "O1 is UNCHECKED except where hc-check o1-loop accepts (hairy_strict uses O1 only there).",
         "gas": {"metered_available_gas": GAS},

@@ -43,6 +43,7 @@ HC_O2       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-o2)
 HC_POWER    = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-power)
 HC_UNROLL   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-unroll)
 HC_PRODUCT  = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-product)
+HC_SUPEROPT = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-superopt)
 HC_FOLD     = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-fold)
 
 CORPUS     := conformance/corpus
@@ -157,7 +158,7 @@ conform: rs hs lean runners check-corelib
 	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
 	$(PYTHON) bench/portfolio/test_search.py
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
-	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) --report $(SCRATCH)/optimized.json
+	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
 	mkdir -p $(CERTS)
@@ -207,7 +208,7 @@ ci: check
 ## package: local, unsigned host artifact. The oracle and VM only run during qualification.
 package: hs rs lean runners check-corelib
 	$(PYTHON) tools/package_preview.py create --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run \
-	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT)
+	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT)
 
 ## libfuncs: regenerate libfuncs/ from the upstream libfunc id list
 libfuncs: rs

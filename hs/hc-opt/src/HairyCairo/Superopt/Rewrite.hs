@@ -106,7 +106,7 @@ constAt fl i n = listToMaybe
 
 threads :: Program -> Int -> FnCode -> Flow -> [Candidate]
 threads p fi fc fl =
-  [ Candidate "SO-THREAD" (name fc) what (replaceFn p fi [if j == i then retarget l it else x | (j, x) <- zip [0 ..] (fcItems fc)])
+  [ Candidate "SO-THREAD" (name fc) what (replaceFn p fi [if n == i then retarget l it else x | (n, x) <- zip [0 ..] (fcItems fc)])
   | i <- bodyIdx fl
   , Just it <- [itemAt fl i]
   , plainJump it
@@ -210,7 +210,7 @@ data Ref = RC !Cell | RI !Integer
 -- cell the loop reads must have been pushed after @[c, c + w)@ (the frame keeps its offsets).
 -- A @ret@ or @call@ after @p@ may only consume cells pushed after it.
 deletePlan :: Program -> Int -> FnCode -> Flow -> Int -> Int -> Maybe Repl -> P Program
-deletePlan p fi fc fl pIdx w repl = do
+deletePlan p fi _fc fl pIdx w repl = do
   c <- maybe (Left "not in the loop segment") Right (Map.lookup pIdx (flT fl))
   when (Set.member pIdx (flEntry fl)) (Left "shared with the entry segment")
   let body = Map.keysSet (flT fl)

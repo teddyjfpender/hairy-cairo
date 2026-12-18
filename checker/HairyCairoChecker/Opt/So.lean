@@ -2,7 +2,7 @@ import HairyCairoChecker.Opt.O2
 
 /-! # `hc-check casm-so`: checking an `hc-cert/casm-superopt/v0` certificate
 
-`hc-superopt` (hs/hc-superopt) rewrites CASM that an earlier pass produced (in practice `hc-o2`'s
+`hc-superopt` (hs/hc-opt) rewrites CASM that an earlier pass produced (in practice `hc-o2`'s
 output): it threads jumps on known constants, duplicates short tails over a `jmp`, deletes pushes
 nothing reads and rematerialises constant or copied cells as immediates or their sources. It
 writes a certificate naming every function it changed with a cut point in the old and the new

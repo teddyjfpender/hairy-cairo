@@ -37,7 +37,8 @@ of that directory and the original program for independent replay.
 * A complete receipt covers Sierra to CASM. It retains typing, execution,
   memory and range-check assumptions. See `proof_scopes` for recorded
   dependencies. Use `--reject-external` on strict compilation to refuse
-  external contracts such as host diagnostics or System calls.
+  external contracts such as host diagnostics or System calls. The same
+  flag works with `--require-complete` on optimization and replay.
 * Optimization is for unmetered off-chain execution. The optimizer checks
   each selected rewrite under its documented assumptions. The executable
   CASM lift and the source front end have separate trust boundaries.
