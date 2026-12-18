@@ -5,7 +5,7 @@
 The strongest result is in off-chain execution. Across 131 unmetered programs
 the checked pipeline used 0.6761 times the upstream VM steps by geometric
 mean. It used fewer steps on all 11 distinct Cairo 0 comparisons. In the standalone VM, nine also met all runtime resource limits
-together. Metered compatibility is the largest practical gap. At the observed execution transitions, 29 of 55 programs with visible gas counters differed in status or return data.
+together. Metered compatibility is the largest practical gap. At the observed execution transitions, 24 of 55 programs with visible gas counters differed in status or return data.
 
 This report distinguishes three starting points. The source tests compile
 Cairo with our Haskell front end. The proof counts apply to pinned upstream
@@ -15,7 +15,7 @@ or on-chain readiness.
 
 The full repository gate passed at `7b75af5`. Focused runs cover the
 [benchmark board](../../bench/board/BOARD.md) with the changes in `1dd5f4d`,
-native gas transitions at `f8ad661` and [strict publication](../../README.md#choose-the-verification-policy)
+native gas transitions at `1611374` and [strict publication](../../README.md#choose-the-verification-policy)
 on the expanded registry at `1dd5f4d`.
 
 ## Source compatibility
@@ -34,24 +34,25 @@ return or panic data to the upstream source compilation.
 | Native unmetered corpus | 99/99 executable outputs matched, including eleven panics |
 | Unsupported unmetered source | Both rejected `boxed_enum_gas` because the reserve API is disabled |
 | Runtime-input workloads | Seven programs, 51 input vectors per mode, all matched |
-| Equal gas and adjacent budget probes when a counter is visible | 27/55 metered corpus programs |
-| Matching runtime resource counts at `f8ad661` | 44/99 unmetered and 48/100 metered |
-| Sierra equal after declaration renumbering in both modes at `f8ad661` | 25 corpus programs |
+| Equal gas and adjacent budget probes when a counter is visible | 31/55 metered corpus programs |
+| Matching runtime resource counts at `1611374` | 50/99 unmetered and 56/100 metered |
+| Sierra equal after declaration renumbering in both modes at `1611374` | 31 corpus programs |
 | Byte-identical native Sierra in both modes | 0 corpus programs |
-| Project and trait cases | 154 execution, 164 diagnostic and one mode-dependent case agreed at the full gate |
-| Generated programs, seed 21906 | 1,828 VM comparisons including 332 panics, plus 62 rejection checks |
+| Project and trait cases | 187 execution, 194 diagnostic and one mode-dependent case agreed at `1611374` |
+| Generated programs, seed 21906 | 1,970 VM comparisons including 338 panics, plus 66 rejection checks |
 | Pinned Scarb workspace | 19 upstream modules and a consumer, 42 VM comparisons, four complete lowerings, 24 expected refusals |
 | Pinned corelib parser | 165/165 files accepted |
 | Upstream parser fixtures | 237/237 decisions matched, including 136 rejections |
 | Parser cross-checks | 2,209 compiler fixtures, 4,409 mutations and 800 operator pairs matched |
 
 The ordinary comparison uses a starting budget of 2⁴⁰. Of 55 cases with
-visible meters, 27 matched on spend and each adjacent probe. Ten
+visible meters, 31 matched on spend and each adjacent probe. Seven
 cases differed in status or return data near [observed spend](../../bench/portfolio/results/gas.json).
 The stronger [execution transition test](../../bench/portfolio/results/transitions.json)
-found differences on 29. Withdrawals can require gas that a program later
-returns. For example, `array_ops` succeeded at 141,640 upstream.
-Native execution panicked at that budget and succeeded at 148,150.
+found differences on 24. Withdrawals can require gas that a program later
+returns. For example, `byte_array` succeeded at 212,670 upstream.
+Native execution panicked at that budget and succeeded at 225,640.
+The previously divergent `array_ops` now succeeded at 141,640 on both paths.
 These are [witnessed transitions](../../bench/portfolio/README.md#metered-compatibility)
 for the tested inputs. The corpus tests use the actual inputs in
 the test suite. They do not establish type checking of all of corelib,
@@ -91,8 +92,8 @@ the only gap is the dictionary squash at zero-based statement 209 of 423.
 | Test cheatcodes | 3 |
 | Array length | 1 |
 
-Native Sierra can contain different calls. At `f8ad661` its certificates
-were complete for 81 of 100 metered programs and 80 of 99 unmetered programs.
+Native Sierra can contain different calls. At `1611374` its certificates
+were complete for 86 of 100 metered programs and 85 of 99 unmetered programs.
 These figures describe the lowering of each emitted Sierra program. Partial
 certificates rely on the unproved statements. The [kernel](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
 states the hypotheses and the ill-typed invocation alternative for a complete
