@@ -9,24 +9,31 @@ is outside the suite.
 ## First measured layout
 
 The [v2 layout run](layout.json) uses checked stack reservations and
-direct branches. All 66 high-budget calls matched their expected return
-data, visible gas, builtin counts and syscall traces. Across this mix
-of calls, 45 used fewer VM steps and 21 tied. No call used more steps or
-memory holes. The five complete classes shrank from 202,943 to 202,131 words.
+direct branches. All 281 high-budget calls matched their expected return
+or panic data, visible gas, builtin counts and syscall traces. Across
+this mix of calls, 187 used fewer VM steps and 94 tied. No call used
+more steps or memory holes. The ten complete classes shrank from
+302,139 to 301,103 words.
 
 | Workload | Calls | Fewer steps | Upstream steps | Packed steps |
 | --- | ---: | ---: | ---: | ---: |
-| Ekubo Core | 17 | 12 | 19,493 | 19,281 |
+| Ekubo Core | 180 | 133 | 253,509 | 250,822 |
 | OpenZeppelin ERC20 | 11 | 4 | 2,455 | 2,438 |
+| OpenZeppelin account | 5 | 3 | 857 | 854 |
+| OpenZeppelin ERC721 | 12 | 7 | 7,578 | 7,567 |
+| OpenZeppelin multisig mock | 14 | 4 | 3,710 | 3,698 |
 | Death Mountain renderer | 9 | 7 | 13,044 | 13,030 |
+| Golden Token | 11 | 7 | 3,048 | 3,036 |
+| Number Guess | 10 | 0 | 6,443 | 6,443 |
 | Vesu SingletonV2 | 14 | 11 | 5,982 | 5,899 |
 | Vesu Pool | 15 | 11 | 6,077 | 5,994 |
-| Total | 66 | 45 | 47,051 | 46,642 |
+| Total | 281 | 187 | 302,703 | 299,781 |
 
-The swap took 8,932 → 8,811 steps, spent 2,612,604 runner gas in both
-versions and returned 989 for 1,000 in. ERC20 `transfer_from` took
-573 → 566 and `token_uri` took 10,813 → 10,807. The aggregate step
-reduction is 0.87% and depends on the choice of calls.
+The ten successful swaps took 118,064 → 116,567 steps. The first took
+8,932 → 8,811, spent 2,612,604 runner gas in both versions and returned
+989 for 1,000 in. ERC20 `transfer_from` took 573 → 566 and the renderer's
+`token_uri` took 10,813 → 10,807. The aggregate step reduction is 0.97%
+and depends on the calls. Ekubo accounts for 84% of baseline steps.
 
 ## Reproduce
 
@@ -67,11 +74,15 @@ in the runner's gas counter, including its entry charge.
 Ekubo initializes a pool, adds liquidity, swaps and settles both token
 deltas. The test sets up an active lock and two funded balances in
 storage before adding liquidity. It checks the resulting price, fees,
-liquidity and zero open deltas. This exercises the real swap calculation
-with no tick crossing. It excludes the external callback and ERC20
+liquidity and zero open deltas. The [additional traces](ekubo_cases.py) include
+both directions, exact inputs and outputs, single and successive tick
+crossings and 14 expected panics. Each has its own virtual address. It excludes the external callback and ERC20
 transfers. The OpenZeppelin and renderer sequences exercise transfers,
 approvals and state reads. The Vesu sequences cover signed rounding,
-large amounts and delegation.
+large amounts and delegation. The [other sequences](more.py) exercise
+signature checks, NFT minting, royalties and ownership, multisig
+configuration at a wallet self-call boundary, and game settings and
+objective registration. They exclude gameplay through an external token.
 
 The reference is freshly compiled with the class entry constraints. All
 entry offsets, signed field words and hints must match the pinned stock

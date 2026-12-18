@@ -77,6 +77,8 @@ def execute(args, name, index, work):
     require(result["candidate_words"] == report["output_words"] <= result["stock_words"],
             "wrong executable size")
     for out, step in zip(result["calls"], calls, strict=True):
+        if "case" in step:
+            out["case"] = step["case"]
         require(out["name"] == step["name"] and out["status"] == step.get("status", "success"),
                 "different outcome")
         require(out["steps"][0] >= out["steps"][1] > 0 and out["memory_holes"][0] >= out["memory_holes"][1],

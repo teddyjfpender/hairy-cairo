@@ -89,3 +89,11 @@ WORKLOADS = {
     "vesu": ("vesu::singleton_v2::SingletonV2", vesu(False)),
     "vesu-v2": ("vesu::pool::Pool", vesu(True)),
 }
+
+# Independent active locks share the class but have distinct storage addresses.
+from ekubo_cases import cases as _trade_cases  # noqa: E402
+from more import workloads as _extra  # noqa: E402
+
+TRADES = _trade_cases(step)
+WORKLOADS["ekubo"][1].extend({**call, "case": name} for name, trace in TRADES.items() for call in trace)
+WORKLOADS.update(_extra(step, text))
