@@ -41,3 +41,7 @@ except to mark them superseded.
 | [0034](0034-returned-word-guarantees.md) | Check word guarantees returned to BLAKE callers | Accepted |
 | [0035](0035-cheatcode.md) | Bind a Starknet test host request and response pointers | Accepted |
 | [0036](0036-singleton-matches.md) | Check singleton matches, positive casts and discarded product limbs | Accepted |
+| [0038](0038-enum-match-v2.md) | Check binary enum dispatch in Cairo 2.22.0 | Accepted |
+| [0039](0039-bounded-integers.md) | Check bounded arithmetic, delayed products and uninhabited legacy arms | Accepted |
+| [0040](0040-product-verifier-calls.md) | Follow product guarantees across verifier calls | Accepted |
+| [0041](0041-discarded-results.md) | Preserve deferred arithmetic proofs across both result drops | Accepted |
