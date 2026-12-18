@@ -6,7 +6,7 @@ module HairyCairo.Front.Lower.Ownership (linearise) where
 
 import Control.Monad (forM, unless)
 import Control.Monad.State.Strict (StateT, get, put, runStateT)
-import Data.List (foldl')
+import Data.List (foldl', mapAccumL)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -285,6 +285,35 @@ prepare direct immediate plus (Op name _) original args
         pure [(v,v) | not (builtin || rhs || append || Set.member src direct)]
       pack (concat stores)
 
+-- A call pushes operands in argument order. Duplicate immediate values
+-- just before their own push. For other deferred references a single
+-- materialisation suffices and both aliases can refer to that address.
+-- Track such aliases only within the current basic block.
+pushCopies :: Live -> Live -> [LStatement] -> [LStatement]
+pushCopies direct immediate = go direct
+  where
+    go _ [] = []
+    go known (stmt@(Invoke (Op op _) _ _):rest) | op /= "dup" = stmt : go known rest
+    go known code@(stmt:rest) =
+      let isDup (Invoke (Op name _) _ _) = name == "dup"
+          isStore (Invoke (Op name _) _ _) = name == "store_temp"
+          (dups,more) = span isDup code
+          (stores,tail') = span isStore more
+          copies = Map.fromList [(to,(src,d)) | d@(Invoke _ [src] [_,to]) <- dups]
+          push seen store@(Invoke op [input] [out])
+            | Just (src,dup@(Invoke dupOp _ _)) <- Map.lookup input copies =
+                if Set.member src seen || Set.member src immediate
+                then (seen,[dup,store])
+                else (Set.insert src seen,[Invoke op [src] [out],Invoke dupOp [out] [out,src]])
+          push seen store = (seen,[store])
+      in case tail' of
+        call@(Invoke (Op "function_call" _) _ _) : done
+          | not (null dups), let pushed = Set.fromList [v | Invoke _ [v] [w] <- stores, v == w],
+            Map.keysSet copies `Set.isSubsetOf` pushed ->
+              let (next,pieces) = mapAccumL push known stores
+              in concat pieces <> (call : go next done)
+        _ -> stmt : go known rest
+
 -- Reuse the stack arguments already packed by every predecessor of a
 -- join. All incoming edges must push the same variables. Place the
 -- first call's prefix at the top of that stack. An intervening
@@ -391,6 +420,6 @@ lineariseFn prog unknown raw = do
             (dups, values) <- consume prog unchanged (map snd changed)
             stores <- pack (zip (map fst changed) values)
             pure (dups <> stores, EndGoto to [])
-        pure (LBlock (dead <> body <> suffix) end')
+        pure (LBlock (dead <> pushCopies direct immediate body <> suffix) end')
   (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
   pure fn {lfnBlocks = bs, lfnVars = vs}

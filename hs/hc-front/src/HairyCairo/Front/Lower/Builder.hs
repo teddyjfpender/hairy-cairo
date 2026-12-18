@@ -41,6 +41,7 @@ data Context = Context
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
+  , constants :: Map (BlockId,Op,[LVar]) LVar
   , cursor :: !Cursor
   }
 
@@ -105,7 +106,7 @@ lowerFn prog f action = do
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] (Cursor entry [] inputs)
+      initial = Context prog f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] Map.empty (Cursor entry [] inputs)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -184,9 +185,22 @@ effect builtins op args tys = do
   pure outs
 
 one :: Op -> [LVar] -> Ty -> Build LVar
-one op args t = do
-  [x] <- invoke op args [t]
-  pure x
+one op@(Op name _) args t = do
+  -- Share immutable literal references only within one basic block.
+  -- Copying is made explicit by the normal ownership pass at each use.
+  let literal = name == "const_as_immediate"
+             || (name == "struct_construct" && t == unit)
+             || (name == "enum_init" && t == bool)
+      emit = do [v] <- invoke op args [t]; pure v
+  if not literal then emit else do
+    Cursor bid _ _ <- gets cursor
+    let key = (bid,op,args)
+    gets (Map.lookup key . constants) >>= \case
+      Just v -> pure v
+      Nothing -> do
+        v <- emit
+        modify' (\s -> s {constants = Map.insert key v (constants s)})
+        pure v
 
 type Alternative = ([Ty], [LVar] -> Build LVar)
 
