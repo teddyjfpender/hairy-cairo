@@ -320,6 +320,10 @@ small interval specializations and 3,675 ordered operand pairs. Both
 releases contain 71 declarations with two interval operands and 12 with
 a fixed-width operand. They occur at 75 additions, 13 subtractions and
 22 multiplications per release.
+The automatic typing check has a narrower domain. Alongside the carry
+and increment cases it now permits exactly the decrement
+`[1, 65535] - [1, 1]`, with output `[0, 65534]`. The proof and controls
+check both endpoint changes, an enlarged subtrahend and swapped operands.
 
 ## Stack materialization
 
@@ -622,7 +626,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 240 changes to Lean over standard
+the unmodified files and submit 242 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

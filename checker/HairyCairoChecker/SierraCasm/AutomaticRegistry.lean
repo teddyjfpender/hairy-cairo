@@ -2,6 +2,7 @@ import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
+import HairyCairoSpec.Refine.AutomaticTrim
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -331,6 +332,27 @@ private def unsignedWidth (p : Sierra) (id : Nat) : Option Nat := do
   guard ((← uniqueType p s!"u{bits}" typeArg []) == id)
   return bits
 
+-- Distinguish the two complements of a u16 endpoint by exact nominal
+-- arguments and by the inferred ordinary domain. Neither admits a wrapper.
+private def interval16 (p : Sierra) (lo hi : Int) (cell : TypedFlow.Cell) : Option Nat := do
+  let n ← uniqueType p "BoundedInt" valueArg [lo,hi]
+  guard (bounded p n false == some cell && propertiesMatch p n)
+  return n
+
+private def endpoint16 (p : Sierra) (d : Decl) (k : Int) :
+    Option (Rule (fun _ => Sierra.boundedTrim k)) := do
+  let word ← uniqueType p "u16" typeArg []
+  guard (d.args.mapM typeArg == some [word] && propertiesMatch p word)
+  if d.generic == "bounded_int_trim_min" then
+    discard <| interval16 p 1 (2^16-1) positive16
+    if h : k = 0 then return h.symm ▸ trimMin16
+    else none
+  else
+    guard (d.generic == "bounded_int_trim_max")
+    discard <| interval16 p 0 (2^16-2) belowMax16
+    if h : k = 2^16-1 then return h.symm ▸ trimMax16
+    else none
+
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .feltBinOp .add => do
@@ -345,7 +367,13 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     discard <| uniqueType p "BoundedInt" valueArg [0, (a + b : Nat)]
     if h : 0 < a + b ∧ a + b < 2^128 then return addCarries a b ha hb h
     else none
-  | .feltBinOp .sub => plain d (fieldName .sub) (binary .sub)
+  | .feltBinOp .sub => do
+    if d.generic != "bounded_int_sub" then return ← plain d (fieldName .sub) (binary .sub)
+    let left ← interval16 p 1 (2^16-1) positive16
+    let one ← interval16 p 1 1 (.positive 1 1 (by decide) false)
+    guard (d.args.mapM typeArg == some [left,one])
+    discard <| interval16 p 0 (2^16-2) belowMax16
+    return decrement16
   | .feltBinOp .mul => plain d (fieldName .mul) (binary .mul)
   | .feltDiv => plain d (fieldName .div) fieldDivision
   | .feltOpConst op k => do
@@ -358,6 +386,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
       ⟨h.1, h.2.1, fun _ => nz⟩
   | .trim k => do
+    if (unaryId d).any (fun id => plainType p id "u16") then return ← endpoint16 p d k
     guard (d.generic == "bounded_int_trim_max" &&
       d.args.mapM typeArg == some [← uniqueType p "u128" typeArg []])
     discard <| uniqueType p "BoundedInt" valueArg [0,2^128-2]
@@ -392,6 +421,11 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
           return TypedFlow.coerce (.word a) (.word b) fun _ hx =>
             Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))
         else none
+      if plainType p dst "u16" then
+        guard ((← uniqueType p "u16" typeArg []) == dst && propertiesMatch p dst)
+        if interval16 p 1 (2^16-1) positive16 == some src then return positiveTo16
+        guard ((← interval16 p 0 (2^16-2) belowMax16) == src)
+        return belowMaxTo16
       if plainType p dst "u128" then
         guard ((← uniqueType p "u128" typeArg []) == dst)
         if let some (.positive 1 hi valid false) := bounded p src false then

@@ -178,6 +178,8 @@ MUTATIONS = [
     (ARITH, "unsigned_membership", "else ⟨0, ((2 ^ bits : Nat) : Int) - 1⟩",
      "else ⟨0, ((2 ^ bits : Nat) : Int)⟩"),
     (ARITH, "signed_membership", "⟨-half, half - 1⟩", "⟨1-half, half - 1⟩"),
+    (ARITH_CHECK, "decrement_iff", "k = ⟨.sub, ⟨1, 2^16-1⟩, ⟨1, 1⟩⟩", "k.op = .sub"),
+    (ARITH_CHECK, "decrement_iff", "k = ⟨.sub, ⟨1, 2^16-1⟩, ⟨1, 1⟩⟩", "k = ⟨.sub, ⟨1, 2^16-2⟩, ⟨1, 1⟩⟩"),
     (ARITH_CHECK, "machineOf_iff", '"u32" => some ⟨false, .u32⟩', '"u32" => some ⟨false, .u64⟩'),
     (ARITH_CHECK, "machineOf_iff", '"i64" => some ⟨true, .u64⟩', '"i64" => some ⟨false, .u64⟩'),
     (ARITH_CHECK, "Machine.encodes", "then .signed w.width.bits else", "then .word w.width.bits else"),

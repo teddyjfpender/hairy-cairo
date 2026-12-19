@@ -94,6 +94,58 @@ private def carryControls (p : V1.Sierra) : IO Unit := do
   require ((Automatic.ruleFor bad trim trimOp).isNone && (Automatic.ruleFor bad add addOp).isNone &&
     (Automatic.ruleFor bad up .passthrough).isNone) "accepted carry exceeding u128"
 
+private def wordControls (p : V1.Sierra) : IO Unit := do
+  let get := fun name => (p.libfuncs.find? (·.2.generic == name)).map Prod.snd
+  let some tmin := get "bounded_int_trim_min" | throw (IO.userError "missing trim_min")
+  let some tmax := get "bounded_int_trim_max" | throw (IO.userError "missing trim_max")
+  let some sub := get "bounded_int_sub" | throw (IO.userError "missing decrement")
+  let some add := get "bounded_int_add" | throw (IO.userError "missing increment")
+  let some [word] := tmin.args.mapM typeArg | throw (IO.userError "missing word")
+  let some [positive,one] := sub.args.mapM typeArg | throw (IO.userError "missing positive interval")
+  let some [below,_] := add.args.mapM typeArg | throw (IO.userError "missing lower interval")
+  let up := fun src => (p.libfuncs.find? fun (_,d) =>
+    d.generic == "upcast" && d.args.mapM typeArg == some [src,word]).map Prod.snd
+  let some pos := up positive | throw (IO.userError "missing positive cast")
+  let some low := up below | throw (IO.userError "missing lower cast")
+  let some mn := Automatic.ruleFor p tmin (.trim 0) | throw (IO.userError "minimum")
+  let some mx := Automatic.ruleFor p tmax (.trim 65535) | throw (IO.userError "maximum")
+  let some plus := Automatic.ruleFor p add (.feltBinOp .add) | throw (IO.userError "addition")
+  let some minus := Automatic.ruleFor p sub (.feltBinOp .sub) | throw (IO.userError "subtraction")
+  let some fromLow := Automatic.ruleFor p low .passthrough | throw (IO.userError "low upcast")
+  let some fromPos := Automatic.ruleFor p pos .passthrough | throw (IO.userError "positive upcast")
+  for n in [:65536] do
+    let x := Felt.ofNat' n
+    require (mn.eval [[x]] == (if n == 0 then (0,[]) else (1,[[x]])) &&
+      mx.eval [[x]] == (if n == 65535 then (0,[]) else (1,[[x]]))) "u16 endpoint selection"
+    let inc := decide (Typed plus.inputs [[x],[1]])
+    let dec := decide (Typed minus.inputs [[x],[1]])
+    require (inc == (n < 65535) && dec == (0 < n) &&
+      decide (Typed fromLow.inputs [[x]]) == inc && decide (Typed fromPos.inputs [[x]]) == dec)
+      "u16 interval membership"
+    if inc then
+      let result := [[Felt.ofNat' (n+1)]]
+      require (plus.eval [[x],[1]] == (0,result) && fromPos.eval result == (0,result)) "u16 increment"
+    if dec then
+      let result := [[Felt.ofNat' (n-1)]]
+      require (minus.eval [[x],[1]] == (0,result) && fromLow.eval result == (0,result)) "u16 decrement"
+  require (!decide (Typed mn.inputs [[65536]]) && !decide (Typed mx.inputs [[65536]]) &&
+      !decide (Typed minus.inputs [[1],[0]]) && !decide (Typed minus.inputs [[1],[2]])) "invalid bounds"
+  require ((Automatic.ruleFor p tmin (.trim 65535)).isNone && (Automatic.ruleFor p tmax (.trim 0)).isNone &&
+    (Automatic.ruleFor p {sub with args := sub.args.reverse} (.feltBinOp .sub)).isNone &&
+    (Automatic.ruleFor p {low with args := low.args ++ low.args} .passthrough).isNone)
+    "incorrect endpoint, order or arity"
+  let edit := fun id vals => {p with types := p.types.map fun (i,d) =>
+    (i,if i == id then {d with args := vals.map value} else d)}
+  let wrongPos := edit positive [1,65536]
+  let wrongLow := edit below [0,65535]
+  require ((Automatic.ruleFor wrongPos tmin (.trim 0)).isNone &&
+    (Automatic.ruleFor wrongPos pos .passthrough).isNone &&
+    (Automatic.ruleFor wrongLow tmax (.trim 65535)).isNone &&
+    (Automatic.ruleFor wrongLow low .passthrough).isNone) "changed result intervals"
+  for q in [wrongPos,wrongLow,edit one [1,2],
+      {p with declared := (positive,[true,false,false,false]) :: p.declared.filter (·.1 != positive)}] do
+    require (Automatic.ruleFor q sub (.feltBinOp .sub)).isNone "incorrect decrement domain or permissions"
+
 private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) : IO (List Value) := do
   let x := 2^32-1
   let y := 2^64-1
@@ -132,6 +184,19 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       check [[x],[y],[w]] 15 (some (qr x 7 + qr y 1000003 + qr w (2^64-5)))
       check [[1],[2],[3]] 15 (some 6)
       pure [[0],[0],[0]]
+    | "small_checks" => do
+      wordControls p
+      for (a,b,c,d) in [(60000,210,7,7),(712,59,0,255),(0,0,1,1),(1,0,1,1),
+          (65535,1,1,1),(65534,1,1,1),(0,1,1,2),(65535,0,1,2),(65535,1,1,2),(0,0,1,2)] do
+        let expected := if c == d then
+            if a+b == 0 || a+b ≥ 65536 then none else some (a+b-1)
+          else if a < b || a-b == 65535 then none else some (a-b+1)
+        check [[a],[b],[c],[d]] 1 expected
+      for (i,x) in [(1,65536),(2,65536),(3,256),(4,256)] do
+        let bad := [[11],[1],[1],[1],[1]].set i [Felt.ofNat' x]
+        let .error why := AutomaticOutcome.evaluate p md f bad | throw (IO.userError "admitted bad width")
+        require (why.endsWith "outside semantic domain") why
+      pure [[0],[0],[0],[0]]
     | "tuple_struct" => do
       let bound : Int := 2^63
       let points : List (Int × Int × Int × Int) :=
@@ -188,10 +253,12 @@ private def selectors (p : V1.Sierra) (md : Meta) (f main : SFunc)
   let [_,child] := f.rets | throw (IO.userError "missing open result")
   let [_,parent] := main.rets | throw (IO.userError "missing caller result")
   let boolTag := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
-  let [(bit,_)] := p.types.filter fun (_,d) => d.generic == "Enum" && Automatic.userId d == some boolTag
-    | throw (IO.userError "missing Boolean type")
+  let bits := p.types.filter fun (_,d) => d.generic == "Enum" && Automatic.userId d == some boolTag
   let indices := fun id => (List.range p.stmts.size).filter fun i => selectorOne p md i == some id
-  require (child != bit && parent != bit && indices bit == truth) "Boolean selector misclassified"
+  if truth.isEmpty then require bits.isEmpty "unexpected Boolean type"
+  else
+    let [(bit,_)] := bits | throw (IO.userError "missing Boolean type")
+    require (child != bit && parent != bit && indices bit == truth) "Boolean selector misclassified"
   require (indices child == errors) "incorrect nominal error arm sites"
   unless propagated.isEmpty do
     require (child != parent && indices parent == propagated) "incorrect caller error propagation"
@@ -311,6 +378,13 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
     refuse (change (i+1) (.ret [])) "missing success continuation"
     let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson parent)])]]}
     refuse {p with libfuncs := (lf,forged) :: p.libfuncs.filter (·.1 != lf)} "wrong nominal enum"
+    if let some (.drop,_,_) := sourceAt p md (j+1) then
+      let some (.invoke dropId [saved] br) := p.stmts[j+1]? | throw (IO.userError "saved tuple drop")
+      let some (other,_) := p.libfuncs.find? (fun (id,d) => id != dropId && d.generic == "drop")
+        | throw (IO.userError "alternate drop")
+      refuse (change (j+1) (.invoke dropId [bad] br)) "dropped error payload"
+      refuse (change (j+1) (.invoke dropId [r] br)) "dropped range pointer"
+      refuse (change (j+1) (.invoke other [saved] br)) "wrong nominal saved value"
     let mut reached := false
     for n in [j:first.entry] do
       refuse (change n (.ret [])) s!"altered nested error statement {n}"
@@ -365,12 +439,16 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
     let resources ← IO.ofExcept (obs.getObjVal? "resources" >>= (·.getObjVal? "builtins"))
     let count ← IO.ofExcept (resources.getObjValAs? Nat "range_check_builtin")
-    require (values.length == (if name == "wide_mul" then 2 else 1)) "observed result width"
+    require (values.length == (if name == "wide_mul" || name == "small_checks" then 2 else 1)) "observed result width"
     let words ← values.mapM fun word => do
       let some n := word.toNat? | throw (IO.userError "invalid observation")
       require (n < 2^128 && toString n == word) "noncanonical observation"
       pure (Felt.ofNat' n)
     sample p md main [[0]] (.success [[Felt.ofNat' count], 0 :: List.replicate (2-words.length) 0 ++ words])
+  if name == "small_checks" then
+    selectors p md f main [] [28,45] [83,88]
+    nestedControls p md c cert f main 2 60000 65535 1
+    nestedControls p md c cert f main 2 712 1 2
   if name == "u128_math" then selectors p md f main [11] [62,72] []
   if name == "tuple_struct" then
     selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]

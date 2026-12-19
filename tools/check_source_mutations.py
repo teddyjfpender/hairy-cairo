@@ -4,6 +4,8 @@ Every mutation must fail a specified theorem or independent executable guard.
 No files in spec/ or checker/ are changed. Unrelated errors never count.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -33,6 +35,7 @@ CALLER = TRANSLATION.with_name("CallerLaw.lean")
 WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
+TRIM = BASE / "Refine/AutomaticTrim.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -79,6 +82,7 @@ open HairyCairoSpec.Source.Addition
     WIDE: "",
     OUTCOME: "",
     OUTCOME_MATCH: "",
+    TRIM: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -130,6 +134,15 @@ MUTANTS = [
      "| .constants => Constants.model .cairo219"),
     (METERED, "Kind.specification_iff", "| .constants => Constants.result",
      "| .constants => fun _ => [[0, 0]]"),
+    (TRIM, "trimEndpoint", "0).val = endpoint then (0,[])", "0).val = endpoint then (1,[])"),
+    (TRIM, "trimEndpoint", "outputs := [[], [scalar out]]", "outputs := [[scalar out], []]"),
+    (TRIM, "trimMax16", ".carry (2^16-2)", ".carry (2^16-3)"),
+    (TRIM, "trimMin16", ".positive 1 (2^16-1)", ".positive 2 (2^16-1)"),
+    (TRIM, "decrement16", "0 - part (vs[1]?.getD [])", "0 + part (vs[1]?.getD [])"),
+    (TRIM, "decrement16", "[scalar positive16, scalar", "[scalar belowMax16, scalar"),
+    (TRIM, "positiveTo16", "coerce positive16 (.word 16)", "coerce positive16 (.word 8)"),
+    (TRIM, "belowMaxTo16", "coerce belowMax16 (.word 16)", "coerce belowMax16 (.word 8)"),
+    (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
     (OUTCOME_MATCH, "FailurePath.wrap", "Total P H i (V.set bad [p,p+1])", "Total P H i (V.set bad [p,p+2])"),
@@ -269,7 +282,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
+PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
+          "FailurePath.dropSaved", "ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
           "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
@@ -303,6 +317,9 @@ def trial(path, original, obligation, before, after):
 
 
 def main():
+    jobs = int(os.environ.get("HC_CHECK_JOBS", "1"))
+    if jobs < 1:
+        raise ValueError("HC_CHECK_JOBS must be positive")
     for path, allowed in INDEPENDENT.items():
         imports = "".join(f"import HairyCairoSpec.{name}\n" for name in allowed)
         if dependencies((ROOT / path).read_text()) != dependencies(imports):
@@ -313,8 +330,14 @@ def main():
         baseline = compile_lean(path, text)
         if baseline.returncode:
             raise ValueError(f"{path} failed before mutation\n{baseline.stdout[:1000]}")
-    for path, obligation, before, after in MUTANTS:
+    def check_trial(row):
+        path, obligation, before, after = row
         trial(path, sources[path], obligation, before, after)
+
+    # Each independent edit runs against the unmodified, checked source.
+    # Consume every result, including exceptions raised in a worker.
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(check_trial, MUTANTS))
     print(f"Source, machine, ABI and resource guards rejected {len(MUTANTS)} mutations")
 
 

@@ -69,9 +69,11 @@ private def resolved (p : V1.Sierra) (d : V1.Decl) : IO Signature := do
     0 < l.hi && 0 < r.hi && l.hi + r.hi < 2^128
   let increment := direct && d.generic == "bounded_int_add" && l.lo == 0 && 0 < l.hi &&
     r.lo == 1 && r.hi == 1 && l.hi + 1 < 2^128
+  let decrement := direct && d.generic == "bounded_int_sub" && l.lo == 1 && l.hi == 65535 &&
+    r.lo == 1 && r.hi == 1
   let typed := (V1.Automatic.ruleFor p d (impl s.rule.op)).isSome
-  require "automatic addition subset" (automatic p d s.rule == typed &&
-    (typed == carries || increment))
+  require "automatic addition and decrement subset" (automatic p d s.rule == typed &&
+    typed == (carries || increment || decrement))
   return s
 
 private def points (i : Interval) : List Int :=
@@ -151,6 +153,11 @@ private def invalid : IO Unit := do
       ("bounded_int_add", Interval.mk (-1) (-1), Interval.mk 0 (prime-1), Interval.mk (-1) (prime-2)),
       ("bounded_int_sub", ⟨1-prime, 0⟩, ⟨-1, -1⟩, ⟨2-prime, 1⟩),
       ("bounded_int_mul", ⟨1-prime, -1⟩, ⟨-1, -1⟩, ⟨1, prime-1⟩),
+      ("bounded_int_sub", ⟨1, 65535⟩, ⟨1, 1⟩, ⟨0, 65534⟩),
+      ("bounded_int_sub", ⟨1, 65534⟩, ⟨1, 1⟩, ⟨0, 65533⟩),
+      ("bounded_int_sub", ⟨1, 65536⟩, ⟨1, 1⟩, ⟨0, 65535⟩),
+      ("bounded_int_sub", ⟨1, 65535⟩, ⟨1, 2⟩, ⟨-1, 65534⟩),
+      ("bounded_int_sub", ⟨1, 1⟩, ⟨1, 65535⟩, ⟨-65534, 0⟩),
       ("bounded_int_add", ⟨0, 2^128-2⟩, ⟨0, 1⟩, ⟨0, 2^128-1⟩),
       ("bounded_int_add", ⟨0, 2^128-2⟩, ⟨1, 1⟩, ⟨1, 2^128-1⟩),
       ("bounded_int_add", ⟨0, 2^128-1⟩, ⟨0, 1⟩, ⟨0, 2^128⟩),
