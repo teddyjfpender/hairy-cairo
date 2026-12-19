@@ -16,7 +16,7 @@ from check_math_mutations import ERROR, compile_lean, dependencies, include_brid
 BASE = Path("spec/HairyCairoSpec")
 CORE = BASE / "Source/Closed.lean"
 ADDITION = BASE / "Source/Addition.lean"
-MACHINE = Path("tools/CompiledAdd.lean")
+MACHINE = Path("checker/HairyCairoChecker/Source/CompiledAdd.lean")
 FIELD = BASE / "Source/FieldMix.lean"
 MIX = Path("checker/HairyCairoChecker/Source/CompiledField.lean")
 FINITE = BASE / "Source/FiniteSource.lean"

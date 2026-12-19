@@ -5,6 +5,7 @@ import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Source.AddTranslation
 import HairyCairoChecker.Source.Equality
 import HairyCairoChecker.Source.Metered
 import HairyCairoChecker.Source.Translation

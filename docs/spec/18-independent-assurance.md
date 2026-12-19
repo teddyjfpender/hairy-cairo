@@ -67,7 +67,7 @@ record those limits.
 | `sierra-casm-typed` | A total, unique, typed Sierra return for all admissible inputs to every function, and matching stacks for admissible returning machine runs | An actual machine execution, input admissibility at use, and any earlier stages |
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
-| [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
+| [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Audited proofs for fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Audited proof invoked by the coverage driver. One layout without hints, builtins or gas operations. |
 | [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
 | [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
@@ -223,13 +223,13 @@ The input type contains **every pair of operands** below the word modulus
 the value and the Boolean. The observable ABI also returns the implicit
 range-check pointer, advanced from 128 to 129.
 
-1. The [harness](../../tools/check_compiled_add.lean) checks the source
+1. The [translation checker](../../checker/HairyCairoChecker/Source/AddTranslation.lean) checks the source
    bytes, profile, entry, allowed operations, nominal tuple and Boolean,
    argument domains, return grouping and complete typed backend evidence.
    For native output it validates the placed LIR and uses the Sierra value
    returned by that check. A different source, detached Sierra or changed
    profile cannot supply a proof for the pair.
-2. The [machine construction](../../tools/CompiledAdd.lean) checks the
+2. The [machine construction](../../checker/HairyCairoChecker/Source/CompiledAdd.lean) checks the
    complete bytecode and annotation layout, builds a memory image for
    arbitrary bounded operands and proves the instruction path to each
    return. It handles the distinct stack layout at 128 bits. Every live
@@ -254,11 +254,11 @@ execution checks all 262,144 input and artifact combinations at 8 bits.
 The external [cairo-vm-lean comparison](cairo-vm-lean.md#range-check-builtin)
 is a separate test on selected inputs.
 
-The source model and ABI checks are in the audited packages. The two
-Lean test files above are freshly elaborated and audit dependencies of
-their main theorems and checking functions. They are outside the installed
-`hc-check` binary. Their `hc-test/source-add/v1` reports are experimental
-test results with `production: false`. The proof assumes the stated meaning
+The source model, ABI, machine construction and translation proofs are
+in the audited packages. They instantiate the same [preservation
+theorem](../../checker/HairyCairoChecker/Source/ProgramProof.lean) as the metered
+programs. The [test driver](../../tools/check_compiled_add.lean) emits
+experimental `hc-test/source-add/v1` reports with `production: false`. The proof assumes the stated meaning
 of the imported trait. It does not check general Cairo elaboration, any
 other source text, metering, arbitrary hint implementations, other code
 layouts or equivalence with an external VM.

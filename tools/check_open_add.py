@@ -261,18 +261,13 @@ def exhaustive(directories):
 
 
 def symbolic(args, root, programs):
-    """Elaborate the VM construction from source. Check both products on the entire domain."""
+    """Import the audited VM construction. Check both products on the entire domain."""
     tools = Path(__file__).resolve().parent
     lean = [os.environ.get("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
             "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
-    with tempfile.TemporaryDirectory(prefix="hc-add-proof-") as folder:
-        # Never import an object supplied by the artifact or an earlier test run.
-        env = dict(os.environ, LEAN_PATH=folder)
-        run(*lean, "-R", tools, "-o", Path(folder) / "CompiledAdd.olean", tools / "CompiledAdd.lean",
-            cwd="checker", env=env)
-        raw = run(*lean, "--run", tools / "check_compiled_add.lean", root.resolve(),
-                  "both" if args.oracle else "native", "both" if args.legacy_oracle else "native",
-                  cwd="checker", env=env)
+    raw = run(*lean, "--run", tools / "check_compiled_add.lean", root.resolve(),
+              "both" if args.oracle else "native", "both" if args.legacy_oracle else "native",
+              cwd="checker")
     reports = json.loads(raw)
     require(len(reports) == len(programs), "missing symbolic translations")
     expected = {}

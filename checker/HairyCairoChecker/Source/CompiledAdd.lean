@@ -7,7 +7,7 @@ Here they reference the incoming stack, jump to the real epilogue, and
 run at address one in the entire parsed image, through the final RET.
 -/
 
-namespace CompiledAdd
+namespace HairyCairoChecker.Source.CompiledAdd
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1
@@ -417,4 +417,4 @@ theorem execution (ok : ValidLayout p c cert r f n wide)
     (Automatic.check_evaluated_sound accepted evaluated machine).1, body.ret,
     body.savedFrame, body.savedPc, body.last⟩
 
-end CompiledAdd
+end HairyCairoChecker.Source.CompiledAdd
