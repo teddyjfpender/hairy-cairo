@@ -8,6 +8,18 @@ def version := "hc-math/felt252/v1"
 /-- The mathematical modulus, independent of the VM representation. -/
 def modulus : Nat := 2^251 + 17 * 2^192 + 1
 
+/-- Sierra immediate operands are signed integers of unbounded magnitude.
+Euclidean remainder keeps the representative canonical even for negative operands. -/
+def literal (k : Int) : Nat := (k % (modulus : Int)).toNat
+
+theorem literal_lt (k : Int) : literal k < modulus :=
+  (Int.toNat_lt (Int.emod_nonneg k (by decide : (modulus : Int) ≠ 0))).mpr
+    (Int.emod_lt_of_pos k (by decide))
+
+theorem literal_zero {k : Int} : literal k = 0 ↔ (modulus : Int) ∣ k := by
+  rw [literal, Int.toNat_eq_zero, Int.dvd_iff_emod_eq_zero]
+  exact ⟨fun h => Int.le_antisymm h (Int.emod_nonneg k (by decide)), Int.le_of_eq⟩
+
 /-- Total binary operations on field elements. -/
 inductive Op where
   /-- Sum. -/

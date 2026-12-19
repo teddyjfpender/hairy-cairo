@@ -23,9 +23,18 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (FIELD, "literal_zero", "(modulus : Int) ∣ k", "(modulus : Int) ∣ (k + 1)"),
+    (FIELD, "constant_eq", "(k % (modulus : Int)).toNat", "k.toNat % modulus"),
+    (FIELD_BRIDGE, "immediate_exact", ".sub => answer .sub x y", ".sub => answer .sub y x"),
+    (CHECK, "evaluate", "if safe : op = .div → MathField.constant n ≠ 0", "if safe : op = .div → n ≠ 0"),
+    (CHECK, "resolve_immediate", "immediateOps.map fun op => .immediate op n",
+     "immediateOps.map fun op => .immediate op (n + 1)"),
+    (CHECK, "resolve_immediate", '"felt252_div_const"', '"felt252_mul_const"'),
+    (PROOFS / "Scalar.lean", "immediate_constructed", "Step (frame (immediateCode k) x 0 q)",
+     "Step (frame (immediateCode (k + 1)) x 0 q)"),
     (FIELD, "divide_iff", "if x < modulus ∧ 0 < y", "if x < modulus ∧ 0 ≤ y"),
     (FIELD, "reconstruct", "x * Nat.powMod y", "(x + 1) * Nat.powMod y"),
-    (FIELD_BRIDGE, "division_exact", "⟨0, [[quotient x y]]⟩", "⟨1, [[quotient x y]]⟩"),
+    (FIELD_BRIDGE, "division_exact", "Exact felt252Div [[x], [y]] ⟨0", "Exact felt252Div [[x], [y]] ⟨1"),
     (BRIDGE, "zero_exact", "if equalNat x.val 0 then ⟨0, []⟩", "if equalNat x.val 0 then ⟨1, []⟩"),
     (CHECK, "evaluate", "if nz : y ≠ 0 then", "if nz : y = 0 then"),
     (RULES, "fieldDivision", "binaryRule .field .nonzero [[scalar .field]]",
@@ -78,7 +87,7 @@ MUTATIONS = [
     (SIGNED_BRIDGE, "eq_exact", "if asInt x = asInt y then 1 else 0", "if asInt x = asInt y then 0 else 1"),
     (CHECK, "resolve_of_mem", "13 + (ctx.code ()).getD 14 0", "13 + (ctx.code ()).getD 13 0"),
     (CHECK, "resolve_of_mem", '"overflowing_sub_impl"', '"overflowing_add_impl"'),
-    (CHECK, "resolve_sound", "d.args.isEmpty &&", "true &&"),
+    (CHECK, "resolve_sound", "(candidates d.args).find?", "(candidates []).find?"),
     (CHECK, "check_iff", "if rules = k.rules then", "if rules ≠ k.rules then"),
     (CHECK, "resolve_of_mem", '"u128s_from_felt252"', '"u128_from_felt252"'),
     (PROOFS / "Signed.lean", "intDiff_eq_sub", "else .binOp .add (tmp 1) (.imm L)",

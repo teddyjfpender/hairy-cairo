@@ -1,6 +1,6 @@
 import HairyCairoSpec.Math.Field
 import HairyCairoSpec.Refine.MathUnsigned
-import HairyCairoSpec.Refine.Libfuncs.Arith
+import HairyCairoSpec.Refine.Libfuncs.Scalar
 
 namespace HairyCairoSpec.Refine.MathField
 
@@ -66,5 +66,29 @@ theorem divide_iff (x y q : Nat) :
 theorem division_exact (x y : Felt) (nz : y ≠ 0) :
     Exact felt252Div [[x], [y]] ⟨0, [[quotient x y]]⟩ :=
   ⟨⟨x, y, rfl, nz⟩, Nat.zero_lt_one, ⟨rfl, x, y, _, rfl, rfl, reconstruct x y nz⟩, felt252Div_det⟩
+
+/-- Embed the independently normalized integer into one cell. -/
+def constant (k : Int) : Felt :=
+  ⟨literal k, literal_lt k⟩
+
+theorem constant_eq (k : Int) : constant k = Felt.ofInt k := Fin.ext (Felt.val_ofInt k).symm
+
+/-- Specialization fixes the right operand, preserving the order of subtraction and division. -/
+def immediate (op : CellOp) (x y : Felt) : Answer := match op with
+  | .add => answer .add x y
+  | .sub => answer .sub x y
+  | .mul => answer .mul x y
+  | .div => ⟨0, [[quotient x y]]⟩
+
+theorem immediate_exact (op : CellOp) (k : Int) (x : Felt) (safe : op = .div → constant k ≠ 0) :
+    Exact (feltOpConst op k) [[x]] (immediate op x (constant k)) := by
+  rw [constant_eq] at safe ⊢
+  have specialize {s : LibfuncSem} {a : Answer} (h : Exact s [[x], [Felt.ofInt k]] a) :
+      Exact (s.atConst k) [[x]] a := ⟨h.typed, h.declared, h.valid, LibfuncSem.atConst_det h.det k⟩
+  cases op with
+  | add => exact specialize (binary_exact .add x _)
+  | sub => exact specialize (binary_exact .sub x _)
+  | mul => exact specialize (binary_exact .mul x _)
+  | div => exact specialize (division_exact x _ (safe rfl))
 
 end HairyCairoSpec.Refine.MathField

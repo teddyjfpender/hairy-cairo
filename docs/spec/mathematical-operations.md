@@ -1,22 +1,22 @@
 # Independent integer and field arithmetic
 
 The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers) and
-[`hc-math/felt252/v1`](#field-arithmetic) cover **83 of the 288 generic Sierra IDs** in the pinned
+[`hc-math/felt252/v1`](#field-arithmetic) cover **87 of the 288 generic Sierra IDs** in the pinned
 [Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed and
-five field IDs each have an exact Sierra result, conditional CASM soundness
+nine field IDs each have an exact Sierra result, conditional CASM soundness
 and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
 once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 83 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 87 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 202 |
+| Local families without this mathematical bridge | 198 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation. The
-205 IDs outside these rules can have other proofs, including existing
+201 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -99,6 +99,10 @@ of two branches.
 | `felt252_mul` | `(x × y) % p` |
 | `felt252_div` | For `y ≠ 0`, the unique `q < p` with `(q × y) % p = x` |
 | `felt252_is_zero` | Branch 0 with no data if `x = 0`, branch 1 with the unchanged nonzero cell otherwise |
+| `felt252_add_const<k>` | `(x + k) % p` |
+| `felt252_sub_const<k>` | `(x − k) % p` |
+| `felt252_mul_const<k>` | `(x × k) % p` |
+| `felt252_div_const<k>` | For `p ∤ k`, the unique `q < p` with `(q × k) % p = x` |
 
 The [field bridge](../../spec/HairyCairoSpec/Refine/MathField.lean)
 uses the bound on each result to encode it directly. `TypedFlow.binary`
@@ -114,8 +118,25 @@ For example, every quotient satisfies the multiplication equation at
 `TypedFlow.fieldDivision` requires a nonzero second operand. The
 [zero test](../../spec/HairyCairoSpec/Refine/MathUnsigned.lean) uses
 the existing independent natural equality test and `zero_exact`.
-Immediate forms specialize the typed rules and remain outside the five
-declarations counted here.
+
+An immediate declaration has one signed integer `k` and one runtime field
+input `x`. Its generic argument uses a sign and little-endian limbs in
+`[0, 2^32)`. A nonzero magnitude needs a nonzero high limb and sign ±1.
+Zero uses sign 0 and an empty magnitude. The parser checks these constraints
+before normalization. The four Sierra specializations impose no fixed
+magnitude limit on `k`. `literal_lt` proves that Euclidean reduction of any
+signed integer lies in `[0, p)`. `literal_zero` proves the result is zero
+exactly for multiples of `p`. `immediate_exact` specializes the binary proofs
+at this representative, including the nonzero premise for division.
+
+The upstream specializers differ for immediate division. At
+[Cairo 2.19.6](https://github.com/starkware-libs/cairo/blob/v2.19.6/crates/cairo-lang-sierra/src/extensions/modules/felt252.rs#L180-L215)
+they check the signed integer against zero. At
+[Cairo 2.22.0](https://github.com/starkware-libs/cairo/blob/v2.22.0/crates/cairo-lang-sierra/src/extensions/modules/felt252.rs#L182-L217)
+they check divisibility by the field modulus. The mathematical checker
+requires a nonzero residue on both profiles, so it rejects constants
+`0`, `p`, `−p` and every other multiple of `p`. This comparison concerns
+Sierra specialization only.
 
 ## What the checker establishes
 
@@ -125,26 +146,33 @@ a list of inputs and a proposed answer. It operates on canonical field
 cells. Callers decoding raw integers must check the external encoding
 before any field reduction. The inputs to this API are already decoded.
 
-1. `resolve` requires an exact name, empty generic arguments and agreement
-   with the implementation selected by the real registry. `resolve_of_mem`
-   verifies resolution for every listed row and arbitrary program and
-   layout context. `inventory_unique` excludes duplicate names. The checker
-   derives the integer or field rule version from the declaration and
+1. `resolve` requires an exact name, matching generic arguments and agreement
+   with the implementation selected by the real registry. For arbitrary
+   programs and layouts, `resolve_of_mem` covers 83 declarations without
+   generic arguments. `resolve_immediate` covers four families with one
+   decoded signed integer and binds its raw value to the selected
+   implementation. The coverage driver checks all 87 names for duplicates.
+   The checker derives the integer or field rule version from the declaration and
    rejects any mismatch, including substitution of a signed rule for an
    unsigned rule.
 2. `Domain` checks each input width, including equality, zero and square
    root where implementations are shared. `check_total` supplies an answer
-   for every admissible tuple. `check_iff` gives the exact condition for
+   for every admissible tuple of a declaration without generic arguments. The
+   `immediate_proved` theorem in the controls establishes acceptance of
+   the precise answer for every valid immediate and rejects every answer
+   for a forbidden divisor. `check_iff` gives the exact condition for
    acceptance, including the version, resolution, domain and Sierra result.
    Unknown operations, invalid shapes and zero divisors fail closed.
 3. `agreement` shows that two independently accepted proposals coincide.
    `agrees` relates predictions to successful ordinary Sierra interpreter
    steps. A missing answer cannot pass the check.
-4. `builds` exhibits a registry build on distinct frame cells for each
-   listed ID. `standalone_selected` supplies the actual assembled words
+4. For declarations without generic arguments, `builds` exhibits a registry
+   build on distinct frame cells. `standalone_selected` supplies the actual assembled words
    and output references to registry dispatch and proves that the selected
    implementation is exactly the one which built the fragment. This includes
    the second signed jump, whose relative displacement lives at word 14.
+   For immediate operations `immediate_proved` verifies selection in
+   every context, including the one derived from the assembled words.
    `check_casm` quantifies over every matching build and every
    exiting VM run satisfying `Compiled.Setting`. It fixes the mathematical
    branch and outputs, including the range-check pointer. The conclusion
@@ -155,8 +183,10 @@ before any field reduction. The inputs to this API are already decoded.
 5. `check_realized` constructs a matching local execution for every
    accepted tuple satisfying `Placed`. `complete_at_frame` supplies both a
    checked answer and a run from the operand domain and placement alone.
-   `frame_inhabited` proves each row has an admissible example, so an
-   empty domain cannot satisfy the coverage check. The memory, exit
+   For declarations without generic arguments, `frame_inhabited` excludes
+   empty domains.
+   Each immediate row also requires a concrete decodable nonzero literal
+   and a standalone run for every admitted literal and input. The memory, exit
    registers and step count satisfy `Setting` and the exact `Outcome`
    for every runtime limit in these primitive semantics.
 
@@ -193,13 +223,15 @@ the declared types of the variables.
 ## The two standalone layouts
 
 Both layouts start at PC 0. The first external target is 1000. Signed
-overflow uses 2000 for the second external target. The 38
+overflow uses 2000 for the second external target. The 42
 operations without range checks start at AP 12 and FP 10. Equality writes
 a subtraction witness and decodes two or three instructions. A zero test
 takes one instruction. The division witness puts the quotient at AP 12,
 executes the multiplication assertion against the original input cells
-and exits at PC 1 with AP 13. Widening products, embeddings, field addition,
-subtraction and multiplication use deferred output references with zero
+and exits at PC 1 with AP 13. For immediate division the VM reads the
+signed divisor at PC 1 and exits at PC 2 with AP 13. Widening products,
+embeddings, field addition, subtraction and multiplication, including
+their immediate forms, use deferred output references with zero
 local instructions. The output proof evaluates the references in the original
 frame. `equality_natural` also starts from bounded naturals and proves
 acceptance and execution after field encoding.
@@ -251,17 +283,25 @@ python3 -I tools/check_math_mutations.py
 [The Lean controls](../../tools/check_math.lean) compare the proof-carrying
 inventory with an independently pinned list of literal IDs. They exercise
 all 65,536 ordered u8 pairs for addition, subtraction, equality, product
-splitting and division. They compare 4,429 boundary cases (2,114 unsigned,
-2,059 signed and 256 field) against executable Sierra steps and resolve
-four real declarations from the `u32_math` fixture. Negative cases include malformed inputs,
+splitting and division. They compare 5,189 boundary cases (2,114 unsigned,
+2,059 signed and 1,016 field) against executable Sierra steps. They resolve
+four real declarations from `u32_math` and seven immediate declarations
+from `int_consts`, also replaying the latter on the 2.22.0 corpus when
+that generated fixture is present. Negative cases include malformed inputs,
 changed pointer advances, changed branch or data cells, and identical
 wrong carry proposals from two hypothetical producers.
 
 The [typed field controls](../../tools/check_automatic.lean) check 68
 combinations of declaration, operator and immediate argument. The math
 controls also check the selected typed rule on every field replay. The
-new cases cover 56 divisions, eight zero tests and separate refusals for
-each zero denominator, including zero divided by zero.
+field cases include 56 ordinary divisions, eight zero tests and separate
+refusals for each zero denominator. The 760 accepted immediate cases
+compare against signed integer congruences on the original literal, up
+to magnitude `2^256 + 5`. The controls also require 40 refusals at the
+five divisors `0`, `±p` and `±2p`. They reject malformed signs and limbs
+and require the typed checker to reject another integer with the same
+residue. A separate proof checks the raw argument count and value of
+every successfully resolved declaration.
 
 [The signed controls](../../tools/check_signed_math.lean) compare the
 centered formula with independently constructed piecewise answers for
@@ -281,7 +321,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 66 changes to Lean over standard
+the unmodified files and submit 73 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,
@@ -292,7 +332,10 @@ overflow branches. Field trials change the modulus, replace modular
 subtraction with saturating subtraction, substitute another operator
 and make the typed evaluator read the second operand twice. Other trials
 remove a nonzero premise, change the asserted quotient cell and exchange
-the zero-test targets.
+the zero-test targets. Immediate trials change the divisibility law,
+truncate negative literals, reverse the subtraction operands, weaken the
+division domain, alter the decoded argument, rename an operation and
+substitute a different immediate in instruction memory.
 For changes to signed and field formulas the controls recompile the
 Sierra bridge against the edited definitions in the same Lean input.
 The checks do not edit the checkout. They test

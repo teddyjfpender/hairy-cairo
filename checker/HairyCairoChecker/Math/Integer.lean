@@ -96,18 +96,20 @@ inductive Primitive where
   | fieldDiv
   /-- The nonzero branch returns the unchanged field value. -/
   | fieldZero
+  /-- A unary field operation whose right operand is the raw signed declaration argument. -/
+  | immediate (op : CellOp) (literal : Int)
   deriving Repr, DecidableEq
 
 /-- Disjoint versioned rule sets share the same evidence and execution checks. -/
 def Primitive.signed : Primitive → Bool
-  | .field _ | .fieldDiv | .fieldZero => false
+  | .field _ | .fieldDiv | .fieldZero | .immediate .. => false
   | .mk _ op => match op with
     | .overflow _ | .diff | .signedEq | .signedMul | .signedTo | .signedFrom => true
     | _ => false
 
 /-- The rule version is checked independently for each declaration. -/
 def Primitive.rules (k : Primitive) := match k with
-  | .field _ | .fieldDiv | .fieldZero => Math.Field.version
+  | .field _ | .fieldDiv | .fieldZero | .immediate .. => Math.Field.version
   | .mk .. => if k.signed then Math.Signed.version else version
 
 /-- Exact generic identifier including the width when applicable. -/
@@ -117,6 +119,11 @@ def Primitive.name (k : Primitive) : String := match k with
   | .field .mul => "felt252_mul"
   | .fieldDiv => "felt252_div"
   | .fieldZero => "felt252_is_zero"
+  | .immediate op _ => match op with
+    | .add => "felt252_add_const"
+    | .sub => "felt252_sub_const"
+    | .mul => "felt252_mul_const"
+    | .div => "felt252_div_const"
   | .mk .u128 .fromField => "u128s_from_felt252"
   | .mk w op => (if k.signed then "i" else "u") ++ s!"{w.bits}_" ++ match op with
     | .overflow sub => if sub then "overflowing_sub_impl" else "overflowing_add_impl"
@@ -126,7 +133,7 @@ def Primitive.name (k : Primitive) : String := match k with
     | .div => "safe_divmod" | .sqrt => "sqrt"
     | .toField | .signedTo => "to_felt252" | .fromField | .signedFrom => "try_from_felt252"
 
-/-- The only checked concrete operations. No wildcard matching on generic names. -/
+/-- Reviewed operations without generic arguments. -/
 def inventory : List Primitive :=
   [.field .add, .field .sub, .field .mul, .fieldDiv, .fieldZero] ++
   [Width.u8, .u16, .u32, .u64, .u128].flatMap fun w =>
@@ -144,6 +151,7 @@ def Primitive.implAt (k : Primitive) (high : Int) : Impl :=
   | .field op => .feltBinOp (MathField.cell op)
   | .fieldDiv => .feltDiv
   | .fieldZero => .feltIsZero
+  | .immediate op n => .feltOpConst op n
   | .mk w op => match op with
     | .add => if w = .u128 then .u128Add else .smallAdd w.bound
     | .sub => .sub w.bound
@@ -165,7 +173,7 @@ abbrev Primitive.impl (k : Primitive) := k.implAt 2000
 private theorem Primitive.direct (k : Primitive) (high : Int) :
     (k.implAt high).helper = none ∧ (k.implAt high).account = none ∧ (k.implAt high).sem = k.impl.sem := by
   cases k with
-  | field _ | fieldDiv | fieldZero => exact ⟨rfl, rfl, rfl⟩
+  | field _ | fieldDiv | fieldZero | immediate _ _ => exact ⟨rfl, rfl, rfl⟩
   | mk w op => cases op <;> cases w <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- Shape, width, and nonzero requirements. The pointer here is a Sierra
@@ -217,6 +225,9 @@ inductive Domain : Primitive → List Value → Prop where
   | fieldDiv {x y : Felt} (nz : y ≠ 0) : Domain .fieldDiv [[x], [y]]
   /-- Zero testing accepts every single field element. -/
   | fieldZero {x : Felt} : Domain .fieldZero [[x]]
+  /-- For division the literal must be nonzero after normalization. -/
+  | immediate {op : CellOp} {n : Int} {x : Felt} (safe : op = .div → MathField.constant n ≠ 0) :
+      Domain (.immediate op n) [[x]]
 
 /-- The predicted answer and proofs for all heaps and runtime limits. -/
 structure Evaluation (k : Primitive) (xs : List Value) where
@@ -311,6 +322,11 @@ def evaluate : (k : Primitive) → (xs : List Value) → Option (Evaluation k xs
       some ⟨⟨0, [[MathField.quotient x y]]⟩, .fieldDiv nz, fun _ => MathField.division_exact x y nz⟩
     else none
   | .fieldZero, [[x]] => some ⟨isZero x, .fieldZero, fun _ => zero_exact⟩
+  | .immediate op n, [[x]] =>
+    if safe : op = .div → MathField.constant n ≠ 0 then
+      some ⟨MathField.immediate op x (MathField.constant n), .immediate safe,
+        fun _ => MathField.immediate_exact op n x safe⟩
+    else none
   | _, _ => none
 
 variable {k : Primitive} {xs : List Value} {a : Answer}
@@ -366,8 +382,18 @@ theorem casm {high T : Int} {ins : List RefExpr} {c : Compiled}
   obtain ⟨rfl, rfl⟩ := ((e.correct ⟨mem, limit⟩).iff _ _).mp rel
   exact result
 
+/-- Operations admitting exactly one signed integer argument. -/
+def immediateOps : List CellOp := [.add, .sub, .mul, .div]
+
+/-- Keep the raw signed integer when selecting an implementation. Reject malformed argument lists. -/
+def candidates (args : List Lean.Json) : List Primitive :=
+  match args.mapM V1.valueArg with
+  | some [] => inventory
+  | some [n] => immediateOps.map fun op => .immediate op n
+  | _ => []
+
 private def lookup (d : V1.Decl) : Option Primitive :=
-  inventory.find? (fun k => d.args.isEmpty && k.name == d.generic)
+  (candidates d.args).find? (fun k => k.name == d.generic)
 
 private def highPC (ctx : V1.ImplCtx) : Int := 13 + (ctx.code ()).getD 14 0
 
@@ -378,15 +404,14 @@ def resolve (program : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Prim
 variable {program : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
 
 theorem resolve_sound (h : resolve program d ctx = some k) :
-    k ∈ inventory ∧ d.args = [] ∧ k.name = d.generic ∧
+    k ∈ candidates d.args ∧ k.name = d.generic ∧
     program.implFor d ctx = some (k.implAt (highPC ctx)) := by
   obtain ⟨k', member, eq⟩ := Option.bind_eq_some_iff.mp h
   split at eq
   case isFalse => contradiction
   cases eq
   have found := List.find?_some member
-  simp only [Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at found
-  exact ⟨List.mem_of_find?_eq_some member, found.1, found.2, by assumption⟩
+  exact ⟨List.mem_of_find?_eq_some member, eq_of_beq found, by assumption⟩
 
 /-- Scope a prediction to a Sierra declaration and an explicit rules version. -/
 def expected (rules : String) (program : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
@@ -420,6 +445,7 @@ theorem resolve_of_mem (program : V1.Sierra) (ctx : V1.ImplCtx) (registered : k 
   have row : lookup ⟨k.name, []⟩ = some k ∧
       program.implFor ⟨k.name, []⟩ ctx = some (k.implAt (highPC ctx)) := by
     cases k with
+    | immediate _ _ => simp [inventory] at registered
     | fieldDiv | fieldZero => exact ⟨rfl, rfl⟩
     | field op => cases op <;> exact ⟨rfl, rfl⟩
     | mk w op => cases w <;> cases op <;> first
@@ -428,6 +454,30 @@ theorem resolve_of_mem (program : V1.Sierra) (ctx : V1.ImplCtx) (registered : k 
       | exact False.elim ((by decide : Primitive.mk .u128 .mul ∉ inventory) registered)
       | exact False.elim ((by decide : Primitive.mk .u128 .signedMul ∉ inventory) registered)
   simp [resolve, row.1, row.2]
+
+/-- Exact reduction of both dispatch tables for arbitrary decoded signed integer operands. -/
+theorem resolve_immediate (program : V1.Sierra) (ctx : V1.ImplCtx) (op : CellOp)
+    {args : List Lean.Json} {n : Int} (read : args.mapM V1.valueArg = some [n]) :
+    let k := Primitive.immediate op n
+    resolve program ⟨k.name, args⟩ ctx =
+      if op = .div ∧ MathField.constant n = 0 then none else some k := by
+  let k := Primitive.immediate op n
+  have row : lookup ⟨k.name, args⟩ = some k := by
+    unfold lookup candidates
+    rw [read]
+    cases op <;> rfl
+  let dispatch : Option Impl := do
+    let [v] ← args.mapM V1.valueArg | none
+    guard (decide (op ≠ .div) || Felt.ofInt v != 0)
+    pure (.feltOpConst op v)
+  have selected : program.implFor ⟨k.name, args⟩ ctx = dispatch := by cases op <;> rfl
+  change resolve program ⟨k.name, args⟩ ctx = _
+  unfold resolve
+  rw [row, selected]
+  unfold dispatch
+  rw [read, MathField.constant_eq]
+  cases op <;> by_cases h : Felt.ofInt n = 0 <;> simp [h, guard, k, Primitive.implAt]
+  exact nofun
 
 /-- No entry may gain coverage by rejecting all the inputs in its domain. -/
 theorem check_total (program : V1.Sierra) (ctx : V1.ImplCtx) (registered : k ∈ inventory)
@@ -449,14 +499,14 @@ theorem check_casm {rules : String} {i : Impl} {T : Int} {ins : List RefExpr} {c
     c.Outcome (i.sem ⟨mem, limit⟩) mem s t steps xs a.branch a.outputs := by
   let R : RunContext := ⟨mem, limit⟩
   obtain ⟨k, resolved, _, domain, rel⟩ := (check_iff rules R).mp accepted
-  have eq := Option.some.inj (selected.symm.trans (resolve_sound resolved).2.2.2)
+  have eq := Option.some.inj (selected.symm.trans (resolve_sound resolved).2.2)
   subst i
   exact casm (high := highPC ctx) ((predict_iff R).mpr ⟨domain, rel⟩) build setting run outside
 
 -- Keep the range-check requirement and the corresponding input layout together.
 private def frame : Primitive → Bool × List RefExpr
   | .field _ | .fieldDiv => (false, LocalWitness.unary)
-  | .fieldZero => (false, LocalWitness.unary.take 1)
+  | .fieldZero | .immediate .. => (false, LocalWitness.unary.take 1)
   | .mk _ op => match op with
     | .add | .sub | .div | .overflow _ | .diff => (true, LocalWitness.binary)
     | .sqrt | .fromField | .signedFrom => (true, LocalWitness.unary)
@@ -476,9 +526,9 @@ def frameLayout (c : Compiled) : V1.ImplCtx :=
 theorem standalone_selected (program : V1.Sierra) (registered : k ∈ inventory)
     {c : Compiled} (built : k.impl.build 1000 (frameInputs k) = some c) :
     program.implFor ⟨k.name, []⟩ (frameLayout c) = some k.impl := by
-  rw [(resolve_sound (resolve_of_mem program (frameLayout c) registered)).2.2.2]
+  rw [(resolve_sound (resolve_of_mem program (frameLayout c) registered)).2.2]
   cases k with
-  | field _ | fieldDiv | fieldZero => rfl
+  | field _ | fieldDiv | fieldZero | immediate _ _ => rfl
   | mk w op =>
     cases op <;> try rfl
     rename_i minus
@@ -576,6 +626,9 @@ private theorem predict_realized (pred : predict k xs = some a) (placed : Placed
     exact field_constructed (MathField.cell op) (by cases op <;> decide) x y
   | @fieldDiv x y nz =>
     exact quotient_constructed x y _ (MathField.reconstruct x y nz)
+  | @immediate op n x safe =>
+    rw [MathField.constant_eq] at safe
+    exact immediate_constructed op n x fun div => ⟨_, MathField.reconstruct x _ (safe div)⟩
 
 /-- Every accepted answer at the designated standalone layout can be executed.
 Placement into an enclosing program is a separate obligation. -/

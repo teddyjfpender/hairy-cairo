@@ -4,7 +4,7 @@
   "rules": {
     "hc-math/uint/v1": 44,
     "hc-math/sint/v1": 34,
-    "hc-math/felt252/v1": 5
+    "hc-math/felt252/v1": 9
   },
   "unit": "distinct generic Sierra IDs",
   "scope": "standalone integer and field operation proofs, no whole-program verdict",
@@ -12,17 +12,21 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 83,
-    "also_constructive_local_execution": 83,
-    "without_this_mathematical_bridge": 205
+    "exact_sierra_and_conditional_casm": 87,
+    "also_constructive_local_execution": 87,
+    "without_this_mathematical_bridge": 201
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
       "felt252_add",
+      "felt252_add_const",
       "felt252_div",
+      "felt252_div_const",
       "felt252_is_zero",
       "felt252_mul",
+      "felt252_mul_const",
       "felt252_sub",
+      "felt252_sub_const",
       "i128_diff",
       "i128_eq",
       "i128_overflowing_add_impl",
@@ -180,15 +184,11 @@
       "enum_match_v2",
       "enum_snapshot_match",
       "eval_circuit",
-      "felt252_add_const",
       "felt252_const",
       "felt252_dict_entry_finalize",
       "felt252_dict_entry_get",
       "felt252_dict_new",
       "felt252_dict_squash",
-      "felt252_div_const",
-      "felt252_mul_const",
-      "felt252_sub_const",
       "finalize_locals",
       "gas_reserve_create",
       "gas_reserve_utilize",

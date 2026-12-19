@@ -233,6 +233,31 @@ theorem quotient_constructed (x y q : Felt) (eq : q * y = x) :
   exact ⟨_, rfl, constructPlain x y q (by decide) (by decide) rfl rfl
     ⟨_, 1, .step (by decide) step (.done _), by decide⟩⟩
 
+private def immediateCode (k : Int) := [felt252DivInstr ⟨.fp, 0⟩ (.imm k)]
+
+/-- A constant operand occupies no frame slot. Division reads its second word
+directly as the multiplier and asserts the product at the original input. -/
+theorem immediate_constructed (op : CellOp) (k : Int) (x : Felt)
+    (division : op = .div → ∃ q, q * Felt.ofInt k = x) :
+    ∃ c, feltOpConstImpl op k (unary.take 1) = some c ∧
+      ConstructedAt plain c (unary.take 1) [[x]] := by
+  cases op
+  case div =>
+    obtain ⟨q, eq⟩ := division rfl
+    have step : Step (frame (immediateCode k) x 0 q) plain ⟨2, 13, 10⟩ := by
+      -- Only the header is independent of k. The fetch is checked against
+      -- the actual image, and address 1 must contain the declared literal.
+      refine Step.mk (w := Felt.ofInt (wordsOf (immediateCode 1))[0])
+        (i := (immediateCode 1)[0].repr.1) (o := ⟨x, q, Felt.ofInt k, some (q * Felt.ofInt k)⟩)
+        (dstA := 10) (op0A := 12) (op1A := 1) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
+        (congrArg some eq) rfl rfl rfl
+      all_goals rfl
+    refine ⟨_, rfl, constructPlain x 0 q ?_ ?_ rfl rfl ⟨_, 1, .step ?_ step (.done _), ?_⟩⟩
+    all_goals exact of_decide_eq_true rfl
+  all_goals
+    refine ⟨_, rfl, constructPlain x 0 0 ?_ ?_ rfl rfl ⟨plain, 0, .done _, ?_⟩⟩
+    all_goals exact of_decide_eq_true rfl
+
 /-- Wide products and embeddings are deferred. Their output references
 are read from the initial frame without executing an instruction. -/
 theorem wide_constructed (x y : Felt) :

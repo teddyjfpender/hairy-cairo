@@ -5,7 +5,9 @@ import HairyCairoChecker.SierraCasm.AutomaticRegistry
 Only the Sierra input declarations are read from the corpus. No expected output
 or compiler arithmetic implementation is used to construct the controls. -/
 
-open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Math.Unsigned
+open HairyCairoSpec HairyCairoSpec.Sierra
+open HairyCairoSpec.Refine hiding Value
+open HairyCairoSpec.Math.Unsigned
 open HairyCairoSpec.Refine.MathUnsigned HairyCairoSpec.Refine.TypedFlow
 open HairyCairoChecker HairyCairoChecker.Math.Integer
 
@@ -43,7 +45,9 @@ private def signedIDs : List String :=
    "i8_overflowing_sub_impl", "i16_overflowing_sub_impl", "i32_overflowing_sub_impl",
    "i64_overflowing_sub_impl", "i128_overflowing_sub_impl"]
 
-private def fieldIDs := ["felt252_add", "felt252_sub", "felt252_mul", "felt252_div", "felt252_is_zero"]
+private def fieldIDs :=
+  ["felt252_add", "felt252_sub", "felt252_mul", "felt252_div", "felt252_is_zero",
+   "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const"]
 private def fieldVersion := HairyCairoSpec.Math.Field.version
 private def signedVersion := HairyCairoSpec.Math.Signed.version
 
@@ -60,8 +64,76 @@ private def evidence : List {k // ExecutableAtFrame k} :=
   inventory.attach.map fun ⟨k, member⟩ => ⟨k, frame_inhabited member,
     fun p => standalone_selected p member, fun program ctx _ => complete_at_frame program ctx member⟩
 
+private def value (sign : Int) (limbs : List Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Value", .arr #[Lean.toJson sign, Lean.toJson limbs])]
+
+-- Successful resolution forces exactly the declared arity even when
+-- a shared registry implementation would ignore extra arguments.
+example {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {k : Primitive}
+    (selected : resolve p d ctx = some k) :
+    match k with
+    | .immediate _ n => ∃ arg, d.args = [arg] ∧ V1.valueArg arg = some n
+    | _ => d.args = [] := by
+  have member := (resolve_sound selected).1
+  unfold candidates at member
+  split at member
+  next read =>
+    have empty : d.args = [] := by
+      cases h : d.args <;> simp [h, Option.bind_eq_some_iff] at read ⊢
+    cases k <;> try exact empty
+    simp [inventory] at member
+  next n read =>
+    obtain ⟨op, _, rfl⟩ := List.mem_map.mp member
+    rcases h : d.args with _ | ⟨arg, _ | ⟨arg', more⟩⟩ <;>
+      simp [h, Option.bind_eq_some_iff] at read ⊢
+    exact read
+  next => contradiction
+
+-- Every admitted literal and input must have an independently specified answer,
+-- including a trace of the very implementation selected by the registry.
+-- A concrete nonzero declaration rules out an empty decoding domain.
+private def ImmediateAtFrame (op : CellOp) : Prop :=
+  (∃ (args : List Lean.Json) (n : Int),
+    args.mapM V1.valueArg = some [n] ∧ Math.Field.literal n ≠ 0) ∧
+  ∀ (p : V1.Sierra) (ctx : V1.ImplCtx) (args : List Lean.Json) (n : Int) (x : Felt),
+    args.mapM V1.valueArg = some [n] →
+      let k := Primitive.immediate op n
+      let d : V1.Decl := ⟨k.name, args⟩
+      let a := MathField.immediate op x (MathField.constant n)
+      if op = .div ∧ (Math.Field.modulus : Int) ∣ n then
+        resolve p d ctx = none ∧ ∀ b, check fieldVersion p d ctx [[x]] b = false
+      else
+        p.implFor d ctx = some k.impl ∧ check fieldVersion p d ctx [[x]] a = true ∧
+          Realized k [[x]] a
+
+private theorem immediate_proved (op : CellOp) : ImmediateAtFrame op := by
+  refine ⟨⟨[value 1 [1]], 1, by decide +kernel, by decide⟩, ?_⟩
+  intro p ctx args n x read k d a
+  have selection := resolve_immediate p ctx op read
+  have zero : MathField.constant n = 0 ↔ Math.Field.literal n = 0 := Fin.ext_iff
+  change resolve p d ctx = if op = .div ∧ MathField.constant n = 0 then none else some k at selection
+  simp only [zero, Math.Field.literal_zero] at selection
+  split
+  next bad =>
+    rw [ite_eq_left bad] at selection
+    exact ⟨selection, by simp [check, expected, selection]⟩
+  next valid =>
+    rw [ite_eq_right valid] at selection
+    have safe : op = .div → MathField.constant n ≠ 0 :=
+      fun div eq => valid ⟨div, Math.Field.literal_zero.mp (zero.mp eq)⟩
+    have accepted : check fieldVersion p d ctx [[x]] a = true := by
+      simp [check, expected, selection, fieldVersion, k, Primitive.rules, predict, evaluate, a]
+      exact if div : op = .div then .inr (safe div) else .inl div
+    exact ⟨(resolve_sound selection).2.2, accepted, check_realized accepted selection (by intro h; cases h)⟩
+
+private def specialized : List {op // ImmediateAtFrame op} :=
+  immediateOps.map fun op => ⟨op, immediate_proved op⟩
+
 private def witnessed (rules : String) :=
-  (evidence.filter fun e => e.val.rules == rules).map fun e => e.val.name
+  (evidence.filterMap fun e => if e.val.rules == rules then some e.val.name else none) ++
+  (if rules == fieldVersion then specialized.map (fun e => (Primitive.immediate e.val 1).name) else [])
+
+private def namedRows := inventory ++ immediateOps.map fun op => Primitive.immediate op 1
 
 #guard version == "hc-math/uint/v1"
 #guard signedVersion == "hc-math/sint/v1"
@@ -70,6 +142,9 @@ private def witnessed (rules : String) :=
 #guard fieldVersion == "hc-math/felt252/v1"
 #guard (witnessed fieldVersion).mergeSort == fieldIDs.mergeSort
 #guard evidence.length == 83
+#guard specialized.length == 4
+#guard namedRows.length == 87
+#guard (namedRows.map Primitive.name).Nodup
 
 -- All canonical pairs satisfy the exact checker and full standalone
 -- outcome at the independently predicted residue, with no width premise.
@@ -122,7 +197,7 @@ private def rc : Nat := 77
 private def operands (k : Primitive) (x y : Nat) : List Value :=
   match k with
   | .field _ | .fieldDiv => [cell x, cell y]
-  | .fieldZero => [cell x]
+  | .fieldZero | .immediate .. => [cell x]
   | .mk _ op => match op with
     | .add | .sub | .div | .overflow _ | .diff => [cell rc, cell x, cell y]
     | .eq | .mul | .signedEq | .signedMul => [cell x, cell y]
@@ -162,7 +237,9 @@ private def exhaustive : IO Unit := do
 Perturb all branch labels and every returned cell, including pointers. -/
 private def replay (program : V1.Sierra) (k : Primitive) (d : V1.Decl) (x y : Nat) : IO Unit := do
   let xs := operands k x y
-  let label := s!"{k.name} ({x}, {y})"
+  let label := match k with
+    | .immediate _ n => s!"{k.name}<{n}> ({x})"
+    | _ => s!"{k.name} ({x}, {y})"
   let some a := expected k.rules program d ctx xs
     | throw (failure s!"missing mathematical answer for {label}")
   let some i := program.implFor d ctx
@@ -187,6 +264,96 @@ private def replay (program : V1.Sierra) (k : Primitive) (d : V1.Decl) (x y : Na
     let some [v] := a.outputs[j]? | throw (failure s!"non-scalar result for {label}")
     let changed := a.outputs.set j [v + 1]
     requireTrue (label ++ s!" changed output {j}") (!accepts { a with outputs := changed })
+
+-- BigInt uses little-endian u32 limbs. These hand-written fixtures exercise
+-- both signs, the field boundary and magnitudes above one full field word.
+private def literals : List (Int × Lean.Json) :=
+  let positive : List (Nat × List Nat) :=
+    [(1, [1]), (2, [2]), (7, [7]), (2^32 - 1, [4294967295]), (2^32, [0, 1]),
+     (2^128, [0, 0, 0, 0, 1]),
+     (PRIME - 1, [0, 0, 0, 0, 0, 0, 17, 134217728]),
+     (PRIME, [1, 0, 0, 0, 0, 0, 17, 134217728]),
+     (PRIME + 1, [2, 0, 0, 0, 0, 0, 17, 134217728]),
+     (2 * PRIME, [2, 0, 0, 0, 0, 0, 34, 268435456]),
+     (2 * PRIME + 1, [3, 0, 0, 0, 0, 0, 34, 268435456]),
+     (2^256 + 5, [5, 0, 0, 0, 0, 0, 0, 0, 1])]
+  (0, value 0 []) :: positive.flatMap fun (n, ds) => [(n, value 1 ds), (-(n : Int), value (-1) ds)]
+
+-- These are integer congruences on the raw signed literal. In particular,
+-- division is checked by reconstruction without computing another inverse.
+private def immediateLaw (op : CellOp) (x n z : Int) : Bool :=
+  match op with
+  | .add => (x + n) % PRIME == z
+  | .sub => (x - n) % PRIME == z
+  | .mul => (x * n) % PRIME == z
+  | .div => n % PRIME != 0 && (z * n) % PRIME == x
+
+private def fieldPoints := [0, 1, 2, 2^128, PRIME / 2, PRIME / 2 + 1, PRIME - 2, PRIME - 1]
+
+private def immediateCases (program : V1.Sierra) : IO Nat := do
+  let mut count := 0
+  let mut rejected := 0
+  for op in immediateOps do
+    let name := (Primitive.immediate op 1).name
+    for args in [[], [Lean.Json.null], [value 1 [1], value 1 [2]], [value 0 [1]], [value 1 []],
+        [value (-1) []], [value 2 [3]], [value 1 [1, 0]], [value (-1) [2^32]]] do
+      let bad : V1.Decl := ⟨name, args⟩
+      requireTrue (name ++ " malformed literal")
+        ((resolve program bad ctx).isNone && (program.implFor bad ctx).isNone &&
+          (expected fieldVersion program bad ctx [[0]]).isNone)
+    for (n, raw) in literals do
+      let k := Primitive.immediate op n
+      let d : V1.Decl := ⟨name, [raw]⟩
+      let label := s!"{name}<{n}>"
+      let run := expected fieldVersion program d ctx
+      requireTrue (label ++ " raw decoding") (V1.valueArg raw == some n)
+      if op == .div && n % PRIME == 0 then
+        requireTrue (label ++ " forbidden divisor")
+          ((program.implFor d ctx).isNone && (resolve program d ctx).isNone &&
+           (V1.Automatic.ruleFor program d k.impl).isNone)
+        for x in fieldPoints do
+          requireTrue (label ++ " no quotient") ((run [cell x]).isNone &&
+            (predict k [cell x]).isNone && (Executable.run R 0 k.impl [cell x]).isNone)
+          rejected := rejected + 1
+        continue
+      requireTrue (label ++ " exact selection")
+        (resolve program d ctx == some k && program.implFor d ctx == some k.impl)
+      let some built := k.impl.build 1000 (frameInputs k)
+        | throw (failure (label ++ " missing standalone CASM"))
+      requireTrue (label ++ " frame dispatch") (program.implFor d (frameLayout built) == some k.impl)
+      if op == .div then
+        requireTrue (label ++ " signed instruction operand")
+          (built.code.length == 1 && (Casm.wordsOf built.code).tail == [n])
+      else
+        requireTrue (label ++ " deferred operation") built.code.isEmpty
+      let some rule := V1.Automatic.ruleFor program d k.impl | throw (failure (label ++ " missing rule"))
+      requireTrue (label ++ " scalar signature")
+        (rule.inputs == [scalar .field] && rule.outputs == [[scalar .field]])
+      requireTrue (label ++ " wrong generic operand with same residue")
+        (V1.Automatic.ruleFor program d (.feltOpConst op (n + PRIME))).isNone
+      for wrong in [version, signedVersion, "hc-math/felt252/v0"] do
+        requireTrue (label ++ " wrong rules") (expected wrong program d ctx [[1]]).isNone
+      for bad in [[], [[]], [[0, 1]], [[0], [1]]] do
+        requireTrue (label ++ " wrong argument shape") (run bad).isNone
+      for x in fieldPoints do
+        let some ⟨0, [[z]]⟩ := run [cell x] | throw (failure (label ++ " wrong result shape"))
+        requireTrue (label ++ s!" raw equation at {x}") (immediateLaw op x n z.val)
+        replay program k d x 0
+        count := count + 1
+  requireTrue "complete immediate controls" (count == 760 && rejected == 40)
+  return count
+
+private def immediateCorpus (file : String) : IO Unit := do
+  let program ← IO.ofExcept (V1.Sierra.parse (← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))))
+  let mut found := []
+  for (_, d) in program.libfuncs do
+    if let some (.immediate op n) := resolve program d ctx then
+      replay program (.immediate op n) d (PRIME - 1) 0
+      found := (d.generic, n) :: found
+  requireTrue "constant declarations in int_consts"
+    (found.reverse == [("felt252_add_const", 7), ("felt252_sub_const", -3),
+      ("felt252_mul_const", 1000003), ("felt252_div_const", 5), ("felt252_sub_const", 0),
+      ("felt252_mul_const", -1), ("felt252_add_const", 0)])
 
 private def boundaryCases (program : V1.Sierra) : IO Nat := do
   let mut count := 0
@@ -217,7 +384,7 @@ private def boundaryCases (program : V1.Sierra) : IO Nat := do
         requireTrue "nonzero branch type" (rule.outputs == [[], [scalar .nonzero]])
       else
         requireTrue (label ++ " deferred output") (built.code.isEmpty && built.branches.length == 1)
-      let points := [0, 1, 2, 2^128, PRIME / 2, PRIME / 2 + 1, PRIME - 2, PRIME - 1]
+      let points := fieldPoints
       for x in points do
         for y in (if k == .fieldZero then [0] else points) do
           if k == .fieldDiv && y == 0 then
@@ -317,7 +484,7 @@ private def fixtures (program : V1.Sierra) : IO Unit := do
   requireTrue "modular half" (field "felt252_div" 1 2 ((PRIME + 1) / 2))
   requireTrue "floor quotient" (!field "felt252_div" 1 2 0)
   requireTrue "underdetermined 0/0" (!field "felt252_div" 0 0 0 && !field "felt252_div" 0 0 9)
-  requireTrue "immediate division excluded" (!field "felt252_div_const" 6 2 3)
+  requireTrue "immediate division missing constant" (!field "felt252_div_const" 6 2 3)
   requireTrue "noncanonical field division inputs"
     ((HairyCairoSpec.Math.Field.divide PRIME 1).isNone && (HairyCairoSpec.Math.Field.divide 1 (PRIME + 1)).isNone)
   let zero := fun x b ys => check fieldVersion program ⟨"felt252_is_zero", []⟩ ctx [cell x] ⟨b, ys⟩
@@ -349,7 +516,7 @@ private def exportInventory : IO Unit := do
   let calls := ids.filter (fun id => V1.Decl.calls ⟨id, []⟩)
   let group := fun rules => Lean.Json.mkObj [
     ("rules", Lean.toJson rules),
-    ("inventory", Lean.toJson ((inventory.filter (·.rules == rules)).map Primitive.name)),
+    ("inventory", Lean.toJson ((namedRows.filter (·.rules == rules)).map Primitive.name)),
     ("witnesses", Lean.toJson (witnessed rules))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion]),
@@ -363,7 +530,10 @@ def main (args : List String) : IO Unit := do
   let program ← IO.ofExcept (V1.Sierra.parse json)
   exhaustive
   fixtures program
-  let count ← boundaryCases program
+  immediateCorpus "../conformance/corpus/int_consts/program.sierra.json"
+  let latest := "../build/targets/2.22.0/corpus/int_consts/program.sierra.json"
+  if ← System.FilePath.pathExists latest then immediateCorpus latest
+  let count := (← boundaryCases program) + (← immediateCases program)
   IO.println (s!"{version}, {signedVersion} and {fieldVersion} passed " ++
-    s!"{inventory.length} registry entries, {count} boundary replays, " ++
+    s!"{namedRows.length} registry entries, {count} boundary replays, " ++
     "all 65536 u8 pairs and negative controls.")
