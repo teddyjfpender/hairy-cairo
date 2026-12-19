@@ -9,6 +9,7 @@ import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Store
+import HairyCairoChecker.Math.StoreResult
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 
@@ -60,6 +61,15 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         program.implFor decl context = some .storeTemp ∧
         Store.check HairyCairoSpec.Math.Store.version program decl [(k.id,x)] (MathStore.answer k.id x) ∧
         MathStore.Realized k.id x) :
+      Evidence program decl context HairyCairoSpec.Math.Store.version
+  /-- The nominal single-field result. Covers both physical arms, without
+  interpreting the contents of an error descriptor. -/
+  | resultStore (k : StoreResult.Signature) (selected : StoreResult.Declared program decl k)
+      (total : ∀ v : MathStoreResult.Physical,
+        let x := MathStoreResult.cells v
+        program.implFor decl context = some .storeTemp ∧
+        StoreResult.check HairyCairoSpec.Math.Store.version program decl [(k.id,x)]
+          (MathStore.answer k.id x) ∧ MathStore.Realized k.id x) :
       Evidence program decl context HairyCairoSpec.Math.Store.version
   /-- A literal is a zero-argument, zero-step deferred reference. -/
   | literal (n : Int) (checked : Literal.predict program context decl [] = some (Literal.answer n))
@@ -184,7 +194,12 @@ private def product (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 private def store (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Store.resolve p d with
-  | none => none
+  | none =>
+    match hs : StoreResult.resolve p d with
+    | none => none
+    | some k =>
+      let hd := StoreResult.resolve_iff.mp hs
+      some ⟨_, .resultStore k hd (StoreResult.complete ctx hd)⟩
   | some k =>
     let hd := Store.resolve_iff.mp h
     some ⟨_, .store k hd (Store.inhabited k) (fun _ valid => Store.complete ctx hd valid)⟩

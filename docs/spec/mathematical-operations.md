@@ -64,8 +64,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 15,907 of 25,086 | 86 of 96 |
-| 2.22.0 | 15,827 of 24,915 | 86 of 96 |
+| 2.19.6 | 16,053 of 25,086 | 87 of 96 |
+| 2.22.0 | 15,973 of 24,915 | 87 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -425,8 +425,21 @@ for every admitted input, including width zero. The signed instruction
 offset can reach −32,768. Sierra layouts are bounded at 32,767 cells.
 [The tests](../../tools/check_store_math.lean) change each destination
 cell independently at twelve widths and check same-width type substitution.
-Of the store sites, 5,533 of 7,931 qualify on 2.19.6 and 5,530 of 7,870
-on 2.22.0.
+
+A separate [resolver](../../checker/HairyCairoChecker/Math/StoreResult.lean)
+checks the exact nominal `PanicResult<(felt252,)>` including the empty
+panic marker, tuple tags, array element and storage permissions.
+[The physical proof](../../spec/HairyCairoSpec/Refine/MathStoreResult.lean)
+transports all three cells of both arms. A newly constructed success has
+zero padding. A move preserves any existing padding in `[0, pad, x]`.
+For `[1, start, past]`, it preserves the two opaque pointers. This
+establishes neither array contents nor reachability of either arm. The
+result remains excluded from ordinary input and structural permissions.
+
+[The result controls](../../tools/check_store_result.lean) include the
+store at statement 20 of `felt_arith`. Each release gains 146 invocations
+across 21 declarations. In total, 5,679 of 7,931 stores qualify on 2.19.6
+and 5,676 of 7,870 on 2.22.0.
 
 ## Ordered products
 
@@ -653,6 +666,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_result.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_struct_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_structural_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean)
@@ -709,7 +723,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 313 changes to Lean over standard
+the unmodified files and submit 324 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

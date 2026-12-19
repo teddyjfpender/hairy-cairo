@@ -36,6 +36,8 @@ MOVEMENT_CHECK = CHECK.with_name("Movement.lean")
 STORE = MATH.with_name("Store.lean")
 STORE_BRIDGE = BRIDGE.with_name("MathStore.lean")
 STORE_CHECK = CHECK.with_name("Store.lean")
+RESULT_BRIDGE = BRIDGE.with_name("MathStoreResult.lean")
+RESULT_CHECK = CHECK.with_name("StoreResult.lean")
 STRUCT = MATH.with_name("Struct.lean")
 STRUCT_BRIDGE = BRIDGE.with_name("MathStruct.lean")
 STRUCT_CHECK = CHECK.with_name("Struct.lean")
@@ -246,6 +248,19 @@ MUTATIONS = [
     (STRUCT_CHECK, "binding", "if Typed k.arguments (xs.map Prod.snd)",
      "if Typed k.arguments (xs.map Prod.snd).reverse"),
     (STRUCT_CHECK, "typed_execution", "r.outputs = [k.results])", "r.outputs = [k.results.reverse])"),
+    (RESULT_BRIDGE, "read_iff", "else if s = 1 then", "else if s = 2 then"),
+    (RESULT_BRIDGE, "active_iff", ".success _ x => (0,[x])", ".success pad _ => (0,[pad])"),
+    (RESULT_BRIDGE, "active_iff", ".failure a b => (1,[a,b])", ".failure a b => (1,[b,a])"),
+    (RESULT_BRIDGE, "failure_family", ".failure p (p+1)", ".failure p (p+2)"),
+    (RESULT_BRIDGE, "post_iff", "x = cells (.success 0 a)", "x = cells (.success 1 a)"),
+    (RESULT_BRIDGE, "frame", "s.ap+0,s.ap+1,s.ap+2", "s.ap+0,s.ap+2,s.ap+1"),
+    (RESULT_CHECK, "resolve_iff", "return ⟨id,data,error,marker,array,field⟩",
+     "return ⟨id,error,data,marker,array,field⟩"),
+    (RESULT_CHECK, "binding", "rules = version ∧ predict", "True ∧ predict"),
+    (RESULT_CHECK, "binding", "run ⟨k.id,3,true,false⟩", "run ⟨k.id,2,true,false⟩"),
+    (RESULT_CHECK, "permissions", "p.declared.lookup k.id).all (· == [true,true,false,false])",
+     "p.declared.lookup k.id).all (· == [true,true,true,false])"),
+    (RESULT_CHECK, "automatic", "⟨k.id,k.success⟩", "⟨k.id,.mk (some k.id) [.field,.field,.field]⟩"),
     (STORE, "run_iff", "Legal s ∧ id = s.id ∧", "Legal s ∧ id = id ∧"),
     (STORE, "run_iff", "xs.length = s.width then", "xs.length ≤ s.width then"),
     (STORE, "run_iff", "some ⟨0, [(id,xs)]", "some ⟨1, [(id,xs)]"),

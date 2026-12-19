@@ -165,7 +165,7 @@ def report(catalog, lean):
         "cast_specializations": CASTS,
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
-        "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
+        "store_specialization": "store_temp<T> for the checked ordinary domain and physical PanicResult<(felt252,)> with opaque error pointers",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
             "pinned": len(ids),

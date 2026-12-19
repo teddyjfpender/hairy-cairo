@@ -112,6 +112,8 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
   let mut programs := 0
   let mut decls := 0
   let mut covered := 0
+  let mut resultDecls := 0
+  let mut resultCalls := 0
   let mut calls := 0
   let mut ok := 0
   let mut widths := []
@@ -128,9 +130,19 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
       decls := decls + 1
       calls := calls + sites
       let rule := (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
+      let special := HairyCairoChecker.Math.StoreResult.resolve p d
       let some k := resolve p d | do
-        require "no fallback when the concrete specialization is missing" rule.isNone
+        let some r := special | do
+          require "no fallback when the concrete specialization is missing" rule.isNone
+          continue
+        require "physical result store" (rule == some version && p.implFor d ctx == some .storeTemp)
+        resultDecls := resultDecls + 1
+        resultCalls := resultCalls + sites
+        for xs in [[0,0,42],[0,17,42],[1,8,9]] do
+          require "physical result missing an arm" (HairyCairoChecker.Math.StoreResult.check
+            version p d [(r.id,xs)] (MathStore.answer r.id xs))
         continue
+      require "result entered ordinary store" special.isNone
       require "wrong concrete rule version" (rule == some version)
       covered := covered + 1
       ok := ok + sites
@@ -142,7 +154,9 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
         (!(check version p d [(k.id+1,xs)] (MathStore.answer k.id xs)))
   require "corpus count" (programs == 100 && decls == expectedDecls && calls == expectedSites)
   require "resolution count" (covered == 533 && ok == successes)
-  IO.println s!"{version} in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
+  require "physical result count" (resultDecls == 21 && resultCalls == 146)
+  IO.println s!"{version} single-field result in {folder}: {resultDecls} declarations, {resultCalls} invocations"
+  IO.println s!"{version} ordinary in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
 
 /-- Check both profiles if the second corpus is available or required. -/
 def main (args : List String) : IO Unit := do

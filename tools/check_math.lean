@@ -4,6 +4,7 @@ import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
+import HairyCairoChecker.Math.StoreResult
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
@@ -754,12 +755,18 @@ private def storeVersion := HairyCairoSpec.Math.Store.version
 
 private def Proved (name : String) : Prop :=
   (∃ p d k, d.generic = name ∧ Store.Declared p d k) ∧
+  (∀ p d k, StoreResult.Declared p d k → d.generic = name ∧
+    ∀ ctx v, let x := MathStoreResult.cells v
+      p.implFor d ctx = some .storeTemp ∧
+      StoreResult.check storeVersion p d [(k.id,x)] (MathStore.answer k.id x) ∧
+      MathStore.Realized k.id x) ∧
   ∀ p d k, Store.Declared p d k → d.generic = name ∧ (∃ x, k.ty.Valid x) ∧
     ∀ ctx x, k.ty.Valid x → p.implFor d ctx = some .storeTemp ∧
       Store.check storeVersion p d [(k.id,x)] (MathStore.answer k.id x) ∧ MathStore.Realized k.id x
 
 private def evidence : {name // Proved name} :=
   ⟨"store_temp", ⟨sampleProgram, sampleDecl, ⟨4, scalar .rc⟩, rfl, by decide +kernel⟩,
+    fun _ _ _ hd => ⟨hd.1, fun ctx => StoreResult.complete ctx hd⟩,
     fun _ _ k hd => ⟨hd.1, Store.inhabited k, fun ctx _ valid => Store.complete ctx hd valid⟩⟩
 
 #guard storeVersion == "hc-math/store/v1"

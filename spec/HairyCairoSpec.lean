@@ -27,6 +27,7 @@ import HairyCairoSpec.Refine.MathBounded
 import HairyCairoSpec.Refine.MathBoundedArithmetic
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Refine.MathStore
+import HairyCairoSpec.Refine.MathStoreResult
 import HairyCairoSpec.Refine.MathStruct
 import HairyCairoSpec.Refine.MathStructural
 import HairyCairoSpec.Refine.MathScalarConstant
