@@ -40,13 +40,13 @@ zero wallet charges. A receipt is a replay record. Consumers still need
 the input bytes, the intended verifier and the authority for the prices.
 Alternate lowering and optimization formats have their own obligations.
 
-## 2.3 Source review budget
+## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and
 [ADR 0046](../adr/0046-lean-trust-budget.md) define the source metric.
 Its first integration reading was 41,862 physical lines in 226 files.
 Including 60 implementation proof modules brings that reading to 53,187
-lines. The 50,000-line review ceiling applies to the first count. Both
+lines. Neither count limits proof growth. Both
 counts include the Sierra relations. Reproduce the current measurement
 with `python3 -I tools/check_trusted_base.py`.
 

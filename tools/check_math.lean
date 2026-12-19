@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.Integer
+import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
 
 /-! Standalone controls. Run from checker/ after building the checker.
@@ -510,6 +510,37 @@ private def fixtures (program : V1.Sierra) : IO Unit := do
 
 -- Runtime export for the separate catalog comparison. The pinned list only
 -- supplies the denominator and call names, never arithmetic results.
+open HairyCairoChecker.Math HairyCairoSpec.Casm
+
+private def ScalarProof (k : Literal.Kind) : Prop :=
+  (∃ args : List Lean.Json, args.mapM V1.valueArg = some [0] ∧ Literal.valid k 0) ∧
+  ∀ (p : V1.Sierra) (ctx : V1.ImplCtx) (args : List Lean.Json) (n : Int),
+    args.mapM V1.valueArg = some [n] → Literal.valid k n →
+    Literal.predict p ctx ⟨k.name,args⟩ [] = some (Literal.answer n) ∧
+    Exact (felt252Const n) [] (Literal.answer n) ∧
+    ∃ c mem, (Impl.const n).build 1000 [] = some c ∧
+      c.Setting (felt252Const n) [] mem LocalWitness.plain [] ∧
+      RunIn mem (InRange 0 c.size) 0 LocalWitness.plain LocalWitness.plain ∧
+      ¬ InRange 0 c.size LocalWitness.plain.pc ∧
+      c.Outcome (felt252Const n) mem LocalWitness.plain LocalWitness.plain 0 []
+        (Literal.answer n).branch (Literal.answer n).outputs
+
+private def scalars : List {k // ScalarProof k} :=
+  Literal.inventory.attach.map fun ⟨k, member⟩ =>
+    ⟨k, Literal.inhabited member, fun p layout args n read ok =>
+      ⟨Literal.total p layout k member args n read ok, Literal.exact_result n, Literal.realized n⟩⟩
+
+#guard scalars.length == 14
+
+private def scalarCases (p : V1.Sierra) : IO Unit := do
+  for k in Literal.inventory do
+    for (n, arg) in literals do
+      let test := Literal.predict p ctx ⟨k.name,[arg]⟩
+      let expected := if Literal.valid k n then some (Literal.answer n) else none
+      requireTrue k.name (test [] == expected && (test [[0]]).isNone &&
+        (Literal.predict p ctx ⟨k.name,[]⟩ []).isNone &&
+        (Literal.predict p ctx ⟨k.name,[arg,arg]⟩ []).isNone)
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -518,8 +549,12 @@ private def exportInventory : IO Unit := do
     ("rules", Lean.toJson rules),
     ("inventory", Lean.toJson ((namedRows.filter (·.rules == rules)).map Primitive.name)),
     ("witnesses", Lean.toJson (witnessed rules))]
+  let constants := Lean.Json.mkObj [
+    ("rules", Lean.toJson Literal.version),
+    ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
+    ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion]),
+    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants]),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 
@@ -530,10 +565,11 @@ def main (args : List String) : IO Unit := do
   let program ← IO.ofExcept (V1.Sierra.parse json)
   exhaustive
   fixtures program
+  scalarCases program
   immediateCorpus "../conformance/corpus/int_consts/program.sierra.json"
   let latest := "../build/targets/2.22.0/corpus/int_consts/program.sierra.json"
   if ← System.FilePath.pathExists latest then immediateCorpus latest
   let count := (← boundaryCases program) + (← immediateCases program)
   IO.println (s!"{version}, {signedVersion} and {fieldVersion} passed " ++
-    s!"{namedRows.length} registry entries, {count} boundary replays, " ++
+    s!"{namedRows.length} registry entries plus {scalars.length} scalar literal families, {count} boundary replays, " ++
     "all 65536 u8 pairs and negative controls.")

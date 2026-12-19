@@ -101,6 +101,7 @@ lean:
 
 ## audit-axioms: every theorem in spec/ and checker/ uses only propext, Classical.choice, Quot.sound
 audit-axioms: lean
+	$(PYTHON) tools/check_trusted_base.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/axiom_audit.lean
 
 ## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
@@ -172,6 +173,7 @@ endif
 CLOSED_TOOLS = --checker $(abspath $(HC_CHECK)) --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) \
   --legacy $(abspath $(HC_LEGACY)) --current $(abspath $(HC_ORACLE))
 test-assurance: test-source test-host test-publication
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_forwarding.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_resources.lean
 	$(PYTHON) tools/check_gas_model.py
 	$(PYTHON) tools/check_dictionary_model.py
@@ -185,6 +187,7 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
+	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(LEGACY_CORPUS)
@@ -192,6 +195,8 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 
 test-host: lean
+	$(PYTHON) tools/check_token_mutations.py
+	$(PYTHON) tools/check_token.py $(TOKEN_ASSURANCE_ARGS)
 	$(PYTHON) tools/check_host.py --mutate-spec $(HOST_ASSURANCE_ARGS)
 
 test-publication: hs rs lean check-corelib
@@ -340,6 +345,11 @@ proof-gaps: corpus
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform assurance-coverage
 	@echo "make check: all green"
+
+.PHONY: production-preflight
+## Necessary coverage gate only. No archive, certificate or deployment is produced.
+production-preflight: check
+	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

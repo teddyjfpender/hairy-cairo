@@ -22,4 +22,5 @@ import HairyCairoChecker.Opt.SierraShare
 import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Math.Integer
+import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.Opt.Concrete

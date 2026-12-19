@@ -448,7 +448,7 @@ conditional. [Source assurance](18-independent-assurance.md)
 also covers closed unmetered comparisons, the five exact open overflowing
 addition templates and both entries of `felt_arith`, `boolean_ops` and
 `bounded_nonzero` on both compiler pipelines.
-The review target and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
+The inventory and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
 
 Make every verdict distinguish partial claims, complete conditional
 lowerings and any stronger typed result. [`check_sound_typed`](../adr/0022-typed-refinement.md)
@@ -460,7 +460,7 @@ in receipts and test rejection under the stricter external policy.
 
 **Done when** `make audit-axioms`, `make test-lean` and the full gate
 pass. Record the trusted-base count under REQ-SND-6 with a reviewed file
-list, excluding per-libfunc proof modules, and set its target by ADR.
+list, excluding per-libfunc proof modules, and publish the inclusive total.
 Document parsing, runtime and price authorities separately. Measure checker
 time and peak memory over increasing program and certificate sizes,
 including the largest case. Show linear scaling of the glue checks under

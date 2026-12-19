@@ -95,7 +95,7 @@ The [reader](../../spec/HairyCairoSpec/Source/Reader.lean) consumes the whole
 UTF-8 file. The grammar has a parameter-free `main` returning one Boolean
 or a tuple of at least two Booleans. Operands are decimal unsigned integers
 of width 8, 16, 32, 64 or 128. A file may define one homogeneous record
-with `#[derive(Copy, Drop)]` and one `PartialEq` implementation. The method
+with `Copy` and `Drop` derived in either order, and one `PartialEq` implementation. The method
 compares one named field of each operand with `==` or `!=`. The projections
 may differ. Field labels determine the values even when the record literals
 use a different order. The reader checks each width, the complete field
@@ -104,8 +104,12 @@ Examples appear in the [probe directory](../../conformance/probes/equality).
 
 Mandatory Boolean constants are checked even when unused. Direct `eq` needs
 its own `const fn` permission. An explicit `const fn eq` does not confer
-that permission on default `ne`. A forwarded comparison on snapshots is
-admitted in a constant only by the legacy profile. At runtime the method
+that permission on default `ne`. Matching paths of snapshots, singleton tuples and populated
+`Some` values forward to the inner method. The legacy profile permits
+these in constants. The correction exception remains limited to one
+snapshot layer. The [original reproducer](../../conformance/regressions/cairo-10394.cairo)
+and [controls](../../tools/check_forwarding.lean) exercise source evaluation
+and comparison policy independently of either compiler. At runtime the method
 always controls the answer. The reader rejects unsupported syntax and
 unresolved declarations with `OBL-SRC-FRAGMENT`. It rejects recognized
 ineligible constants with `OBL-SRC-STATIC: E2127`. This grammar does not
@@ -391,7 +395,7 @@ The separately pinned Lean VM also exercises its range-check builtin.
 
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
-| [Mathematical operations](mathematical-operations.md) | 87 of 288 generic 2.22.0 IDs (44 unsigned, 34 signed and nine field) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 201 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
+| [Mathematical operations](mathematical-operations.md) | 101 of 288 generic 2.22.0 IDs (44 unsigned, 34 signed, nine field and 14 scalar literals) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 187 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
 | [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
 | [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
@@ -469,6 +473,12 @@ needs a general proof or translation validation for every application.
 The broader tests apply to the trusted baseline. Reviewed new workloads,
 isolated execution of candidate compilers and calibrated proving and
 compilation measurements are separate work.
+
+The [token and account model](token-preservation.md) includes supply
+conservation across each transfer, metered account batches, authenticated
+voter identities as inputs, and two-leg settlement of a pool quote.
+Its endpoint is a logical instruction machine. Compiled contract execution
+remains a separate proof obligation.
 
 ## Work remaining before a production decision
 

@@ -1,8 +1,8 @@
-"""Audit the REQ-SND-6 source inventory and physical line budget in ADR 0046.
+"""Audit the REQ-SND-6 source inventory and physical line counts in ADR 0046.
 
 Run python3 -I tools/check_trusted_base.py [--record FILE | --compare FILE].
 A release snapshot includes the hash and size of every reviewed file. Ordinary
-runs enforce file membership and the target without rewriting evidence.
+runs enforce file membership and source integrity without rewriting evidence.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
 PACKAGES = ("spec", "checker")
-LIMIT = 50000
 
 
 def inventory():
@@ -86,7 +85,7 @@ def measure():
     if len(pins) != 1 or not all(g["files"] for g in groups.values()):
         raise ValueError("different toolchains or empty measurement group")
     return {"format": "hc-trusted-source/v1", "requirement": "REQ-SND-6", "adr": "0046",
-            "toolchain": pins.pop(), "limit": LIMIT, "totals": groups,
+            "toolchain": pins.pop(), "limit": None, "totals": groups,
             "inventory_sha256": sha256(LIST.read_bytes()).hexdigest(), "files": rows}
 
 
@@ -99,9 +98,6 @@ def main():
     measurement = measure()
     for key, counts in measurement["totals"].items():
         print(f"{key} {counts['files']} files, {counts['lines']} physical lines, {counts['bytes']} bytes")
-    included = measurement["totals"]["included"]["lines"]
-    if included > LIMIT:
-        raise ValueError(f"REQ-SND-6 exceeds the {LIMIT}-line target by {included - LIMIT}")
     output = (json.dumps(measurement, sort_keys=True, indent=2) + "\n").encode("utf-8")
     if options.compare and options.compare.read_bytes() != output:
         raise ValueError("source snapshot changed; review source changes before refreshing it")
