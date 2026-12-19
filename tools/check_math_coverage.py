@@ -19,7 +19,7 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
-         "hc-math/move/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
+         "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
          "hc-math/struct/v1": ("struct_", 3)}
 STRUCTS = {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
@@ -73,7 +73,7 @@ def report(catalog, lean):
                 raise ValueError("interval arithmetic inventory or machine operands changed")
         elif "machine_operands" in group:
             raise ValueError("machine operand evidence attributed to the wrong family")
-        if rules == "hc-math/move/v1" and rows != MOVES - {"store_temp"}:
+        if rules == "hc-math/structural/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
             raise ValueError("struct specialization inventory changed")
@@ -90,7 +90,7 @@ def report(catalog, lean):
         counts[rules] = len(rows)
         inventory.update(rows)
         witnesses.update(proofs)
-    # The FP-relative construction supplements the typed store proof.
+    # The FP-relative constructions supplement the typed movement proofs.
     # One canonical rule per ID determines the count and every site label.
     cell = lean.get("single_cell", {})
     if (cell.get("rules") != "hc-math/move/v1" or names("single-cell IDs", cell.get("inventory")) != MOVES
@@ -117,6 +117,7 @@ def report(catalog, lean):
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
         "single_cell_witnesses": cell,
+        "structural_specializations": "Typed whole values, linear members allowed only for rename",
         "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
@@ -205,7 +206,7 @@ def negative_controls(catalog, lean, snapshot):
                 rows = movement[key]
                 rows[rows.index("dup")] = "snapshot_take"
         elif kind == "move_stale":
-            movement["rules"] = "hc-math/move/v0"
+            movement["rules"] = "hc-math/move/v1"
         elif kind == "bounded_missing":
             bounded["witnesses"].remove("bounded_int_is_zero")
         elif kind == "bounded_alias":

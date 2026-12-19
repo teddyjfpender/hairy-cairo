@@ -2,9 +2,9 @@ import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
-import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
+import HairyCairoChecker.Math.Structural
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -89,16 +89,14 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
             HairyCairoSpec.Math.BoundedArithmetic.value s.rule.op x y) ∧
         BoundedArithmetic.Realized s.rule.op x y) :
       Evidence program decl context HairyCairoSpec.Math.BoundedArithmetic.version
-  /-- Unary movements on a concrete, permitted single-cell type. -/
-  | move (k : HairyCairoSpec.Math.Movement.Op)
-      (canonical : decl.generic = Movement.name k)
-      (valid : Movement.declared program decl k = true)
-      (selected : program.implFor decl context = some (Movement.impl k))
-      (total : ∀ x, Movement.Realized k x ∧ ∀ R fresh,
-        MathUnsigned.Exact ((Movement.impl k).sem R) [[x]] (Movement.answer k x) ∧
-        Executable.run R fresh (Movement.impl k) [[x]] =
-          some ((Movement.answer k x).branch, (Movement.answer k x).outputs)) :
-      Evidence program decl context HairyCairoSpec.Math.Movement.version
+  /-- Typed whole values, including zero-sized operands. -/
+  | structural (s : Structural.Spec) (declared : Structural.Declared program decl s)
+      (inhabited : ∃ v, s.ty.Valid v)
+      (total : ∀ v, s.ty.Valid v →
+        program.implFor decl context = some (Structural.impl s.op) ∧
+        Structural.check HairyCairoSpec.Math.Structural.version program decl context [(s.id,v)]
+          (HairyCairoSpec.Math.Structural.effect s.op s.id v) ∧ Structural.Realized s.op v) :
+      Evidence program decl context HairyCairoSpec.Math.Structural.version
 
 private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
     (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
@@ -178,22 +176,20 @@ private def arithmetic (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
         obtain ⟨selected, checked, _, decoded, executed⟩ := BoundedArithmetic.complete ctx hd inside
         exact ⟨selected, checked, decoded, executed⟩)⟩
 
-private def movement (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
-    Option {v // Evidence p d ctx v} := do
-  let k ← Movement.inventory.find? fun k => d.generic == Movement.name k
-  -- Stores always require complete typed layout and byte-write evidence.
-  guard (k != .store)
-  if h : d.generic = Movement.name k ∧ Movement.declared p d k = true ∧
-      p.implFor d ctx = some (Movement.impl k) then
-    return ⟨_, .move k h.1 h.2.1 h.2.2 fun x => ⟨Movement.realized k x,
-      fun R fresh => ⟨Movement.exact_result k x R, Movement.evaluator k x R fresh⟩⟩⟩
-  else none
+private def structural (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Structural.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := Structural.resolve_iff.mp h
+    some ⟨_, .structural s hd (Structural.inhabited s) (fun _ => Structural.complete ctx hd)⟩
 
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
-  product p d ctx <|> store p d ctx <|> movement p d ctx <|> integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
+  product p d ctx <|> store p d ctx <|> structural p d ctx <|>
+    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

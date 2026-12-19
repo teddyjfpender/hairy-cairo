@@ -37,11 +37,31 @@ STORE_CHECK = CHECK.with_name("Store.lean")
 STRUCT = MATH.with_name("Struct.lean")
 STRUCT_BRIDGE = BRIDGE.with_name("MathStruct.lean")
 STRUCT_CHECK = CHECK.with_name("Struct.lean")
+STRUCTURAL = MATH.with_name("Structural.lean")
+STRUCTURAL_BRIDGE = BRIDGE.with_name("MathStructural.lean")
+STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (STRUCTURAL, "exact_result", ".drop => []", ".drop => [x]"),
+    (STRUCTURAL, "exact_result", ".dup => [x,x]", ".dup => [x]"),
+    (STRUCTURAL, "exact_result", ".rename => [x]", ".rename => []"),
+    (STRUCTURAL, "erase_effect", "⟨0,result k (id,v)⟩", "⟨1,result k (id,v)⟩"),
+    (STRUCTURAL_BRIDGE, "predict_iff", "n = id ∧ t.Valid v", "n = n ∧ t.Valid v"),
+    (STRUCTURAL_BRIDGE, "predict_iff", "n = id ∧ t.Valid v", "n = id ∧ True"),
+    (STRUCTURAL_BRIDGE, "input", "=> .deref ⟨.fp, i⟩", "=> .deref ⟨.fp, i+1⟩"),
+    (STRUCTURAL_BRIDGE, "built", ".rename => renameImpl", ".rename => dropImpl"),
+    (STRUCTURAL_CHECK, "selected", ".dup => .dup", ".dup => .drop"),
+    (STRUCTURAL_CHECK, "permitted", "some [true,true,true,t.cells.isEmpty] ||",
+     "some [true,true,false,t.cells.isEmpty] ||"),
+    (STRUCTURAL_CHECK, "subtree", "k.args.all (eligible", "[].all (eligible"),
+    (STRUCTURAL_CHECK, "typed_execution", "r.outputs = [result s.op s.ty])", "r.outputs = [[]])"),
+    (STRUCTURAL_CHECK, "resolve_iff", "if Declared p d s ∧ p.implFor", "if True ∧ p.implFor"),
+    (STRUCTURAL_CHECK, "checked", "if rules = version then", "if rules ≠ version then"),
+    (STRUCTURAL_CHECK, "permitted", "op == .rename && V1.Automatic.properties",
+     "op == .dup && V1.Automatic.properties"),
     (STRUCT, "cut_iff", "head.length = w then", "head.length ≤ w then"),
     (STRUCT, "cut_iff", "return (id, head) ::", "return (id + 1, head) ::"),
     (STRUCT, "cut_iff", "| [], _ :: _ => none", "| [], _ :: _ => some []"),
@@ -282,12 +302,12 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
-                           (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE)):
+                           (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

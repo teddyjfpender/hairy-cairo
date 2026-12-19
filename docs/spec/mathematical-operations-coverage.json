@@ -9,7 +9,7 @@
     "hc-math/bool/v1": 5,
     "hc-math/bounded/v1": 3,
     "hc-math/bounded-arithmetic/v2": 3,
-    "hc-math/move/v1": 3,
+    "hc-math/structural/v1": 3,
     "hc-math/store/v1": 1,
     "hc-math/struct/v1": 3
   },
@@ -50,6 +50,7 @@
       "rename"
     ]
   },
+  "structural_specializations": "Typed whole values, linear members allowed only for rename",
   "struct_specializations": {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
     "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
