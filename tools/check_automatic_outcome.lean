@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.AutomaticOutcome
+import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.LirSierra.Format
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Sha256
@@ -58,7 +58,7 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
 
 private def value (n : Nat) : Json :=
-  let limbs := (List.range 5).map fun i => n / 2^(32*i) % 2^32
+  let limbs := (List.range 8).map fun i => n / 2^(32*i) % 2^32
   let digits := (limbs.reverse.dropWhile (· == 0)).reverse
   Json.mkObj [("Value",.arr #[Lean.toJson (if n == 0 then 0 else 1),Lean.toJson digits])]
 
@@ -629,6 +629,120 @@ private def wideDivisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert
     sample program md main [[0]] (.failure (some (Felt.ofNat' cost)) 3)
     require (AutomaticOutcome.check program c cert md).toOption.isNone "changed operands with old certificate"
 
+-- The ordinary child and the record-dependent caller have separate
+-- conclusions. Neither existing all-functions policy may accept this case.
+private def byteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (obs hashes : Json) : IO Unit := do
+  let (d,report) ← IO.ofExcept (AutomaticByte.check p c cert md)
+  require (report.kernel && report.uncertified.isEmpty) "incomplete byte backend"
+  require ((Automatic.check p c cert md).toOption.isNone &&
+    (AutomaticOutcome.check p c cert md).toOption.isNone &&
+    p.funcs.map (AutomaticOutcome.entryValid p md) == [true,false,true,true]) "unconditional byte claim"
+  let [f,main,wrapper,helper] := p.funcs | throw (IO.userError "byte signatures")
+  require (d.left == 200 && d.right == 77 && d.mix.id == f.id && d.caller.id == main.id) "byte literals"
+  let some word := Automatic.uniqueType p "u8" typeArg [] | throw (IO.userError "byte ID")
+  let some (_,divisor) := p.libfuncs.find? (·.2.generic == "bounded_int_div_rem") | throw (IO.userError "division")
+  let some [wide,den] := divisor.args.mapM typeArg | throw (IO.userError "division arguments")
+  let some nz := Automatic.uniqueType p "NonZero" typeArg [den] | throw (IO.userError "wrapped divisor")
+  let some (_,upcast) := p.libfuncs.find? (·.2.generic == "upcast") | throw (IO.userError "upcast")
+  let some [small,dst] := upcast.args.mapM typeArg | throw (IO.userError "upcast arguments")
+  let op := Impl.boundedDiv 65536 257
+  let some div := Automatic.ruleFor p divisor op | throw (IO.userError "missing division rule")
+  let some cast := Automatic.ruleFor p upcast .passthrough | throw (IO.userError "missing cast")
+  require (dst == word && div.inputs == [scalar .rc,scalar (.word 16),
+    scalar (.positive 256 256 (by decide) true)]) "lost NonZero wrapper"
+  let start := Felt.ofNat' (PRIME-1)
+  for n in [:65536] do
+    let input := [[start],[Felt.ofNat' n],[256]]
+    let q := Felt.ofNat' (n/256)
+    let r := Felt.ofNat' (n%256)
+    require (div.eval input == (0,[[2],[q],[r]]) && cast.eval [[q]] == (0,[[q]]) &&
+      cast.eval [[r]] == (0,[[r]]) && decide (Typed cast.inputs [[q]]) &&
+      decide (Typed cast.inputs [[r]])) "incorrect byte split, upcast or pointer"
+  for bad in [0,1,255,257,65535,PRIME-1] do
+    require (!decide (Typed div.inputs [[0],[1],[Felt.ofNat' bad]])) "non-singleton divisor"
+  require (!decide (Typed div.inputs [[0],[65536],[256]]) && !decide (Typed cast.inputs [[256]]))
+    "bad split width"
+  for wrong in [Impl.boundedDiv 65536 256,.boundedDiv 65535 257,.constantDiv 65536 256] do
+    require (Automatic.ruleFor p divisor wrong).isNone "wrong division relation"
+  for bad in [{divisor with args := divisor.args.reverse},{divisor with args := divisor.args ++ divisor.args},
+      {divisor with generic := "u16_safe_divmod"}] do
+    require (Automatic.ruleFor p bad op).isNone "wrong division specialization"
+  for id in [wide,den,nz,small] do
+    let missing := {p with types := p.types.filter (·.1 != id)}
+    let wrong := {p with declared := (id,[true,false,false,false]) :: p.declared.filter (·.1 != id)}
+    require ((Automatic.ruleFor missing divisor op).isNone && (Automatic.ruleFor wrong divisor op).isNone)
+      "unknown or linearized division domain"
+  let refuse := fun program label => do
+    require (AutomaticByte.inspect program md).toOption.isNone s!"accepted {label}"
+  for id in [word,wide,den,nz,small,d.bit] do
+    let some decl := p.types.lookup id | throw (IO.userError "byte type")
+    let some size := p.sizes.lookup id | throw (IO.userError "byte size")
+    let fresh := p.types.foldl (fun n t => max n t.1) 0 + 1
+    refuse {p with types := (fresh,decl) :: p.types,sizes := (fresh,size) :: p.sizes} "ambiguous byte type"
+    refuse {p with sizes := (id,{size with size := size.size+1}) :: p.sizes.filter (·.1 != id)}
+      "wrong byte width"
+  for flags in [[true,true,false,false],[true,false,true,false]] do
+    refuse {p with declared := (d.bit,flags) :: p.declared.filter (·.1 != d.bit)} "copyable or disposable pointer"
+  for (id,lo,hi) in [(den,255,256),(den,256,257),(small,1,255),(small,0,256)] do
+    refuse {p with types := (id,⟨"BoundedInt",[value lo,value hi]⟩) :: p.types.filter (·.1 != id)}
+      "wrong interval endpoints"
+  -- Match success and failure branches independently. The literal divisors
+  -- keep the error path unreachable on the original inputs.
+  for a in [0,1,2,3,6,7,127,128,200,254,255] do
+    for b in [0,1,2,3,6,7,77,127,128,254,255] do
+      let expected := [0,(a+b)%256,(a+256-b)%256,a*b%256,a/3+b%7].map Felt.ofNat'
+      sample p md f [[start],[Felt.ofNat' a],[Felt.ofNat' b]] (.success [[11],expected])
+  sample p md wrapper [] .payload
+  sample p md helper [[start]] .payload
+  for args in [[[0],[256],[0]],[[0],[0],[256]],[[0],[0,1],[0]]] do
+    require (AutomaticOutcome.evaluate p md f args).toOption.isNone "out-of-domain byte operands"
+  let raw := fun (program : V1.Sierra) (id old newValue : Nat) =>
+    {program with types := program.types.map fun (n,t) => (n, match t.args with
+      | [a,b] => if t.generic == "Const" && typeArg a == some id && valueArg b == some (Int.ofNat old)
+          then {t with args := [a,value newValue]} else t
+      | _ => t)}
+  for (id,old,newValue) in [(den,256,257),(den,256,PRIME+256),(word,3,0),(word,3,PRIME+3),
+      (word,200,256),(word,200,PRIME+200)] do
+    refuse (raw p id old newValue) "noncanonical byte operand or zero divisor"
+  let changed := raw (raw (raw p word 3 1) word 200 255) word 77 1
+  let altered ← IO.ofExcept (AutomaticByte.inspect changed md)
+  sample changed md f (AutomaticByte.inputs altered 0) (.failure (some 12) 2)
+  require (AutomaticByte.check changed c cert md).toOption.isNone "altered operands with old certificate"
+  let edit := fun i s => {p with stmts := p.stmts.set! i s}
+  for i in [50:p.stmts.size] do
+    refuse (edit i (.ret [])) s!"removed byte statement {i}"
+  for i in ([70,74,78] : List Nat) do
+    let some (.invoke lf [ptr,x,y] [⟨none,[next,a,z,b]⟩]) := p.stmts[i]? | throw (IO.userError "record")
+    refuse (edit i (.invoke lf [ptr,y,x] [⟨none,[next,a,z,b]⟩])) "swapped record inputs"
+    refuse (edit i (.invoke lf [ptr,x,y] [⟨none,[next,z,a,b]⟩])) "swapped middle lane"
+    refuse (edit i (.invoke lf [ptr,x,y] [⟨none,[next,a,b,z]⟩])) "aliased OR and XOR"
+    let bad := {p with libfuncs := (lf,⟨"u16_bitwise",[]⟩) :: p.libfuncs.filter (·.1 != lf)}
+    refuse bad "substituted builtin width"
+  require ((AutomaticByte.check p c {cert with complete := false} md).toOption.isNone &&
+    (AutomaticByte.check p {c with bytecode := c.bytecode.set! 0 0} cert md).toOption.isNone)
+    "partial or altered byte backend"
+  let o ← IO.ofExcept (AutomaticOutcome.evaluate p md d.mix (AutomaticByte.inputs d 0))
+  let .success [[q],[tag,x,y,z,w]] := o | throw (IO.userError "mix success")
+  let result := Byte.lane (Byte.lane (Byte.lane x y) z) w
+  let status ← IO.ofExcept (obs.getObjValAs? String "status")
+  let words ← IO.ofExcept (obs.getObjValAs? (List String) "values")
+  let builtins ← IO.ofExcept (obs.getObjVal? "resources" >>= (·.getObjVal? "builtins"))
+  let range ← IO.ofExcept (builtins.getObjValAs? Nat "range_check_builtin")
+  let bitwise ← IO.ofExcept (builtins.getObjValAs? Nat "bitwise_builtin")
+  require (tag == 0 && result.val == 4 && q.val == 12 && status == "success" &&
+    words == [toString result.val] && q.val == range && bitwise == 3) "byte observation"
+  IO.println (Json.mkObj [("case",.str "u8_math"),("upstream",.str cert.upstream.marker),
+    ("functions",.num p.funcs.length),("statements",.num p.stmts.size),("hashes",hashes),
+    ("scope",.str "conditional-bitwise-caller"),("records",.num bitwise),
+    ("sierra",.str "safe-exact-record-relation"),("casm",.str "conditional-on-Automatic.Run"),
+    ("total_entries",.num 3),("panic_contents",.str "not-modeled"),("production",.bool false),
+    ("theorem",.str "HairyCairoChecker.V1.AutomaticByte.check_sound"),
+    ("provision", .str "HairyCairoChecker.V1.AutomaticByte.provision"),
+    ("memory", .str "HairyCairoChecker.V1.AutomaticByte.check_cells"),
+    ("requires", .str "exact-bitwise-records-for-xor-on-success"),
+    ("arithmetic",.str "HairyCairoChecker.V1.AutomaticByte.check_xor")]).compress
+
 private def runCase (version name : String) (base work : System.FilePath) : IO Unit := do
   let (sj,sh) ← load (base / "program.sierra.json")
   let (cj,ch) ← load (base / "program.casm.json")
@@ -640,6 +754,9 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
   let c ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (Cert.parse tj)
   let md ← IO.ofExcept (metered version p c cert sj m k sh)
+  let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
+    ("meta",.str mh),("costs",.str kh),("observation",.str rh)]
+  if name == "u8_math" then return ← byteControls p md c cert obs hashes
   let report ← IO.ofExcept (AutomaticOutcome.check p c cert md)
   require (report.kernel && report.uncertified.isEmpty) "incomplete backend"
   require (Automatic.check p c cert md).toOption.isNone "nondeterminism entered deterministic mode"
@@ -686,8 +803,6 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]
     nestedControls p md c cert f main 1 10 (2^63-1) 2
   let arms ← controls p md c cert f helper args
-  let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
-    ("meta",.str mh),("costs",.str kh),("observation",.str rh)]
   IO.println (Json.mkObj [("case", .str name), ("upstream",.str cert.upstream.marker),
     ("functions", .num p.funcs.length), ("statements", .num p.stmts.size), ("checked_error_arms", .num arms),
     ("scope",.str "all-functions-outcomes"), ("sierra",.str "total-exact-return-family"),

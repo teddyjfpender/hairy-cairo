@@ -380,6 +380,8 @@ inductive Analysis where
   | typed
   /-- Exact return families including an arbitrary allocation pointer. -/
   | outcomes
+  /-- Check three total entries and a caller conditional on bitwise records. -/
+  | byteBitwise
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
   deriving BEq
@@ -404,6 +406,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless requireComplete && receipt && !(compact || arithmetic) do
         if analysis == .operations then
           throw "OBL-LF-REFINE: operation coverage requires complete stock mode and --json"
+        if analysis == .byteBitwise then
+          throw "OBL-AUTO-BYTE: bitwise verification requires complete stock mode and --json"
         if analysis == .outcomes then
           throw "OBL-AUTO-OUTCOME: outcome verification requires complete stock mode and --json"
         throw "OBL-AUTO-TYPE: typed verification requires complete stock mode and --json"
@@ -441,6 +445,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
     let r ← if analysis == .typed then V1.Automatic.check p c t md
+      else if analysis == .byteBitwise then (V1.AutomaticByte.check p c t md).map Prod.snd
       else if analysis == .outcomes then V1.AutomaticOutcome.check p c t md
       else if requireComplete then V1.checkComplete p c t md else V1.check p c t md
     if receipt then
@@ -456,6 +461,18 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+      if analysis == .byteBitwise then
+        return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
+          ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
+          ("scope", .str "conditional-bitwise-caller"), ("functions", .num p.funcs.length),
+          ("statements", .num p.stmts.size), ("records", .num 3), ("total_entries", .num 3),
+          ("sierra", .str "safe-exact-record-relation"), ("casm", .str "conditional-on-Automatic.Run"),
+          ("panic_contents", .str "not-modeled"),
+          ("theorem", .str "HairyCairoChecker.V1.AutomaticByte.check_sound"),
+          ("provision", .str "HairyCairoChecker.V1.AutomaticByte.provision"),
+          ("memory", .str "HairyCairoChecker.V1.AutomaticByte.check_cells"),
+          ("requires", .str "exact-bitwise-records-for-xor-on-success"),
+          ("arithmetic", .str "HairyCairoChecker.V1.AutomaticByte.check_xor")]).compress
       if analysis == .outcomes then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-outcomes/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
@@ -541,6 +558,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
+        | hc-check sierra-casm-byte-bitwise <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-math-report <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
@@ -620,6 +638,7 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest
     | "sierra-casm-typed" :: s :: c :: t :: rest
     | "sierra-casm-outcomes" :: s :: c :: t :: rest
+    | "sierra-casm-byte-bitwise" :: s :: c :: t :: rest
     | "sierra-casm-math-report" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
@@ -637,6 +656,7 @@ def main (args : List String) : IO UInt32 := do
       let analysis : Analysis := match args.head? with
         | some "sierra-casm-typed" => .typed
         | some "sierra-casm-outcomes" => .outcomes
+        | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
         | _ => .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])

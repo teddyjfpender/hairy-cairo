@@ -36,6 +36,7 @@ WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
+BYTE = BASE / "Refine/AutomaticByte.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -83,6 +84,7 @@ open HairyCairoSpec.Source.Addition
     OUTCOME: "",
     OUTCOME_MATCH: "",
     TRIM: "",
+    BYTE: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -180,6 +182,28 @@ MUTANTS = [
     (WIDE, "token_valid", "[a, b, hi a b, lo a b]", "[a, b, lo a b, hi a b]"),
     (WIDE, "produceProduct", "[[hi a b], [lo a b], token a b]", "[[lo a b], [hi a b], token a b]"),
     (WIDE, "consumeProduct", "Felt.ofNat' 9", "Felt.ofNat' 8"),
+    (WIDE, "divideIntervals", "0 + 3],[Felt.ofNat' (x / y)", "0 + 2],[Felt.ofNat' (x / y)"),
+    (WIDE, "divideIntervals", "Felt.ofNat' (x / y)", "Felt.ofNat' (x / (y+1))"),
+    (WIDE, "divideIntervals", "Felt.ofNat' (x % y)", "Felt.ofNat' (x % (y+1))"),
+    (WIDE, "divideBytes", "(.positive 256 256", "(.positive 255 256"),
+    (WIDE, "divideBytes", "255 255 (by decide)", "254 255 (by decide)"),
+    (WIDE, "carryToByte", "coerce (.carry 255", "coerce (.carry 256"),
+    (BYTE, "Answers.record", "heap p [x,y] [a,z,b]", "heap p [x,y] [z,a,b]"),
+    (BYTE, "Body.invoke", ".call entry [0,1,2] [0,2,3]", ".call entry [0,1,2] [0,3,2]"),
+    (BYTE, "Body.success", "Stage P (i+10) 1 9 10 13 14 15 16", "Stage P (i+10) 1 9 10 13 15 14 16"),
+    (BYTE, "Body.success", "Stage P (i+14) 13 15 11", "Stage P (i+14) 13 15 12"),
+    (BYTE, "Body.success", "Stage P (i+18) 17 19 12", "Stage P (i+18) 13 19 12"),
+    (BYTE, "Body.success", "ys = [[r],[p+5+5+5],[0,0,w]]", "ys = [[r],[p+5+5+4],[0,0,w]]"),
+    (BYTE, "lift_unique", "2^15 ≤ ptr.val)\n    (step", "0 ≤ ptr.val)\n    (step"),
+    (BYTE, "pin_at", "(outputs : heap.Cells (ptr.val + 2)", "(outputs : heap.Cells (ptr.val + 1)"),
+    (BYTE, "three_of_cells", "(data : heap.Cells ptr.val (records a b c d))",
+     "(data : heap.Cells ptr.val (records a c b d))"),
+    (BYTE, "total_records", "ptr.val + 15 ≤ i → h i = background i", "ptr.val + 14 ≤ i → h i = background i"),
+    (BYTE, "Body.failure", "Next P (i+30) identity [1] [1]", "Next P (i+30) identity [4] [1]"),
+    (BYTE, "Body.answers", "2, ys => ∃ q : Felt, ys = [[r],[p],[1,q,q+1]]",
+     "2, ys => ∃ q : Felt, ys = [[r],[p],[1,q,q+2]]"),
+    (BYTE, "Three.exact", "Pinned heap (ptr+5+5)", "Pinned heap (ptr+5+4)"),
+    (BYTE, "realizable", "let y := lane x c", "let y := lane x b"),
     (WIDE, "pairLaw", "Felt.ofNat' 6", "Felt.ofNat' 5"),
     (WIDE, "pairLaw", "token (digit q 0) d", "token (digit q 1) d"),
     (WIDE, "pairLaw", "pairAnswer p (part y 0)", "pairAnswer p (part y 1)"),
@@ -297,7 +321,10 @@ PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16
           "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
+          "lift_unique", "pin_at", "three_of_cells", "total_records",
           "Flow.callOrdinary", "Post.Admit.length", "pairLaw",
+          "divideIntervals", "divideBytes", "carryToByte", "Answers.record", "Body.invoke", "Body.success",
+          "Body.failure", "Body.answers", "Three.exact", "realizable",
           "produceProduct", "consumeProduct", "quadLaw", "rootPair",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",

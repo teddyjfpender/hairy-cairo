@@ -674,6 +674,62 @@ def verify_outcomes(version, base, scratch, rows, lines):
         row["outcome_proof"] = report
 
 
+def byte_evidence(version, row, report, installed, hashes):
+    """Check the scope, backend identity and control artifact for the heap-dependent caller."""
+    ensure(row["case"] == "u8_math" and row["status"] == "conditional"
+           and (row["functions"], row["statements"]) == (4, 103)
+           and "outcome_proof" not in row and "outcome_receipt" not in row,
+           f"{version}: unexpected promotion or changed byte scope")
+    expected = {"upstream": "cairo-lang-" + version, "functions": 4, "statements": 103,
+                "scope": "conditional-bitwise-caller", "records": 3, "total_entries": 3,
+                "sierra": "safe-exact-record-relation", "casm": "conditional-on-Automatic.Run",
+                "panic_contents": "not-modeled", "production": False,
+                "theorem": "HairyCairoChecker.V1.AutomaticByte.check_sound",
+                "provision": "HairyCairoChecker.V1.AutomaticByte.provision",
+                "memory": "HairyCairoChecker.V1.AutomaticByte.check_cells",
+                "requires": "exact-bitwise-records-for-xor-on-success",
+                "arithmetic": "HairyCairoChecker.V1.AutomaticByte.check_xor"}
+    evidence = dict(expected, case=row["case"], hashes=hashes)
+    backend = row["operations"]["reference"]["backend"]
+    receipt = dict(expected, format="hc-check/sierra-casm-byte-bitwise/v1", backend=backend)
+    ensure(json.dumps(report, sort_keys=True) == json.dumps(evidence, sort_keys=True),
+           f"{version}: byte evidence or scope mismatch")
+    ensure(json.dumps(installed, sort_keys=True) == json.dumps(receipt, sort_keys=True),
+           f"{version}: installed bitwise receipt differs from the proof")
+
+
+def verify_byte(checker, version, base, scratch, rows):
+    """This additional proof does not increase either totality floor."""
+    name = "u8_math"
+    program, work = base / name, scratch / name
+    files = {"sierra": program / "program.sierra.json", "casm": program / "program.casm.json",
+             "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json"}
+    row, = [r for r in rows if r["case"] == name]
+    receipt_ok(row["operations"]["reference"]["backend"], files)
+    args = [files["sierra"], files["casm"], files["certificate"],
+            "--meta", files["meta"], "--costs", files["costs"]]
+    command = "sierra-casm-byte-bitwise"
+    accepted = run(checker, command, *args, "--json")
+    ensure(accepted.returncode == 0, f"{version}: bitwise check failed {accepted.stderr[:300]}")
+    installed = json.loads(accepted.stdout)
+    receipt_ok(installed["backend"], files)
+    for mode, flags, marker in [("sierra-casm-outcomes", [*args, "--json"], "OBL-AUTO-OUTCOME:"),
+                                (command, args, "OBL-AUTO-BYTE:"),
+                                (command, [*args[:-2], "--json"], "OBL-META-SOLVE:")]:
+        denied = run(checker, mode, *flags)
+        ensure(not denied.stdout and rejection(denied).startswith(marker),
+               f"{version}: expected {marker} for the byte proof")
+    proof = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                            "--run", "../tools/check_automatic_outcome.lean", version, base, scratch, name],
+                           cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+    ensure(proof.returncode == 0, f"{version}: byte controls failed: {proof.stdout[-400:]} {proof.stderr[:400]}")
+    report = json.loads(proof.stdout)
+    hashes = {k: digest(v) for k, v in dict(files, observation=program / "run.json").items()}
+    byte_evidence(version, row, report, installed, hashes)
+    row["bitwise_proof"] = report
+    row["bitwise_receipt"] = installed
+
+
 def profile(checker, version, base, oracle, jobs, native=None):
     base = base.resolve()
     cases = pinned(version, base)
@@ -703,6 +759,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
         ensure(outcome.returncode == 0, f"{version}: outcome controls failed: "
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
+        verify_byte(checker, version, base, Path(directory), rows)
     scalar = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                              "--run", "../tools/check_wide_scalars.lean", base],
                             cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)

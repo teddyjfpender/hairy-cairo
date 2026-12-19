@@ -4,6 +4,7 @@ HairyCairoChecker: validates certificates against HairyCairoSpec.
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.SierraCasm.AutomaticOutcome
+import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges

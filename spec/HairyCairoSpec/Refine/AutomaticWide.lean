@@ -246,6 +246,49 @@ def dividePair (pair divisor id : Nat) : Rule (fun _ => guaranteedDoubleDiv) :=
             (.cons (token_valid id (fits q 0) (b := d) hd) .nil))),
         pairLaw p x y d e hx hy hd he pos⟩
 
+/-- For a ranged division the output type follows both actual operands.
+This proof works for a strict singleton divisor as well as an interval. -/
+def divideIntervals (n d : Nat) (input denominator : Cell) (q r : Nat)
+    (quotient : 0 < q ∧ q < 2^128) (remainder : 0 < r ∧ r < 2^128)
+    (bounds : ∀ x y, input.ok x → denominator.ok y →
+      x.val < n ∧ y.val < d ∧ 0 < y.val ∧ x.val / y.val ≤ q ∧ x.val % y.val ≤ r) :
+    Rule (fun _ => rangedDivmod n d) :=
+  single _ [scalar .rc, scalar input, scalar denominator]
+    [scalar .rc, scalar (.carry q quotient), scalar (.carry r remainder)]
+    (fun vs =>
+      let x := (part (vs[1]?.getD []) 0).val
+      let y := (part (vs[2]?.getD []) 0).val
+      [[part (vs.headD []) 0 + 3],[Felt.ofNat' (x / y)],[Felt.ofNat' (x % y)]])
+    (rangedDivmod_det _ _) fun _ ht => by
+      obtain ⟨p,_,rfl,_,ht⟩ := takeCell ht
+      obtain ⟨x,_,rfl,hx,ht⟩ := takeCell ht
+      obtain ⟨y,_,rfl,hy,done⟩ := takeCell ht
+      cases done
+      obtain ⟨left,right,pos,hq,hr⟩ := bounds x y hx hy
+      have qread := MathUnsigned.read_nat (Nat.lt_of_le_of_lt (Nat.div_le_self x.val y.val) x.isLt)
+        (Nat.le_refl _)
+      have rread := MathUnsigned.read_nat (Nat.mod_lt x.val pos) (Nat.le_of_lt y.isLt)
+      exact ⟨.cons (.cons trivial .nil)
+        (.cons (.cons (Nat.le_trans (Nat.le_of_eq qread) hq) .nil) (.cons (.cons (Nat.le_trans (Nat.le_of_eq rread) hr) .nil) .nil)),
+        ⟨p,x,y,rfl,left,right,pos⟩,rfl,p,x,y,_,_,rfl,rfl,qread,rread⟩
+
+/-- A u16 divided by the wrapped singleton 256 yields two bounded bytes. -/
+def divideBytes : Rule (fun _ => rangedDivmod 65536 257) :=
+  divideIntervals 65536 257 (.word 16) (.positive 256 256 (by decide) true)
+    255 255 (by decide) (by decide) fun x y hx hy => by
+      change x.val < 2^16 at hx
+      change 256 ≤ (y.val : Int) ∧ (y.val : Int) ≤ 256 at hy
+      have exactDivisor : y.val = 256 := by omega
+      rw [exactDivisor]
+      omega
+
+/-- Only the unwrapped [0,255] result can be viewed as a byte here. -/
+def carryToByte : Rule (fun _ => passthrough) :=
+  coerce (.carry 255 (by decide)) (.word 8) fun x hx => by
+    change x.val ≤ 255 at hx
+    change x.val < 2^8
+    omega
+
 private def quadTypes (pair quad id : Nat) :=
   [scalar .rc, words quad 4, words pair 2] ++ List.replicate 5 (Ty.product id)
 

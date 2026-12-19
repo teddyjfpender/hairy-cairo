@@ -35,6 +35,7 @@ private structure Nested where
   arguments : List (Nat × List Nat) := []
   product : Option (Nat × Nat × Ty) := none
   cleanup : List Ty := []
+  auxiliary : Option (Nat × Nat) := none
 
 private def tupleTag :=
   [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
@@ -73,6 +74,21 @@ private def wordPair (p : Sierra) : Option Nested := do
   return { params := [word,byte], tags :=
     [(word,[3686656575,3643592678,807990005,3513708948,3079529315,1381774004,1636521170,40250752]),
      (pair,[3239188621,2472248893,1781751261,1297145360,263706656,2041472384,4869298,22100730])] }
+
+-- Only the four-byte child and its panic helpers are ordinary entries.
+-- The outer caller has a linear Bitwise pointer and its own heap theorem.
+private def byteTuple (p : Sierra) : Option Nested := do
+  let word ← Automatic.uniqueType p "u8" typeArg []
+  let bitwise ← Automatic.uniqueType p "Bitwise" typeArg []
+  guard ((p.declared.lookup bitwise).all (· == [true,false,false,false]))
+  let tuple ← nominal p "Struct" tupleTag [word,word,word,word] 4
+  return {
+    params := [word,bitwise]
+    tags := [
+      (tuple,[3123982444,3060331144,571821481,1174165712,1167364484,3727969688,2392359213,23204556]),
+      (word,[3635801519,1850586937,653370455,3144541880,3306962886,2076640759,3638432800,37093510])]
+    arguments := [(tuple,[word,word])]
+    auxiliary := some (word,bitwise) }
 
 -- Three-cell option and five-cell tuple results. Resolve the same nominal
 -- u256 in the option payload, divisor, caller tuple and helper signature.
@@ -126,7 +142,7 @@ private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let nested ← match entries with
     | [_] => some none
-    | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p)
+    | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
   let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
@@ -152,7 +168,12 @@ private def layout (p : Sierra) : Option Layout := do
         other.generic == decl.generic && Automatic.userId other == Automatic.userId decl &&
           (decl.generic != "Struct" || Automatic.members other "Struct" == Automatic.members decl "Struct")
       guard (aliases.length == 1)
-    guard (p.funcs.any fun f => f.rets == [id] || f.rets == [rc,id])
+    match nested.bind (·.auxiliary) with
+    | some (word,bitwise) =>
+      if t == word then
+        guard (p.funcs.any fun f => f.rets == [rc,bitwise,id] && f.params.map Prod.snd == [rc,bitwise])
+      else guard (p.funcs.any fun f => f.rets == [rc,id] && f.params.map Prod.snd == [rc,word,word])
+    | none => guard (p.funcs.any fun f => f.rets == [id] || f.rets == [rc,id])
     if let some expected := nested.bind (fun policy => policy.arguments.lookup t) then
       arguments := (id,rc :: expected) :: arguments
     results := (id,data) :: results
@@ -220,7 +241,8 @@ private def saveAt (p : Sierra) (md : Meta) (i ty x : Nat) :
   if eq : y = x then return ⟨eq ▸ h⟩
   else reject i "unexpected store result"
 
-private def retAt (p : Sierra) (md : Meta) (i : Nat) (args : List Nat) :
+/-- Verify the final return bindings in declaration order. -/
+def retAt (p : Sierra) (md : Meta) (i : Nat) (args : List Nat) :
     Except String (PLift (strictMeaning p md i = some (.ret args))) := do
   match src : p.stmts[i]? with
   | some (.ret actual) =>
@@ -284,7 +306,8 @@ private abbrev Visit (P : Nat → Option PStmt) :=
   (i : Nat) → (T : Refine.Env Ty) → (goal : Post) → Except String (TypedFlow.Flow P i T goal × Nat)
 
 -- Both encodings are unboxed and resolve the exact same two ordered arms.
-private def matchAt (p : Sierra) (md : Meta) (i id x w : Nat) :
+/-- Recover the two concrete result destinations and their exact semantic step. -/
+def matchAt (p : Sierra) (md : Meta) (i id x w : Nat) :
     Except String {a : Nat × Nat × Nat //
       ResultMatch (strictMeaning p md) i x a.1 a.2.1 a.2.2 w} := do
   let some (.invoke lf _ _) := p.stmts[i]? | reject i "missing result match"
@@ -300,7 +323,8 @@ private def matchAt (p : Sierra) (md : Meta) (i id x w : Nat) :
     else reject i "incorrect enumerated result, argument or dispatch"
   | _ => reject i "expected success fallthrough and one failure target"
 
-private def alignAt (p : Sierra) (md : Meta) (i : Nat) :
+/-- Check a branch alignment with no input or result variables. -/
+def alignAt (p : Sierra) (md : Meta) (i : Nat) :
     Except String (PLift (strictMeaning p md i =
       some (.invoke (fun _ => nothing) [] [(i+1,[])]))) := do
   let some (.invoke lf _ _) := p.stmts[i]? | reject i "missing branch alignment"
@@ -499,6 +523,25 @@ theorem evaluate_sound (h : evaluate p md f args = .ok o) (H : RunContext) :
       exact ⟨⟨_,a.params,ht⟩, ⟨_,a.rets,allowed⟩, runs H⟩
     · cases h
   · cases h
+
+/-- Local semantic analysis, without a claim about other entries or the backend. -/
+def entryValid (p : Sierra) (md : Meta) (f : SFunc) : Bool :=
+  (analyse p md f).toOption.isSome
+
+theorem entry_progress (h : entryValid p md f) :
+    (∃ xs, Automatic.Admissible p f xs) ∧ ∀ xs, Automatic.Admissible p f xs →
+      p.sizesOf (f.params.map Prod.snd) = .ok (xs.map List.length) ∧
+      ∃ o, evaluate p md f xs = .ok o := by
+  cases ok : analyse p md f with
+  | error e => simp [entryValid,ok,Except.toOption] at h
+  | ok a =>
+    obtain ⟨values,typed⟩ := Typed.inhabited a.ins
+    refine ⟨⟨values,a.ins,a.params,typed⟩, ?_⟩
+    rintro xs ⟨ins,hi,ht⟩
+    rw [a.params] at hi
+    cases hi
+    exact ⟨by rw [ht.sizes]; exact a.sizes, a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) xs),
+      by simp [evaluate,ok,ht]⟩
 
 /-- All entries are checked against the same complete certificate and declarations.
 This is separate from Automatic.check, which requires unique raw values. -/

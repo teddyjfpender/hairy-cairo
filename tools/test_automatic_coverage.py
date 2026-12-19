@@ -134,6 +134,44 @@ class TestAutomaticCoverage(TestCase):
                 with self.assertRaisesRegex(ValueError, "native operation scope"):
                     check(item, paired)
 
+    def test_bitwise_evidence_cannot_claim_totality_or_change_heap_obligations(self):
+        backend = dict(kernel=True, scope="complete", sierra_sha256="a" * 64)
+        hashes = dict.fromkeys(["sierra", "casm", "certificate", "meta", "costs", "observation"], "a" * 64)
+        claims = dict(upstream="cairo-lang-" + self.version, functions=4, statements=103,
+                      scope="conditional-bitwise-caller", records=3, total_entries=3,
+                      sierra="safe-exact-record-relation", casm="conditional-on-Automatic.Run",
+                      panic_contents="not-modeled", production=False,
+                      theorem="HairyCairoChecker.V1.AutomaticByte.check_sound",
+                      provision="HairyCairoChecker.V1.AutomaticByte.provision",
+                      memory="HairyCairoChecker.V1.AutomaticByte.check_cells",
+                      requires="exact-bitwise-records-for-xor-on-success",
+                      arithmetic="HairyCairoChecker.V1.AutomaticByte.check_xor")
+        evidence = dict(claims, case="u8_math", hashes=hashes)
+        receipt = dict(claims, format="hc-check/sierra-casm-byte-bitwise/v1", backend=backend)
+        row = dict(case="u8_math", status="conditional", functions=4, statements=103,
+                   operations={"reference": {"backend": backend}})
+
+        def check(entry=row, proof=evidence, installed=receipt):
+            coverage.byte_evidence(self.version, entry, proof, installed, hashes)
+
+        check()
+        for key, value in dict(status="typed", outcome_receipt=receipt, outcome_proof=evidence,
+                               statements=102, functions=5, case="u32_math").items():
+            with self.assertRaises(ValueError):
+                check(dict(row, **{key: value}))
+        for key in claims:
+            with self.assertRaises(ValueError):
+                check(proof=dict(evidence, **{key: None}))
+            with self.assertRaises(ValueError):
+                check(installed=dict(receipt, **{key: None}))
+        for key in hashes:
+            with self.assertRaises(ValueError):
+                check(proof=dict(evidence, hashes=dict(hashes, **{key: "0" * 64})))
+        for key, value in dict(records=2, total_entries=4, production=0, scope="all-functions-outcomes",
+                               format="hc-check/sierra-casm-outcomes/v1", backend=dict(backend, kernel=1)).items():
+            with self.assertRaises(ValueError):
+                check(installed=dict(receipt, **{key: value}))
+
     def test_outcome_evidence_stays_separate_and_byte_bound(self):
         name = "panic_path"
         floor = {name: (5, 46, 2)}

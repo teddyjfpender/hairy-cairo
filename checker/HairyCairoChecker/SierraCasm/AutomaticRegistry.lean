@@ -415,9 +415,9 @@ private def unsignedWidth (p : Sierra) (id : Nat) : Option Nat := do
   guard ((← uniqueType p s!"u{bits}" typeArg []) == id)
   return bits
 
--- Distinguish the two complements of a u16 endpoint by exact nominal
--- arguments and by the inferred ordinary domain. Neither admits a wrapper.
-private def interval16 (p : Sierra) (lo hi : Int) (cell : TypedFlow.Cell) : Option Nat := do
+-- Check both nominal bounds against the inferred ordinary interval.
+-- These unwrapped declarations are distinct from their NonZero wrappers.
+private def plainInterval (p : Sierra) (lo hi : Int) (cell : TypedFlow.Cell) : Option Nat := do
   let n ← uniqueType p "BoundedInt" valueArg [lo,hi]
   guard (bounded p n false == some cell && propertiesMatch p n)
   return n
@@ -427,12 +427,12 @@ private def endpoint16 (p : Sierra) (d : Decl) (k : Int) :
   let word ← uniqueType p "u16" typeArg []
   guard (d.args.mapM typeArg == some [word] && propertiesMatch p word)
   if d.generic == "bounded_int_trim_min" then
-    discard <| interval16 p 1 (2^16-1) positive16
+    discard <| plainInterval p 1 (2^16-1) positive16
     if h : k = 0 then return h.symm ▸ trimMin16
     else none
   else
     guard (d.generic == "bounded_int_trim_max")
-    discard <| interval16 p 0 (2^16-2) belowMax16
+    discard <| plainInterval p 0 (2^16-2) belowMax16
     if h : k = 2^16-1 then return h.symm ▸ trimMax16
     else none
 
@@ -452,10 +452,10 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     else none
   | .feltBinOp .sub => do
     if d.generic != "bounded_int_sub" then return ← plain d (fieldName .sub) (binary .sub)
-    let left ← interval16 p 1 (2^16-1) positive16
-    let one ← interval16 p 1 1 (.positive 1 1 (by decide) false)
+    let left ← plainInterval p 1 (2^16-1) positive16
+    let one ← plainInterval p 1 1 (.positive 1 1 (by decide) false)
     guard (d.args.mapM typeArg == some [left,one])
-    discard <| interval16 p 0 (2^16-2) belowMax16
+    discard <| plainInterval p 0 (2^16-2) belowMax16
     return decrement16
   | .feltBinOp .mul => plain d (fieldName .mul) (binary .mul)
   | .feltDiv => plain d (fieldName .div) fieldDivision
@@ -504,10 +504,14 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
           return TypedFlow.coerce (.word a) (.word b) fun _ hx =>
             Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))
         else none
+      if plainType p dst "u8" then
+        guard ((← uniqueType p "u8" typeArg []) == dst && propertiesMatch p dst)
+        guard ((← plainInterval p 0 255 (.carry 255 (by decide))) == src)
+        return carryToByte
       if plainType p dst "u16" then
         guard ((← uniqueType p "u16" typeArg []) == dst && propertiesMatch p dst)
-        if interval16 p 1 (2^16-1) positive16 == some src then return positiveTo16
-        guard ((← interval16 p 0 (2^16-2) belowMax16) == src)
+        if plainInterval p 1 (2^16-1) positive16 == some src then return positiveTo16
+        guard ((← plainInterval p 0 (2^16-2) belowMax16) == src)
         return belowMaxTo16
       if plainType p dst "u128" then
         guard ((← uniqueType p "u128" typeArg []) == dst)
@@ -618,6 +622,18 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .u128Add => plain d "u128_overflowing_add" (TypedFlow.add 128 (by decide))
   | .sub n => widthRule d "overflowing_sub" n Sierra.uintOverflowingSub
       (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
+  | .boundedDiv n limit => do
+    guard (d.generic == "bounded_int_div_rem" && !p.compactDivisions)
+    let rc ← uniqueType p "RangeCheck" typeArg []
+    let input ← uniqueType p "u16" typeArg []
+    let divisor ← plainInterval p 256 256 (.positive 256 256 (by decide) false)
+    let wrapped ← uniqueType p "NonZero" typeArg [divisor]
+    guard (d.args.mapM typeArg == some [input,divisor] &&
+      [rc,input,wrapped].all (propertiesMatch p) &&
+      domain p wrapped == some (scalar (.positive 256 256 (by decide) true)))
+    discard <| plainInterval p 0 255 (.carry 255 (by decide))
+    if h : n = 65536 ∧ limit = 257 then return h.1.symm ▸ h.2.symm ▸ divideBytes
+    else none
   | .divmod n => widthRule d "safe_divmod" n Sierra.uintSafeDivmod
       (fun b => 0 < b) divide
   | .uint128Divmod => plain d "u128_safe_divmod" divide128

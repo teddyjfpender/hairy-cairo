@@ -1,6 +1,6 @@
 # Automatic semantic typing and execution
 
-Three checks address different parts of the [source assurance contract](17-source-assurance.md).
+Four checks address different parts of the [source assurance contract](17-source-assurance.md).
 Each operates on the parsed Sierra program, CASM and certificate. The CLI labels
 each receipt `production: false`.
 
@@ -8,6 +8,7 @@ each receipt `production: false`.
 | --- | --- | --- |
 | `sierra-casm-typed` | Every declared function has an inhabited input domain. Every admissible input has a unique, well-typed Sierra result in every run context. All matching returning CASM executions produce those cells. | CASM execution still requires the premises in `Automatic.Run`. |
 | `sierra-casm-outcomes` | Every declared function has an inhabited domain. Every admissible input has exactly the allowed Sierra returns in every context, including all allocation pointer choices in the supported panic helper. Ill-typed paths are excluded. | A matching CASM run selects one allowed return. The pointer and length do not establish the message in memory. |
+| `sierra-casm-byte-bitwise` | Three total entries and an exact relation for a fourth that reads the bitwise segment. | On success, three exact records suffice for XOR. An arbitrary heap may admit no return. |
 | `sierra-casm-run` | The typed check plus a concrete execution at checked inputs in the VM model, including the final RET. Lean checks the machine premises, termination and stack result. | Existence applies to the checked image, entry and initial frame. The universal result for other machine runs retains the `Automatic.Run` premises. |
 
 The ordinary complete backend theorem allows `Returns ∨ IllTyped`. The typed
@@ -321,6 +322,47 @@ panic-reason or machine-existence guarantee. The separate
 `hc-check/sierra-casm-outcomes/v1` receipt records these limits.
 `sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
 still requires that deterministic proof.
+
+## Byte arithmetic with a bitwise segment
+
+```sh
+hc-check sierra-casm-byte-bitwise program.sierra.json program.casm.json cert.json \
+  --meta meta.json --costs costs.json --json
+```
+
+The [entry checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticByte.lean)
+checks the complete backend and exactly four entries. Three have total
+return families for every admitted input. The caller's return relation
+depends on the heap. Its child produces either four bytes or a panic.
+On error, the caller forwards the original payload descriptor and keeps
+the bitwise pointer unchanged. On success, each of three records has two
+input cells and three output cells. The next record receives the middle
+output of the preceding one. The pointer advances by fifteen.
+
+[The Lean proof](../../spec/HairyCairoSpec/Refine/AutomaticByte.lean)
+excludes ill-typed executions and gives both directions of the return
+relation over an arbitrary heap. Missing the first record on the success
+path precludes any return. A valid VM step alone does not establish a
+builtin's arithmetic. The theorem `check_xor` requires the correct
+records for the three actual operand pairs, including every permitted
+address lift. It then fixes the return value to the XOR of the four bytes.
+
+For a natural start address `p ≥ 2^15` with `p + 15 < PRIME`, no permitted
+instruction offset can wrap to a second location for any of the records.
+`check_cells` therefore needs just fifteen physical cells with the specified
+contents and an admitted machine run. `provision` constructs a total Sierra
+memory for a reserved segment there and proves the exact return for every
+program limit. Every cell outside the segment is preserved. A caller must
+still supply the free region and a compatible full machine execution.
+
+The measurement requires the installed `hc-check/sierra-casm-byte-bitwise/v1`
+receipt for `u8_math`, both unconditional refusals and the same five backend
+digests as the [control driver](../../tools/check_automatic_outcome.lean).
+The driver also binds the observation file. It checks all 65,536 possible
+`u16` numerators divided by the singleton 256, 121 child input pairs and
+all 33 caller statements. The observed return is 4 with twelve range
+cells and three bitwise records. This program stays outside both the
+deterministic and unconditional outcome counts.
 
 ## CLI and witness format
 
