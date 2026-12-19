@@ -763,7 +763,7 @@ private def Proved (name : String) : Prop :=
   (∃ p d k, d.generic = name ∧ Store.Declared p d k) ∧
   (∀ p d ctx site (b : LocalStore.Bound p site) (q : StoreCursor.Instance),
     StoreCursor.Declared p d q → StoreCursor.Live p b.site b.checked.val q →
-    StoreCursor.Placed p d ctx b.site b.checked.val q →
+    StoreCursor.Placed p d ctx b.site b.checked.val q → StoreCursor.Provenance b q →
       d.generic = name ∧ StoreCursor.Evidence p d ctx b q) ∧
   (∀ p d k, StoreResult.Declared p d k → d.generic = name ∧
     ∀ ctx v, let x := MathStoreResult.cells v
@@ -776,7 +776,7 @@ private def Proved (name : String) : Prop :=
 
 private def evidence : {name // Proved name} :=
   ⟨"store_temp", ⟨sampleProgram, sampleDecl, ⟨4, scalar .rc⟩, rfl, by decide +kernel⟩,
-    fun _ _ _ _ _ _ hd use site => ⟨hd.1, StoreCursor.complete ⟨hd, use, site⟩⟩,
+    fun _ _ _ _ _ _ hd use site prev => ⟨hd.1, StoreCursor.complete ⟨hd, use, site, prev⟩⟩,
     fun _ _ _ hd => ⟨hd.1, fun ctx => StoreResult.complete ctx hd⟩,
     fun _ _ k hd => ⟨hd.1, Store.inhabited k, fun ctx _ valid => Store.complete ctx hd valid⟩⟩
 

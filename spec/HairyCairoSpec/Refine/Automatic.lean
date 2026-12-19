@@ -100,6 +100,8 @@ inductive AddressKind where
   | contract
   /-- A class hash. -/
   | classHash
+  /-- A checked storage address, distinct from a storage base address. -/
+  | storage
   deriving DecidableEq, Repr
 
 /-- A legal nonpositive interval, inhabited even after removing zero when wrapped. -/
@@ -150,18 +152,21 @@ inductive Ty where
   | divisor256 (id : Nat)
   /-- A linear four-cell multiplication witness, including its equation. -/
   | product (id : Nat)
+  /-- An enum with a single word, a pair, and a unit, in declaration order. -/
+  | variant (id bits : Nat)
   deriving DecidableEq, Repr
 
 /-- Nominal identity independent of representation. -/
 def Ty.tag : Ty → Option Nat
   | .mk id _ => id
-  | .divisor256 id | .product id => some id
+  | .divisor256 id | .product id | .variant id _ => some id
 
 /-- Stack shape. This projection alone does not admit a value. -/
 def Ty.cells : Ty → List Cell
   | .mk _ cs => cs
   | .divisor256 _ => [.word 128, .word 128]
   | .product _ => List.replicate 4 (.word 128)
+  | .variant _ bits => [.word 3, .word bits, .word bits]
 
 /-- Can be flattened and reconstructed from independent cell proofs. -/
 def Ty.flat : Ty → Bool
@@ -301,14 +306,21 @@ abbrev Good := Aligned Cell.ok
 /-- Projection used only with exact shape evidence. -/
 def part (v : Value) (i : Nat) : Felt := v[i]?.getD 0
 
+/-- Long-selector encoding. The discriminant determines the number of
+leading padding cells. Padding is always zero, including on open inputs. -/
+abbrev VariantOK (s x y : Felt) : Prop :=
+  (s = 5 ∧ x = 0) ∨ s = 3 ∨ (s = 1 ∧ x = 0 ∧ y = 0)
+
 /-- Relational types strengthen all their ordinary per-limb bounds. -/
 def Ty.Valid : Ty → Value → Prop
   | .mk _ cs, v => Good cs v
   | .divisor256 id, v => Good (Ty.divisor256 id).cells v ∧ 0 < wideValue (part v 0) (part v 1)
   | .product id, v => Good (Ty.product id).cells v ∧ MulOK (part v 0) (part v 1) (part v 2) (part v 3)
+  | .variant id bits, v =>
+    Good (Ty.variant id bits).cells v ∧ VariantOK (part v 0) (part v 1) (part v 2)
 
 instance (t : Ty) (v : Value) : Decidable (t.Valid v) := by
-  cases t <;> simp only [Ty.Valid, MulOK] <;> infer_instance
+  cases t <;> simp only [Ty.Valid, MulOK, VariantOK] <;> infer_instance
 
 theorem Ty.Valid.good {t : Ty} {v : Value} (h : t.Valid v) : Good t.cells v := by
   cases t with
@@ -359,6 +371,9 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
   have zero : Cell.ok (.word 128) 0 := by decide
   cases t with
   | mk _ cs => exact Aligned.inhabited cell cs
+  | variant _ bits =>
+    have z : Cell.ok (.word bits) 0 := Nat.two_pow_pos bits
+    exact ⟨[1, 0, 0], .cons (by decide) (.cons z (.cons z .nil)), .inr (.inr ⟨rfl, rfl, rfl⟩)⟩
   | divisor256 =>
     exact ⟨[0, 1], .cons zero (.cons (by decide) .nil), by decide⟩
   | product =>

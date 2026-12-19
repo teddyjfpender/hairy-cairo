@@ -125,6 +125,95 @@ private def machine : IO Unit := do
   require (!decide (Admitted (.literal (.frame 1) 2) 0 1) &&
     !decide (Admitted (.cell (.stack (-1))) 0 1)) "incorrect displacement"
 
+private def value (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Value", .arr #[.num (if n == 0 then 0 else 1),
+    Lean.toJson (if n == 0 then [] else [n])])]
+
+private def tupleTag : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson
+    [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723])])]
+
+private def producerCases (target : V1.Upstream) : List (String × V1.Decl × Origin.Role) :=
+  let call := Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", .num 9)])]
+  let verify := if target == .cairo219 then V1.Decl.mk "u96_guarantee_verify" []
+    else ⟨"u96_limbs_less_than_guarantee_verify_v2",[value 4]⟩
+  [("Bitwise",push 1,⟨1,[1],0,0⟩),
+   ("Poseidon",⟨"store_local",[arg 1]⟩,⟨2,[1],1,0⟩),
+   ("Bitwise",⟨"function_call",[call]⟩,⟨2,[2],1,0⟩),
+   ("Bitwise",⟨"bitwise",[]⟩,⟨3,[4],0,0⟩),
+   ("Bitwise",⟨"u8_bitwise",[]⟩,⟨3,[4],0,0⟩),
+   ("Bitwise",⟨"u128_byte_reverse",[]⟩,⟨2,[2],0,0⟩),
+   ("Poseidon",⟨"hades_permutation",[]⟩,⟨4,[4],0,0⟩),
+   ("Pedersen",⟨"pedersen",[]⟩,⟨3,[2],0,0⟩),
+   ("EcOp",⟨"ec_state_add_mul",[]⟩,⟨4,[2],0,0⟩),
+   ("System",⟨"storage_read_syscall",[]⟩,⟨4,[3,3],1,1⟩),
+   ("System",⟨"deploy_syscall",[]⟩,⟨6,[4,3],1,1⟩),
+   ("SegmentArena",⟨"felt252_dict_new",[arg 3]⟩,⟨1,[2],0,0⟩),
+   ("SegmentArena",⟨"felt252_dict_squash",[arg 3]⟩,⟨4,[4],2,2⟩),
+   ("RangeCheck96",verify,⟨2,[1],0,0⟩),
+   ("RangeCheck96",⟨"init_circuit_data",[arg 6]⟩,⟨1,[2],0,0⟩),
+   ("RangeCheck96",⟨"circuit_failure_guarantee_verify",[]⟩,⟨5,[3],0,0⟩),
+   ("MulMod",⟨"circuit_failure_guarantee_verify",[]⟩,⟨5,[3],1,1⟩),
+   ("AddMod",⟨"eval_circuit",[arg 6]⟩,⟨7,[3,4],0,0⟩),
+   ("MulMod",⟨"eval_circuit",[arg 6]⟩,⟨7,[3,4],1,1⟩)]
+
+-- Isolate the source guard by retaining only the live references from
+-- the checked two-store fixture. These edited predecessor graphs exercise
+-- the predicate separately. They are never supplied as kernel receipts.
+private def origins (target : V1.Upstream) (upstream : Option V1.Upstream) : IO Unit := do
+  let t := cert target
+  let c := casm upstream
+  let r ← IO.ofExcept (LocalStore.verify (fixture "Bitwise") c t {})
+  for (kind,d,k) in producerCases target do
+    let q : Instance := ⟨4,1,kind,8,8,.cell (.stack (-1))⟩
+    let a := fixture kind
+    let xs := (List.range' 20 k.argc).set k.input 6
+    let bs : List V1.SBranch := k.arities.zipIdx.map fun (n,i) =>
+      ⟨if i == 0 then none else some 1, (List.range' 40 n).set k.output 8⟩
+    let newProgram := fun args arms => {a with
+      types := a.types ++ [(3,⟨"felt252",[]⟩), (4,⟨"CircuitInput",[value 0]⟩),
+        (5,⟨"Struct",[tupleTag,arg 4]⟩), (6,⟨"Circuit",[arg 5]⟩)],
+      sizes := a.sizes ++ [(3,⟨1,true⟩)],
+      libfuncs := [(3,d),(4,push 1)], funcs := a.funcs ++ [⟨9,3,[(10,2),(11,1)],[1,2]⟩],
+      stmts := #[.invoke 3 args arms,.invoke 4 [8] (out 8),.ret [8],.ret [11,10]]}
+    let p := newProgram xs bs
+    let refs : List V1.CBranch := k.arities.map fun n =>
+      ⟨some 1, (List.replicate n [.deref ⟨.ap,-2⟩]).set k.output (stackRef 1)⟩
+    let update := fun branches => {t with stmts := t.stmts.set! 0 {t.stmts[0]! with branches}}
+    let s : Site := ⟨c, update refs, 1, [8], out 8⟩
+    let u : Origin.Scope := ⟨p,s,{},r.val,q⟩
+    let good := fun scope => decide (Origin.Verified scope (Origin.candidate scope))
+    let label := s!"{kind} at {d.generic}"
+    require (Origin.producer u 0 3 == some k && good u) s!"producer slot {label}"
+    let w := Origin.candidate u
+    require (!decide (Origin.Verified u (w.set! 0 none)) &&
+      !decide (Origin.Verified u (w.set! 1 none))) s!"missing demand {label}"
+    for args in [xs.eraseIdx k.input, xs.set k.input 7, xs ++ [6]] do
+      require (!good {u with p := newProgram args bs}) s!"earlier operand {label}"
+    for (arm,i) in bs.zipIdx do
+      let ys := arm.results
+      for outputs in [ys.eraseIdx k.output, ys.set k.output 7, ys ++ [8]] do
+        let changed := bs.set i {arm with results := outputs}
+        require (!good {u with p := newProgram xs changed}) s!"wrong output {label} arm {i}"
+      let some edge := refs[i]? | throw (IO.userError "missing producer edge")
+      for outputs in [edge.refsOut.eraseIdx k.output, edge.refsOut.set k.output [.deref ⟨.ap,-2⟩]] do
+        let stale := update (refs.set i {edge with refsOut := outputs})
+        require (!good {u with s := {s with cert := stale}}) s!"stale result {label} arm {i}"
+    let extra := {d with args := d.args ++ [arg 1]}
+    require (!good {u with p := {p with libfuncs := [(3,extra),(4,push 1)]}})
+      s!"malformed producer {label}"
+    if d.generic == "function_call" then
+      for callee in [V1.SFunc.mk 9 3 [(10,2),(11,2)] [1,2], ⟨9,3,[(10,2),(11,1)],[2,1]⟩,
+          ⟨9,3,[(10,1),(11,1)],[1,2]⟩, ⟨9,3,[(10,2),(11,1)],[1,1]⟩] do
+        require (!good {u with p := {p with funcs := a.funcs ++ [callee]}})
+          "wrong or ambiguous callee parameter or return"
+  let ap := stackRef 1
+  let fp : RefExpr := [.deref ⟨.fp,-3⟩]
+  let mixed : RefExpr := [.binOp .add ⟨.fp,-3⟩ (.deref ⟨.ap,-1⟩)]
+  require (Origin.carry none fp == some fp && (Origin.carry none ap).isNone &&
+    (Origin.carry none mixed).isNone && Origin.carry (some 4) ap == some [.deref ⟨.ap,-5⟩])
+    "unknown AP accepted an AP-dependent reference or shifted FP"
+
 private def synthetic (target : V1.Upstream) (upstream : Option V1.Upstream) (kind : String) :
     IO Unit := do
   let c := casm upstream
@@ -144,6 +233,10 @@ private def synthetic (target : V1.Upstream) (upstream : Option V1.Upstream) (ki
   let changed := {p with stmts := p.stmts.set! 0 (.invoke 4 [6] (out 8))}
   let stillPhysical ← IO.ofExcept (LocalStore.verify changed c t {})
   require (!covered (Coverage.rows changed c t {} (some stillPhysical)) 0) "same-width nominal swap"
+  let badEntry := {p with funcs := [⟨0,0,[(6,2),(7,1)],[1,2]⟩]}
+  let swapped ← IO.ofExcept (LocalStore.verify badEntry c t {})
+  let denied := Coverage.rows badEntry c t {} (some swapped)
+  require (!covered denied 0 && !covered denied 1) "same-width entry parameter swap"
   declaration p q
   endpoint p s checked.val q
   physical p ctx s checked.val q
@@ -158,5 +251,6 @@ def main : IO Unit := do
   machine
   for target in [V1.Upstream.cairo219, .cairo222] do
     for upstream in [some target, none] do
+      origins target upstream
       for kind in kinds do synthetic target upstream kind
-  IO.println "store_temp cursor checks passed on 9 builtin kinds, 2 releases and 2 producer routes"
+  IO.println "store_temp cursor checks passed on 9 kinds, 19 producer cases, 2 releases and 2 routes"

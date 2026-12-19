@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoSpec.Refine.AutomaticOption
+import HairyCairoSpec.Refine.AutomaticVariant
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Refine.AutomaticTrim
@@ -37,6 +38,13 @@ def uniqueType {α : Type} [BEq α] (p : Sierra) (name : String)
   let [(n, _)] := p.types.filter fun (_, d) => d.generic == name && d.args.mapM arg == some args
     | none
   guard (p.typeSize n == some size)
+  return n
+
+/-- Resolve the unique, ordinary storage address. Neither a base address nor
+a contract address inhabits this nominal domain. -/
+def storageId (p : Sierra) : Option Nat := do
+  let n ← uniqueType p "StorageAddress" typeArg []
+  guard ((p.declared.lookup n).all (· == [true,true,true,false]))
   return n
 
 private def boundedArgs (p : Sierra) (id : Nat) (wrapped : Bool) : Option (Int × Int) := do
@@ -142,6 +150,9 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
       | "bytes31", [] => some (scalar (.word 248))
       | "ContractAddress", [] => some (scalar (.address .contract))
       | "ClassHash", [] => some (scalar (.address .classHash))
+      | "StorageAddress", [] => do
+        guard (storageId p == some n)
+        return scalar (.address .storage)
       | "BoundedInt", _ => return scalar (← boundedDomain p n false)
       | "NonZero", [a] => do
         let id ← typeArg a
@@ -198,9 +209,38 @@ def productToken (p : Sierra) : Option Nat := do
 def divisionIds (p : Sierra) : Option (Nat × Nat × Nat × Nat) := do
   return (← pairId p, ← quadId p, ← divisorId p, ← productToken p)
 
+private def shapeTag :=
+  [354708842,2745025232,3348699897,3513393562,1070792060,4068785707,1007145468,53544549]
+
+private def tupleOf (p : Sierra) (fields : List Nat) : Option Nat := do
+  let key := [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
+  let [(n,_)] := p.types.filter fun (_,d) =>
+    userId d == some key && members d "Struct" == some fields | none
+  guard (p.typeSize n == some fields.length)
+  return n
+
+/-- Resolve the nominal Shape declaration and all three of its payloads.
+No other user enum is selected by the widths alone. -/
+def variantLayout (p : Sierra) : Option Variant := do
+  let [(n,d)] := p.types.filter fun (_,t) => t.generic == "Enum" && userId t == some shapeTag | none
+  let word ← uniqueType p "u32" typeArg []
+  let pair ← tupleOf p [word,word]
+  let unit ← tupleOf p []
+  guard (members d "Enum" == some [word,pair,unit] && p.typeSize n == some 3)
+  for i in [n,word,pair,unit] do
+    guard (p.declared.lookup i == some [true,true,true,i == unit])
+  return ⟨n,pair,unit,32⟩
+
+private def variantAt (p : Sierra) (n : Nat) : Option Variant := do
+  let v ← variantLayout p
+  guard (v.id == n)
+  return v
+
 /-- Semantic type recovered from a declaration and checked against its actual layout. -/
 def domain (p : Sierra) (n : Nat) : Option Ty :=
-  decode p 64 4096 n <|> do
+  if (p.types.lookup n).any fun d => d.generic == "Enum" && userId d == some shapeTag then
+    (variantAt p n).map Variant.ty
+  else decode p 64 4096 n <|> do
     guard (divisorId p == some n)
     return .divisor256 n
 
@@ -243,7 +283,7 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
 
 private def unrestricted : Ty → Bool
   | .product _ => false
-  | .divisor256 _ => true
+  | .divisor256 _ | .variant .. => true
   | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
 
 /-- Structural result ABI, without inferring a source-language name. Require
@@ -278,6 +318,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .nonpositive lo hi nz _, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .word bits, k => 0 ≤ k && k < 2 ^ bits
   | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
+  | .address .storage, _ => false
   | .address _, k => 0 ≤ k && k < 2 ^ 251
   | .divisor bits _, k => 0 < k && k < 2 ^ bits
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
@@ -683,6 +724,10 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
       guard d.args.isEmpty
       if d.generic == "disable_ap_tracking" then return noTracking
       if d.generic == "bool_to_felt252" then return bitToField (← booleanId p d "bool_to_felt252")
+      if d.generic == "storage_address_to_felt252" then
+        discard <| storageId p
+        discard <| uniqueType p "felt252" typeArg []
+        return TypedFlow.coerce (.address .storage) .field fun _ _ => trivial
       if let some a := addressKind p d.generic "_to_felt252" then
         return TypedFlow.coerce (.address a) .field fun _ _ => trivial
       if d.generic == "bytes31_to_felt252" then return TypedFlow.coerce (.word 248) .field fun _ _ => trivial
@@ -692,6 +737,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     guard d.args.isEmpty
     if d.generic == "bytes31_try_from_felt252" then
       if h : 2^248 = n then return h ▸ checkedWord 248 3
+      else none
+    if d.generic == "storage_address_try_from_felt252" then
+      discard <| storageId p
+      discard <| uniqueType p "felt252" typeArg []
+      discard <| uniqueType p "RangeCheck" typeArg []
+      if h : 2^251 = n then return h ▸ checkedAddress .storage
       else none
     let a ← addressKind p d.generic "_try_from_felt252"
     if h : 2^251 = n then return h ▸ checkedAddress a
@@ -741,13 +792,21 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     else none
   | .enumInit k pad => do
     let [a, i] := d.args | none
-    guard (d.generic == "enum_init" && valueArg i == some k)
+    guard (d.generic == "enum_init")
     let n ← typeArg a
+    if let some v := variantAt p n then return ← v.initRule (← valueArg i) k pad
+    guard (valueArg i == some k)
     if let some o := enumType p n then return ← o.initRule k pad
     let (t, _, _) ← successLayout p n
     if h : k = 0 ∧ pad = 2 - t.cells.length then
       return (by rw [h.1, h.2]; exact initSuccess n t)
     else none
+  | .enumMatchN 2 [1,2,0] _ => do
+    guard (d.generic == "enum_match")
+    return (← variantAt p (← unaryId d)).choose
+  | .enumV2 false [1,2,0] _ => do
+    guard (d.generic == "enum_match_v2")
+    return (← variantAt p (← unaryId d)).choose
   | .enumMatch n l r => do
     guard (d.generic == "enum_match" || d.generic == "enum_snapshot_match")
     (← enumType p (← unaryId d)).matchRule n l r

@@ -345,7 +345,7 @@ def checkedNarrow (src dst : Cell) (bound success failure : Nat) (sem : LibfuncS
 def checkedWord (bits : Nat) (uses : Nat := 2) : Rule (fun _ => intoInterval 0 (2 ^ bits) uses 3) :=
   checkedNarrow .field (.word bits) (2 ^ bits) uses 3 _ (fun _ _ _ => fromField_exact) fun _ h => h
 
-/-- The two address domains remain nominally distinct. -/
+/-- Address domains retain their distinct nominal identities. -/
 def checkedAddress (kind : AddressKind) : Rule (fun _ => intoInterval 0 (2^251) 3 3) :=
   checkedNarrow .field (.address kind) (2^251) 3 3 _ (fun _ _ _ => fromField_exact) fun _ h => h
 

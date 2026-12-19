@@ -627,7 +627,7 @@ theorem cursor_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
     cases eq
     exact ⟨rfl, checked, rfl, q.val, StoreCursor.complete q.property,
       StoreCursor.compiled (s := ⟨c,t,i,args,brs⟩) (md := m) (r := checked.val)
-        (q := q.val) q.property.2.2 inv decl⟩
+        (q := q.val) q.property.2.2.1 inv decl⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

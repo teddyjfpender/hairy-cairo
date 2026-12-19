@@ -1,5 +1,6 @@
 import HairyCairoChecker.Source.CompiledPayload
 import HairyCairoChecker.Sha256
+import HairyCairoChecker.SierraCasm.Area
 
 /-! Replay independently proposed native outcomes with the exact metered
 LIR and program artifacts. The sampled payload cells are machine observations.
@@ -109,7 +110,8 @@ private theorem terminalWord {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta
   exact CompiledPayload.word_exact helper done
 
 private def checkRows {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta} {terminal : SFunc}
-    (helper : CompiledPayload.Verified p c t md terminal) (obs : Json) (rows : List Proposal) :
+    (helper : CompiledPayload.Verified p c t md terminal) (obs : Json) (rows : List Proposal)
+    (law : Option {f // V1.Area.Source p md f}) :
     IO (Nat × Nat) := do
   require (decide (rows.map (fun x => (x.index, x.args))).Nodup) "duplicate trial"
   require ((rows.filter (·.role == "main")).length == 1 &&
@@ -126,6 +128,12 @@ private def checkRows {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta} {term
     let ⟨o,proof⟩ ← IO.ofExcept (run 5120 word)
     let done := proof.choose_spec.choose_spec
     have _total := AutomaticOutcome.Realized.total done
+    if let some ⟨g,source⟩ := law then
+      if x.index == 0 then
+        if hf : f = g then
+          have _area := V1.Area.Source.execution (f := f) (hf.symm ▸ source) done
+          pure ()
+        else throw (IO.userError "wrong area entry")
     require ((o.render 5120).map (·.map Fin.val) == x.results) "changed rendered return"
     if x.role == "main" then observe obs x
     if x.role == "terminal" then
@@ -185,7 +193,11 @@ private def execute (version name : String) (source work : System.FilePath) : IO
     "incomplete backend or unexpected deterministic admission"
   let raw ← IO.ofExcept j.getArr?
   let rows ← IO.ofExcept (raw.toList.mapM decode)
-  let (steps,allocations) ← checkRows helper obs rows
+  let law ← if name == "match_enum" then do
+    let ⟨(entry,_),source,_⟩ ← IO.ofExcept (V1.Area.check p c t md)
+    pure (some (⟨entry,source⟩ : {f // V1.Area.Source p md f}))
+  else pure none
+  let (steps,allocations) ← checkRows helper obs rows law
   let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
     ("meta",.str mh),("costs",.str kh),("observation",.str oh),("lir",.str lh),
     ("lir_certificate",.str wh),("lir_receipt",.str rh),("trials",.str digest)]
@@ -194,10 +206,12 @@ private def execute (version name : String) (source work : System.FilePath) : IO
     ("returns",.str "HairyCairoChecker.Source.CompiledPayload.all_returns"),
     ("word",.str "HairyCairoChecker.Source.CompiledPayload.word_exact"),
     ("ownership",.str "requires-prior-ownership")]
-  IO.println (Json.mkObj [("case",.str name),("profile",.str version),("sha256",hashes),
+  let extra : List (String × Json) := if law.isSome then
+    [("first_entry_theorem",.str "HairyCairoChecker.V1.Area.Source.evaluation_iff")] else []
+  IO.println (Json.mkObj (extra ++ [("case",.str name),("profile",.str version),("sha256",hashes),
     ("entries",.num p.funcs.length),("statements",.num p.stmts.size),("runs",.num rows.length),
     ("steps",.num steps),("allocations",.num allocations),("terminal_payload",payload),
-    ("theorem",.str "HairyCairoChecker.V1.AutomaticOutcome.Realized.total")]).compress
+    ("theorem",.str "HairyCairoChecker.V1.AutomaticOutcome.Realized.total")])).compress
 
 def main (args : List String) : IO Unit := do
   let version :: base :: root :: names := args | throw (IO.userError "expected profile and roots")

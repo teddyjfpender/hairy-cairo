@@ -55,6 +55,10 @@ STEP_CHECK = MIX_CHECK.with_name("OutcomeSteps.lean")
 DISTANCE = MIX_MATH.with_name("Manhattan.lean")
 POINT = MIX_BODY.with_name("Manhattan.lean")
 POINT_CHECK = MIX_CHECK.with_name("Manhattan.lean")
+VARIANT = BASE / "Refine/AutomaticVariant.lean"
+AREA_MATH = MIX_MATH.with_name("Area.lean")
+AREA = MIX_BODY.with_name("Area.lean")
+AREA_CHECK = MIX_CHECK.with_name("Area.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -63,6 +67,7 @@ INDEPENDENT = {
     GUARANTEES: [],
     MIX_MATH: [],
     DISTANCE: [],
+    AREA_MATH: [],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -121,6 +126,9 @@ open HairyCairoSpec.Source.Addition
     STEP_CHECK: "",
     POINT: "",
     POINT_CHECK: "",
+    VARIANT: "",
+    AREA: "",
+    AREA_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -326,6 +334,26 @@ MUTANTS = [
     (STEPS, "Payload.family", "(.call maker [0] [0] [1])", "(.call maker [0] [1] [1])"),
     (STEPS, "terminal", "[(r,[q])] (.failure (some q) 0)", "[(r,[q])] (.failure (some q) 1)"),
     (STEP_CHECK, "agreement_of_family", "args = .ok expected", "args = .ok .payload"),
+    (VARIANT, "variant_iff", "v = [5,0,x]", "v = [5,1,x]"),
+    (VARIANT, "variant_iff", "v = [1,0,0] := by", "v = [0,0,0] := by"),
+    (VARIANT, "second", "[3 :: vs.headD []]", "[5 :: vs.headD []]"),
+    (VARIANT, "choose", "(1, [[part arg 1, part arg 2]])", "(1, [[part arg 2, part arg 1]])"),
+    (AREA, "overflow_iff", "if measure s < 2^32", "if measure s ≤ 2^32"),
+    (AREA, "Body.family", ".square x => x.val * x.val", ".square x => x.val + x.val"),
+    (AREA, "Product.family", ".rect x y => x.val * y.val", ".rect x y => y.val * y.val"),
+    (AREA, "Product.family", "if checks s = 0 then q else q+1", "if checks s = 0 then q else q+2"),
+    (AREA, "Product.family", "(fun _ => downcast (2^64) (2^32))", "(fun _ => downcast (2^64) (2^31))"),
+    (AREA, "Success.family", "Next P (i+1) (enumInit 0 1)", "Next P (i+1) (enumInit 0 0)"),
+    (AREA, "Body.family", "[(1,[2]),(15,[3]),(33,[4])]", "[(1,[2]),(33,[4]),(15,[3])]"),
+    (AREA, "Body.family", "Next P 35 (felt252Const 0)", "Next P 35 (felt252Const 1)"),
+    (AREA_CHECK, "dispatchAt", "(.enumV2 false [1,2,0]", "(.enumV2 false [2,1,0]"),
+    (AREA_CHECK, "productAt", "(.wideMul (2^32))", "(.wideMul (2^31))"),
+    (AREA_CHECK, "bodyAt", "direct p md 28 105", "direct p md 28 109"),
+    (AREA_CHECK, "Source.evaluation_iff", "o = result q shape := by", "o = result q .empty := by"),
+    (AREA_CHECK, "Source.installed", "w.results = (result q shape).render w.pointer",
+     "w.results = (result q shape).render (w.pointer+1)"),
+    (AREA_CHECK, "Source.installed", "(stackRef 4).eval (Automatic.memoryAt w.image)",
+     "(stackRef 3).eval (Automatic.memoryAt w.image)"),
     (POINT, "magnitude_bound", "x.natAbs < 2^63 := by omega", "x.natAbs < 2^63-1 := by omega"),
     (POINT, "distance_bound", "≤ 2^64 - 2 := by", "≤ 2^64 - 3 := by"),
     (POINT, "success_iff", "(5,some (x.natAbs + y.natAbs))", "(5,some (x.natAbs + x.natAbs))"),
@@ -566,7 +594,9 @@ PROOFS = {"checkOne", "checkCoverage", "Batch.total", "Realized.total", "realize
           "First.family", "Second.family", "Sum.family", "no_empty", "panic_pointer", "firstAt",
           "operand_exact", "success_iff", "panic_iff", "checks_iff", "Body.family", "Compare.family",
           "Double.family", "Negate.family", "Halve.family", "Panic.family", "bodyAt", "panicAt",
-          "Source.evaluation_iff", "Source.machine", "Source.realized",
+          "Source.evaluation_iff", "Source.machine", "Source.realized", "Source.installed",
+          "variant_iff", "second", "choose", "overflow_iff", "Product.family", "Success.family",
+          "dispatchAt", "productAt",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 
@@ -599,6 +629,7 @@ def main():
         if dependencies((ROOT / path).read_text()) != dependencies(imports):
             raise ValueError(f"unreviewed dependency in {path}")
     sources = {p: (ROOT / p).read_text() + extra for p, extra in APPEND.items()}
+    sources[AREA] = include_bridge((ROOT / AREA_MATH).read_text(), sources[AREA], "Math.Area")
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")

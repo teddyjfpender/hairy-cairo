@@ -204,7 +204,7 @@ def report(catalog, lean):
         "store_specialization": (
             "store_temp<T> for the checked ordinary domain, physical PanicResult<(felt252,)> with opaque "
             "error pointers, and nine one-cell linear builtin cursors with a complete receipt, exact "
-            "operand and single nominal use. Cursor validity is an input premise."
+            "operand, nominal entry provenance and single following use. Cursor validity is an input premise."
         ),
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {

@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 18,169 of 25,086 | 18,610 of 25,540 |
-| 2.22.0 | 18,067 of 24,915 | 18,548 of 25,397 |
+| 2.19.6 | 18,183 of 25,086 | 18,624 of 25,540 |
+| 2.22.0 | 18,081 of 24,915 | 18,562 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -179,6 +179,12 @@ immediate addition or the admitted FP and AP indexed addition must
 fit without wrapping. The [checker](../../checker/HairyCairoChecker/Math/StoreCursor.lean)
 requires a complete receipt and a unique first consuming slot of the
 same nominal type. Failure cannot fall back to an ordinary scalar store.
+[CursorOrigin](../../checker/HairyCairoChecker/Math/CursorOrigin.lean)
+checks all incoming branches back to the unique matching entry parameter.
+It verifies the producer slot and physical reference or a stable AP shift.
+With an unknown AP change only an unchanged AP-independent reference can
+survive. These are facts about nominal identities and references in this
+function. They leave the physical address contract of a callee open.
 The [ledger](../../tools/check_cursor_coverage.py) reconstructs the
 consumer from the original program and pins the site, operands, result
 and artifact digests. It checks 693 reference sites on 2.19.6, 671 on

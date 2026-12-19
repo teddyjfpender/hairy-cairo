@@ -3,6 +3,7 @@ import HairyCairoChecker.Source.CompiledPayload
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Manhattan
+import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.LirSierra.Format
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Sha256
@@ -220,6 +221,47 @@ private def polynomialSamples (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit 
       | throw (IO.userError "invalid polynomial input")
     require (why.endsWith "outside semantic domain") why
 
+private def storageControls (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit := do
+  let some id := Automatic.storageId p | throw (IO.userError "missing storage address")
+  let some ty := p.types.lookup id | throw (IO.userError "storage type")
+  let some (_,narrow) := p.libfuncs.find? (·.2.generic == "storage_address_try_from_felt252")
+    | throw (IO.userError "missing checked address cast")
+  let some (_,cast) := p.libfuncs.find? (·.2.generic == "storage_address_to_felt252")
+    | throw (IO.userError "missing address conversion")
+  let op := Impl.wideInterval (2^251)
+  let some rule := Automatic.ruleFor p narrow op | throw (IO.userError "missing storage rule")
+  let some widen := Automatic.ruleFor p cast .passthrough | throw (IO.userError "missing widening rule")
+  let tyCell := scalar (.address .storage)
+  require (rule.inputs == [scalar .rc,scalar .field] && rule.outputs == [[scalar .rc,tyCell],[scalar .rc]]
+    && widen.inputs == [tyCell] && widen.outputs == [[scalar .field]] &&
+    tyCell != scalar (.address .contract) && tyCell != scalar (.address .classHash)) "storage cast domains"
+  for n in [0,1,2^128,2^251-1,2^251,2^251+1,PRIME-1] do
+    let x := Felt.ofNat' n
+    require (decide (Typed widen.inputs [[x]]) == (n < 2^251)) "storage domain"
+    for q in [0,11,Felt.ofNat' (PRIME-2)] do
+      let r := q + Felt.ofNat' 3
+      let expected := if n < 2^251 then Outcome.success [[r],[0,0,x]] else .failure (some r) 0
+      sample p md f [[q],[x]] expected
+  for n in [2^250,2^251-1,2^251+1] do
+    require (Automatic.ruleFor p narrow (.wideInterval n)).isNone "incorrect storage limit"
+  require ((Automatic.ruleFor p {narrow with args := [value 0]} op).isNone &&
+    (Automatic.ruleFor p {cast with args := [value 0]} .passthrough).isNone &&
+    (Automatic.ruleFor p ⟨"storage_base_address_from_felt252",[]⟩ op).isNone &&
+    (Automatic.ruleFor p ⟨"storage_address_from_base",[]⟩ .passthrough).isNone) "wrong address specialization"
+  let alias := (p.types.map Prod.fst).foldl max 0 + 1
+  let some sz := p.sizes.lookup id | throw (IO.userError "storage size")
+  let invalid := [{p with types := (alias,ty) :: p.types, sizes := (alias,sz) :: p.sizes},
+    {p with types := p.types.map fun (n,d) => (n, if n == id then {d with args := [value 0]} else d)},
+    {p with sizes := p.sizes.map fun (n,s) => (n, if n == id then {s with size := 2} else s)},
+    {p with declared := (id,[true,false,false,false]) :: p.declared.filter (·.1 != id)}]
+  for q in invalid do
+    require ((Automatic.domain q id).isNone && (Automatic.ruleFor q narrow op).isNone &&
+      (Automatic.ruleFor q cast .passthrough).isNone && !AutomaticOutcome.entryValid q md f)
+      "ambiguous or malformed storage declaration"
+  for other in ["StorageBaseAddress","ContractAddress","ClassHash"] do
+    let q := {p with types := p.types.map fun (n,d) => (n, if n == id then {d with generic := other} else d)}
+    require (!AutomaticOutcome.entryValid q md f) "foreign address domain"
+
 private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) : IO (List Value) := do
   let x := 2^32-1
   let y := 2^64-1
@@ -232,6 +274,24 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       | some n => .success [[q],[0,0,Felt.ofNat' n]]
     sample p md f (input args) o
   let zero ← match name with
+    | "match_enum" => do
+      let sides := [0,1,3,65535,65536,x]
+      for side in sides do
+        let square := side * side
+        check [[5,0,side]] 1 (if square > x then none else some square)
+        for other in sides do
+          let area := side * other
+          check [[3,side,other]] 1 (if area > x then none else some area)
+      check [[1,0,0]] 0 (some 0)
+      for invalid in [[0,0,0],[2,0,0],[4,0,0],[6,0,0],[7,0,0],[PRIME-1,0,0],
+          [5,1,7],[1,1,0],[1,0,1],[5,0,x+1],[3,x+1,0],[3,0,x+1],[5,7],[3,0,0,0]] do
+        let .error why := AutomaticOutcome.evaluate p md f (input [invalid])
+          | throw (IO.userError "accepted invalid selector, padding or payload")
+        require (why.endsWith "outside semantic domain") why
+      pure [[1,0,0]]
+    | "storage_roundtrip" => do
+      storageControls p md f
+      pure [[0]]
     | "struct_option" => do
       let bound : Int := 2^63
       let points := [-bound,1-bound,-25,-1,0,1,17,bound-1]
@@ -365,8 +425,10 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       pure [[0],[0]]
     | _ => throw (IO.userError s!"unexpected case {name}")
   let args := input zero
-  let .error e := AutomaticOutcome.evaluate p md f (args.set 1 [Felt.ofNat' (2^128)])
-    | throw (IO.userError "accepted out-of-range argument")
+  -- A felt252 input legitimately includes 2^128. Reject a two-cell field instead.
+  let invalid := if name == "storage_roundtrip" then [0,0] else [Felt.ofNat' (2^128)]
+  let .error e := AutomaticOutcome.evaluate p md f (args.set 1 invalid)
+    | throw (IO.userError "accepted invalid argument")
   require (e.endsWith "outside semantic domain") e
   return args
 
@@ -562,6 +624,77 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
   let q := {p with types := types.reverse}
   sample q md main [[0]] (.failure (some (Felt.ofNat' advance)) 0)
   require (AutomaticOutcome.check q c cert md).toOption.isNone "changed operand with old certificate"
+
+private def variantControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main : SFunc) : IO Unit := do
+  nestedShape p md f main 3 true
+  selectors p md f main [] [29,82,90,96,101] []
+  discard <| IO.ofExcept (V1.Area.inspect p md)
+  -- Every instruction on every arm and in both called helpers matters.
+  for i in List.range 41 ++ List.range' 105 4 ++ List.range' 113 6 do
+    let changed := {p with stmts := p.stmts.set! i (.ret [])}
+    require (!(V1.Area.inspect changed md).isOk) s!"area proof skipped statement {i}"
+  -- These are type-correct substitutions. They preserve the ABI and still
+  -- invalidate the independent function specification.
+  for (i,j) in ([(35,41),(28,89)] : List (Nat × Nat)) do
+    let some (.invoke _ args br) := p.stmts[i]? | throw (IO.userError "area substitution site")
+    let some (.invoke lf _ _) := p.stmts[j]? | throw (IO.userError "area substitute operation")
+    let changed := {p with stmts := p.stmts.set! i (.invoke lf args br)}
+    require (AutomaticOutcome.entryValid changed md f && !(V1.Area.inspect changed md).isOk &&
+      !(AutomaticOutcome.check changed c cert md).isOk) "accepted substituted area constant or panic"
+    if i == 35 then sample changed md f [[11],[1,0,0]] (.success [[11],[0,0,7]])
+  let some v := Automatic.variantLayout p | throw (IO.userError "undeclared Shape")
+  let some word := Automatic.uniqueType p "u32" typeArg [] | throw (IO.userError "u32")
+  require (Automatic.domain p v.id == some v.ty && !v.ty.flat &&
+    f.params.map Prod.snd == main.params.map Prod.snd ++ [v.id]) "erased nominal domain"
+  let some (.invoke matchId args [a,b,d]) := p.stmts[f.entry]? | throw (IO.userError "three branches")
+  let some dispatch := p.libfuncs.lookup matchId | throw (IO.userError "match declaration")
+  let some (op,_,_) := sourceAt p md f.entry | throw (IO.userError "match operation")
+  let some r := Automatic.ruleFor p dispatch op | throw (IO.userError "match rule")
+  let expected := [[scalar (.word 32)], [.mk (some v.pair) [.word 32,.word 32]], [.mk (some v.unit) []]]
+  require (r.inputs == [v.ty] && r.outputs == expected) "erased match payload"
+  for bad in [Impl.enumMatchN 3 [1,2,0] [], .enumMatchN 2 [2,1,0] [],
+      .enumV2 false [2,1,0] #[], .enumV2 true [1,2,0] #[], .enumMatch 2 1 2] do
+    require (Automatic.ruleFor p dispatch bad).isNone "invalid dispatch mode or variant widths"
+  for br in [[a,d,b],[b,a,d],[d,b,a],[a,b],[a,b,d,d]] do
+    let q := {p with stmts := p.stmts.set! f.entry (.invoke matchId args br)}
+    require (!AutomaticOutcome.entryValid q md f) "reordered or missing match arm"
+  for (i,index,k,pad) in ([(42,0,5,1),(51,1,3,0),(62,2,1,2)] : List (Nat × Nat × Int × Nat)) do
+    let some (.invoke lf _ _) := p.stmts[i]? | throw (IO.userError "missing variant constructor")
+    let some decl := p.libfuncs.lookup lf | throw (IO.userError "missing constructor specialization")
+    let [t,idx] := decl.args | throw (IO.userError "constructor arity")
+    let init := Impl.enumInit k pad
+    let some rule := Automatic.ruleFor p decl init | throw (IO.userError "constructor rule")
+    require (typeArg t == some v.id && valueArg idx == some index &&
+      rule.inputs == expected[index]! && rule.outputs == [[v.ty]]) "wrong declaration index"
+    for bad in [Impl.enumInit k (pad+1), .enumInit (k+1) pad, .enumInit index pad] do
+      require (Automatic.ruleFor p decl bad).isNone "wrong selector or padding"
+    let forged := {decl with args := [t,value ((index+1)%3)]}
+    require (Automatic.ruleFor p forged init).isNone "wrong declaration index accepted"
+  let fresh := p.types.foldl (fun n t => max n t.1) 0 + 1
+  for id in [v.id,v.pair,v.unit,word] do
+    let some decl := p.types.lookup id | throw (IO.userError "missing nominal member")
+    let some width := p.sizes.lookup id | throw (IO.userError "missing width")
+    let wrong := {decl with args := .mkObj [("UserType", .mkObj [("id",.arr #[.num 42])])] :: decl.args.drop 1}
+    let variants := [{p with types := (id,wrong) :: p.types.filter (·.1 != id)},
+      {p with types := (fresh,decl) :: p.types, sizes := (fresh,width) :: p.sizes},
+      {p with sizes := (id,{width with size := width.size+1}) :: p.sizes.filter (·.1 != id)},
+      {p with declared := (id,[true,false,true,id == v.unit]) :: p.declared.filter (·.1 != id)},
+      {p with declared := p.declared.filter (·.1 != id)}]
+    for q in variants do
+      require ((Automatic.variantLayout q).isNone && (Automatic.domain q v.id).isNone &&
+        (Automatic.ruleFor q dispatch op).isNone && !AutomaticOutcome.entryValid q md f)
+        "changed nominal payload, alias, width or permission"
+  -- Force the first call, second call, and first addition to fail in turn.
+  -- The latter two paths must dispose of exactly the saved values.
+  for (original,replacement,advance) in [(7,65536,1),(3,2^32-1,2),(5,(2^32-1)/3,3)] do
+    let q := {p with types := p.types.map fun (id,decl) =>
+      match decl.generic, decl.args with
+      | "Const", [t,x] => if typeArg t == some word && valueArg x == some original then
+          (id,{decl with args := [t,value replacement]}) else (id,decl)
+      | _, _ => (id,decl)}
+    sample q md main [[0]] (.failure (some (Felt.ofNat' advance)) 0)
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "unchanged certificate for new caller"
 
 private def signedValue (k : Int) : Json :=
   let n := k.natAbs
@@ -1236,9 +1369,13 @@ private structure Proposal where
   word : Option Nat
   deriving Lean.FromJson
 
-private def execute (version : String) (p : V1.Sierra) (c : V1.Casm) (cert : Cert)
+private def execute (version name : String) (p : V1.Sierra) (c : V1.Casm) (cert : Cert)
     (md : Meta) (obs : Json) (work : System.FilePath) : IO Json := do
   let (j,digest) ← load (work / "outcome-runs.json")
+  let law ← if name == "match_enum" then do
+    let ⟨(entry,_),source,_⟩ ← IO.ofExcept (V1.Area.check p c cert md)
+    pure (some (⟨entry,source⟩ : {f // V1.Area.Source p md f}))
+  else pure none
   let rows : List Proposal ← IO.ofExcept (Lean.fromJson? j)
   let .ok ⟨_,ok⟩ := Automatic.attach (AutomaticOutcome.check p c cert md)
     | throw (IO.userError "outcome check failed")
@@ -1257,7 +1394,14 @@ private def execute (version : String) (p : V1.Sierra) (c : V1.Casm) (cert : Cer
     let args := x.args.map (·.map Felt.ofNat')
     let word := x.word.map Felt.ofNat'
     let run := AutomaticOutcome.realize p c cert md f image x.steps args ok
-    let ⟨o,_proof⟩ ← IO.ofExcept (run 5120 word)
+    let ⟨o,proof⟩ ← IO.ofExcept (run 5120 word)
+    let done := proof.choose_spec.choose_spec
+    if let some ⟨g,source⟩ := law then
+      if x.index == 0 then
+        if hf : f = g then
+          have _area := V1.Area.Source.execution (f := f) (hf.symm ▸ source) done
+          pure ()
+        else throw (IO.userError "wrong area entry")
     if x.index == 1 then
       let status ← IO.ofExcept (obs.getObjValAs? String "status")
       let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
@@ -1355,6 +1499,7 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     selectors p md f main [] [28,45] [83,88]
     nestedControls p md c cert f main 2 60000 65535 1
     nestedControls p md c cert f main 2 712 1 2
+  if name == "match_enum" then variantControls p md c cert f main
   if name == "struct_option" then optionPointControls p md c cert f main
   if name == "i8_math" then signedByteControls p md c cert f main
   if name == "u128_math" then selectors p md f main [11] [62,72] []
@@ -1362,10 +1507,11 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]
     nestedControls p md c cert f main 1 10 (2^63-1) 2
   let arms ← controls p md c cert f helper args
-  let machine ← execute version p c cert md obs work
+  let machine ← execute version name p c cert md obs work
   let entryTheorem := match name with
     | "i8_math" => Json.str "HairyCairoChecker.V1.SignedMix.Source.evaluation_iff"
     | "struct_option" => Json.str "HairyCairoChecker.V1.Manhattan.Source.evaluation_iff"
+    | "match_enum" => Json.str "HairyCairoChecker.V1.Area.Source.evaluation_iff"
     | _ => Json.null
   let payload := Json.mkObj [("entry",.num helper.entry),
     ("execution",.str "HairyCairoChecker.Source.CompiledPayload.execute"),

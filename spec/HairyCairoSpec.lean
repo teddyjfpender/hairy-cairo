@@ -17,8 +17,10 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticOutcome
+import HairyCairoSpec.Refine.AutomaticVariant
 import HairyCairoSpec.Refine.AutomaticByte
 import HairyCairoSpec.Refine.AutomaticOutcomeMatch
+import HairyCairoSpec.Refine.Area
 import HairyCairoSpec.Refine.Manhattan
 import HairyCairoSpec.Refine.SignedMix
 import HairyCairoSpec.Refine.AutomaticSigned

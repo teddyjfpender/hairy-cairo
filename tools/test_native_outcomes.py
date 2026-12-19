@@ -18,6 +18,11 @@ class TestNativeOutcomes(TestCase):
     def test_independent_arithmetic_and_padding(self):
         split = native._limbs
         cases = [
+            ("match_enum", [[5, 0, 65535]], [65535**2]),
+            ("match_enum", [[5, 0, 65536]], "u32_mul Overflow"),
+            ("match_enum", [[3, 1, 2**32-1]], [2**32-1]),
+            ("match_enum", [[3, 65536, 65536]], "u32_mul Overflow"),
+            ("match_enum", [[1, 0, 0]], [0]),
             ("i8_math", [[P-40], [23]], [31]),
             ("i8_math", [[P-128], [1]], "i8_sub Underflow"),
             ("i8_math", [[P-128], [0]], "i8_neg Underflow"),
@@ -38,6 +43,12 @@ class TestNativeOutcomes(TestCase):
         self.assertEqual(native._render([0, 1], 99, True), ([[RC + 99], [0, 1]], None))
         self.assertEqual(native._render("panic", 0, minimum=3),
                          ([[RC], [1, 0, ALLOC, ALLOC+1]], int.from_bytes(b"panic", "big")))
+
+    def test_match_enum_requires_exact_long_selector_padding_and_payload(self):
+        for cells in [[2, 0, 0], [4, 3, 5], [5, 1, 0], [1, 0, 1], [1, 1, 0],
+                      [3, 2**32, 0], [3, 0, 2**32], [5, 0, 2**32], [5, 0], [1, 0, 0, 0]]:
+            with self.subTest(cells=cells), self.assertRaises(ValueError):
+                native._answer("match_enum", [cells])
 
     def test_roles_follow_declarations_instead_of_debug_names(self):
         def decl(g, *args):

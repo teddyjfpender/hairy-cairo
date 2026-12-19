@@ -1,12 +1,12 @@
-import HairyCairoChecker.Math.CursorUse
+import HairyCairoChecker.Math.CursorOrigin
 import HairyCairoChecker.Math.LocalStore
 
 /-! # Materializing a one-cell linear builtin cursor
 
 The store consumes one typed cursor and supplies one replacement. The
-next consuming argument has the same nominal type. This local rule is
-conditional on an admissible input. It grants no permission to create a
-cursor, to use a builtin or to infer the correctness of an earlier producer.
+input is traced to a matching parameter and the next use is checked.
+The address must be admissible. This rule grants no permission to create
+a cursor, use a builtin or infer the correctness of an earlier producer.
 -/
 
 namespace HairyCairoChecker.Math.StoreCursor
@@ -97,13 +97,22 @@ instance (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (s : Site) (r : Report) (
   unfold Placed
   infer_instance
 
+/-- Include all original artifacts and the exact complete kernel report. -/
+abbrev scope {p : V1.Sierra} {site : Option Site} (b : LocalStore.Bound p site) (q : Instance) :
+    Origin.Scope := ⟨p, b.site, b.md, b.checked.val, q⟩
+
+/-- All incoming branches must support the same rooted nominal provenance. -/
+abbrev Provenance {p : V1.Sierra} {site : Option Site} (b : LocalStore.Bound p site) (q : Instance) :=
+  Origin.Verified (scope b q) (Origin.candidate (scope b q))
+
 /-- A complete kernel receipt is mandatory for this specialization. -/
 def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) {site : Option Site}
     (b : LocalStore.Bound p site) :
     Option {q // Declared p d q ∧ Live p b.site b.checked.val q ∧
-      Placed p d ctx b.site b.checked.val q} := do
+      Placed p d ctx b.site b.checked.val q ∧ Provenance b q} := do
   let q ← candidate p d b.site b.checked.val
-  if h : Declared p d q ∧ Live p b.site b.checked.val q ∧ Placed p d ctx b.site b.checked.val q
+  if h : Declared p d q ∧ Live p b.site b.checked.val q ∧
+      Placed p d ctx b.site b.checked.val q ∧ Provenance b q
   then return ⟨q, h⟩ else none
 
 /-- Nominal and value-level assertion, with the exact replacement,
@@ -172,6 +181,7 @@ def Evidence (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) {site : Option Site}
     (receipt : LocalStore.Bound p site) (q : Instance) : Prop :=
   Declared p d q ∧ Live p receipt.site receipt.checked.val q ∧
     Placed p d ctx receipt.site receipt.checked.val q ∧
+    Provenance receipt q ∧ Origin.FromEntry (scope receipt q) receipt.site.index q.input ∧
     (∃ j, Path p receipt.site.cert receipt.checked.val q (receipt.site.index+1) j ∧
       ∃ xs, consumer p q j = some xs ∧ xs.count q.output = 1) ∧
     (∃ b delta, Admitted q.access b delta) ∧
@@ -190,14 +200,26 @@ def Evidence (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) {site : Option Site}
 
 theorem complete {site : Option Site} {receipt : LocalStore.Bound p site}
     (h : Declared p d q ∧ Live p receipt.site receipt.checked.val q ∧
-      Placed p d ctx receipt.site receipt.checked.val q) : Evidence p d ctx receipt q := by
-  obtain ⟨decl, use, placed⟩ := h
-  refine ⟨decl, use, placed, consumed use, inhabited placed.1, fun _ => built placed.1,
+      Placed p d ctx receipt.site receipt.checked.val q ∧ Provenance receipt q) :
+    Evidence p d ctx receipt q := by
+  obtain ⟨decl, use, placed, prev⟩ := h
+  refine ⟨decl, use, placed, prev, Origin.rooted prev prev.1 prev.2.1, consumed use,
+    inhabited placed.1, fun _ => built placed.1,
     fun b delta legal => ⟨(materialize legal ..).mpr ⟨legal.1, rfl⟩,
       fun _ _ => ⟨⟨_,rfl⟩, rfl, fun _ _ => MathStore.relation_iff q.ty ..⟩,
       realized q.ty placed.1 legal, ?_⟩⟩
   exact check_iff.mpr ⟨rfl, decl.2.2.1, placed.1, legal, rfl, rfl, Nat.zero_add _ |>.symm,
     rfl, rfl, rfl⟩
+
+/-- Recover the exact entry parameter and its one-cell physical reference.
+The variable name and address may have changed along the checked path. -/
+theorem input_parameter {site : Option Site} {receipt : LocalStore.Bound p site}
+    (ev : Evidence p d ctx receipt q) :
+    ∃ f rs x e, (f,rs) ∈ p.funcs.zip receipt.site.cert.params ∧
+      f.entry = Messages.owner p receipt.site.index ∧ (x,q.ty) ∈ f.params ∧
+      rs[(f.params.map Prod.fst).idxOf x]? = some [e] ∧
+      LocalStore.binding receipt.checked.val f.entry x = some [e] :=
+  Origin.parameter ev.2.2.2.2.1
 
 /-- On arbitrary actual memory, a legal assignment to the raw operands
 fixes the full output and the cell at the old AP on every exiting run. -/

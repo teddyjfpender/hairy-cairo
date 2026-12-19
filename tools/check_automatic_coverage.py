@@ -45,14 +45,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "c317ddef63211238cdd4411add1e526fa5a5d9649af0ac4bee269e59f0914f16",
-    "2.22.0": "4ad4b994d41609c2ea5536cbf2551e5858b083163b61730cb86747ffc5c8d80a",
+    "2.19.6": "8a2d7715f16c530a3fa4108661c30947b8365e6403c5715fb3120dca18439f0c",
+    "2.22.0": "f6a49f9d04972fa7b51141c4010cf9063ed92fa92101df4e01045e5452f7eb13",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "537d808c10dbba8cc1c3a047ccdd3eae2f5ed4bed0d6c3cd8966c1a1eca755d7",
-    "2.22.0": "b51587658bb806da90cc0da012694a430b9c9c1fc11b8377111221db855a7701",
+    "2.19.6": "41bd63368821ffd6b953271baaa4806e8f17bce78f1acd9b6fde5f456ff18e6b",
+    "2.22.0": "57c231f9051bb8e7ecffc56a1dc20d50f10537275d8730445b80b2336a658718",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -69,11 +69,15 @@ OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5
                  "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10), "small_checks": (5, 106, 2),
                  "u256_math": (6, 263, 2), "u256_muldiv": (6, 355, 1),
                  "i8_math": (9, 165, 4), "struct_option": (5, 171, 2),
-                 "i128_math": (9, 230, 7)}
+                 "i128_math": (9, 230, 7), "storage_roundtrip": (4, 29, 1),
+                 "match_enum": (5, 119, 1)}
 
 # Per-program runs, steps through RET, allocated outcomes and complete
-# sparse assignments. Both versions currently give identical images.
+# sparse assignments. The three-way enum has different legacy and v2 dispatch.
+MATCH_V2 = (14, 226, 7, "94e386ac85074b6bc17a7c72a923921045937d765dd0c3bec4d03c19ba0dbfdf")
 OUTCOME_RUNS = {
+    "match_enum": (14, 204, 7, "02ca10e2dad126a76315f72e892018e55a9cc69f575c9031bc7b29a94698b8c0"),
+    "storage_roundtrip": (11, 138, 6, "ac067919fbb9b80ad2bad07195c6b3ccc9bf8019a867dabeca200ecf35377f34"),
     "i128_math": (22, 1926, 14, "3c1eb8b1077e18874fea3a92e012e223b184a6c09bbe5f755f47e56ca8dd2569"),
     "i8_math": (19, 370, 13, "8c0cd7004649832826fa1857f69a4b0f421a6934b7ecbc8edba0c117cf3844c5"),
     "struct_option": (14, 369, 8, "cdb3125caba968698e7ce5ad4f8f0db22d97ca2f4943a7914a9bf0466292c921"),
@@ -875,12 +879,14 @@ def verify_outcomes(version, base, scratch, rows, lines):
             "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json",
             "observation": program / "run.json"}.items()}
         functions, statements, arms = OUTCOME_FLOOR[name]
-        runs, steps, allocations, pin = OUTCOME_RUNS[name]
+        runs, steps, allocations, pin = (MATCH_V2 if version == "2.22.0" and name == "match_enum"
+                                         else OUTCOME_RUNS[name])
         ensure(digest(work / "outcome-runs.json") == pin, f"{name}: unreviewed allocation witnesses")
         machine = dict(profile=version, runs=runs, steps=steps, allocations=allocations, entries=functions,
                        sha256=pin, theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
         first = {"i8_math": "HairyCairoChecker.V1.SignedMix.Source.evaluation_iff",
-                 "struct_option": "HairyCairoChecker.V1.Manhattan.Source.evaluation_iff"}.get(name)
+                 "struct_option": "HairyCairoChecker.V1.Manhattan.Source.evaluation_iff",
+                 "match_enum": "HairyCairoChecker.V1.Area.Source.evaluation_iff"}.get(name)
         payload = dict(entry=statements-6, execution="HairyCairoChecker.Source.CompiledPayload.execute",
                        returns="HairyCairoChecker.Source.CompiledPayload.all_returns",
                        ownership="requires-prior-ownership")

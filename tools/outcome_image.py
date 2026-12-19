@@ -40,6 +40,14 @@ class Arithmetic(Stone):
             require(not self.allocated, 'second panic allocation')
             self.allocated = True
             values = [ALLOC]
+        elif kind == 'LinearSplit':
+            require([bool(n) for _, _, n in parts] == [False, True, True, False, False],
+                    'unexpected split operands')
+            require(0 < int(parts[1][2]) < P and 0 <= int(parts[2][2]) < K, 'bad split bounds')
+            src, scalar, bound, *outputs = operands
+            value = self.read(src)
+            first = min(bound, value // scalar)
+            values = [first, value - first * scalar]
         elif kind in ('TestLessThan', 'TestLessThanOrEqual', 'DivMod', 'WideMul128'):
             # Operand order is significant, including a negative field offset.
             count = 2 if kind in ('DivMod', 'WideMul128') else 1
@@ -98,6 +106,10 @@ def cases(name, count):
         'struct_option': [[[x % P, y % P]] for x, y in
                           [(0, 0), (-17, 25), (3, -4), (-1, -2), (2**63-1, 2**63-1),
                            (-2**63, 0), (0, -2**63), (-2**63, -2**63)]],
+        'match_enum': [[shape] for shape in
+                       ([5,0,0], [5,0,65535], [5,0,65536], [3,0,0], [3,3,5],
+                        [3,1,2**32-1], [3,65536,65536], [1,0,0])],
+        'storage_roundtrip': [[x] for x in (0, 0x11223344, K, 2**251-1, 2**251, P-1)],
         'u32_math': [[1, 2], [2**32-1, 0], [1000, 1]],
         'u64_math': [[2**64-1, 2], [2**64-1, 1], [0, 2**64-1]],
         'u128_math': [[5, k-1], [0, 2**120], [k-1, 5], [0, 0]],
@@ -151,6 +163,10 @@ ERRORS = {
                 'i8_sub Underflow', 'i8_sub Overflow', 'i8_add Underflow', 'i8_add Overflow'],
     'struct_option': [None, None, None, None, None, 'i64_neg Underflow', 'i64_neg Underflow',
                       'i64_neg Underflow', None, 'i64_neg Underflow', 'u64_add Overflow'],
+    'match_enum': [None, None, 'u32_mul Overflow', None, None, None, 'u32_mul Overflow',
+                   None, None, 'u32_mul Overflow', 'u32_add Overflow'],
+    'storage_roundtrip': [None, None, None, None, 'Option::unwrap failed.', 'Option::unwrap failed.',
+                          None, 'Option::unwrap failed.'],
     'u32_math': ['u32_sub Overflow', None, None, None, 'u32_add Overflow', 'u32_mul Overflow', 'u32_sub Overflow'],
     'u64_math': ['u64_mul Overflow', None, None, None, 'u64_sub Overflow', 'u64_mul Overflow'],
     'u128_math': ['u128_add Overflow', 'u128_mul Overflow', None, None, None, 'u128_mul Overflow', 'u128_add Overflow'],

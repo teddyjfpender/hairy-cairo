@@ -147,13 +147,22 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
       covered := covered + 1
       ok := ok + sites
       unless widths.contains k.ty.cells.length do widths := k.ty.cells.length :: widths
-      let xs := k.ty.cells.map sample
+      let xs ← match k.ty with
+        | .variant _ bits => do
+          require "unreviewed variant width" (bits == 32)
+          let valid : List (List Felt) := [[5,0,0], [5,0,2^32-1], [3,0,1], [3,2^32-1,0], [1,0,0]]
+          for value in valid do
+            require "valid enum store" (check version p d [(k.id,value)] (MathStore.answer k.id value))
+          for value in [[0,0,0],[5,1,0],[5,0,2^32],[3,2^32,1],[1,0,1],[1,1,0]] do
+            require "invalid enum selector, padding or width" ((predict p d [(k.id,value)]).isNone)
+          pure [5,0,42]
+        | _ => pure (k.ty.cells.map sample)
       require s!"{path} mismatched store selection" (p.implFor d ctx == some .storeTemp)
       require s!"{path} failed positive input at {id}" (check version p d [(k.id,xs)] (MathStore.answer k.id xs))
       require s!"{path} accepted a different input type at {id}"
         (!(check version p d [(k.id+1,xs)] (MathStore.answer k.id xs)))
   require "corpus count" (programs == 100 && decls == expectedDecls && calls == expectedSites)
-  require "resolution count" (covered == 533 && ok == successes)
+  require s!"resolution count {covered} declarations, {ok} sites" (covered == 535 && ok == successes)
   require "physical result count" (resultDecls == 21 && resultCalls == 146)
   IO.println s!"{version} single-field result in {folder}: {resultDecls} declarations, {resultCalls} invocations"
   IO.println s!"{version} ordinary in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
@@ -163,6 +172,6 @@ def main (args : List String) : IO Unit := do
   unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
   controls
   frames
-  profile "../conformance/corpus" 1017 7931 5533
+  profile "../conformance/corpus" 1017 7931 5539
   let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 5530
+  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 5536

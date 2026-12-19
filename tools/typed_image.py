@@ -4,7 +4,6 @@ Neither the hints nor these stack projections are trusted. The Lean checker
 reconstructs the exact run and the grouped, typed return independently.
 """
 import json
-import re
 from pathlib import Path
 
 from outcome_image import Arithmetic, K, P, RC
@@ -26,21 +25,6 @@ OUTPUTS = {
 
 
 class Deterministic(Arithmetic):
-    def hint(self, hint):
-        if not hint.startswith("Core(Core(LinearSplit "):
-            return super().hint(hint)
-        parts = re.findall(r"CellRef \{ register: (AP|FP), offset: (-?\d+) \}"
-                           r"|BigIntAsHex \{ value: (\d+) \}", hint)
-        require(len(parts) == 5 and [bool(n) for _, _, n in parts] == [False, True, True, False, False],
-                "unexpected split operands")
-        value, scalar, bound, x, y = [int(n) if n else (self.ap if r == "AP" else self.fp) + int(off)
-                                      for r, off, n in parts]
-        require(0 < scalar < P and bound < K, "bad split bounds")
-        operand = self.read(value)
-        first = min(bound, operand // scalar)
-        self.write(x, first)
-        self.write(y, operand - first * scalar)
-
     def witness(self, index, function, widths):
         entry = self.pc - 1
         row = self.build(index)

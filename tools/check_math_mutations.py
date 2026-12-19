@@ -39,6 +39,8 @@ STORE_CHECK = CHECK.with_name("Store.lean")
 CURSOR = MATH.with_name("StoreCursor.lean")
 CURSOR_BRIDGE = BRIDGE.with_name("MathStoreCursor.lean")
 CURSOR_USE = CHECK.with_name("CursorUse.lean")
+CURSOR_SIGNATURE = CHECK.with_name("CursorSignature.lean")
+CURSOR_ORIGIN = CHECK.with_name("CursorOrigin.lean")
 CURSOR_CHECK = CHECK.with_name("StoreCursor.lean")
 RESULT_BRIDGE = BRIDGE.with_name("MathStoreResult.lean")
 RESULT_CHECK = CHECK.with_name("StoreResult.lean")
@@ -97,6 +99,30 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (CURSOR_SIGNATURE, "call_positions", "f.rets.count ty == 1", "f.rets.count ty == 2"),
+    (CURSOR_SIGNATURE, "call_positions", "ins.idxOf ty,f.rets.idxOf ty", "ins.idxOf ty,ins.idxOf ty"),
+    (CURSOR_SIGNATURE, "call_positions", "ins.count ty == 1", "ins.count ty == 0"),
+    (CURSOR_ORIGIN, "parameter_unique", "v == x || t == u.q.ty) = [(x,u.q.ty)]", "v == x && t == u.q.ty) = [(x,u.q.ty)]"),
+    (CURSOR_ORIGIN, "parameter_unique", "f.params.map Prod.fst).idxOf x]? = LocalStore.binding u.r i x\n",
+     "f.params.map Prod.fst).idxOf x + 1]? = LocalStore.binding u.r i x\n"),
+    (CURSOR_ORIGIN, "carry_value", "some (ref.shift n)", "some (ref.shift (n+1))"),
+    (CURSOR_ORIGIN, "carry_value", "if ref.noAp then some ref", "if !ref.noAp then some ref"),
+    (CURSOR_ORIGIN, "oneCell", "fun ref => ref.length == 1", "fun ref => ref.length == 2"),
+    (CURSOR_ORIGIN, "before", "(List.range bs.length).all fun n", "(List.range 1).all fun n"),
+    (CURSOR_ORIGIN, "before", "let j := b.target.getD (i+1)", "let j := b.target.getD (i+2)"),
+    (CURSOR_ORIGIN, "before", "(mark w i).any", "(mark w j).any"),
+    (CURSOR_ORIGIN, "rooted", "if Messages.owner u.p i == i then entry u i x",
+     "if Messages.owner u.p i == i then true"),
+    (CURSOR_ORIGIN, "incoming_refs", "x = y ∧ x ∉ args ∧ x ∉ b.results ∧\n    (arm",
+     "x = y ∧ x ∉ args ∧ x ∈ b.results ∧\n    (arm"),
+    (CURSOR_ORIGIN, "incoming_refs", "(carry edge.apChange)) = LocalStore.binding",
+     "(carry (some 0))) = LocalStore.binding"),
+    (CURSOR_ORIGIN, "incoming_refs", "br.refsOut[k.output]?", "br.refsOut[k.input]?"),
+    (CURSOR_ORIGIN, "incoming_refs", "Connects k args bs b x y ∧", "Connects k args bs b y x ∧"),
+    (CURSOR_ORIGIN, "incoming_refs", "i < j ∧ Messages.owner u.p i = Messages.owner u.p j ∧\n    (Pass",
+     "i ≤ j ∧ Messages.owner u.p i = Messages.owner u.p j ∧\n    (Pass"),
+    (CURSOR_CHECK, "complete", "Origin.FromEntry (scope receipt q) receipt.site.index q.input",
+     "Origin.FromEntry (scope receipt q) receipt.site.index q.output"),
     (CURSOR, "offset", "-32768 ≤ i ∧ i < 32768", "-32768 ≤ i ∧ i ≤ 32768"),
     (CURSOR, "address", "(i ≤ -3 ∨ 0 ≤ i)", "(i ≤ -1 ∨ 0 ≤ i)"),
     (CURSOR, "materialize", "base + delta < 2^64", "base + delta ≤ 2^64"),

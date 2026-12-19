@@ -11,6 +11,7 @@ import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.EntryRuns
+import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.SierraCasm.Manhattan
 import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation

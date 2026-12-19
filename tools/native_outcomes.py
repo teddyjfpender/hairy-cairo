@@ -28,6 +28,8 @@ PAYLOAD = "Struct(Struct(),Array(felt252))"
 # Open arguments, open and main data types, then actual native RC increments
 # in sample order, with the main call last. Postconditions include enum padding.
 SIGNATURES = {
+    "match_enum": (("Enum(u32,Struct(u32,u32),Struct())",), "u32", "u32", [1,1,1,1,1,1,1,0,4]),
+    "storage_roundtrip": (("felt252",), "felt252", "felt252", [3, 3, 3, 3, 3, 3, 3]),
     "u32_math": (("u32", "u32"), "u32", "u32", [1, 9, 9, 9]),
     "u64_math": (("u64", "u64"), "u64", "u64", [1, 4, 4, 4]),
     "u128_math": (("u128", "u128"), "u128", "u128", [2, 11, 16, 15, 16]),
@@ -70,6 +72,15 @@ def _as_number(cells):
 
 def _answer(name, args):
     """Independent integer calculations for the selected open arguments."""
+    if name == "match_enum":
+        (selector, x, y), = args
+        require((selector == 5 and x == 0 or selector == 3 or selector == 1 and x == y == 0)
+                and 0 <= x < 2**32 and 0 <= y < 2**32, "invalid Shape value")
+        area = y*y if selector == 5 else x*y
+        return [area] if area < 2**32 else "u32_mul Overflow"
+    if name == "storage_roundtrip":
+        (x,), = args
+        return [x] if x < 2**251 else "Option::unwrap failed."
     if name == "tuple_struct":
         (x, y), (u, v) = ([a if a <= P // 2 else a - P for a in point] for point in args)
         dx, dy = abs(x - u), abs(y - v)
@@ -279,6 +290,8 @@ def propose(name, base, work):
 # Independently reviewed native counts: entries, statements, samples, steps
 # including RET, and one-cell allocations. This includes no reference runs.
 FLOOR = {
+    "match_enum": (5, 119, 14, 204, 7),
+    "storage_roundtrip": (4, 29, 11, 138, 6),
     "u32_math": (6, 69, 10, 163, 7),
     "u64_math": (5, 75, 9, 132, 6),
     "u128_math": (5, 97, 10, 296, 7),
@@ -295,12 +308,15 @@ FLOOR = {
     "i128_math": (8, 511, 18, 2145, 12),
     "u512_divmod": (4, 133, 9, 1582, 4),
 }
-# Complete assignments coincide across releases, with separate checked artifact bindings.
-TRIALS_SHA = "ddd1edbcba1b48b05e70e40f1a11ff6b87d479e28320dac06d25c29882a361c5"
+# The three-way enum dispatch differs across releases. Bind every assignment per release.
+TRIALS_SHA = "fad511620efd0c772bfcfc49531299d58638a2756eb405161e37f2f11d17982b"
+TRIALS_SHA_V2 = "e01bc1274bcb957b77f028d154d67dcb6e228c480fc86e10b9a78dd8ee36d88e"
 
 
 def _expected(version, name, base, work, row):
     entries, statements, runs, steps, allocations = FLOOR[name]
+    if name == "match_enum" and version == "2.22.0":
+        steps = 226
     backend = row["operations"]["native"]["backend"]
     lir = row["native_lir"]
     semantic.check_lir(version, lir, backend, entries, statements)
@@ -327,9 +343,12 @@ def _expected(version, name, base, work, row):
                    returns="HairyCairoChecker.Source.CompiledPayload.all_returns",
                    word="HairyCairoChecker.Source.CompiledPayload.word_exact",
                    ownership="requires-prior-ownership")
-    return dict(case=name, profile=version, entries=entries, statements=statements, runs=runs,
-                steps=steps, allocations=allocations, sha256=hashes, terminal_payload=payload,
-                theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
+    report = dict(case=name, profile=version, entries=entries, statements=statements, runs=runs,
+                  steps=steps, allocations=allocations, sha256=hashes, terminal_payload=payload,
+                  theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
+    if name == "match_enum":
+        report["first_entry_theorem"] = "HairyCairoChecker.V1.Area.Source.evaluation_iff"
+    return report
 
 
 def _attach(version, base, scratch, rows, reports):
@@ -344,7 +363,8 @@ def _attach(version, base, scratch, rows, reports):
                 f"{version}/{name}: changed native execution evidence")
     trials = [(r["case"], r["sha256"]["trials"]) for r in reports]
     pin = sha256(semantic.encoded(trials)).hexdigest()
-    require(pin == TRIALS_SHA, f"{version}: unreviewed native outcome trials {pin}")
+    require(pin == {"2.19.6": TRIALS_SHA, "2.22.0": TRIALS_SHA_V2}[version],
+            f"{version}: unreviewed native outcome trials {pin}")
     for report in reports:
         by_case[report["case"]]["native_outcome_execution"] = report
     counts = {k: sum(r[k] for r in reports) for k in ("entries", "statements", "runs", "steps", "allocations")}

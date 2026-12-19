@@ -87,6 +87,24 @@ private def sharedSigned (p : Sierra) (id : Nat) : Option Nested := do
     tags := [(word,tag)]
     cleanup := [(word,scalar (.signed 128)),(tuple,.mk (some tuple) [.signed 128])] }
 
+-- Three calls with a common panic result. Both the tuple retained after
+-- the first call and the scalar retained after addition are droppable.
+private def sharedVariant (p : Sierra) (id : Nat) : Option Nested := do
+  let shape ← Automatic.variantLayout p
+  let word ← Automatic.uniqueType p "u32" typeArg []
+  let tuple ← nominal p "Struct" tupleTag [word] 1
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  let tag ← resultTag p word
+  guard (Automatic.userId (← p.types.lookup id) == some tag)
+  let entries := p.funcs.filter (·.rets.contains id)
+  let params := entries.map fun f => f.params.map Prod.snd
+  guard (entries.all (·.rets == [rc,id]) && params.length == 2 &&
+    params.contains [rc,shape.id] && params.contains [rc])
+  return {
+    params := [shape.id]
+    tags := [(word,tag)]
+    cleanup := [(word,scalar (.word 32)),(tuple,.mk (some tuple) [.word 32])] }
+
 private def point64 (p : Sierra) (i : Nat) : Option Nat :=
   nominal p "Struct"
     [3938268555,299611535,1433963054,2165797102,3867172315,4000178244,1763542939,18287334] [i,i] 2
@@ -183,6 +201,20 @@ private def wideRemainder (p : Sierra) : Option Nested := do
     arguments := [(pair,[])]
     ordinary := some (params,pair,data) }
 
+-- The checked storage roundtrip has one field input and one closed caller.
+-- Bind the exact PanicResult<(felt252,)> rather than accepting arbitrary enums.
+private def storageResult (p : Sierra) (id : Nat) : Option Nested := do
+  let field ← Automatic.uniqueType p "felt252" typeArg []
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  discard <| Automatic.storageId p
+  let tag := [3781419609,1294779531,2850182087,4225787322,3600103873,2077540448,3810641450,1056827]
+  guard (Automatic.userId (← p.types.lookup id) == some tag)
+  let entries := p.funcs.filter (·.rets.contains id)
+  let params := entries.map fun f => f.params.map Prod.snd
+  guard (entries.all (·.rets == [rc,id]) && params.length == 2 &&
+    params.contains [rc,field] && params.contains [rc])
+  return { params := [field], tags := [(field,tag)] }
+
 -- The ordinary helper is useful only alongside the corresponding u256
 -- result. Require the nominal pair, Boolean and tuple in that exact order.
 private def pairProduct (p : Sierra) (results : List (Nat × Ty)) :
@@ -214,12 +246,13 @@ private structure Layout where
 private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let shared := match entries with
-    | [(id,d)] => if (Automatic.userId d).any [signedByteTag,signedWideTag].contains then some id else none
+    | [(id,d)] => if (Automatic.userId d).any [signedByteTag,signedWideTag].contains ||
+        (sharedVariant p id).isSome then some id else none
     | _ => none
   let nested ← match entries with
-    | [_] => match shared with
-      | some id => some <$> sharedSigned p id
-      | none => some (wideRemainder p)
+    | [(id,_)] => match shared with
+      | some i => some <$> (sharedSigned p i <|> sharedVariant p i)
+      | none => some (wideRemainder p <|> storageResult p id)
     | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p <|> optionPoint p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []

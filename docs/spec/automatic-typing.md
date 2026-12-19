@@ -200,7 +200,11 @@ guarantee.
   `[0, 2^251)`. Checked conversions from the field select the success or
   failure branch and advance the range-check pointer by three in both
   cases. Literal construction, declared nominal types and conversion back
-  to the field are checked too.
+  to the field are checked too. `StorageAddress` has its own nominal type
+  and the same interval. `storage_roundtrip` checks the conversion and
+  inverse with both endpoints, the first out-of-range value and the largest
+  field element. It performs no storage read or write. The storage address
+  type does not authorize base-address arithmetic or literal construction.
 - `GasBuiltin` uses a distinct linear cell. This profile admits counters
   `0 ≤ g < 2^64`, including inside aggregates, following the 64-bit runner's
   `available_gas` interface. The caller must establish this bound at entry.
@@ -212,9 +216,10 @@ guarantee.
   over this input domain. Metered receipts still require independently
   checked costs and metadata. Explicit unmetered mode sets `k = 0`.
   Token duplication, dropping, snapshotting and immediate construction
-  are refused even through nested structs. The proof covers read-only
-  observations. It gives no withdrawal, redeposit, token-priced refund,
-  runtime budget or cost sufficiency guarantee.
+  are refused even through nested structs. A fixed zero redeposit also
+  preserves this domain. The separate [positive refund proof](mathematical-operations.md#fixed-gas-refunds)
+  requires headroom. Withdrawals, runtime-priced refunds and budget
+  sufficiency remain open here.
 - Unsigned `downcast` between supported word types checks the source width
   and target bound. Either outcome advances the range-check pointer by one.
   A `bytes31` occupies a 248-bit word. Its literals are checked before field
@@ -227,6 +232,12 @@ guarantee.
   selector. The empty constructor writes zero padding. The empty match arm
   ignores any in-domain filler. All cells must admit zero and be ordinary
   data, excluding linear resources and nonzero domains even inside structs.
+- The [three-arm domain](../../spec/HairyCairoSpec/Refine/AutomaticVariant.lean)
+  validates the exact nominal `Shape` and its tuple and unit declarations.
+  In order, the only admissible values are `[5,0,side]`, `[3,width,height]`
+  and `[1,0,0]`, with each dimension below `2^32`. The checker rejects
+  invalid selectors and nonzero padding. Legacy dispatch and
+  `enum_match_v2` share the Sierra elimination law.
 - A function may also return an enum proved to take its first, data arm.
   The payload must be a supported struct without linear resources. The
   other arm must be the pinned tuple of the zero-sized panic marker and
@@ -370,10 +381,20 @@ of each file and execution existence for every input remain separate.
   a panic, after one or three checks. Otherwise five checks give
   `Some (|x| + |y|)` and a sum at most `2^64 - 2`. The empty option
   is unreachable even if its padding can vary.
+* For [area](../../spec/HairyCairoSpec/Math/Area.lean), the square and
+  rectangle branches multiply natural lengths and consume one range cell.
+  A product of `2^32` or more takes the panic arm. The empty branch
+  returns zero and consumes no range cells. The [checker](../../checker/HairyCairoChecker/SierraCasm/Area.lean)
+  reconstructs the 41 statements in the open function. `Source.installed`
+  relates every checked first-entry row to this independent law and the
+  stack after RET. Both release images pass fourteen calls. Dispatch uses
+  204 steps on 2.19.6 and 226 on 2.22.0 across those calls. This law
+  covers the selected Sierra body. The original Cairo file and all-input
+  caller execution still need separate proofs.
 
 ### Constructed executions for return families
 
-For each of the fourteen programs the [witness generator](../../tools/outcome_image.py)
+For each of the sixteen reference programs the [witness generator](../../tools/outcome_image.py)
 proposes concrete calls and a sparse image. It does not execute hint text.
 `Automatic.machineRun` checks entry binding, the program load, all live
 prefixes, range checks, the exact return instruction and its successor.
@@ -383,9 +404,10 @@ is at or above final AP, has a nonwrapping successor and names the expected
 word in the supplied finite image. `Realized.total` supplies a complete
 VM run and a typed Sierra return with this same assignment.
 
-The metered suite requires 161 executions through RET per profile. These
-reach all 80 functions, execute 8,111 CPU steps and check 107 allocated
-results, including calls directly into the allocation helpers. It checks
+The reference suite requires 186 executions through RET per profile. These
+reach all 89 functions and check 120 allocated results, including direct
+calls into the allocation helpers. The suite executes 8,453 CPU steps on
+2.19.6 and 8,475 on 2.22.0. It checks
 the pinned caller values and specific error strings, and rejects a changed
 word, pointer or step count. The individual assignment digests, counts,
 release and theorem identity are mandatory in the coverage report.
@@ -654,14 +676,16 @@ separately and pins each `hc-check/entry-runs/v1` receipt, including
 the exact batch digest. Preflight recomputes this ledger. The five
 source proofs supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
-the finite samples. Counts below are **per release**.
+the finite samples. Counts below separate both releases.
 
 | Route | All-source-input entries | Additional sampled entries | Sampled calls | Sampled steps including RET |
 | --- | ---: | ---: | ---: | ---: |
-| Reference | 10 | 105 | 210 | 11,367 |
-| Native | 10 | 107 | 215 | 12,359 |
+| 2.19.6 reference | 10 | 114 | 235 | 11,709 |
+| 2.19.6 native | 10 | 116 | 240 | 12,701 |
+| 2.22.0 reference | 10 | 114 | 235 | 11,731 |
+| 2.22.0 native | 10 | 116 | 240 | 12,723 |
 
-The 22 sampled programs on each route have all-input **Sierra** proofs.
+The 24 sampled programs on each route have all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation
 in an arbitrary surrounding heap open. The new receipt has
@@ -675,12 +699,12 @@ last two columns include only programs with one of these proofs.
 
 | Release and route | Unique raw | Exact family | No proof | Functions | Statements |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 13 | 14 | 73 | 115 of 650 | 3,208 of 26,612 |
-| 2.19.6 native | 12 | 15 | 73 | 117 of 649 | 3,685 of 27,050 |
-| 2.22.0 reference | 13 | 14 | 73 | 115 of 650 | 3,208 of 26,441 |
-| 2.22.0 native | 12 | 15 | 73 | 117 of 649 | 3,685 of 26,907 |
+| 2.19.6 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,612 |
+| 2.19.6 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 27,050 |
+| 2.22.0 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,441 |
+| 2.22.0 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 26,907 |
 
-The same 27 files qualify on all four configurations. Native
+The same 29 files qualify on all four configurations. Native
 `u512_divmod` inlines the product, tests both divisor limbs and has
 a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
 check that branch, nonzero propagation, all nine verifier links and
@@ -731,10 +755,11 @@ They give no rate for CASM execution witnesses or source validation.
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
 `panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math`,
-`u256_muldiv`, `i8_math`, `struct_option` and `i128_math`. That is 80 functions
-and 1,989 statements per release. All fourteen programs retain conditional
+`u256_muldiv`, `i8_math`, `struct_option`, `i128_math`, `storage_roundtrip`
+and `match_enum`. That is 89 functions and 2,137 statements per release.
+All sixteen programs retain conditional
 status in the deterministic table.
-The [driver](../../tools/check_automatic_outcome.lean) checks 40 terminal
+The [driver](../../tools/check_automatic_outcome.lean) checks 42 terminal
 error arms in the open entries. It counts a selector of one only at the
 declared error type. The Boolean constructors in `u128_math` at statement
 11 and `tuple_struct` at 108 have their own controls. The latter program
@@ -837,11 +862,11 @@ translation and checks the placed LIR and proof of agreement with the
 reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
-In each profile, 50 of the 87 typed refusals stopped first at a parameter
-or result type and 14 more at a callee return. The remaining 23 stopped
+In each profile, 49 of the 87 typed refusals stopped first at a parameter
+or result type and 19 more at a callee return. The remaining 19 stopped
 first at a missing rule or unsupported arguments. A separate pass over
-**all** function declarations using the actual domain decoder found 482
-unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in
+**all** function declarations using the actual domain decoder found 481
+unsupported signatures on 2.19.6 and 480 on 2.22.0, across 85 programs in
 each. Only `debug_branch` and `unreachable_branch` have fully supported
 signatures and still fail typing. They require `trace` and `unsafe_panic`,
 respectively. The 64-bit `GasBuiltin` domain removes the three former

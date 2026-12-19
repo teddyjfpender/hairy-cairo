@@ -131,7 +131,7 @@
     "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
     "struct_snapshot_deconstruct": "Only copyable products with own-type snapshots for every field"
   },
-  "store_specialization": "store_temp<T> for the checked ordinary domain, physical PanicResult<(felt252,)> with opaque error pointers, and nine one-cell linear builtin cursors with a complete receipt, exact operand and single nominal use. Cursor validity is an input premise.",
+  "store_specialization": "store_temp<T> for the checked ordinary domain, physical PanicResult<(felt252,)> with opaque error pointers, and nine one-cell linear builtin cursors with a complete receipt, exact operand, nominal entry provenance and single following use. Cursor validity is an input premise.",
   "deferred_compositions_outside_standalone_count": [
     {
       "consumer": "bounded_int_guarantee_verify",
