@@ -4,9 +4,9 @@ import HairyCairoSpec.Refine.Field
 
 /-! # Word offsets, stack heights and costs of the individual blocks
 
-Each transition is a specialization of the general rule for the
-corresponding instruction sequence. The displayed PCs and heights are
-checked by definitional equality with the emitted block.
+Each row specializes one of the four transition rules. The proof still
+checks each PC, stack height and cost by definitional equality against
+the emitted instructions in the schedule.
 -/
 
 namespace HairyCairoSpec.Refine.Squash
@@ -15,185 +15,73 @@ open HairyCairoSpec.Casm
 
 namespace Layout
 
-variable {w : Walk} {n a f : Nat}
+variable {w : Walk} {n a f : Nat} (h : Layout w)
+include h
 
-theorem move8 (h : Layout w) (run : w.At n 8 (a+6) (f+6)) :
-    ∃ m, n = m+19 ∧ Facts w.mem a f part8 ∧ w.At m 31 (a+19) (f+6) :=
-  Walk.enter (h.atPC 8) run
+local macro "straightBlock " name:ident body:ident " pc " src:num " => " dst:num
+    " ap " start:num " => " finish:num " fp " frame:num " steps " cost:num : command =>
+  `(theorem $name (run : w.At n $src (a+$start) (f+$frame)) :
+      ∃ m, n = m+$cost ∧ Facts w.mem a f $body ∧ w.At m $dst (a+$finish) (f+$frame) :=
+    Walk.enter (h.atPC $src) run)
 
-theorem move33 (h : Layout w) (run : w.At n 33 (a+3) (f+6)) :
-    ∃ m, n = m+9 ∧ Facts w.mem a f part33 ∧ w.At m 45 (a+12) (f+6) :=
-  Walk.enter (h.atPC 33) run
+local macro "branchBlock " name:ident addr:term:max " pc " src:num " => " no:num " | " yes:num
+    " ap " start:num " => " finish:num " fp " frame:num : command =>
+  `(theorem $name (run : w.At n $src (a+$start) (f+$frame)) :
+      ∃ m, n = m+1 ∧
+        ((get w.mem $addr = 0 ∧ w.At m $no (a+$finish) (f+$frame)) ∨
+         (get w.mem $addr ≠ 0 ∧ w.At m $yes (a+$finish) (f+$frame))) :=
+    Walk.test (h.atPC $src) (by rw [h.size]; decide) run)
 
-theorem move46 (h : Layout w) (run : w.At n 46 (a+5) (f+5)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part46 ∧ w.At m 47 (a+6) (f+5) :=
-  Walk.enter (h.atPC 46) run
+local macro "callBlock " name:ident " pc " src:num " => " dst:num " save " ret:num : command =>
+  `(theorem $name (run : w.At n $src a f) :
+      ∃ m, n = m+1 ∧ w.Saved (a+2) $ret f ∧ w.At m $dst (a+2) (a+2) :=
+    Walk.push (h.atPC $src) (by rw [h.size]; decide) run)
 
-theorem split49 (h : Layout w) (run : w.At n 49 (a+9) (f+5)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (f+5) = 0 ∧ w.At m 51 (a+9) (f+5)) ∨
-       (get w.mem (f+5) ≠ 0 ∧ w.At m 55 (a+9) (f+5))) :=
-  Walk.test (h.atPC 49) (by rw [h.size]; decide) run
+local macro "jumpBlock " name:ident " pc " src:num " => " dst:num : command =>
+  `(theorem $name (run : w.At n $src a f) :
+      ∃ m, n = m+1 ∧ w.At m $dst a f :=
+    Walk.go (h.atPC $src) (by rw [h.size]; decide) run)
 
-theorem move51 (h : Layout w) (run : w.At n 51 (a+9) (f+5)) :
-    ∃ m, n = m+3 ∧ Facts w.mem a f part51 ∧ w.At m 54 (a+12) (f+5) :=
-  Walk.enter (h.atPC 51) run
-
-theorem move55 (h : Layout w) (run : w.At n 55 (a+9) (f+5)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part55 ∧ w.At m 57 (a+10) (f+5) :=
-  Walk.enter (h.atPC 55) run
-
-theorem split57 (h : Layout w) (run : w.At n 57 (a+10) (f+5)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (f+7) = 0 ∧ w.At m 59 (a+11) (f+5)) ∨
-       (get w.mem (f+7) ≠ 0 ∧ w.At m 64 (a+11) (f+5))) :=
-  Walk.test (h.atPC 57) (by rw [h.size]; decide) run
-
-theorem move59 (h : Layout w) (run : w.At n 59 (a+11) (f+5)) :
-    ∃ m, n = m+2 ∧ Facts w.mem a f part59 ∧ w.At m 62 (a+11) (f+5) :=
-  Walk.enter (h.atPC 59) run
-
-theorem move64 (h : Layout w) (run : w.At n 64 (a+11) (f+5)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part64 ∧ w.At m 65 (a+11) (f+5) :=
-  Walk.enter (h.atPC 64) run
-
-theorem move65 (h : Layout w) (run : w.At n 65 (a+11) (f+5)) :
-    ∃ m, n = m+6 ∧ Facts w.mem a f part65 ∧ w.At m 72 (a+17) (f+5) :=
-  Walk.enter (h.atPC 65) run
-
-theorem move74 (h : Layout w) (run : w.At n 74 (a+2) (f+5)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part74 ∧ w.At m 75 (a+3) (f+5) :=
-  Walk.enter (h.atPC 74) run
-
-theorem move76 (h : Layout w) (run : w.At n 76 (a+9) (f+9)) :
-    ∃ m, n = m+10 ∧ Facts w.mem a f part76 ∧ w.At m 89 (a+18) (f+9) :=
-  Walk.enter (h.atPC 76) run
-
-theorem split89 (h : Layout w) (run : w.At n 89 (a+18) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (a+14) = 0 ∧ w.At m 91 (a+18) (f+9)) ∨
-       (get w.mem (a+14) ≠ 0 ∧ w.At m 104 (a+18) (f+9))) :=
-  Walk.test (h.atPC 89) (by rw [h.size]; decide) run
-
-theorem move91 (h : Layout w) (run : w.At n 91 (a+3) (f+9)) :
-    ∃ m, n = m+8 ∧ Facts w.mem a f part91 ∧ w.At m 102 (a+10) (f+9) :=
-  Walk.enter (h.atPC 91) run
-
-theorem split102 (h : Layout w) (run : w.At n 102 (a+10) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (a+6) = 0 ∧ w.At m 104 (a+10) (f+9)) ∨
-       (get w.mem (a+6) ≠ 0 ∧ w.At m 91 (a+10) (f+9))) :=
-  Walk.test (h.atPC 102) (by rw [h.size]; decide) run
-
-theorem move104 (h : Layout w) (run : w.At n 104 (a+3) (f+9)) :
-    ∃ m, n = m+5 ∧ Facts w.mem a f part104 ∧ w.At m 109 (a+5) (f+9) :=
-  Walk.enter (h.atPC 104) run
-
-theorem split109 (h : Layout w) (run : w.At n 109 (a+5) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (f+10) = 0 ∧ w.At m 111 (a+5) (f+9)) ∨
-       (get w.mem (f+10) ≠ 0 ∧ w.At m 116 (a+5) (f+9))) :=
-  Walk.test (h.atPC 109) (by rw [h.size]; decide) run
-
-theorem move111 (h : Layout w) (run : w.At n 111 (a+5) (f+9)) :
-    ∃ m, n = m+2 ∧ Facts w.mem a f part111 ∧ w.At m 115 (a+7) (f+9) :=
-  Walk.enter (h.atPC 111) run
-
-theorem split116 (h : Layout w) (run : w.At n 116 (a+5) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (f+6) = 0 ∧ w.At m 118 (a+5) (f+9)) ∨
-       (get w.mem (f+6) ≠ 0 ∧ w.At m 130 (a+5) (f+9))) :=
-  Walk.test (h.atPC 116) (by rw [h.size]; decide) run
-
-theorem move118 (h : Layout w) (run : w.At n 118 (a+5) (f+9)) :
-    ∃ m, n = m+8 ∧ Facts w.mem a f part118 ∧ w.At m 128 (a+12) (f+9) :=
-  Walk.enter (h.atPC 118) run
-
-theorem move130 (h : Layout w) (run : w.At n 130 (a+5) (f+9)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part130 ∧ w.At m 131 (a+6) (f+9) :=
-  Walk.enter (h.atPC 130) run
-
-theorem split131 (h : Layout w) (run : w.At n 131 (a+6) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (a+5) = 0 ∧ w.At m 133 (a+6) (f+9)) ∨
-       (get w.mem (a+5) ≠ 0 ∧ w.At m 135 (a+6) (f+9))) :=
-  Walk.test (h.atPC 131) (by rw [h.size]; decide) run
-
-theorem move133 (h : Layout w) (run : w.At n 133 (a+6) (f+9)) :
-    ∃ m, n = m+1 ∧ Facts w.mem a f part133 ∧ w.At m 135 (a+6) (f+9) :=
-  Walk.enter (h.atPC 133) run
-
-theorem move135 (h : Layout w) (run : w.At n 135 (a+6) (f+9)) :
-    ∃ m, n = m+10 ∧ Facts w.mem a f part135 ∧ w.At m 147 (a+16) (f+9) :=
-  Walk.enter (h.atPC 135) run
-
-theorem split147 (h : Layout w) (run : w.At n 147 (a+16) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (a+16) = 0 ∧ w.At m 149 (a+17) (f+9)) ∨
-       (get w.mem (a+16) ≠ 0 ∧ w.At m 159 (a+17) (f+9))) :=
-  Walk.test (h.atPC 147) (by rw [h.size]; decide) run
-
-theorem move149 (h : Layout w) (run : w.At n 149 (a+17) (f+9)) :
-    ∃ m, n = m+5 ∧ Facts w.mem a f part149 ∧ w.At m 157 (a+20) (f+9) :=
-  Walk.enter (h.atPC 149) run
-
-theorem split159 (h : Layout w) (run : w.At n 159 (a+17) (f+9)) :
-    ∃ m, n = m+1 ∧
-      ((get w.mem (a+17) = 0 ∧ w.At m 161 (a+18) (f+9)) ∨
-       (get w.mem (a+17) ≠ 0 ∧ w.At m 169 (a+18) (f+9))) :=
-  Walk.test (h.atPC 159) (by rw [h.size]; decide) run
-
-theorem move161 (h : Layout w) (run : w.At n 161 (a+18) (f+9)) :
-    ∃ m, n = m+4 ∧ Facts w.mem a f part161 ∧ w.At m 167 (a+20) (f+9) :=
-  Walk.enter (h.atPC 161) run
-
-theorem move169 (h : Layout w) (run : w.At n 169 (a+18) (f+9)) :
-    ∃ m, n = m+3 ∧ Facts w.mem a f part169 ∧ w.At m 172 (a+20) (f+9) :=
-  Walk.enter (h.atPC 169) run
-
-theorem move172 (h : Layout w) (run : w.At n 172 (a+20) (f+9)) :
-    ∃ m, n = m+5 ∧ Facts w.mem a f part172 ∧ w.At m 178 (a+25) (f+9) :=
-  Walk.enter (h.atPC 172) run
-
-theorem move178 (h : Layout w) (run : w.At n 178 (a+5) (f+9)) :
-    ∃ m, n = m+2 ∧ Facts w.mem a f part178 ∧ w.At m 181 (a+7) (f+9) :=
-  Walk.enter (h.atPC 178) run
-
-theorem call4 (h : Layout w) (run : w.At n 4 a f) :
-    ∃ m, n = m+1 ∧ w.Saved (a+2) 6 f ∧ w.At m 8 (a+2) (a+2) :=
-  Walk.push (h.atPC 4) (by rw [h.size]; decide) run
-
-theorem jump6 (h : Layout w) (run : w.At n 6 a f) :
-    ∃ m, n = m+1 ∧ w.At m 184 a f :=
-  Walk.go (h.atPC 6) (by rw [h.size]; decide) run
-
-theorem call31 (h : Layout w) (run : w.At n 31 a f) :
-    ∃ m, n = m+1 ∧ w.Saved (a+2) 33 f ∧ w.At m 46 (a+2) (a+2) :=
-  Walk.push (h.atPC 31) (by rw [h.size]; decide) run
-
-theorem jump62 (h : Layout w) (run : w.At n 62 a f) :
-    ∃ m, n = m+1 ∧ w.At m 65 a f :=
-  Walk.go (h.atPC 62) (by rw [h.size]; decide) run
-
-theorem call72 (h : Layout w) (run : w.At n 72 a f) :
-    ∃ m, n = m+1 ∧ w.Saved (a+2) 74 f ∧ w.At m 76 (a+2) (a+2) :=
-  Walk.push (h.atPC 72) (by rw [h.size]; decide) run
-
-theorem jump128 (h : Layout w) (run : w.At n 128 a f) :
-    ∃ m, n = m+1 ∧ w.At m 178 a f :=
-  Walk.go (h.atPC 128) (by rw [h.size]; decide) run
-
-theorem jump157 (h : Layout w) (run : w.At n 157 a f) :
-    ∃ m, n = m+1 ∧ w.At m 172 a f :=
-  Walk.go (h.atPC 157) (by rw [h.size]; decide) run
-
-theorem jump167 (h : Layout w) (run : w.At n 167 a f) :
-    ∃ m, n = m+1 ∧ w.At m 172 a f :=
-  Walk.go (h.atPC 167) (by rw [h.size]; decide) run
-
-theorem call181 (h : Layout w) (run : w.At n 181 a f) :
-    ∃ m, n = m+1 ∧ w.Saved (a+2) 183 f ∧ w.At m 76 (a+2) (a+2) :=
-  Walk.push (h.atPC 181) (by rw [h.size]; decide) run
+callBlock call4 pc 4 => 8 save 6
+jumpBlock jump6 pc 6 => 184
+straightBlock move8 part8 pc 8 => 31 ap 6 => 19 fp 6 steps 19
+callBlock call31 pc 31 => 46 save 33
+straightBlock move33 part33 pc 33 => 45 ap 3 => 12 fp 6 steps 9
+straightBlock move46 part46 pc 46 => 47 ap 5 => 6 fp 5 steps 1
+branchBlock split49 (f+5) pc 49 => 51 | 55 ap 9 => 9 fp 5
+straightBlock move51 part51 pc 51 => 54 ap 9 => 12 fp 5 steps 3
+straightBlock move55 part55 pc 55 => 57 ap 9 => 10 fp 5 steps 1
+branchBlock split57 (f+7) pc 57 => 59 | 64 ap 10 => 11 fp 5
+straightBlock move59 part59 pc 59 => 62 ap 11 => 11 fp 5 steps 2
+jumpBlock jump62 pc 62 => 65
+straightBlock move64 part64 pc 64 => 65 ap 11 => 11 fp 5 steps 1
+straightBlock move65 part65 pc 65 => 72 ap 11 => 17 fp 5 steps 6
+callBlock call72 pc 72 => 76 save 74
+straightBlock move74 part74 pc 74 => 75 ap 2 => 3 fp 5 steps 1
+straightBlock move76 part76 pc 76 => 89 ap 9 => 18 fp 9 steps 10
+branchBlock split89 (a+14) pc 89 => 91 | 104 ap 18 => 18 fp 9
+straightBlock move91 part91 pc 91 => 102 ap 3 => 10 fp 9 steps 8
+branchBlock split102 (a+6) pc 102 => 104 | 91 ap 10 => 10 fp 9
+straightBlock move104 part104 pc 104 => 109 ap 3 => 5 fp 9 steps 5
+branchBlock split109 (f+10) pc 109 => 111 | 116 ap 5 => 5 fp 9
+straightBlock move111 part111 pc 111 => 115 ap 5 => 7 fp 9 steps 2
+branchBlock split116 (f+6) pc 116 => 118 | 130 ap 5 => 5 fp 9
+straightBlock move118 part118 pc 118 => 128 ap 5 => 12 fp 9 steps 8
+jumpBlock jump128 pc 128 => 178
+straightBlock move130 part130 pc 130 => 131 ap 5 => 6 fp 9 steps 1
+branchBlock split131 (a+5) pc 131 => 133 | 135 ap 6 => 6 fp 9
+straightBlock move133 part133 pc 133 => 135 ap 6 => 6 fp 9 steps 1
+straightBlock move135 part135 pc 135 => 147 ap 6 => 16 fp 9 steps 10
+branchBlock split147 (a+16) pc 147 => 149 | 159 ap 16 => 17 fp 9
+straightBlock move149 part149 pc 149 => 157 ap 17 => 20 fp 9 steps 5
+jumpBlock jump157 pc 157 => 172
+branchBlock split159 (a+17) pc 159 => 161 | 169 ap 17 => 18 fp 9
+straightBlock move161 part161 pc 161 => 167 ap 18 => 20 fp 9 steps 4
+jumpBlock jump167 pc 167 => 172
+straightBlock move169 part169 pc 169 => 172 ap 18 => 20 fp 9 steps 3
+straightBlock move172 part172 pc 172 => 178 ap 20 => 25 fp 9 steps 5
+straightBlock move178 part178 pc 178 => 181 ap 5 => 7 fp 9 steps 2
+callBlock call181 pc 181 => 76 save 183
 
 end Layout
 
