@@ -63,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 15,747 of 25,086 | 81 of 96 |
-| 2.22.0 | 15,667 of 24,915 | 81 of 96 |
+| 2.19.6 | 15,769 of 25,086 | 81 of 96 |
+| 2.22.0 | 15,689 of 24,915 | 81 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -143,7 +143,7 @@ FP-relative execution with zero steps. The
 [controls](../../tools/check_structural_math.lean) check signed endpoints,
 a nonzero high limb, zero-width products, changes to nominal IDs and
 forged token permissions. In the two reference profiles, this version
-admits 3,364 of 4,447 sites and 3,368 of 4,451 sites respectively.
+admits 3,376 of 4,447 sites and 3,380 of 4,451 sites respectively.
 
 [Movement.lean](../../checker/HairyCairoChecker/Math/Movement.lean)
 separately proves the raw single-cell cases of all three operations and
@@ -373,7 +373,7 @@ for every admitted input, including width zero. The signed instruction
 offset can reach −32,768. Sierra layouts are bounded at 32,767 cells.
 [The tests](../../tools/check_store_math.lean) change each destination
 cell independently at twelve widths and check same-width type substitution.
-Of the store sites, 5,523 of 7,931 qualify on 2.19.6 and 5,520 of 7,870
+Of the store sites, 5,533 of 7,931 qualify on 2.19.6 and 5,530 of 7,870
 on 2.22.0.
 
 ## Ordered products
@@ -419,9 +419,9 @@ exit from its zero-step fragment.
 [The controls](../../tools/check_scalar_constants.lean) cover 15 base
 kinds, 13 wrapped kinds, out-of-range literals and mismatched type IDs.
 The pinned references have 981 and 990 scalar declarations, accounting
-for 1,248 and 1,261 invocations. Of these declarations, 972 and 981 also
-have automatic typing rules. The other nine in each release use
-`BoundedInt`. Aggregate constants remain outside this scalar proof.
+for 1,248 and 1,261 invocations. All these scalar declarations also have
+automatic typing rules, including nine per release involving nonpositive
+or wrapped carry intervals. Aggregate constants use separate proofs.
 
 [PairConstant.lean](../../spec/HairyCairoSpec/Math/PairConstant.lean)
 defines `hc-math/u256-constant/v1`. Two original `u128` limbs represent
@@ -655,7 +655,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 263 changes to Lean over standard
+the unmodified files and submit 276 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

@@ -18,6 +18,8 @@ SIGNED = MATH.with_name("Signed.lean")
 SIGNED_BRIDGE = BRIDGE.with_name("MathSigned.lean")
 FIELD = MATH.with_name("Field.lean")
 FIELD_BRIDGE = BRIDGE.with_name("MathField.lean")
+AUTOMATIC = BRIDGE.with_name("Automatic.lean")
+INTERVAL_REGISTRY = Path("checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean")
 RULES = BRIDGE.with_name("AutomaticRules.lean")
 CHECK = Path("checker/HairyCairoChecker/Math/Integer.lean")
 BOOLEAN = MATH.with_name("Boolean.lean")
@@ -59,6 +61,25 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (AUTOMATIC, "nonpositive_roundtrip", "if x.val = 0 then 0 else (x.val : Int) - PRIME",
+     "if x.val = 0 then -1 else (x.val : Int) - PRIME"),
+    (AUTOMATIC, "nonpositive_roundtrip", "else (x.val : Int) - PRIME", "else (x.val : Int) - PRIME + 1"),
+    (AUTOMATIC, "nonpositive_iff", "nonpositiveInt x ≤ hi", "nonpositiveInt x < hi"),
+    (AUTOMATIC, "nonpositive_iff", "nz → nonpositiveInt x ≠ 0", "nz → nonpositiveInt x ≠ 1"),
+    (AUTOMATIC, "nonzeroCarry_iff", "0 < x.val ∧ x.val ≤ hi", "0 ≤ x.val ∧ x.val ≤ hi"),
+    (AUTOMATIC, "nonzeroCarry_iff", "0 < x.val ∧ x.val ≤ hi", "0 < x.val ∧ x.val < hi"),
+    (AUTOMATIC, "Typed.inhabited", "wrapped = true → lo < 0)", "wrapped = true → lo ≤ 0)"),
+    (INTERVAL_REGISTRY, "dataInterval_iff", "wrapped = true ∧ lo = 0 ∧ 0 < hi.toNat",
+     "wrapped = false ∧ lo = 0 ∧ 0 < hi.toNat"),
+    (INTERVAL_REGISTRY, "dataInterval_iff", "wrapped = true ∧ lo = 0 ∧ 0 < hi.toNat",
+     "wrapped = true ∧ lo = 1 ∧ 0 < hi.toNat"),
+    (INTERVAL_REGISTRY, "dataInterval_dispatch", "arithmeticInterval lo hi wrapped\n\n",
+     "arithmeticInterval lo hi false\n\n"),
+    (INTERVAL_REGISTRY, "dataInterval_dispatch", "arithmeticInterval lo hi wrapped <|> dataInterval lo hi wrapped",
+     "arithmeticInterval lo hi wrapped"),
+    (INTERVAL_REGISTRY, "dataInterval_exact", ".nonzeroCarry hi _, k => 0 < k", ".nonzeroCarry hi _, k => 0 ≤ k"),
+    (INTERVAL_REGISTRY, "dataInterval_exact", ".nonpositive lo hi nz _, k => lo ≤ k",
+     ".nonpositive lo hi nz _, k => lo < k"),
     (JUMP, "lands", "base + (offset %", "base + ((-offset) %"),
     (JUMP, "jump", "pc offset, ap, fp, 1)", "pc offset, ap, fp, 2)"),
     (JUMP, "jump", "pc offset, ap, fp, 1)", "pc offset, ap+1, fp, 1)"),

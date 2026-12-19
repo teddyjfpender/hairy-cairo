@@ -20,7 +20,7 @@ private def typeId (i : Nat) : Lean.Json :=
 private def decl (op : Op) (id : Nat) : V1.Decl := ⟨name op, [typeId id]⟩
 
 private def sample : Cell → Felt
-  | .positive lo _ _ _ => Felt.ofInt lo
+  | .positive lo _ _ _ | .nonpositive lo _ _ _ => Felt.ofInt lo
   | .bit | .zero => 0
   | _ => 1
 

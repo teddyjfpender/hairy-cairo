@@ -102,6 +102,10 @@ inductive AddressKind where
   | classHash
   deriving DecidableEq, Repr
 
+/-- A legal nonpositive interval, inhabited even after removing zero when wrapped. -/
+abbrev Nonpositive (lo hi : Int) (wrapped : Bool) :=
+  -(PRIME : Int) < lo ∧ lo ≤ hi ∧ hi ≤ 0 ∧ (wrapped = true → lo < 0)
+
 /-- Single-cell domains used by the automatic fragment. -/
 inductive Cell where
   /-- Arbitrary field element. -/
@@ -122,6 +126,10 @@ inductive Cell where
   | crossing (lo hi : Int) (valid : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127) (wrapped : Bool)
   /-- Nonnegative bounded carry, with both zero and the upper endpoint admitted. -/
   | carry (hi : Nat) (valid : 0 < hi ∧ hi < 2^128)
+  /-- Nonpositive bounded integers, including the ordinary singleton [0,0]. -/
+  | nonpositive (lo hi : Int) (wrapped : Bool) (valid : Nonpositive lo hi wrapped)
+  /-- NonZero applied to the bounded carry [0,hi]. Its lower endpoint remains part of the type. -/
+  | nonzeroCarry (hi : Nat) (valid : 0 < hi ∧ hi < 2^128)
   /-- Pointer, with the physical range-check assumption handled by the backend. -/
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
@@ -166,6 +174,10 @@ def scalar (c : Cell) : Ty := .mk none [c]
 /-- Exclusive upper endpoint for a signed machine word. -/
 def signedBound (bits : Nat) : Int := ((2 ^ (bits - 1) : Nat) : Int)
 
+/-- The unique representative in (−P,0]. Zero must remain zero. -/
+def nonpositiveInt (x : Felt) : Int :=
+  if x.val = 0 then 0 else (x.val : Int) - PRIME
+
 /-- Logical bounds are checked on field representatives. -/
 def Cell.ok : Cell → Felt → Prop
   | .field, _ | .rc, _ => True
@@ -178,6 +190,9 @@ def Cell.ok : Cell → Felt → Prop
   | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
   | .crossing lo hi _ nz, x => lo ≤ asInt x ∧ asInt x ≤ hi ∧ (nz → x.val ≠ 0)
   | .carry hi _, x => x.val ≤ hi
+  | .nonpositive lo hi nz _, x =>
+    lo ≤ nonpositiveInt x ∧ nonpositiveInt x ≤ hi ∧ (nz → nonpositiveInt x ≠ 0)
+  | .nonzeroCarry hi _, x => 0 < x.val ∧ x.val ≤ hi
   | .zero, x => x = 0
   | .bit, x => x = 0 ∨ x = 1
 
@@ -204,6 +219,50 @@ theorem signed_iff {bits : Nat} (width : bits ≤ 128) (x : Felt) :
     change -signedBound bits ≤ asInt (Felt.ofInt z) ∧ asInt (Felt.ofInt z) < signedBound bits
     rw [signed_roundtrip width lo hi]
     exact ⟨lo, hi⟩
+
+/-- Residues in a nonpositive interval have the specified original sign,
+including values beyond the signed machine range. -/
+theorem nonpositive_roundtrip {n : Int} (low : -(PRIME : Int) < n) (high : n ≤ 0) :
+    nonpositiveInt (Felt.ofInt n) = n := by
+  unfold nonpositiveInt
+  by_cases neg : n < 0
+  · rw [Felt.val_ofInt_of_neg neg (by omega)]
+    split <;> omega
+  · rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
+    split <;> omega
+
+theorem nonpositive_iff {lo hi : Int} {wrapped : Bool}
+    (valid : Nonpositive lo hi wrapped) (x : Felt) :
+    (Cell.nonpositive lo hi wrapped valid).ok x ↔
+      ∃ z : Int, lo ≤ z ∧ z ≤ hi ∧ (wrapped = true → z ≠ 0) ∧ x = Felt.ofInt z := by
+  constructor
+  · intro h
+    refine ⟨nonpositiveInt x, h.1, h.2.1, h.2.2, ?_⟩
+    apply Fin.ext
+    have : x.val < PRIME := x.isLt
+    unfold nonpositiveInt
+    split
+    · rw [Felt.val_ofInt_of_nonneg (by decide) (by omega)]
+      omega
+    · rw [Felt.val_ofInt_of_neg (by omega) (by omega)]
+      omega
+  · rintro ⟨z, lower, upper, nz, rfl⟩
+    unfold Nonpositive at valid
+    rw [Cell.ok, nonpositive_roundtrip (by omega) (by omega)]
+    exact ⟨lower, upper, nz⟩
+
+theorem nonzeroCarry_iff {hi : Nat} (valid : 0 < hi ∧ hi < 2^128) (x : Felt) :
+    (Cell.nonzeroCarry hi valid).ok x ↔ ∃ z : Int, 0 < z ∧ z ≤ hi ∧ x = Felt.ofInt z := by
+  rw [Cell.ok]
+  constructor
+  · intro h
+    refine ⟨x.val, by omega, by omega, ?_⟩
+    apply Fin.ext
+    rw [Felt.val_ofInt_of_nonneg (by omega) (by have := x.isLt; omega)]
+    rfl
+  · rintro ⟨z, lower, upper, rfl⟩
+    rw [Felt.val_ofInt_of_nonneg (by omega) (by have := PRIME_eq; omega)]
+    omega
 
 /-- Pointwise evidence with exact arity at both levels of the value layout. -/
 inductive Aligned {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
@@ -276,6 +335,10 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
     | field | rc => exact ⟨0, trivial⟩
     | gas => exact ⟨0, Nat.two_pow_pos 64⟩
     | carry _ _ => exact ⟨0, Nat.zero_le _⟩
+    | nonpositive lo hi wrapped valid =>
+      exact ⟨Felt.ofInt lo, (nonpositive_iff valid _).mpr
+        ⟨lo, Int.le_refl _, valid.2.1, fun w => Int.ne_of_lt (valid.2.2.2 w), rfl⟩⟩
+    | nonzeroCarry _ h => exact ⟨1, by rw [Cell.ok]; exact ⟨Nat.zero_lt_one, h.1⟩⟩
     | zero => exact ⟨0, rfl⟩
     | bit => exact ⟨0, Or.inl rfl⟩
     | nonzero => exact ⟨1, by decide⟩

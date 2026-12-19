@@ -87,6 +87,79 @@ private def edges : IO Unit := do
     require "test must exercise the independent gate" (p.implFor d ctx == some (.const raw))
     require "raw scalar alias accepted" (resolve p d ctx).isNone
 
+-- A signed literal and its field residue have different domains. Test both
+-- directly, including representatives far outside signed machine widths.
+private def intervalData (lo hi : Int) (wrapped : Bool) : IO Unit := do
+  let prime := (PRIME : Int)
+  let id := if wrapped then 23 else 7
+  let some c := V1.Automatic.dataInterval lo hi wrapped
+    | throw (failure s!"unrecognized data interval {lo} {hi} {wrapped}")
+  let nominal := match c with
+    | .nonpositive l h nz _ => lo == l && hi == h && wrapped == nz
+    | .nonzeroCarry h _ => lo == 0 && hi == h && wrapped
+    | _ => false
+  require "wrong bounded domain" nominal
+  let ty := TypedFlow.scalar c
+  let inside := fun n => lo ≤ n && n ≤ hi && (!wrapped || n != 0)
+  for n in [lo-1, lo, lo+1, hi-1, hi, hi+1, 0, -1, 1, lo+prime, hi-prime, -prime, prime] do
+    let (p, d) := fixture (bounded lo hi) n wrapped
+    let x := Felt.ofInt n
+    let r := n % prime
+    require "incorrect scalar type" (V1.Automatic.domain p id == some ty)
+    require "incorrect residue set" (decide (ty.Valid [x]) == (inside r || inside (r-prime)))
+    let rule := V1.Automatic.ruleFor p d (.const n)
+    require "incorrect raw interval" (rule.isSome == inside n)
+    require "different signed payload" (V1.Automatic.ruleFor p d (.const (n+prime))).isNone
+    if let some a := rule then
+      require "typed constant did not preserve the declaration"
+        (a.inputs.isEmpty && a.outputs == [[ty]] && a.eval [] == (0, [[x]]))
+      for move in [("rename", Impl.rename), ("dup", .dup), ("drop", .drop), ("store_temp", .storeTemp)] do
+        let some step := V1.Automatic.ruleFor p ⟨move.1, [arg id]⟩ move.2
+          | throw (failure s!"lost {move.1} for {lo} {hi}")
+        require "wrong movement input" (step.inputs == [ty])
+        let count := if move.1 == "dup" then 2 else if move.1 == "drop" then 0 else 1
+        require "wrong movement output" (step.outputs == [List.replicate count ty] &&
+          step.eval [[x]] == (0, List.replicate count [x]))
+
+private def intervalControls : IO Unit := do
+  let prime := (PRIME : Int)
+  for (lo, hi) in [(1-prime, 0), (1-prime, 1-prime), (-2^128, -4), (-1, -1), (-1, 0), (0, 0)] do
+    intervalData lo hi false
+    if lo < 0 then intervalData lo hi true
+    let ts := [(7, bounded lo hi), (23, V1.Decl.mk "NonZero" [arg 7]),
+      (29, V1.Decl.mk "felt252" []), (30, V1.Decl.mk "u128" [])]
+    let p := make ts
+    for d in [V1.Decl.mk "bounded_int_wrap_non_zero" [arg 7],
+        ⟨"unwrap_non_zero", [arg 7]⟩, ⟨"upcast", [arg 7, arg 29]⟩, ⟨"upcast", [arg 7, arg 30]⟩] do
+      require "new scalar silently admitted as an arithmetic cast"
+        (V1.Automatic.ruleFor p d .passthrough).isNone
+    require "unproved zero test" (V1.Automatic.ruleFor p
+      ⟨"bounded_int_is_zero", [arg 7]⟩ .feltIsZero).isNone
+    require "unproved addition" (V1.Automatic.ruleFor p
+      ⟨"bounded_int_add", [arg 7, arg 7]⟩ (.feltBinOp .add)).isNone
+  for hi in [1, 127, 2^31-2, 2^128-1] do
+    intervalData 0 hi true
+    let p := make [(7, bounded 0 hi), (23, ⟨"NonZero", [arg 7]⟩),
+      (31, bounded 1 hi), (32, ⟨"NonZero", [arg 31]⟩)]
+    let some t := V1.Automatic.domain p 23 | throw (failure "missing wrapped carry")
+    for other in [7, 31, 32] do
+      let some u := V1.Automatic.domain p other | throw (failure "missing separate interval")
+      require "aliased bounded declaration" (t != u)
+    for tag in ["bounded_int_wrap_non_zero", "unwrap_non_zero"] do
+      require "unproved wrapping rule" (V1.Automatic.ruleFor p ⟨tag, [arg 7]⟩ .passthrough).isNone
+  for (lo, hi, nz) in [(-prime, 0, false), (-prime, -1, true), (-1, -2, false),
+      (0, 0, true), (0, 2^128, true), (0, 2^128, false), (-1, 2^127, true)] do
+    let (p, d) := fixture (bounded lo hi) lo nz
+    require "uninhabited or unsupported interval" ((V1.Automatic.dataInterval lo hi nz).isNone &&
+      (V1.Automatic.domain p (if nz then 23 else 7)).isNone &&
+      (V1.Automatic.ruleFor p d (.const lo)).isNone)
+  for (lo, hi, nz) in [(0, 0, false), (-1, -1, false), (-1, 0, true), (0, 127, true)] do
+    let (p, d) := fixture (bounded lo hi) hi nz
+    let dup := fun id => make ((50, (p.types.lookup id).getD ⟨"", []⟩) :: p.types)
+    for id in if nz then [7, 23] else [7] do
+      require "duplicate nominal type" (V1.Automatic.domain (dup id) (if nz then 23 else 7)).isNone
+    require "different raw implementation" (V1.Automatic.ruleFor p d (.const (hi+prime))).isNone
+
 private def malformed : IO Unit := do
   let (p, d) := fixture ⟨"u8", []⟩ 3 true
   let cp := [true, true, true, false]
@@ -160,7 +233,7 @@ private def profile (folder : String) (latest : Bool) : IO Unit := do
       exercise p d s n
       if wrapped then nested := nested + 1 else direct := direct + 1
       if automatic p d s then typed := typed + 1
-      else require "lost automatic typing outside bounded constants" (t.generic == "BoundedInt")
+      else throw (failure s!"untyped scalar {path} {id} {t.generic}")
       for stmt in p.stmts do
         if let .invoke lf _ _ := stmt then
           if lf == id then calls := calls + 1
@@ -168,7 +241,7 @@ private def profile (folder : String) (latest : Bool) : IO Unit := do
   require "changed wrapped declarations" (nested == 90)
   require "changed aggregate controls" (aggregates == (if latest then 63 else 69))
   require "changed scalar invocations" (calls == (if latest then 1261 else 1248))
-  require "lost automatic rows" (typed ≥ (if latest then 981 else 972))
+  require "lost automatic rows" (typed == direct + nested)
   IO.println (s!"{version} {folder} direct {direct}, wrapped {nested}, invocations {calls}, " ++
     s!"typed {typed}, aggregate exclusions {aggregates}.")
 
@@ -176,6 +249,7 @@ private def profile (folder : String) (latest : Bool) : IO Unit := do
 def main (args : List String) : IO Unit := do
   unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
   edges
+  intervalControls
   malformed
   profile "../conformance/corpus" false
   let latest := "../build/targets/2.22.0/corpus"

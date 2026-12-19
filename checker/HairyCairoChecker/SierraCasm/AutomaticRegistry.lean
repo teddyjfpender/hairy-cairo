@@ -38,18 +38,70 @@ def uniqueType {α : Type} [BEq α] (p : Sierra) (name : String)
   guard (p.typeSize n == some size)
   return n
 
-private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
+private def boundedArgs (p : Sierra) (id : Nat) (wrapped : Bool) : Option (Int × Int) := do
   let d ← p.types.lookup id
   guard (d.generic == "BoundedInt")
   let [lo, hi] ← d.args.mapM valueArg | none
   guard ((← uniqueType p "BoundedInt" valueArg [lo, hi]) == id)
   if wrapped then discard <| uniqueType p "NonZero" typeArg [id]
+  return (lo, hi)
+
+private def arithmeticInterval (lo hi : Int) (wrapped : Bool) : Option TypedFlow.Cell := do
   if !wrapped && lo == 0 then
     if h : 0 < hi.toNat ∧ hi.toNat < 2^128 then return .carry hi.toNat h
     else none
   else if h : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME then return .positive lo hi h wrapped
   else if h : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127 then return .crossing lo hi h wrapped
   else none
+
+-- Keep the existing arithmetic dispatch restricted to its proven cases.
+private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
+  let (lo, hi) ← boundedArgs p id wrapped
+  arithmeticInterval lo hi wrapped
+
+/-- Additional scalar domains available for literals and movement only.
+[0,h] and [1,h] retain different identities under NonZero. -/
+def dataInterval (lo hi : Int) (wrapped : Bool) : Option TypedFlow.Cell :=
+  if h : Nonpositive lo hi wrapped then some (.nonpositive lo hi wrapped h)
+  else if h : wrapped = true ∧ lo = 0 ∧ 0 < hi.toNat ∧ hi.toNat < 2^128 then
+    some (.nonzeroCarry hi.toNat h.2.2)
+  else none
+
+theorem dataInterval_iff (lo hi : Int) (wrapped : Bool) :
+    (dataInterval lo hi wrapped).isSome = true ↔ Nonpositive lo hi wrapped ∨
+      (wrapped = true ∧ lo = 0 ∧ 0 < hi ∧ hi < 2^128) := by
+  unfold dataInterval
+  split
+  next valid => exact iff_of_true rfl (.inl valid)
+  split
+  next valid => exact iff_of_true rfl (.inr ⟨valid.1, valid.2.1, by omega, by omega⟩)
+  next invalid =>
+    refine iff_of_false (by decide) ?_
+    rintro (bad | ⟨w, zero, pos, small⟩)
+    · contradiction
+    · exact invalid ⟨w, zero, by omega, by omega⟩
+
+private def boundedDomain (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
+  let (lo, hi) ← boundedArgs p id wrapped
+  arithmeticInterval lo hi wrapped <|> dataInterval lo hi wrapped
+
+/-- A new interval has a domain for constants and movement, while the
+ordinary arithmetic lookup rejects it on exactly the same declaration. -/
+theorem dataInterval_dispatch {p : Sierra} {id : Nat} {lo hi : Int} {wrapped : Bool}
+    {c : TypedFlow.Cell} (args : boundedArgs p id wrapped = some (lo, hi))
+    (data : dataInterval lo hi wrapped = some c) :
+    boundedDomain p id wrapped = some c ∧ bounded p id wrapped = none := by
+  have valid := (dataInterval_iff lo hi wrapped).mp (by simp [data])
+  have missing : arithmeticInterval lo hi wrapped = none := by
+    rcases valid with h | ⟨rfl, rfl, _, _⟩
+    · unfold Nonpositive at h
+      have pos : ¬(0 < lo ∧ lo ≤ hi ∧ hi < PRIME) := by omega
+      have carry : ¬(0 < hi.toNat ∧ hi.toNat < 2^128) := by omega
+      have cross : ¬(-(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127) := by omega
+      simp only [arithmeticInterval, dite_eq_right pos, dite_eq_right carry, dite_eq_right cross]
+      split <;> rfl
+    · simp [arithmeticInterval]
+  simp [boundedDomain, bounded, args, missing, data]
 
 /-- Type parameters after the nominal struct or enum tag. -/
 def members (d : Decl) (name : String) : Option (List Nat) := do
@@ -88,10 +140,10 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
       | "bytes31", [] => some (scalar (.word 248))
       | "ContractAddress", [] => some (scalar (.address .contract))
       | "ClassHash", [] => some (scalar (.address .classHash))
-      | "BoundedInt", _ => return scalar (← bounded p n false)
+      | "BoundedInt", _ => return scalar (← boundedDomain p n false)
       | "NonZero", [a] => do
         let id ← typeArg a
-        if let some t := bounded p id true then return scalar t
+        if let some t := boundedDomain p id true then return scalar t
         if plainType p id "felt252" then return scalar .nonzero
         let b ← widths.find? fun b => plainType p id s!"u{b}"
         if h : 0 < b then return scalar (.divisor b h)
@@ -220,6 +272,8 @@ def resultDomain (p : Sierra) (n : Nat) : Option Ty :=
 
 private def canonical : TypedFlow.Cell → Int → Bool
   | .carry hi _, k => 0 ≤ k && k ≤ hi
+  | .nonzeroCarry hi _, k => 0 < k && k ≤ hi
+  | .nonpositive lo hi nz _, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .word bits, k => 0 ≤ k && k < 2 ^ bits
   | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
   | .address _, k => 0 ≤ k && k < 2 ^ 251
@@ -230,6 +284,35 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .rc, _ | .gas, _ | .zero, _ => false
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
+
+/-- For both new domains the signed literal guard accepts exactly the source
+integers, and cell membership accepts exactly their field encodings. -/
+theorem dataInterval_exact {lo hi : Int} {wrapped : Bool} {c : TypedFlow.Cell}
+    (hc : dataInterval lo hi wrapped = some c) :
+    (∀ z, canonical c z = true ↔ lo ≤ z ∧ z ≤ hi ∧ (wrapped = true → z ≠ 0)) ∧
+    (∀ x, c.ok x ↔ ∃ z, canonical c z = true ∧ x = Felt.ofInt z) := by
+  unfold dataInterval at hc
+  split at hc
+  next valid =>
+    cases hc
+    constructor
+    · intro z
+      cases wrapped <;> simp [canonical, and_assoc]
+    · intro x
+      rw [nonpositive_iff]
+      cases wrapped <;> simp [canonical, and_assoc]
+  split at hc
+  next valid =>
+    cases hc
+    obtain ⟨rfl, rfl, pos, small⟩ := valid
+    constructor
+    · intro z
+      simp only [canonical, Bool.and_eq_true, decide_eq_true_eq, true_implies]
+      omega
+    · intro x
+      rw [nonzeroCarry_iff]
+      simp [canonical, and_assoc]
+  contradiction
 
 private def constant (p : Sierra) (id : Nat) : Option (Ty × List Int) := do
   let t ← domain p (← constTarget p 8 id)

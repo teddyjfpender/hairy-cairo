@@ -165,6 +165,15 @@ guarantee.
   The nonzero wrapper is distinct from its payload, including at matching
   cell sizes. Wrapping, unwrapping and widening the payload to `felt252`
   preserve its value. Matching declarations must be unique.
+- Literals and value movement also support intervals with
+  `−PRIME < lo ≤ hi ≤ 0`. Zero stays zero. Other residues decode by
+  subtracting the prime. A nonzero wrapper requires `lo < 0` and rejects
+  zero at use. A wrapped carry `NonZero<BoundedInt<0,hi>>` has
+  `0 < hi < 2^128` and remains distinct from `BoundedInt<1,hi>`.
+  [The domain proof](../../spec/HairyCairoSpec/Refine/Automatic.lean)
+  supplies inhabitants and recovers the raw signed integer.
+  [The selector](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
+  proves that this addition leaves arithmetic dispatch unchanged.
 - [Endpoint trims](../../spec/HairyCairoSpec/Refine/AutomaticTrim.lean)
   distinguish zero and 65,535 from the respective complements in `u16`.
   Subtracting the singleton one from `[1, 65535]` yields `[0, 65534]`.

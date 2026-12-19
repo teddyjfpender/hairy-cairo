@@ -21,7 +21,7 @@ private def typeId (i : Nat) : Lean.Json :=
 private def decl (id : Nat) : V1.Decl := ⟨"store_temp", [typeId id]⟩
 
 private def sample : Cell → Felt
-  | .positive lo _ _ _ => Felt.ofInt lo
+  | .positive lo _ _ _ | .nonpositive lo _ _ _ => Felt.ofInt lo
   | .bit | .zero => 0
   | _ => 1
 
@@ -141,7 +141,7 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
       require s!"{path} accepted a different input type at {id}"
         (!(check version p d [(k.id+1,xs)] (MathStore.answer k.id xs)))
   require "corpus count" (programs == 100 && decls == expectedDecls && calls == expectedSites)
-  require "resolution count" (covered == 528 && ok == successes)
+  require "resolution count" (covered == 533 && ok == successes)
   IO.println s!"{version} in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
 
 /-- Check both profiles if the second corpus is available or required. -/
@@ -149,6 +149,6 @@ def main (args : List String) : IO Unit := do
   unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
   controls
   frames
-  profile "../conformance/corpus" 1017 7931 5523
+  profile "../conformance/corpus" 1017 7931 5533
   let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 5520
+  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 5530
