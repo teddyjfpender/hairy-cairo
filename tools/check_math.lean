@@ -1,12 +1,12 @@
-import HairyCairoChecker.Math.Unsigned
+import HairyCairoChecker.Math.Integer
 
-/-! Standalone controls. Run from checker/ after building HairyCairoChecker.Math.Unsigned.
+/-! Standalone controls. Run from checker/ after building HairyCairoChecker.Math.Integer.
 Only the Sierra input declarations are read from the corpus. No expected output
 or compiler arithmetic implementation is used to construct the controls. -/
 
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Math.Unsigned
 open HairyCairoSpec.Refine.MathUnsigned
-open HairyCairoChecker HairyCairoChecker.Math.Unsigned
+open HairyCairoChecker HairyCairoChecker.Math.Integer
 
 private def failure (message : String) : IO.Error :=
   IO.userError s!"[OBL-LF-REFINE] tools/check_math.lean: {message}"
@@ -16,7 +16,7 @@ private def requireTrue (label : String) (ok : Bool) : IO Unit :=
 
 -- Literal IDs pin the approved set independently of Primitive.name,
 -- generator loops, registry rows and the total entry count.
-private def withWitness : List String :=
+private def unsignedIDs : List String :=
   ["u8_eq", "u16_eq", "u32_eq", "u64_eq", "u128_eq",
    "u8_is_zero", "u16_is_zero", "u32_is_zero", "u64_is_zero", "u128_is_zero",
    "u8_wide_mul", "u16_wide_mul", "u32_wide_mul", "u64_wide_mul",
@@ -30,38 +30,57 @@ private def withWitness : List String :=
    "u8_try_from_felt252", "u16_try_from_felt252", "u32_try_from_felt252",
    "u64_try_from_felt252", "u128s_from_felt252"]
 
+private def signedIDs : List String :=
+  ["i8_eq", "i16_eq", "i32_eq", "i64_eq", "i128_eq",
+   "i8_to_felt252", "i16_to_felt252", "i32_to_felt252", "i64_to_felt252", "i128_to_felt252",
+   "i8_diff", "i16_diff", "i32_diff", "i64_diff", "i128_diff",
+   "i8_wide_mul", "i16_wide_mul", "i32_wide_mul", "i64_wide_mul",
+   "i8_try_from_felt252", "i16_try_from_felt252", "i32_try_from_felt252",
+   "i64_try_from_felt252", "i128_try_from_felt252",
+   "i8_overflowing_add_impl", "i16_overflowing_add_impl", "i32_overflowing_add_impl",
+   "i64_overflowing_add_impl", "i128_overflowing_add_impl",
+   "i8_overflowing_sub_impl", "i16_overflowing_sub_impl", "i32_overflowing_sub_impl",
+   "i64_overflowing_sub_impl", "i128_overflowing_sub_impl"]
+
+private def signedVersion := HairyCairoSpec.Math.Signed.version
+
 -- An exported name requires proofs of both nonvacuity and construction.
 -- A new table entry cannot upgrade itself via a status flag.
 private def ExecutableAtFrame (k : Primitive) : Prop :=
   (∃ xs, Domain k xs ∧ Placed k xs) ∧
+  (∀ (p : V1.Sierra) {c}, k.impl.build 1000 (frameInputs k) = some c →
+    p.implFor ⟨k.name, []⟩ (frameLayout c) = some k.impl) ∧
   ∀ (program : V1.Sierra) (ctx : V1.ImplCtx) xs, Domain k xs → Placed k xs →
-    ∃ a, check version program ⟨k.name, []⟩ ctx xs a = true ∧ Realized k xs a
+    ∃ a, check k.rules program ⟨k.name, []⟩ ctx xs a = true ∧ Realized k xs a
 
 private def evidence : List {k // ExecutableAtFrame k} :=
   inventory.attach.map fun ⟨k, member⟩ => ⟨k, frame_inhabited member,
-    fun program ctx _ => complete_at_frame program ctx member⟩
+    fun p => standalone_selected p member, fun program ctx _ => complete_at_frame program ctx member⟩
 
-private def witnessed := evidence.map fun e => e.val.name
+private def witnessed (rules : String) :=
+  (evidence.filter fun e => e.val.rules == rules).map fun e => e.val.name
 
 #guard version == "hc-math/uint/v1"
-#guard witnessed.mergeSort == withWitness.mergeSort
-#guard witnessed.length == 44
+#guard signedVersion == "hc-math/sint/v1"
+#guard (witnessed version).mergeSort == unsignedIDs.mergeSort
+#guard (witnessed signedVersion).mergeSort == signedIDs.mergeSort
+#guard evidence.length == 78
 
-private def ctx : V1.ImplCtx := { align := 0, outs := [], code := fun _ => [] }
+private def ctx : V1.ImplCtx := { align := 0, outs := [], code := fun _ => List.replicate 14 0 ++ [1987] }
 private def R : RunContext := ⟨fun _ => none, 0⟩
 private def cell (x : Nat) : Value := [Felt.ofNat' x]
 private def rc : Nat := 77
 
 private def operands (k : Primitive) (x y : Nat) : List Value :=
   match k.op with
-  | .add | .sub | .div => [cell rc, cell x, cell y]
-  | .eq | .mul => [cell x, cell y]
-  | .zero | .toField => [cell x]
-  | .sqrt | .fromField => [cell rc, cell x]
+  | .add | .sub | .div | .overflow _ | .diff => [cell rc, cell x, cell y]
+  | .eq | .mul | .signedEq | .signedMul => [cell x, cell y]
+  | .zero | .toField | .signedTo => [cell x]
+  | .sqrt | .fromField | .signedFrom => [cell rc, cell x]
 
 private def binary (k : Primitive) : Bool :=
   match k.op with
-  | .add | .sub | .div | .eq | .mul => true
+  | .add | .sub | .div | .eq | .mul | .overflow _ | .diff | .signedEq | .signedMul => true
   | _ => false
 
 /- Exercise the two laws directly, using no remainder operation in either
@@ -93,12 +112,12 @@ Perturb all branch labels and every returned cell, including pointers. -/
 private def replay (program : V1.Sierra) (k : Primitive) (d : V1.Decl) (x y : Nat) : IO Unit := do
   let xs := operands k x y
   let label := s!"{k.name} ({x}, {y})"
-  let some a := expected version program d ctx xs
+  let some a := expected k.rules program d ctx xs
     | throw (failure s!"missing mathematical answer for {label}")
   let some i := program.implFor d ctx
     | throw (failure s!"missing registry implementation for {label}")
   requireTrue label (Executable.run R 0 i xs == some (a.branch, a.outputs))
-  let accepts := check version program d ctx xs
+  let accepts := check k.rules program d ctx xs
   requireTrue label (accepts a)
   requireTrue (label ++ " changed branch")
     (!accepts { a with branch := if a.branch == 0 then 1 else 0 })
@@ -115,15 +134,41 @@ private def boundaryCases (program : V1.Sierra) : IO Nat := do
     let m := k.width.bound
     let label := k.name
     requireTrue (label ++ " mapping") (resolve program d ctx == some k)
-    requireTrue (label ++ " actual CASM builder") (k.impl.build 1000 (frameInputs k)).isSome
+    requireTrue (label ++ " selected at frame") (program.implFor d ctx == some k.impl)
+    if let .overflow sub := k.op then
+      let moved := {ctx with code := fun _ => List.replicate 14 0 ++ [3000]}
+      requireTrue (label ++ " relocated high exit")
+        (program.implFor d moved == some (.signedOverflow sub k.width.half 3013) &&
+         resolve program d moved == some k)
+    let some built := k.impl.build 1000 (frameInputs k)
+      | throw (failure (label ++ " missing CASM builder"))
+    requireTrue (label ++ " actual code words") (program.implFor d (frameLayout built) == some k.impl)
     requireTrue (label ++ " generic arguments")
       (resolve program {d with args := [Lean.Json.null]} ctx).isNone
     let xs := operands k 1 1
-    let run := expected version program d ctx
-    requireTrue (label ++ " stale rules") (expected "hc-math/uint/v0" program d ctx xs).isNone
+    let run := expected k.rules program d ctx
+    let stale := if k.signed then "hc-math/sint/v0" else "hc-math/uint/v0"
+    let opposite := if k.signed then version else signedVersion
+    requireTrue (label ++ " stale rules") (expected stale program d ctx xs).isNone
+    requireTrue (label ++ " wrong signedness") (expected opposite program d ctx xs).isNone
     requireTrue (label ++ " missing argument") (run xs.tail).isNone
     requireTrue (label ++ " extra argument") (run (xs ++ [cell 1])).isNone
     requireTrue (label ++ " malformed cell") (run (xs.set 0 [0, 1])).isNone
+    if k.signed then
+      let h := k.width.half
+      let lo := PRIME - h
+      if k.op != .signedFrom then
+        for invalid in [lo - 1, h, m] do
+          requireTrue (label ++ " first signed width") (run (operands k invalid 1)).isNone
+          if binary k then
+            requireTrue (label ++ " second signed width") (run (operands k 1 invalid)).isNone
+      let points := [lo, lo + 1, PRIME - 2, PRIME - 1, 0, 1, 2, h - 2, h - 1]
+      let extras := if k.op == .signedFrom then [lo - 1, h, h + 1, PRIME / 2, PRIME / 2 + 1] else []
+      for x in points ++ extras do
+        for y in (if binary k then points else [0]) do
+          replay program k d x y
+          count := count + 1
+      continue
     if k.op != .fromField then
       requireTrue (label ++ " first width") (run (operands k m 1)).isNone
     if binary k then
@@ -172,6 +217,16 @@ private def fixtures (program : V1.Sierra) : IO Unit := do
   requireTrue "unbounded remainder" (!accepted "u32_safe_divmod" [77, 17, 5] 0 [80, 2, 7])
   requireTrue "rounded root" (!accepted "u64_sqrt" [77, 80] 0 [81, 9])
   requireTrue "truncating cast" (!accepted "u16_try_from_felt252" [77, 65536] 0 [79, 0])
+  let signed := fun name xs b ys =>
+    check signedVersion program ⟨name, []⟩ ctx (xs.map cell) ⟨b, ys.map cell⟩
+  requireTrue "signed upper" (signed "i8_overflowing_add_impl" [77, 127, 1] 2 [78, PRIME-128])
+  requireTrue "signed lower" (signed "i8_overflowing_sub_impl" [77, PRIME-128, 1] 1 [78, 127])
+  requireTrue "signed reversed exits" (!signed "i8_overflowing_sub_impl" [77, PRIME-128, 1] 2 [78, 127])
+  requireTrue "signed diff order" (signed "i8_diff" [77, PRIME-1, 1] 1 [78, 254])
+  requireTrue "signed alias" (!signed "i8_eq" [255, PRIME-1] 1 [])
+  requireTrue "signed multiplication" (signed "i8_wide_mul" [PRIME-128, 127] 0 [PRIME-16256])
+  requireTrue "unsupported signed width" (!signed "i128_wide_mul" [1, 1] 0 [1])
+  requireTrue "signed cast failure" (signed "i8_try_from_felt252" [77, 128] 1 [80])
   let mut seen := []
   for (_, d) in program.libfuncs do
     if let some k := resolve program d ctx then
@@ -186,10 +241,12 @@ private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
   let calls := ids.filter (fun id => V1.Decl.calls ⟨id, []⟩)
+  let group := fun rules => Lean.Json.mkObj [
+    ("rules", Lean.toJson rules),
+    ("inventory", Lean.toJson ((inventory.filter (·.rules == rules)).map Primitive.name)),
+    ("witnesses", Lean.toJson (witnessed rules))]
   IO.println (Lean.Json.mkObj [
-    ("rules", Lean.toJson version),
-    ("inventory", Lean.toJson (inventory.map Primitive.name)),
-    ("witnesses", Lean.toJson witnessed),
+    ("groups", Lean.toJson [group version, group signedVersion]),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 
@@ -201,5 +258,5 @@ def main (args : List String) : IO Unit := do
   exhaustive
   fixtures program
   let count ← boundaryCases program
-  IO.println (s!"{version} passed {inventory.length} registry entries, {count} boundary replays, " ++
+  IO.println (s!"{version} and {signedVersion} passed {inventory.length} registry entries, {count} boundary replays, " ++
     "all 65536 u8 pairs and negative controls.")

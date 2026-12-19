@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
-RULES = "hc-math/uint/v1"
+RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34)}
 
 
 def names(label, rows):
@@ -30,10 +30,23 @@ def report(catalog, lean):
     ids = names("pinned catalog", catalog["ids"])
     families = names("V1.families", lean["families"])
     calls = names("V1.Decl.calls", lean["calls"])
-    inventory = names("inventory", lean["inventory"])
-    witnesses = names("execution witnesses", lean["witnesses"])
-    if catalog["upstream"] != VERSION or lean["rules"] != RULES:
+    if catalog["upstream"] != VERSION or [g["rules"] for g in lean["groups"]] != list(RULES):
         raise ValueError("unreviewed Sierra or mathematical rules version")
+    inventory = set()
+    witnesses = set()
+    counts = {}
+    for group in lean["groups"]:
+        rules = group["rules"]
+        prefix, size = RULES[rules]
+        rows = names(f"{rules} inventory", group["inventory"])
+        proofs = names(f"{rules} execution witnesses", group["witnesses"])
+        if inventory & rows or not all(row.startswith(prefix) for row in rows):
+            raise ValueError(f"overlapping or wrong arithmetic family for {rules}")
+        if len(rows) != size or proofs != rows:
+            raise ValueError(f"unexpected mathematical proof coverage for {rules}")
+        counts[rules] = len(rows)
+        inventory.update(rows)
+        witnesses.update(proofs)
     if len(ids) != catalog["count"] or len(ids) != 288:
         raise ValueError("catalog cardinality changed")
     if families & calls or families | calls != ids:
@@ -43,14 +56,12 @@ def report(catalog, lean):
         raise ValueError("whole-program call set changed")
     if not witnesses <= inventory <= families:
         raise ValueError("proof coverage outside the underlying inventory")
-    if len(inventory) != 44 or witnesses != inventory:
-        raise ValueError("unexpected mathematical proof counts")
     return {
         "catalog": "libfuncs/index.json",
         "upstream": VERSION,
-        "rules": RULES,
+        "rules": counts,
         "unit": "distinct generic Sierra IDs",
-        "scope": "standalone unsigned operation proofs, no whole-program verdict",
+        "scope": "standalone integer operation proofs, no whole-program verdict",
         "totals": {
             "pinned": len(ids),
             "local_families": len(families),
@@ -75,9 +86,11 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness"):
+    for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
+                 "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
+        unsigned, signed = altered["groups"]
         if kind == "unclassified":
             altered["families"].remove("felt252_add")
         elif kind == "renamed":
@@ -85,14 +98,29 @@ def negative_controls(catalog, lean, snapshot):
             for rows in (index["ids"], altered["families"]):
                 rows[rows.index("felt252_add")] = "renamed_uncovered"
         elif kind == "false_witness":
-            altered["witnesses"][0] = "felt252_add"
+            unsigned["witnesses"][0] = "felt252_add"
         elif kind == "lost_witness":
-            altered["witnesses"].remove("u8_sqrt")
+            unsigned["witnesses"].remove("u8_sqrt")
         elif kind == "overstated":
-            rows = altered["inventory"]
+            rows = unsigned["inventory"]
             rows[rows.index("u8_sqrt")] = "felt252_add"
-        else:
-            altered["inventory"].append("u8_eq")
+        elif kind == "duplicate":
+            unsigned["inventory"].append("u8_eq")
+        elif kind == "signed_lost":
+            signed["witnesses"].remove("i128_diff")
+        elif kind == "signed_duplicate":
+            signed["witnesses"].append("i8_eq")
+        elif kind == "signed_renamed":
+            for key in ("inventory", "witnesses"):
+                rows = signed[key]
+                rows[rows.index("i8_diff")] = "i8_const"
+        elif kind == "swapped":
+            for key in ("inventory", "witnesses"):
+                unsigned[key][0], signed[key][0] = signed[key][0], unsigned[key][0]
+        elif kind == "stale":
+            signed["rules"] = "hc-math/sint/v0"
+        elif kind == "dropped_family":
+            altered["groups"].pop()
         try:
             check_snapshot(report(index, altered), snapshot)
         except ValueError:
@@ -118,7 +146,8 @@ def main():
     check_snapshot(data, snapshot)
     negative_controls(catalog, lean, snapshot)
     totals = data["totals"]
-    print(f"{VERSION} {RULES} checked {totals['exact_sierra_and_conditional_casm']}/{totals['pinned']} IDs, "
+    versions = ", ".join(f"{n} {version}" for version, n in data["rules"].items())
+    print(f"{VERSION} ({versions}) checked {totals['exact_sierra_and_conditional_casm']}/{totals['pinned']} IDs, "
           f"{totals['also_constructive_local_execution']} with standalone CASM witnesses, "
           f"{totals['without_this_mathematical_bridge']} without this bridge.")
 

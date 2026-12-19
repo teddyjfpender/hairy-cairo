@@ -20,6 +20,22 @@ private theorem encoded {z : Int} (fit : h ≤ 2^128) (hz : InRange h z) :
   unfold InRange at *
   rwa [asInt_ofInt (by omega) (by omega)]
 
+/-- Equality on balanced integer representatives. -/
+def equal (x y : Felt) : Answer := ⟨if asInt x = asInt y then 1 else 0, []⟩
+
+theorem eq_exact : Exact uintEq [[x], [y]] (equal x y) := by
+  have law : asInt x = asInt y ↔ x.val = y.val := by
+    constructor
+    · intro h
+      simpa only [ofInt_asInt] using congrArg (fun z => (Felt.ofInt z).val) h
+    · exact fun h => congrArg asInt (Fin.ext h)
+  simpa [equal, MathUnsigned.equal, Math.Unsigned.equalNat_iff, law] using
+    (MathUnsigned.eq_exact (x := x) (y := y))
+
+theorem toField_exact : Exact passthrough [[x]] ⟨0, [[Felt.ofInt (asInt x)]]⟩ := by
+  rw [ofInt_asInt]
+  exact ⟨trivial, Nat.zero_lt_one, ⟨rfl, rfl⟩, passthrough_det⟩
+
 /-- Only the in-range branch on a narrow word uses a second range check. -/
 def overflow (sub : Bool) (h : Int) (p x y : Felt) : Answer :=
   let r := overflowing sub h (asInt x) (asInt y)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the signed and unsigned specification mutation controls without modifying the checkout.
 
-Build HairyCairoChecker.Math.Unsigned before running. An unrelated Lean failure
+Build HairyCairoChecker.Math.Integer before running. An unrelated Lean failure
 (e.g. a stale import, a syntax error, or a timeout) cannot kill a mutant.
 """
 
@@ -14,7 +14,7 @@ MATH = Path("spec/HairyCairoSpec/Math/Unsigned.lean")
 BRIDGE = Path("spec/HairyCairoSpec/Refine/MathUnsigned.lean")
 SIGNED = MATH.with_name("Signed.lean")
 SIGNED_BRIDGE = BRIDGE.with_name("MathSigned.lean")
-CHECK = Path("checker/HairyCairoChecker/Math/Unsigned.lean")
+CHECK = Path("checker/HairyCairoChecker/Math/Integer.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
@@ -52,8 +52,11 @@ MUTATIONS = [
     (BRIDGE, "sqrt_exact", "[Felt.ofNat' x.val.sqrt]", "[Felt.ofNat' (x.val.sqrt + 1)]"),
     (BRIDGE, "fromField_exact", "none => ⟨1, [[p + Felt.ofNat' failure]]", "none => ⟨1, [[p + Felt.ofNat' 2]]"),
     (BRIDGE, "downcast_exact", "(fromField n p x 1 1)", "(fromField n p x 1 2)"),
+    (SIGNED_BRIDGE, "eq_exact", "if asInt x = asInt y then 1 else 0", "if asInt x = asInt y then 0 else 1"),
+    (CHECK, "resolve_of_mem", "13 + (ctx.code ()).getD 14 0", "13 + (ctx.code ()).getD 13 0"),
+    (CHECK, "resolve_of_mem", '"overflowing_sub_impl"', '"overflowing_add_impl"'),
     (CHECK, "resolve_sound", "d.args.isEmpty &&", "true &&"),
-    (CHECK, "check_iff", "if rules = version then", "if rules ≠ version then"),
+    (CHECK, "check_iff", "if rules = k.rules then", "if rules ≠ k.rules then"),
     (CHECK, "resolve_of_mem", '"u128s_from_felt252"', '"u128_from_felt252"'),
     (PROOFS / "Signed.lean", "intDiff_eq_sub", "else .binOp .add (tmp 1) (.imm L)",
      "else .binOp .add (tmp 1) (.imm (L + 1))"),

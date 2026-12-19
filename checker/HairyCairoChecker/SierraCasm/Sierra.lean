@@ -175,18 +175,14 @@ def funcOfJson (j : Json) : Except String SFunc := do
   let rets ← (← getList signature "ret_types").mapM idOf
   pure ⟨id, entry, params, rets⟩
 
-private def integerRange : String → Option (Int × Int)
-  | "u8" => some (0, 2 ^ 8)
-  | "u16" => some (0, 2 ^ 16)
-  | "u32" => some (0, 2 ^ 32)
-  | "u64" => some (0, 2 ^ 64)
-  | "u128" => some (0, 2 ^ 128)
-  | "i8" => some (-(2 ^ 7), 2 ^ 7)
-  | "i16" => some (-(2 ^ 15), 2 ^ 15)
-  | "i32" => some (-(2 ^ 31), 2 ^ 31)
-  | "i64" => some (-(2 ^ 63), 2 ^ 63)
-  | "i128" => some (-(2 ^ 127), 2 ^ 127)
-  | _ => none
+private def smallWidths : List Nat := [8, 16, 32, 64]
+private def wordWidths := smallWidths ++ [128]
+
+private def wordRanges : List (String × (Int × Int)) :=
+  wordWidths.map (fun b => (s!"u{b}", 0, 2 ^ b)) ++
+  wordWidths.map (fun b => (s!"i{b}", -(2 ^ (b - 1)), 2 ^ (b - 1)))
+
+private def integerRange (name : String) : Option (Int × Int) := wordRanges.lookup name
 
 -- Bounds on raw literals do not turn nominal addresses into integer types.
 private def literalRange (g : String) : Option (Int × Int) :=
@@ -513,31 +509,29 @@ inductive Family where
   /-- An arena or dictionary operation on a one-cell payload. -/
   | unitElem (i : Impl)
 
+private def byWidth (sign suffix : String) (family : Nat → Family)
+    (widths : List Nat := wordWidths) : List (String × Family) :=
+  widths.map fun b => (s!"{sign}{b}_{suffix}", family b)
+
 /-- The registry's families, by generic libfunc id (`docs/spec/04-certificates.md` §4.2.1). -/
-def families : List (String × Family) :=
+def families : List (String × Family) := List.flatten [
   [("felt252_add", .fixed (.feltBinOp .add)), ("felt252_sub", .fixed (.feltBinOp .sub)),
    ("felt252_mul", .fixed (.feltBinOp .mul)), ("felt252_const", .feltConst),
    ("const_as_immediate", .constAsImmediate), ("rename", .fixed .rename), ("dup", .fixed .dup),
    ("drop", .fixed .drop), ("store_temp", .fixed .storeTemp), ("jump", .fixed .jump),
    ("branch_align", .branchAlign), ("felt252_is_zero", .fixed .feltIsZero),
-   ("u128_overflowing_add", .fixed .u128Add),
-   ("u8_overflowing_add", .smallAdd (2 ^ 8)), ("u16_overflowing_add", .smallAdd (2 ^ 16)),
-   ("u32_overflowing_add", .smallAdd (2 ^ 32)), ("u64_overflowing_add", .smallAdd (2 ^ 64)),
-   ("u8_overflowing_sub", .sub (2 ^ 8)), ("u16_overflowing_sub", .sub (2 ^ 16)),
-   ("u32_overflowing_sub", .sub (2 ^ 32)), ("u64_overflowing_sub", .sub (2 ^ 64)),
-   ("u128_overflowing_sub", .sub (2 ^ 128)),
-   ("u8_eq", .fixed .eq), ("u16_eq", .fixed .eq), ("u32_eq", .fixed .eq), ("u64_eq", .fixed .eq),
-   ("u128_eq", .fixed .eq), ("enum_init", .enumInit), ("enum_match", .enumMatch),
+   ("u128_overflowing_add", .fixed .u128Add)],
+  byWidth "u" "overflowing_add" (fun b => .smallAdd (2 ^ b)) smallWidths,
+  byWidth "u" "overflowing_sub" (fun b => .sub (2 ^ b)),
+  byWidth "u" "eq" (fun _ => .fixed .eq),
+  [("enum_init", .enumInit), ("enum_match", .enumMatch),
    ("enum_match_v2", .enumMatchV2),
    -- `build_identity` and `build_update_ap_tracking`: no code, outputs = inputs.
    ("upcast", .fixed .passthrough), ("unwrap_non_zero", .fixed .passthrough),
-   ("bounded_int_wrap_non_zero", .fixed .passthrough),
-   ("u8_to_felt252", .fixed .passthrough), ("u16_to_felt252", .fixed .passthrough),
-   ("u32_to_felt252", .fixed .passthrough), ("u64_to_felt252", .fixed .passthrough),
-   ("u128_to_felt252", .fixed .passthrough), ("i8_to_felt252", .fixed .passthrough),
-   ("i16_to_felt252", .fixed .passthrough), ("i32_to_felt252", .fixed .passthrough),
-   ("i64_to_felt252", .fixed .passthrough), ("i128_to_felt252", .fixed .passthrough),
-   ("bool_to_felt252", .fixed .passthrough), ("bytes31_to_felt252", .fixed .passthrough),
+   ("bounded_int_wrap_non_zero", .fixed .passthrough)],
+  byWidth "u" "to_felt252" (fun _ => .fixed .passthrough),
+  byWidth "i" "to_felt252" (fun _ => .fixed .passthrough),
+  [("bool_to_felt252", .fixed .passthrough), ("bytes31_to_felt252", .fixed .passthrough),
    ("contract_address_to_felt252", .fixed .passthrough),
    ("class_hash_to_felt252", .fixed .passthrough),
    ("storage_address_to_felt252", .fixed .passthrough),
@@ -554,56 +548,40 @@ def families : List (String × Family) :=
    ("disable_ap_tracking", .fixed .passthrough), ("enable_ap_tracking", .fixed .passthrough),
    ("revoke_ap_tracking", .fixed .revokeAp),
    -- `build_dup`.
-   ("snapshot_take", .fixed .dup), ("get_available_gas", .fixed .dup),
-   -- `build_is_zero`.
-   ("u8_is_zero", .fixed .feltIsZero), ("u16_is_zero", .fixed .feltIsZero),
-   ("u32_is_zero", .fixed .feltIsZero), ("u64_is_zero", .fixed .feltIsZero),
-   ("u128_is_zero", .fixed .feltIsZero),
-   -- Structs, locals, gas.
-   ("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct false),
+   ("snapshot_take", .fixed .dup), ("get_available_gas", .fixed .dup)],
+  -- `build_is_zero`.
+  byWidth "u" "is_zero" (fun _ => .fixed .feltIsZero),
+  -- Structs, locals, gas.
+  [("struct_construct", .fixed .structConstruct), ("struct_deconstruct", .structDeconstruct false),
    ("struct_snapshot_deconstruct", .structDeconstruct false), ("alloc_local", .allocLocal),
    ("store_local", .fixed .storeLocal), ("finalize_locals", .finalizeLocals),
    ("redeposit_gas", .redepositGas), ("withdraw_gas", .withdrawGas),
    -- Arrays.
    ("array_new", .fixed .arrayNew), ("array_append", .fixed .arrayAppend),
    -- Division, wide multiplication, downcasts.
-   ("felt252_div", .fixed .feltDiv),
-   ("u8_wide_mul", .fixed (.wideMul (2 ^ 8))), ("u16_wide_mul", .fixed (.wideMul (2 ^ 16))),
-   ("u32_wide_mul", .fixed (.wideMul (2 ^ 32))), ("u64_wide_mul", .fixed (.wideMul (2 ^ 64))),
-   ("downcast", .downcast),
+   ("felt252_div", .fixed .feltDiv)],
+  byWidth "u" "wide_mul" (fun b => .fixed (.wideMul (2 ^ b))) smallWidths,
+  [("downcast", .downcast),
    -- `bounded.rs`: add, sub, mul are `build_felt252_op_with_var`; trims test one value.
    ("bounded_int_add", .fixed (.feltBinOp .add)), ("bounded_int_sub", .fixed (.feltBinOp .sub)),
    ("bounded_int_mul", .fixed (.feltBinOp .mul)),
-   ("bounded_int_trim_min", .trim false), ("bounded_int_trim_max", .trim true),
-   -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
-   ("u8_safe_divmod", .fixed (.divmod (2 ^ 8))), ("u16_safe_divmod", .fixed (.divmod (2 ^ 16))),
-   ("u32_safe_divmod", .fixed (.divmod (2 ^ 32))), ("u64_safe_divmod", .fixed (.divmod (2 ^ 64))),
-   -- Boxes and arrays (the heap, `Sierra.Heap`).
-   ("unbox", .elemSize .unbox),
+   ("bounded_int_trim_min", .trim false), ("bounded_int_trim_max", .trim true)],
+  -- `bounded::build_div_rem`, `KnownSmallRhs` (`N ≤ 64`).
+  byWidth "u" "safe_divmod" (fun b => .fixed (.divmod (2 ^ b))) smallWidths,
+  -- Boxes and arrays (the heap, `Sierra.Heap`).
+  [("unbox", .elemSize .unbox),
    ("array_pop_front", .elemSize fun n => .arrayPopFront n false),
    ("array_pop_front_consume", .elemSize fun n => .arrayPopFront n true),
-   ("array_snapshot_pop_front", .elemSize fun n => .arrayPopFront n false),
-   -- Single-cell constants and comparisons share the field representation.
-   ("u8_const", .feltConst),
-   ("u16_const", .feltConst),
-   ("u32_const", .feltConst),
-   ("u64_const", .feltConst),
-   ("u128_const", .feltConst),
-   ("i8_const", .feltConst),
-   ("i16_const", .feltConst),
-   ("i32_const", .feltConst),
-   ("i64_const", .feltConst),
-   ("i128_const", .feltConst),
-   ("bytes31_const", .feltConst),
+   ("array_snapshot_pop_front", .elemSize fun n => .arrayPopFront n false)],
+  -- Single-cell constants and comparisons share the field representation.
+  byWidth "u" "const" (fun _ => .feltConst),
+  byWidth "i" "const" (fun _ => .feltConst),
+  [("bytes31_const", .feltConst),
    ("class_hash_const", .feltConst),
    ("contract_address_const", .feltConst),
-   ("storage_base_address_const", .feltConst),
-   ("i8_eq", .fixed .eq),
-   ("i16_eq", .fixed .eq),
-   ("i32_eq", .fixed .eq),
-   ("i64_eq", .fixed .eq),
-   ("i128_eq", .fixed .eq),
-   ("bounded_int_is_zero", .fixed .feltIsZero),
+   ("storage_base_address_const", .feltConst)],
+  byWidth "i" "eq" (fun _ => .fixed .eq),
+  [("bounded_int_is_zero", .fixed .feltIsZero),
    ("qm31_is_zero", .fixed .feltIsZero),
    ("match_nullable", .fixed .feltIsZero),
    ("ec_point_zero", .fixed (.constCells [0, 0])),
@@ -632,51 +610,30 @@ def families : List (String × Family) :=
    ("unsafe_panic", .fixed .unsafePanic),
    ("bool_and_impl", .fixed (.boolBinary .conj)),
    ("bool_or_impl", .fixed (.boolBinary .disj)),
-   ("bool_xor_impl", .fixed (.boolBinary .xor)),
-   ("i8_diff", .fixed (.intDiff (2 ^ 8))),
-   ("i16_diff", .fixed (.intDiff (2 ^ 16))),
-   ("i32_diff", .fixed (.intDiff (2 ^ 32))),
-   ("i64_diff", .fixed (.intDiff (2 ^ 64))),
-   ("i128_diff", .fixed (.intDiff (2 ^ 128))),
-   ("i8_wide_mul", .fixed .intWideMul),
-   ("i16_wide_mul", .fixed .intWideMul),
-   ("i32_wide_mul", .fixed .intWideMul),
-   ("i64_wide_mul", .fixed .intWideMul),
-   ("gas_reserve_utilize", .fixed (.feltBinOp .add)),
+   ("bool_xor_impl", .fixed (.boolBinary .xor))],
+  byWidth "i" "diff" (fun b => .fixed (.intDiff (2 ^ b))),
+  byWidth "i" "wide_mul" (fun _ => .fixed .intWideMul) smallWidths,
+  [("gas_reserve_utilize", .fixed (.feltBinOp .add)),
    ("storage_address_from_base_and_offset", .fixed (.feltBinOp .add)),
    ("ec_point_unwrap", .fixed (.structDeconstruct [1, 1])),
    ("into_box", .elemSize .intoBox),
-   ("bitwise", .fixed (.builtin .bitwise)),
-   ("u8_bitwise", .fixed (.builtin .bitwise)),
-   ("u16_bitwise", .fixed (.builtin .bitwise)),
-   ("u32_bitwise", .fixed (.builtin .bitwise)),
-   ("u64_bitwise", .fixed (.builtin .bitwise)),
-   ("pedersen", .fixed (.builtin .pedersen)),
-   ("hades_permutation", .fixed (.builtin .poseidon)),
-   ("u8_sqrt", .fixed .uintSqrt),
-   ("u16_sqrt", .fixed .uintSqrt),
-   ("u32_sqrt", .fixed .uintSqrt),
-   ("u64_sqrt", .fixed .uintSqrt),
-   ("u128_sqrt", .fixed .uintSqrt),
-   ("bounded_int_guarantee_verify", .verifyU32),
+   ("bitwise", .fixed (.builtin .bitwise))],
+  byWidth "u" "bitwise" (fun _ => .fixed (.builtin .bitwise)) smallWidths,
+  [("pedersen", .fixed (.builtin .pedersen)),
+   ("hades_permutation", .fixed (.builtin .poseidon))],
+  byWidth "u" "sqrt" (fun _ => .fixed .uintSqrt),
+  [("bounded_int_guarantee_verify", .verifyU32),
    ("bounded_int_div_rem", .boundedDiv),
    ("u128_safe_divmod", .fixed .uint128Divmod),
    ("u128s_from_felt252", .fixed .uint128sFromFelt),
    ("class_hash_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
    ("contract_address_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
    ("storage_address_try_from_felt252", .fixed (.wideInterval (2 ^ 251))),
-   ("bytes31_try_from_felt252", .fixed (.wideInterval (2 ^ 248))),
-   ("u8_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 8))),
-   ("u16_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 16))),
-   ("u32_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 32))),
-   ("u64_try_from_felt252", .fixed (.narrowInterval 0 (2 ^ 64))),
-   ("i8_try_from_felt252", .fixed (.narrowInterval (2 ^ 7) (2 ^ 8))),
-   ("i16_try_from_felt252", .fixed (.narrowInterval (2 ^ 15) (2 ^ 16))),
-   ("i32_try_from_felt252", .fixed (.narrowInterval (2 ^ 31) (2 ^ 32))),
-   ("i64_try_from_felt252", .fixed (.narrowInterval (2 ^ 63) (2 ^ 64))),
-   ("i128_try_from_felt252", .fixed (.narrowInterval (2 ^ 127) (2 ^ 128))),
-   -- System records are proved against the ABI. Interpreting the handler requires SystemCall.Contract.
-   ("call_contract_syscall", .noArgs (.syscallFrame ⟨"CallContract", [1, 1, 2], [2]⟩)),
+   ("bytes31_try_from_felt252", .fixed (.wideInterval (2 ^ 248)))],
+  byWidth "u" "try_from_felt252" (fun b => .fixed (.narrowInterval 0 (2 ^ b))) smallWidths,
+  byWidth "i" "try_from_felt252" (fun b => .fixed (.narrowInterval (2 ^ (b - 1)) (2 ^ b))),
+  -- System records are proved against the ABI. Interpreting the handler requires SystemCall.Contract.
+  [("call_contract_syscall", .noArgs (.syscallFrame ⟨"CallContract", [1, 1, 2], [2]⟩)),
    ("deploy_syscall", .noArgs (.syscallFrame ⟨"Deploy", [1, 1, 2, 1], [1, 2]⟩)),
    ("emit_event_syscall", .noArgs (.syscallFrame ⟨"EmitEvent", [2, 2], []⟩)),
    ("get_block_hash_syscall", .noArgs (.syscallFrame ⟨"GetBlockHash", [1], [1]⟩)),
@@ -709,18 +666,11 @@ def families : List (String × Family) :=
    ("bounded_int_constrain", .constrainInt),
    ("struct_boxed_deconstruct", .structDeconstruct true),
    ("array_snapshot_multi_pop_front", .elemSize (.multiPop false)),
-   ("array_snapshot_multi_pop_back", .elemSize (.multiPop true)),
-   ("i8_overflowing_add_impl", .signedOverflow false (2 ^ 7)),
-   ("i8_overflowing_sub_impl", .signedOverflow true (2 ^ 7)),
-   ("i16_overflowing_add_impl", .signedOverflow false (2 ^ 15)),
-   ("i16_overflowing_sub_impl", .signedOverflow true (2 ^ 15)),
-   ("i32_overflowing_add_impl", .signedOverflow false (2 ^ 31)),
-   ("i32_overflowing_sub_impl", .signedOverflow true (2 ^ 31)),
-   ("i64_overflowing_add_impl", .signedOverflow false (2 ^ 63)),
-   ("i64_overflowing_sub_impl", .signedOverflow true (2 ^ 63)),
-   ("i128_overflowing_add_impl", .signedOverflow false (2 ^ 127)),
-   ("i128_overflowing_sub_impl", .signedOverflow true (2 ^ 127)),
-   ("withdraw_gas_all", .withdrawGasAll),
+   ("array_snapshot_multi_pop_back", .elemSize (.multiPop true))],
+  (wordWidths.flatMap fun b =>
+    [(s!"i{b}_overflowing_add_impl", .signedOverflow false (2 ^ (b - 1))),
+     (s!"i{b}_overflowing_sub_impl", .signedOverflow true (2 ^ (b - 1)))]),
+  [("withdraw_gas_all", .withdrawGasAll),
    ("get_builtin_costs", .getBuiltinCosts),
    ("local_into_box", .localBox),
    ("const_as_box", .staticBox),
@@ -774,7 +724,7 @@ def families : List (String × Family) :=
    ("blake2s_finalize", .noArgs (.blake true)),
    ("blake2s_finalize_guarantees", .noArgs (.blake true)),
    ("felt252_dict_squash", .unitElem .dictSquash),
-   ("array_len", .positiveSize .arrayLen)]
+   ("array_len", .positiveSize .arrayLen)]]
 
 /-- What an implementation may take from outside the declaration: amounts that only upstream's
 metadata knows.

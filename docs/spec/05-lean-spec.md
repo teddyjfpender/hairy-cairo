@@ -46,7 +46,7 @@ typing and lowering are outside this theorem.
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
 | `Source/Contract.lean`, `Source/Equality.lean` | [Preservation contract and a closed comparison model](17-source-assurance.md). Source resolution is still an input to this fragment. |
 | `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
-| `Math/Unsigned.lean`, `Refine/MathUnsigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
+| `Math/Unsigned.lean`, `Math/Signed.lean`, `Refine/MathUnsigned.lean`, `Refine/MathSigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
 | `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |
 | `Host/*.lean`, `Gas/Path.lean` | [Nested state transitions](host-assurance.md), pool arithmetic and [path bounds](gas-model.md). |
 
@@ -94,7 +94,7 @@ The following modules implement the executable checks.
 | `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
 | `Source/Validator.lean`, `Source/Equality.lean` | Compose checked translations and external readers. Check resolved comparison folds in the [closed fragment](17-source-assurance.md#175-constant-evaluation). |
 | `SierraCasm/Automatic*.lean`, `Source/Translation.lean` | Validate every function, replay the VM and compare original source with LIR, Sierra and the actual CASM stack. |
-| `Math/Unsigned.lean` | Bind mathematical rules to the registry's actual implementation and output branch. |
+| `Math/Integer.lean` | Bind mathematical rules to the registry's actual implementation and output branch. |
 | `Opt/*.lean` | Check separate optimization certificates. |
 
 The [executable](../../checker/Main.lean) accepts the v1 inputs via
