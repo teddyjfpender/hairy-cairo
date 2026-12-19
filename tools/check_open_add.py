@@ -8,6 +8,7 @@ No expected return, branch selection or PC trace is trusted by the checker.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 import os
@@ -95,8 +96,8 @@ def emit(work, bits):
     return tests
 
 
-def run(*argv, env=None, cwd=None, refuse=None):
-    p = subprocess.run(argv, capture_output=True, text=True, timeout=90, env=env, cwd=cwd)
+def run(*argv, env=None, cwd=None, refuse=None, timeout=90):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd)
     if refuse is None:
         require(p.returncode == 0, f"{argv} failed with {p.stderr or p.stdout}")
     else:
@@ -195,14 +196,52 @@ def binding_controls(checker, work, valid):
 
 def prepare(args, root):
     for profile, oracle in (("2.22.0", args.oracle), ("2.19.6", args.legacy_oracle)):
-        for bits in WIDTHS:
-            work = root / f"native-{profile}-u{bits}"
-            typed = build(args, work, bits, profile, None)
-            yield work, bits, typed, emit(work, bits)
-        if oracle:
-            work = root / f"upstream-{profile}-u8"
-            typed = build(args, work, 8, profile, oracle)
-            yield work, 8, typed, emit(work, 8)
+        for producer, compiler in (("native", None), ("upstream", oracle)):
+            if producer == "upstream" and not compiler:
+                continue
+            for bits in WIDTHS:
+                work = root / f"{producer}-{profile}-u{bits}"
+                typed = build(args, work, bits, profile, compiler)
+                yield work, bits, typed, emit(work, bits)
+
+
+def exhaustive(directories):
+    """Require the full input space independently for each u8 artifact."""
+    def check(directory):
+        script = Path(__file__).resolve().with_name("check_u8_exhaustive.lean")
+        result = run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                     "--run", script, directory.resolve(), cwd="checker", timeout=900)
+        require("passed all 65536 ordered u8 pairs through RET." in result,
+                f"missing complete input check at {directory}")
+        return result.strip()
+
+    workers = min(len(directories), max(1, int(os.environ.get("HC_CHECK_JOBS") or 4)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for result in pool.map(check, directories):
+            print(result)
+
+
+def exercise(args, root, compare=None):
+    root.mkdir(parents=True)
+    rows = list(prepare(args, root))
+    traces = json.loads(run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                            "--run", Path(__file__).resolve().with_suffix(".lean"),
+                            *(work.resolve() for work, *_ in rows), cwd="checker"))
+    require(len(traces) == len(rows) == 5 * (2 + bool(args.oracle) + bool(args.legacy_oracle)),
+            "arithmetic execution inventory changed")
+    for (work, bits, typed, tests), paths in zip(rows, traces):
+        check_cli(args.checker, work, bits, typed, tests)
+        require(set(paths) == set(tests) and all(len(paths[k]) == t["steps"] + 1 for k, t in tests.items()),
+                f"missing raw steps at {work}")
+        if compare:
+            compare(work, bits, tests, paths)
+    first, _, _, tests = rows[0]
+    bindings = binding_controls(args.checker, first, tests["carry"])
+    print(f"Open VM addition passed {4 * len(rows)} executions from {len(rows)} images, "
+          f"{3 * len(rows)} range refusals and {bindings} witness binding controls.")
+    byte_programs = [work for work, bits, _, _ in rows if bits == 8]
+    require(len(byte_programs) * 5 == len(rows), "incomplete u8 artifact set")
+    return byte_programs
 
 
 def main():
@@ -215,18 +254,7 @@ def main():
     parser.add_argument("--output", type=Path, help="retain artifacts in a new directory")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hc-open-add-") as tmp:
-        root = args.output or Path(tmp) / "cases"
-        root.mkdir(parents=True)
-        rows = list(prepare(args, root))
-        print(run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
-                  "--run", Path(__file__).resolve().with_suffix(".lean"),
-                  *(work.resolve() for work, *_ in rows), cwd="checker").strip())
-        for row in rows:
-            check_cli(args.checker, *row)
-        first, _, _, tests = rows[0]
-        bindings = binding_controls(args.checker, first, tests["carry"])
-        print(f"Open VM addition passed {4 * len(rows)} executions, {3 * len(rows)} range refusals "
-              f"and {bindings} witness binding controls.")
+        exhaustive(exercise(args, args.output or Path(tmp) / "cases"))
 
 
 if __name__ == "__main__":

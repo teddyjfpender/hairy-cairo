@@ -16,7 +16,7 @@ private def cell (s : String) : Except String Felt := do
   return Felt.ofNat' v
 
 private def test (p : V1.Sierra) (c : V1.Casm) (cert : V1.Cert) (j : Lean.Json)
-    (label : String) (ok : Bool) : Except String Unit := do
+    (label : String) (ok : Bool) : Except String (Array Nat) := do
   let [f] := p.funcs | throw "expected a single function"
   let some ⟨e, _⟩ := Automatic.entryOf p cert f | throw "entry"
   let args ← (← j.getObjValAs? (List (List String)) "args").mapM (·.mapM cell)
@@ -42,10 +42,12 @@ private def test (p : V1.Sierra) (c : V1.Casm) (cert : V1.Cert) (j : Lean.Json)
   let actual ← Automatic.evaluate p {} f args
   unless actual == exact do throw "automatic/math disagreement"
   -- Even a wrong-arm test must execute all assertions, through the real RET.
+  let mut pcs := #[]
   let mut t := s
   for _ in [0:steps] do
     unless t.ap ≤ boundary && t.pc ≥ 1 && t.pc < 1 + A.pcOf A.n &&
         !(Automatic.atReturn A t.pc && t.fp == s.fp) do throw "invalid prefix"
+    pcs := pcs.push (t.pc - 1)
     let some u := Automatic.hop mem t | throw s!"bad machine step {t.pc}"
     t := u.val
   unless Automatic.atReturn A t.pc && t.fp == s.fp do throw "not the original return"
@@ -66,16 +68,21 @@ private def test (p : V1.Sierra) (c : V1.Casm) (cert : V1.Cert) (j : Lean.Json)
   -- arms and omission of an explicit zero on a correct arm.
   let path := Automatic.replay A image s.fp boundary steps s
   unless path.isSome == ok do throw s!"range replay disagrees with {label}"
+  return pcs.push (t.pc - 1)
 
 /-- Exercise mathematical, semantic and raw VM execution on each compiler image. -/
 def main (roots : List String) : IO Unit := do
   if roots.isEmpty then throw (IO.userError "supply open_add artifact directories")
+  let mut traces := #[]
   for dir in roots do
+    let mut rows := []
     let p ← IO.ofExcept (V1.Sierra.parse (← data s!"{dir}/program.sierra.json"))
     let c ← IO.ofExcept (V1.Casm.parse (← data s!"{dir}/program.casm.json"))
     let cert ← IO.ofExcept (V1.Cert.parse (← data s!"{dir}/cert.json"))
     for name in ["zero", "last", "carry", "largest", "wrong-carry", "wrong-ordinary", "missing-zero"] do
       let ok := !name.startsWith "wrong-" && name != "missing-zero"
-      IO.ofExcept ((test p c cert (← data s!"{dir}/{name}.json") name ok).mapError
+      let pcs ← IO.ofExcept ((test p c cert (← data s!"{dir}/{name}.json") name ok).mapError
         fun e => s!"{dir}/{name} execution failed with {e}")
-  IO.println s!"Validated raw hops, typed math results and three range refusals on each of {roots.length} images."
+      rows := (name, Lean.toJson pcs) :: rows
+    traces := traces.push (Lean.Json.mkObj rows)
+  IO.println (Lean.toJson traces).compress

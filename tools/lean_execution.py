@@ -99,7 +99,13 @@ class LeanVM:
         self.images = self.steps = self.cells = 0
 
     def request(self, words, entry=0, fuel=4097):
-        line = " ".join(map(str, (entry, fuel, *words)))
+        return self._exchange((entry, fuel, *words))
+
+    def range_add(self, words, bits, x, y, flag):
+        return self._exchange(("rc-add", bits, x, y, flag, *words))
+
+    def _exchange(self, fields):
+        line = " ".join(map(str, fields))
         self.process.stdin.write(line + "\n")
         self.process.stdin.flush()
         require(select.select([self.process.stdout], [], [], 90)[0], "cairo-vm-lean timed out")

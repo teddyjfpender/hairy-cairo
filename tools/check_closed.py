@@ -397,16 +397,21 @@ class Suite:
                     self.validate(changed, folder, error="OBL-SRC-VALUE")
 
 
-def main(argv=None, *, lean_vm=None):
+def parse_tools(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("checker", "rust", "hs", "legacy", "current", "ocaml"):
         parser.add_argument("--" + name, type=Path, required=name != "ocaml")
     args = parser.parse_args(argv)
-    LOG.update(accepted=0, rejected=0, shared=0, ocaml=0)
-    LOG.pop("cairo-vm-lean", None)
     for key, value in vars(args).items():
         if value is not None:
             setattr(args, key, value.resolve(strict=True))
+    return args
+
+
+def main(argv=None, *, lean_vm=None):
+    args = parse_tools(argv)
+    LOG.update(accepted=0, rejected=0, shared=0, ocaml=0)
+    LOG.pop("cairo-vm-lean", None)
     manifest = data(CASES / "obligations.json")
     require(manifest["specification"] == "hc-check/source-closed/v1", "unknown source specification")
     required = {"snapshot-constant", "projection-identity", "snapshot-permission",

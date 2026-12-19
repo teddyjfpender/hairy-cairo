@@ -215,14 +215,16 @@ make check
 checks replay recorded state-machine traces without Node. Fresh Quint
 generation and [external VM replay](cairo-vm-lean.md) are additional checks.
 Closed images run directly. A seven-word caller supplies arguments in the
-open control-flow fixture. Run either VM alone or supply both to compare
-the entire relocated memory and every pre-instruction register triple.
-Lean checks the supplied images again, including final RET.
+open control-flow fixture. For these two suites, run either VM alone or
+supply both to compare the entire relocated memory and every pre-instruction
+register triple. Lean checks the supplied images again, including final RET.
+The separately pinned Lean VM also exercises its range-check builtin.
 
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
 | [Mathematical operations](mathematical-operations.md) | 78 of 288 generic 2.22.0 IDs (44 unsigned and 34 signed) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 4,173 boundary replays. | 210 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
-| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 48 runs from 12 native and upstream images. All 36 wrong-arm or incomplete witnesses pass raw steps but fail range validation. | Unmetered addition fixtures. The universal backend theorem still requires `Automatic.Run` for other images. |
+| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
+| [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 9 of 100 typed programs and 25 of 650 functions within accepted programs. | The other 91 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and `sn_addresses` by name. See `build/conform/metered-coverage.json`. |
 | [Dictionaries](dictionary-model.md) | 12 histories, 72 accesses, 24 finalizations, 396 negative controls. The live run compares 234 returned cells from native and upstream 2.22.0. | Explicit addresses in the model and one shared VM. A complete proof of the squash routine and its range-check trace remains open. |

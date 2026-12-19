@@ -4,7 +4,8 @@
 second Lean implementation of the Cairo machine. It requires a prepared
 [cairo-vm-lean checkout](https://github.com/starknet-innovation/cairo-vm-lean/tree/3872c12d1f53dc989317445f3b208240f1d177c3).
 It can run alone. With the OCaml VM it also compares every register triple
-and populated memory cell between the two external VMs.
+and populated memory cell between the two external VMs for plain executions.
+The range-check suite uses the external Lean VM and the local Lean checker.
 
 ## Reproduce
 
@@ -75,7 +76,7 @@ object files or a toolchain.
    each step including the caller, establishes `Automatic.Run` for the
    original function and applies the typed return theorem.
 
-## Measured coverage
+## Plain executions
 
 | Workload | Images executed | Required evidence |
 | --- | ---: | --- |
@@ -89,10 +90,39 @@ for fuel, entry, limits, noncanonical input and CPU errors. The open suite
 adds 736 altered VM traces. Neither VM's agreement can override a source
 failure or produce a production receipt.
 
-The tested profile is plain, unmetered, hint-free Stone code with no
+These plain executions use unmetered, hint-free Stone code with no
 builtins. The closed inputs contain at most 65,533 words and execution
 uses at most 4,097 instructions including RET. The zero placeholder at
-address zero is excluded from the populated-cell count. These tests
-establish agreement for the listed runs. A general equivalence theorem
+address zero is excluded from the populated-cell count.
+
+## Range-check builtin
+
+The additional `rc-add` path accepts the callee words, unsigned width,
+two operands and one untrusted bit selecting the ordinary or carry arm.
+It appends a nine-word caller that pushes the builtin base and operands,
+calls offset zero, copies the returned stop pointer and returns. The
+runner prepares the small layout with one standard range-check builtin.
+Only the bit at the callee's entry AP is supplied as a hint. The VM
+deduces the temporary cells, outputs and range-check word.
+
+`VMComparison.RC.run_sound` proves reachability from the original
+runner state, preservation of the bit in a previously empty slot, a
+completed return, and a single range-check binding with one used cell.
+The builtin succeeds exactly when that cell is below `2^128`. The
+end checkpoint succeeds exactly when the builtin succeeds and the
+return base is 14. Both outcomes require a valid stop pointer.
+
+Both producers compile `overflowing_add` for widths 8, 16, 32, 64 and
+128 under 2.19.6 and 2.22.0. The [comparison](../../tools/check_lean_vm.py)
+checks each callee PC through RET, the step count, returned value, carry,
+pointer advance, range-check cell and validation outcome. The 20 images
+give **80 accepted runs and 40 wrong branches rejected after CPU return**,
+with 1,740 instructions including the caller. A separate 16 controls
+require specific request, code, CPU or return errors. Such failures cannot
+count as range-check refusals. The local checker also rejects missing
+range cells and [exhausts the four byte programs](automatic-typing.md#regression-checks).
+The external runner never accepts a supplied memory image in this suite.
+
+These tests establish agreement for the listed runs. A general equivalence theorem
 for both VM semantics, relocation and serialization, arbitrary hints,
 Starknet host behavior, resource accounting and AIR constraints remain open.

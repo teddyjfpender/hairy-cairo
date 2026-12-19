@@ -248,10 +248,10 @@ python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean)
 ```
 
-[Open addition](../../tools/check_open_add.py) compiles all five native
-widths and upstream `u8` under both profiles. The [Lean controls](../../tools/check_open_add.lean)
+[Open addition](../../tools/check_open_add.py) compiles all five unsigned
+widths with both producers under both profiles. The [Lean controls](../../tools/check_open_add.lean)
 compare independent mathematical answers with typed evaluation and stack
-values. Across 12 images, 48 valid runs pass and 36 incomplete or incorrect
+values. Across 20 images, 80 valid runs pass and 60 incomplete or incorrect
 witnesses fail. Both wrong branches still execute every CPU step through
 RET and change the value and carry. Omitting a zero range cell can even
 give the correct answer. All three fail range validation. Another 21
@@ -260,6 +260,22 @@ checks exercise file binding, argument layout, entry selection and scope.
 cases and 40 standalone signed narrowing traces. Each of 120 altered
 signed witnesses still passes raw steps and fails with the range
 obligations restored.
+
+The [exhaustive gate](../../tools/check_u8_exhaustive.lean) runs
+`Automatic.checkRun` for every ordered byte pair on each of the four
+compiled `u8` artifacts, giving 262,144 replays. It requires one function,
+the exact entry operation and semantic domains, and parses the actual Sierra,
+CASM and certificate. `exhaustive_sound` lifts the finite check to all
+admissible byte operands at the chosen range-check base of 128.
+`answer_contract` proves uniqueness by integer reconstruction.
+`answer_law` gives the returned pointer 129, sum modulo 256, exact carry
+bit and count through RET (8 ordinary steps or 9 with carry).
+`Verified.total` gives an execution on the constructed image.
+`Verified.all_runs` fixes the result on other returning images satisfying
+`Automatic.Run`. The verifier and these theorems are axiom-audited.
+Running the executable uses Lean's evaluator and the input parsers.
+This check covers the backend of these functions and does not validate
+the original open Cairo source or establish termination for arbitrary code.
 
 The [driver](../../tools/check_automatic.py) compiles native examples, checks
 both enum generations and exercises all Boolean truth-table rows, explicit
