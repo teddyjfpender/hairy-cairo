@@ -2,6 +2,7 @@ import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
+import HairyCairoChecker.Math.ScalarConstant
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Source.Guarantees
@@ -948,6 +949,69 @@ private def group := Lean.Json.mkObj [
 
 end ArithmeticRows
 
+namespace ScalarConstantRows
+
+open HairyCairoSpec.Math.ScalarConstant (Kind)
+open HairyCairoSpec.Refine.MathScalarConstant (answer)
+
+private def scalarVersion := HairyCairoSpec.Math.ScalarConstant.version
+
+private def arg (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def kinds : List Kind :=
+  let words := [false, true].flatMap fun sign => [8, 16, 32, 64, 128].map (Kind.word sign)
+  [.field, .bounded (-2) 3, .bytes31] ++ words ++ [.contract, .classHash]
+
+private def domains : List (Kind × Bool) :=
+  kinds.map (·, false) ++ (kinds.filter HairyCairoSpec.Math.ScalarConstant.wrappable).map (·, true)
+
+private def fixture (k : Kind) (wrapped : Bool) : V1.Sierra :=
+  let args := if k = .bounded (-2) 3 then [value (-1) [2], value 1 [3]] else []
+  let ts : List (Nat × V1.Decl) :=
+    [(4, ⟨ScalarConstant.name k, args⟩), (7, ⟨"Const", [arg 4, value 1 [1]]⟩)] ++
+      (if wrapped then [(11, ⟨"NonZero", [arg 4]⟩), (19, ⟨"Const", [arg 11, arg 7]⟩)] else [])
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i, d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def sample (k : Kind) (wrapped : Bool) : ScalarConstant.Signature :=
+  if wrapped then ⟨19, 11, some 7, 4, k, 1⟩ else ⟨7, 4, none, 4, k, 1⟩
+
+private def inhabited (row : Kind × Bool) : Bool :=
+  let s := sample row.1 row.2
+  decide (ScalarConstant.Declared (fixture row.1 row.2)
+    ⟨"const_as_immediate", [arg s.outer]⟩ s)
+
+private def samples : List {row // inhabited row} :=
+  have all : domains.all inhabited = true := by decide +kernel
+  domains.attach.map fun ⟨row, h⟩ => ⟨row, List.all_eq_true.mp all row h⟩
+
+private def names (wrapped : Bool) :=
+  (samples.filter fun row => row.val.2 == wrapped).map fun row => ScalarConstant.name row.val.1
+
+private def Proved : Prop :=
+  ∀ p d (s : ScalarConstant.Signature) ctx, ScalarConstant.Declared p d s →
+    p.implFor d ctx = some (.const s.raw) ∧
+    ScalarConstant.check scalarVersion p d ctx [] (answer s.raw) ∧
+    ScalarConstant.Encoded s (answer s.raw) ∧ ScalarConstant.Realized s.raw
+
+private def evidence : {id : String // id = "const_as_immediate" ∧ Proved} :=
+  ⟨"const_as_immediate", rfl, fun _ _ _ ctx hd => by
+    obtain ⟨selected, checked, encoded, _, executed⟩ := ScalarConstant.complete ctx hd
+    exact ⟨selected, checked, encoded, executed⟩⟩
+
+#guard scalarVersion == "hc-math/scalar-constant/v1"
+#guard (names false).length == 15 && (names true).length == 13
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson scalarVersion),
+  ("inventory", Lean.toJson ["const_as_immediate"]),
+  ("witnesses", Lean.toJson [evidence.val]),
+  ("scalar_types", Lean.toJson (names false)),
+  ("nonzero_types", Lean.toJson (names true))]
+
+end ScalarConstantRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -962,7 +1026,8 @@ private def exportInventory : IO Unit := do
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
-      BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group]),
+      BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
+      ScalarConstantRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

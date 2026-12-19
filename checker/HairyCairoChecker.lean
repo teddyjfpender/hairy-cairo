@@ -34,4 +34,5 @@ import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
+import HairyCairoChecker.Math.ScalarConstant
 import HairyCairoChecker.Opt.Concrete

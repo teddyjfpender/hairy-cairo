@@ -11,10 +11,46 @@
     "hc-math/bounded-arithmetic/v2": 3,
     "hc-math/structural/v1": 3,
     "hc-math/store/v1": 1,
-    "hc-math/struct/v1": 3
+    "hc-math/struct/v1": 3,
+    "hc-math/scalar-constant/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
+  "const_as_immediate_specializations": {
+    "scalar_types": [
+      "felt252",
+      "BoundedInt",
+      "bytes31",
+      "u8",
+      "u16",
+      "u32",
+      "u64",
+      "u128",
+      "i8",
+      "i16",
+      "i32",
+      "i64",
+      "i128",
+      "ContractAddress",
+      "ClassHash"
+    ],
+    "nonzero_types": [
+      "felt252",
+      "BoundedInt",
+      "bytes31",
+      "u8",
+      "u16",
+      "u32",
+      "u64",
+      "u128",
+      "i8",
+      "i16",
+      "i32",
+      "i64",
+      "i128"
+    ],
+    "scope": "Const<T, n> or Const<NonZero<T>, Const<T, n>> with a legal raw integer"
+  },
   "bounded_specializations": {
     "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
     "bounded_int_wrap_non_zero": "BoundedInt<L,H> intervals excluding zero, with NonZero<BoundedInt<L,H>>",
@@ -69,9 +105,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 119,
-    "also_constructive_local_execution": 119,
-    "without_this_mathematical_bridge": 169
+    "exact_sierra_and_conditional_casm": 120,
+    "also_constructive_local_execution": 120,
+    "without_this_mathematical_bridge": 168
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -88,6 +124,7 @@
       "bounded_int_wrap_non_zero",
       "bytes31_const",
       "class_hash_const",
+      "const_as_immediate",
       "contract_address_const",
       "drop",
       "dup",
@@ -229,7 +266,6 @@
       "class_hash_to_felt252",
       "class_hash_try_from_felt252",
       "const_as_box",
-      "const_as_immediate",
       "contract_address_to_felt252",
       "contract_address_try_from_felt252",
       "coupon_buy",

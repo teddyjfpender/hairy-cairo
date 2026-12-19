@@ -2,6 +2,7 @@ import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
+import HairyCairoChecker.Math.ScalarConstant
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
@@ -98,6 +99,15 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
           (HairyCairoSpec.Math.Structural.effect s.op s.id v) ∧ Structural.Realized s.op v) :
       Evidence program decl context HairyCairoSpec.Math.Structural.version
 
+  /-- A scalar type-level Const and its exact one-cell payload. -/
+  | scalarConstant (s : ScalarConstant.Signature) (selected : ScalarConstant.Declared program decl s)
+      (dispatch : program.implFor decl context = some (.const s.raw))
+      (checked : ScalarConstant.check HairyCairoSpec.Math.ScalarConstant.version program decl context
+        [] (MathScalarConstant.answer s.raw))
+      (encoded : ScalarConstant.Encoded s (MathScalarConstant.answer s.raw))
+      (execution : ScalarConstant.Realized s.raw) :
+      Evidence program decl context HairyCairoSpec.Math.ScalarConstant.version
+
 private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
     (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
     ∃ a, Integer.check k.rules p d ctx xs a ∧ Integer.Realized k xs a := by
@@ -184,12 +194,23 @@ private def structural (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     let hd := Structural.resolve_iff.mp h
     some ⟨_, .structural s hd (Structural.inhabited s) (fun _ => Structural.complete ctx hd)⟩
 
+private def scalarConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : ScalarConstant.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := ScalarConstant.resolve_iff.mp h
+    some ⟨_, by
+      obtain ⟨chosen, checked, encoded, _, executed⟩ := ScalarConstant.complete ctx hd
+      exact .scalarConstant s hd chosen checked encoded executed⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   product p d ctx <|> store p d ctx <|> structural p d ctx <|>
-    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
+    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
+    arithmetic p d ctx <|> scalarConstant p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

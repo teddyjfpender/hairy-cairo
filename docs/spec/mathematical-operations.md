@@ -2,21 +2,21 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **119 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **120 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result, conditional
 CASM soundness and a constructive execution proof for the standalone CASM
 fragment. Each ID appears once across the four disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 119 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 120 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 166 |
+| Local families without this mathematical bridge | 165 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-169 IDs outside these rules can have other proofs, including existing
+168 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -63,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 10,934 of 25,086 | 65 of 96 |
-| 2.22.0 | 10,924 of 24,915 | 65 of 96 |
+| 2.19.6 | 12,182 of 25,086 | 76 of 96 |
+| 2.22.0 | 12,185 of 24,915 | 76 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -349,6 +349,28 @@ requires a copyable product whose fields act as their own snapshots.
 All six pinned invocations per release involve arrays and remain open.
 The positive snapshot witness is a constructed example.
 
+## Type-level constants
+
+[ScalarConstant.lean](../../spec/HairyCairoSpec/Math/ScalarConstant.lean)
+defines `hc-math/scalar-constant/v1` for `const_as_immediate`. It checks the
+original integer against the declared interval before computing the field
+residue. Field representatives must lie strictly between −p and p.
+The other admitted intervals allow the checker to recover the original
+integer from the result. A `NonZero` wrapper must name the inner constant's
+exact base type and produce a nonzero cell. The
+[resolver](../../checker/HairyCairoChecker/Math/ScalarConstant.lean)
+checks unique nominal IDs, type permissions and dispatch. The
+[execution proof](../../spec/HairyCairoSpec/Refine/MathScalarConstant.lean)
+constructs the deferred single-cell reference and checks every permitted
+exit from its zero-step fragment.
+
+[The controls](../../tools/check_scalar_constants.lean) cover 15 base
+kinds, 13 wrapped kinds, out-of-range literals and mismatched type IDs.
+The pinned references have 981 and 990 scalar declarations, accounting
+for 1,248 and 1,261 invocations. Of these declarations, 972 and 981 also
+have automatic typing rules. The other nine in each release use
+`BoundedInt`. Aggregate constants remain outside this scalar proof.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -491,6 +513,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_struct_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_structural_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -539,7 +562,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 185 changes to Lean over standard
+the unmodified files and submit 204 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

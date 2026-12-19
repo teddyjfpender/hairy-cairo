@@ -57,7 +57,30 @@ private def arithmetic : IO Unit := do
   check times none [(4, ⟨"u128", []⟩), (9, ⟨"i128", []⟩), (11, interval (-2^255) (2^255))]
   check times none [(4, ⟨"bytes31", []⟩), (9, interval 0 0)]
 
+private def scalarConstants : IO Unit := do
+  let scalar := some "hc-math/scalar-constant/v1"
+  let direct := V1.Decl.mk "const_as_immediate" [typeId 15]
+  let wrapped := V1.Decl.mk "const_as_immediate" [typeId 27]
+  let nonzero := [(21, V1.Decl.mk "NonZero" [typeId 8]),
+    (27, V1.Decl.mk "Const" [typeId 21, typeId 15])]
+  let prime := (PRIME : Int)
+  for (tag, args, lo, hi) in [("i8", [], -128, 127), ("u16", [], 0, 65535),
+      ("BoundedInt", [value (-2), value 2], -2, 2), ("felt252", [], 1-prime, prime-1)] do
+    for n in [lo-1, lo, 0, 1, hi, hi+1, prime+1] do
+      let ts := [(8, V1.Decl.mk tag args), (15, V1.Decl.mk "Const" [typeId 8, value n])]
+      let valid := lo ≤ n && n ≤ hi
+      check direct (if valid then scalar else none) ts
+      check wrapped (if valid && n != 0 then scalar else none) (ts ++ nonzero)
+      check wrapped none ts
+      check ⟨"const_as_immediate", [typeId 15, typeId 27]⟩ none (ts ++ nonzero)
+  let mismatch := [(8, V1.Decl.mk "u16" []), (10, V1.Decl.mk "u8" []),
+    (15, V1.Decl.mk "Const" [typeId 10, value 1])]
+  check wrapped none (mismatch ++ nonzero)
+  check direct scalar mismatch
+  check ⟨"const_as_box", direct.args⟩ none mismatch
+
 def main : IO Unit := do
+  scalarConstants
   arithmetic
   let scalar : List (Nat × V1.Decl) := [(7, ⟨"felt252", []⟩)]
   for name in ["store_temp", "drop", "dup", "rename"] do
