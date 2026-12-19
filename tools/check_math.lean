@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
@@ -1118,6 +1119,34 @@ private def alignRow : {name : String // ∀ (p : V1.Sierra) (ctx : V1.ImplCtx),
   ⟨"branch_align", fun p _ outs bound code =>
     HairyCairoChecker.Math.Align.complete p ⟨rfl, rfl, outs, bound, code⟩⟩
 
+namespace JumpRows
+
+open HairyCairoChecker.Math
+
+private def rule := HairyCairoSpec.Math.Jump.version
+
+private def Populated (name : String) : Prop :=
+  ∃ ctx pos, Jump.Located ⟨name,[]⟩ ctx pos
+
+private def Proved (name : String) : Prop :=
+  Populated name ∧ ∀ (p : V1.Sierra) d ctx pos, (d : V1.Decl).generic = name →
+    Jump.Located d ctx pos → Jump.Evidence p d ctx pos
+
+private def evidence : {name // Proved name} :=
+  ⟨"jump", ⟨{align := 0, outs := [[]], code := fun _ =>
+      Casm.wordsOf (MathJump.fragment (-4)).code},
+    ⟨7,9,3⟩, ⟨rfl, rfl, rfl, by decide, rfl⟩⟩, fun p _ _ _ _ h => Jump.complete p h⟩
+
+#guard rule == "hc-math/jump/v1"
+#guard evidence.val == "jump"
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson rule),
+  ("inventory", Lean.toJson ["jump"]),
+  ("witnesses", Lean.toJson [evidence.val])]
+
+end JumpRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1136,7 +1165,7 @@ private def exportInventory : IO Unit := do
       ScalarConstantRows.group, EnumerationRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
-        ("witnesses", Lean.toJson [alignRow.val])]]),
+        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

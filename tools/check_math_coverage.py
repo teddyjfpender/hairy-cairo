@@ -22,7 +22,8 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
          "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
          "hc-math/enum/v1": ("enum_", 3),
-         "hc-math/align/v1": ("branch_align", 1)}
+         "hc-math/align/v1": ("branch_align", 1),
+         "hc-math/jump/v1": ("jump", 1)}
 ENUMS = {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
@@ -100,6 +101,8 @@ def report(catalog, lean):
             raise ValueError("enum specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
             raise ValueError("struct specialization inventory changed")
+        if rules == "hc-math/jump/v1" and rows != {"jump"}:
+            raise ValueError("jump inventory changed")
         if rules == "hc-math/align/v1" and rows != {"branch_align"}:
             raise ValueError("alignment inventory changed")
         if rules == "hc-math/store/v1" and rows != {"store_temp"}:
@@ -149,6 +152,7 @@ def report(catalog, lean):
         "single_cell_witnesses": cell,
         "structural_specializations": "Typed whole values, linear members allowed only for rename",
         "enum_specializations": ENUMS,
+        "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
@@ -176,7 +180,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("align_alias", "align_lost", "align_version",
+    for kind in ("jump_alias", "jump_version", "jump_lost",
+                 "align_alias", "align_lost", "align_version",
                  "unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
@@ -196,8 +201,14 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, align) = altered["groups"]
-        if kind == "align_alias":
+         movement, store, struct, scalar, enum, align, jump) = altered["groups"]
+        if kind == "jump_alias":
+            jump["inventory"] = jump["witnesses"] = ["jump_rel"]
+        elif kind == "jump_lost":
+            jump["witnesses"] = []
+        elif kind == "jump_version":
+            jump["rules"] = "hc-math/jump/v0"
+        elif kind == "align_alias":
             align["inventory"] = align["witnesses"] = ["branch_align_extra"]
         elif kind == "align_lost":
             align["witnesses"] = []

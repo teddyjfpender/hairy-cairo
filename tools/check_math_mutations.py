@@ -40,6 +40,9 @@ STRUCT_CHECK = CHECK.with_name("Struct.lean")
 STRUCTURAL = MATH.with_name("Structural.lean")
 STRUCTURAL_BRIDGE = BRIDGE.with_name("MathStructural.lean")
 STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
+JUMP = MATH.with_name("Jump.lean")
+JUMP_BRIDGE = BRIDGE.with_name("MathJump.lean")
+JUMP_CHECK = CHECK.with_name("Jump.lean")
 ALIGN = MATH.with_name("Align.lean")
 ALIGN_BRIDGE = BRIDGE.with_name("MathAlign.lean")
 PAIR = MATH.with_name("PairConstant.lean")
@@ -56,6 +59,23 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (JUMP, "lands", "base + (offset %", "base + ((-offset) %"),
+    (JUMP, "jump", "pc offset, ap, fp, 1)", "pc offset, ap, fp, 2)"),
+    (JUMP, "jump", "pc offset, ap, fp, 1)", "pc offset, ap+1, fp, 1)"),
+    (JUMP_BRIDGE, "built_eq", ".jump (.imm offset) true", ".jump (.imm offset) false"),
+    (JUMP_BRIDGE, "exited", "(t.pc,t.ap,t.fp,steps)", "(t.pc,t.ap,t.fp,steps+1)"),
+    (JUMP_BRIDGE, "forward", "(op1A := s.pc+1)", "(op1A := s.pc+2)"),
+    (JUMP_BRIDGE, "realized", "target < pc ∨ pc+2 ≤ target", "target ≤ pc ∨ pc+2 ≤ target"),
+    (JUMP_BRIDGE, "realized", "code)[a - pc]?", "code)[a - pc + 1]?"),
+    (JUMP_CHECK, "displacement_eq", "(e.target : Int) - e.pc", "(e.pc : Int) - e.target"),
+    (JUMP_CHECK, "displacement_eq", "guard (args.isEmpty &&", "guard (true &&"),
+    (JUMP_CHECK, "displacement_eq", "pcOfCert t (index+1), pcOfCert t j⟩",
+     "pcOfCert t (index+1), pcOfCert t (j+1)⟩"),
+    (JUMP_CHECK, "required", 'd = ⟨"jump",[]⟩ ∧', 'd = ⟨"jump_rel",[]⟩ ∧'),
+    (JUMP_CHECK, "required", "ctx.outs = [[]] ∧ e.next", "True ∧ e.next"),
+    (JUMP_CHECK, "required", "take 2 = wordsOf (fragment e.displacement)", "take 2 = wordsOf (fragment 2)"),
+    (JUMP_CHECK, "check_iff", "rules = version ∧ Located d ctx e", "rules ≠ version ∧ Located d ctx e"),
+    (JUMP_CHECK, "check_iff", "a = answer ∧ s.pc = e.pc", "True ∧ s.pc = e.pc"),
     (ENUM, "run_iff", "∧ (n,raw) = input op l tag body", "∧ True"),
     (ENUM, "result_id", "⟨1,(l.second,[]),1⟩", "⟨1,(l.first,[]),1⟩"),
     (ENUM, "exact_result", "List.replicate pad 0 ++ body", "List.replicate (pad + 1) 0 ++ body"),
@@ -377,13 +397,14 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
-                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE)):
+                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
+                           (JUMP, JUMP_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

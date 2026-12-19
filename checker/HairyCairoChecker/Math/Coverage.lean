@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
@@ -28,6 +29,9 @@ variable {p : V1.Sierra} {d : V1.Decl} {ctx : ImplCtx}
 /-- A versioned rule supports this exact declaration. The execution proof
 is for the standalone frame of the operation. -/
 inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : String → Prop
+  /-- Signed relocation, actual jump words and exact instruction execution. -/
+  | jump (pos : Jump.Edge) (h : Jump.Evidence program decl context pos) :
+      Evidence program decl context HairyCairoSpec.Math.Jump.version
   /-- Checked local AP adjustment and exact empty result. -/
   | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
   /-- Integers and field operations, including signed immediate operands. -/
@@ -247,10 +251,17 @@ private def pairConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
       obtain ⟨chosen, checked, encoded, _, executed⟩ := PairConstant.complete ctx hd
       exact .pairConstant s hd chosen checked encoded executed⟩
 
+private def jump (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (position : Option Jump.Edge) :
+    Option {v // Evidence p d ctx v} := do
+  let pos ← position
+  if h : Jump.Located d ctx pos then some ⟨_,.jump pos (Jump.complete p h)⟩ else none
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
-def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    (position : Option Jump.Edge := none) :
     Option {v // Evidence p d ctx v} :=
+  if d.generic = "jump" then jump p d ctx position else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
@@ -268,10 +279,11 @@ inductive Row where
 private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) (i : Nat) : Row :=
   match p.stmts[i]? with
   | some (.ret _) => .returned
-  | some (.invoke lf _ _) =>
+  | some (.invoke lf args brs) =>
     match p.libfuncs.lookup lf with
     | none => .invalid
-    | some d => .invoked lf d.generic ((classify p d (implCtx m c t i)).map Subtype.val)
+    | some d => .invoked lf d.generic
+        ((classify p d (implCtx m c t i) (Jump.edge p t i args brs)).map Subtype.val)
   | none => .invalid
 
 /-- Report exactly one row per statement, including those not reached on a sample trace. -/
@@ -303,6 +315,27 @@ theorem supported {lf : Nat} {name rules : String}
       obtain ⟨rfl, rfl, ver⟩ := Row.invoked.inj h
       obtain ⟨proof, _, rfl⟩ := Option.map_eq_some_iff.mp ver
       exact ⟨args, brs, d, step, decl, rfl, proof.property⟩
+
+/-- Every jump report recovers the actual Sierra target index, the word
+addresses in the certificate and the exact signed kernel displacement. -/
+theorem jump_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "jump")
+    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Jump.version ∧
+    ∃ pos, Jump.Evidence p d (implCtx m c t i) pos ∧ pos.displacement = jumpOffset t i brs ∧
+      pos.pc = pcOfCert t i ∧ pos.next = pcOfCert t (i+1) ∧ args = [] ∧
+      ∃ j, brs = [⟨some j,[]⟩] ∧ j < p.stmts.size ∧ pos.target = pcOfCert t j := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and,
+    classify, ite_eq_left name] at h
+  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨pos, edge, found⟩ := Option.bind_eq_some_iff.mp hv
+  split at found <;> try contradiction
+  next ok =>
+    cases found
+    exact ⟨rfl, pos, Jump.complete p ok, Jump.displacement_eq edge⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
