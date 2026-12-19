@@ -39,8 +39,8 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "0865186ef45b14e275ca8fa7bf5e03bf5354f82ba400c9dbcb701922ada02c7f",
-    "2.22.0": "62cb96e732a393033d9d6db1a35cedd925642568229b9d4a3f1fbc62fcdbbe3f",
+    "2.19.6": "a2bf3a77d54670569acdb214849662a7919c1d977cb5e9ed4ca38b0715544e8c",
+    "2.22.0": "e99d9e5dfd844d9108d20476502e504d8bba4d799e757e0d51f310d09e9ca99f",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

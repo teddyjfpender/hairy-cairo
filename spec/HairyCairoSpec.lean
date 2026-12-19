@@ -25,6 +25,7 @@ import HairyCairoSpec.Refine.MathBoundedArithmetic
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Refine.MathStore
 import HairyCairoSpec.Refine.MathStruct
+import HairyCairoSpec.Refine.MathStructural
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Settlement

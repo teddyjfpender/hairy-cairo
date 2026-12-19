@@ -63,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 10,175 of 25,086 | 64 of 96 |
-| 2.22.0 | 10,166 of 24,915 | 64 of 96 |
+| 2.19.6 | 10,934 of 25,086 | 65 of 96 |
+| 2.22.0 | 10,924 of 24,915 | 65 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -78,28 +78,36 @@ all qualify. A separate [source proof](18-independent-assurance.md#constant-pair
 checks the actual layout and full tuple through RET. The semantics of
 the external declarations are fixed by the verifier for this file.
 
-## Single-cell movement
+## Moving, copying and discarding values
 
-[The specification](../../spec/HairyCairoSpec/Math/Movement.lean) has no
-imports. It defines the output sequence for an arbitrary input value.
-[The bridge](../../checker/HairyCairoChecker/Math/Movement.lean) instantiates
-it with a single field cell and proves the Sierra relation exact, the
-executable evaluator equal to the specification and every exiting CASM
-run correct under the builder's setting. For every residue there is a
-standalone run with input at FP. Only `store_temp` writes at AP and
-advances it. The three reference operations take zero steps.
+[Structural.lean](../../spec/HairyCairoSpec/Math/Structural.lean) specifies
+`hc-math/structural/v1` over a whole typed value of arbitrary width.
+`drop` returns no values, `dup` returns the same value twice and `rename`
+returns it once. An empty value is still a value. The
+[resolver](../../checker/HairyCairoChecker/Math/Structural.lean) checks
+type identity, layout, permissions and every nested member. In this
+domain, copying and dropping require an unrestricted type tree.
+`preserve_linear` proves that any linear member forces a rename and one
+unchanged result. It applies to nested members as well as top-level
+range-check and gas values. Aliases such as `snapshot_take` have separate
+obligations.
 
-The `hc-math/move/v1` classifier checks a unique type ID, one cell, inferred properties,
-a typed rule and the selected implementation. Copy and discard require
-the permissions of that type. Multi-cell values, aliases such as
-`snapshot_take` and operations lacking a typed rule remain outside this
-family. The proof concerns the cell representation. The program checker
-still has to establish the semantic type at the use site.
+[MathStructural.lean](../../spec/HairyCairoSpec/Refine/MathStructural.lean)
+proves the reference effects for arbitrary valid inputs and a concrete
+FP-relative execution with zero steps. The
+[controls](../../tools/check_structural_math.lean) check signed endpoints,
+a nonzero high limb, zero-width products, changes to nominal IDs and
+forged token permissions. In the two reference profiles, this version
+admits 3,364 of 4,447 sites and 3,368 of 4,451 sites respectively.
 
-The [single-cell inventory](../../tools/check_math.lean) checks all four
-FP-relative witnesses separately. Every store invocation must satisfy the
-[typed storage rule](#stack-materialization), even when it has width one.
-The two proofs for those stores count once.
+[Movement.lean](../../checker/HairyCairoChecker/Math/Movement.lean)
+separately proves the raw single-cell cases of all three operations and
+`store_temp` for every field residue. Its
+[independent specification](../../spec/HairyCairoSpec/Math/Movement.lean)
+and FP-relative witnesses remain checked under `hc-math/move/v1`.
+Each invocation must pass the whole-value rule above or the
+[typed storage rule](#stack-materialization), including at width one.
+The single-cell proofs add no second count and provide no fallback.
 
 ## Unsigned arithmetic laws
 
@@ -482,6 +490,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_struct_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_structural_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -530,7 +539,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 170 changes to Lean over standard
+the unmodified files and submit 185 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

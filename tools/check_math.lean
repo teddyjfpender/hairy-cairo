@@ -3,6 +3,7 @@ import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
+import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
@@ -585,14 +586,50 @@ private def group := Lean.Json.mkObj [
   ("inventory", Lean.toJson (Movement.inventory.map Movement.name)),
   ("witnesses", Lean.toJson (evidence.map fun row => Movement.name row.val))]
 
--- The independent FP-relative witness remains live for all four IDs.
--- The complete typed rule owns every store classification.
-private def active := Lean.Json.mkObj [
-  ("rules", Lean.toJson HairyCairoSpec.Math.Movement.version),
-  ("inventory", Lean.toJson ((Movement.inventory.filter (· != .store)).map Movement.name)),
-  ("witnesses", Lean.toJson ((evidence.filter fun row => row.val != .store).map fun row => Movement.name row.val))]
-
 end MovementRows
+
+namespace StructuralRows
+
+open HairyCairoSpec.Math.Structural (Op effect)
+
+private def structuralVersion := HairyCairoSpec.Math.Structural.version
+
+private def fixture : V1.Sierra :=
+  { types := [(7, ⟨"u8", []⟩)], funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes [⟨7, "u8", []⟩] }
+
+private def InhabitedRule (k : Op) : Prop :=
+  ∃ p d s v, s.op = k ∧ Structural.Declared p d s ∧ s.ty.Valid v
+
+private theorem populated (k : Op) : InhabitedRule k := by
+  let arg := Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson 7)])]
+  refine ⟨fixture, ⟨Structural.name k, [arg]⟩, ⟨k, 7, scalar (.word 8)⟩, [255], rfl, ?_⟩
+  cases k <;> decide +kernel
+
+-- The concrete instance above establishes non-vacuity. The proof below
+-- quantifies over every matching declaration and every permitted whole value.
+private def Proved (k : Op) : Prop :=
+  InhabitedRule k ∧ ∀ p d ctx (s : Structural.Spec) v, s.op = k →
+    Structural.Declared p d s → s.ty.Valid v →
+      p.implFor d ctx = some (Structural.impl k) ∧
+      Structural.check structuralVersion p d ctx [(s.id,v)] (effect k s.id v) ∧ Structural.Realized k v
+
+private def evidence : List {k // Proved k} :=
+  Structural.inventory.map fun k => ⟨k, populated k, by
+    rintro _ _ ctx _ _ rfl hd hv
+    exact Structural.complete ctx hd hv⟩
+
+private def names := evidence.map fun row => Structural.name row.val
+
+#guard structuralVersion == "hc-math/structural/v1"
+#guard names == ["drop", "dup", "rename"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson structuralVersion),
+  ("inventory", Lean.toJson (Structural.inventory.map Structural.name)),
+  ("witnesses", Lean.toJson names)]
+
+end StructuralRows
 
 namespace StructRows
 
@@ -925,7 +962,7 @@ private def exportInventory : IO Unit := do
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
-      BoundedRows.group, ArithmeticRows.group, MovementRows.active, StoreRows.group, StructRows.group]),
+      BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

@@ -188,6 +188,7 @@ test-assurance: test-source test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_struct_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_structural_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
