@@ -9,6 +9,7 @@ import HairyCairoSpec.Sierra.Types
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Core.Lir
+import HairyCairoSpec.Source.Conversions
 import HairyCairoSpec.Source.Addition
 import HairyCairoSpec.Source.Equality
 import HairyCairoSpec.Source.FieldMix
@@ -17,6 +18,8 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Refine.MathAddress
+import HairyCairoSpec.Refine.MathDowncast
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticOutcome
 import HairyCairoSpec.Refine.AutomaticVariant

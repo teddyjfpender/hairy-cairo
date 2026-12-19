@@ -6,6 +6,8 @@ import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Cast
+import HairyCairoChecker.Math.Downcast
+import HairyCairoChecker.Math.Address
 import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
@@ -171,6 +173,14 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
           (HairyCairoSpec.Math.Structural.effect s.op s.id v) ∧ Structural.Realized s.op v) :
       Evidence program decl context HairyCairoSpec.Math.Structural.version
 
+  /-- Exact unsigned narrowing, both branches and the mandatory RC word. -/
+  | narrowing {site : Option Site} (b : LocalStore.Bound program site) (row : NarrowSite.Row)
+      (k : Downcast.Signature) (l : MathDowncast.Layout) (h : Downcast.Evidence program decl context b row k l) :
+      Evidence program decl context HairyCairoSpec.Math.Narrowing.version
+  /-- Nominal ContractAddress and ClassHash checks and projections. -/
+  | address {site : Option Site} (b : LocalStore.Bound program site)
+      (h : Address.Evidence program decl context b) :
+      Evidence program decl context HairyCairoSpec.Math.Address.version
   /-- Nominal endpoint conversions with whole-interval inclusion or exact unwrapping. -/
   | conversion (s : Cast.Signature) (selected : Cast.Declared program decl s)
       (dispatch : program.implFor decl context = some .passthrough)
@@ -316,6 +326,20 @@ private def structural (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     let hd := Structural.resolve_iff.mp h
     some ⟨_, .structural s hd (Structural.inhabited s) (fun _ => Structural.complete ctx hd)⟩
 
+private def narrowing (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← receipt
+  let q ← Downcast.resolve b d ctx
+  return ⟨_, .narrowing b _ _ _ q.property⟩
+
+private def address (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← receipt
+  let q ← Address.resolve b d ctx
+  return ⟨_, .address b q.down⟩
+
 private def conversion (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Cast.resolve p d ctx with
@@ -402,6 +426,8 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if d.generic = "redeposit_gas" then redeposit p d ctx funded else
   if StoreCursor.applies p d then cursorStore p d ctx receipt else
   if d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas" then gasRead p d ctx funded else
+  if d.generic = "downcast" then narrowing p d ctx receipt else
+  if (Address.family d.generic).isSome then address p d ctx receipt else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
@@ -681,6 +707,76 @@ theorem gas_read_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
           q.property.2.1 inv decl,
         GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
           q.property.2.1 q.property.2.2 inv decl⟩
+
+/-- The report identifies the precise unsigned cast at this statement,
+including the sharing of its receipt, branch positions and RC observations. -/
+theorem downcast_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "downcast")
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Narrowing.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
+    ∃ row k l, Downcast.Evidence p d (implCtx m c t i) b row k l ∧
+      compAt p c t m checked.val.envs i = some (MathDowncast.compiled l (2^k.output)) := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have notJump : d.generic ≠ "jump" := by rw [name]; decide
+  have notRefund : d.generic ≠ "redeposit_gas" := by rw [name]; decide
+  have notLocal : d.generic ≠ "store_local" := by rw [name]; decide
+  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
+    rw [name]; decide
+  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
+  have notRead : ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") := by
+    rw [name]; decide
+  have notCursor : StoreCursor.applies p d = false := by simp [StoreCursor.applies, name]
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, notFrame, notLocal, notRefund, notCursor, notRead, ite_eq_left name,
+    narrowing, ↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+    cases eq
+    exact ⟨rfl, checked, rfl, _, _, _, q.property,
+      NarrowSite.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) q.property.1.2.2.2⟩
+
+/-- Neither address family nor either projection can use an unrelated
+identity proof. Recover the exact location and producer evidence. -/
+theorem address_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic ∈ ["contract_address_try_from_felt252","class_hash_try_from_felt252",
+      "contract_address_to_felt252","class_hash_to_felt252"])
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Address.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
+    Address.Evidence p d (implCtx m c t i) b := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
+      ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
+      d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧ d.generic ≠ "store_temp" ∧
+      ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") ∧
+      d.generic ≠ "downcast" ∧ (Address.family d.generic).isSome := by
+    generalize d.generic = n at name ⊢
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at name
+    rcases name with rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨notJump,notTracking,notFrame,notLocal,notRefund,notStore,notRead,notDowncast,cast⟩ := route
+  have notCursor : StoreCursor.applies p d = false := by simp [StoreCursor.applies, notStore]
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, notFrame, notLocal, notRefund, notCursor, notRead, notDowncast,
+    cast, address, ↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+    cases eq
+    exact ⟨rfl, checked, rfl, q.down⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

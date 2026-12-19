@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **139 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **144 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 139 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 144 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 146 |
+| Local families without this mathematical bridge | 141 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-149 IDs outside these rules can have other proofs, including existing
+144 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 18,187 of 25,086 | 18,628 of 25,540 |
-| 2.22.0 | 18,085 of 24,915 | 18,566 of 25,397 |
+| 2.19.6 | 18,196 of 25,086 | 18,637 of 25,540 |
+| 2.22.0 | 18,094 of 24,915 | 18,575 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -78,8 +78,8 @@ when its whole result family is proved. Settlement of its output tokens
 requires separate evidence from the program that consumes them.
 
 The separate [whole-program theorem](18-independent-assurance.md#complete-invocation-coverage)
-covers all 171 sites in the eight paired programs for each producer and
-release. Its 13 additional proofs use the actual nested calls and
+covers all 250 sites in the nine paired programs for each producer and
+release. Its 14 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context.
 
@@ -289,6 +289,31 @@ generic arguments, one empty output tuple, and the exact instruction and
 immediate for a positive adjustment. The padding comes from the checked
 statement context. Correct choice of a common target on arbitrary program
 paths is a separate obligation. Step count alone does not determine gas.
+
+## Checked narrowing and Starknet addresses
+
+[`hc-math/downcast/v1`](../../spec/HairyCairoSpec/Math/Narrowing.lean)
+treats the source and destination as unsigned intervals with cardinalities
+`0 < dst < src ≤ 2^128`. For `x < dst`, success retains the integer and
+requires the range word `x + (2^128 - dst)`. For `dst ≤ x < src`, failure
+drops it and requires `x - dst`. A permitted range word forces both the
+branch and the exact integer. The [site checker](../../checker/HairyCairoChecker/Math/Downcast.lean)
+checks actual nominal declarations and incoming slots, the range-check
+pointer, both ordered exits, placement and the hint. The three sites in
+[`conversions`](18-independent-assurance.md#unsigned-narrowing) narrow
+the same u128 input to u8, u32 and u64.
+
+[`hc-math/address/v1`](../../spec/HairyCairoSpec/Math/Address.lean)
+gives `ContractAddress` and `ClassHash` the same exclusive bound `2^251`.
+The [checker](../../checker/HairyCairoChecker/Math/Address.lean) keeps
+the nominal families distinct for both checked conversions and both
+projections. A checked conversion proves membership or membership in
+the complementary interval using three bounded range words. The
+[refinement](../../spec/HairyCairoSpec/Refine/MathAddress.lean) admits
+every valid split, including different splits of one integer. The
+branch and projected value are fixed. In `sn_addresses` the four
+operations cover statements 0, 2, 11, 13, 23 and 25 on both routes.
+They give no permission to access storage or any external state.
 
 ## Integer conversions without a representation change
 

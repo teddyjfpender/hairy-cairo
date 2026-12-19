@@ -45,14 +45,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "6ec02ec312384e4680c5ca9d0650a73c8a09ad60878933e68ee450f557210895",
-    "2.22.0": "45d12fbba277ae00d95035e418173a9561618e8be2a017af0c878d7179be4d90",
+    "2.19.6": "948732e5f386683e863a68258fc25f872626488b079d575ea61b92720cbb43dd",
+    "2.22.0": "bddd288a88af3ae03cb3327cf1ba477b78cee1cfdf8452f5138e193b60d603a4",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "8dfc5999b564aedc3f49d71514363eab8615a7e82a0aea64891fd59a7906f474",
-    "2.22.0": "d9237567701d25b1c11394e82b33880b8923e6e303e551f41118f20e7788a937",
+    "2.19.6": "6e1690264bfdbac8ed497108a9c388324133ef9b3d9ce04acf761d0df28f8468",
+    "2.22.0": "9281310fdc2f54e930ea0924fb3921eacb5bd8c2bc8fc0735a2cb2aed800c5ff",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -104,6 +104,7 @@ SOURCE_PROOFS = {
     "ap_revocation": ("revocation", 10, 147),
     "int_consts": ("integers", 13, 322),
     "gas_balance": ("gas-balance", 9, 200),
+    "conversions": ("conversions", 14, 453),
 }
 
 
@@ -140,6 +141,7 @@ SOURCE_CALLS = {
     "bounded_nonzero": [[7, 0]],
     "bounded_guarantees": [[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]],
     "ap_revocation": [[12, 0]], "int_consts": [[54, 0], [55, 20], [58, 40]], "gas_balance": [],
+    "conversions": [[44, 0]],
 }
 
 
@@ -354,6 +356,7 @@ SOURCE_OBLIGATIONS = {
     "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
     "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
     "ap_revocation": [], "int_consts": [], "gas_balance": [[1, "gas_metadata"]],
+    "conversions": [[i, "range_check"] for i in (1, 13, 25)],
 }
 
 
@@ -773,6 +776,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case in ("ap_revocation", "int_consts"):
             modules = ()
             driver = [tools / "check_scalar_programs.lean", case]
+        elif case == "conversions":
+            modules = ()
+            driver = [tools / "check_compiled_conversions.lean"]
         elif case == "gas_balance":
             modules = ()
             driver = [tools / "check_gas_balance.lean"]
@@ -1046,6 +1052,13 @@ def profile(checker, version, base, oracle, jobs, native=None):
             print(control.stdout.strip(), flush=True)
 
         if native:
+            narrowing = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                        "--run", "../tools/check_narrowing.lean", version, base, directory],
+                                       cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+            expect = f"{version} checked 18 unsigned and address conversion sites across both metered routes"
+            ensure(narrowing.returncode == 0 and narrowing.stdout.strip() == expect,
+                   f"{version}: narrowing checks failed: {narrowing.stdout[-300:]} {narrowing.stderr[:300]}")
+            print(narrowing.stdout.strip(), flush=True)
             wide = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                    "--run", "../tools/check_native_wide_division.lean", version,
                                    Path(directory) / "u512_divmod/native"],

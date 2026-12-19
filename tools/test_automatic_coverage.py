@@ -147,6 +147,15 @@ class TestAutomaticCoverage(TestCase):
             with self.assertRaisesRegex(ValueError, "source proof obligations"):
                 coverage.check_source_sites(case, {"obligations": changed})
 
+    def test_three_conversions_in_order(self):
+        sites = [[i, "range_check"] for i in (1, 13, 25)]
+        coverage.check_source_sites("conversions", {"obligations": sites})
+        coverage.check_source_scopes("conversions", {"range_check": 3})
+        for wrong in [sites[::-1], sites[:2], [sites[0], sites[0], sites[2]],
+                      [[True, "range_check"], *sites[1:]], [*sites[:2], [24, "range_check"]]]:
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "source proof obligations"):
+                coverage.check_source_sites("conversions", {"obligations": wrong})
+
     def test_specializations_cannot_trade_coverage(self):
         # The generic ID and all summary counts stay the same.
         first = [81, "bounded_int_guarantee_verify", "hc-math/bounded/v1"]
@@ -325,7 +334,7 @@ class TestAutomaticCoverage(TestCase):
             coverage.check_gas_observations(program, report)
 
     def test_closed_and_open_scalar_calls(self):
-        for case in ("ap_revocation", "int_consts"):
+        for case in ("ap_revocation", "int_consts", "conversions"):
             program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
             calls = coverage.SOURCE_CALLS[case]
             proof = dict(every_invocation=True, direct_calls=calls)
@@ -357,7 +366,7 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(case, bad)
         for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants",
-                      "ap_revocation", "int_consts", "gas_balance", "unknown"]:
+                      "ap_revocation", "int_consts", "gas_balance", "conversions", "unknown"]:
             with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(other, scopes)
 
@@ -372,6 +381,7 @@ class TestAutomaticCoverage(TestCase):
                                              ("ap_revocation", "revocation", 10, 147),
                                              ("int_consts", "integers", 13, 322),
                                              ("gas_balance", "gas-balance", 9, 200),
+                                             ("conversions", "conversions", 14, 453),
                                              ("bounded_guarantees", "guarantees", 20, 460)):
             report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
                           production=False, replays=replays, refused=refused, sha256=hashes)
@@ -394,7 +404,7 @@ class TestAutomaticCoverage(TestCase):
             for i, value in enumerate(bad):
                 with self.subTest(case=case, change=i), self.assertRaisesRegex(ValueError, "proof"):
                     verify(value)
-            if case in ("bounded_guarantees", "ap_revocation", "int_consts", "gas_balance"):
+            if case in ("bounded_guarantees", "ap_revocation", "int_consts", "gas_balance", "conversions"):
                 with self.assertRaisesRegex(ValueError, "external VM"):
                     verify(paired, "a" * 64)
                 continue

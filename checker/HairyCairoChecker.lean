@@ -17,6 +17,8 @@ import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Source.ConversionLaw
+import HairyCairoChecker.Source.Conversions
 import HairyCairoChecker.Source.AddTranslation
 import HairyCairoChecker.Source.Equality
 import HairyCairoChecker.Source.GasBalance
@@ -40,6 +42,8 @@ import HairyCairoChecker.Opt.SierraNarrow
 import HairyCairoChecker.Opt.SierraShare
 import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
+import HairyCairoChecker.Math.Downcast
+import HairyCairoChecker.Math.Address
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded

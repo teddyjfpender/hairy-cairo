@@ -71,9 +71,14 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
   require (!(Automatic.check broken c cert md).isOk) "counterfeit continuation"
   if child.params.any (plainType p ·.2 "RangeCheck") then
     let [[a],[x]] := args | throw (IO.userError "expected split arguments")
-    let [[e]] := outs | throw (IO.userError "expected split range")
-    require (e.val == a.val+8 && fails site child [[a+8],[x]] [[e+8]] &&
-      fails site child [[82],[x]] [[90]]) "detached or unshifted RC pointer"
+    let [e] :: payload := outs | throw (IO.userError "expected range pointer")
+    if checked.kind = .conversions then
+      require (a.val == 147 && e.val == 150 && payload.map List.length == [7] &&
+        fails site child [[a+3],[x]] ([[e+3]] ++ payload) &&
+        fails site child args [[e]]) "detached cast span or omitted result"
+    else
+      require (payload.isEmpty && e.val == a.val+8 && fails site child [[a+8],[x]] [[e+8]] &&
+        fails site child [[82],[x]] [[90]]) "detached or unshifted RC pointer"
     for j in [a.val:e.val] do
       require (badImage j) s!"altered RC witness {j}"
       require (!(part c cert (memory.setIfInBounds j (Felt.ofNat' (2^128))) steps).isOk)
@@ -115,6 +120,12 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     test checked parent 54 0 [] [[CompiledScalar.unsignedSum]]
     test checked parent 55 1 [] [[CompiledScalar.signedSum]]
     test checked parent 58 2 [[12345]] [[CompiledScalar.expression 12345]]
+  | .conversions =>
+    let parent : checked.kind.Input :=
+      hk.symm ▸ (show Metered.Kind.conversions.Input from HairyCairoSpec.Source.Conversions.Input.caller)
+    let x := HairyCairoSpec.Source.Conversions.sample
+    test checked parent 44 0 [[147],[Felt.ofNat' x.val]]
+      [[150],(HairyCairoSpec.Source.Conversions.narrow x).cells.map Felt.ofNat']
   | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
@@ -148,7 +159,7 @@ def main (args : List String) : IO Unit := do
   let [base,root,mode] := args | throw (IO.userError "expected artifact and certificate roots, mode")
   require (mode == "--paired" || mode == "--reference") "proof route"
   for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
-            "ap_revocation","int_consts","gas_balance"] do
+            "ap_revocation","int_consts","gas_balance","conversions"] do
     let dir := System.FilePath.mk base / n
     let work := System.FilePath.mk root / n
     program dir dir work false

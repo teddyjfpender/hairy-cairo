@@ -66,7 +66,16 @@ VARIANT = BASE / "Refine/AutomaticVariant.lean"
 AREA_MATH = MIX_MATH.with_name("Area.lean")
 AREA = MIX_BODY.with_name("Area.lean")
 AREA_CHECK = MIX_CHECK.with_name("Area.lean")
+CONV_SPEC = BASE / "Source/Conversions.lean"
+CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
+CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
+CONV_RUN = TRANSLATION.with_name("CompiledConversions.lean")
+RANGE_TRACE = TRANSLATION.with_name("RangeTrace.lean")
+RANGE_RUN = TRANSLATION.with_name("RangeRun.lean")
+
+
 INDEPENDENT = {
+    CONV_SPEC: ["Math.Narrowing"],
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
@@ -101,6 +110,16 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    CONV_SPEC: """
+open HairyCairoSpec.Source.Conversions
+#guard (narrow 256).cells == [1,0,0,256,0,256,256]
+#guard (narrow (2^64)).sum == 2^64 + 6
+""",
+    CONV_POLICY: "",
+    CONV_LAW: "",
+    CONV_RUN: "",
+    RANGE_TRACE: "",
+    RANGE_RUN: "",
     ADDITION: """
 open HairyCairoSpec.Source.Addition
 #guard (encode ⟨42, false⟩).flatten.map (·.val) == [129,42,0]
@@ -189,6 +208,43 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (CONV_SPEC, "converts_iff", "none => n ≤ x", "none => n < x"),
+    (CONV_SPEC, "converts_iff", "x = y ∧ y < n", "x = y ∧ y ≤ n"),
+    (CONV_SPEC, "narrow_iff", "Converts (2^32) x.val v.small", "Converts (2^31) x.val v.small"),
+    (CONV_SPEC, "narrow_iff", "attempt (2^64) x.val", "attempt (2^63) x.val"),
+    (CONV_SPEC, "narrow_iff", "v.field = x.val", "v.field = x.val+1"),
+    (CONV_SPEC, "encode_injective", "some x => [0,x]", "some x => [0,0]"),
+    (CONV_SPEC, "width", "++ [t.field]", "++ [t.field,t.field]"),
+    (CONV_SPEC, "returns_iff", "[(narrow sample).sum]", "[(narrow sample).sum+1]"),
+    (CONV_SPEC, "#tag", "none => [1,0]", "none => [0,1]"),
+    (CONV_SPEC, "#order", "encode t.byte ++ encode t.small", "encode t.small ++ encode t.byte"),
+    (CONV_SPEC, "#default", "t.wide.getD 3", "t.wide.getD 2"),
+    (METERED, "Kind.scopes_exact", "(13,.range_check), (25,.range_check)",
+     "(13,.range_check), (26,.range_check)"),
+    (INVOCATIONS, "conversion_position", "⟨44, HairyCairoSpec.Source.Conversions.Input.helper",
+     "⟨43, HairyCairoSpec.Source.Conversions.Input.helper"),
+    (INVOCATIONS, "conversion_position", "[[150], (HairyCairoSpec.Source.Conversions.narrow",
+     "[[149], (HairyCairoSpec.Source.Conversions.narrow"),
+    (CONV_RUN, "trace", "⟨24,119,114⟩ ⟨47,124,114⟩", "⟨24,119,114⟩ ⟨48,124,114⟩"),
+    (CONV_RUN, "trace", "live 29 (body.start", "live 28 (body.start"),
+    (CONV_RUN, "cells", "[a.check.val,b.check.val,d.check.val]", "[a.check.val,d.check.val,b.check.val]"),
+    (CONV_LAW, "slice32", "Slices 23 .joined (2^32)", "Slices 24 .joined (2^32)"),
+    (CONV_LAW, "slice64", "Slices 46 .joined (2^64)", "Slices 46 .joined (2^63)"),
+    (CONV_LAW, "child", "(← mem (p+1+1).val).val", "(← mem (p+1).val).val"),
+    (CONV_LAW, "caller", "(start : s.pc = base+78) : readCells mem rc",
+     "(start : s.pc = base+78) : readCells mem (rc+1)"),
+    (CONV_POLICY, "Bound.obligations", "[(\"range_check\",3)]", "[(\"range_check\",2)]"),
+    (CONV_POLICY, "Bound.range_values", "ConversionLaw.readCells mem rc = some i.checks",
+     "ConversionLaw.readCells mem (rc+1) = some i.checks"),
+    (CONV_POLICY, "Bound.returning", "(result i).flatten ∧\n    ConversionLaw.readCells mem 147",
+     "(result i).flatten ∧\n    ConversionLaw.readCells mem 148"),
+    (CONV_POLICY, "Bound.composed", "(steps i + 1) start (Automatic.exit u)",
+     "(steps i + 2) start (Automatic.exit u)"),
+    (CONV_POLICY, "Bound.cells", "[147+j]?", "[148+j]?"),
+    (CONV_POLICY, "Bound.all_inputs", "xs = atCursor rc i := by", "xs = atCursor (rc+1) i := by"),
+    (RANGE_RUN, "Tail.pushed", "u.fp = s.fp ∧ CellRef.read mem u ⟨.ap,-1⟩",
+     "u.fp = s.fp ∧ CellRef.read mem u ⟨.ap,-2⟩"),
+    (RANGE_TRACE, "Access.one", "endAp ≤ a.base ∧ a.base +", "endAp < a.base ∧ a.base +"),
     (SCALAR_CORE, "preserve_eq", "residue .add saved x", "residue .add saved y"),
     (SCALAR_CORE, "preserve_eq", "if x < modulus ∧ y < modulus then", "if 0 < x ∧ y < modulus then"),
     (SCALAR_CORE, "preserve_main", "Nat × Nat := (14,6)", "Nat × Nat := (14,7)"),
@@ -638,7 +694,14 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"preserve_eq", "preserve_main", "unsigned_eq", "signed_eq", "constants_main",
+PROOFS = {
+          "converts_iff", "narrow_iff", "encode_injective", "width",
+          "returns_iff", "Kind.scopes_exact", "conversion_position", "trace",
+          "cells", "slice32", "slice64", "child",
+          "caller", "Bound.obligations", "Bound.range_values", "Bound.returning",
+          "Bound.composed", "Bound.cells", "Bound.all_inputs", "Tail.pushed",
+          "Access.one",
+          "preserve_eq", "preserve_main", "unsigned_eq", "signed_eq", "constants_main",
           "numerator_eq", "times_five", "constants_trace", "preserve_trace", "all_inputs",
           "run", "Trace.execution", "Trace.safe", "read_iff", "evaluates",
           "prepaid", "possible_iff", "gas_val", "Bound.read_sites", "Bound.obligations",

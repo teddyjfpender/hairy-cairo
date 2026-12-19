@@ -23,7 +23,9 @@
     "hc-math/frame/v1": 2,
     "hc-math/local-store/v1": 1,
     "hc-math/redeposit/v1": 1,
-    "hc-math/gas-read/v1": 2
+    "hc-math/gas-read/v1": 2,
+    "hc-math/downcast/v1": 1,
+    "hc-math/address/v1": 4
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -127,6 +129,8 @@
     "get_available_gas": "One checked linear gas token and a u128 equal to its u64 counter",
     "get_unspent_gas": "One checked linear gas token and a u128 equal to its counter plus the actual solved wallet. Seven zero builtin counts and reserve + 2^64 <= 2^128 are required. Runtime pricing is excluded. The gas_metadata obligation remains."
   },
+  "address_specializations": "ContractAddress and ClassHash below 2^251. Checked field casts use FP\u22124 RC and FP\u22123 field input with failure displacement 28. All three RC cells satisfy the integer split relation, which can admit more than one witness. Projections preserve an exact typed FP\u22123 result or a matching raw literal. Heap references are excluded.",
+  "downcast_specialization": "Strict unsigned narrowing across 8, 16, 32, 64 and 128 bits. Requires a checked receipt, an FP\u22123 input, RC at FP\u22124 or AP\u22123, and a failure displacement of 17. All incoming paths must resolve the two operands through supported nominal producers. Both arms, exact RC word and real signed code are checked.",
   "redeposit_specialization": "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete receipt. Its function preserves one nominal gas variable through every branch and return. Calls use the callee signature. The caller must establish input plus credit below 2^64. Runtime-priced refunds are excluded. The gas_metadata obligation remains.",
   "local_store_specialization": "One AP-relative cell or a full multi-cell unbox through an FP-relative pointer. Both require an ordinary typed payload, exact allocation, single-entry source suffix, path-sensitive token accounting and a complete receipt. Heap placement and ownership are separate.",
   "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
@@ -149,9 +153,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 139,
-    "also_constructive_local_execution": 139,
-    "without_this_mathematical_bridge": 149
+    "exact_sierra_and_conditional_casm": 144,
+    "also_constructive_local_execution": 144,
+    "without_this_mathematical_bridge": 144
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -172,9 +176,14 @@
       "branch_align",
       "bytes31_const",
       "class_hash_const",
+      "class_hash_to_felt252",
+      "class_hash_try_from_felt252",
       "const_as_immediate",
       "contract_address_const",
+      "contract_address_to_felt252",
+      "contract_address_try_from_felt252",
       "disable_ap_tracking",
+      "downcast",
       "drop",
       "dup",
       "enable_ap_tracking",
@@ -322,15 +331,10 @@
       "call_contract_syscall",
       "cheatcode",
       "circuit_failure_guarantee_verify",
-      "class_hash_to_felt252",
-      "class_hash_try_from_felt252",
       "const_as_box",
-      "contract_address_to_felt252",
-      "contract_address_try_from_felt252",
       "coupon_buy",
       "coupon_refund",
       "deploy_syscall",
-      "downcast",
       "ec_neg",
       "ec_neg_nz",
       "ec_point_from_x_nz",

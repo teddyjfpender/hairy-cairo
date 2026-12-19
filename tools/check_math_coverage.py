@@ -28,7 +28,11 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/ap-tracking/v1": ("", 3), "hc-math/frame/v1": ("", 2),
          "hc-math/local-store/v1": ("store_local", 1),
          "hc-math/redeposit/v1": ("redeposit_gas", 1),
-         "hc-math/gas-read/v1": ("get_", 2)}
+         "hc-math/gas-read/v1": ("get_", 2),
+         "hc-math/downcast/v1": ("downcast", 1),
+         "hc-math/address/v1": ("", 4)}
+ADDRESS_IDS = {"contract_address_try_from_felt252", "class_hash_try_from_felt252",
+               "contract_address_to_felt252", "class_hash_to_felt252"}
 GAS_READS = {
     "get_available_gas": "One checked linear gas token and a u128 equal to its u64 counter",
     "get_unspent_gas": (
@@ -135,6 +139,10 @@ def report(catalog, lean):
             raise ValueError("array specialization inventory changed")
         if rules == "hc-math/gas-read/v1" and rows != set(GAS_READS):
             raise ValueError("gas observations changed")
+        if rules == "hc-math/address/v1" and rows != ADDRESS_IDS:
+            raise ValueError("251-bit address inventory changed")
+        if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
+            raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
             raise ValueError("constant gas credit inventory changed")
         if rules == "hc-math/local-store/v1" and rows != {"store_local"}:
@@ -199,6 +207,18 @@ def report(catalog, lean):
         "array_specializations": ARRAY_RULES,
         "frame_specializations": FRAME,
         "gas_read_specializations": GAS_READS,
+        "address_specializations": (
+            "ContractAddress and ClassHash below 2^251. Checked field casts use FP−4 RC and "
+            "FP−3 field input with failure displacement 28. All three RC cells satisfy the "
+            "integer split relation, which can admit more than one witness. Projections preserve "
+            "an exact typed FP−3 result or a matching raw literal. Heap references are excluded."
+        ),
+        "downcast_specialization": (
+            "Strict unsigned narrowing across 8, 16, 32, 64 and 128 bits. Requires a checked receipt, "
+            "an FP−3 input, RC at FP−4 or AP−3, and a failure displacement of 17. All incoming "
+            "paths must resolve the two operands through supported nominal producers. Both arms, "
+            "exact RC word and real signed code are checked."
+        ),
         "redeposit_specialization": (
             "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete "
             "receipt. Its function preserves one nominal gas variable through every branch and return. "
@@ -244,6 +264,8 @@ def check_snapshot(data, snapshot):
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
     for kind in ("read_alias", "read_lost", "read_duplicate", "read_stale",
+                 "address_alias", "address_lost", "address_stale", "address_duplicate",
+                 "downcast_alias", "downcast_lost", "downcast_stale", "downcast_duplicate",
                  "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
                  "local_alias", "local_lost", "local_stale", "local_duplicate",
                  "array_alias", "array_lost", "array_stale", "array_duplicate",
@@ -272,7 +294,7 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads) = altered["groups"]
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address) = altered["groups"]
         if kind == "read_alias":
             for key in ("inventory", "witnesses"):
                 reads[key][1] = "get_builtin_costs"
@@ -283,6 +305,25 @@ def negative_controls(catalog, lean, snapshot):
                 reads[key][1] = reads[key][0]
         elif kind == "read_stale":
             reads["rules"] = "hc-math/gas-read/v0"
+        elif kind == "address_alias":
+            for key in ("inventory", "witnesses"):
+                address[key][0] = "storage_address_try_from_felt252"
+        elif kind == "address_lost":
+            address["witnesses"].remove("class_hash_try_from_felt252")
+        elif kind == "address_stale":
+            address["rules"] = "hc-math/address/v0"
+        elif kind == "address_duplicate":
+            for key in ("inventory", "witnesses"):
+                address[key][1] = address[key][0]
+        elif kind == "downcast_alias":
+            downcast["inventory"] = downcast["witnesses"] = ["downcast_extra"]
+        elif kind == "downcast_lost":
+            downcast["witnesses"] = []
+        elif kind == "downcast_stale":
+            downcast["rules"] = "hc-math/downcast/v0"
+        elif kind == "downcast_duplicate":
+            for key in ("inventory", "witnesses"):
+                downcast[key].append("downcast")
         elif kind == "refund_alias":
             refund["inventory"] = refund["witnesses"] = ["redeposit_gas_extra"]
         elif kind == "refund_lost":

@@ -141,6 +141,17 @@ class Qualification(unittest.TestCase):
                 gaps = gate.premise_gaps("2.22.0", name, route, report, paired)
                 self.assertEqual(gaps == [], paired and name == "gas_balance" and site == 1)
 
+    def test_conversion_range_cells_require_all_three_exact_sites(self):
+        sites = [[i, "range_check"] for i in (1, 13, 25)]
+        for route in ("reference", "native"):
+            for program, paired, uses in [("conversions", True, sites), ("conversions", False, sites),
+                    ("sn_addresses", True, sites), ("conversions", True, sites[::-1]),
+                    ("conversions", True, [sites[0], [12, "range_check"], sites[2]])]:
+                report = dict(rows=[None]*81, obligations=uses)
+                gaps = gate.premise_gaps("2.22.0", program, route, report, paired)
+                with self.subTest(route=route, program=program, uses=uses, paired=paired):
+                    self.assertEqual(gaps == [], program == "conversions" and paired and uses == sites)
+
     def test_only_paired_indexed_obligations_can_be_discharged(self):
         report = {"rows": [None]*15, "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
         for route in ["reference", "native"]:

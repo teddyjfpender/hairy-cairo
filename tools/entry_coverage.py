@@ -18,10 +18,10 @@ from typed_image import Deterministic
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "059cd08534094ccf83bde201f040ef031e52fe4b460c73f82cdab69f3129b5a5",
-               "native": "b5ab8a0ca5b8bdc688a4ad69cc1a28f3e6e1f95253f21ec0408fe961fcb338ed"},
-    "2.22.0": {"reference": "36c256fe07faab40ebcf9dca14d509fcffd5bb6776dcb229c0596a83ec080f52",
-               "native": "d298ce1c195ad48bd7bdcc655c184f12b5ddfcd5125a1665665c178ca35e11db"},
+    "2.19.6": {"reference": "7d6e4f4f7340a4c6829ad8251758dbdb7295132c450dbed6842a106392ae5a13",
+               "native": "624dbdd7aaab51109bf547415c3edb25ac1d4c5101c73c64d196ca4487e392b7"},
+    "2.22.0": {"reference": "678648ba107a80f75ea3547216f1489efc619bff173656b203a20bc468e776d3",
+               "native": "a10739ab71ac7136bf38e38aadf3e58147354ca89da65ade481d628afa8298f4"},
 }
 
 

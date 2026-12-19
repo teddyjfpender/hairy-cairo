@@ -37,6 +37,7 @@ def parent : (k : Kind) → k.Input
   | .ap => ScalarPrograms.Keep.Input.main
   | .integers => ScalarPrograms.Integers.Input.main
   | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
+  | .conversions => HairyCairoSpec.Source.Conversions.Input.caller
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
 index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
@@ -57,6 +58,8 @@ def plan : (k : Kind) → List (Site k)
     [⟨54, ScalarPrograms.Integers.Input.unsignedSum, 0⟩, ⟨55, ScalarPrograms.Integers.Input.signedSum, 0⟩,
      ⟨58, ScalarPrograms.Integers.Input.openValue 12345, 0⟩]
   | .gas => []
+  | .conversions =>
+    [⟨44, HairyCairoSpec.Source.Conversions.Input.helper HairyCairoSpec.Source.Conversions.sample, 0⟩]
 
 /-- The caller's observable range pointer is translated at both boundaries.
 The content and grouping of every ordinary cell are preserved. -/
@@ -96,6 +99,15 @@ theorem scalar_positions (v : Upstream) :
       [((plan .integers).flatMap (fun e => (e.outs v).flatten))] := by
   exact ⟨rfl,rfl,rfl⟩
 
+/-- A zero relocation still requires all three physical range checks.
+Neither the helper's result tag nor any of its seven cells may be dropped. -/
+theorem conversion_position (v : Upstream) :
+    (plan .conversions).map (fun e => (e.index, e.args v, e.outs v)) =
+      [(44, [[147], [Felt.ofNat' HairyCairoSpec.Source.Conversions.sample.val]],
+        [[150], (HairyCairoSpec.Source.Conversions.narrow
+          HairyCairoSpec.Source.Conversions.sample).cells.map Felt.ofNat'])] := by
+  rfl
+
 /-- Relative movement is admitted only on range-check inputs. -/
 theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
     (changed : e.shift ≠ 0) : k = .guarantees ∧ (e.index = 20 ∨ e.index = 23) := by
@@ -109,6 +121,7 @@ theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
     all_goals exact False.elim (changed rfl)
   · subst e; exact False.elim (changed rfl)
   · rcases declared with rfl | rfl | rfl <;> exact False.elim (changed rfl)
+  · subst e; exact False.elim (changed rfl)
 
 /-- Original Sierra call declarations, including unsupported call families. -/
 def callsAt (p : V1.Sierra) (i : Nat) : Bool :=

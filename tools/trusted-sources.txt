@@ -9,10 +9,10 @@ spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 spec/HairyCairoSpec/Gas Cost Path
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
-spec/HairyCairoSpec/Math Align Array Boolean Bounded BoundedArithmetic Cast Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
+spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Manhattan OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathBoolean MathBounded MathBoundedArithmetic MathCast MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
+spec/HairyCairoSpec/Refine Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Manhattan MathAddress MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathBoolean MathBounded MathBoundedArithmetic MathCast MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient
 spec/HairyCairoSpec/Refine Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -25,14 +25,14 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
-spec/HairyCairoSpec/Source Addition Closed Contract Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
+spec/HairyCairoSpec/Source Addition Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenMachine TokenTrace
 checker/HairyCairoChecker/Gas Solve
-checker/HairyCairoChecker/Math Align Array Boolean Bounded BoundedArithmetic Cast Coverage CursorOrigin CursorSignature CursorUse Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement PairConstant Redeposit ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
+checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Redeposit ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths
@@ -41,7 +41,7 @@ checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan Second
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun EntryRuns Area Manhattan OutcomeRun OutcomeSteps Semantic SignedMix TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Obligations Shape Sierra Simulation
-checker/HairyCairoChecker/Source AddTranslation CallerLaw CompiledAdd CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees Invocations Leaf Metered ProgramProof ScalarPrograms SplitLaw Translation Validator
+checker/HairyCairoChecker/Source AddTranslation CallerLaw CompiledAdd CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

@@ -99,6 +99,14 @@ WORD_BRIDGE = BRIDGE.with_name("MathWordWitness.lean")
 WORD_CHECK = CHECK.with_name("WordWitness.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
+NARROWING = MATH.with_name("Narrowing.lean")
+NARROW_SHARED = BRIDGE.with_name("MathNarrowing.lean")
+DOWNCAST_BRIDGE = BRIDGE.with_name("MathDowncast.lean")
+NARROW_SOURCE = CHECK.with_name("NarrowSource.lean")
+DOWNCAST_CHECK = CHECK.with_name("Downcast.lean")
+ADDRESS = MATH.with_name("Address.lean")
+ADDRESS_BRIDGE = BRIDGE.with_name("MathAddress.lean")
+ADDRESS_CHECK = CHECK.with_name("Address.lean")
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
@@ -126,6 +134,37 @@ MUTATIONS = [
      "i ≤ j ∧ Messages.owner u.p i = Messages.owner u.p j ∧\n    (Pass"),
     (CURSOR_CHECK, "complete", "Origin.FromEntry (scope receipt q) receipt.site.index q.input",
      "Origin.FromEntry (scope receipt q) receipt.site.index q.output"),
+    (NARROW_SHARED, "selector", "f = 0 ↔ limit ≤ x", "f = 0 ↔ limit < x"),
+    (DOWNCAST_BRIDGE, "flag", "mem s.ap = some f", "mem (s.ap+1) = some f"),
+    (ADDRESS_BRIDGE, "flag", "mem (s.ap+4) = some f", "mem (s.ap+3) = some f"),
+    (ADDRESS, "embed_iff", "if x < limit then some x", "if x ≤ limit then some x"),
+    (ADDRESS, "bounded", "b < bound % top ∧ v = a * (bound / top) + b ∧",
+     "b ≤ bound % top ∧ v = a * (bound / top) + b ∧"),
+    (ADDRESS, "determined", "arm = 1 ∧ limit ≤ x", "arm = 0 ∧ limit ≤ x"),
+    (ADDRESS, "exists_split", "top, v - top * (bound / top)", "top, v - top * (bound / top) + 1"),
+    (ADDRESS_BRIDGE, "build", "choice.failure 28], 3, some", "choice.failure 29], 3, some"),
+    (ADDRESS_BRIDGE, "split_read", "mem (p.val+1) = some lo", "mem (p.val+2) = some lo"),
+    (ADDRESS_BRIDGE, "observation", "x.val) [a.val,b.val,c.val]", "x.val) [b.val,a.val,c.val]"),
+    (ADDRESS_BRIDGE, "realized", "lo + d, 0, v] [hi, lo, lo + d]", "lo + d, 1, v] [hi, lo, lo + d]"),
+    (ADDRESS_BRIDGE, "realized", "lo + d, 1] [hi, lo, lo + d]", "lo + d, 1] [lo, hi, lo + d]"),
+    (ADDRESS_BRIDGE, "projected", ".literal n => [.imm n]", ".literal n => [.imm (n+1)]"),
+    (ADDRESS_CHECK, "checkedCast", "if x < limit then [rc,k.addr]", "if x < limit then [rc,k.field]"),
+    (ADDRESS_CHECK, "checkedProjection", "id = k.addr ∧ out = k.field", "id = k.field ∧ out = k.addr"),
+    (LOCAL_REPORT, "address_at", 'if (Address.family d.generic).isSome then address',
+     'if d.generic = "storage_address_to_felt252" then address'),
+    (NARROWING, "forced", "else x - dst", "else x - dst + 1"),
+    (NARROWING, "forced", "range : y < 2^128", "range : y ≤ 2^128"),
+    (NARROWING, "forced", "b = 1 ∧ x = y + dst", "b = 0 ∧ x = y + dst"),
+    (NARROW_SHARED, "answer_eq", "fromField limit p x uses uses", "fromField limit p x uses (uses + 1)"),
+    (DOWNCAST_BRIDGE, "build", "⟨a.code 17, [a.success", "⟨a.code 18, [a.success"),
+    (DOWNCAST_BRIDGE, "observation", "mem p.val = some y", "mem (p.val+1) = some y"),
+    (DOWNCAST_BRIDGE, "realized", "realize [1, x + k] [x + k]", "realize [0, x + k] [x + k]"),
+    (DOWNCAST_BRIDGE, "realized", "realize [0,y] [y]", "realize [0,y] [0]"),
+    (NARROW_SOURCE, "included", "b.target.getD (i+1) == j", "b.target.getD (i+1) == j+1"),
+    (NARROW_SOURCE, "verified", "prev.all fun e =>", "prev.any fun e =>"),
+    (DOWNCAST_CHECK, "complete", "checks = [word (2^k.output) x]", "checks = [x]"),
+    (LOCAL_REPORT, "downcast_at", 'if d.generic = "downcast" then narrowing',
+     'if d.generic = "upcast" then narrowing'),
     (CURSOR, "offset", "-32768 ≤ i ∧ i < 32768", "-32768 ≤ i ∧ i ≤ 32768"),
     (CURSOR, "address", "(i ≤ -3 ∨ 0 ≤ i)", "(i ≤ -1 ∨ 0 ≤ i)"),
     (CURSOR, "materialize", "base + delta < 2^64", "base + delta ≤ 2^64"),
@@ -797,7 +836,7 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT, GAS_READ):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT, GAS_READ, NARROWING, ADDRESS):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     if dependencies(files[CURSOR]) != dependencies("import HairyCairoSpec.Math.Store\n"):
@@ -812,7 +851,8 @@ def main():
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
                            (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE),
                            (FRAME, FRAME_BRIDGE), (ARRAY, ARRAY_BRIDGE), (LOCAL_MODEL, LOCAL_BRIDGE),
-                           (LOCAL_BOX, LOCAL_BOX_BRIDGE), (REDEPOSIT, REFUND_BRIDGE), (GAS_READ, READ_BRIDGE)):
+                           (LOCAL_BOX, LOCAL_BOX_BRIDGE), (REDEPOSIT, REFUND_BRIDGE), (GAS_READ, READ_BRIDGE),
+                           (NARROWING, NARROW_SHARED), (ADDRESS, ADDRESS_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

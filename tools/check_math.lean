@@ -1817,6 +1817,177 @@ private def group := Lean.Json.mkObj [
 
 end GasReadRows
 
+namespace DowncastRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.Downcast MathDowncast
+open HairyCairoSpec.Math.Narrowing
+
+private def names := ["downcast"]
+
+private def arg (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
+
+private def decl : V1.Decl := ⟨"downcast",[arg 1,arg 2]⟩
+
+private def fixture : V1.Sierra :=
+  { types := [(0, ⟨"RangeCheck",[]⟩), (1, ⟨"u128",[]⟩), (2, ⟨"u8",[]⟩)],
+    sizes := [0,1,2].map fun n => (n,⟨1,true⟩)
+    declared := [(0,[true,false,false,false]),(1,[true,true,true,false]),(2,[true,true,true,false])],
+    libfuncs := [(0,decl)], funcs := [], stmts := #[] }
+
+private def k : Signature := ⟨0,1,2,128,8⟩
+
+private def Supported (d : V1.Decl) : Prop :=
+  Declared fixture d k ∧
+    (∀ ctx, fixture.implFor d ctx = some k.op) ∧
+    (∀ l, k.op.build 17 (refs l) = some (compiled l 256)) ∧
+    (∀ l p x, x.val < 2^128 → MathNarrowing.AllExits (compiled l 256) (refs l)
+      (downcast (2^128) 256) 256 1 (columns 256) p x) ∧
+    (∀ l x, x.val < 2^128 → MathNarrowing.Realized (compiled l 256) (refs l)
+      (downcast (2^128) 256) 256 1 (columns 256) x) ∧
+    ∀ p d' ctx atSite (b : LocalStore.Bound p atSite) row q l, (d' : V1.Decl).generic = d.generic →
+      Placed b d' ctx row q l →
+      NarrowSite.Inputs (NarrowSite.context b (producers p)) b.site.index row q.rc q.src →
+      Evidence p d' ctx b row q l
+
+private def proved : {d // Supported d} :=
+  ⟨decl, by decide +kernel, fun _ => rfl, fun l => build l 256,
+    fun l p _ => allExits l (by decide) p,
+    fun l _ => realized l (by decide), fun _ _ _ _ _ _ _ _ _ => complete⟩
+
+private def accepts (x b cell : Nat) (result : List Value) (ids : List Nat)
+    (rules := "hc-math/downcast/v1") (args := [0,1]) : Bool :=
+  Downcast.check rules k 7 x args ⟨b,result⟩ ids [cell]
+
+#guard (signature fixture decl).isSome
+#guard (signature fixture ⟨"downcast",[arg 1,arg 1]⟩).isNone
+#guard (signature fixture ⟨"downcast",[arg 2,arg 1]⟩).isNone
+#guard (signature fixture ⟨"downcast",[arg 1,arg 2,arg 2]⟩).isNone
+#guard (signature {fixture with types := (3,⟨"u8",[]⟩)::fixture.types} decl).isNone
+#guard (signature {fixture with declared := fixture.declared.tail} decl).isNone
+#guard (signature {fixture with types := fixture.types.set 2 (2,⟨"i8",[]⟩)} decl).isNone
+#guard accepts 0 0 (2^128-256) [[8],[0]] [0,2]
+#guard accepts 255 0 (2^128-1) [[8],[255]] [0,2]
+#guard accepts 256 1 0 [[8]] [0]
+#guard accepts (2^128-1) 1 (2^128-257) [[8]] [0]
+#guard !accepts (2^128) 1 (2^128-256) [[8]] [0]
+#guard !accepts (PRIME+255) 0 (2^128-1) [[8],[255]] [0,2]
+#guard !accepts 255 1 (2^128-1) [[8]] [0]
+#guard !accepts 256 0 0 [[8],[0]] [0,2]
+#guard !accepts 256 1 1 [[8]] [0]
+#guard !accepts 255 0 (2^128-1) [[7],[255]] [0,2]
+#guard !accepts 255 0 (2^128-1) [[8],[255]] [0,1]
+#guard !accepts 255 0 (2^128-1) [[8],[255]] [0,2] (args := [0,2])
+#guard !accepts 256 1 0 [[8]] [0] (rules := "hc-math/downcast/v0")
+
+private def witnessed := [proved.val.generic]
+
+#guard HairyCairoSpec.Math.Narrowing.version == "hc-math/downcast/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Narrowing.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end DowncastRows
+
+namespace AddressRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.Address HairyCairoSpec.Math.Address MathAddress
+
+private def names := ["contract_address_try_from_felt252","class_hash_try_from_felt252",
+  "contract_address_to_felt252","class_hash_to_felt252"]
+
+private def fixture : V1.Sierra :=
+  { types := [(0,⟨"RangeCheck",[]⟩), (1,⟨"felt252",[]⟩),
+      (2,⟨"ContractAddress",[]⟩), (3,⟨"ClassHash",[]⟩)],
+    sizes := [0,1,2,3].map fun n => (n,⟨1,true⟩)
+    declared := (0,[true,false,false,false]) :: [1,2,3].map fun n => (n,[true,true,true,false])
+    libfuncs := [], funcs := [], stmts := #[] }
+
+private def ca : Signature := ⟨.contract,2,1⟩
+private def ch : Signature := ⟨.classHash,3,1⟩
+
+private def Cast (k : Signature) (d : V1.Decl) : Prop :=
+  Declared fixture k ∧ producers fixture k d = some (NarrowSite.role (.wideInterval limit) 0 1 k.addr) ∧
+    (∀ ctx, fixture.implFor d ctx = some (.wideInterval limit)) ∧
+    (Impl.wideInterval limit).build 28 refs = some compiled ∧ CheckedCast k 0
+
+private def Project (k : Signature) (d : V1.Decl) : Prop :=
+  Declared fixture k ∧ d.generic = k.kind.stem ++ "_to_felt252" ∧ d.args = [] ∧
+    (∀ ctx, fixture.implFor d ctx = some .passthrough) ∧
+    (∀ l, Impl.passthrough.build 0 [l.ref] = some (projection l)) ∧
+    CheckedProjection k .parameter ∧
+    ∀ n, n < limit → CheckedProjection k (.literal n)
+
+private def checked (k : Signature) (h : Declared fixture k)
+    (parse : producers fixture k ⟨k.kind.stem ++ "_try_from_felt252",[]⟩ =
+      some (NarrowSite.role (.wideInterval limit) 0 1 k.addr)) : {d // Cast k d} :=
+  ⟨⟨k.kind.stem ++ "_try_from_felt252",[]⟩, h, parse, by
+    intro ctx
+    cases k with
+    | mk kind _ _ => cases kind <;> rfl,
+    build, checkedCast k 0⟩
+
+private def projected (k : Signature) (h : Declared fixture k) : {d // Project k d} :=
+  ⟨⟨k.kind.stem ++ "_to_felt252",[]⟩, h, rfl, rfl, by
+    intro ctx
+    cases k with
+    | mk kind _ _ => cases kind <;> rfl,
+    fun _ => rfl, checkedProjection k ⟨0,by decide⟩,
+    fun n h => checkedProjection k ⟨n,h,rfl⟩⟩
+
+private def witnessed :=
+  [(checked ca (by decide +kernel) (by decide +kernel)).val.generic,
+   (checked ch (by decide +kernel) (by decide +kernel)).val.generic,
+   (projected ca (by decide +kernel)).val.generic,
+   (projected ch (by decide +kernel)).val.generic]
+
+private def sample (x b : Nat) (cells : List Nat) : Bool :=
+  let a : Answer := ⟨b, if b = 0 then [[10],[Felt.ofNat' x]] else [[10]]⟩
+  checkCast "hc-math/address/v1" ca 0 7 x [0,1] a (if b = 0 then [0,2] else [0]) cells
+
+private def q : Nat := 17 * 2^64
+private def m : Nat := 2^128 - 1
+
+#guard !decide (Declared fixture {ca with addr := 3})
+#guard !decide (Declared fixture {ch with addr := 2})
+#guard (producers fixture ca ⟨"class_hash_try_from_felt252",[]⟩).isNone
+#guard (producers fixture ch ⟨"contract_address_try_from_felt252",[]⟩).isNone
+#guard (producers fixture ca ⟨"contract_address_try_from_felt252",[.null]⟩).isNone
+#guard sample 0 0 [0,0,2^128 - 2^123]
+#guard sample (2^251-1) 0 [m,2^123-1,m]
+#guard sample (2^251) 1 [0,0,m-q]
+#guard sample (PRIME-1) 1 [m,q,m]
+-- Two legal decompositions for the same rejected value.
+#guard sample (2^251+q) 1 [0,q,m]
+#guard sample (2^251+q) 1 [1,0,m-q]
+#guard !sample (2^251+q) 1 [1,0,m]
+#guard !sample (2^251+q) 1 [1,q,m]
+#guard !sample (2^251+q) 1 [0,q]
+#guard !sample (2^251-1) 1 [0,0,m-q]
+#guard !sample (2^251) 0 [m,2^123,2^128]
+#guard !sample PRIME 1 [m,q+1,2^128]
+#guard !sample PRIME 0 [0,0,2^128-2^123]
+#guard !checkCast "hc-math/address/v1" ca 0 7 0 [0,1] ⟨0,[[10],[0]]⟩ [0,3] [0,0,2^128-2^123]
+#guard !checkCast "hc-math/address/v1" ca 0 7 0 [0,1] ⟨0,[[8],[0]]⟩ [0,2] [0,0,2^128-2^123]
+#guard checkProjection "hc-math/address/v1" ca .parameter 0 2 ⟨0,[[0]]⟩ 1
+#guard checkProjection "hc-math/address/v1" ch (.literal 9) 9 3 ⟨0,[[9]]⟩ 1
+#guard !checkProjection "hc-math/address/v1" ca .parameter 0 3 ⟨0,[[0]]⟩ 1
+#guard !checkProjection "hc-math/address/v1" ch (.literal 9) 8 3 ⟨0,[[8]]⟩ 1
+#guard !checkProjection "hc-math/address/v1" ca .parameter (2^251) 2 ⟨0,[[Felt.ofNat' (2^251)]]⟩ 1
+#guard !checkProjection "hc-math/address/v0" ch (.literal 9) 9 3 ⟨0,[[9]]⟩ 1
+#guard HairyCairoSpec.Math.Address.version == "hc-math/address/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Address.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end AddressRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1836,7 +2007,7 @@ private def exportInventory : IO Unit := do
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
-        LocalStoreRows.group, RedepositRows.group, GasReadRows.group]),
+        LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
