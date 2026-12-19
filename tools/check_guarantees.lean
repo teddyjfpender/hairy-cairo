@@ -1,9 +1,9 @@
-import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Source.SplitLaw
 
 /-! Execute the pinned four-word split, including a decomposition that satisfies
 the instruction equations but fails the range-check builtin. -/
 
-open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoChecker.V1
+open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoChecker.V1 HairyCairoChecker.Source
 
 -- The signed field representation is exact on the whole declared interval.
 open HairyCairoSpec.Refine.TypedFlow in
@@ -110,6 +110,21 @@ def main (args : List String) : IO Unit := do
   let .ok c := Casm.parse (← load s!"{dir}/program.casm.json") | throw (IO.userError "bad CASM")
   let .ok t := Cert.parse (← load cert) | throw (IO.userError "bad certificate")
   let [test, split, entry] := p.funcs | throw (IO.userError "expected three functions")
+  let report ← IO.ofExcept (Automatic.check p c t {})
+  require (CompiledSplit.ValidLayout p c t {} report split) "unexpected split layout"
+  for f in [test, entry] do
+    require (!CompiledSplit.ValidLayout p c t {} report f) "accepted a different entry"
+  let changed := {c with bytecode := c.bytecode.set! 7 (c.bytecode[7]! + 1)}
+  require (!CompiledSplit.ValidLayout p changed t {} report split) "accepted changed split code"
+  for n in [0, 1, 2^32-1, 2^32, 2^64, 2^96, 0x0123456789abcdef0011223344556677, 2^128-1] do
+    if h : n < 2^128 then
+      let x : Fin (2^128) := ⟨n, h⟩
+      let img := CompiledSplit.image c x
+      let out ← IO.ofExcept (Automatic.checkRun p c t {} split img 20 (CompiledSplit.inputs x))
+      require (out == [[90]] && img.size == 90 &&
+        SplitLaw.readCells (Automatic.memoryAt img) 82 == some (SplitLaw.cells n))
+        "incorrect constructed split or range cells"
+    else throw (IO.userError "invalid test word")
   let k := Felt.ofNat' (2^32)
   replay p c t split 0 0 0 0 true
   replay p c t split 0 1 0 0 true

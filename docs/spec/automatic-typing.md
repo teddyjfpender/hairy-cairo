@@ -402,9 +402,19 @@ evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
+For the exact 63-word `bounded_guarantees` image, [CompiledSplit](../../checker/HairyCairoChecker/Source/CompiledSplit.lean)
+constructs a 21-step execution through RET for **every** `u128` input,
+including all four guarantee verifiers. [SplitLaw](../../checker/HairyCairoChecker/Source/SplitLaw.lean)
+also quantifies over arbitrary returning executions under the checked layout
+and `Automatic.Run` premises. It identifies the eight physical range cells
+as the four little-endian limbs, each followed by that limb plus
+`2^128 - 2^32`, and proves the pointer advances by eight.
+This argument is independent of the choice of hint outputs.
+
 The [guarantee controls](../../tools/check_guarantees.lean) check all eleven
-inputs to `zero_test`, four concrete splits and the closed caller's Sierra
-return on each profile. A separate image decomposes `2^32` with low limb
+inputs to `zero_test`, concrete split images, the physical range cells
+and the closed caller's Sierra return on each profile.
+A separate image decomposes `2^32` with low limb
 `2^32` and three zero limbs. All 21 CPU steps through RET succeed.
 The adjusted low limb equals `2^128`, so the physical range check fails
 and the witness must be refused. Other changes exercise aliasing, skipped

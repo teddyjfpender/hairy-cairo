@@ -25,6 +25,8 @@ READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
+SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
+LAW = TRANSLATION.with_name("SplitLaw.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -63,6 +65,8 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     MIX: "",
+    SPLIT: "",
+    LAW: "",
     GUARANTEES: """
 open GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -108,6 +112,21 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (LAW, "limbs_iff", "n / 2^64 % 2^32", "n / 2^63 % 2^32"),
+    (LAW, "verified", "[a, a + (2^128 - 2^32)]", "[a + (2^128 - 2^32), a]"),
+    (LAW, "verified", "[a, a + (2^128 - 2^32)]", "[a, a + (2^128 - 2^32 + 1)]"),
+    (LAW, "verified", "(List.range 8).mapM", "(List.range 7).mapM"),
+    (LAW, "pair", "ranges : RcValid mem rc 8) (qs", "ranges : RcValid mem rc 7) (qs"),
+    (LAW, "body_image", "pointer (.imm 8)", "pointer (.imm 9)"),
+    (LAW, "first_image", "pointer (2*j+1)", "pointer (2*j)"),
+    (LAW, "runs", "mem t = some [rc + 8]", "mem t = some [rc + 7]"),
+    (LAW, "runs", "Run mem 20 s t", "Run mem 19 s t"),
+    (LAW, "runs", "t.pc = s.pc + 29", "t.pc = s.pc + 30"),
+    (SPLIT, "packed_eq", "x.val / 2^(32*j)", "x.val / 2^(31*j)"),
+    (SPLIT, "unpack", "290341444919459839, 3,", "290341444919459839, 4,"),
+    (SPLIT, "trace", "z.d + bias, 90]", "z.d + bias, 89]"),
+    (SPLIT, "ret", "[82, z.packed, 82, 82,", "[82, z.packed, 82, 83,"),
+    (SPLIT, "range_cells", "fun a : Fin 90", "fun a : Fin 89"),
     (GUARANTEES, "signed_iff", "(i.val : Int) - 5", "(i.val : Int) - 6"),
     (GUARANTEES, "caller", "if x = 0 then 1000", "if x = 0 then 999"),
     (GUARANTEES, "caller", "def sample : Word := 0x0123456789abcdef0011223344556677",
@@ -184,7 +203,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"signed_iff", "caller", "digits_iff", "fits",
+PROOFS = {"limbs_iff", "verified", "pair", "body_image", "first_image", "runs", "packed_eq",
+          "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",
           "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
           "eval_eq", "caller_inputs", "literal_normal", "quotient_iff", "unit", "meaning_eq", "body", "trace",
