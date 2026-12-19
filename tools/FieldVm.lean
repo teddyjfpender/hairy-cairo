@@ -9,7 +9,8 @@ appended after the intact program. Both paths include the final return.
 namespace FieldVm
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
-open HairyCairoChecker HairyCairoChecker.V1 CompiledField FieldControls
+open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.Source
+open CompiledField FieldControls FieldTranslation
 
 private abbrev Check := Except String
 

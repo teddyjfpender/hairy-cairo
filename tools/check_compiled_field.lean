@@ -9,18 +9,7 @@ open Lean (Json)
 
 open HairyCairoChecker.Source
 open ProgramProof
-open FieldControls HairyCairoSpec.Source
-
-private def paired {version : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {cert : Cert}
-    {md : Meta} (ref : Bound version bytes p c cert md)
-    {l s k : Json} {lh sh : String} {tr : LirSierra.Translation}
-    (h : LirSierra.check l s k lh sh = .ok tr) (d : V1.Casm) (t : Cert) (m : Meta) :
-    Except String {b : Bound version bytes tr.target d t m //
-      (∀ H, Preserves CompiledField.model (lowered tr d t m b.proof.r H) bytes b.proof.layout) ∧
-      Preserves (machine p c cert md ref.proof.r) (machine tr.target d t m b.proof.r)
-        ref.proof.layout b.proof.layout} := do
-  let b ← bindNative version bytes d t m h
-  return ⟨b, b.lowered h, ref.compatible b⟩
+open FieldControls FieldTranslation HairyCairoSpec.Source
 
 private def controls {version : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm}
     {cert : Cert} {md : Meta} (b : Bound version bytes p c cert md)
@@ -30,9 +19,9 @@ private def controls {version : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c
   return ⟨runs, refused, checked⟩
 
 private def check : ProgramRunner.Check := fun ref native vm => do
-  let bound ← IO.ofExcept (FieldControls.bind ref.version ref.bytes ref.program ref.code ref.cert ref.md)
+  let bound ← IO.ofExcept (FieldTranslation.bind ref.version ref.bytes ref.program ref.code ref.cert ref.md)
   let first ← controls bound ref.observation vm fun raw d t =>
-    (FieldControls.bind ref.version raw ref.program d t ref.md).map fun _ => ()
+    (FieldTranslation.bind ref.version raw ref.program d t ref.md).map fun _ => ()
   let some n := native | return (first, none)
   let ⟨b, _, _⟩ ← IO.ofExcept (paired bound n.replay n.code n.cert n.md)
   let second ← controls b ref.observation vm fun raw d t =>
@@ -44,8 +33,8 @@ run_cmd do
   for decl in [``CompiledField.literal_iff, ``CompiledField.literal_none, ``CompiledField.literal_division,
       ``CompiledField.quotient_iff, ``CompiledField.eval_eq, ``CompiledField.meaning_eq,
       ``CompiledField.Layout.execute, ``CompiledField.verify, ``CompiledField.Verified.execution,
-      ``CompiledField.Verified.total, ``CompiledField.Verified.all_runs, ``FieldControls.bind,
-      ``FieldControls.Bound.sierra, ``FieldControls.Bound.preserves, ``FieldControls.Bound.compatible,
+      ``CompiledField.Verified.total, ``CompiledField.Verified.all_runs, ``FieldTranslation.bind,
+      ``FieldTranslation.Bound.sierra, ``FieldTranslation.Bound.preserves, ``FieldTranslation.Bound.compatible,
       ``metered, ``FieldVm.check, ``bindNative, ``Bound.lowered, ``paired] do
     for ax in ← Lean.collectAxioms decl do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do

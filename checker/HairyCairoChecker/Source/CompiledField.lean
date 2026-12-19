@@ -10,7 +10,7 @@ The code has a single division constraint and no hints. The witness fixes
 every temporary, both tag and padding, and the complete nested call frame.
 -/
 
-namespace CompiledField
+namespace HairyCairoChecker.Source.CompiledField
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1
@@ -527,4 +527,4 @@ theorem Verified.total (v : Verified p c cert md) (w : Case) :
   rw [(v.all_runs w e.machine).1]
   rfl
 
-end CompiledField
+end HairyCairoChecker.Source.CompiledField

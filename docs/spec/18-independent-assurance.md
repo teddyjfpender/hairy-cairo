@@ -68,7 +68,7 @@ record those limits.
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
-| [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
+| [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Audited proof invoked by the coverage driver. One layout without hints, builtins or gas operations. |
 | [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
 | [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
@@ -217,7 +217,7 @@ The [source model](../../spec/HairyCairoSpec/Source/FieldMix.lean) admits
 one complete file. For any canonical field operands it computes
 `c = a * b + a - b`, divides by seven and evaluates `d * 7 - c + d`
 using natural-number residues. The closed caller supplies 1234567 and 89.
-The [machine proof](../../tools/CompiledField.lean) constructs the quotient
+The [machine proof](../../checker/HairyCairoChecker/Source/CompiledField.lean) constructs the quotient
 using a fixed reciprocal and proves that it is the **only** canonical
 solution of `7 * q = c (mod p)`. It then proves that the full source
 expression produces this value.
@@ -232,7 +232,7 @@ the exact division outcome when the literal qualifies. The Haskell
 implementation is covered by boundary tests and translation validation
 on this file. These theorems do not verify the Haskell implementation.
 
-The [binding check](../../tools/FieldControls.lean) requires the original
+The [binding check](../../checker/HairyCairoChecker/Source/FieldTranslation.lean) requires the original
 bytes, release, both functions, nominal return types, all 21 signed words
 and complete typed evidence for the same parsed artifacts.
 `Bound.sierra` rules out an ill-typed execution at either entry.
@@ -249,8 +249,8 @@ empty gas ledger. The return proof makes no claim about total transaction
 costs. The fixed model does not cover a general parser, heap operations,
 the panic branch or other machine layouts.
 
-`make assurance-coverage` elaborates the proofs in a fresh directory
-for each pin. It compiles the original file through the native Haskell
+`make assurance-coverage` builds the proof in the audited checker and
+elaborates the test driver in a fresh directory for each pin. It compiles the original file through the native Haskell
 frontend and Rust backend and supplies independent local costs for that
 Sierra. The native check requires verified metered LIR, no external
 proof scopes, and the same original bytes as the pinned pipeline.

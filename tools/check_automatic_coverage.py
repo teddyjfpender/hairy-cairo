@@ -220,7 +220,7 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
             return proc.stdout
 
         if case == "felt_arith":
-            modules = ("CompiledField", "FieldControls", "FieldVm")
+            modules = ("FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
         elif case == "bounded_guarantees":
             modules = ()
