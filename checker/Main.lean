@@ -376,7 +376,8 @@ private def checkExecution (sierra casm cert execution : String)
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
     (costs? : Option System.FilePath := none) (unmetered : Bool := false)
     (requireComplete : Bool := false) (receipt : Bool := false)
-    (compact : Bool := false) (arithmetic : Bool := false) (typed : Bool := false) :
+    (compact : Bool := false) (arithmetic : Bool := false) (typed : Bool := false)
+    (operations : Bool := false) :
     IO (Except String String) := do
   let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
@@ -387,6 +388,10 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
   let mj := metaFile.map Prod.snd
   let kj := costFile.map Prod.snd
   pure do
+    if operations then
+      checkVersion sj
+      unless requireComplete && receipt && !(compact || arithmetic || typed) do
+        throw "OBL-LF-REFINE: operation coverage requires complete stock mode and --json"
     if typed then
       checkVersion sj
       unless requireComplete && receipt && !(compact || arithmetic) do
@@ -432,6 +437,13 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless unmetered || (metaFile.isSome && costFile.isSome) do
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
+      if operations then
+        let rows := Math.Coverage.rows p c t md
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v1"),
+          ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
+          ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
+          ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
+          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if typed then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-typed/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
@@ -509,6 +521,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
+        | hc-check sierra-casm-math-report <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
@@ -586,6 +599,7 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest
     | "sierra-casm-typed" :: s :: c :: t :: rest
+    | "sierra-casm-math-report" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
@@ -600,8 +614,10 @@ def main (args : List String) : IO UInt32 := do
       let arithmetic := args.head? == some "sierra-casm-arithmetic"
       let compact := args.head? == some "sierra-casm-products"
       let typed := args.head? == some "sierra-casm-typed"
+      let operations := args.head? == some "sierra-casm-math-report"
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
-          (typed || compact || arithmetic || args.head? == some "sierra-casm-complete") receipt compact arithmetic typed with
+          (typed || operations || compact || arithmetic || args.head? == some "sierra-casm-complete")
+          receipt compact arithmetic typed operations with
       | .ok summary =>
         IO.println (if receipt then summary else s!"{t}: {summary}")
         return 0

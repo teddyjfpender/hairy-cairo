@@ -32,7 +32,7 @@ spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic Fal
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 checker/HairyCairoChecker/Gas Solve
-checker/HairyCairoChecker/Math Boolean Bounded Integer Literal
+checker/HairyCairoChecker/Math Boolean Bounded Coverage Integer Literal
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths

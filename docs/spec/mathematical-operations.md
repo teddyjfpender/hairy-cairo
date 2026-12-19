@@ -25,6 +25,36 @@ CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
 
+## Checking concrete invocations
+
+To measure a particular translation, run the following with its own
+metadata, local costs and registry certificate.
+
+```sh
+hc-check sierra-casm-math-report program.sierra.json program.casm.json cert.json \
+  --meta meta.json --costs costs.json --json
+```
+
+This command requires complete kernel acceptance and returns a **diagnostic
+report**. A successful command can report gaps. Every statement has a row
+at its original index. A return has a null row. Each invocation carries
+the libfunc ID, generic name and either a rules version or null. A null
+version means no proof was found for that specialization. The report
+includes the backend receipt and sets `production` to false.
+
+[Coverage.supported](../../checker/HairyCairoChecker/Math/Coverage.lean)
+binds each positive row to the exact declaration, generic parameters and
+statement context used by the builder. The proof requires a nonempty input
+domain and standalone execution for each admissible input in the rule's
+layout. When `every_invocation` is true, `all_supported` supplies that
+evidence at every invocation, including unexecuted branches. Whole-program
+typing, frame composition and end-to-end execution remain separate checks.
+
+The [controls](../../tools/check_operation_coverage.lean) keep a second
+invocation after a return, vary token endpoints under the same generic
+name and reject out-of-range literals and field-zero divisors. Unknown
+declarations and a missing producer proof count as gaps.
+
 ## Unsigned arithmetic laws
 
 [Unsigned.lean](../../spec/HairyCairoSpec/Math/Unsigned.lean) has no imports.

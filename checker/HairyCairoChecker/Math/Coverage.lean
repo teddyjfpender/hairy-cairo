@@ -1,0 +1,199 @@
+import HairyCairoChecker.Math.Boolean
+import HairyCairoChecker.Math.Bounded
+import HairyCairoChecker.Math.Literal
+
+/-! # Mathematical coverage of concrete Sierra invocations
+
+An operation name is insufficient. Resolve the declaration with all its
+generic arguments in this program and the builder's actual statement
+context. Retain an inhabited domain and a proof of standalone execution for
+the resolved specialization. Composition of local frames is a separate goal.
+-/
+
+namespace HairyCairoChecker.Math.Coverage
+
+open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Casm
+open HairyCairoSpec.Refine hiding Value
+open HairyCairoChecker.V1
+
+variable {p : V1.Sierra} {d : V1.Decl} {ctx : ImplCtx}
+
+/-- A versioned rule supports this exact declaration. The execution proof
+is for the standalone frame of the operation. -/
+inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : String → Prop
+  /-- Integers and field operations, including signed immediate operands. -/
+  | integer (k : Integer.Primitive) (selected : Integer.resolve program decl context = some k)
+      (inhabited : ∃ xs, Integer.Domain k xs ∧ Integer.Placed k xs)
+      (total : ∀ xs, Integer.Domain k xs → Integer.Placed k xs →
+        ∃ a, Integer.check k.rules program decl context xs a ∧ Integer.Realized k xs a) :
+      Evidence program decl context k.rules
+  /-- A literal is a zero-argument, zero-step deferred reference. -/
+  | literal (n : Int) (checked : Literal.predict program context decl [] = some (Literal.answer n))
+      (execution : ∃ c mem, (Impl.const n).build 1000 [] = some c ∧
+        c.Setting (felt252Const n) [] mem LocalWitness.plain [] ∧
+        RunIn mem (InRange 0 c.size) 0 LocalWitness.plain LocalWitness.plain ∧
+        ¬ InRange 0 c.size LocalWitness.plain.pc ∧
+        c.Outcome (felt252Const n) mem LocalWitness.plain LocalWitness.plain 0 []
+          (Literal.answer n).branch (Literal.answer n).outputs) :
+      Evidence program decl context Literal.version
+  /-- Every input of the nominal Boolean operation. -/
+  | boolean (k : HairyCairoSpec.Math.Boolean.Op) (n : Nat)
+      (selected : Boolean.resolve program decl context = some (k,n))
+      (total : ∀ x y, Boolean.check HairyCairoSpec.Math.Boolean.version program decl context
+        (MathBoolean.inputs k x y) (MathBoolean.answer k x y) ∧
+          Boolean.Realized k (MathBoolean.inputs k x y) (MathBoolean.answer k x y)) :
+      Evidence program decl context HairyCairoSpec.Math.Boolean.version
+  /-- Closed intervals, with the exact token bounds for verification. -/
+  | bounded (k : HairyCairoSpec.Math.Bounded.Op) (selected : Bounded.Declared program decl k)
+      (inhabited : ∃ z, HairyCairoSpec.Math.Bounded.Admits k z)
+      (total : ∀ z, HairyCairoSpec.Math.Bounded.Admits k z → ∀ rc,
+        program.implFor decl context = some (Bounded.impl k) ∧
+        Bounded.check HairyCairoSpec.Math.Bounded.version program decl context
+          (MathBounded.inputs k rc z) (MathBounded.answer k rc z) ∧ Bounded.Realized k z) :
+      Evidence program decl context HairyCairoSpec.Math.Bounded.version
+
+private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
+    (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
+    ∃ a, Integer.check k.rules p d ctx xs a ∧ Integer.Realized k xs a := by
+  obtain ⟨e, he⟩ := Integer.total dom
+  have checked : Integer.check k.rules p d ctx xs e.answer := by
+    unfold Integer.check
+    rw [decide_eq_true_iff]
+    simp [Integer.expected, selected, Integer.predict, he]
+  exact ⟨_, checked, Integer.check_realized checked selected placed⟩
+
+private def integer (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Integer.resolve p d ctx with
+  | some (.immediate op n) =>
+    if legal : op = .div → MathField.constant n ≠ 0 then
+      some ⟨_, .integer _ h ⟨[[0]], .immediate legal, by intro he; contradiction⟩ (integer_total h)⟩
+    else none
+  | some k =>
+    if hk : k ∈ Integer.inventory then
+      some ⟨_, .integer k h (Integer.frame_inhabited hk) (integer_total h)⟩
+    else none
+  | none => none
+
+private def literal (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Literal.predict p ctx d [] with
+  | none => none
+  | some a => some ⟨_, by
+    obtain ⟨_, _, _, n, _, _, _, _, rfl⟩ := Literal.binding h
+    exact .literal n h (Literal.realized n)⟩
+
+private def boolean (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Boolean.resolve p d ctx with
+  | none => none
+  | some (k,n) => some ⟨_, .boolean k n h (by
+    obtain ⟨rfl, nominal, sig⟩ := Boolean.resolve_iff.mp h
+    exact Boolean.complete ctx nominal sig)⟩
+
+private def bounded (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Bounded.resolve p d ctx with
+  | none => none
+  | some k =>
+    let hd := Bounded.resolve_iff.mp h
+    some ⟨_, .bounded k hd ⟨k.lo, Int.le_refl _, hd.2.2.1.2.1⟩
+      (fun _ hz => Bounded.complete ctx hd hz)⟩
+
+/-- Select by exact declaration and statement context, with no default
+rule for unknown specializations or an alias of a supported builder. -/
+def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx
+
+/-- Keep the original position and libfunc ID, including unsupported invocations. -/
+inductive Row where
+  /-- No primitive occurs at a return. -/
+  | returned
+  /-- No declaration at the referenced position. -/
+  | invalid
+  /-- A missing rules version is an uncovered specialization. -/
+  | invoked (id : Nat) (generic : String) (rules : Option String)
+
+private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) (i : Nat) : Row :=
+  match p.stmts[i]? with
+  | some (.ret _) => .returned
+  | some (.invoke lf _ _) =>
+    match p.libfuncs.lookup lf with
+    | none => .invalid
+    | some d => .invoked lf d.generic ((classify p d (implCtx m c t i)).map Subtype.val)
+  | none => .invalid
+
+/-- Report exactly one row per statement, including those not reached on a sample trace. -/
+def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) : List Row :=
+  (List.range p.stmts.size).map (atIndex p c t m)
+
+variable {p : V1.Sierra} {c : V1.Casm} {t : Cert} {m : Meta} {i : Nat}
+
+theorem length : (rows p c t m).length = p.stmts.size := by simp [rows]
+
+private theorem row_at (hi : i < p.stmts.size) :
+    (rows p c t m)[i]? = some (atIndex p c t m i) := by
+  simp [rows, hi]
+
+/-- A published rules version proves support for the exact invocation at
+this index, under the builder's own metadata, code and certificate context. -/
+theorem supported {lf : Nat} {name rules : String}
+    (h : (rows p c t m)[i]? = some (.invoked lf name (some rules))) :
+    ∃ args brs d, p.stmts[i]? = some (.invoke lf args brs) ∧
+      p.libfuncs.lookup lf = some d ∧ d.generic = name ∧ Evidence p d (implCtx m c t i) rules := by
+  have hi := List.getElem?_eq_some_iff.mp h |>.choose
+  rw [length] at hi
+  rw [row_at hi] at h
+  simp only [Option.some.injEq, atIndex] at h
+  split at h <;> try contradiction
+  next id args brs step =>
+    split at h <;> try contradiction
+    next d decl =>
+      obtain ⟨rfl, rfl, ver⟩ := Row.invoked.inj h
+      obtain ⟨proof, _, rfl⟩ := Option.map_eq_some_iff.mp ver
+      exact ⟨args, brs, d, step, decl, rfl, proof.property⟩
+
+/-- A missing instance cannot be hidden by treating an invocation as a return. -/
+theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
+    (rows p c t m)[i]? ≠ some .returned := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  rw [row_at hi]
+  simp only [atIndex, inv]
+  split <;> simp
+
+/-- Fail closed on a missing declaration or a missing specialization. -/
+def Row.covered : Row → Bool
+  | .returned | .invoked _ _ (some _) => true
+  | _ => false
+
+/-- Checking every row discharges every invocation, without restricting
+the claim to the paths taken by a runner. -/
+theorem all_supported (checked : (rows p c t m).all Row.covered = true)
+    {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
+    ∃ d rules, p.libfuncs.lookup lf = some d ∧ Evidence p d (implCtx m c t i) rules := by
+  have hi : i < (rows p c t m).length := by
+    rw [length]
+    exact (Array.getElem?_eq_some_iff.mp inv).choose
+  have ok := List.all_eq_true.mp checked _ (List.getElem_mem hi)
+  have atRow := List.getElem?_eq_getElem hi
+  generalize (rows p c t m)[i] = r at ok atRow
+  cases r with
+  | returned => exact False.elim (returned inv atRow)
+  | invalid => contradiction
+  | invoked _ _ ver =>
+    cases ver with
+    | none => contradiction
+    | some v =>
+      obtain ⟨_, _, d, step, decl, _, evidence⟩ := supported atRow
+      rw [inv] at step
+      cases step
+      exact ⟨d, v, decl, evidence⟩
+
+/-- A null row is a return. A null rule on an invocation is a gap. -/
+def Row.json : Row → Lean.Json
+  | .returned => .null
+  | .invalid => .str "invalid"
+  | .invoked id name ver => .arr #[.num id, .str name, Lean.toJson ver]
+
+end HairyCairoChecker.Math.Coverage
