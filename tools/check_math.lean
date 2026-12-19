@@ -1,11 +1,12 @@
 import HairyCairoChecker.Math.Integer
+import HairyCairoChecker.SierraCasm.AutomaticRegistry
 
-/-! Standalone controls. Run from checker/ after building HairyCairoChecker.Math.Integer.
+/-! Standalone controls. Run from checker/ after building the checker.
 Only the Sierra input declarations are read from the corpus. No expected output
 or compiler arithmetic implementation is used to construct the controls. -/
 
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Math.Unsigned
-open HairyCairoSpec.Refine.MathUnsigned
+open HairyCairoSpec.Refine.MathUnsigned HairyCairoSpec.Refine.TypedFlow
 open HairyCairoChecker HairyCairoChecker.Math.Integer
 
 private def failure (message : String) : IO.Error :=
@@ -42,7 +43,7 @@ private def signedIDs : List String :=
    "i8_overflowing_sub_impl", "i16_overflowing_sub_impl", "i32_overflowing_sub_impl",
    "i64_overflowing_sub_impl", "i128_overflowing_sub_impl"]
 
-private def fieldIDs := ["felt252_add", "felt252_sub", "felt252_mul"]
+private def fieldIDs := ["felt252_add", "felt252_sub", "felt252_mul", "felt252_div", "felt252_is_zero"]
 private def fieldVersion := HairyCairoSpec.Math.Field.version
 private def signedVersion := HairyCairoSpec.Math.Signed.version
 
@@ -68,7 +69,7 @@ private def witnessed (rules : String) :=
 #guard (witnessed signedVersion).mergeSort == signedIDs.mergeSort
 #guard fieldVersion == "hc-math/felt252/v1"
 #guard (witnessed fieldVersion).mergeSort == fieldIDs.mergeSort
-#guard evidence.length == 81
+#guard evidence.length == 83
 
 -- All canonical pairs satisfy the exact checker and full standalone
 -- outcome at the independently predicted residue, with no width premise.
@@ -85,6 +86,34 @@ example (program : V1.Sierra) (context : V1.ImplCtx)
     simp [check, expected, selected, fieldVersion, Primitive.rules, predict, evaluate]
   exact ⟨accepted, check_realized accepted selected (by intro h; cases h)⟩
 
+-- Every well-typed division has a checked standalone VM run. The
+-- illegal 0/0 case would satisfy a raw multiplication constraint.
+example (program : V1.Sierra) (context : V1.ImplCtx) (x y : Felt) (nz : y ≠ 0) :
+    let a : Answer := ⟨0, [[HairyCairoSpec.Refine.MathField.quotient x y]]⟩
+    check fieldVersion program ⟨"felt252_div", []⟩ context [[x], [y]] a = true ∧
+      Realized .fieldDiv [[x], [y]] a := by
+  have member : Primitive.fieldDiv ∈ inventory := by decide
+  have selected := resolve_of_mem program context member
+  have accepted : check fieldVersion program ⟨Primitive.fieldDiv.name, []⟩ context
+      [[x], [y]] ⟨0, [[HairyCairoSpec.Refine.MathField.quotient x y]]⟩ = true := by
+    simp [check, expected, selected, fieldVersion, Primitive.rules, predict, evaluate, nz]
+  exact ⟨accepted, check_realized accepted selected (by intro h; cases h)⟩
+
+-- Independent arithmetic and the checker agree on every candidate,
+-- including every proposal for a zero denominator.
+example (program : V1.Sierra) (context : V1.ImplCtx) (x y q : Felt) :
+    check fieldVersion program ⟨Primitive.fieldDiv.name, []⟩ context [[x], [y]] ⟨0, [[q]]⟩ = true ↔
+      HairyCairoSpec.Math.Field.divide x.val y.val = some q.val := by
+  have selected := resolve_of_mem program context (show Primitive.fieldDiv ∈ inventory by decide)
+  by_cases nz : y = 0
+  · subst y
+    simp [check, expected, selected, predict, evaluate, Math.Field.divide]
+  have positive : 0 < y.val := Nat.pos_of_ne_zero fun h => nz (Fin.ext h)
+  have result : Math.Field.divide x.val y.val = some (HairyCairoSpec.Refine.MathField.quotient x y).val :=
+    ite_eq_left ⟨x.isLt, positive, y.isLt⟩
+  rw [result, Option.some.injEq, Fin.val_inj]
+  simp [check, expected, selected, predict, evaluate, fieldVersion, Primitive.rules, nz]
+
 private def ctx : V1.ImplCtx := { align := 0, outs := [], code := fun _ => List.replicate 14 0 ++ [1987] }
 private def R : RunContext := ⟨fun _ => none, 0⟩
 private def cell (x : Nat) : Value := [Felt.ofNat' x]
@@ -92,7 +121,8 @@ private def rc : Nat := 77
 
 private def operands (k : Primitive) (x y : Nat) : List Value :=
   match k with
-  | .field _ => [cell x, cell y]
+  | .field _ | .fieldDiv => [cell x, cell y]
+  | .fieldZero => [cell x]
   | .mk _ op => match op with
     | .add | .sub | .div | .overflow _ | .diff => [cell rc, cell x, cell y]
     | .eq | .mul | .signedEq | .signedMul => [cell x, cell y]
@@ -138,6 +168,16 @@ private def replay (program : V1.Sierra) (k : Primitive) (d : V1.Decl) (x y : Na
   let some i := program.implFor d ctx
     | throw (failure s!"missing registry implementation for {label}")
   requireTrue label (Executable.run R 0 i xs == some (a.branch, a.outputs))
+  if k.rules == fieldVersion then
+    let some rule := V1.Automatic.ruleFor program d i | throw (failure (label ++ " missing typed rule"))
+    requireTrue (label ++ " typed inputs") (decide (Typed rule.inputs xs))
+    requireTrue (label ++ " typed evaluation") (rule.eval xs == (a.branch, a.outputs))
+    let some ts := rule.outputs[a.branch]? | throw (failure (label ++ " undeclared branch"))
+    requireTrue (label ++ " typed outputs") (decide (Typed ts a.outputs))
+    if k == .fieldDiv then
+      let some q := HairyCairoSpec.Math.Field.divide x y | throw (failure (label ++ " missing quotient"))
+      requireTrue (label ++ " quotient equation")
+        (q < PRIME && q * y % PRIME == x && a.branch == 0 && a.outputs == [cell q])
   let accepts := check k.rules program d ctx xs
   requireTrue label (accepts a)
   requireTrue (label ++ " changed branch")
@@ -165,13 +205,27 @@ private def boundaryCases (program : V1.Sierra) : IO Nat := do
     requireTrue (label ++ " missing argument") (run xs.tail).isNone
     requireTrue (label ++ " extra argument") (run (xs ++ [cell 1])).isNone
     requireTrue (label ++ " malformed cell") (run (xs.set 0 [0, 1])).isNone
-    if let .field _ := k then
+    if k.rules == fieldVersion then
       for wrong in [version, signedVersion, "hc-math/felt252/v0"] do
         requireTrue (label ++ " wrong field rules") (expected wrong program d ctx xs).isNone
-      requireTrue (label ++ " deferred output") (built.code.isEmpty && built.branches.length == 1)
+      let some rule := V1.Automatic.ruleFor program d k.impl | throw (failure (label ++ " missing rule"))
+      if k == .fieldDiv then
+        requireTrue "division instruction" (built.code.length == 1 && built.branches.length == 1)
+        requireTrue "nonzero denominator type" (rule.inputs == [scalar .field, scalar .nonzero])
+      else if k == .fieldZero then
+        requireTrue "zero test instruction" (built.code.length == 1 && built.branches.length == 2)
+        requireTrue "nonzero branch type" (rule.outputs == [[], [scalar .nonzero]])
+      else
+        requireTrue (label ++ " deferred output") (built.code.isEmpty && built.branches.length == 1)
       let points := [0, 1, 2, 2^128, PRIME / 2, PRIME / 2 + 1, PRIME - 2, PRIME - 1]
       for x in points do
-        for y in points do
+        for y in (if k == .fieldZero then [0] else points) do
+          if k == .fieldDiv && y == 0 then
+            let bad := operands k x y
+            requireTrue "zero divisor"
+              ((run bad).isNone && (Executable.run R 0 k.impl bad).isNone &&
+               !decide (Typed rule.inputs bad) && (HairyCairoSpec.Math.Field.divide x y).isNone)
+            continue
           replay program k d x y
           count := count + 1
       continue
@@ -259,7 +313,16 @@ private def fixtures (program : V1.Sierra) : IO Unit := do
   requireTrue "sum cannot be product" (!field "felt252_add" 3 5 15)
   requireTrue "subtraction order" (!field "felt252_sub" 3 5 2)
   requireTrue "high product cannot be truncated" (!field "felt252_mul" (2^128) (2^128) 0)
-  requireTrue "unregistered field division" (!field "felt252_div" 6 2 3)
+  requireTrue "field quotient" (field "felt252_div" 6 2 3)
+  requireTrue "modular half" (field "felt252_div" 1 2 ((PRIME + 1) / 2))
+  requireTrue "floor quotient" (!field "felt252_div" 1 2 0)
+  requireTrue "underdetermined 0/0" (!field "felt252_div" 0 0 0 && !field "felt252_div" 0 0 9)
+  requireTrue "immediate division excluded" (!field "felt252_div_const" 6 2 3)
+  requireTrue "noncanonical field division inputs"
+    ((HairyCairoSpec.Math.Field.divide PRIME 1).isNone && (HairyCairoSpec.Math.Field.divide 1 (PRIME + 1)).isNone)
+  let zero := fun x b ys => check fieldVersion program ⟨"felt252_is_zero", []⟩ ctx [cell x] ⟨b, ys⟩
+  requireTrue "zero branch" (zero 0 0 [] && !zero 0 1 [[0]] && !zero 0 0 [[0]])
+  requireTrue "nonzero branch" (zero 1 1 [[1]] && !zero 1 0 [] && !zero 1 1 [[0]])
   let signed := fun name xs b ys =>
     check signedVersion program ⟨name, []⟩ ctx (xs.map cell) ⟨b, ys.map cell⟩
   requireTrue "signed upper" (signed "i8_overflowing_add_impl" [77, 127, 1] 2 [78, PRIME-128])

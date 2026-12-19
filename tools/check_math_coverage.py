@@ -16,7 +16,7 @@ CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
-         "hc-math/felt252/v1": ("felt252_", 3)}
+         "hc-math/felt252/v1": ("felt252_", 5)}
 
 
 def names(label, rows):
@@ -89,23 +89,23 @@ def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
     for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
-                 "field_lost", "field_alias", "field_version"):
+                 "field_lost", "field_alias", "field_version", "zero_alias"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         unsigned, signed, field = altered["groups"]
         if kind == "unclassified":
-            altered["families"].remove("felt252_div")
+            altered["families"].remove("felt252_div_const")
         elif kind == "renamed":
             # Simulate a simultaneous change of an uncovered ID in both tables.
             for rows in (index["ids"], altered["families"]):
-                rows[rows.index("felt252_div")] = "renamed_uncovered"
+                rows[rows.index("felt252_div_const")] = "renamed_uncovered"
         elif kind == "false_witness":
-            unsigned["witnesses"][0] = "felt252_div"
+            unsigned["witnesses"][0] = "felt252_div_const"
         elif kind == "lost_witness":
             unsigned["witnesses"].remove("u8_sqrt")
         elif kind == "overstated":
             rows = unsigned["inventory"]
-            rows[rows.index("u8_sqrt")] = "felt252_div"
+            rows[rows.index("u8_sqrt")] = "felt252_div_const"
         elif kind == "duplicate":
             unsigned["inventory"].append("u8_eq")
         elif kind == "signed_lost":
@@ -117,11 +117,15 @@ def negative_controls(catalog, lean, snapshot):
                 rows = signed[key]
                 rows[rows.index("i8_diff")] = "i8_const"
         elif kind == "field_lost":
-            field["witnesses"].remove("felt252_mul")
+            field["witnesses"].remove("felt252_div")
         elif kind == "field_alias":
             for key in ("inventory", "witnesses"):
                 rows = field[key]
                 rows[rows.index("felt252_add")] = "felt252_add_const"
+        elif kind == "zero_alias":
+            for key in ("inventory", "witnesses"):
+                rows = field[key]
+                rows[rows.index("felt252_is_zero")] = "felt252_const"
         elif kind == "field_version":
             field["rules"] = "hc-math/felt252/v0"
         elif kind == "swapped":

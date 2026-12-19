@@ -134,23 +134,16 @@ def binary (op : Math.Field.Op) : Rule (fun _ => felt252BinOp (MathField.cell op
       have law := MathField.binary_exact op x y
       exact ⟨.cons (.cons trivial .nil) .nil, law.typed, law.valid⟩
 
-private theorem division_ok (x y : Felt) (nz : y ≠ 0) :
-    (Felt.div? x y).getD 0 * y = x := by
-  apply (CairoPrime.div_iff nz).mpr
-  obtain ⟨_, h⟩ := CairoPrime.inverse_complete nz
-  rw [Felt.div?, h]
-  rfl
-
 /-- The nonzero domain guarantees a unique, computable quotient for every input. -/
 def fieldDivision : Rule (fun _ => felt252Div) :=
   single _ [scalar .field, scalar .nonzero] [scalar .field]
-    (fun vs => [[(Felt.div? ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)).getD 0]])
+    (fun vs => [[MathField.quotient ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)]])
     felt252Div_det fun _ h => by
       obtain ⟨x, _, rfl, _, ht⟩ := takeCell h
       obtain ⟨y, _, rfl, nz, he⟩ := takeCell ht
       cases he
-      exact ⟨.cons (.cons trivial .nil) .nil, ⟨x, y, rfl, nz⟩,
-        rfl, x, y, _, rfl, rfl, division_ok x y nz⟩
+      have law := MathField.division_exact x y nz
+      exact ⟨.cons (.cons trivial .nil) .nil, law.typed, law.valid⟩
 
 private def specialize {sem : LibfuncSem} (r : Rule (fun _ => sem)) (t : Ty) (k : Int)
     (sig : r.inputs = [scalar .field, t]) (val : Good t.cells [Felt.ofInt k]) :

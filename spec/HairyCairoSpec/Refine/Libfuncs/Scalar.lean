@@ -121,22 +121,22 @@ theorem unspentGasImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
 
 end HairyCairoSpec.Refine
 
-/-! ## Executions for scalar equality, zero tests, wide products and embeddings
+/-! ## Executions for scalar comparisons, division, products and embeddings
 
 The same concrete builders serve both signed and unsigned integers.
-The subtraction temporary is the only witness cell.
+The temporary holds a difference or a quotient as required by the instruction.
 -/
 namespace HairyCairoSpec.Refine.ScalarWitness
 
 open HairyCairoSpec.Casm LocalWitness
 
 /-- Disjoint code, inputs and one temporary. Cells outside this layout hold zero. -/
-private def frame (code : List Instr) (x y : Felt) : Memory := fun i =>
-  some (if i = 10 then x else if i = 11 then y else if i = 12 then x - y
+private def frame (code : List Instr) (x y tmp : Felt) : Memory := fun i =>
+  some (if i = 10 then x else if i = 11 then y else if i = 12 then tmp
     else Felt.ofInt ((wordsOf code)[i]?.getD 0))
 
-private theorem frame_loaded {code : List Instr} {x y : Felt} (short : (wordsOf code).length ≤ 10) :
-    Loaded (frame code x y) plain.pc (wordsOf code) := by
+private theorem frame_loaded {code : List Instr} {x y tmp : Felt} (short : (wordsOf code).length ≤ 10) :
+    Loaded (frame code x y tmp) plain.pc (wordsOf code) := by
   intro i hi
   simp [frame, plain, show i ≠ 10 by omega, show i ≠ 11 by omega, show i ≠ 12 by omega,
     List.getElem?_eq_getElem hi]
@@ -149,7 +149,7 @@ private theorem sub_plus (x y : Felt) : x - y + y = x := by
     Nat.sub_add_cancel (Nat.le_of_lt y.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt x.isLt]
 
 private theorem subtract_step (x y : Felt) :
-    Step (frame equalityCode x y) plain ⟨1, 13, 10⟩ := by
+    Step (frame equalityCode x y (x - y)) plain ⟨1, 13, 10⟩ := by
   refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[0])
     (i := equalityCode[0].repr.1) (o := ⟨x, x - y, y, some (x - y + y)⟩)
     (dstA := 10) (op0A := 12) (op1A := 11) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
@@ -157,7 +157,7 @@ private theorem subtract_step (x y : Felt) :
   all_goals rfl
 
 private theorem compare_step (x y : Felt) :
-    Step (frame equalityCode x y) ⟨1, 13, 10⟩ ⟨if x - y = 0 then 3 else 5, 13, 10⟩ := by
+    Step (frame equalityCode x y (x - y)) ⟨1, 13, 10⟩ ⟨if x - y = 0 then 3 else 5, 13, 10⟩ := by
   refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[1])
     (i := equalityCode[1].repr.1) (o := ⟨x - y, 0, Felt.ofNat' 4, none⟩)
     (dstA := 12) (op0A := 9) (op1A := 2) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
@@ -165,7 +165,7 @@ private theorem compare_step (x y : Felt) :
   all_goals rfl
 
 private theorem jump_step (x y : Felt) :
-    Step (frame equalityCode x y) ⟨3, 13, 10⟩ ⟨1000, 13, 10⟩ := by
+    Step (frame equalityCode x y (x - y)) ⟨3, 13, 10⟩ ⟨1000, 13, 10⟩ := by
   refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[3])
     (i := equalityCode[2].repr.1) (o := ⟨0, 0, Felt.ofNat' 997, some (Felt.ofNat' 997)⟩)
     (dstA := 9) (op0A := 9) (op1A := 4) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
@@ -173,12 +173,12 @@ private theorem jump_step (x y : Felt) :
   all_goals rfl
 
 private theorem constructPlain {rs : List RefExpr} {xs : List Sierra.Value} {c : Compiled}
-    (x y : Felt)
+    (x y tmp : Felt)
     (short : (wordsOf c.code).length ≤ 10)
     (outside : ∀ br ∈ c.branches, ¬ InRange plain.pc c.size (br.exit.pc plain.pc c.size))
-    (inputs : evalRefs (frame c.code x y) plain rs = some xs)
+    (inputs : evalRefs (frame c.code x y tmp) plain rs = some xs)
     (rc : c.rcBase = none)
-    (trace : ∃ t n, RunIn (frame c.code x y) (InRange plain.pc c.size) n plain t ∧
+    (trace : ∃ t n, RunIn (frame c.code x y tmp) (InRange plain.pc c.size) n plain t ∧
         ¬ InRange plain.pc c.size t.pc) : ConstructedAt plain c rs xs := by
   obtain ⟨t, n, run, exited⟩ := trace
   exact ⟨_, t, n, run, exited, fun _ pre =>
@@ -187,7 +187,7 @@ private theorem constructPlain {rs : List RefExpr} {xs : List Sierra.Value} {c :
 /-- Both equal and unequal paths have a VM trace for arbitrary field cells. -/
 theorem equality_constructed (x y : Felt) :
     ∃ c, uintEqImpl 1000 unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
-  refine ⟨_, rfl, constructPlain x y ?_ ?_ rfl rfl ?_⟩
+  refine ⟨_, rfl, constructPlain x y (x - y) ?_ ?_ rfl rfl ?_⟩
   · decide
   · decide
   · have compare := compare_step x y
@@ -202,7 +202,7 @@ theorem equality_constructed (x y : Felt) :
 private def zeroCode : List Instr := [⟨.jnz (.imm 1000) ⟨.fp, 0⟩, false⟩]
 
 private theorem zero_step (x : Felt) :
-    Step (frame zeroCode x 0) plain ⟨if x = 0 then 2 else 1000, 12, 10⟩ := by
+    Step (frame zeroCode x 0 0) plain ⟨if x = 0 then 2 else 1000, 12, 10⟩ := by
   refine Step.mk (w := Felt.ofInt (wordsOf zeroCode)[0])
     (i := zeroCode[0].repr.1) (o := ⟨x, 0, Felt.ofNat' 1000, none⟩)
     (dstA := 10) (op0A := 9) (op1A := 1) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
@@ -212,28 +212,43 @@ private theorem zero_step (x : Felt) :
 theorem zero_constructed (x : Felt) :
     ∃ c, felt252IsZeroImpl 1000 (unary.take 1) = some c ∧
       ConstructedAt plain c (unary.take 1) [[x]] := by
-  refine ⟨_, rfl, constructPlain x 0 ?_ ?_ rfl rfl ?_⟩
+  refine ⟨_, rfl, constructPlain x 0 0 ?_ ?_ rfl rfl ?_⟩
   · decide
   · decide
   · refine ⟨_, 1, .step (by decide) (zero_step x) (.done _), ?_⟩
     split <;> decide
 
+private def divCode := [felt252DivInstr ⟨.fp, 0⟩ (.deref ⟨.fp, 1⟩)]
+
+/-- The sole division instruction checks [fp] = [ap] * [fp+1].
+The typed caller supplies the quotient equation for its nonzero denominator. -/
+theorem quotient_constructed (x y q : Felt) (eq : q * y = x) :
+    ∃ c, felt252DivImpl unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
+  have step : Step (frame divCode x y q) plain ⟨1, 13, 10⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[0])
+      (i := divCode[0].repr.1) (o := ⟨x, q, y, some (q * y)⟩)
+      (dstA := 10) (op0A := 12) (op1A := 11) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
+      (congrArg some eq) rfl rfl rfl
+    all_goals rfl
+  exact ⟨_, rfl, constructPlain x y q (by decide) (by decide) rfl rfl
+    ⟨_, 1, .step (by decide) step (.done _), by decide⟩⟩
+
 /-- Wide products and embeddings are deferred. Their output references
 are read from the initial frame without executing an instruction. -/
 theorem wide_constructed (x y : Felt) :
     ∃ c, uintWideMulImpl unary = some c ∧ ConstructedAt plain c unary [[x], [y]] :=
-  ⟨_, rfl, constructPlain x y (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩
+  ⟨_, rfl, constructPlain x y 0 (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩
 
 /-- Every ordinary field binary operation is a deferred expression on two frame cells. -/
 theorem field_constructed (op : CellOp) (ordinary : op ≠ .div) (x y : Felt) :
     ∃ c, felt252BinOpImpl op unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
   cases op
   case div => contradiction
-  all_goals exact ⟨_, rfl, constructPlain x y (by decide) (by decide) rfl rfl
+  all_goals exact ⟨_, rfl, constructPlain x y 0 (by decide) (by decide) rfl rfl
     ⟨plain, 0, .done _, by decide⟩⟩
 
 theorem passthrough_constructed (x : Felt) :
     ∃ c, passthroughImpl (unary.take 1) = some c ∧ ConstructedAt plain c (unary.take 1) [[x]] :=
-  ⟨_, rfl, constructPlain x 0 (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩
+  ⟨_, rfl, constructPlain x 0 0 (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩
 
 end HairyCairoSpec.Refine.ScalarWitness

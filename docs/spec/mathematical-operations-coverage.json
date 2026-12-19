@@ -4,7 +4,7 @@
   "rules": {
     "hc-math/uint/v1": 44,
     "hc-math/sint/v1": 34,
-    "hc-math/felt252/v1": 3
+    "hc-math/felt252/v1": 5
   },
   "unit": "distinct generic Sierra IDs",
   "scope": "standalone integer and field operation proofs, no whole-program verdict",
@@ -12,13 +12,15 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 81,
-    "also_constructive_local_execution": 81,
-    "without_this_mathematical_bridge": 207
+    "exact_sierra_and_conditional_casm": 83,
+    "also_constructive_local_execution": 83,
+    "without_this_mathematical_bridge": 205
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
       "felt252_add",
+      "felt252_div",
+      "felt252_is_zero",
       "felt252_mul",
       "felt252_sub",
       "i128_diff",
@@ -184,9 +186,7 @@
       "felt252_dict_entry_get",
       "felt252_dict_new",
       "felt252_dict_squash",
-      "felt252_div",
       "felt252_div_const",
-      "felt252_is_zero",
       "felt252_mul_const",
       "felt252_sub_const",
       "finalize_locals",

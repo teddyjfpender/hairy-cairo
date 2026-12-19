@@ -112,6 +112,9 @@ guarantee.
   value. An integer divisible by the field modulus cannot be a divisor,
   even when its unreduced literal is nonzero. Addition, subtraction and
   multiplication compute [canonical residues](mathematical-operations.md#field-arithmetic).
+  For division the mathematical rule checks the unique canonical quotient
+  by multiplication. It allows a zero numerator and excludes every zero
+  denominator, including the case where both operands are zero.
   Each declaration must match the selected operator and any immediate operand.
 - Unsigned 8, 16, 32, 64 and 128-bit words, equality, zero tests, conversion
   to the field, overflowing addition and subtraction, division with remainder

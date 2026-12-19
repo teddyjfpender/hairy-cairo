@@ -28,4 +28,11 @@ def residue (op : Op) (x y : Nat) : Nat :=
 theorem bounded (op : Op) (x y : Nat) : residue op x y < modulus :=
   Nat.mod_lt _ (by decide : 0 < modulus)
 
+/-- Candidate computed by modular exponentiation. Its domain is enforced by `divide`. -/
+def candidate (x y : Nat) := x * Nat.powMod y (modulus - 2) modulus % modulus
+
+/-- Require canonical inputs and a nonzero divisor, including when the numerator is zero. -/
+def divide (x y : Nat) : Option Nat :=
+  if x < modulus ∧ 0 < y ∧ y < modulus then some (candidate x y) else none
+
 end HairyCairoSpec.Math.Field
