@@ -122,28 +122,59 @@ def unpack (n : Nat) (ts : List Ty) :
       obtain ⟨v, rfl, hv⟩ := one h
       exact ⟨hv.members, ⟨v, rfl, by simpa using hv.length⟩, rfl, v, rfl, rfl⟩
 
+/-- Project the mathematical result to an executable Sierra step. -/
+def fromAnswer (a : Answer) := (a.branch, a.outputs)
+
+/-- Two scalar operands. The exact relation determines the branch, whose
+output types must be justified even when they differ between branches. -/
+def binaryRule (a b : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
+    (f : Felt → Felt → Answer)
+    (law : ∀ x y, a.ok x → b.ok y → Exact sem [[x], [y]] (f x y) ∧
+      ∃ ts, outs[(f x y).branch]? = some ts ∧ Typed ts (f x y).outputs) :
+    Rule (fun _ => sem) where
+  inputs := [scalar a, scalar b]
+  outputs := outs
+  eval vs := fromAnswer (f ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0))
+  valid := by
+    intro _ h
+    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell h
+    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
+    cases he
+    obtain ⟨r, ts, hb, hy⟩ := law x y hx hy
+    exact ⟨ts, hb, hy, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
+
+/-- Two operands preceded by a range-check pointer. All branches use the
+same result types, but the pointer advance can still depend on the branch. -/
+def checkedPair (a b : Cell) (outs : List Ty) (sem : LibfuncSem)
+    (f : Felt → Felt → Felt → Answer)
+    (law : ∀ p x y, a.ok x → b.ok y → Exact sem [[p], [x], [y]] (f p x y) ∧
+      Typed outs (f p x y).outputs) : Rule (fun _ => sem) where
+  inputs := [scalar .rc, scalar a, scalar b]
+  outputs := List.replicate sem.branches outs
+  eval vs := fromAnswer (f ((vs[0]?.getD []).headD 0)
+    ((vs[1]?.getD []).headD 0) ((vs[2]?.getD []).headD 0))
+  valid := by
+    intro _ h
+    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
+    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell ht
+    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
+    cases he
+    obtain ⟨r, ht⟩ := law p x y hx hy
+    refine ⟨outs, ?_, ht, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
+    change (List.replicate sem.branches _)[(f p x y).branch]? = _
+    rw [List.getElem?_replicate, ite_eq_left r.declared]
+
 /-- Compute a canonical residue from the mathematical rule and prove it
 implements the actual field relation at every pair of operands. -/
 def binary (op : Math.Field.Op) : Rule (fun _ => felt252BinOp (MathField.cell op).fn) :=
-  single _ [scalar .field, scalar .field] [scalar .field]
-    (fun vs => (MathField.answer op ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)).outputs)
-    (felt252BinOp_det _) fun _ h => by
-      obtain ⟨x, _, rfl, _, ht⟩ := takeCell h
-      obtain ⟨y, _, rfl, _, he⟩ := takeCell ht
-      cases he
-      have law := MathField.binary_exact op x y
-      exact ⟨.cons (.cons trivial .nil) .nil, law.typed, law.valid⟩
+  binaryRule .field .field [[scalar .field]] _ (MathField.answer op) fun x y _ _ =>
+    ⟨MathField.binary_exact op x y, _, rfl, .cons (.cons trivial .nil) .nil⟩
 
 /-- The nonzero domain guarantees a unique, computable quotient for every input. -/
 def fieldDivision : Rule (fun _ => felt252Div) :=
-  single _ [scalar .field, scalar .nonzero] [scalar .field]
-    (fun vs => [[MathField.quotient ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)]])
-    felt252Div_det fun _ h => by
-      obtain ⟨x, _, rfl, _, ht⟩ := takeCell h
-      obtain ⟨y, _, rfl, nz, he⟩ := takeCell ht
-      cases he
-      have law := MathField.division_exact x y nz
-      exact ⟨.cons (.cons trivial .nil) .nil, law.typed, law.valid⟩
+  binaryRule .field .nonzero [[scalar .field]] _
+    (fun x y => ⟨0, [[MathField.quotient x y]]⟩) fun x y _ nz =>
+      ⟨MathField.division_exact x y nz, _, rfl, .cons (.cons trivial .nil) .nil⟩
 
 private def specialize {sem : LibfuncSem} (r : Rule (fun _ => sem)) (t : Ty) (k : Int)
     (sig : r.inputs = [scalar .field, t]) (val : Good t.cells [Felt.ofInt k]) :
@@ -169,9 +200,6 @@ def fieldImmediate (op : CellOp) (k : Int) (safe : op = .div → Felt.ofInt k �
   | sub => exact specialize (binary .sub) (scalar .field) k rfl (.cons trivial .nil)
   | mul => exact specialize (binary .mul) (scalar .field) k rfl (.cons trivial .nil)
 
-/-- Project the mathematical result to an executable Sierra step. -/
-def fromAnswer (a : Answer) := (a.branch, a.outputs)
-
 /-- Zero test with the nonzero refinement preserved on the second arm. -/
 def zero (a nz : Cell) (valid : ∀ x, a.ok x → x.val ≠ 0 → nz.ok x) :
     Rule (fun _ => felt252IsZero) where
@@ -192,42 +220,22 @@ def zero (a nz : Cell) (valid : ∀ x, a.ok x → x.val ≠ 0 → nz.ok x) :
         exact .cons (.cons (valid x ha hx) .nil) .nil
 
 /-- Equality of two values in the same domain by injectivity of their encoding. -/
-def same (a : Cell) : Rule (fun _ => uintEq) where
-  inputs := [scalar a, scalar a]
-  outputs := [[], []]
-  eval vs := fromAnswer (equal ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0))
-  valid := by
-    intro vs h
-    obtain ⟨x, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨y, _, rfl, _, he⟩ := takeCell ht
-    cases he
-    have r := eq_exact (x := x) (y := y)
-    refine ⟨[], ?_, .nil, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
-    simp [fromAnswer, equal]; split <;> rfl
+def same (a : Cell) : Rule (fun _ => uintEq) :=
+  binaryRule a a [[], []] _ equal fun x y _ _ => by
+    refine ⟨eq_exact, [], ?_, .nil⟩
+    simp [equal]; split <;> rfl
 
 private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Result)
     (fits : 2 ^ bits ≤ PRIME)
     (exactResult : ∀ p x y : Felt, x.val < 2 ^ bits → y.val < 2 ^ bits →
       Exact sem [[p], [x], [y]] (wrap p (f x.val y.val)))
     (bounded : ∀ x y, x < 2 ^ bits → y < 2 ^ bits → (f x y).value < 2 ^ bits) :
-    Rule (fun _ => sem) where
-  inputs := [scalar .rc, scalar (.word bits), scalar (.word bits)]
-  outputs := List.replicate 2 [scalar .rc, scalar (.word bits)]
-  eval vs := fromAnswer (wrap ((vs[0]?.getD []).headD 0)
-    (f ((vs[1]?.getD []).headD 0).val ((vs[2]?.getD []).headD 0).val))
-  valid := by
-    intro vs h
-    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell ht
-    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
-    cases he
-    have r := exactResult p x y hx hy
-    have bound := bounded x.val y.val hx hy
-    refine ⟨[scalar .rc, scalar (.word bits)], ?_,
-      .cons (.cons trivial .nil) (.cons (.cons ?_ .nil) .nil), fun _ => ⟨r.typed, r.det, r.valid⟩⟩
-    · change (List.replicate 2 _)[(f x.val y.val).overflow.toNat]? = _
-      cases (f x.val y.val).overflow <;> rfl
-    · change (Felt.ofNat' (f x.val y.val).value).val < 2 ^ bits
+    Rule (fun _ => sem) :=
+  checkedPair (.word bits) (.word bits) [scalar .rc, scalar (.word bits)] _
+    (fun p x y => wrap p (f x.val y.val)) fun p x y hx hy => by
+      have bound := bounded x.val y.val hx hy
+      refine ⟨exactResult p x y hx hy, .cons (.cons trivial .nil) (.cons (.cons ?_ .nil) .nil)⟩
+      change (Felt.ofNat' (f x.val y.val).value).val < 2 ^ bits
       rw [read_nat bound fits]
       exact bound
 
@@ -246,16 +254,11 @@ def sub (bits : Nat) (fits : 2 ^ bits ≤ PRIME) :
 /-- Widen to twice the source width, checking that no modular reduction occurs. -/
 def wide (bits : Nat) (fits : 2 ^ bits * 2 ^ bits ≤ PRIME) :
     Rule (fun _ => uintWideMul (2 ^ bits)) :=
-  single _ [scalar (.word bits), scalar (.word bits)] [scalar (.word (bits + bits))]
-    (fun vs => (product ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)).outputs)
-    (uintWideMul_det _) fun _ h => by
-      obtain ⟨x, _, rfl, hx, ht⟩ := takeCell h
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
-      cases he
-      have r := mul_exact (x := x) (y := y) fits hx hy
+  binaryRule (.word bits) (.word bits) [[scalar (.word (bits + bits))]] _ product
+    fun x y hx hy => by
       have bound := Nat.mul_lt_mul_of_lt_of_lt (show x.val < 2 ^ bits from hx)
         (show y.val < 2 ^ bits from hy)
-      refine ⟨.cons (.cons ?_ .nil) .nil, r.typed, r.valid⟩
+      refine ⟨mul_exact fits hx hy, _, rfl, .cons (.cons ?_ .nil) .nil⟩
       change (Felt.ofNat' (x.val * y.val)).val < 2 ^ (bits + bits)
       rw [read_nat bound fits, Nat.pow_add]
       exact bound
@@ -274,19 +277,10 @@ private theorem wordOfNat {bits v : Nat} (h : v < 2 ^ bits) :
 private def quotient (bits : Nat) (pos : 0 < bits) (cost : Nat) (sem : LibfuncSem)
     (correct : ∀ p x y : Felt, ∀ q r, x.val < 2 ^ bits → y.val < 2 ^ bits →
       x.val = q * y.val + r ∧ r < y.val →
-      Exact sem [[p], [x], [y]] (division cost p q r)) : Rule (fun _ => sem) where
-  inputs := [scalar .rc, scalar (.word bits), scalar (.divisor bits pos)]
-  outputs := [[scalar .rc, scalar (.word bits), scalar (.word bits)]]
-  eval vs :=
-    let x := ((vs[1]?.getD []).headD 0).val
-    let y := ((vs[2]?.getD []).headD 0).val
-    fromAnswer (division cost ((vs[0]?.getD []).headD 0) (x / y) (x % y))
-  valid := by
-    intro _ h
-    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell ht
-    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
-    cases he
+      Exact sem [[p], [x], [y]] (division cost p q r)) : Rule (fun _ => sem) :=
+  checkedPair (.word bits) (.divisor bits pos)
+    [scalar .rc, scalar (.word bits), scalar (.word bits)] _
+    (fun p x y => division cost p (x.val / y.val) (x.val % y.val)) fun p x y hx hy => by
     change 0 < y.val ∧ y.val < 2 ^ bits at hy
     have hq := Nat.div_le_self x.val y.val
     have hr := Nat.mod_lt x.val hy.1
@@ -294,9 +288,8 @@ private def quotient (bits : Nat) (pos : 0 < bits) (cost : Nat) (sem : LibfuncSe
       ⟨by rw [Nat.mul_comm, Nat.div_add_mod], hr⟩
     have hbq := wordOfNat (bits := bits) (Nat.lt_of_le_of_lt hq hx)
     have hbr := wordOfNat (bits := bits) (Nat.lt_trans hr hy.2)
-    exact ⟨_, rfl, .cons (.cons trivial .nil)
-      (.cons (.cons hbq .nil) (.cons (.cons hbr .nil) .nil)),
-      fun _ => ⟨law.typed, law.det, law.valid⟩⟩
+    exact ⟨law, .cons (.cons trivial .nil)
+      (.cons (.cons hbq .nil) (.cons (.cons hbr .nil) .nil))⟩
 
 /-- Division with a checked nonzero divisor and three range checks. -/
 def divide (bits : Nat) (pos : 0 < bits) : Rule (fun _ => uintSafeDivmod (2 ^ bits)) :=
@@ -312,18 +305,8 @@ def checkedUnary (a : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
     (law : ∀ p x : Felt, a.ok x → Exact sem [[p], [x]] (f p x))
     (pres : ∀ p x : Felt, a.ok x →
       ∃ ts, outs[(f p x).branch]? = some ts ∧ Typed ts (f p x).outputs) :
-    Rule (fun _ => sem) where
-  inputs := [scalar .rc, scalar a]
-  outputs := outs
-  eval vs := fromAnswer (f ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0))
-  valid := by
-    intro _ h
-    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell ht
-    cases he
-    obtain ⟨ts, hb, hy⟩ := pres p x hx
-    have r := law p x hx
-    exact ⟨ts, hb, hy, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
+    Rule (fun _ => sem) :=
+  binaryRule .rc a outs sem f fun p x _ hx => ⟨law p x hx, pres p x hx⟩
 
 /-- Unsigned square roots use half the operand width, with a minimum of eight bits. -/
 def rootBits (bits : Nat) := max 8 (bits / 2)

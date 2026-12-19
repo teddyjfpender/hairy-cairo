@@ -229,14 +229,17 @@ private def immediateType (p : Sierra) (d : Decl) (k : Int) : Option Ty := do
   if let some a := addressKind p d.generic "_const" then return scalar (.address a)
   return scalar (← integerCell d.generic "_const")
 
+private def declaredWidth (d : Decl) (prefixName suffix : String) (small := false) : Option Nat := do
+  guard d.args.isEmpty
+  widths.find? fun b => (!small || b < 128) && d.generic == s!"{prefixName}{b}_{suffix}"
+
 -- A width-dependent rule must match the actual implementation limit
 -- and discharge its own arithmetic side condition before specialization.
 private def widthRule (d : Decl) (suffix : String) (limit : Nat) (sem : Nat → Sierra.LibfuncSem)
     (valid : Nat → Prop) [DecidablePred valid]
     (rule : ∀ b, valid b → Rule (fun _ => sem (2 ^ b))) :
     Option (Rule (fun _ => sem limit)) := do
-  guard d.args.isEmpty
-  let b ← widths.find? fun n => d.generic == s!"u{n}_{suffix}"
+  let b ← declaredWidth d "u" suffix
   guard (b < 128 || suffix == "overflowing_sub")
   if h : 2 ^ b = limit ∧ valid b then return h.1 ▸ rule b h.2
   else none
@@ -261,10 +264,9 @@ private def booleanId (p : Sierra) (d : Decl) (name : String) : Option Nat := do
   return n
 
 private def noTracking : Rule (fun _ => Sierra.passthrough) :=
-  ⟨[], [[]], fun _ => (0, []), by
-    intro vs hv
-    cases hv
-    exact ⟨[], rfl, .nil, fun _ => ⟨trivial, Sierra.passthrough_det, rfl, rfl⟩⟩⟩
+  single _ [] [] (fun _ => []) Sierra.passthrough_det fun _ h => by
+    cases h
+    exact ⟨.nil, trivial, rfl, rfl⟩
 
 private def fieldName : CellOp → String
   | .add => "felt252_add"
@@ -272,20 +274,16 @@ private def fieldName : CellOp → String
   | .mul => "felt252_mul"
   | .div => "felt252_div"
 
-private def binaryRule : (op : CellOp) → Option (Rule (Impl.feltBinOp op).sem)
-  | .add => some (binary .add)
-  | .sub => some (binary .sub)
-  | .mul => some (binary .mul)
-  | .div => none
+-- A fixed rule may be used only at the exact, argument-free declaration.
+private def plain {α : Type} (d : Decl) (name : String) (r : α) : Option α :=
+  if d.args.isEmpty && d.generic == name then some r else none
 
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
-  | .feltBinOp op => do
-    guard (d.args.isEmpty && d.generic == fieldName op)
-    binaryRule op
-  | .feltDiv => do
-    guard (d.args.isEmpty && d.generic == fieldName .div)
-    return fieldDivision
+  | .feltBinOp .add => plain d (fieldName .add) (binary .add)
+  | .feltBinOp .sub => plain d (fieldName .sub) (binary .sub)
+  | .feltBinOp .mul => plain d (fieldName .mul) (binary .mul)
+  | .feltDiv => plain d (fieldName .div) fieldDivision
   | .feltOpConst op k => do
     guard (d.generic == fieldName op ++ "_const" && d.args.mapM valueArg == some [k])
     if safe : op = .div → Felt.ofInt k ≠ 0 then return fieldImmediate op k safe
@@ -301,12 +299,8 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .storeTemp => do
     guard (d.generic == "store_temp")
     return forward (← resultDomain p (← unaryId d))
-  | .jump => do
-    guard (d.generic == "jump" && d.args.isEmpty)
-    return skip
-  | .branchAlign _ => do
-    guard (d.generic == "branch_align" && d.args.isEmpty)
-    return skip
+  | .jump => plain d "jump" skip
+  | .branchAlign _ => plain d "branch_align" skip
   | .passthrough => do
     if d.generic == "upcast" then
       let [src, dst] ← d.args.mapM typeArg | none
@@ -345,9 +339,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let a ← addressKind p d.generic "_try_from_felt252"
     if h : 2^251 = n then return h ▸ checkedAddress a
     else none
-  | .revokeAp => do
-    guard (d.generic == "revoke_ap_tracking" && d.args.isEmpty)
-    return noTracking
+  | .revokeAp => plain d "revoke_ap_tracking" noTracking
   | .unspentGas k => do
     guard (d.generic == "get_unspent_gas" && gasSignature p d)
     if safe : k + 2^64 ≤ 2^128 then return unspent k safe
@@ -404,21 +396,16 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     return same (← integerCell d.generic "_eq")
   | .smallAdd n => widthRule d "overflowing_add" n Sierra.uintOverflowingAdd
       (fun b => 2 ^ b ≤ PRIME) TypedFlow.add
-  | .u128Add => do
-    guard (d.generic == "u128_overflowing_add" && d.args.isEmpty)
-    return TypedFlow.add 128 (by decide)
+  | .u128Add => plain d "u128_overflowing_add" (TypedFlow.add 128 (by decide))
   | .sub n => widthRule d "overflowing_sub" n Sierra.uintOverflowingSub
       (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
   | .divmod n => widthRule d "safe_divmod" n Sierra.uintSafeDivmod
       (fun b => 0 < b) divide
-  | .uint128Divmod => do
-    guard (d.generic == "u128_safe_divmod" && d.args.isEmpty)
-    return divide128
+  | .uint128Divmod => plain d "u128_safe_divmod" divide128
   | .wideMul n => widthRule d "wide_mul" n Sierra.uintWideMul
       (fun b => 2 ^ b * 2 ^ b ≤ PRIME) wide
   | .uintSqrt => do
-    guard d.args.isEmpty
-    let b ← widths.find? fun b => d.generic == s!"u{b}_sqrt"
+    let b ← declaredWidth d "u" "sqrt"
     if h : 2 ^ b ≤ 2 ^ 128 ∧ 2 ^ b ≤ 2 ^ rootBits b * 2 ^ rootBits b then return squareRoot b h
     else none
   | .downcast src dst => do
@@ -429,8 +416,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if h : 2^a = src ∧ 2^b = dst then return h.1 ▸ h.2 ▸ downcastWord a b
     else none
   | .narrowInterval 0 len => do
-    guard d.args.isEmpty
-    let b ← widths.find? fun b => b < 128 && d.generic == s!"u{b}_try_from_felt252"
+    let b ← declaredWidth d "u" "try_from_felt252" (small := true)
     if h : 2 ^ b = len ∧ narrowUses len = 2 then
       return by
         change Rule (fun _ => Sierra.intoInterval 0 len (narrowUses len) 3)
@@ -438,33 +424,27 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
         exact checkedWord b
     else none
   | .intDiff n => do
-    guard d.args.isEmpty
-    let b ← widths.find? fun b => d.generic == s!"i{b}_diff"
+    let b ← declaredWidth d "i" "diff"
     if h : 2 ^ b = n ∧ ((2 ^ b : Nat) : Int) = 2 * signedBound b then
       return h.1 ▸ signedDifference b h.2
     else none
   | .signedOverflow minus half _ => do
-    guard d.args.isEmpty
     let op := if minus then "sub" else "add"
-    let b ← widths.find? fun b => d.generic == s!"i{b}_overflowing_{op}_impl"
+    let b ← declaredWidth d "i" s!"overflowing_{op}_impl"
     if h : signedBound b = half ∧ signedBound b ≤ 2 ^ 128 then
       return h.1 ▸ signedArith b minus h.2
     else none
   | .intWideMul => do
-    guard d.args.isEmpty
-    let b ← widths.find? fun b => b < 128 && d.generic == s!"i{b}_wide_mul"
+    let b ← declaredWidth d "i" "wide_mul" (small := true)
     if h : signedBound b * signedBound b < signedBound (b + b) ∧ signedBound (b + b) ≤ 2 ^ 128 then
       return signedWide b h
     else none
   | .narrowInterval shift len => do
-    guard d.args.isEmpty
-    let b ← widths.find? fun b => d.generic == s!"i{b}_try_from_felt252"
+    let b ← declaredWidth d "i" "try_from_felt252"
     if h : 2 ^ (b - 1) = shift ∧ 2 ^ b = len ∧ 2 ^ b = 2 * 2 ^ (b - 1) ∧ 2 ^ b ≤ 2 ^ 128 then
       return h.1 ▸ h.2.1 ▸ checkedSigned b _ h.2.2
     else none
-  | .uint128sFromFelt => do
-    guard (d.args.isEmpty && d.generic == "u128s_from_felt252")
-    return splitWords
+  | .uint128sFromFelt => plain d "u128s_from_felt252" splitWords
   | _ => none
 
 end HairyCairoChecker.V1.Automatic

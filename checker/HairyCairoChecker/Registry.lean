@@ -721,11 +721,12 @@ def renderOrder (a b dst : CellRef) : String :=
   s!"Core(Core(TestLessThan \{ lhs: Deref({renderCell a}), rhs: Deref({renderCell b}), \
     dst: {renderCell dst} }))"
 
+private def addImmediate {α : Type} [ToString α] (c : CellRef) (k : α) : String :=
+  s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell c}, b: Immediate(BigIntAsHex \{ value: {k} }) })"
+
 /-- Buffer arguments to dictionary and System hints include their exact static offset. -/
 def renderBuffer (p : CellRef) (k : Nat) : String :=
-  let base := renderCell p
-  if k = 0 then s!"Deref({base})" else
-    s!"BinOp(BinOpOperand \{ op: Add, a: {base}, b: Immediate(BigIntAsHex \{ value: {k} }) })"
+  if k = 0 then s!"Deref({renderCell p})" else addImmediate p k
 
 /-- Check the advertised linear split parameters as well as the constrained code. -/
 def renderLinearSplit (value : CellRef) (limit M : Nat) (x y : CellRef) : String :=
@@ -806,6 +807,16 @@ def divmodHints (q : Nat) (threshold : Option Nat) (ra rb : RefExpr) : List (Nat
       | none => [])
   | _, _ => []
 
+private def lowerBoundHint (a : CellRef) (bound : Int) : Nat × String :=
+  (0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
+    rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: \
+    {-bound} }) }), dst: {renderCell (tmp 0)} }))")
+
+private def bufferHint (r : RefExpr) (hint : CellRef → Nat → Nat × String) : List (Nat × String) :=
+  match r.asBuffer with
+  | some (p, k) => [hint p k]
+  | none => []
+
 /-- The hints upstream places in an instance: word offset from the statement start, and text.
 The range-checked additions and subtractions carry the `TestLessThan` that guesses the overflow
 flag, `withdraw_gas` the `TestLessThanOrEqual` that guesses whether the gas suffices; the code
@@ -817,40 +828,24 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     if n ≤ 2 then []
     else enumTreeHints n (if boxed then 1 else 0) (if boxed then BoxDispatch.tag else tag)
       (EnumTree.generate 0 n)
-  | .multiPop _ n, [_, arr] =>
-    match arr.asArray with
-    | some (a, b) =>
-      [(0, s!"Core(Core(TestLessThanOrEqualAddress \{ lhs: BinOp(BinOpOperand \{ op: Add, \
-        a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: {n} }) }), \
-        rhs: Deref({renderCell b}), dst: {renderCell (tmp 0)} }))")]
-    | none => []
-  | .constrainInt bound, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      [(0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
-        rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: \
-        {-bound} }) }), dst: {renderCell (tmp 0)} }))")]
-    | none => []
+  | .multiPop _ n, [_, [.deref a, .deref b]] =>
+    [(0, s!"Core(Core(TestLessThanOrEqualAddress \{ lhs: BinOp(BinOpOperand \{ op: Add, \
+      a: {renderCell a}, b: Immediate(BigIntAsHex \{ value: {n} }) }), \
+      rhs: Deref({renderCell b}), dst: {renderCell (tmp 0)} }))")]
+  | .constrainInt bound, [_, [.deref a]] =>
+    [lowerBoundHint a bound]
   | .signedOverflow _ half _, _ =>
-    let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell ⟨.ap, -1⟩}, \
-      b: Immediate(BigIntAsHex \{ value: {half} }) })"
+    let canonical := addImmediate ⟨.ap, -1⟩ half
     [(1, renderTestLessThan canonical (2 * half.toNat) (tmp 0)),
      (3, renderTestLessThan s!"Deref({renderCell ⟨.ap, -2⟩})" (2 ^ 128) (tmp 0))]
-  | .downcastBoth lo hi, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      let canonical (d : Nat) := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell (a.shift d)}, \
-        b: Immediate(BigIntAsHex \{ value: {-lo} }) })"
-      [(0, renderTestLessThan (canonical 0) (hi - lo).toNat (tmp 0)),
-       (2, renderTestLessThan (canonical 1) (2 ^ 128) (tmp 0))]
-    | none => []
-  | .downcastNonnegative _, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
-        b: Immediate(BigIntAsHex \{ value: 0 }) })"
-      [(0, renderTestLessThan canonical (2 ^ 128) (tmp 0))]
-    | none => []
+  | .downcastBoth lo hi, [_, [.deref a]] =>
+    let canonical (d : Nat) := addImmediate (a.shift d) (-lo)
+    [(0, renderTestLessThan (canonical 0) (hi - lo).toNat (tmp 0)),
+     (2, renderTestLessThan (canonical 1) (2 ^ 128) (tmp 0))]
+  | .downcastNonnegative _, [_, [.deref a]] =>
+    let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
+      b: Immediate(BigIntAsHex \{ value: 0 }) })"
+    [(0, renderTestLessThan canonical (2 ^ 128) (tmp 0))]
   | .mulWitness, [[.deref a], [.deref b]] =>
     [(0, renderWideMul a b (tmp 0) (tmp 1))]
   | .compactMul, [_, [.deref a, _, _, _]] =>
@@ -864,58 +859,39 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | some x => squashHints x.width
     | none => []
   | .dictNew, [r] =>
-    match r.asBuffer with
-    | some (p, k) =>
-      [(0, s!"Core(Core(AllocFelt252Dict \{ segment_arena_ptr: {renderBuffer p k} }))")]
-    | none => []
+    bufferHint r fun p k =>
+      (0, s!"Core(Core(AllocFelt252Dict \{ segment_arena_ptr: {renderBuffer p k} }))")
   | .dictGet, [r, [.deref key]] =>
-    match r.asBuffer with
-    | some (p, k) =>
-      [(0, s!"Core(Core(Felt252DictEntryInit \{ dict_ptr: {renderBuffer p k}, \
-        key: Deref({renderCell key}) }))")]
-    | none => []
+    bufferHint r fun p k =>
+      (0, s!"Core(Core(Felt252DictEntryInit \{ dict_ptr: {renderBuffer p k}, \
+        key: Deref({renderCell key}) }))")
   | .dictFinalize, [r, [.deref v]] =>
-    match r.asBuffer with
-    | some (p, k) =>
-      [(0, s!"Core(Core(Felt252DictEntryUpdate \{ dict_ptr: {renderBuffer p k}, \
-        value: Deref({renderCell v}) }))")]
-    | none => []
+    bufferHint r fun p k =>
+      (0, s!"Core(Core(Felt252DictEntryUpdate \{ dict_ptr: {renderBuffer p k}, \
+        value: Deref({renderCell v}) }))")
   | .syscallFrame op, _ :: r :: _ =>
-    match r.asBuffer with
-    | some (p, k) =>
-      [(2 + op.request, s!"Starknet(SystemCall \{ system: {renderBuffer (p.shift 1) k} })")]
-    | none => []
-  | .uint128sFromFelt, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      [(0, renderTestLessThan s!"Deref({renderCell a})" (2 ^ 128) (tmp 0)),
-       (2, renderDivMod (a.shift 1) (2 ^ 128) (tmp 3) (tmp 4))]
-    | none => []
-  | .storageBase, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      let bound := Sierra.storageBound
-      [(0, renderTestLessThan s!"Deref({renderCell a})" bound (tmp 5)),
-       (4, renderLinearSplit (tmp 4) (PRIME - bound) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
-       (15, renderLinearSplit (tmp 4) bound (2 ^ 128 - 2) ⟨.ap, -2⟩ ⟨.ap, -1⟩)]
-    | none => []
-  | .wideInterval len, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      [(0, renderTestLessThan s!"Deref({renderCell a})" len (tmp 4)),
-       (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
-       (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
-    | none => []
+    bufferHint r fun p k =>
+      (2 + op.request, s!"Starknet(SystemCall \{ system: {renderBuffer (p.shift 1) k} })")
+  | .uint128sFromFelt, [_, [.deref a]] =>
+    [(0, renderTestLessThan s!"Deref({renderCell a})" (2 ^ 128) (tmp 0)),
+     (2, renderDivMod (a.shift 1) (2 ^ 128) (tmp 3) (tmp 4))]
+  | .storageBase, [_, [.deref a]] =>
+    let bound := Sierra.storageBound
+    [(0, renderTestLessThan s!"Deref({renderCell a})" bound (tmp 5)),
+     (4, renderLinearSplit (tmp 4) (PRIME - bound) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
+     (15, renderLinearSplit (tmp 4) bound (2 ^ 128 - 2) ⟨.ap, -2⟩ ⟨.ap, -1⟩)]
+  | .wideInterval len, [_, [.deref a]] =>
+    [(0, renderTestLessThan s!"Deref({renderCell a})" len (tmp 4)),
+     (4, renderLinearSplit (tmp 3) (PRIME - len) (2 ^ 128 - 1) ⟨.ap, -2⟩ ⟨.ap, -1⟩),
+     (14, renderLinearSplit (a.shift 1) len (2 ^ 128 - 1) ⟨.ap, -1⟩ (tmp 0))]
   | .circuitFailure, _ => [(11, s!"Core(Core(AllocSegment \{ dst: {renderCell (tmp 0)} }))")]
   | .circuitEval l, [ra, [.deref mul], [_,.deref na,_,.deref nm], _, _, _, _] =>
-    match ra.asBuffer with
-    | some (add,k) =>
-      [(if l.adds.isEmpty then 12 else 19,
+    bufferHint ra fun add k =>
+      (if l.adds.isEmpty then 12 else 19,
         s!"Core(Core(EvalCircuit \{ n_add_mods: Deref({renderCell (na.shift 1)}), \
           add_mod_builtin: {renderBuffer (add.shift 1) k}, \
           n_mul_mods: Deref({renderCell (nm.shift 1)}), \
-          mul_mod_builtin: Deref({renderCell (mul.shift 1)}) }))")]
-    | none => []
+          mul_mod_builtin: Deref({renderCell (mul.shift 1)}) }))")
   | .ecInit, [] =>
     [(0, s!"Core(Core(RandomEcPoint \{ x: {renderCell (tmp 4)}, y: {renderCell (tmp 5)} }))"),
      (0, s!"Core(Core(AllocConstantSize \{ size: Immediate(BigIntAsHex \{ value: 2 }), \
@@ -936,20 +912,15 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
       [(0, s!"Core(Core(DebugPrint \{ start: {renderBuffer first i}, end: {renderBuffer last j} }))")]
     | none => []
   | .fieldDowncast lo hi, [_, [.deref a]] =>
-    let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
-      b: Immediate(BigIntAsHex \{ value: {-lo} }) })"
+    let canonical := addImmediate a (-lo)
     let len := (hi - lo).toNat
     let (pc, v) := if hi = 0 then (2, a.shift 1) else (4, (⟨.ap, -1⟩ : CellRef))
     [(0, renderTestLessThan canonical len (tmp 0)),
      (pc, renderLinearSplit v (PRIME - len) (2 ^ 128 - 2) (tmp 0) (tmp 1))]
-  | .narrowInterval shift len, [_, ra] =>
-    match ra.asDeref with
-    | some a =>
-      let canonical := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, \
-        b: Immediate(BigIntAsHex \{ value: {shift} }) })"
-      [(0, renderTestLessThan canonical len (tmp 0)),
-       (4, renderLinearSplit ⟨.ap, -1⟩ (PRIME - len) (2 ^ 128 - 2) (tmp 0) (tmp 1))]
-    | none => []
+  | .narrowInterval shift len, [_, [.deref a]] =>
+    let canonical := addImmediate a shift
+    [(0, renderTestLessThan canonical len (tmp 0)),
+     (4, renderLinearSplit ⟨.ap, -1⟩ (PRIME - len) (2 ^ 128 - 2) (tmp 0) (tmp 1))]
   | .doubleRoot, [_, [.deref lo, .deref hi]] =>
     [(0, s!"Core(Core(Uint256SquareRoot \{ value_low: Deref({renderCell lo}), \
       value_high: Deref({renderCell hi}), sqrt0: {renderCell (tmp 0)}, \
@@ -1001,18 +972,13 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     [(0, renderDivMod a (2 ^ 32) (tmp 3) (tmp 5)),
      (0, renderDivMod (tmp 3) (2 ^ 32) (tmp 4) (tmp 6)),
      (0, renderDivMod (tmp 4) (2 ^ 32) (tmp 8) (tmp 7))]
-  | .uintSqrt, [_, ra] =>
-    match ra.asDeref with
-    | some a => [(0, s!"Core(Core(SquareRoot \{ value: Deref({renderCell a}), \
-        dst: {renderCell ⟨.ap, 5⟩} }))")]
-    | none => []
-  | .arrayGet n, [_, _, ri] =>
-    match ri.asDeref with
-    | some i =>
-      let d := if n = 1 then 1 else 2
-      let off := scaled n i (tmp 1)
-      [(if n = 1 then 1 else 3, renderCellTest "TestLessThan" (off.shift d) ((tmp 0).shift d))]
-    | none => []
+  | .uintSqrt, [_, [.deref a]] =>
+    [(0, s!"Core(Core(SquareRoot \{ value: Deref({renderCell a}), \
+      dst: {renderCell ⟨.ap, 5⟩} }))")]
+  | .arrayGet n, [_, _, [.deref i]] =>
+    let d := if n = 1 then 1 else 2
+    let off := scaled n i (tmp 1)
+    [(if n = 1 then 1 else 3, renderCellTest "TestLessThan" (off.shift d) ((tmp 0).shift d))]
   | .arraySlice n, [_, _, _, len] =>
     let d := if n = 1 then 2 else 3
     let pc := match len.asDerefOrImm with
@@ -1021,42 +987,26 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     let stop := scaled n (tmp 1) (tmp 2)
     [(pc + (if n = 1 then 0 else 2),
       renderCellTest "TestLessThanOrEqual" (stop.shift d) ((tmp 0).shift d))]
-  | .intDiff L, _ => [(1, apLessThan L)]
-  | .gasReserveCreate, _ => [(1, apLessThan (2 ^ 128))]
   | .intRangeTryNew, _ =>
     [(1, renderTestLessThan s!"Deref({renderCell ⟨.ap, -1⟩})" (2 ^ 128) ⟨.ap, 0⟩)]
-  | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
-  | .sub L, _ => [(1, apLessThan L)]
-  | .smallAdd L, [_, ra, rb] =>
-    match ra.asDeref, rb.asDeref with
-    | some a, some b =>
-      let lhs := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Deref({renderCell b}) })"
-      [(0, renderTestLessThan lhs L ⟨.ap, 0⟩)]
-    | _, _ => []
-  | .withdrawGasAll k counts, [_, rg, rt] =>
-    match rg.asDeref, rt.asDeref with
-    | some gas, some table => [priceTest k counts table gas]
-    | _, _ => []
-  | .pricedWithdrawal _ k counts, [_, rg] =>
-    match rg.asDeref with
-    | some gas => [priceTest k counts (tmp 1) gas true]
-    | none => []
-  | .withdrawGas k, [_, rg] =>
-    match rg.asDeref with
-    | some g => [(0, renderWithdrawGas k g)]
-    | none => []
+  | .gasReserveCreate, _ | .u128Add, _ => [(1, apLessThan (2 ^ 128))]
+  | .intDiff L, _ | .sub L, _ => [(1, apLessThan L)]
+  | .smallAdd L, [_, [.deref a], [.deref b]] =>
+    let lhs := s!"BinOp(BinOpOperand \{ op: Add, a: {renderCell a}, b: Deref({renderCell b}) })"
+    [(0, renderTestLessThan lhs L ⟨.ap, 0⟩)]
+  | .withdrawGasAll k counts, [_, [.deref gas], [.deref table]] =>
+    [priceTest k counts table gas]
+  | .pricedWithdrawal _ k counts, [_, [.deref gas]] =>
+    [priceTest k counts (tmp 1) gas true]
+  | .withdrawGas k, [_, [.deref g]] =>
+    [(0, renderWithdrawGas k g)]
   | .intoBox 0, _ => []
   | .intoBox n, _ => renderAllocation n
   | .blake _, _ => renderAllocation 8
   | .arrayNew, _ => [(0, s!"Core(Core(AllocSegment \{ dst: {renderCell ⟨.ap, 0⟩} }))")]
-  | .positiveCast _ _ Tb, [_, rv]
-  | .downcast _ Tb, [_, rv] =>
-    match rv.asDeref with
-    | some v =>
-      [(0, s!"Core(Core(TestLessThanOrEqual \{ lhs: Immediate(BigIntAsHex \{ value: {2 ^ 128} }), \
-        rhs: BinOp(BinOpOperand \{ op: Add, a: {renderCell v}, b: Immediate(BigIntAsHex \{ value: \
-        {-(Tb : Int)} }) }), dst: {renderCell ⟨.ap, 0⟩} }))")]
-    | none => []
+  | .positiveCast _ _ Tb, [_, [.deref v]]
+  | .downcast _ Tb, [_, [.deref v]] =>
+    [lowerBoundHint v Tb]
   | .uint128Divmod, [_, ra, rb] => divmodHints 5 (some (2 ^ 64)) ra rb
   | .wideDiv _ _ true limit, [_, ra, rb] => divmodHints 5 (some limit) ra rb
   | .wideDiv _ _ false _, [_, ra, rb] => divmodHints 4 none ra rb
