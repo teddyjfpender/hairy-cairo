@@ -784,6 +784,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
       unless onStackTop ins do
         throw s!"OBL-GLUE-STACK: statement {i}: return values not at [ap - n] .. [ap - 1]"
       unless cs.impl == "return" do throw s!"statement {i}: impl must be `return`"
+      unless cs.branches.isEmpty do
+        throw s!"OBL-GLUE-BRANCH: statement {i}: return has no branches"
       unless c.slice cs.pc 1 == wordsOf [retInstr] do
         throw s!"OBL-GLUE-INSTANCE: statement {i} at pc {cs.pc}: not `ret`"
       unless next == cs.pc + 1 do throw s!"OBL-GLUE-INSTANCE: statement {i}: `ret` is one word"

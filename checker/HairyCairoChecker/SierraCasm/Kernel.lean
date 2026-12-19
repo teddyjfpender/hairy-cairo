@@ -123,6 +123,10 @@ def branchOkB (A : Annot) (i : Nat) (comp : Compiled) (E : Env) (args : List Nat
       subB E' (((Refine.Env.drop E args).map (RefExpr.shift br.apChange)).setAll xs br.outs)
     | none => false
 
+/-- A terminal statement cannot declare outputs or a continuation. -/
+def returnShape (cert : Cert) (i : Nat) : Bool :=
+  cert.stmts[i]?.any fun st => st.impl == "return" && st.branches.isEmpty
+
 /-- Statement `i` keeps its promise and its successor starts where it ends. -/
 def stmtOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) (i : Nat) : Bool :=
   let A := annotOf p c cert md envs
@@ -400,7 +404,7 @@ def invokeOkB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i :
 def stmtOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (A : Annot) (i : Nat) : Bool :=
   match meaning p md i with
   | none => false
-  | some (.ret args) => retOkB A c i args
+  | some (.ret args) => returnShape cert i && retOkB A c i args
   | some (.call entry ps args xs) => callOkB A c p cert i entry ps args xs
   | some (.invoke _ _ _) => invokeOkB p c cert md A i
 
@@ -779,6 +783,8 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
   · cases h
   · -- return
     rename_i args hm
+    rw [Bool.and_eq_true] at h
+    replace h := h.2
     unfold retOkB at h
     split at h
     · rename_i E f hE hf
@@ -843,6 +849,26 @@ theorem stmtOkCB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Ar
             exact ⟨branchOkCB_ok h2.1, frmStepB_ok h2.2⟩
           · rw [hpc]; simp [Annot.size, hst', hc]
     · cases h
+
+/-- The kernel checks the serialized branch list as well as the executed RET.
+A success can never hide branch data on a terminal Sierra statement. -/
+theorem check_return_shape {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {i : Nat} {args : List Nat} (ok : check p c cert md = .ok r) (full : cert.complete = true)
+    (terminal : p.stmts[i]? = some (.ret args)) :
+    ∃ st, cert.stmts[i]? = some st ∧ st.impl = "return" ∧ st.branches = [] := by
+  have hk := (check_kernelC ok full).1
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, List.mem_range] at hk
+  have hi : i < p.stmts.size := (Array.getElem?_eq_some_iff.mp terminal).choose
+  have h := hk.1.1.1.2 i hi
+  have hm : meaning p md i = some (.ret args) := by simp [meaning, terminal]
+  simp only [stmtOkCB, hm, Bool.and_eq_true] at h
+  have shape := h.1
+  unfold returnShape at shape
+  cases hs : cert.stmts[i]? with
+  | none => simp [hs] at shape
+  | some st =>
+    refine ⟨st, rfl, ?_⟩
+    simpa [hs] using shape
 
 theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
     (h : kernelC p c cert md envs = true) :

@@ -294,6 +294,24 @@ def inspect_operations(version, raw, report, rules, backend=None):
     return counts, missing
 
 
+def return_control(checker, files, sites):
+    """Submit a well-formed extra branch on a terminal row of each accepted route."""
+    i = next((j for j, site in enumerate(sites) if site is None), None)
+    if i is None:
+        return  # A program with no returns cannot exercise this control.
+    certificate = files["certificate"]
+    forged = json.loads(certificate.read_bytes())
+    statement = forged["statements"][i]
+    ensure(statement["impl"] == "return" and statement["branches"] == [], "noncanonical accepted return")
+    statement["branches"] = [{"ap_change": 1, "refs_out": []}]
+    path = certificate.with_name("extra-return-branch.json")
+    path.write_text(json.dumps(forged))
+    proc = run(checker, "sierra-casm-math-report", files["sierra"], files["casm"], path,
+               "--meta", files["meta"], "--costs", files["costs"], "--json")
+    ensure(rejection(proc) == f"OBL-GLUE-BRANCH: statement {i}: return has no branches",
+           f"wrong refusal for stale branch at return {i}")
+
+
 def operations(checker, version, files, backend):
     proc = run(checker, "sierra-casm-math-report", files["sierra"], files["casm"], files["certificate"],
                "--meta", files["meta"], "--costs", files["costs"], "--json")
@@ -301,6 +319,7 @@ def operations(checker, version, files, backend):
     report = json.loads(proc.stdout)
     receipt_ok(report["backend"], files)
     inspect_operations(version, files["sierra"].read_bytes(), report, operation_rules(), backend)
+    return_control(checker, files, report["rows"])
     return report
 
 

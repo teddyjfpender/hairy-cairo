@@ -552,6 +552,22 @@ policy. `Policy.correction_bound` limits the exception to the historical
 observation. No policy changes the candidate's semantics or the artifact
 checker. Review each intentional divergence against affected contracts.
 
+## Terminal certificate rows
+
+A Sierra `return` has no branches. The former checker executed the correct
+RET but ignored additional branch metadata. For example, an added branch
+with AP change 1 and empty outputs at statement 17 of `i8_math` previously
+passed. This did not change execution. The glue now rejects such metadata
+with `OBL-GLUE-BRANCH`, including on partial certificates. The kernel
+independently checks the terminal shape.
+[`check_return_shape`](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
+proves that every terminal row of every accepted complete certificate
+exists, is labelled `return` and has an empty branch list.
+
+The coverage driver submits one well-formed extra branch on the first
+terminal row of every measured artifact with a return. It requires the
+specific refusal at the original statement index on both compiler routes.
+
 ## Reproduce coverage
 
 ```sh
