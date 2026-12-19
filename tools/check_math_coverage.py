@@ -18,12 +18,14 @@ VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
-         "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3)}
+         "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
+         "hc-math/move/v1": ("", 4)}
 MACHINES = [f"{sign}{width}" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)]
 ARITHMETIC = {
     name: "Each operand is BoundedInt or a listed machine integer, with legal tight BoundedInt output"
     for name in ("bounded_int_add", "bounded_int_sub", "bounded_int_mul")
 }
+MOVES = {"store_temp", "dup", "drop", "rename"}
 BOUNDED = {
     "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
     "bounded_int_wrap_non_zero": "BoundedInt<L,H> intervals excluding zero, with NonZero<BoundedInt<L,H>>",
@@ -65,6 +67,8 @@ def report(catalog, lean):
                 raise ValueError("interval arithmetic inventory or machine operands changed")
         elif "machine_operands" in group:
             raise ValueError("machine operand evidence attributed to the wrong family")
+        if rules == "hc-math/move/v1" and rows != MOVES:
+            raise ValueError("movement specialization inventory changed")
         if rules == "hc-math/bounded/v1" and rows != set(BOUNDED):
             raise ValueError("bounded specialization inventory changed")
         if rules == "hc-math/bool/v1" and rows != BOOLEANS:
@@ -96,6 +100,7 @@ def report(catalog, lean):
         "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
+        "movement_specializations": "single cell with a registered typed rule and matching properties",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
             "pinned": len(ids),
@@ -126,12 +131,13 @@ def negative_controls(catalog, lean, snapshot):
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
                  "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias",
                  "boolean_missing", "boolean_alias", "boolean_stale", "bounded_alias", "bounded_missing",
+                 "move_missing", "move_alias", "move_stale",
                  "arithmetic_alias", "arithmetic_missing", "arithmetic_stale", "arithmetic_swap",
                  "machine_missing", "machine_alias", "machine_wrong_family", "machine_extra",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal, boolean, bounded, arithmetic = altered["groups"]
+        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement = altered["groups"]
         if kind == "machine_missing":
             arithmetic["machine_operands"].remove("u128")
         elif kind == "machine_alias":
@@ -151,6 +157,14 @@ def negative_controls(catalog, lean, snapshot):
         elif kind == "arithmetic_swap":
             for key in ("inventory", "witnesses"):
                 arithmetic[key][0], bounded[key][0] = bounded[key][0], arithmetic[key][0]
+        elif kind == "move_missing":
+            movement["witnesses"].remove("store_temp")
+        elif kind == "move_alias":
+            for key in ("inventory", "witnesses"):
+                rows = movement[key]
+                rows[rows.index("dup")] = "snapshot_take"
+        elif kind == "move_stale":
+            movement["rules"] = "hc-math/move/v0"
         elif kind == "bounded_missing":
             bounded["witnesses"].remove("bounded_int_is_zero")
         elif kind == "bounded_alias":

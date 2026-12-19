@@ -27,6 +27,8 @@ ARITH_CHECK = CHECK.with_name("BoundedArithmetic.lean")
 BOUNDED = MATH.with_name("Bounded.lean")
 BOUNDED_BRIDGE = BRIDGE.with_name("MathBounded.lean")
 BOUNDED_CHECK = CHECK.with_name("Bounded.lean")
+MOVEMENT = MATH.with_name("Movement.lean")
+MOVEMENT_CHECK = CHECK.with_name("Movement.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
@@ -62,6 +64,11 @@ MUTATIONS = [
     (ARITH_CHECK, "realized", "c.size) 0 plain plain", "c.size) 1 plain plain"),
     (ARITH_CHECK, "automatic_complete", "[← scalarType k.left, ← scalarType k.right]",
      "[← scalarType k.right, ← scalarType k.left]"),
+    (MOVEMENT, "exact_result", ".copy => [v, v]", ".copy => [v]"),
+    (MOVEMENT, "exact_result", ".erase => []", ".erase => [v]"),
+    (MOVEMENT, "exact_result", ".store | .rename => [v]", ".store | .rename => []"),
+    (MOVEMENT_CHECK, "constructed", "construct [x, 0, x]", "construct [x, 0, 0]"),
+    (MOVEMENT_CHECK, "constructed", "⟨⟨1, 13, 10⟩, 1", "⟨⟨1, 12, 10⟩, 1"),
     (BOUNDED, "roundtrip", "if r ≤ k.hi then r", "if r < k.hi then r"),
     (BOUNDED, "roundtrip", "k.hi - k.lo < p", "k.hi - k.lo ≤ p"),
     (BOUNDED, "nonzero", ".wrap l h => 0 < l ∨ h < 0", ".wrap l h => 0 ≤ l ∨ h < 0"),
@@ -189,7 +196,7 @@ ERROR = re.compile(r"^<stdin>:(\d+):\d+: error(?:\([^)]+\))?: (.*)$", re.M)
 def compile_lean(path, text):
     return subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"],
-        cwd=ROOT / ("checker" if path.parts[0] == "tools" else path.parts[0]),
+        cwd=ROOT / ("checker" if path.parts[0] == "tools" or path == MOVEMENT else path.parts[0]),
         input=text, text=True, timeout=90,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
@@ -224,11 +231,11 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
-                           (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE)):
+                           (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
@@ -257,7 +264,7 @@ def main():
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
     print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1, hc-math/bool/v1, hc-math/bounded/v1 "
-          f"and hc-math/bounded-arithmetic/v2 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+          f"hc-math/bounded-arithmetic/v2 and hc-math/move/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":

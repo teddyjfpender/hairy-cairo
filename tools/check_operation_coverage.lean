@@ -59,6 +59,21 @@ private def arithmetic : IO Unit := do
 
 def main : IO Unit := do
   arithmetic
+  let scalar : List (Nat × V1.Decl) := [(7, ⟨"felt252", []⟩)]
+  for name in ["store_temp", "drop", "dup", "rename"] do
+    let d : V1.Decl := ⟨name, [typeId 7]⟩
+    check d (some "hc-math/move/v1") scalar
+    check d
+    check d none (scalar ++ scalar)
+    check d none [(7, ⟨"Array", [typeId 9]⟩), (9, ⟨"felt252", []⟩)]
+    check ⟨name, []⟩ none scalar
+    check ⟨name, [typeId 7, typeId 7]⟩ none scalar
+    check ⟨name, [typeId 8]⟩ none scalar
+    let mixed := Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson 7)]), ("Value", .null)]
+    check ⟨name, [mixed]⟩ none scalar
+  for name in ["dup", "drop"] do
+    check ⟨name, [typeId 7]⟩ none [(7, ⟨"RangeCheck", []⟩)]
+  check ⟨"snapshot_take", [typeId 7]⟩ none scalar
   check ⟨"u8_const", [value 255]⟩ (some "hc-math/literal/v1")
   for x in [(-1 : Int), 256, PRIME + 1] do check ⟨"u8_const", [value x]⟩
   check ⟨"u8_eq", [value 1]⟩

@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.BoundedArithmetic
+import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
@@ -545,6 +546,45 @@ private def scalarCases (p : V1.Sierra) : IO Unit := do
         (Literal.predict p ctx ⟨k.name,[]⟩ []).isNone &&
         (Literal.predict p ctx ⟨k.name,[arg,arg]⟩ []).isNone)
 
+namespace MovementRows
+
+open HairyCairoSpec.Math.Movement (Op)
+
+private def decl (k : Op) : V1.Decl :=
+  ⟨Movement.name k, [Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson 7)])]]⟩
+
+private def fixture : V1.Sierra :=
+  let types := [(7, V1.Decl.mk "felt252" [])]
+  { types, funcs := [], stmts := #[],
+    libfuncs := Movement.inventory.zipIdx.map fun (k, i) => (i, decl k)
+    sizes := typeSizes (types.map fun (id, d) => ⟨id, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private theorem ready (k : Op) : Movement.declared fixture (decl k) k = true := by
+  cases k <;> decide +kernel
+
+private theorem selected (k : Op) (ctx : V1.ImplCtx) :
+    fixture.implFor (decl k) ctx = some (Movement.impl k) := by
+  cases k <;> rfl
+
+private def Proved (k : Op) : Prop :=
+  Movement.declared fixture (decl k) k = true ∧
+  (∀ ctx, fixture.implFor (decl k) ctx = some (Movement.impl k)) ∧
+  ∀ x, Movement.Realized k x ∧ ∀ R fresh,
+    Exact ((Movement.impl k).sem R) [[x]] (Movement.answer k x) ∧
+    Executable.run R fresh (Movement.impl k) [[x]] =
+      some ((Movement.answer k x).branch, (Movement.answer k x).outputs)
+
+private def evidence : List {k // Proved k} :=
+  Movement.inventory.map fun k => ⟨k, ready k, selected k, fun x => ⟨Movement.realized k x,
+    fun R fresh => ⟨Movement.exact_result k x R, Movement.evaluator k x R fresh⟩⟩⟩
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Movement.version),
+  ("inventory", Lean.toJson (Movement.inventory.map Movement.name)),
+  ("witnesses", Lean.toJson (evidence.map fun row => Movement.name row.val))]
+
+end MovementRows
+
 namespace BooleanRows
 
 open HairyCairoSpec.Math.Boolean (Op)
@@ -797,7 +837,7 @@ private def exportInventory : IO Unit := do
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
-      BoundedRows.group, ArithmeticRows.group]),
+      BoundedRows.group, ArithmeticRows.group, MovementRows.group]),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress

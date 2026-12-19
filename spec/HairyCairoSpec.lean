@@ -18,6 +18,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticOutcome
 import HairyCairoSpec.Refine.AutomaticSigned
+import HairyCairoSpec.Math.Movement
 import HairyCairoSpec.Refine.MathBoolean
 import HairyCairoSpec.Refine.MathBounded
 import HairyCairoSpec.Refine.MathBoundedArithmetic
