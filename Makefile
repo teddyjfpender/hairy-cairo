@@ -177,12 +177,14 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/check_dictionary_model.py
 	$(PYTHON) tools/check_control_flow.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(LEGACY_CORPUS)
 	$(PYTHON) tools/test_automatic_coverage.py
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 
@@ -209,6 +211,7 @@ test-cairo-vm-lean: hs rs lean check-corelib
 ## assurance-coverage: receiving a complete backend receipt alone never counts as typed.
 assurance-coverage: lean corpus
 	mkdir -p $(SCRATCH)
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(CORPUS)
 	$(PYTHON) tools/check_automatic_coverage.py --current --report $(SCRATCH)/metered-coverage.json
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
 	  --report $(SCRATCH)/class-binding.json

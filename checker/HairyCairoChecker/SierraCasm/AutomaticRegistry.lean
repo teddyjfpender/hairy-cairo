@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoSpec.Refine.AutomaticOption
+import HairyCairoSpec.Refine.AutomaticSigned
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -311,6 +312,31 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
         change Rule (fun _ => Sierra.intoInterval 0 len (narrowUses len) 3)
         rw [h.2, ← h.1]
         exact checkedWord b
+    else none
+  | .intDiff n => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => d.generic == s!"i{b}_diff"
+    if h : 2 ^ b = n ∧ ((2 ^ b : Nat) : Int) = 2 * signedBound b then
+      return h.1 ▸ signedDifference b h.2
+    else none
+  | .signedOverflow minus half _ => do
+    guard d.args.isEmpty
+    let op := if minus then "sub" else "add"
+    let b ← widths.find? fun b => d.generic == s!"i{b}_overflowing_{op}_impl"
+    if h : signedBound b = half ∧ signedBound b ≤ 2 ^ 128 then
+      return h.1 ▸ signedArith b minus h.2
+    else none
+  | .intWideMul => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => b < 128 && d.generic == s!"i{b}_wide_mul"
+    if h : signedBound b * signedBound b < signedBound (b + b) ∧ signedBound (b + b) ≤ 2 ^ 128 then
+      return signedWide b h
+    else none
+  | .narrowInterval shift len => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => d.generic == s!"i{b}_try_from_felt252"
+    if h : 2 ^ (b - 1) = shift ∧ 2 ^ b = len ∧ 2 ^ b = 2 * 2 ^ (b - 1) ∧ 2 ^ b ≤ 2 ^ 128 then
+      return h.1 ▸ h.2.1 ▸ checkedSigned b _ h.2.2
     else none
   | .uint128sFromFelt => do
     guard (d.args.isEmpty && d.generic == "u128s_from_felt252")

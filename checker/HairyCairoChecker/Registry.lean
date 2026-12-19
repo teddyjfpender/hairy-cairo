@@ -424,136 +424,6 @@ def Impl.sem : Impl → ExecSem
   | .unspentGas k => fun _ => Sierra.unspentGas k
   | .feltOpConst op k => fun _ => Refine.feltOpConst op k
 
-/-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
-def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
-
-/-- Builds the code and output references; `T` is the offset of the jump target statement. -/
-def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
-  match i with
-  | .feltBinOp op => felt252BinOpImpl op ins
-  | .const c => felt252ConstImpl c ins
-  | .rename => renameImpl ins
-  | .dup => dupImpl ins
-  | .drop => dropImpl ins
-  | .storeTemp => storeTempImpl ins
-  | .jump => jumpImpl T ins
-  | .branchAlign k => branchAlignImpl k ins
-  | .feltIsZero => felt252IsZeroImpl T ins
-  | .u128Add => u128OverflowingAddImpl T ins
-  | .smallAdd L => if limitOk L then smallOverflowingAddImpl L T ins else none
-  | .sub L => if limitOk L then uintOverflowingSubImpl L T ins else none
-  | .eq => uintEqImpl T ins
-  | .enumInit sel pad => enumInitImpl sel pad ins
-  | .enumMatch n s₀ s₁ => enumMatch2Impl n s₀ s₁ T ins
-  | .enumMatchZero => enumMatchZeroImpl ins
-  | .enumMatchOne n => enumMatchOneImpl n ins
-  | .passthrough => passthroughImpl ins
-  | .revokeAp => if ins = [] then passthroughImpl ins else none
-  | .structConstruct => structConstructImpl ins
-  | .structDeconstruct sizes => structDeconstructImpl sizes ins
-  | .allocLocal slot n => allocLocalImpl slot n ins
-  | .storeLocal => storeLocalImpl ins
-  | .finalizeLocals k => finalizeLocalsImpl k ins
-  | .redepositGas k => redepositGasImpl k ins
-  | .withdrawGas k => withdrawGasImpl k T ins
-  | .arrayNew => arrayNewImpl ins
-  | .divmod L => if L ≤ 2 ^ 64 then uintSafeDivmodImpl ins else none
-  | .arrayAppend => arrayAppendImpl ins
-  | .feltDiv => felt252DivImpl ins
-  | .wideMul L => if L ≤ 2 ^ 64 then uintWideMulImpl ins else none
-  | .downcast F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
-  | .positiveCast _ F Tb => if F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 then downcastImpl Tb T ins else none
-  | .trim t => trimImpl t T ins
-  | .enumMatchN n sizes tbl => enumMatchNImpl n sizes tbl ins
-  | .constCells cs => constCellsImpl cs ins
-  | .unbox n => unboxImpl n ins
-  | .arrayPopFront n consume => arrayPopFrontImpl n consume T ins
-  | .arrayLen n => arrayLengthImpl n ins
-  | .dictSquash => dictSquashImpl ins
-  | .blake last => blakeImpl last ins
-  | .qmUnpack => qmUnpackImpl ins
-  | .qmPack => qmPackImpl ins
-  | .qmBinary _ op => qmBinaryImpl op ins
-  | .inverse => inverseImpl T ins
-  | .circuitFailure => circuitFailureImpl ins
-  | .circuitEval l => circuitEvalImpl l T ins
-  | .circuitOutput offset => circuitOutputImpl offset ins
-  | .circuitDesc delta l => circuitDescImpl delta l ins
-  | .circuitInput => circuitInputImpl T ins
-  | .circuitInit l => circuitInitImpl l ins
-  | .circuitModulus => circuitModulusImpl T ins
-  | .u96All n => u96AllImpl n ins
-  | .u96Peel n => u96PeelImpl n T ins
-  | .u96Single => u96SingleImpl ins
-  | .u96Verify => u96VerifyImpl ins
-  | .ecFromX => ecFromXImpl T ins
-  | .ecFinalize => ecFinalizeImpl T ins
-  | .ecAdd => ecAddImpl ins
-  | .ecAddMul => ecAddMulImpl ins
-  | .ecInit => ecInitImpl ins
-  | .ecTryNew => ecTryNewImpl T ins
-  | .diagnostic op => diagnosticImpl op ins
-  | .cheatcode selector => cheatcodeImpl selector ins
-  | .fieldDowncast lo hi => fieldDowncastImpl lo hi T ins
-  | .dictFinalize => dictFinalizeImpl ins
-  | .dictGet => dictGetImpl ins
-  | .dictNew => dictNewImpl ins
-  | .quadDiv => quadDivImpl ins
-  | .doubleDiv => doubleDivImpl ins
-  | .wordWitness => wordWitnessImpl ins
-  | .doubleRoot => doubleRootImpl ins
-  | .byteReverse => byteReverseImpl ins
-  | .boxedEnum sizes table => boxedEnumImpl sizes table T ins
-  | .enumV2 boxed sizes words => enumV2Impl boxed sizes words T ins
-  | .storageBase => storageBaseImpl ins
-  | .doubleIsZero => doubleIsZeroImpl T ins
-  | .staticBox delta skip _ => staticBoxImpl delta skip ins
-  | .localBox delta n => localBoxImpl delta n ins
-  | .pricedRefund query delta k counts => pricedRefundImpl query delta k counts ins
-  | .pricedWithdrawal delta k counts => pricedWithdrawalImpl delta k counts T ins
-  | .getBuiltinCosts delta => getBuiltinCostsImpl delta ins
-  | .withdrawGasAll k counts => withdrawGasAllImpl k counts T ins
-  | .downcastBoth lo hi => downcastBothImpl lo hi T ins
-  | .signedOverflow minus half high => signedOverflowImpl minus half T high ins
-  | .multiPop back n => multiPopImpl back n T ins
-  | .boxedStruct sizes => boxedStructImpl sizes ins
-  | .downcastNonnegative _ => downcastNonnegativeImpl T ins
-  | .constrainInt bound => constrainIntImpl bound T ins
-  | .indexEnum n => indexEnumImpl n ins
-  | .mulWitness => mulWitnessImpl ins
-  | .verifyMul => verifyMulImpl ins
-  | .compactMul => compactVerifyMulImpl true ins
-  | .syscallFrame op => syscallFrameImpl op T ins
-  | .narrowInterval shift len => narrowIntervalImpl shift len T ins
-  | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
-  | .uint128sFromFelt => uint128sFromFeltImpl T ins
-  | .uint128Divmod => uint128DivmodImpl ins
-  | .boundedDiv _ D => if D ≤ factorLimit then uintSafeDivmodImpl ins else none
-  | .constantDiv _ d => if 0 < d ∧ d < factorLimit then constantDivImpl d ins else none
-  | .wideDiv _ D branch limit =>
-    if D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit then wideDivImpl branch limit ins else none
-  | .verifyU32 => verifyU32Impl ins
-  | .uintSqrt => uintSqrtImpl ins
-  | .builtin op => builtinImpl op ins
-  | .intoBox n => intoBoxImpl n ins
-  | .intWideMul => uintWideMulImpl ins
-  | .intDiff L => intDiffImpl L T ins
-  | .boolBinary op => boolBinaryImpl op ins
-  | .unsafePanic => unsafePanicImpl ins
-  | .boolNot => boolNotImpl ins
-  | .ecIsZero => ecIsZeroImpl T ins
-  | .ecNeg => ecNegImpl ins
-  | .gasReserveCreate => gasReserveCreateImpl T ins
-  | .intRangePop => intRangePopImpl T ins
-  | .intRangeTryNew => intRangeTryNewImpl T ins
-  | .arrayPopBack n => arrayPopBackImpl n T ins
-  | .tupleFromSpan n => tupleFromSpanImpl n T ins
-  | .spanFromTuple n => spanFromTupleImpl n ins
-  | .arraySlice n => arraySliceImpl n T ins
-  | .arrayGet n => arrayGetImpl n T ins
-  | .unspentGas k => unspentGasImpl k ins
-  | .feltOpConst op k => feltOpConstImpl op k ins
-
 /-- Some statements execute a call to a RET in a constant segment
 or at the end of the program. Its offset never enters the Sierra meaning. -/
 def Impl.helper : Impl → Option RetSite
@@ -569,197 +439,204 @@ def Impl.account : Impl → Option Accounting
   | .dictSquash => some Squash.account
   | _ => none
 
-/-- The registry's contract: everything `build` returns implements `sem`. -/
+/-- Whether the limit is one the proofs cover (`0 < L ≤ 2^128`). -/
+def limitOk (L : Nat) : Bool := 0 < L && L ≤ 2 ^ 128
+
+private theorem limitBounds {L : Nat} (h : limitOk L = true) : 0 < L ∧ L ≤ 2 ^ 128 := by
+  simpa [limitOk] using h
+
+-- Index every builder by its implementation. A row cannot be registered without
+-- the proof for precisely this relation, helper and accounting mode. The local
+-- notation quotes the same theorem that Lean applies to the build equation.
+private structure Binding (i : Impl) where
+  build : Int → List RefExpr → Option Compiled
+  lemmaName : Lean.Name
+  sound : ∀ {T ins c}, build T ins = some c → c.Certified i.account i.helper i.sem ins
+
+local macro "directLower " builder:term " via " thm:ident args:term:max* : term =>
+  `(⟨$builder, ``$thm, fun {_ _ _} h _ => ($thm $args* h).heap⟩)
+
+local macro "heapLower " builder:term " via " thm:ident : term =>
+  `(⟨$builder, ``$thm, fun {_ _ _} h _ => $thm h⟩)
+
+local macro "helperLower " builder:term " via " thm:ident : term =>
+  `(⟨$builder, ``$thm, fun {_ _ _} h => $thm h⟩)
+
+-- The guard is executable. Its proof is available only in the accepted branch.
+private def guarded {i : Impl} (ok : Prop) [Decidable ok] (f : Int → List RefExpr → Option Compiled)
+    (name : Lean.Name) (sound : ok → ∀ {T ins c}, f T ins = some c →
+      c.Certified i.account i.helper i.sem ins) : Binding i :=
+  ⟨fun t xs => if ok then f t xs else none, name, by
+    intro _ _ _ eqn
+    split at eqn
+    · exact sound ‹ok› eqn
+    · cases eqn⟩
+
+local macro "boundedLower " builder:term " with " h:ident " : " ok:term
+    " via " thm:ident args:term:max* : term =>
+  `(guarded $ok $builder ``$thm fun $h {_ _ _} eqn _ => ($thm $args* eqn).heap)
+
+private def Impl.binding : (i : Impl) → Binding i
+  | .feltBinOp op => directLower (fun _ => felt252BinOpImpl op) via felt252BinOpImpl_sound
+  | .const c => directLower (fun _ => felt252ConstImpl c) via felt252ConstImpl_sound
+  | .rename => directLower (fun _ => renameImpl) via renameImpl_sound
+  | .dup => directLower (fun _ => dupImpl) via dupImpl_sound
+  | .drop => directLower (fun _ => dropImpl) via dropImpl_sound
+  | .storeTemp => directLower (fun _ => storeTempImpl) via storeTempImpl_sound
+  | .jump => directLower jumpImpl via jumpImpl_sound
+  | .branchAlign k => directLower (fun _ => branchAlignImpl k) via branchAlignImpl_sound
+  | .feltIsZero => directLower felt252IsZeroImpl via felt252IsZeroImpl_sound
+  | .u128Add => directLower u128OverflowingAddImpl via u128OverflowingAddImpl_sound
+  | .smallAdd L =>
+    boundedLower smallOverflowingAddImpl L with ok : limitOk L
+      via smallOverflowingAddImpl_sound (limitBounds ok).2
+  | .sub L =>
+    boundedLower uintOverflowingSubImpl L with ok : limitOk L
+      via uintOverflowingSubImpl_sound (limitBounds ok).1 (limitBounds ok).2
+  | .eq => directLower uintEqImpl via uintEqImpl_sound
+  | .enumInit sel pad => directLower (fun _ => enumInitImpl sel pad) via enumInitImpl_sound
+  | .enumMatch n s₀ s₁ => directLower enumMatch2Impl n s₀ s₁ via enumMatch2Impl_sound
+  | .enumMatchZero =>
+    ⟨(fun _ => enumMatchZeroImpl), ``enumMatchZeroImpl_sound,
+      fun {_ _ _} h _ => (enumMatchZeroImpl_sound h).2.heap⟩
+  | .enumMatchOne n => directLower (fun _ => enumMatchOneImpl n) via enumMatchOneImpl_sound
+  | .passthrough => directLower (fun _ => passthroughImpl) via passthroughImpl_sound
+  | .revokeAp =>
+    ⟨fun _ ins => if ins = [] then passthroughImpl ins else none,
+      ``passthroughImpl_sound, by
+        intro _ _ _ h _
+        split at h
+        · exact (passthroughImpl_sound h).heap
+        · cases h⟩
+  | .structConstruct => directLower (fun _ => structConstructImpl) via structConstructImpl_sound
+  | .structDeconstruct sizes =>
+    directLower (fun _ => structDeconstructImpl sizes) via structDeconstructImpl_sound
+  | .allocLocal slot n => directLower (fun _ => allocLocalImpl slot n) via allocLocalImpl_sound
+  | .storeLocal => directLower (fun _ => storeLocalImpl) via storeLocalImpl_sound
+  | .finalizeLocals k => directLower (fun _ => finalizeLocalsImpl k) via finalizeLocalsImpl_sound
+  | .redepositGas k => directLower (fun _ => redepositGasImpl k) via redepositGasImpl_sound
+  | .withdrawGas k => directLower withdrawGasImpl k via withdrawGasImpl_sound
+  | .arrayNew => directLower (fun _ => arrayNewImpl) via arrayNewImpl_sound
+  | .divmod L =>
+    boundedLower (fun _ => uintSafeDivmodImpl) with ok : L ≤ 2 ^ 64 via uintSafeDivmodImpl_sound ok
+  | .arrayAppend => directLower (fun _ => arrayAppendImpl) via arrayAppendImpl_sound
+  | .feltDiv => directLower (fun _ => felt252DivImpl) via felt252DivImpl_sound
+  | .wideMul L => boundedLower (fun _ => uintWideMulImpl) with ok : L ≤ 2 ^ 64 via uintWideMulImpl_sound ok
+  | .downcast F Tb =>
+    boundedLower downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 via downcastImpl_sound ok.1 ok.2
+  | .positiveCast lo F Tb =>
+    boundedLower downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 via positiveCastImpl_sound lo ok.1 ok.2
+  | .trim t => directLower trimImpl t via trimImpl_sound
+  | .enumMatchN n sizes tbl => directLower (fun _ => enumMatchNImpl n sizes tbl) via enumMatchNImpl_sound
+  | .constCells cs => directLower (fun _ => constCellsImpl cs) via constCellsImpl_sound
+  | .unbox n => heapLower (fun _ => unboxImpl n) via unboxImpl_sound
+  | .arrayPopFront n consume => directLower arrayPopFrontImpl n consume via arrayPopFrontImpl_sound
+  | .arrayLen n => directLower (fun _ => arrayLengthImpl n) via arrayLengthImpl_sound
+  | .dictSquash =>
+    ⟨(fun _ => dictSquashImpl), ``dictSquashImpl_sound,
+      fun {_ _ _} h => ⟨rfl, dictSquashImpl_sound h⟩⟩
+  | .blake last => heapLower (fun _ => blakeImpl last) via blakeImpl_sound
+  | .qmUnpack => directLower (fun _ => qmUnpackImpl) via qmUnpackImpl_sound
+  | .qmPack => directLower (fun _ => qmPackImpl) via qmPackImpl_sound
+  | .qmBinary scalar op => directLower (fun _ => qmBinaryImpl op) via qmBinaryImpl_sound scalar
+  | .inverse => directLower inverseImpl via inverseImpl_sound
+  | .circuitFailure => heapLower (fun _ => circuitFailureImpl) via circuitFailureImpl_sound
+  | .circuitEval l => heapLower circuitEvalImpl l via circuitEvalImpl_sound
+  | .circuitOutput offset => heapLower (fun _ => circuitOutputImpl offset) via circuitOutputImpl_sound
+  | .circuitDesc delta l => heapLower (fun _ => circuitDescImpl delta l) via circuitDescImpl_sound
+  | .circuitInput => heapLower circuitInputImpl via circuitInputImpl_sound
+  | .circuitInit l => directLower (fun _ => circuitInitImpl l) via circuitInitImpl_sound
+  | .circuitModulus => directLower circuitModulusImpl via circuitModulusImpl_sound
+  | .u96All n => heapLower (fun _ => u96AllImpl n) via u96AllImpl_sound
+  | .u96Peel n => directLower u96PeelImpl n via u96PeelImpl_sound
+  | .u96Single => directLower (fun _ => u96SingleImpl) via u96SingleImpl_sound
+  | .u96Verify => heapLower (fun _ => u96VerifyImpl) via u96VerifyImpl_sound
+  | .ecFromX => directLower ecFromXImpl via ecFromXImpl_sound
+  | .ecFinalize => heapLower ecFinalizeImpl via ecFinalizeImpl_sound
+  | .ecAdd => directLower (fun _ => ecAddImpl) via ecAddImpl_sound
+  | .ecAddMul => heapLower (fun _ => ecAddMulImpl) via ecAddMulImpl_sound
+  | .ecInit => heapLower (fun _ => ecInitImpl) via ecInitImpl_sound
+  | .ecTryNew => directLower ecTryNewImpl via ecTryNewImpl_sound
+  | .diagnostic op => directLower (fun _ => diagnosticImpl op) via diagnosticImpl_sound
+  | .cheatcode selector => heapLower (fun _ => cheatcodeImpl selector) via cheatcodeImpl_sound
+  | .fieldDowncast lo hi => directLower fieldDowncastImpl lo hi via fieldDowncastImpl_sound
+  | .dictFinalize => heapLower (fun _ => dictFinalizeImpl) via dictFinalizeImpl_sound
+  | .dictGet => heapLower (fun _ => dictGetImpl) via dictGetImpl_sound
+  | .dictNew => heapLower (fun _ => dictNewImpl) via dictNewImpl_sound
+  | .quadDiv => directLower (fun _ => quadDivImpl) via quadDivImpl_sound
+  | .doubleDiv => directLower (fun _ => doubleDivImpl) via doubleDivImpl_sound
+  | .wordWitness => directLower (fun _ => wordWitnessImpl) via wordWitnessImpl_sound
+  | .doubleRoot => directLower (fun _ => doubleRootImpl) via doubleRootImpl_sound
+  | .byteReverse => heapLower (fun _ => byteReverseImpl) via byteReverseImpl_sound
+  | .boxedEnum sizes table => heapLower boxedEnumImpl sizes table via boxedEnumImpl_sound
+  | .enumV2 boxed sizes words => heapLower enumV2Impl boxed sizes words via enumV2Impl_sound
+  | .storageBase => directLower (fun _ => storageBaseImpl) via storageBaseImpl_sound
+  | .doubleIsZero => directLower doubleIsZeroImpl via doubleIsZeroImpl_sound
+  | .staticBox delta skip cells =>
+    ⟨(fun _ => staticBoxImpl delta skip), ``staticBoxImpl_sound,
+      fun {_ _ _} h _ => staticBoxImpl_sound h cells⟩
+  | .localBox delta n => helperLower (fun _ => localBoxImpl delta n) via localBoxImpl_sound
+  | .pricedRefund query delta k counts =>
+    helperLower (fun _ => pricedRefundImpl query delta k counts) via pricedRefundImpl_sound
+  | .pricedWithdrawal delta k counts =>
+    helperLower pricedWithdrawalImpl delta k counts via pricedWithdrawalImpl_sound
+  | .getBuiltinCosts delta => helperLower (fun _ => getBuiltinCostsImpl delta) via getBuiltinCostsImpl_sound
+  | .withdrawGasAll k counts => heapLower withdrawGasAllImpl k counts via withdrawGasAllImpl_sound
+  | .downcastBoth lo hi => directLower downcastBothImpl lo hi via downcastBothImpl_sound
+  | .signedOverflow minus half high =>
+    directLower (fun T => signedOverflowImpl minus half T high) via signedOverflowImpl_sound
+  | .multiPop back n => directLower multiPopImpl back n via multiPopImpl_sound
+  | .boxedStruct sizes => directLower (fun _ => boxedStructImpl sizes) via boxedStructImpl_sound
+  | .downcastNonnegative limit => directLower downcastNonnegativeImpl via downcastNonnegativeImpl_sound limit
+  | .constrainInt bound => directLower constrainIntImpl bound via constrainIntImpl_sound
+  | .indexEnum n => directLower (fun _ => indexEnumImpl n) via indexEnumImpl_sound
+  | .mulWitness => directLower (fun _ => mulWitnessImpl) via mulWitnessImpl_sound
+  | .verifyMul => directLower (fun _ => verifyMulImpl) via verifyMulImpl_sound
+  | .compactMul => directLower (fun _ => compactVerifyMulImpl true) via compactVerifyMulImpl_sound
+  | .syscallFrame op => heapLower syscallFrameImpl op via syscallFrameImpl_sound
+  | .narrowInterval shift len => directLower narrowIntervalImpl shift len via narrowIntervalImpl_sound
+  | .wideInterval len => boundedLower wideIntervalImpl len with ok : len < PRIME via wideIntervalImpl_sound ok
+  | .uint128sFromFelt => directLower uint128sFromFeltImpl via uint128sFromFeltImpl_sound
+  | .uint128Divmod => directLower (fun _ => uint128DivmodImpl) via uint128DivmodImpl_sound
+  | .boundedDiv N D =>
+    boundedLower (fun _ => uintSafeDivmodImpl) with ok : D ≤ factorLimit via rangedDivmodImpl_sound ok
+  | .constantDiv N d =>
+    boundedLower (fun _ => constantDivImpl d) with ok : 0 < d ∧ d < factorLimit via constantDivImpl_sound ok.2
+  | .wideDiv N D branch limit =>
+    boundedLower (fun _ => wideDivImpl branch limit) with ok : D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit
+      via wideDivImpl_sound ok.1 ok.2
+  | .verifyU32 => directLower (fun _ => verifyU32Impl) via verifyU32Impl_sound
+  | .uintSqrt => directLower (fun _ => uintSqrtImpl) via uintSqrtImpl_sound
+  | .builtin op => heapLower (fun _ => builtinImpl op) via builtinImpl_sound
+  | .intoBox n => heapLower (fun _ => intoBoxImpl n) via intoBoxImpl_sound
+  | .intWideMul => directLower (fun _ => uintWideMulImpl) via intWideMulImpl_sound
+  | .intDiff L => directLower intDiffImpl L via intDiffImpl_sound
+  | .boolBinary op => directLower (fun _ => boolBinaryImpl op) via boolBinaryImpl_sound
+  | .unsafePanic => directLower (fun _ => unsafePanicImpl) via unsafePanicImpl_sound
+  | .boolNot => directLower (fun _ => boolNotImpl) via boolNotImpl_sound
+  | .ecIsZero => directLower ecIsZeroImpl via ecIsZeroImpl_sound
+  | .ecNeg => directLower (fun _ => ecNegImpl) via ecNegImpl_sound
+  | .gasReserveCreate => directLower gasReserveCreateImpl via gasReserveCreateImpl_sound
+  | .intRangePop => directLower intRangePopImpl via intRangePopImpl_sound
+  | .intRangeTryNew => directLower intRangeTryNewImpl via intRangeTryNewImpl_sound
+  | .arrayPopBack n => directLower arrayPopBackImpl n via arrayPopBackImpl_sound
+  | .tupleFromSpan n => directLower tupleFromSpanImpl n via tupleFromSpanImpl_sound
+  | .spanFromTuple n => directLower (fun _ => spanFromTupleImpl n) via spanFromTupleImpl_sound
+  | .arraySlice n => directLower arraySliceImpl n via arraySliceImpl_sound
+  | .arrayGet n => directLower arrayGetImpl n via arrayGetImpl_sound
+  | .unspentGas k => directLower (fun _ => unspentGasImpl k) via unspentGasImpl_sound
+  | .feltOpConst op k => directLower (fun _ => feltOpConstImpl op k) via feltOpConstImpl_sound
+
+/-- Build code and references using the jump target offset `T`. -/
+def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled := i.binding.build T ins
+
+/-- The proof name cited in the certificate's `constrained_by` field. -/
+def Impl.lemmaName (i : Impl) : Lean.Name := i.binding.lemmaName
+
+/-- Every successful registry build implements its specified Sierra relation. -/
 theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
-    (h : i.build T ins = some c) : c.Certified i.account i.helper i.sem ins := by
-  cases i with
-  | feltBinOp op => intro _; exact (felt252BinOpImpl_sound h).heap
-  | const v => intro _; exact (felt252ConstImpl_sound h).heap
-  | rename => intro _; exact (renameImpl_sound h).heap
-  | dup => intro _; exact (dupImpl_sound h).heap
-  | drop => intro _; exact (dropImpl_sound h).heap
-  | storeTemp => intro _; exact (storeTempImpl_sound h).heap
-  | jump => intro _; exact (jumpImpl_sound h).heap
-  | branchAlign k => intro _; exact (branchAlignImpl_sound h).heap
-  | feltIsZero => intro _; exact (felt252IsZeroImpl_sound h).heap
-  | u128Add => intro _; exact (u128OverflowingAddImpl_sound h).heap
-  | smallAdd L =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · exact (smallOverflowingAddImpl_sound (by simp_all [limitOk]) h).heap
-    · cases h
-  | sub L =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hL
-      simp only [limitOk, Bool.and_eq_true, decide_eq_true_eq] at hL
-      exact (uintOverflowingSubImpl_sound hL.1 hL.2 h).heap
-    · cases h
-  | eq => intro _; exact (uintEqImpl_sound h).heap
-  | enumInit sel pad => intro _; exact (enumInitImpl_sound h).heap
-  | enumMatch n s₀ s₁ => intro _; exact (enumMatch2Impl_sound h).heap
-  | enumMatchZero => intro _; exact (enumMatchZeroImpl_sound h).2.heap
-  | enumMatchOne n => intro _; exact (enumMatchOneImpl_sound h).heap
-  | passthrough => intro _; exact (passthroughImpl_sound h).heap
-  | revokeAp =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · exact (passthroughImpl_sound h).heap
-    · cases h
-  | structConstruct => intro _; exact (structConstructImpl_sound h).heap
-  | structDeconstruct sizes => intro _; exact (structDeconstructImpl_sound h).heap
-  | allocLocal slot n => intro _; exact (allocLocalImpl_sound h).heap
-  | storeLocal => intro _; exact (storeLocalImpl_sound h).heap
-  | finalizeLocals k => intro _; exact (finalizeLocalsImpl_sound h).heap
-  | redepositGas k => intro _; exact (redepositGasImpl_sound h).heap
-  | withdrawGas k => intro _; exact (withdrawGasImpl_sound h).heap
-  | arrayNew => intro _; exact (arrayNewImpl_sound h).heap
-  | divmod L =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hL
-      exact (uintSafeDivmodImpl_sound hL h).heap
-    · cases h
-  | arrayAppend => intro _; exact (arrayAppendImpl_sound h).heap
-  | feltDiv => intro _; exact (felt252DivImpl_sound h).heap
-  | wideMul L =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hL
-      exact (uintWideMulImpl_sound hL h).heap
-    · cases h
-  | downcast F Tb =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hL
-      exact (downcastImpl_sound hL.1 hL.2 h).heap
-    · cases h
-  | positiveCast lo F Tb =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hL
-      exact (positiveCastImpl_sound lo hL.1 hL.2 h).heap
-    · cases h
-  | trim t => intro _; exact (trimImpl_sound h).heap
-  | enumMatchN n sizes tbl => intro _; exact (enumMatchNImpl_sound h).heap
-  | constCells cs => intro _; exact (constCellsImpl_sound h).heap
-  | unbox n => intro _; exact unboxImpl_sound h
-  | arrayPopFront n consume => intro _; exact (arrayPopFrontImpl_sound h).heap
-  | arrayLen n => intro _; exact (arrayLengthImpl_sound h).heap
-  | dictSquash => exact ⟨rfl, dictSquashImpl_sound h⟩
-  | blake last => intro _; exact blakeImpl_sound h
-  | qmUnpack => intro _; exact (qmUnpackImpl_sound h).heap
-  | qmPack => intro _; exact (qmPackImpl_sound h).heap
-  | qmBinary scalar op => intro _; exact (qmBinaryImpl_sound scalar h).heap
-  | inverse => intro _; exact (inverseImpl_sound h).heap
-  | circuitFailure => intro _; exact circuitFailureImpl_sound h
-  | circuitEval l => intro _; exact circuitEvalImpl_sound h
-  | circuitOutput offset => intro _; exact circuitOutputImpl_sound h
-  | circuitDesc delta l => intro _; exact circuitDescImpl_sound h
-  | circuitInput => intro _; exact circuitInputImpl_sound h
-  | circuitInit l => intro _; exact (circuitInitImpl_sound h).heap
-  | circuitModulus => intro _; exact (circuitModulusImpl_sound h).heap
-  | u96All n => intro _; exact u96AllImpl_sound h
-  | u96Peel n => intro _; exact (u96PeelImpl_sound h).heap
-  | u96Single => intro _; exact (u96SingleImpl_sound h).heap
-  | u96Verify => intro _; exact u96VerifyImpl_sound h
-  | ecFromX => intro _; exact (ecFromXImpl_sound h).heap
-  | ecFinalize => intro _; exact ecFinalizeImpl_sound h
-  | ecAdd => intro _; exact (ecAddImpl_sound h).heap
-  | ecAddMul => intro _; exact ecAddMulImpl_sound h
-  | ecInit => intro _; exact ecInitImpl_sound h
-  | ecTryNew => intro _; exact (ecTryNewImpl_sound h).heap
-  | diagnostic op => intro _; exact (diagnosticImpl_sound h).heap
-  | cheatcode selector => intro _; exact cheatcodeImpl_sound h
-  | fieldDowncast lo hi => intro _; exact (fieldDowncastImpl_sound h).heap
-  | dictFinalize => intro _; exact dictFinalizeImpl_sound h
-  | dictGet => intro _; exact dictGetImpl_sound h
-  | dictNew => intro _; exact dictNewImpl_sound h
-  | quadDiv => intro _; exact (quadDivImpl_sound h).heap
-  | doubleDiv => intro _; exact (doubleDivImpl_sound h).heap
-  | wordWitness => intro _; exact (wordWitnessImpl_sound h).heap
-  | doubleRoot => intro _; exact (doubleRootImpl_sound h).heap
-  | byteReverse => intro _; exact byteReverseImpl_sound h
-  | boxedEnum sizes table => intro _; exact boxedEnumImpl_sound h
-  | enumV2 boxed sizes words => intro _; exact enumV2Impl_sound h
-  | storageBase => intro _; exact (storageBaseImpl_sound h).heap
-  | doubleIsZero => intro _; exact (doubleIsZeroImpl_sound h).heap
-  | staticBox delta skip cells => intro _; exact staticBoxImpl_sound h cells
-  | localBox delta n => exact localBoxImpl_sound h
-  | pricedRefund query delta k counts => exact pricedRefundImpl_sound h
-  | pricedWithdrawal delta k counts => exact pricedWithdrawalImpl_sound h
-  | getBuiltinCosts delta => exact getBuiltinCostsImpl_sound h
-  | withdrawGasAll k counts => intro _; exact withdrawGasAllImpl_sound h
-  | downcastBoth lo hi => intro _; exact (downcastBothImpl_sound h).heap
-  | signedOverflow minus half high => intro _; exact (signedOverflowImpl_sound h).heap
-  | multiPop back n => intro _; exact (multiPopImpl_sound h).heap
-  | boxedStruct sizes => intro _; exact (boxedStructImpl_sound h).heap
-  | downcastNonnegative limit => intro _; exact (downcastNonnegativeImpl_sound limit h).heap
-  | constrainInt bound => intro _; exact (constrainIntImpl_sound h).heap
-  | indexEnum n => intro _; exact (indexEnumImpl_sound h).heap
-  | mulWitness => intro _; exact (mulWitnessImpl_sound h).heap
-  | verifyMul => intro _; exact (verifyMulImpl_sound h).heap
-  | compactMul => intro _; exact (compactVerifyMulImpl_sound h).heap
-  | syscallFrame op => intro _; exact syscallFrameImpl_sound h
-  | narrowInterval shift len => intro _; exact (narrowIntervalImpl_sound h).heap
-  | wideInterval len =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i hl
-      exact (wideIntervalImpl_sound hl h).heap
-    · cases h
-  | uint128sFromFelt => intro _; exact (uint128sFromFeltImpl_sound h).heap
-  | uint128Divmod => intro _; exact (uint128DivmodImpl_sound h).heap
-  | wideDiv N D branch limit =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i sizes
-      exact (wideDivImpl_sound (N := N) sizes.1 sizes.2 h).heap
-    · cases h
-  | constantDiv N d =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i small
-      exact (constantDivImpl_sound (N := N) small.2 h).heap
-    · cases h
-  | boundedDiv N D =>
-    intro _
-    simp only [Impl.build] at h
-    split at h
-    · rename_i small
-      exact (rangedDivmodImpl_sound (N := N) small h).heap
-    · cases h
-  | verifyU32 => intro _; exact (verifyU32Impl_sound h).heap
-  | uintSqrt => intro _; exact (uintSqrtImpl_sound h).heap
-  | builtin op => intro _; exact builtinImpl_sound h
-  | intoBox n => intro _; exact intoBoxImpl_sound h
-  | intWideMul => intro _; exact (intWideMulImpl_sound h).heap
-  | intDiff L => intro _; exact (intDiffImpl_sound h).heap
-  | boolBinary op => intro _; exact (boolBinaryImpl_sound h).heap
-  | unsafePanic => intro _; exact (unsafePanicImpl_sound h).heap
-  | boolNot => intro _; exact (boolNotImpl_sound h).heap
-  | ecIsZero => intro _; exact (ecIsZeroImpl_sound h).heap
-  | ecNeg => intro _; exact (ecNegImpl_sound h).heap
-  | gasReserveCreate => intro _; exact (gasReserveCreateImpl_sound h).heap
-  | intRangePop => intro _; exact (intRangePopImpl_sound h).heap
-  | intRangeTryNew => intro _; exact (intRangeTryNewImpl_sound h).heap
-  | arrayPopBack n => intro _; exact (arrayPopBackImpl_sound h).heap
-  | tupleFromSpan n => intro _; exact (tupleFromSpanImpl_sound h).heap
-  | spanFromTuple n => intro _; exact (spanFromTupleImpl_sound h).heap
-  | arraySlice n => intro _; exact (arraySliceImpl_sound h).heap
-  | arrayGet n => intro _; exact (arrayGetImpl_sound h).heap
-  | unspentGas k => intro _; exact (unspentGasImpl_sound h).heap
-  | feltOpConst op k => intro _; exact (feltOpConstImpl_sound h).heap
+    (h : i.build T ins = some c) : c.Certified i.account i.helper i.sem ins :=
+  i.binding.sound h
 
 /-- The original local contract for any fixed implementation without a helper. -/
 theorem Impl.direct_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -779,131 +656,6 @@ theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c
   have himpl := Impl.direct_sound direct fixed h 0
   rw [hsem] at himpl
   exact hintsConstrained hdet himpl
-
-/-- The Lean lemma a certificate cites in `constrained_by` for hints in this implementation. -/
-def Impl.lemmaName : Impl → Lean.Name
-  | .feltBinOp _ => ``HairyCairoSpec.Refine.felt252BinOpImpl_sound
-  | .const _ => ``HairyCairoSpec.Refine.felt252ConstImpl_sound
-  | .rename => ``HairyCairoSpec.Refine.renameImpl_sound
-  | .dup => ``HairyCairoSpec.Refine.dupImpl_sound
-  | .drop => ``HairyCairoSpec.Refine.dropImpl_sound
-  | .storeTemp => ``HairyCairoSpec.Refine.storeTempImpl_sound
-  | .jump => ``HairyCairoSpec.Refine.jumpImpl_sound
-  | .branchAlign _ => ``HairyCairoSpec.Refine.branchAlignImpl_sound
-  | .feltIsZero => ``HairyCairoSpec.Refine.felt252IsZeroImpl_sound
-  | .u128Add => ``HairyCairoSpec.Refine.u128OverflowingAddImpl_sound
-  | .smallAdd _ => ``HairyCairoSpec.Refine.smallOverflowingAddImpl_sound
-  | .sub _ => ``HairyCairoSpec.Refine.uintOverflowingSubImpl_sound
-  | .eq => ``HairyCairoSpec.Refine.uintEqImpl_sound
-  | .enumInit _ _ => ``HairyCairoSpec.Refine.enumInitImpl_sound
-  | .enumMatch _ _ _ => ``HairyCairoSpec.Refine.enumMatch2Impl_sound
-  | .enumMatchZero => ``HairyCairoSpec.Refine.enumMatchZeroImpl_sound
-  | .enumMatchOne _ => ``HairyCairoSpec.Refine.enumMatchOneImpl_sound
-  | .passthrough => ``HairyCairoSpec.Refine.passthroughImpl_sound
-  | .revokeAp => ``HairyCairoSpec.Refine.passthroughImpl_sound
-  | .structConstruct => ``HairyCairoSpec.Refine.structConstructImpl_sound
-  | .structDeconstruct _ => ``HairyCairoSpec.Refine.structDeconstructImpl_sound
-  | .allocLocal _ _ => ``HairyCairoSpec.Refine.allocLocalImpl_sound
-  | .storeLocal => ``HairyCairoSpec.Refine.storeLocalImpl_sound
-  | .finalizeLocals _ => ``HairyCairoSpec.Refine.finalizeLocalsImpl_sound
-  | .redepositGas _ => ``HairyCairoSpec.Refine.redepositGasImpl_sound
-  | .withdrawGas _ => ``HairyCairoSpec.Refine.withdrawGasImpl_sound
-  | .arrayNew => ``HairyCairoSpec.Refine.arrayNewImpl_sound
-  | .divmod _ => ``HairyCairoSpec.Refine.uintSafeDivmodImpl_sound
-  | .arrayAppend => ``HairyCairoSpec.Refine.arrayAppendImpl_sound
-  | .feltDiv => ``HairyCairoSpec.Refine.felt252DivImpl_sound
-  | .wideMul _ => ``HairyCairoSpec.Refine.uintWideMulImpl_sound
-  | .downcast _ _ => ``HairyCairoSpec.Refine.downcastImpl_sound
-  | .positiveCast _ _ _ => ``HairyCairoSpec.Refine.positiveCastImpl_sound
-  | .trim _ => ``HairyCairoSpec.Refine.trimImpl_sound
-  | .enumMatchN _ _ _ => ``HairyCairoSpec.Refine.enumMatchNImpl_sound
-  | .constCells _ => ``HairyCairoSpec.Refine.constCellsImpl_sound
-  | .unbox _ => ``HairyCairoSpec.Refine.unboxImpl_sound
-  | .arrayPopFront _ _ => ``HairyCairoSpec.Refine.arrayPopFrontImpl_sound
-  | .arrayLen _ => ``HairyCairoSpec.Refine.arrayLengthImpl_sound
-  | .dictSquash => ``HairyCairoSpec.Refine.dictSquashImpl_sound
-  | .blake _ => ``HairyCairoSpec.Refine.blakeImpl_sound
-  | .qmUnpack => ``HairyCairoSpec.Refine.qmUnpackImpl_sound
-  | .qmPack => ``HairyCairoSpec.Refine.qmPackImpl_sound
-  | .qmBinary _ _ => ``HairyCairoSpec.Refine.qmBinaryImpl_sound
-  | .inverse => ``HairyCairoSpec.Refine.inverseImpl_sound
-  | .circuitFailure => ``HairyCairoSpec.Refine.circuitFailureImpl_sound
-  | .circuitEval _ => ``HairyCairoSpec.Refine.circuitEvalImpl_sound
-  | .circuitOutput _ => ``HairyCairoSpec.Refine.circuitOutputImpl_sound
-  | .circuitDesc _ _ => ``HairyCairoSpec.Refine.circuitDescImpl_sound
-  | .circuitInput => ``HairyCairoSpec.Refine.circuitInputImpl_sound
-  | .circuitInit _ => ``HairyCairoSpec.Refine.circuitInitImpl_sound
-  | .circuitModulus => ``HairyCairoSpec.Refine.circuitModulusImpl_sound
-  | .u96All _ => ``HairyCairoSpec.Refine.u96AllImpl_sound
-  | .u96Peel _ => ``HairyCairoSpec.Refine.u96PeelImpl_sound
-  | .u96Single => ``HairyCairoSpec.Refine.u96SingleImpl_sound
-  | .u96Verify => ``HairyCairoSpec.Refine.u96VerifyImpl_sound
-  | .ecFromX => ``HairyCairoSpec.Refine.ecFromXImpl_sound
-  | .ecFinalize => ``HairyCairoSpec.Refine.ecFinalizeImpl_sound
-  | .ecAdd => ``HairyCairoSpec.Refine.ecAddImpl_sound
-  | .ecAddMul => ``HairyCairoSpec.Refine.ecAddMulImpl_sound
-  | .ecInit => ``HairyCairoSpec.Refine.ecInitImpl_sound
-  | .ecTryNew => ``HairyCairoSpec.Refine.ecTryNewImpl_sound
-  | .diagnostic _ => ``HairyCairoSpec.Refine.diagnosticImpl_sound
-  | .cheatcode _ => ``HairyCairoSpec.Refine.cheatcodeImpl_sound
-  | .fieldDowncast _ _ => ``HairyCairoSpec.Refine.fieldDowncastImpl_sound
-  | .dictFinalize => ``HairyCairoSpec.Refine.dictFinalizeImpl_sound
-  | .dictGet => ``HairyCairoSpec.Refine.dictGetImpl_sound
-  | .dictNew => ``HairyCairoSpec.Refine.dictNewImpl_sound
-  | .quadDiv => ``HairyCairoSpec.Refine.quadDivImpl_sound
-  | .doubleDiv => ``HairyCairoSpec.Refine.doubleDivImpl_sound
-  | .wordWitness => ``HairyCairoSpec.Refine.wordWitnessImpl_sound
-  | .doubleRoot => ``HairyCairoSpec.Refine.doubleRootImpl_sound
-  | .byteReverse => ``HairyCairoSpec.Refine.byteReverseImpl_sound
-  | .boxedEnum _ _ => ``HairyCairoSpec.Refine.boxedEnumImpl_sound
-  | .enumV2 _ _ _ => ``HairyCairoSpec.Refine.enumV2Impl_sound
-  | .storageBase => ``HairyCairoSpec.Refine.storageBaseImpl_sound
-  | .doubleIsZero => ``HairyCairoSpec.Refine.doubleIsZeroImpl_sound
-  | .staticBox _ _ _ => ``HairyCairoSpec.Refine.staticBoxImpl_sound
-  | .localBox _ _ => ``HairyCairoSpec.Refine.localBoxImpl_sound
-  | .pricedRefund _ _ _ _ => ``HairyCairoSpec.Refine.pricedRefundImpl_sound
-  | .pricedWithdrawal _ _ _ => ``HairyCairoSpec.Refine.pricedWithdrawalImpl_sound
-  | .getBuiltinCosts _ => ``HairyCairoSpec.Refine.getBuiltinCostsImpl_sound
-  | .withdrawGasAll _ _ => ``HairyCairoSpec.Refine.withdrawGasAllImpl_sound
-  | .downcastBoth _ _ => ``HairyCairoSpec.Refine.downcastBothImpl_sound
-  | .signedOverflow _ _ _ => ``HairyCairoSpec.Refine.signedOverflowImpl_sound
-  | .multiPop _ _ => ``HairyCairoSpec.Refine.multiPopImpl_sound
-  | .boxedStruct _ => ``HairyCairoSpec.Refine.boxedStructImpl_sound
-  | .downcastNonnegative _ => ``HairyCairoSpec.Refine.downcastNonnegativeImpl_sound
-  | .constrainInt _ => ``HairyCairoSpec.Refine.constrainIntImpl_sound
-  | .indexEnum _ => ``HairyCairoSpec.Refine.indexEnumImpl_sound
-  | .mulWitness => ``HairyCairoSpec.Refine.mulWitnessImpl_sound
-  | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
-  | .compactMul => ``HairyCairoSpec.Refine.compactVerifyMulImpl_sound
-  | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
-  | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
-  | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
-  | .uint128sFromFelt => ``HairyCairoSpec.Refine.uint128sFromFeltImpl_sound
-  | .uint128Divmod => ``HairyCairoSpec.Refine.uint128DivmodImpl_sound
-  | .boundedDiv _ _ => ``HairyCairoSpec.Refine.rangedDivmodImpl_sound
-  | .constantDiv _ _ => ``HairyCairoSpec.Refine.constantDivImpl_sound
-  | .wideDiv _ _ _ _ => ``HairyCairoSpec.Refine.wideDivImpl_sound
-  | .verifyU32 => ``HairyCairoSpec.Refine.verifyU32Impl_sound
-  | .uintSqrt => ``HairyCairoSpec.Refine.uintSqrtImpl_sound
-  | .builtin _ => ``HairyCairoSpec.Refine.builtinImpl_sound
-  | .intoBox _ => ``HairyCairoSpec.Refine.intoBoxImpl_sound
-  | .intWideMul => ``HairyCairoSpec.Refine.intWideMulImpl_sound
-  | .intDiff _ => ``HairyCairoSpec.Refine.intDiffImpl_sound
-  | .boolBinary _ => ``HairyCairoSpec.Refine.boolBinaryImpl_sound
-  | .unsafePanic => ``HairyCairoSpec.Refine.unsafePanicImpl_sound
-  | .boolNot => ``HairyCairoSpec.Refine.boolNotImpl_sound
-  | .ecIsZero => ``HairyCairoSpec.Refine.ecIsZeroImpl_sound
-  | .ecNeg => ``HairyCairoSpec.Refine.ecNegImpl_sound
-  | .gasReserveCreate => ``HairyCairoSpec.Refine.gasReserveCreateImpl_sound
-  | .intRangePop => ``HairyCairoSpec.Refine.intRangePopImpl_sound
-  | .intRangeTryNew => ``HairyCairoSpec.Refine.intRangeTryNewImpl_sound
-  | .arrayPopBack _ => ``HairyCairoSpec.Refine.arrayPopBackImpl_sound
-  | .tupleFromSpan _ => ``HairyCairoSpec.Refine.tupleFromSpanImpl_sound
-  | .spanFromTuple _ => ``HairyCairoSpec.Refine.spanFromTupleImpl_sound
-  | .arraySlice _ => ``HairyCairoSpec.Refine.arraySliceImpl_sound
-  | .arrayGet _ => ``HairyCairoSpec.Refine.arrayGetImpl_sound
-  | .unspentGas _ => ``HairyCairoSpec.Refine.unspentGasImpl_sound
-  | .feltOpConst _ _ => ``HairyCairoSpec.Refine.feltOpConstImpl_sound
 
 /-! ## Hints
 

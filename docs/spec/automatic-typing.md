@@ -30,7 +30,11 @@ supported fragment.
 3. [Declaration resolution](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
    indexes every rule by the actual registry implementation's `sem`. It checks
    layouts against the parsed Sierra type sizes. The implementation cannot
-   provide a replacement relation through a certificate.
+   provide a replacement relation through a certificate. Each
+   [registry entry](../../checker/HairyCairoChecker/Registry.lean) stores
+   the builder, the name of its proof and the proof of `Compiled.Certified`
+   for the selected semantics, helper and accounting mode. The shared
+   declaration forms apply the same theorem they quote in the receipt.
 4. [Traversal](../../checker/HairyCairoChecker/SierraCasm/Automatic.lean)
    builds a `Runner` for every function, traversing all branches, the callee
    and the caller's continuation. Every branch must have a legal target,
@@ -93,8 +97,13 @@ supply that trace. Replay supplies the premises for one checked image.
   immediates are checked before field reduction. A raw
   `u8` constant equal to `PRIME + 42` is refused even though its field
   representative equals 42.
-- Signed 8, 16, 32, 64 and 128-bit domains, constants and embedding into
-  the field. `signed_roundtrip` and `signed_iff` relate the signed interval
+- Signed 8, 16, 32, 64 and 128-bit domains, constants, field conversions,
+  equality, signed-order difference, three-way overflowing addition and
+  subtraction, and widening multiplication through 64-bit inputs.
+  The [signed rules](../../spec/HairyCairoSpec/Refine/AutomaticSigned.lean)
+  use a [mathematical integer model](mathematical-operations.md#signed-integers).
+  Differences return unsigned words of the same width. Wrapped arithmetic
+  returns a signed word. `signed_roundtrip` and `signed_iff` relate the signed interval
   to the field representation. A signed literal must be in range before
   field encoding. This also applies to nested `Const` values.
 - `ContractAddress` and `ClassHash` remain distinct, even though both use
@@ -145,8 +154,7 @@ supply that trace. Replay supplies the premises for one checked image.
   Type expansion bounds nesting by 64 and divides a budget
   of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
   calls, unproved libfuncs, general heap or dictionary operations, arbitrary
-  enums, signed arithmetic and deferred verification protocols remain
-  outside this check.
+  enums and deferred verification protocols remain outside this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation
@@ -240,12 +248,12 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 7 | 93 | 0 | 0 | 16 of 650 |
-| 2.22.0 | 7 | 93 | 0 | 0 | 16 of 650 |
+| 2.19.6 | 9 | 91 | 0 | 0 | 25 of 650 |
+| 2.22.0 | 9 | 91 | 0 | 0 | 25 of 650 |
 
-Both profiles admit `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `int_consts`, `legacy_constants` and
+Both profiles admit `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
 `sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these seven specific all-functions proofs, and the program,
+backend checks, these nine specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -256,9 +264,9 @@ evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
-For 88 of the 93 typed refusals the first diagnostic was an unsupported
-parameter or result type. The remaining five stopped at
-`bounded_int_trim_max`, `i128_diff`, `i8_overflowing_add_impl`, `trace` or
+For 88 of the 91 typed refusals the first diagnostic was an unsupported
+parameter or result type. The remaining three stopped at
+`bounded_int_trim_max`, `trace` or
 `unsafe_panic`. A first diagnostic need not list every gap in a program.
 An independent pass over **all** function declarations using the checker's
 actual domain decoder found 602 unsupported signatures across 89 programs

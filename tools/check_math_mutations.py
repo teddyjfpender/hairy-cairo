@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the unsigned specification mutation controls without modifying the checkout.
+"""Run the signed and unsigned specification mutation controls without modifying the checkout.
 
 Build HairyCairoChecker.Math.Unsigned before running. An unrelated Lean failure
 (e.g. a stale import, a syntax error, or a timeout) cannot kill a mutant.
@@ -12,12 +12,25 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 MATH = Path("spec/HairyCairoSpec/Math/Unsigned.lean")
 BRIDGE = Path("spec/HairyCairoSpec/Refine/MathUnsigned.lean")
+SIGNED = MATH.with_name("Signed.lean")
+SIGNED_BRIDGE = BRIDGE.with_name("MathSigned.lean")
 CHECK = Path("checker/HairyCairoChecker/Math/Unsigned.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (SIGNED, "overflowing_eq", "if z < -h then .lt", "if z ≤ -h then .lt"),
+    (SIGNED, "overflowing_eq", "if h ≤ z then .gt", "if h < z then .gt"),
+    (SIGNED, "overflowing_bounds", ".eq, (z + h) % (2*h) - h)", ".eq, (z + h) % (2*h) + h)"),
+    (SIGNED, "difference_eq", "decide (x < y)", "decide (x ≤ y)"),
+    (SIGNED, "overflow_exact", "if sub then x - y else x + y", "if sub then x + y else x - y"),
+    (SIGNED, "wide_exact", "Int := x * y", "Int := (x * y) % 256"),
+    (SIGNED, "fromField_exact", "if -h ≤ x ∧ x < h", "if -h < x ∧ x < h"),
+    (SIGNED_BRIDGE, "overflow_exact", "| .lt => 1 | .gt => 2", "| .lt => 2 | .gt => 1"),
+    (SIGNED_BRIDGE, "overflow_exact", "if h = 2^127 then 1 else 2", "if h = 2^127 then 2 else 1"),
+    (SIGNED_BRIDGE, "diff_exact", "r.1.toNat, [[p + 1]", "r.1.toNat, [[p + 2]"),
+    (SIGNED_BRIDGE, "fromField_exact", "none => ⟨1, [[p + Felt.ofNat' 3]]", "none => ⟨1, [[p + Felt.ofNat' 2]]"),
     (MATH, "carry", "decide (m ≤ a + b)", "decide (m < a + b)"),
     (MATH, "add_spec", "(a + b) % m", "(a + b) % (m + 1)"),
     (MATH, "borrow", "decide (a < b)", "decide (a ≤ b)"),
@@ -82,12 +95,24 @@ def dependencies(text):
     return result.stdout.splitlines()
 
 
+def include_bridge(source, bridge):
+    # Re-elaborate the bridge against the mutated definition, never against
+    # a cached olean. The signed definitions themselves have no imports.
+    marker = "import HairyCairoSpec.Math.Signed\n"
+    if bridge.count(marker) != 1:
+        raise ValueError("review the signed mathematical dependency")
+    imports, body = bridge.replace(marker, "").split("/-!", 1)
+    return imports + source + "\n/-!" + body
+
+
 def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    if not prelude or dependencies(files[MATH]) != prelude:
-        raise ValueError("unsigned math gained a dependency, review its independence")
+    for path in (MATH, SIGNED):
+        if not prelude or dependencies(files[path]) != prelude:
+            raise ValueError(f"{path} gained a dependency, review its independence")
+    files[SIGNED] = include_bridge(files[SIGNED], files[SIGNED_BRIDGE])
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
     for path, text in files.items():
@@ -114,7 +139,7 @@ def main():
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
-    print(f"hc-math/uint/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+    print(f"hc-math/uint/v1 and hc-math/sint/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":

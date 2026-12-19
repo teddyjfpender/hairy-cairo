@@ -12,6 +12,7 @@ import HairyCairoSpec.Core.Lir
 import HairyCairoSpec.Source.Equality
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
+import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Host.Pool
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Libfuncs.Gas

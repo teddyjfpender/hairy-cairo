@@ -1,4 +1,9 @@
-# Independent unsigned arithmetic
+# Independent integer arithmetic
+
+The [signed rules](#signed-integers) and the unsigned execution inventory
+have separate evidence levels.
+
+## Unsigned operations
 
 The rules `hc-math/uint/v1` cover **44 of the 288 generic Sierra IDs** in
 the pinned [Cairo 2.22.0 catalog](../../libfuncs/index.json). All 44 have
@@ -119,6 +124,34 @@ before any field reduction. The inputs to this API are already decoded.
    registers and step count satisfy `Setting` and the exact `Outcome`
    for every runtime limit in these primitive semantics.
 
+## Signed integers
+
+[Signed.lean](../../spec/HairyCairoSpec/Math/Signed.lean) defines
+`hc-math/sint/v1` with no imports. For a width `b`, put `h = 2^(b-1)`.
+Each operand is in `[-h,h)`. Given the unreduced integer result `z`, the
+mathematical answer to overflowing addition or subtraction is
+`((z + h) % (2*h)) - h` with Euclidean remainder. The side of the interval
+crossed is a separate observation. A signed difference compares the
+mathematical inputs and returns the unsigned residue modulo `2*h`.
+
+[The signed bridge](../../spec/HairyCairoSpec/Refine/MathSigned.lean)
+fixes each Sierra branch, output cell and range-check advance. Its exactness
+theorems include preconditions, existence of the mathematical Sierra step,
+a declared branch and determinism. The table uses `iN` for each of the five
+widths 8, 16, 32, 64 and 128. A wide product is available through 64 bits.
+
+| Operation | Successful result and other outcomes | Range-check advance |
+| --- | --- | --- |
+| `iN_overflowing_add_impl`, `iN_overflowing_sub_impl` | 0 in range, 1 below, 2 above. Each returns the signed residue. | 2 in range below 128 bits, 1 otherwise |
+| `iN_diff` | 0 when the left operand is at least the right, 1 otherwise. Both return an unsigned word. | 1 |
+| `iN_wide_mul` | 0 with the full signed product at twice the input width | None |
+| `iN_try_from_felt252` | 0 with the preserved cell if representable, 1 without data otherwise | 2 on success below 128 bits, 1 on success at 128 bits, 3 on failure |
+
+The checker also uses the existing exact equality bridge at each signed
+width. The operands must share a signed domain. An unsigned operand with
+the same layout cannot substitute for either signed operand. The signed
+rules are separate from the unsigned standalone execution inventory above.
+
 ## The two standalone layouts
 
 Both layouts start at PC 0 with external branch target 1000. The 19
@@ -158,7 +191,9 @@ acceptance alone cannot justify a production or source-level verdict.
 Run the following commands from the repository root.
 
 ```sh
-(cd checker && lake build --wfail HairyCairoChecker.Math.Unsigned)
+make lean
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
 python3 -I tools/check_math_coverage.py
 python3 -I tools/check_math_mutations.py
@@ -173,6 +208,14 @@ from the `u32_math` fixture. Negative cases include malformed inputs,
 changed pointer advances, changed branch or data cells, and identical
 wrong carry proposals from two hypothetical producers.
 
+[The signed controls](../../tools/check_signed_math.lean) compare the
+centered formula with independently constructed piecewise answers for
+all 65,536 signed byte pairs and 324 wider pairs, plus field boundaries.
+They check 263,424 results, including pointer wrap. [Registry probes](../../tools/check_signed.lean)
+exercise the real implementation selected by each signed declaration, the
+extreme signed inputs, malformed widths, changed operand types and the
+observed result cells of `sint_ops` and `i128_ops` in both pinned profiles.
+
 [The coverage gate](../../tools/check_math_coverage.py) reads the actual
 Lean inventory, constructive evidence, registry families and call classifier.
 It rejects an unclassified ID, coordinated rename, unsupported witness,
@@ -183,11 +226,14 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 33 changes to Lean over standard
+the unmodified files and submit 44 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,
-a changed immediate, a renamed declaration and stale version acceptance.
+a changed immediate, a renamed declaration, stale version acceptance,
+reversed signed operations, incorrect endpoint inclusions and interchanged
+overflow branches. For signed formula changes the controls recompile
+the Sierra bridge against the edited definitions in the same Lean input.
 The checks do not edit the checkout. They test
 specific failure modes and cannot establish that all possible future
 specification errors will be detected.

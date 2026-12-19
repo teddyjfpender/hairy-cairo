@@ -3,9 +3,6 @@ import Std.Data.HashSet
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
-import HairyCairoSpec.Refine.Glue
-import HairyCairoSpec.Refine.Chain
-import HairyCairoSpec.Refine.TupleChecks
 
 /-! # Checking a `sierra-casm` certificate: the glue between proved statements
 
