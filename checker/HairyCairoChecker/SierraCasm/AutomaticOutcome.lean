@@ -59,6 +59,15 @@ private def signedPair (p : Sierra) : Option Nested := do
     [(i,[1963985463,2442172986,3134595461,1790534812,3838439396,3421348132,2927347749,9542678]),
      (pair,[3535004839,4177983595,3377046517,342621280,2449018509,769692155,3067600228,59705035])]⟩
 
+-- The second nested shape carries either one unsigned word or a pair.
+private def wordPair (p : Sierra) : Option Nested := do
+  let byte ← Automatic.uniqueType p "u8" typeArg []
+  let word ← Automatic.uniqueType p "u16" typeArg []
+  let pair ← nominal p "Struct" tupleTag [word,word] 2
+  return ⟨[word,byte],
+    [(word,[3686656575,3643592678,807990005,3513708948,3079529315,1381774004,1636521170,40250752]),
+     (pair,[3239188621,2472248893,1781751261,1297145360,263706656,2041472384,4869298,22100730])]⟩
+
 private structure Layout where
   results : List (Nat × Ty)
   tuple : Nat
@@ -71,7 +80,7 @@ private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let nested ← match entries with
     | [_] => some none
-    | [_,_] => some <$> signedPair p
+    | [_,_] => some <$> (signedPair p <|> wordPair p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
   let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
@@ -248,13 +257,38 @@ private def alignAt (p : Sierra) (md : Meta) (i : Nat) :
     else reject i "deferred alignment"
   | _ => reject i "branch alignment shape"
 
+private def dropAt (p : Sierra) (md : Meta) (i z : Nat) (data : Ty) :
+    Except String (PLift (strictMeaning p md i =
+      some (.invoke (fun _ => dropValue) [z] [(i+1,[])]))) := do
+  let some id := data.tag | reject i "missing tuple ID"
+  let some (.invoke lf _ _) := p.stmts[i]? | reject i "expected saved tuple drop"
+  let some d := p.libfuncs.lookup lf | reject i "missing tuple drop"
+  unless matchesDecl d "drop" id && Automatic.domain p id == some data &&
+      Automatic.properties p id == some [true,true,true,false] &&
+      (Automatic.ruleFor p d .drop).any (fun r => r.inputs == [data] && r.outputs == [[]]) do
+    reject i "missing nominal saved tuple or drop permission"
+  unless Automatic.propertiesMatch p id do
+    reject i s!"inconsistent or unsupported properties for saved tuple at {id}"
+  match src : sourceAt p md i with
+  | some (.drop, [x], [⟨none,[]⟩]) =>
+    if h : x = z ∧ deferredAt p md i = none then
+      return ⟨by obtain ⟨rfl,hd⟩ := h; exact Automatic.ordinary src hd (by simp)⟩
+    else reject i "wrong saved tuple"
+  | _ => reject i "invalid drop on nested failure"
+
 private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad : Nat)
-    (live : Refine.Env Ty) : Except String (PLift (FailurePath (strictMeaning p md) j live r bad pad)) := do
+    (data : Ty) (live : Refine.Env Ty) : Except String (PLift (FailurePath (strictMeaning p md) j live r bad pad)) := do
   let ⟨align⟩ ← alignAt p md j
   if clean : live = resources (some r) then
     let ⟨_,wrap⟩ ← wrapAt p md l parent (j+1) bad pad (some r)
     return ⟨clean.symm ▸ FailurePath.align align (FailurePath.wrap wrap)⟩
-  else reject j "live value on nested error path"
+  let [_,(z,_)] := live | reject j "live values on nested error path"
+  if valid : live.find? z = some data ∧ r ≠ z ∧ bad ≠ z ∧ live.drop [z] = resources (some r) then
+    let ⟨saved⟩ ← dropAt p md (j+1) z data
+    let ⟨_,wrap⟩ ← wrapAt p md l parent (j+2) bad pad (some r)
+    return ⟨FailurePath.align align (FailurePath.dropSaved saved valid.1 valid.2.1 valid.2.2.1
+      (valid.2.2.2.symm ▸ FailurePath.wrap wrap))⟩
+  else reject j "only the saved success tuple can be dropped"
 
 private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refine.Env Ty}
     (go : Nat → Visit (strictMeaning p md)) (budget : Nat)
@@ -272,7 +306,7 @@ private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
   unless Automatic.fresh live [good] && Automatic.fresh live [bad] do reject i "shadowed match binding"
   if valid : goal = .result parent result true ∧ target = .result child data true ∧
       xs = [r,x] ∧ r ≠ x ∧ data.flat then
-    let ⟨failure⟩ ← propagate p md l j parent r bad (result.cells.length-2) live
+    let ⟨failure⟩ ← propagate p md l j parent r bad (result.cells.length-2) data live
     let (success,rest) ← go (budget-1) (i+2) (live.set good data) goal
     return (by
       obtain ⟨rfl,rfl,rfl,diff,flat⟩ := valid

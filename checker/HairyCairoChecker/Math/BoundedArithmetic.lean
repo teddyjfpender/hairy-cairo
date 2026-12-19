@@ -432,15 +432,27 @@ private theorem typed_scalar {i : Interval} {t : TypedFlow.Ty} (hit : scalarType
       rw [Felt.val_ofInt, Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_of_nonneg (by omega)]
     exact .cons ⟨by omega, by omega⟩ .nil
 
-private def additionSignature (k : Rule) :
+private def typedSignature (k : Rule) :
     Option (List TypedFlow.Ty × List (List TypedFlow.Ty)) := do
-  if k.op = .add then return ([← scalarType k.left, ← scalarType k.right], [[← scalarType (output k)]])
+  if k.op = .add ∨ k = ⟨.sub, ⟨1, 2^16-1⟩, ⟨1, 1⟩⟩ then
+    return ([← scalarType k.left, ← scalarType k.right], [[← scalarType (output k)]])
   else none
 
-/-- Separately check the existing, more restrictive carry-addition rule. -/
+private theorem decrement_iff (l r : Interval) :
+    (typedSignature ⟨.sub, l, r⟩).isSome = true ↔ l = ⟨1, 65535⟩ ∧ r = ⟨1, 1⟩ := by
+  constructor
+  · intro found
+    unfold typedSignature at found
+    split at found
+    next allowed => simpa using allowed
+    next => contradiction
+  · rintro ⟨rfl, rfl⟩
+    rfl
+
+/-- Verify the actual automatic carry-addition and u16 decrement signatures. -/
 def automatic (p : V1.Sierra) (d : V1.Decl) (k : Rule) : Bool :=
   (V1.Automatic.ruleFor p d (impl k.op)).any fun r =>
-    decide (additionSignature k = some (r.inputs, r.outputs))
+    decide (typedSignature k = some (r.inputs, r.outputs))
 
 /-- For this checked subset, the interval hypotheses imply both input
 typing and full typed output agreement. No automatic rule is added. -/
@@ -454,7 +466,7 @@ theorem automatic_complete (ctx : V1.ImplCtx) (hd : Declared p d s) (matched : a
   obtain ⟨r, hit, shape⟩ := (Option.any_eq_true ..).mp matched
   have typed : TypedFlow.Typed r.inputs (inputs x y) := by
     have sig := of_decide_eq_true shape
-    unfold additionSignature at sig
+    unfold typedSignature at sig
     split at sig <;> try contradiction
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq, Prod.mk.injEq] at sig

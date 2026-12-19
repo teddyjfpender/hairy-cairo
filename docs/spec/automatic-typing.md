@@ -162,6 +162,11 @@ guarantee.
   The nonzero wrapper is distinct from its payload, including at matching
   cell sizes. Wrapping, unwrapping and widening the payload to `felt252`
   preserve its value. Matching declarations must be unique.
+- [Endpoint trims](../../spec/HairyCairoSpec/Refine/AutomaticTrim.lean)
+  distinguish zero and 65,535 from the respective complements in `u16`.
+  Subtracting the singleton one from `[1, 65535]` yields `[0, 65534]`.
+  The checker requires those exact operand and result declarations.
+  Both interval embeddings into `u16` preserve the original cell.
 - A signed `BoundedInt` may cross zero when `−2^127 ≤ lo < 0 < hi < 2^127`.
   The mathematical integer behind the field cell must lie in this closed
   interval. On the nonzero branch of `bounded_int_is_zero` it must also
@@ -281,6 +286,9 @@ or failure in the same context.
   through both original pointer cells and the returned range-check pointer,
   with the padding required by the caller's result layout. The proof covers
   both unboxed match encodings and every permitted pointer choice.
+  If a second call fails after an earlier success, a saved tuple may be
+  discarded only by a checked drop of that exact value with the required
+  permissions. It must be distinct from the range pointer and error payload.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -469,15 +477,17 @@ They give no rate for CASM execution witnesses or source validation.
 
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
-`panic_path`, `wide_mul` and `tuple_struct`. That is 40 functions and 699
-statements in each release. These eight programs retain conditional status
+`panic_path`, `wide_mul`, `tuple_struct` and `small_checks`. That is 45
+functions and 805 statements in each release. These nine programs retain conditional status
 in the deterministic table.
-The [driver](../../tools/check_automatic_outcome.lean) checks 22 terminal
+The [driver](../../tools/check_automatic_outcome.lean) checks 24 terminal
 error arms in the open entries. It counts a selector of one only at the
 declared error type. The Boolean constructors in `u128_math` at statement
 11 and `tuple_struct` at 108 have their own controls. The latter program
 also tests the caller's error propagation at 207 by forcing signed
-overflow in the callee. The measurement
+overflow in the callee. For `small_checks`, the tests exercise all 65,536
+`u16` values for the trim, increment, decrement and cast rules, and force
+each of the two calls to fail in turn. The measurement
 matches the installed receipt to the same files and checks the independently
 recorded observation. Changing the helper, selector, padding, pointer
 advance, declaration identity or proof scope must fail.

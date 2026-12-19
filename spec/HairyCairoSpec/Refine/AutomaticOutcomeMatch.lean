@@ -103,6 +103,23 @@ theorem FailurePath.wrap {y pad : Nat} (w : Wrap P i bad y pad (some r)) :
   rw [read] at ht
   exact ht
 
+/-- Drop one explicitly identified saved value before rewrapping the
+payload. Both the returning range pointer and the payload must be distinct
+from the consumed binding. The checker resolves the drop permission. -/
+theorem FailurePath.dropSaved {pad z : Nat} {t : Ty}
+    (hp : P i = some (.invoke (fun _ => dropValue) [z] [(i+1,[])]))
+    (saved : T.find? z = some t) (resource : r ≠ z) (payload : bad ≠ z)
+    (tail : FailurePath P (i+1) (T.drop [z]) r bad pad) : FailurePath P i T r bad pad := by
+  intro V q p fit read H
+  obtain ⟨v,hv,_⟩ := fit z t saved
+  refine Total.invoke (vals := [v]) (b := 0) (outs := []) hp
+    (by simp [Env.get, Env.find?_set, Ne.symm payload, hv])
+    ⟨v,rfl⟩ dropValue_det ⟨rfl,⟨v,rfl⟩,rfl⟩ rfl rfl ?_
+  have same : ((V.set bad [p,p+1]).drop [z]) = (V.drop [z]).set bad [p,p+1] := by
+    simp [Env.set, Env.drop, payload]
+  rw [same]
+  exact tail _ q p (fit.drop [z]) (by simp [Env.find?_drop, resource, read]) H
+
 /-- The error arm starts at the specified branch alignment. -/
 theorem FailurePath.align {pad : Nat}
     (hp : P i = some (.invoke (fun _ => nothing) [] [(i+1,[])]))
