@@ -65,7 +65,7 @@ def bindNative (version : Upstream) (bytes : ByteArray) (c : V1.Casm) (cert : Ce
 
 variable {version : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta}
 
-private theorem possible_iff (w : Case) (vs : List Sierra.Value) :
+theorem possible_iff (w : Case) (vs : List Sierra.Value) :
     model.possible bytes w vs ↔ vs = answer w :=
   ⟨fun h => Option.some.inj (Eq.trans (Eq.symm h) (meaning_eq w)),
     fun h => (meaning_eq w).trans (congrArg some h.symm)⟩

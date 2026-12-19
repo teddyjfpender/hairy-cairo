@@ -124,6 +124,21 @@ applies to the placed blocks after a successful replay. Every source
 behavior has a machine execution through RET. The converse covers every
 returning image satisfying `Automatic.Run`.
 
+The file and release determine a single `Kind.specification`, input
+encoding and full result before either artifact is examined. The
+`policy_source` and `policy_abi` theorems require every selected policy
+to use them. `Metered.distinct` proves the flattened arguments distinguish
+all legal calls, including the closed caller. `exact_return` fixes every
+returned cell, and `exact_execution` proves an honest execution exists
+with exactly that answer and cannot get stuck.
+
+For two separately checked artifacts of the same file and release,
+`Metered.compatible` transfers every possible result to an honest execution
+of the other artifact. `Metered.agree` proves equality even for different
+allowed returning images. Both conclusions use the independent source
+proofs. Running two compilers and comparing their answers alone would still
+allow a shared error. These theorems make no claim about gas equality.
+
 The `hc-check/source-metered/v1` receipt binds the source and all five
 backend files and, when present, the LIR and its certificate. The four
 programs have an empty gas ledger. Their proofs do not establish pricing

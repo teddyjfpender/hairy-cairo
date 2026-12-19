@@ -25,6 +25,7 @@ READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
+METERED = TRANSLATION.with_name("Metered.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
@@ -66,6 +67,7 @@ open HairyCairoSpec.Source.Addition
 #guard (String.fromUTF8! (text 128)).contains "x.overflowing_add(y)"
 """,
     MACHINE: "",
+    METERED: "",
     MIX: "",
     SPLIT: "",
     LAW: "",
@@ -116,6 +118,17 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (METERED, "policy_source", "| .guarantees => GuaranteeProof.model version",
+     "| .guarantees => { GuaranteeProof.model version with admissible := fun _ => True }"),
+    (METERED, "policy_source", "FiniteTranslation.bounded version program",
+     "FiniteTranslation.bounded .cairo222 program"),
+    (METERED, "distinct", "| .field => CompiledField.Case.args", "| .field => fun _ => []"),
+    (METERED, "policy_abi", "| .boolean => FiniteTranslation.args FiniteSource.boolean",
+     "| .boolean => fun _ => [[0], [0]]"),
+    (METERED, "Kind.specification_iff", "| .guarantees => GuaranteeProof.result",
+     "| .guarantees => fun i => (GuaranteeProof.result i).drop 1"),
+    (METERED, "Kind.specification_iff", "| .field => CompiledField.answer",
+     "| .field => fun _ => [[0, 0, 0]]"),
     (WIDE, "addCarries", "0 + part (vs[1]?.getD []) 0", "0 + part (vs.headD []) 0"),
     (WIDE, "pair_eq", "n / (2^128)^j", "n / (2^128)^(j+1)"),
     (WIDE, "quad_eq", "n / (2^128)^j", "n / (2^128)^(min j 2)"),
@@ -227,7 +240,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"addCarries", "pair_eq", "quad_eq", "token_valid", "produceProduct", "consumeProduct", "quadLaw", "rootPair",
+PROOFS = {"policy_source", "policy_abi", "distinct", "Kind.specification_iff",
+          "addCarries", "pair_eq", "quad_eq", "token_valid", "produceProduct", "consumeProduct", "quadLaw", "rootPair",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",

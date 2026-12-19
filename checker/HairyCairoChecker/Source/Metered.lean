@@ -76,6 +76,29 @@ def Kind.Input : Kind → Type
   | .bounded => Option (Fin 42)
   | .guarantees => GuaranteeSource.Call
 
+/-- The source interpretation depends only on the release and the selected
+file. No target code, metadata or certificate can supply an interpretation. -/
+def Kind.specification (version : Upstream) :
+    (k : Kind) → Semantics ByteArray k.Input (List Sierra.Value)
+  | .field => CompiledField.model
+  | .boolean => FiniteTranslation.model FiniteSource.boolean
+  | .bounded => FiniteTranslation.model (FiniteSource.bounded (version == .cairo222))
+  | .guarantees => GuaranteeProof.model version
+
+/-- The source verifier fixes the argument cells before seeing either translation. -/
+def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
+  | .field => CompiledField.Case.args
+  | .boolean => FiniteTranslation.args FiniteSource.boolean
+  | .bounded => FiniteTranslation.args (FiniteSource.bounded (version == .cairo222))
+  | .guarantees => GuaranteeProof.args
+
+/-- Complete result in declaration order, including the implicit cells. -/
+def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
+  | .field => CompiledField.answer
+  | .boolean => FiniteTranslation.result FiniteSource.boolean
+  | .bounded => FiniteTranslation.result (FiniteSource.bounded (version == .cairo222))
+  | .guarantees => GuaranteeProof.result
+
 /-- A layout is specific to the parsed program, its metadata and its checked report. -/
 def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : Meta)
     (r : Report) : Kind → Type
@@ -93,6 +116,17 @@ def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt 
   | .bounded => FiniteTranslation.policy FiniteTranslation.bounded version program code receipt
   | .guarantees => GuaranteeProof.policy version program code receipt
 
+/-- Every artifact-dependent policy must use precisely the verifier's source semantics. -/
+theorem policy_source (r : Report) (k : Kind) :
+    (policy v p c t md r k).source = k.specification v := by
+  cases k <;> rfl
+
+/-- No translation may replace the verifier's arguments or choose a result projection. -/
+theorem policy_abi (r : Report) (k : Kind) :
+    (policy v p c t md r k).args = k.arguments v ∧
+    (policy v p c t md r k).result = k.expected v := by
+  cases k <;> exact ⟨rfl, rfl⟩
+
 /-- Link the exact entry data to the report of the selected proof. -/
 def layout : (k : Kind) → (b : Binding v bytes p c t md k) → Layout p c t md (report k b) k
   | .field, b => b.proof.layout
@@ -107,6 +141,8 @@ structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
   kind : Kind
   /-- Selection compared the full file. -/
   exactSource : raw = kind.text version
+  /-- The same source and release select the same model for both producers. -/
+  selected : select version raw = .ok ⟨kind, exactSource⟩
   /-- The entire proof, including program-specific laws. -/
   binding : Binding version raw program code receipt metadata kind
   /-- No partial acceptance and no external scope outside the selected proof. -/
@@ -119,8 +155,45 @@ theorem evidence (b : Checked v bytes p c t md) :
     let r := report b.kind b.binding
     Evidence (policy v p c t md r b.kind) bytes p c t md r (layout b.kind b.binding) := by
   cases b with
-  | mk k _ h _ =>
+  | mk k _ _ h _ =>
     cases k <;> exact h.evidence
+
+private theorem distinctCalls (x y : GuaranteeSource.Call)
+    (h : (GuaranteeProof.args x).flatten = (GuaranteeProof.args y).flatten) : x = y := by
+  have separate : ∀ i : Fin 11, Felt.ofInt (GuaranteeSource.signed i) ≠ 118 := by decide
+  cases x <;> cases y <;> simp [GuaranteeProof.args, CompiledSplit.inputs] at h ⊢
+  · exact GuaranteeProof.zero_injective _ _ (by simp only [GuaranteeProof.args, h])
+  · exact separate _ h
+  · have eq := congrArg Fin.val h
+    rw [GuaranteeProof.split_input, GuaranteeProof.split_input] at eq
+    exact Fin.ext eq
+  · exact separate _ h.symm
+
+/-- The source entry and operands can be recovered from the argument cells.
+This includes every open input and each program's closed caller. -/
+theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
+    (eq : (b.kind.arguments v x).flatten = (b.kind.arguments v y).flatten) : x = y := by
+  cases b with
+  | mk k _ _ h _ =>
+    cases k with
+    | field =>
+      cases x <;> cases y <;> simp [Kind.arguments, CompiledField.Case.args] at eq ⊢
+      · obtain ⟨rfl, rfl⟩ := eq
+        rfl
+      · rfl
+    | boolean =>
+      cases x <;> cases y
+      · rfl
+      · contradiction
+      · contradiction
+      · exact congrArg some (h.distinct _ _ eq)
+    | bounded =>
+      cases x <;> cases y
+      · rfl
+      · contradiction
+      · contradiction
+      · exact congrArg some (h.distinct _ _ eq)
+    | guarantees => exact distinctCalls x y eq
 
 /-- No ill-typed alternative. All Sierra contexts and every admitted returning
 machine image agree with the source. Every source result is realizable. -/
@@ -128,21 +201,79 @@ theorem sound (b : Checked v bytes p c t md) :
     let r := report b.kind b.binding
     let d := policy v p c t md r b.kind
     let l := layout b.kind b.binding
-    (∀ H, Preserves d.source (d.sierra p md H) bytes l) ∧
-      Preserves d.source (d.machine p c t md r) bytes l :=
-  ⟨(evidence b).sierra, (evidence b).preserves⟩
+    (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) bytes l) ∧
+      Preserves (b.kind.specification v) (d.machine p c t md r) bytes l := by
+  rw [← policy_source (p := p) (c := c) (t := t) (md := md) (report b.kind b.binding)]
+  exact ⟨(evidence b).sierra, (evidence b).preserves⟩
 
 /-- The same source semantics hold on the actual verified placed blocks. -/
 theorem lowered {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Translation}
     (b : Checked v bytes tr.target c t md) (replay : LirSierra.check l s k lh sh = .ok tr) :
     let d := policy v tr.target c t md (report b.kind b.binding) b.kind
-    ∀ H, Preserves d.source (d.lowered tr md H) bytes (layout b.kind b.binding) :=
-  (evidence b).lowered replay
+    ∀ H, Preserves (b.kind.specification v) (d.lowered tr md H) bytes (layout b.kind b.binding) := by
+  rw [← policy_source (p := tr.target) (c := c) (t := t) (md := md) (report b.kind b.binding)]
+  exact (evidence b).lowered replay
+
+/-- The machine relation with its inputs indexed by the verifier's source selection. -/
+abbrev Checked.machine (b : Checked v bytes p c t md) :=
+  let r := report b.kind b.binding
+  (policy v p c t md r b.kind).machine p c t md r
+
+theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value) :
+    (k.specification v).possible bytes i vs ↔ vs = k.expected v i := by
+  cases k with
+  | field => exact FieldTranslation.possible_iff (bytes := bytes) i vs
+  | boolean | bounded | guarantees => exact Iff.rfl
+
+/-- Every returning image has the complete independent answer. -/
+theorem exact_return (b : Checked v bytes p c t md) (i : b.kind.Input) (vs : List Sierra.Value) :
+    b.machine.possible (layout b.kind b.binding) i vs ↔ vs = b.kind.expected v i :=
+  ((sound b).2.possible_iff i vs).trans (b.kind.specification_iff i vs)
+
+/-- The expected execution exists through RET. An honest execution can
+neither get stuck nor return a different result. -/
+theorem exact_execution (b : Checked v bytes p c t md) (i : b.kind.Input)
+    (o : Option (List Sierra.Value)) :
+    b.machine.honest (layout b.kind b.binding) i o ↔ o = some (b.kind.expected v i) := by
+  rw [(sound b).2.honest_iff]
+  simp only [Kind.specification_iff, exists_eq_right]
+
+/-- Reindex only by a proof of identical source selection. -/
+def Checked.atKind (b : Checked v bytes p c t md) {k : Kind} (same : b.kind = k) :
+    Semantics (Layout p c t md (report b.kind b.binding) b.kind) k.Input (List Sierra.Value) :=
+  Eq.ndrec (motive := fun j => Semantics (Layout p c t md (report b.kind b.binding) b.kind)
+    j.Input (List Sierra.Value)) b.machine same
+
+/-- Two accepted translations of the same file and release realize every
+permitted observation of one another. No equality of artifacts is assumed. -/
+theorem compatible {q : V1.Sierra} {d : V1.Casm} {cert : Cert} {m : Meta}
+    (a : Checked v bytes p c t md) (b : Checked v bytes q d cert m) :
+    ∃ same : b.kind = a.kind, Preserves a.machine (b.atKind same)
+      (layout a.kind a.binding) (layout b.kind b.binding) := by
+  have same := congrArg Subtype.val (Except.ok.inj (b.selected.symm.trans a.selected))
+  have sa := (sound a).2
+  have sb := (sound b).2
+  cases a with
+  | mk ka _ _ _ _ =>
+    cases b with
+    | mk kb _ _ _ _ =>
+      change kb = ka at same
+      cases same
+      exact ⟨rfl, sa.parallel sb⟩
+
+/-- Equality of all returned cells even for different allowed machine images. -/
+theorem agree {q : V1.Sierra} {d : V1.Casm} {cert : Cert} {m : Meta}
+    (a : Checked v bytes p c t md) (b : Checked v bytes q d cert m)
+    (same : b.kind = a.kind) (i : a.kind.Input) {x y : List Sierra.Value}
+    (left : a.machine.possible (layout a.kind a.binding) i x)
+    (right : (b.atKind same).possible (layout b.kind b.binding) i y) : x = y := by
+  obtain ⟨_, pair⟩ := compatible a b
+  exact ((exact_return a i x).mp left).trans ((exact_return a i y).mp (pair.reflect i y right)).symm
 
 /-- The release evidence is specific to the parsed program and its actual code. -/
 theorem release (b : Checked v bytes p c t md) : t.upstream = v ∧ Release v p c := by
   cases b with
-  | mk k _ binding _ =>
+  | mk k _ _ binding _ =>
     cases k <;> exact binding.profile
 
 private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -172,7 +303,7 @@ def check (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V
     (parsed : V1.Sierra.parse sierra = .ok program)
     (pin : Release version program code) :
     Except String (Receipt version raw program code receipt sierra metaJson costs digest) := do
-  let ⟨k, source⟩ ← select version raw
+  let ⟨⟨k, source⟩, selected⟩ ← Automatic.attach (select version raw)
   let ⟨metadata, solved⟩ ← (Automatic.attach (metered version program receipt sierra metaJson costs digest)).mapError
     fun msg => s!"OBL-SRC-META: {msg}"
   let binding ← (build version raw program code receipt metadata pin k).mapError
@@ -180,6 +311,6 @@ def check (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V
   let r := report k binding
   let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.scopes = k.scopes)
     "OBL-SRC-SCOPE: incomplete kernel proof or unexpected proof scopes"
-  return ⟨parsed, metadata, solved, k, source, binding, scope⟩
+  return ⟨parsed, metadata, solved, k, source, selected, binding, scope⟩
 
 end HairyCairoChecker.Source.Metered

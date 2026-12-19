@@ -72,6 +72,18 @@ theorem Preserves.possible_iff (h : Preserves s t a b) (i : I) (o : O) :
     t.possible b i o ↔ s.possible a i o :=
   ⟨h.reflect i o, fun run => t.honest_possible (h.realize i o run)⟩
 
+/-- Honest execution produces exactly the source observations. This also
+excludes a stuck path for sources that allow several different answers. -/
+theorem Preserves.honest_iff (h : Preserves s t a b) (i : I) (o : Option O) :
+    t.honest b i o ↔ ∃ x, o = some x ∧ s.possible a i x := by
+  constructor
+  · intro run
+    cases o with
+    | none => exact False.elim (h.safe i run)
+    | some x => exact ⟨x, rfl, h.reflect i x (t.honest_possible run)⟩
+  · rintro ⟨x, rfl, possible⟩
+    exact h.realize i x possible
+
 /-- Two independently validated implementations of the same source preserve each other.
 This applies to nondeterministic programs too. Every permitted observation on either
 side has an honest realization on the other side. -/
