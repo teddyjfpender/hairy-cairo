@@ -366,7 +366,7 @@ private def readBool (v : Value) : Bool := v.headD 0 == 1
 private theorem readBit (b : Bool) : readBool [bit b] = b := by cases b <;> decide
 
 private theorem goodBit (b : Bool) : Good [.bit] [bit b] := by
-  apply Good.cons _ .nil
+  apply Aligned.cons _ .nil
   cases b <;> decide
 
 private theorem bitInj {a b : Bool} : bit a = bit b → a = b := by

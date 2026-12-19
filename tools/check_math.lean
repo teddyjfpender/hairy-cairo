@@ -122,7 +122,7 @@ private theorem immediate_proved (op : CellOp) : ImmediateAtFrame op := by
     have safe : op = .div → MathField.constant n ≠ 0 :=
       fun div eq => valid ⟨div, Math.Field.literal_zero.mp (zero.mp eq)⟩
     have accepted : check fieldVersion p d ctx [[x]] a = true := by
-      simp [check, expected, selection, fieldVersion, k, Primitive.rules, predict, evaluate, a]
+      simp [check, expected, selection, fieldVersion, k, Primitive.rules, predict, evaluate, onDomain, a]
       exact if div : op = .div then .inr (safe div) else .inl div
     exact ⟨(resolve_sound selection).2.2, accepted, check_realized accepted selection (by intro h; cases h)⟩
 
@@ -171,7 +171,7 @@ example (program : V1.Sierra) (context : V1.ImplCtx) (x y : Felt) (nz : y ≠ 0)
   have selected := resolve_of_mem program context member
   have accepted : check fieldVersion program ⟨Primitive.fieldDiv.name, []⟩ context
       [[x], [y]] ⟨0, [[HairyCairoSpec.Refine.MathField.quotient x y]]⟩ = true := by
-    simp [check, expected, selected, fieldVersion, Primitive.rules, predict, evaluate, nz]
+    simp [check, expected, selected, fieldVersion, Primitive.rules, predict, evaluate, onDomain, nz]
   exact ⟨accepted, check_realized accepted selected (by intro h; cases h)⟩
 
 -- Independent arithmetic and the checker agree on every candidate,
@@ -182,12 +182,12 @@ example (program : V1.Sierra) (context : V1.ImplCtx) (x y q : Felt) :
   have selected := resolve_of_mem program context (show Primitive.fieldDiv ∈ inventory by decide)
   by_cases nz : y = 0
   · subst y
-    simp [check, expected, selected, predict, evaluate, Math.Field.divide]
+    simp [check, expected, selected, predict, evaluate, onDomain, Math.Field.divide]
   have positive : 0 < y.val := Nat.pos_of_ne_zero fun h => nz (Fin.ext h)
   have result : Math.Field.divide x.val y.val = some (HairyCairoSpec.Refine.MathField.quotient x y).val :=
     ite_eq_left ⟨x.isLt, positive, y.isLt⟩
   rw [result, Option.some.injEq, Fin.val_inj]
-  simp [check, expected, selected, predict, evaluate, fieldVersion, Primitive.rules, nz]
+  simp [check, expected, selected, predict, evaluate, onDomain, fieldVersion, Primitive.rules, nz]
 
 private def ctx : V1.ImplCtx := { align := 0, outs := [], code := fun _ => List.replicate 14 0 ++ [1987] }
 private def R : RunContext := ⟨fun _ => none, 0⟩

@@ -246,11 +246,8 @@ def checkRun (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
 theorem checkRun_sound {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f : SFunc}
     {memory : Array Felt} {steps : Nat} {args vs : List Sierra.Value}
     (h : checkRun p c cert md f memory steps args = .ok vs) :
-    ∃ r e t, Execution p c cert md f args memory steps vs r e t := by
-  unfold checkRun at h
-  cases hv : verified p c cert md f memory steps args with
-  | error _ => rw [hv] at h; cases h
-  | ok a => rw [hv] at h; cases h; exact a.property
+    ∃ r e t, Execution p c cert md f args memory steps vs r e t :=
+  evidence (a := vs) (verified p c cert md f memory steps args) h
 
 private theorem advances {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t : Registers}
     (path : RunS mem inside n s t) (stop : ¬ inside t) :

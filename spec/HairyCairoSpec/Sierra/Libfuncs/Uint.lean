@@ -41,29 +41,22 @@ def uintEq : LibfuncSem where
   rel br ins outs := ∃ a b, ins = [[a], [b]] ∧ outs = [] ∧
     ((br = 0 ∧ a ≠ b) ∨ (br = 1 ∧ a = b))
 
-theorem uintOverflowingAdd_det (limit : Nat) : (uintOverflowingAdd limit).Deterministic := by
-  rintro ins b b' outs outs' - ⟨rc, x, y, r, rfl, rfl, h⟩ ⟨rc', x', y', r', h', rfl, h''⟩
-  simp only [List.cons.injEq, and_true] at h'
-  obtain ⟨rfl, rfl, rfl⟩ := h'
-  have hr : r = r' := by
-    apply Fin.ext
-    rcases h with ⟨rfl, _, hr⟩ | ⟨rfl, _, hr⟩ <;>
-      rcases h'' with ⟨rfl, _, hr'⟩ | ⟨rfl, _, hr'⟩ <;> omega
-  subst hr
-  rcases h with ⟨rfl, _, _⟩ | ⟨rfl, _, _⟩ <;>
-    rcases h'' with ⟨rfl, _, _⟩ | ⟨rfl, _, _⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
+-- Matching input tuples determine the same branch and bounded residue
+-- in both relations. No relation is specialized to a particular width.
+private theorem wrap_det (sub : Bool) (limit : Nat) :
+    (if sub then uintOverflowingSub limit else uintOverflowingAdd limit).Deterministic := by
+  cases sub
+  all_goals
+    rintro _ _ _ _ _ _ ⟨_, _, _, r, rfl, rfl, h⟩ ⟨_, _, _, r', same, rfl, h'⟩
+    cases same
+    have unique : r = r' := Fin.ext (by omega)
+    exact ⟨by omega, by rw [unique]⟩
 
-theorem uintOverflowingSub_det (limit : Nat) : (uintOverflowingSub limit).Deterministic := by
-  rintro ins b b' outs outs' - ⟨rc, x, y, r, rfl, rfl, h⟩ ⟨rc', x', y', r', h', rfl, h''⟩
-  simp only [List.cons.injEq, and_true] at h'
-  obtain ⟨rfl, rfl, rfl⟩ := h'
-  have hr : r = r' := by
-    apply Fin.ext
-    rcases h with ⟨rfl, _, hr⟩ | ⟨rfl, _, hr⟩ <;>
-      rcases h'' with ⟨rfl, _, hr'⟩ | ⟨rfl, _, hr'⟩ <;> omega
-  subst hr
-  rcases h with ⟨rfl, _, _⟩ | ⟨rfl, _, _⟩ <;>
-    rcases h'' with ⟨rfl, _, _⟩ | ⟨rfl, _, _⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
+theorem uintOverflowingAdd_det (limit : Nat) : (uintOverflowingAdd limit).Deterministic :=
+  wrap_det false limit
+
+theorem uintOverflowingSub_det (limit : Nat) : (uintOverflowingSub limit).Deterministic :=
+  wrap_det true limit
 
 theorem uintEq_det : uintEq.Deterministic := by
   rintro ins b b' outs outs' - ⟨x, y, rfl, rfl, h⟩ ⟨x', y', h', rfl, h''⟩
