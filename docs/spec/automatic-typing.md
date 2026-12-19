@@ -723,6 +723,90 @@ policy only with corresponding proof evidence, and rerun the negative
 controls. A missing artifact, detached proof or changed target fails the
 gate even if all totals stay constant.
 
+## Explicit counter domains for charged calls
+
+`sierra-casm-funded` is a separate, opt-in theorem for metered programs.
+The original `sierra-casm-semantic` command keeps its unrestricted
+input domain. Both commands use the complete kernel, the same price
+solver, the actual CASM instruction boundaries and the release checks
+above. The funded command additionally requires constant prices. A
+schedule with runtime token charges needs a different proof.
+
+```sh
+hc-check sierra-casm-funded program.sierra.json program.casm.json cert.json \
+  --meta meta.json --costs costs.json --json
+hc-check sierra-casm-funded program.sierra.json program.casm.json cert.json \
+  --lir lir.json lir-cert.json --meta meta.json --costs costs.json --json
+```
+
+The [entry theorem](../../checker/HairyCairoChecker/SierraCasm/Funded.lean)
+gives one `limits` row for every declared function in order. The row
+names the original function ID, Sierra entry statement, headroom and
+solver wallet. Let `g` be the natural value of the gas parameter, the
+second argument group. A payload helper has no gas parameter and uses
+zero for this test. Use ordinary integer addition throughout.
+
+* `Checked.entries_exact` proves that an input is accepted exactly when
+  it is semantically typed and `g + headroom < 2^64`. It proves
+  `headroom ≤ wallet < 2^64` at each index and identifies the wallet
+  with the entry's actual solved reserve.
+* `Checked.sound` rules out every ill-typed execution and determines all
+  grouped Sierra returns in every heap context. Every returning machine
+  under `Automatic.Run` selects one such result and restores the frame.
+  `Checked.placed` gives this same family in both directions for verified
+  native LIR. The location of a panic array can vary.
+* `Checked.funded` applies when a caller starts with a budget below
+  `2^64`, pays the wallet and passes the remainder as `g`. It proves
+  admission and bounds each returned gas token by that budget. Before
+  subtraction the caller must establish that the budget covers the
+  wallet. The receipt makes no assertion about any external runner.
+  It leaves source correctness, universal machine execution and
+  production approval open.
+
+The [net-refund proof](../../spec/HairyCairoSpec/Math/Charged.lean)
+tracks the cumulative credit on each branch and requires a strict
+counter decrease on each repeat. For these three layouts the helper,
+closed caller and loop have the following bounds. Payload helpers require
+zero extra headroom.
+
+| Program | Withdrawal | Net headroom | Helper wallet | Main wallet | Loop wallet |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `felt_div` | 1,970 | 800 | 3,170 | 3,670 | 1,870 |
+| `u16_math` | 3,890 | 700 | 3,070 | 3,570 | 1,870 |
+| `u256_divmod` | 8,560 | 800 | 3,470 | 4,070 | 1,970 |
+
+For each helper and loop the [boundary proof](../../checker/HairyCairoChecker/SierraCasm/ChargedRun.lean)
+checks two complete machine executions with the same other inputs.
+The last admitted example returns `2^64 - 1` gas. Raising its initial
+counter by one returns `2^64`, outside the gas type. The latter input
+is ordinarily typed but fails the published guard. A caller that pays
+the solved wallet from a 64-bit budget cannot supply it. The controls
+establish a real difference between the two domains. They do not
+establish a defect in a funded runner.
+
+The [recursive-call proof](../../spec/HairyCairoSpec/Refine/ChargedNetwork.lean)
+requires room for the whole wallet. At a call, the live gas plus the
+callee's reserve must be strictly smaller than the caller's entry gas
+plus its reserve. The induction proves that evaluation never uses the
+zero-rank fallback. A checked continuation handles the returned gas,
+ordinary result or propagated panic, including across mutual calls.
+This policy covers `closures`, `loop_break`, `loop_sum` and
+`mutual_recursion`.
+
+On each release these seven additional programs cover 57 functions,
+1,544 reference statements and 1,530 native statements. The
+[installed checks](../../tools/funded_coverage.py) verify all 100
+decisions on both routes, reconstruct each limit against the true
+declaration order and pin all artifact bindings. The [execution
+driver](../../tools/check_charged.lean) checks 66 admissible calls,
+11,427 CPU steps through RET and 43 allocations over the first three
+programs per release and route. Six additional boundary executions
+per configuration remain excluded. Every assignment and exclusion
+is bound to the [separate run ledger](../../tools/charged_runs.py).
+The release gate continues to count the 29 unrestricted programs
+separately. It cannot discharge any source or unrestricted obligation
+with a funded receipt.
+
 ## Pinned corpus coverage
 
 The reference measurement uses the 100 pinned Sierra and CASM pairs for each

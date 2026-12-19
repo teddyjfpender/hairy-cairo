@@ -51,7 +51,8 @@ class Qualification(unittest.TestCase):
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
                        semantics={"reference": {}, "native": {}})
-            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(semantics={}, entry_runs={}))
+            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
+                semantics={}, entry_runs={}, funded={}, charged_executions={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
@@ -60,6 +61,8 @@ class Qualification(unittest.TestCase):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
+             patch.object(gate.auto.funded_coverage, "review", return_value={}), \
+             patch.object(gate.auto.charged_runs, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
@@ -68,6 +71,15 @@ class Qualification(unittest.TestCase):
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
             return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
+
+    def test_funded_totals_are_checked_separately(self):
+        self.report["checker_sha256"] = "f"*64
+        summary = self.report["profiles"]["2.22.0"]["summary"]
+        for key in ("funded", "charged_executions"):
+            summary[key]["unexpected"] = True
+            with self.assertRaisesRegex(ValueError, key+" summary differs"):
+                self.gaps()
+            summary[key].clear()
 
     def test_strict_replay_and_paired_source_bindings(self):
         version = gate.readiness.UPSTREAM_VERSION

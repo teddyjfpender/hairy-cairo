@@ -18,6 +18,9 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Refine.ChargedNetworkCalls
+import HairyCairoSpec.Refine.ChargedWidths
+import HairyCairoSpec.Refine.ChargedCalls
 import HairyCairoSpec.Refine.MathAddress
 import HairyCairoSpec.Refine.MathDowncast
 import HairyCairoSpec.Refine.AutomaticOption

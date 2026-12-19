@@ -30,6 +30,8 @@ import semantic_coverage as semantic  # noqa: E402
 import typed_runs  # noqa: E402
 import native_outcomes  # noqa: E402
 import entry_coverage  # noqa: E402
+import funded_coverage  # noqa: E402
+import charged_runs  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
@@ -1086,6 +1088,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
         verify_byte(checker, version, base, Path(directory), rows)
+        funded = funded_coverage.verify(checker, version, base, Path(directory), rows, native is not None, jobs)
+        charged = charged_runs.verify(version, base, Path(directory), rows, native is not None)
         sampled = typed_runs.verify(version, base, Path(directory), rows, native is not None)
         if native:
             placed = native_outcomes.verify(version, base, Path(directory), rows)
@@ -1117,6 +1121,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "typed_executions": sampled, "entry_runs": executions,
+               "funded": funded, "charged_executions": charged,
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
                "conditional_with_outcome_proof": len(outcomes),
                "outcome_executions": {key: sum(r["outcome_proof"]["machine"][key] for r in outcomes)

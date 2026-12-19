@@ -74,7 +74,16 @@ RANGE_TRACE = TRANSLATION.with_name("RangeTrace.lean")
 RANGE_RUN = TRANSLATION.with_name("RangeRun.lean")
 
 
+ROOM = MIX_MATH.with_name("Charged.lean")
+ROUND = MIX_BODY.with_name("Charged.lean")
+DEBITS = MIX_BODY.with_name("ChargedSteps.lean")
+DESCENT = MIX_BODY.with_name("ChargedCalls.lean")
+CHARGED_VISIT = MIX_CHECK.with_name("ChargedVisit.lean")
+CHARGED_GATE = MIX_CHECK.with_name("Charged.lean")
+CHARGED_RUN = MIX_CHECK.with_name("ChargedRun.lean")
+FUNDED = MIX_CHECK.with_name("Funded.lean")
 INDEPENDENT = {
+    ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -110,6 +119,15 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    FUNDED: "",
+    ROOM: "",
+    ROUND: "",
+    DEBITS: "",
+    DESCENT: "",
+    CHARGED_VISIT: "",
+    CHARGED_GATE: "",
+    CHARGED_RUN: "",
+
     CONV_SPEC: """
 open HairyCairoSpec.Source.Conversions
 #guard (narrow 256).cells == [1,0,0,256,0,256,256]
@@ -208,6 +226,60 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (FUNDED, "Checked.entries_exact", "⟨f.id,f.entry,a.policy.required",
+     "⟨f.entry,f.entry,a.policy.required"),
+    (FUNDED, "Checked.entries_exact", "⟨f.id,f.entry,a.policy.required",
+     "⟨f.id,f.entry+1,a.policy.required"),
+    (FUNDED, "Checked.entries_exact", "let wallet := (reserve rates f).toNat",
+     "let wallet := (reserve rates f).toNat + 1"),
+    (FUNDED, "Checked.entries_exact", "p.funcs.map a.limit",
+     "p.funcs.reverse.map a.limit"),
+    (FUNDED, "Checked.entries_exact", "a.policy.required wallet ((a.post f).getD .payload)",
+     "0"),
+    (FUNDED, "Checked.entries_exact", "Admits (a.limit f).headroom (counter vs)",
+     "Admits ((a.limit f).headroom+1) (counter vs)"),
+    (FUNDED, "Checked.sound", "(space : Admits (a.limit f).headroom (counter args)) :\n    ∃ g o,",
+     "(space : Admits 0 (counter args)) :\n    ∃ g o,"),
+    (FUNDED, "Checked.sound", "(o.render ptr).flatten.length).eval mem u",
+     "(o.render ptr).flatten.length).eval mem s"),
+    (FUNDED, "Checked.funded", "(small : budget < 2^64)",
+     "(small : budget ≤ 2^64)"),
+    (FUNDED, "Checked.funded", "(paid : counter args + (a.limit f).wallet = budget)",
+     "(paid : counter args = budget)"),
+    (FUNDED, "Checked.funded", "x.gas.val ≤ budget",
+     "x.gas.val < budget"),
+    (FUNDED, "Checked.placed", "(layout.point f.entry) V ys ↔",
+     "(layout.point (f.entry+1)) V ys ↔"),
+    (ROOM, "threshold", "refund - charge", "refund + charge"),
+    (ROOM, "threshold", "gas + room < 2^64", "gas + room ≤ 2^64"),
+    (ROOM, "Within.decreases", "(strict : offset < 0)", "(strict : offset ≤ 0)"),
+    (ROOM, "Within.credit", "(budget : offset + k ≤ room)", "(budget : offset + k ≤ room+1)"),
+    (ROUND, "close", "rounds s.ps flow.run (counter vs+1) vs", "rounds s.ps flow.run (counter vs) vs"),
+    (DEBITS, "Flow.credit", "tail.run ((V.drop [g]).set y [x + Felt.ofNat' k])",
+     "tail.run ((V.drop [g]).set y [x + Felt.ofNat' (k+1)])"),
+    (DEBITS, "Flow.debit", "if k ≤ x.val then paid.run", "if k < x.val then paid.run"),
+    (DEBITS, "Flow.debit", "[[q+1],[Felt.ofNat' (x.val-k)]]", "[[q+1],[Felt.ofNat' (x.val+k)]]"),
+    (DEBITS, "Flow.debit", "low.run (rest.setAll [u,v] [[q+1],[x]])", "low.run (rest.setAll [u,v] [[q],[x]])"),
+    (DEBITS, "Flow.ret", ".success [(V.find? x).getD []]", ".success [(V.find? g).getD []]"),
+    (DESCENT, "Flow.recur", "(strict : d < 0)", "(strict : d ≤ 0)"),
+    (DESCENT, "Flow.recur", ".again ((V.get (r::g::args)).getD [])", ".again ((V.get (g::r::args)).getD [])"),
+    (DESCENT, "Flow.project", "[o.rc] [o.gas]).set good", "[o.gas] [o.rc]).set good"),
+    (DESCENT, "Flow.project", "raw.tail.drop (2-child.data.cells.length)",
+     "raw.tail.drop (3-child.data.cells.length)"),
+    (DESCENT, "Flow.project", "⟨o.rc,o.gas,.failure none", "⟨o.rc,0,.failure none"),
+    (CHARGED_VISIT, "callAt", "some s.ins ∧ d < 0 then", "some s.ins ∧ d ≤ 0 then"),
+    (CHARGED_VISIT, "visit", "∧ d + k ≤ s.room then", "∧ d + k ≤ s.room+1 then"),
+    (CHARGED_VISIT, "visit", "[a,b] types) b (d-k)", "[a,b] types) b (d+k)"),
+    (CHARGED_VISIT, "visit", "[u,v] types) v d", "[u,v] types) v (d-k)"),
+    (CHARGED_GATE, "evaluate_sound", "Typed a.ins vs ∧ Admits a.goal.room (counter vs)",
+     "Typed a.ins vs ∧ Admits 0 (counter vs)"),
+    (CHARGED_GATE, "of_funded", "Admits (reserve rates f).toNat (counter args)", "Admits 0 (counter args)"),
+    (CHARGED_RUN, "Realized.total", "(w.steps+1) start (Automatic.exit w.stop)",
+     "w.steps start (Automatic.exit w.stop)"),
+    (CHARGED_RUN, "Boundary.excluded", "hi.results[1]? = some [x] ∧ ¬ Cell.gas.ok x",
+     "hi.results[1]? = some [x] ∧ Cell.gas.ok x"),
+    (CHARGED_RUN, "Boundary.excluded", "    counter hi.args + s.room = 2^64",
+     "    counter hi.args + s.room = 2^64-1"),
     (CONV_SPEC, "converts_iff", "none => n ≤ x", "none => n < x"),
     (CONV_SPEC, "converts_iff", "x = y ∧ y < n", "x = y ∧ y ≤ n"),
     (CONV_SPEC, "narrow_iff", "Converts (2^32) x.val v.small", "Converts (2^31) x.val v.small"),
@@ -695,6 +767,7 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "Checked.entries_exact", "Checked.sound", "Checked.funded", "Checked.placed",
           "converts_iff", "narrow_iff", "encode_injective", "width",
           "returns_iff", "Kind.scopes_exact", "conversion_position", "trace",
           "cells", "slice32", "slice64", "child",
@@ -741,6 +814,8 @@ PROOFS = {
           "Source.evaluation_iff", "Source.machine", "Source.realized", "Source.installed",
           "variant_iff", "second", "choose", "overflow_iff", "Product.family", "Success.family",
           "dispatchAt", "productAt",
+          "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
+          "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 

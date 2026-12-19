@@ -391,6 +391,8 @@ inductive Analysis where
   | byteBitwise
   /-- Total typed semantics, with the exact return family on both IRs. -/
   | semantic
+  /-- Exact return families on an explicit counter domain. -/
+  | funded
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
   deriving BEq
@@ -426,7 +428,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let ⟨parsed, parsedEq⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
     if (compact || arithmetic) && !(requireComplete && receipt && metaFile.isSome && costFile.isSome) then
       throw "alternate arithmetic verification requires a complete metered proof and reference charges"
-    let p := {parsed with compactProducts := compact || arithmetic, compactDivisions := arithmetic}
+    let p := if compact || arithmetic then
+      {parsed with compactProducts := true, compactDivisions := arithmetic} else parsed
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let supplied ← mj.mapM (fun j => parseMeta j sdigest t.upstream)
@@ -458,13 +461,39 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    if analysis == .semantic then
+    if analysis == .semantic || analysis == .funded then
+      let original : PLift (p = parsed) ← if stock : (compact || arithmetic) = true then
+        throw "OBL-SEMANTIC-PROFILE: expected stock code"
+      else pure ⟨ite_eq_right stock⟩
       unless !unmetered && metaFile.isSome && costFile.isSome do
         throw "OBL-META-SOLVE: semantic certification requires metered metadata and costs"
       V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
       (executionLayout cj c true t.codeSize).mapError fun e => s!"OBL-AUTO-CASM: {e}"
-      let issue := fun (program : V1.Sierra) (release : Source.ProgramProof.Release t.upstream program c)
+      let issue := fun (release : Source.ProgramProof.Release t.upstream p c)
           (fields : List (String × Json)) => do
+        if analysis == .funded then
+          if trials.isSome then throw "OBL-FUNDED: unexpected trial batch"
+          let some paid := package.2 | throw "OBL-FUNDED-PRICE: solver receipt required"
+          let rates ← V1.Funded.fixed paid
+          let ⟨r,a⟩ ← V1.Funded.check rates c t release
+          unless t.complete && r.kernel && r.uncertified.isEmpty do
+            throw "OBL-COMPLETE: funded receipt requires complete kernel acceptance"
+          let rule := match a.policy with
+            | .netRefund => "net-refund"
+            | .entryReserve => "entry-reserve"
+          return (Json.mkObj (fields ++ [
+            ("format", .str "hc-check/funded/v1"), ("upstream", .str t.upstream.marker),
+            ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
+            ("scope", .str "all-functions"), ("functions", .num p.funcs.length),
+            ("statements", .num p.stmts.size), ("returns", .str "exact-family"),
+            ("guard", .str "entry-counter-plus-headroom-lt-2^64"), ("policy", .str rule),
+            ("limits", Lean.toJson a.entries),
+            ("domain", .str "HairyCairoChecker.V1.Funded.Checked.entries_exact"),
+            ("theorem", .str "HairyCairoChecker.V1.Funded.Checked.sound"),
+            ("budget", .str "HairyCairoChecker.V1.Funded.Checked.funded"),
+            ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
+            ("source_preservation", .bool false), ("production", .bool false)])).compress
+        let program := p
         let ⟨(mode,r),accepted⟩ ← V1.Semantic.check program c t md
         unless t.complete && r.kernel && r.uncertified.isEmpty do
           throw "OBL-COMPLETE: semantic receipt requires complete kernel acceptance"
@@ -495,17 +524,18 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       match placement with
       | none =>
         if label : c.upstream = some t.upstream then
-          return ← issue parsed (.pinned label) [("route", .str "sierra")]
+          return ← issue (.pinned label) [("route", .str "sierra")]
         throw "OBL-SEMANTIC-PROFILE: expected a matching reference CASM label or placed LIR"
       | some ((lb, lj), (wb, wj)) =>
         let lh := Sha256.hexDigest lb
         let ⟨tr, replay⟩ ← V1.Automatic.attach (LirSierra.check lj sj wj lh sdigest)
         if h : tr.source.upstream = t.upstream ∧ tr.source.metered = true ∧ c.upstream = none then
           have target := Except.ok.inj ((LirSierra.target_parsed replay).symm.trans parsedEq)
-          return ← issue parsed (.placed replay target h.1 h.2.1 h.2.2)
+          return ← issue (.placed replay (target.trans original.down.symm) h.1 h.2.1 h.2.2)
             [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
              ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
-             ("composition",.str "HairyCairoChecker.V1.Semantic.Accepted.placed")]
+             ("composition",.str (if analysis == .funded then "HairyCairoChecker.V1.Funded.Checked.placed"
+                else "HairyCairoChecker.V1.Semantic.Accepted.placed"))]
         throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
     let (r, verified) ← if analysis == .operations then do
         let checked ← Math.LocalStore.verify p c t md
@@ -625,6 +655,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -705,6 +736,7 @@ def main (args : List String) : IO UInt32 := do
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | "sierra-casm-funded" :: s :: c :: t :: rest
     | "sierra-casm-semantic" :: s :: c :: t :: rest =>
       let (placed,options) := match rest with
         | "--lir" :: l :: k :: tail => (some (l,k), tail)
@@ -714,7 +746,8 @@ def main (args : List String) : IO UInt32 := do
         | _ => (none,options)
       let ["--meta",m,"--costs",k,"--json"] := flags
         | throw (IO.userError "expected [--lir lir cert] [--runs batch] --meta meta --costs costs --json")
-      match ← checkV1 s c t (some m) (some k) false true true false false .semantic placed runs with
+      let policy := if args.head? == some "sierra-casm-funded" then Analysis.funded else Analysis.semantic
+      match ← checkV1 s c t (some m) (some k) false true true false false policy placed runs with
       | .ok result => IO.println result; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest

@@ -215,6 +215,7 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/test_typed_runs.py
 	$(PYTHON) tools/test_native_outcomes.py
 	$(PYTHON) tools/test_entry_coverage.py
+	$(PYTHON) tools/test_funded_coverage.py
 	$(PYTHON) tools/test_cursor_coverage.py
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 

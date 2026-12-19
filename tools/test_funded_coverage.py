@@ -1,0 +1,128 @@
+"""Regression checks for both funded policies, exact declaration order and the gas boundary."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import charged_runs as runs  # noqa: E402
+import funded_coverage as gate  # noqa: E402
+
+
+class Guarded(unittest.TestCase):
+    def setUp(self):
+        self.version = "2.22.0"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.name = "felt_div"
+        self.program = self.base/self.name
+        self.program.mkdir()
+        self.raw = json.dumps(dict(funcs=[dict(id={"id": 300-i}, entry_point=i*3) for i in range(6)],
+                                   statements=[{}]*20)).encode()
+        (self.program/"program.sierra.json").write_bytes(self.raw)
+        backend = dict(sierra_sha256=sha256(self.raw).hexdigest(), kernel=True, mode="metered",
+                       scope="complete", casm_sha256="a"*64, certificate_sha256="b"*64,
+                       costs_sha256="d"*64, meta_sha256="c"*64)
+        self.receipt = gate.expected(self.version, self.name, backend, self.raw, None)
+        self.row = dict(case=self.name, status="conditional",
+                        operations={"reference": dict(backend=deepcopy(backend))},
+                        semantics={"reference": dict(refusal="unguarded")},
+                        funded={"reference": self.receipt})
+        self.extra = dict(case="other", funded={"reference": dict(refusal="OBL-FUNDED")})
+        self.pins = {self.version: {"reference": self.digest(self.receipt)}}
+
+    def digest(self, row):
+        return sha256(gate.encoded([(self.name, row)])).hexdigest()
+
+    def check(self, rows):
+        with patch.object(gate, "PINS", self.pins), \
+             patch.object(gate, "WALLETS", {self.name: gate.WALLETS[self.name]}):
+            return gate.review(self.version, self.base, rows, False)
+
+    def test_exact_thresholds(self):
+        limits = self.receipt["limits"]
+        self.assertEqual([r["headroom"] for r in limits], [800, 800, 800, 0, 0, 0])
+        self.assertEqual([r["wallet"] for r in limits], [3170, 3670, 1870, 700, 700, 400])
+        self.assertEqual([r["id"] for r in limits], list(range(300, 294, -1)))
+        self.assertEqual(self.check([self.row, self.extra])["reference"],
+                         dict(programs=1, functions=6, statements=20, net_refund=1, entry_reserve=0))
+        with patch.object(gate, "REFUNDS", {}):
+            other = gate.expected(self.version, self.name, self.receipt["backend"], self.raw, None)
+            self.assertEqual(other["policy"], "entry-reserve")
+            self.assertTrue(all(row["wallet"] == row["headroom"] for row in other["limits"]))
+            with self.assertRaisesRegex(ValueError, "entry domain"):
+                self.check([self.row])
+
+    def test_no_reordering_or_truncation_even_with_a_fresh_pin(self):
+        for edit in ("id", "entry", "headroom", "wallet", "reverse", "drop", "bool"):
+            row = deepcopy(self.row)
+            receipt = row["funded"]["reference"]
+            limits = receipt["limits"]
+            if edit == "reverse":
+                limits.reverse()
+            elif edit == "drop":
+                limits.pop()
+            elif edit == "bool":
+                limits[0]["entry"] = False
+            else:
+                limits[2][edit] += 1
+            self.pins[self.version]["reference"] = self.digest(receipt)
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "entry domain"):
+                self.check([row])
+
+    def test_no_unconditional_promotion(self):
+        for field, value in [("status", "typed"), ("semantics", {"reference": {}}),
+                             ("source_receipts", {})]:
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "promoted"):
+                self.check([{**self.row, field: value}])
+        for field in ["machine_existence", "production", "source_preservation", "domain", "budget",
+                      "guard", "theorem", "policy", "route"]:
+            row = deepcopy(self.row)
+            row["funded"]["reference"][field] = True
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid funded"):
+                self.check([row])
+
+    def test_detached_or_surplus(self):
+        wrong = deepcopy(self.row)
+        wrong["operations"]["reference"]["backend"]["costs_sha256"] = "0"*64
+        wrong["funded"]["reference"]["backend"]["costs_sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "bindings changed"):
+            self.check([wrong])
+        for rows in [[], [self.row]*2, [dict(self.row, funded={})],
+                     [self.row, dict(self.extra, funded=self.row["funded"])]]:
+            with self.assertRaises(ValueError):
+                self.check(rows)
+        (self.program/"program.sierra.json").write_bytes(self.raw+b"\n")
+        with self.assertRaisesRegex(ValueError, "detached funded"):
+            self.check([self.row])
+
+    def test_each_boundary_binds_all_charged_witnesses(self):
+        receipt = self.receipt
+        hashes = {key: receipt["backend"][key+"_sha256"]
+                  for key in ("sierra", "casm", "certificate", "meta", "costs")}
+        proof = dict(case=self.name, profile=self.version, entries=6, statements=20, guard=gate.GUARD,
+                     reserve=[3170, 3670, 1870], headroom=800, sha256=dict(hashes, trials="0"*64),
+                     lir=None, runs=10, steps=44, allocations=3, excluded=2)
+        self.row["charged_executions"] = {"reference": proof}
+        with patch.object(runs, "PINS", {self.version: {"reference": self.digest(proof)}}), \
+             patch.object(runs, "FLOOR", {self.name: None}):
+            def review(row):
+                return runs.review(self.version, [row], False)
+            self.assertEqual(review(self.row)["reference"]["excluded"], 2)
+            for field, value in [("excluded", 0), ("headroom", 799), ("runs", 11),
+                                 ("reserve", [3170, 3670, 700]), ("guard", "unrestricted"),
+                                 ("sha256", dict(proof["sha256"], trials="1"*64)),
+                                 ("sha256", dict(proof["sha256"], costs="1"*64))]:
+                changed = deepcopy(self.row)
+                changed["charged_executions"]["reference"][field] = value
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    review(changed)
+
+
+if __name__ == "__main__":
+    unittest.main()

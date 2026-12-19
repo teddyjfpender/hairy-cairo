@@ -96,6 +96,11 @@ def gaps(coverage, catalog, evidence, checker, rules):
         executions = auto.entry_coverage.review(version, rows, True, auto.SOURCE_PROOFS)
         auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
                     f"{version}: execution summary differs from checked routes")
+        funded = auto.funded_coverage.review(version, base, rows, True)
+        charged = auto.charged_runs.review(version, rows, True)
+        for key, checked in [("funded", funded), ("charged_executions", charged)]:
+            auto.ensure(auto.semantic.encoded(profile["summary"].get(key)) == auto.semantic.encoded(checked),
+                        f"{version}: {key} summary differs from checked routes")
         for row in rows:
             name = row["case"]
             raw = (base / name / "program.sierra.json").read_bytes()

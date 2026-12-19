@@ -12,7 +12,8 @@ namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra
 
-private def trimEndpoint (bits endpoint : Nat) (out : Cell) (small : endpoint < PRIME)
+/-- Exclude exactly one endpoint of a fixed-width unsigned argument. -/
+def trimEndpoint (bits endpoint : Nat) (out : Cell) (small : endpoint < PRIME)
     (narrow : ∀ x : Felt, x.val < 2^bits → x.val ≠ endpoint → out.ok x) :
     Rule (fun _ => boundedTrim endpoint) where
   inputs := [scalar (.word bits)]
