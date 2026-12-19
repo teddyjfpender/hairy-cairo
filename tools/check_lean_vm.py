@@ -148,7 +148,7 @@ def check_field(vm, shared, closed):
         with tempfile.TemporaryDirectory(prefix="hc-field-vm-") as directory:
             runs = field_runs(vm, ocaml, base, Path(directory))
             result = coverage.measure(tools.checker, oracle, version, base, Path(directory), "felt_arith",
-                                      field_runs=runs)
+                                      field_runs=runs, native=(tools.hs, tools.rust))
             require(result["status"] == "typed" and result["source_proof"]["vm_refused"] == 873,
                     f"{version}: missing verified field runs")
     print("Verified both field entries on 20 external runs and rejected 1,746 altered traces.")

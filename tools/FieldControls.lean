@@ -1,4 +1,5 @@
 import CompiledField
+import HairyCairoChecker.LirSierra
 
 /-! Nominal ABI and execution controls for the pinned felt_arith pair. -/
 
@@ -34,27 +35,53 @@ def abi (p : V1.Sierra) (mix caller : SFunc) : Bool := Id.run do
     d.generic == "Array" && d.args.mapM V1.typeArg == some [x] &&
     [x, ok, marker, array, fail, r].mapM p.typeSize == some [1, 1, 0, 2, 2, 3]
 
+/-- The native route obtains its target version from verified placed LIR.
+An upstream label can never replace this evidence on that route. -/
+inductive Release (version : Upstream) (p : V1.Sierra) (c : V1.Casm) : Prop where
+  /-- External reference CASM carries the selected release. -/
+  | pinned (label : c.upstream = some version)
+  /-- Require the exact parsed target of metered LIR replay and no reference CASM label. -/
+  | placed {l s w : Lean.Json} {lh sh : String} {tr : LirSierra.Translation}
+      (checked : LirSierra.check l s w lh sh = .ok tr) (target : tr.target = p)
+      (profile : tr.source.upstream = version) (metered : tr.source.metered = true)
+      (label : c.upstream = none)
+
 /-- The verifier selects the profile independently of the parsed artifacts. -/
 structure Bound (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) where
   /-- Exact original file. -/
   legal : bytes = FieldMix.text
-  /-- Both release identifiers match. -/
-  profile : cert.upstream = version ∧ c.upstream = some version
+  /-- The certificate and independent release evidence agree. -/
+  profile : cert.upstream = version ∧ Release version p c
   /-- Program-wide typing and symbolic execution evidence. -/
   proof : CompiledField.Verified p c cert md
   /-- Exact input and output types, including their nominal identifiers. -/
   nominal : abi p proof.layout.mix proof.layout.caller
 
-/-- Require typed acceptance before using the full execution theorem. -/
-def bind (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) :
+private def validate (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm)
+    (cert : Cert) (md : Meta) (release : Release version p c) :
     Except String (Bound version bytes p c cert md) := do
   if legal : bytes = FieldMix.text then
-    if pin : cert.upstream = version ∧ c.upstream = some version then
+    if pin : cert.upstream = version then
       let v ← CompiledField.verify p c cert md
-      if nominal : abi p v.layout.mix v.layout.caller then return ⟨legal, pin, v, nominal⟩
+      if nominal : abi p v.layout.mix v.layout.caller then return ⟨legal, ⟨pin, release⟩, v, nominal⟩
       else throw "nominal felt_arith signature"
     else throw "artifact profile"
   else throw "source bytes"
+
+/-- The pinned route requires the explicit reference label on the actual CASM. -/
+def bind (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) :
+    Except String (Bound version bytes p c cert md) :=
+  if label : c.upstream = some version then validate version bytes p c cert md (.pinned label)
+  else .error "artifact profile"
+
+/-- The native route cannot consume a label from a pinned artifact. -/
+def bindNative (version : Upstream) (bytes : ByteArray) (c : V1.Casm) (cert : Cert) (md : Meta)
+    {l s w : Lean.Json} {lh sh : String} {tr : LirSierra.Translation}
+    (checked : LirSierra.check l s w lh sh = .ok tr) :
+    Except String (Bound version bytes tr.target c cert md) :=
+  if pin : tr.source.upstream = version ∧ tr.source.metered = true ∧ c.upstream = none then
+    validate version bytes tr.target c cert md (.placed checked rfl pin.1 pin.2.1 pin.2.2)
+  else .error "artifact profile"
 
 private def require (ok : Bool) (reason : String) : IO Unit := do
   unless ok do throw (IO.userError reason)
@@ -89,6 +116,49 @@ theorem Bound.sierra (b : Bound version bytes p c cert md) (H : Sierra.RunContex
   · intro w vs h
     rw [(possible_iff w vs).mp h]
     exact (e w).2.2.2.1
+
+private def place (tr : LirSierra.Translation) (f : SFunc) (w : Case) :=
+  let g := tr.source.layout.scope f.entry
+  Core.Lir.parameters (Core.Lir.names g (f.params.map Prod.fst)) w.args
+
+/-- The actual placed blocks at either entry, with the same solved metadata. -/
+def lowered (tr : LirSierra.Translation) (code : V1.Casm) (t : Cert) (m : Meta) (r : Report)
+    (H : Sierra.RunContext) : Semantics (Layout tr.target code t m r) Case (List Sierra.Value) :=
+  let returns := fun (l : Layout tr.target code t m r) w =>
+    let f := l.function w
+    Core.Lir.Returns (tr.code m) H (tr.source.layout.scope f.entry)
+      (tr.source.layout.point f.entry) (place tr f w)
+  { admissible := fun l => abi tr.target l.mix l.caller
+    possible := returns
+    honest := fun l w o => match o with
+      | some vs => returns l w vs
+      | none =>
+        let f := l.function w
+        Core.Lir.IllTyped (tr.code m) H (tr.source.layout.scope f.entry)
+          (tr.source.layout.point f.entry) (place tr f w)
+    honest_possible := fun h => h }
+
+/-- Transfer totality, safety and exact results across replay of the native LIR. -/
+theorem Bound.lowered {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Translation}
+    (b : Bound version bytes tr.target c cert md) (replay : LirSierra.check l s k lh sh = .ok tr)
+    (H : Sierra.RunContext) :
+    Preserves model (FieldControls.lowered tr c cert md b.proof.r H) bytes b.proof.layout := by
+  have a := b.sierra H
+  refine ⟨a.source, a.legal, ?_, ?_, ?_⟩
+  · intro w bad
+    apply a.safe w
+    simp only [FieldControls.lowered, LirSierra.Translation.code, LirSierra.exact_image replay] at bad
+    exact Core.Lir.forward_ill bad
+      (Core.Lir.parameters_related _ ((b.proof.layout.function w).params.map Prod.fst) w.args)
+  · intro w vs run
+    apply a.reflect w vs
+    simp only [FieldControls.lowered, LirSierra.Translation.code, LirSierra.exact_image replay] at run
+    exact Core.Lir.forward run
+      (Core.Lir.parameters_related _ ((b.proof.layout.function w).params.map Prod.fst) w.args)
+  · intro w vs h
+    let f := b.proof.layout.function w
+    exact LirSierra.backward replay (md := md) (params := f.params.map Prod.fst)
+      (args := w.args) (entry := f.entry) (a.realize w vs h)
 
 private def observed {r : Report} (l : Layout p c cert md r) (w : Case)
     (m : Memory) (addr : Nat) (s t : Registers) (vs : List Sierra.Value) : Prop :=
@@ -141,7 +211,11 @@ theorem Bound.compatible {other : Upstream} {q : V1.Sierra} {d : V1.Casm} {t : C
       left.proof.layout right.proof.layout :=
   left.preserves.parallel right.preserves
 
-private def changes (b : Bound version bytes p c cert md) : IO Nat := do
+/-- Recheck either route under changes to the source, CASM or certificate. -/
+abbrev Recheck := ByteArray → V1.Casm → Cert → Except String Unit
+
+private def changes (b : Bound version bytes p c cert md) (recheck : Recheck) : IO Nat := do
+  let _ ← IO.ofExcept (recheck bytes c cert)
   let v := b.proof
   let reject := fun c cert => (CompiledField.layout p c cert md v.r).isOk.not
   let mut refused := 0
@@ -176,13 +250,14 @@ private def changes (b : Bound version bytes p c cert md) : IO Nat := do
   require (!abi p mix {caller with rets := [ok]} && !abi p {mix with params := []} caller)
     "changed entry signature"
   let other := if version == .cairo219 then Upstream.cairo222 else Upstream.cairo219
-  for (program, receipt) in [({c with upstream := none}, cert), ({c with upstream := some other}, cert),
+  let switched := if c.upstream.isSome then none else some version
+  for (program, receipt) in [({c with upstream := switched}, cert), ({c with upstream := some other}, cert),
       (c, {cert with upstream := other})] do
-    let .error "artifact profile" := bind version bytes p program receipt md
+    let .error "artifact profile" := recheck bytes program receipt
       | throw (IO.userError "profile control failed")
     refused := refused + 1
   for bad in [bytes.push 0, bytes.extract 0 (bytes.size - 1), bytes.set! 0 32] do
-    let .error "source bytes" := bind version bad p c cert md
+    let .error "source bytes" := recheck bad c cert
       | throw (IO.userError "accepted changed source")
     refused := refused + 1
   return refused + 2
@@ -195,7 +270,8 @@ def samples : List Case :=
 
 /-- Run the independent executable checker on concrete images and mutate
 every non-code cell, both counts and the final image extent. -/
-def check (b : Bound version bytes p c cert md) (observation : Lean.Json) : IO (Nat × Nat) := do
+def check (b : Bound version bytes p c cert md) (observation : Lean.Json) (recheck : Recheck) :
+    IO (Nat × Nat) := do
   let expected ← IO.ofExcept (observation.getObjValAs? (List String) "values")
   let status ← IO.ofExcept (observation.getObjValAs? String "status")
   let resources ← IO.ofExcept (observation.getObjVal? "resources")
@@ -203,7 +279,7 @@ def check (b : Bound version bytes p c cert md) (observation : Lean.Json) : IO (
   let length ← IO.ofExcept (resources.getObjValAs? Nat "bytecode_len")
   require (status == "success" && count == Case.caller.steps + 1 && length == c.bytecode.size &&
     expected == [toString (quotient 1234567 89).val]) "pinned closed observation"
-  let mut refused ← changes b
+  let mut refused ← changes b recheck
   let mut checked := 0
   for w in samples do
     let f := b.proof.layout.function w

@@ -82,8 +82,10 @@ object files or a toolchain.
    [local proof](../../tools/FieldVm.lean) checks every register transition
    through both returns. It establishes `Automatic.Run` for the original
    selected function under the actual relocated frame and proves that
-   its three return cells match the source model. The test caller is
-   checked separately from the certified code.
+   its three return cells match the source model. Lean checks each trace
+   against the pinned and freshly compiled native artifacts. Both have
+   the same signed words. This counts as one external execution. The
+   test caller is checked separately from the certified code.
 
 ## Plain executions
 

@@ -55,6 +55,17 @@ class TestAutomaticCoverage(TestCase):
         for bad in (report, {**vm, "vm_sha256": "b" * 64}, {**vm, "vm_refused": 872}):
             with self.assertRaisesRegex(ValueError, "field proof"):
                 coverage.verify_field_report(self.version, bad, hashes, "a" * 64)
+        native = {k: v for k, v in hashes.items() if k != "observation"}
+        native.update(lir="b" * 64, lir_certificate="c" * 64)
+        paired = dict(vm, native=dict(sha256=native, vm_sha256="a" * 64, vm_refused=873,
+                                      replays=10, refused=202, detached_lir_refused=2))
+        coverage.verify_field_report(self.version, paired, hashes, "a" * 64, native)
+        with self.assertRaisesRegex(ValueError, "field proof"):
+            coverage.verify_field_report(self.version, vm, hashes, "a" * 64, native)
+        for key in native:
+            changed = {**native, key: "d" * 64}
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "field"):
+                coverage.verify_field_report(self.version, paired, hashes, "a" * 64, changed)
 
     def test_fixed_denominator(self):
         rows = list(self.baseline.values())

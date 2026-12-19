@@ -212,10 +212,11 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
 
 ## assurance-coverage: receiving a complete backend receipt alone never counts as typed.
-assurance-coverage: lean corpus
+assurance-coverage: hs lean corpus
 	mkdir -p $(SCRATCH)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(CORPUS)
-	$(PYTHON) tools/check_automatic_coverage.py --current --report $(SCRATCH)/metered-coverage.json
+	$(PYTHON) tools/check_automatic_coverage.py --current --hs "$(HC_HS)" --rust $(HC) \
+	  --report $(SCRATCH)/metered-coverage.json
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
 	  --report $(SCRATCH)/class-binding.json
 	$(PYTHON) tools/check_class_binding.py --target-cairo 2.19.6 --oracle $(HC_LEGACY) --checker $(HC_CHECK) \

@@ -405,6 +405,10 @@ checks the five backend digests against the typed receipt. It also checks
 the original source and observation digests against the pinned files.
 That check covers both entries on the full domain. Its ten replay samples
 and 202 negative controls per release exercise the executable checker.
+With `--hs` and `--rust` it repeats these controls on a fresh native
+translation and checks the placed LIR and proof of agreement with the
+reference image. The `make assurance-coverage` target requires both
+producers and both releases.
 
 In each profile, 53 of the 89 typed refusals stopped first at a parameter
 or result type and four more at a callee return. The remaining 32 stopped
@@ -424,6 +428,7 @@ committed profile or the second after `make corpus` has materialized 2.22.0.
 ```sh
 python3 -I tools/check_automatic_coverage.py --report build/automatic/legacy.json
 python3 -I tools/check_automatic_coverage.py --current --report build/automatic/metered-coverage.json
+make assurance-coverage
 ```
 
 The JSON records each program's status, first refusal where applicable, and

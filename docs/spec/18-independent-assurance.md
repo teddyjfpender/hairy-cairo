@@ -68,7 +68,7 @@ record those limits.
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
-| [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, typed Sierra and VM execution for every field input. | Test harness only. One layout without hints, builtins or gas operations. |
+| [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -244,10 +244,20 @@ costs. The fixed model does not cover a general parser, heap operations,
 the panic branch or other machine layouts.
 
 `make assurance-coverage` elaborates the proofs in a fresh directory
-for each pin. The `felt_arith` row in `build/conform/metered-coverage.json`
-records the seven input digests and the ten concrete replays. The suite
-also requires 202 refusals per profile, including changes to the original
+for each pin. It compiles the original file through the native Haskell
+frontend and Rust backend and supplies independent local costs for that
+Sierra. The native check requires verified metered LIR, no external
+proof scopes, and the same original bytes as the pinned pipeline.
+`Bound.lowered` proves preservation on the actual placed blocks. The
+driver constructs `Bound.compatible` for the two checked images. A
+producer label alone gives no evidence of origin.
+
+The `felt_arith` row in `build/conform/metered-coverage.json` records
+seven reference digests and eight native digests, including the placed
+LIR and its certificate. Each of the four translations has ten concrete
+replays and 202 expected refusals, including changes to the original
 source, each machine word, nominal identifiers and execution frames.
+Each native translation has two additional LIR digest refusals.
 Nineteen additional mutations change definitions in the literal rule,
 source model and machine proof. Each must break its named proof obligation.
 
