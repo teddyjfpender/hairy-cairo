@@ -55,6 +55,27 @@ invocation after a return, vary token endpoints under the same generic
 name and reject out-of-range literals and field-zero divisors. Unknown
 declarations and a missing producer proof count as gaps.
 
+`make assurance-coverage` checks each reference program and each native
+artifact in the paired source proofs. The per-program `operations` entries
+in `build/conform/metered-coverage.json` retain the rows and the full
+backend bindings. The report retains the exact native Sierra text because
+native declaration IDs can differ from the reference. For the pinned
+reference files, the gate also compares the digest of all rows in
+case-name order against `REFERENCE_OPERATIONS` in
+[the measurement driver](../../tools/check_automatic_coverage.py). Review
+individual changed invocations before changing these two pins.
+
+| Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
+| --- | ---: | ---: |
+| 2.19.6 | 808 of 25,086 | 19 of 92 |
+| 2.22.0 | 808 of 24,915 | 19 of 92 |
+
+An invocation counts once per static Sierra statement. Returns are
+excluded. The denominator includes control flow, storage operations and
+calls. The numerator measures standalone proofs. A whole-program theorem
+can settle an obligation such as a deferred word decomposition while
+leaving the producer outside this count.
+
 ## Unsigned arithmetic laws
 
 [Unsigned.lean](../../spec/HairyCairoSpec/Math/Unsigned.lean) has no imports.

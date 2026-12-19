@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 from unittest import TestCase, main
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as coverage  # noqa: E402
@@ -37,6 +38,18 @@ class TestAutomaticCoverage(TestCase):
         for status in ("partial", "unsupported", "unknown"):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "backend proof"):
                 self.check(loop_sum=dict(status=status))
+
+    def test_specializations_cannot_trade_coverage(self):
+        # The generic ID and all summary counts stay the same.
+        first = [81, "bounded_int_guarantee_verify", "hc-math/bounded/v1"]
+        second = [97, "bounded_int_guarantee_verify", None]
+        rows = [dict(case="fixture", operations={"reference": {"rows": [first, second, None]}})]
+        encoded = json.dumps([["fixture", [first, second, None]]], separators=(",", ":")).encode()
+        with patch.dict(coverage.REFERENCE_OPERATIONS, {self.version: coverage.sha256(encoded).hexdigest()}):
+            coverage.check_operation_scope(self.version, rows)
+            first[2], second[2] = second[2], first[2]
+            with self.assertRaisesRegex(ValueError, "concrete operation coverage changed"):
+                coverage.check_operation_scope(self.version, rows)
 
     def test_field_proof_binds_all_inputs_and_limits(self):
         names = ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")

@@ -152,7 +152,12 @@ proof against both installed receipts. This comparison includes the full
 report schemas, release, entry counts, proof scopes, rejection counts and
 all artifact digests. It checks reference source, Sierra, CASM and observation
 digests against the pinned files. It also rereads the Lean operation inventory
-and compares it with the reviewed snapshot. A program without a registered
+and compares it with the reviewed snapshot. Each complete artifact must
+also have a [statement report](mathematical-operations.md#checking-concrete-invocations).
+Preflight checks each invocation against its actual Sierra bytes and the
+audited rules inventory and rejects any missing specialization. For the
+paired programs the operation report must carry exactly the same backend
+receipt as the source proof. A program without a registered
 proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.

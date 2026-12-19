@@ -12,15 +12,20 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import check_math_coverage as math  # noqa: E402
+
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
 PROFILE = ROOT / "conformance/profiles/2.22.0"
@@ -30,6 +35,12 @@ CLASSES = ("typed", "conditional", "partial", "unsupported")
 MANIFESTS = {
     "2.19.6": ("d5e2ac95e7307e127dd7a6ab587811d2ccfe4edae5290ac36d4dd3af1f99779c", 26612),
     "2.22.0": ("549cbdf591a506c14cd8c1600dfa512515fd58fea62594b948eda281512ed025", 26441),
+}
+# Hash the classification at each pinned statement. A proof on one
+# specialization must never make up for a lost proof on another.
+REFERENCE_OPERATIONS = {
+    "2.19.6": "e7b099c61c6b847754f9849a0ffeea10f30b461f913663140fdf9a0375babcad",
+    "2.22.0": "3701978d7693214d6df0a1ad5255bbe16617dd77a9079cbdfb20f9d9502d1b69",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -192,6 +203,81 @@ def receipt_ok(receipt, files):
         ensure(receipt[key + "_sha256"] == digest(path), f"wrong receipt binding for {path}")
 
 
+@cache
+def operation_rules():
+    """Check the audited inventory before interpreting any positive site."""
+    inventory = math.lean_inventory()
+    math.check_snapshot(math.report(json.loads(math.CATALOG.read_bytes()), inventory), math.REPORT.read_text())
+    return {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+
+
+def inspect_operations(version, raw, report, rules, backend=None):
+    """Read statements independently and retain every unresolved concrete use."""
+    program = json.loads(raw)
+    stmts = program["statements"]
+    decls = program["libfunc_declarations"]
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
+    ensure(len(names) == len(decls), "duplicate libfunc ID")
+    ensure(isinstance(report, dict) and set(report) == {
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation"
+    } and report["format"] == "hc-check/operation-coverage/v1" and report["production"] is False
+           and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
+           "invalid operation coverage scope")
+    proof = report["backend"]
+    ensure(isinstance(proof, dict) and proof["kernel"] is True and proof["scope"] == "complete"
+           and proof["format"] == "hc-check/sierra-casm/v1" and proof["mode"] == "metered"
+           and proof["sierra_sha256"] == sha256(raw).hexdigest()
+           and all(re.fullmatch("[0-9a-f]{64}", proof[key + "_sha256"])
+                   for key in ("sierra", "casm", "certificate", "meta", "costs")), "operation backend binding")
+    if backend is not None:
+        ensure(json.dumps(proof, sort_keys=True) == json.dumps(backend, sort_keys=True),
+               "operation proof detached from backend receipt")
+    sites = report["rows"]
+    ensure(isinstance(sites, list) and type(report["statements"]) is int
+           and report["statements"] == len(sites) == len(stmts), "operation report length")
+    counts, missing = Counter(), Counter()
+    for i, (st, item) in enumerate(zip(stmts, sites)):
+        if set(st) == {"Return"}:
+            ensure(item is None, f"return claimed an operation at {i}")
+            continue
+        ensure(set(st) == {"Invocation"}, f"malformed statement at {i}")
+        ident = st["Invocation"]["libfunc_id"]["id"]
+        name = names[ident]
+        ensure(isinstance(item, list) and len(item) == 3 and type(item[0]) is int
+               and item[:2] == [ident, name], f"wrong operation at {i}")
+        if item[2] is None:
+            missing[name] += 1
+        else:
+            ensure(item[2] == rules.get(name), f"unsupported mathematical rule at {i} for {name}")
+            counts[item[2]] += 1
+    ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
+    return counts, missing
+
+
+def operations(checker, version, files, backend):
+    proc = run(checker, "sierra-casm-math-report", files["sierra"], files["casm"], files["certificate"],
+               "--meta", files["meta"], "--costs", files["costs"], "--json")
+    ensure(proc.returncode == 0, f"operation report failed {proc.stderr[:300]}")
+    report = json.loads(proc.stdout)
+    receipt_ok(report["backend"], files)
+    inspect_operations(version, files["sierra"].read_bytes(), report, operation_rules(), backend)
+    return report
+
+
+def operation_counts(rows, route):
+    sites = [item for row in rows if route in row.get("operations", {})
+             for item in row["operations"][route]["rows"] if item is not None]
+    covered = Counter(item[2] for item in sites if item[2] is not None)
+    return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())))
+
+
+def check_operation_scope(version, rows):
+    assignments = sorted((r["case"], r["operations"]["reference"]["rows"]) for r in rows)
+    actual = sha256(json.dumps(assignments, separators=(",", ":")).encode()).hexdigest()
+    ensure(actual == REFERENCE_OPERATIONS[version],
+           f"{version}: concrete operation coverage changed ({actual}), review individual invocations")
+
+
 def rejection(proc):
     marker = ": rejected: "
     ensure(proc.returncode == 1 and marker in proc.stderr,
@@ -258,9 +344,10 @@ def native_program(version, case, source, work, checker, oracle, native):
            and typed["scope"] == "all-functions-typed",
            f"{version}/{case}: native receipt mismatch")
     check_source_scopes(case, typed["backend"]["proof_scopes"])
+    sites = operations(checker, version, files, typed["backend"])
     files.update(lir=lir, lir_certificate=witness, source=source)
     receipt = installed_metered(checker, version, case, files, work)
-    return {key: digest(path) for key, path in files.items()}, receipt
+    return {key: digest(path) for key, path in files.items()}, receipt, sites
 
 
 def verify_source_report(version, case, report, hashes, vm_digest=None, native_hashes=None):
@@ -375,6 +462,7 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
             gas_controls(checker, files)
         result = json.loads(typed.stdout)
         receipt_ok(result["backend"], files)
+        row["operations"] = {"reference": operations(checker, version, files, result["backend"])}
         ensure(not unproved and result["format"] == "hc-check/sierra-casm-typed/v1"
                and result["scope"] == "all-functions-typed" and result["production"] is False
                and result["upstream"] == "cairo-lang-" + version
@@ -389,8 +477,11 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
             row["source_receipts"] = {"reference": installed}
             hashes = None
             if native:
-                hashes, other = native_program(version, case, source, work / "native", checker, oracle, native)
+                hashes, other, sites = native_program(version, case, source, work / "native", checker, oracle, native)
                 row["source_receipts"]["native"] = other
+                row["operations"]["native"] = sites
+                # The native producer's declaration IDs and order can differ from the pinned artifact.
+                row["native_sierra"] = (work / "native/program.sierra.json").read_bytes().decode("utf-8")
             row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],
                                                 field_runs, hashes)
         return dict(row, status="typed")
@@ -407,7 +498,9 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
     else:
         complete = run(checker, "sierra-casm-complete", *args, "--json")
         if complete.returncode == 0:
-            receipt_ok(json.loads(complete.stdout), files)
+            backend = json.loads(complete.stdout)
+            receipt_ok(backend, files)
+            row["operations"] = {"reference": operations(checker, version, files, backend)}
             ensure(reason.startswith("OBL-AUTO-TYPE:"), f"{case}: unexpected typed rejection {reason}")
             return dict(row, status="conditional", reason=reason)
         ensure(rejection(complete) == reason, f"{case}: inconsistent backend refusal")
@@ -450,6 +543,7 @@ def signatures(base, rows):
 def profile(checker, version, base, oracle, jobs, native=None):
     base = base.resolve()
     cases = pinned(version, base)
+    operation_rules()
     with tempfile.TemporaryDirectory(prefix="hc-coverage-") as directory:
         def probe(case):
             return measure(checker, oracle, version, base, Path(directory), case, native=native)
@@ -475,6 +569,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
            f"{version}: scalar controls failed: {scalar.stdout[:300]} {scalar.stderr[:300]}")
     print(scalar.stdout.strip(), flush=True)
     check_floor(version, cases, rows)
+    check_operation_scope(version, rows)
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")
     for row in rows:
@@ -486,7 +581,9 @@ def profile(checker, version, base, oracle, jobs, native=None):
     summary = {"programs": len(rows), **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
-               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows)}
+               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
+               "operations": {route: operation_counts(rows, route) for route in
+                              (["reference", "native"] if native else ["reference"])}}
     print(version, json.dumps(summary, sort_keys=True), flush=True)
     print("  typed programs", [r["case"] for r in rows if r["status"] == "typed"], flush=True)
     return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}

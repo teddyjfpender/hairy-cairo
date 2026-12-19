@@ -1,5 +1,6 @@
 """Check the final coverage decision independently of compiler availability."""
 from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -16,29 +17,90 @@ class Qualification(unittest.TestCase):
         self.report = dict(format="hc-automatic-coverage/v1", mode="metered", production=False,
                            checker_sha256=gate.auto.digest(self.checker), profiles={})
         case = "boolean_ops"
+        libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
+        stmts = [{"Invocation": {"libfunc_id": {"id": 7}}}] * 27 + [{"Return": []}]
+        self.program = json.dumps({"funcs": [1, 2], "libfunc_declarations": [libfunc], "statements": stmts}).encode()
         common = dict.fromkeys(["source", "sierra", "casm", "meta", "costs", "certificate"], "f" * 64)
+        common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
-        self.program = json.dumps({"funcs": [1, 2], "statements": [0] * 28}).encode()
+        self.rules = {"bool_xor_impl": "hc-math/bool/v1"}
         for version, (manifest, _) in gate.auto.MANIFESTS.items():
             report = dict(format="hc-test/source-boolean/v1", upstream="cairo-lang-" + version,
                           production=False, replays=5, refused=123, sha256=hashes.copy(),
                           native=dict(sha256=native.copy(), replays=5, refused=123, detached_lir_refused=2))
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
+            operations = {
+                route: dict(format="hc-check/operation-coverage/v1", scope="standalone-specializations",
+                            upstream="cairo-lang-" + version, production=False, statements=28,
+                            every_invocation=True, backend=deepcopy(receipt["backend"]),
+                            rows=[[7, "bool_xor_impl", "hc-math/bool/v1"] for _ in range(27)] + [None])
+                for route, receipt in receipts.items()}
             row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
-                       source_proof=report, source_receipts=receipts)
+                       source_proof=report, source_receipts=receipts, operations=operations,
+                       native_sierra=self.program.decode())
             self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row])
-        ids = [f"op_{i}" for i in range(288)]
+        ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
     def gaps(self):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto, "check_floor"), \
-             patch.object(gate.auto, "digest", return_value="f" * 64), \
+             patch.object(gate.auto, "check_operation_scope"), \
+             patch.object(gate.auto, "digest", side_effect=lambda f:
+                          sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            return gate.gaps(self.report, self.catalog, self.math, self.checker)
+            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
+
+    def test_each_specialization_is_required(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("unsupported", "missing", "short", "as_return", "as_invocation", "id", "name", "rule",
+                         "stale", "production", "profile", "partial", "detached", "summary", "scope"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = row = deepcopy(original)
+                    proof = row["operations"][route]
+                    sites = proof["rows"]
+                    if edit == "unsupported":
+                        sites[12][2] = None
+                        proof["every_invocation"] = False
+                    elif edit == "missing":
+                        del row["operations"][route]
+                    elif edit == "short":
+                        sites.pop()
+                    elif edit == "as_return":
+                        sites[3] = None
+                    elif edit == "as_invocation":
+                        sites[-1] = sites[0]
+                    elif edit == "id":
+                        sites[0][0] = 8
+                    elif edit == "name":
+                        sites[1][1] = "bool_and_impl"
+                    elif edit == "rule":
+                        sites[4][2] = "hc-math/uint/v1"
+                    elif edit == "stale":
+                        proof["backend"]["sierra_sha256"] = "e" * 64
+                    elif edit == "production":
+                        proof["production"] = 0
+                    elif edit == "profile":
+                        proof["upstream"] = "cairo-lang-2.19.6"
+                    elif edit == "partial":
+                        proof["backend"]["scope"] = "partial"
+                    elif edit == "detached":
+                        proof["backend"]["costs_sha256"] = "d" * 64
+                    elif edit == "summary":
+                        sites[2][2] = None
+                    elif edit == "scope":
+                        proof["scope"] = "whole-program"
+                    issues = self.gaps()
+                    self.assertEqual(len(issues), 1)
+                    self.assertIn("uncovered invocations" if edit == "unsupported" else "invalid operation", issues[0])
+        cases[0] = dict(original, native_sierra=self.program.decode() + " ")
+        self.assertIn("invalid operation", self.gaps()[0])
 
     def test_rows_override_summary(self):
         self.report["checker_sha256"] = "f" * 64
@@ -79,7 +141,9 @@ class Qualification(unittest.TestCase):
                 for sub in parents:
                     row = row[sub]
                 row[key] = changed
-                self.assertEqual(len(self.gaps()), 1)
+                issues = self.gaps()
+                self.assertIn("missing paired source proof", issues[0])
+                self.assertEqual(len(issues), 2 if path == "case" else 1)
         for route in ["reference", "native"]:
             digests = original["source_proof"]
             if route == "native":
