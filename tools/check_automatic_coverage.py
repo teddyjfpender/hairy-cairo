@@ -66,6 +66,11 @@ SOURCE_PROOFS = {
 }
 
 
+# External traces are optional. Both routes must reject every changed register
+# and cell, including the finite-domain frame and input replacement controls.
+VM_REFUSALS = {"felt_arith": 873, "boolean_ops": 474, "bounded_nonzero": 1717, "legacy_constants": 26}
+
+
 def ensure(test, message):
     if not test:
         raise ValueError(message)
@@ -360,11 +365,11 @@ def native_program(version, case, source, work, checker, oracle, native):
 
 def verify_source_report(version, case, report, hashes, vm_digest=None, native_hashes=None):
     name, replays, refused = SOURCE_PROOFS[case]
-    ensure(vm_digest is None or case == "felt_arith", f"{case}: unexpected external VM evidence")
+    ensure(vm_digest is None or case in VM_REFUSALS, f"{case}: unexpected external VM evidence")
     expected = {"format": f"hc-test/source-{name}/v1", "production": False,
                 "upstream": "cairo-lang-" + version, "replays": replays, "refused": refused,
                 "sha256": hashes}
-    vm = dict(vm_sha256=vm_digest, vm_refused=873) if vm_digest is not None else {}
+    vm = dict(vm_sha256=vm_digest, vm_refused=VM_REFUSALS[case]) if vm_digest is not None else {}
     expected.update(vm)
     if native_hashes is not None:
         ensure(native_hashes["source"] == hashes["source"], f"{name} source bytes changed between producers")
@@ -431,16 +436,16 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
             return proc.stdout
 
         if case == "felt_arith":
-            modules = ("FieldControls", "FieldVm")
+            modules = ("VmTrace", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
         elif case == "legacy_constants":
-            modules = ()
+            modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_constants.lean"]
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]
         else:
-            modules = ()
+            modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_finite.lean", case]
         for module in ("ProgramRunner", *modules):
             invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
@@ -461,7 +466,7 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
     return report
 
 
-def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, native=None):
+def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, native=None):
     work = scratch / case
     work.mkdir()
     files = {"sierra": base / case / "program.sierra.json", "casm": base / case / "program.casm.json",
@@ -506,7 +511,7 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
                 # The native producer's declaration IDs and order can differ from the pinned artifact.
                 row["native_sierra"] = (work / "native/program.sierra.json").read_bytes().decode("utf-8")
             row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],
-                                                field_runs, hashes)
+                                                vm_runs, hashes)
         return dict(row, status="typed")
 
     reason = rejection(typed)

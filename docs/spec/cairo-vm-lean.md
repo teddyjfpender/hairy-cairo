@@ -86,26 +86,43 @@ object files or a toolchain.
    against the pinned and freshly compiled native artifacts. Both have
    the same signed words. This counts as one external execution. The
    test caller is checked separately from the certified code.
+7. The [finite checker](../../tools/FiniteVm.lean) requires every input
+   in the source domain, including the closed caller. Closed calls use
+   the exact metered image. For each open call the external VM executes
+   a five- or seven-word caller appended to the intact program. The local
+   checker relocates the verified frame, preserving the arguments,
+   temporaries and results. It compares all cells before field reduction.
+   The [CPU proof](../../tools/VmTrace.lean) establishes that the initial
+   state, image and instruction count determine the entire register trace.
+   For each call Lean derives the source result at the observed return AP
+   from the metered proof and an `Automatic.Run` on that same memory.
+   The pinned and native translations must both accept the trace.
 
 ## Plain executions
 
 | Workload | Images executed | Required evidence |
 | --- | ---: | --- |
-| Closed comparisons | 75 | Verified source result and independent execution |
-| Three deliberately shared incorrect translations | 6 | Both producers execute successfully and both fail source validation |
+| Closed comparisons | 76 | Verified source result and independent execution |
+| Four deliberately shared incorrect translations | 8 | Both producers execute successfully and both fail source validation |
 | Open control flow | 32 | Two compiler images and all 16 pairs of arguments, covering calls, joins and every branch pair |
 | Field arithmetic | 20 | Both pinned profiles, nine open calls and the exact closed caller on each |
-| Total | 133 | 3,447 executed instructions including returns and 9,669 populated cells |
+| Boolean operations | 10 | All four ordered pairs and the caller on each release |
+| Positive bounded integers | 86 | Each input from 1 to 42 and the caller on each release |
+| Legacy constants | 2 | Both signed immediates and the entire returned tuple on each release |
+| Total | 234 | 4,104 executed instructions including returns and 11,936 populated cells |
 
 The [VM controls](../../tools/check_lean_vm.py) also check seven refusals
 for fuel, entry, limits, noncanonical input and CPU errors. The open suite
 adds 736 altered VM traces. The field suite requires 1,746 more refusals,
 changing each register and cell in turn and checking truncated and
-noncanonical images. Neither VM's agreement can override a source
+noncanonical images. The three finite suites require another 4,434
+refusals per producer across both releases. These include changed frame
+links, altered trace lengths, missing and surplus calls, and substituting
+a trace for another input with the same result. Neither VM's agreement can override a source
 failure or produce a production receipt.
 
 These plain executions use hint-free Stone code with no builtins.
-The field artifacts are metered with a checked empty gas ledger.
+The field and finite artifacts are metered with a checked empty gas ledger.
 The other suites are unmetered. The closed inputs contain at most 65,533 words and execution
 uses at most 4,097 instructions including RET. The zero placeholder at
 address zero is excluded from the populated-cell count.

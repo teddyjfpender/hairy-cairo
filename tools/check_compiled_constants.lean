@@ -1,5 +1,6 @@
 import HairyCairoChecker.Source.Constants
 import ProgramRunner
+import FiniteVm
 
 /-! # Check the full domain of the closed constant pair on both producers -/
 
@@ -13,7 +14,7 @@ private abbrev Recheck := ByteArray → V1.Casm → Cert → Except String Unit
 
 private def controls {v : Upstream} {bytes : ByteArray} {p : V1.Sierra}
     {c : V1.Casm} {cert : Cert} {md : Meta}
-    (b : Bound v bytes p c cert md) (obs : Lean.Json) (again : Recheck) :
+    (b : Bound v bytes p c cert md) (obs : Lean.Json) (vm : Option Lean.Json) (again : Recheck) :
     IO ProgramRunner.Counts := do
   let status ← IO.ofExcept (obs.getObjValAs? String "status")
   let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
@@ -52,16 +53,17 @@ private def controls {v : Upstream} {bytes : ByteArray} {p : V1.Sierra}
   for n in [1, 3] do
     require (!(run img n).isOk) s!"wrong RET at step {n}"
     count := count + 1
-  return ⟨1, count, none⟩
+  let external ← vm.mapM fun data =>
+    IO.ofExcept (FiniteVm.check b.evidence [()] (by simp) data)
+  return ⟨1, count, external⟩
 
 private def check : ProgramRunner.Check := fun ref native vm => do
-  require vm.isNone "unexpected external trace"
   let bound ← IO.ofExcept (bind ref.version ref.bytes ref.program ref.code ref.cert ref.md)
-  let first ← controls bound ref.observation fun raw code cert =>
+  let first ← controls bound ref.observation vm fun raw code cert =>
     (bind ref.version raw ref.program code cert ref.md).map fun _ => ()
   let some n := native | return (first, none)
   let ⟨b, _, _⟩ ← IO.ofExcept (paired bound n.replay n.code n.cert n.md)
-  let second ← controls b ref.observation fun raw code cert =>
+  let second ← controls b ref.observation vm fun raw code cert =>
     (bindNative ref.version raw code cert n.md n.replay).map fun _ => ()
   return (first, some second)
 

@@ -111,6 +111,9 @@ changing a saved pointer and stopping at the wrong instruction.
 The coverage gate also requires standalone proofs for all four invocations
 on both routes. This closed example exercises the full set of checks for
 one fixed file with an empty gas ledger.
+The [external VM suite](cairo-vm-lean.md#plain-executions) checks the entire
+image and all three CPU steps on each release, with 26 additional
+rejections per release and producer.
 
 ## Direct metered source check
 
@@ -438,6 +441,14 @@ preservation are in the audited packages. The driver reads files and
 exercises the checkers and rejection controls. The compiler frontend, the meaning
 of the declared external function and general source parsing remain
 outside these proofs.
+
+The [external VM suite](cairo-vm-lean.md#plain-executions) also executes
+all 96 Boolean and bounded calls across the two releases. Both metered
+proofs must accept the same CPU trace and relocated memory for each input.
+[Lean](../../tools/FiniteVm.lean) checks completeness against the source
+enumeration and proves that each input determines exactly one accepted
+observation. Each producer must reject 474 changes for the Boolean program
+and 1,717 for the bounded program on each release.
 
 ## Deferred guarantees
 

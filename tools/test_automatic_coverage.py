@@ -168,8 +168,21 @@ class TestAutomaticCoverage(TestCase):
             for i, value in enumerate(bad):
                 with self.subTest(case=case, change=i), self.assertRaisesRegex(ValueError, "proof"):
                     verify(value)
-            with self.assertRaisesRegex(ValueError, "external VM"):
-                verify(paired, "a" * 64)
+            if case == "bounded_guarantees":
+                with self.assertRaisesRegex(ValueError, "external VM"):
+                    verify(paired, "a" * 64)
+                continue
+            n = {"boolean_ops": 474, "bounded_nonzero": 1717, "legacy_constants": 26}[case]
+            external = {"vm_sha256": "a" * 64, "vm_refused": n}
+            both = dict(paired, **external, native=dict(peer, **external))
+            verify(both, "a" * 64)
+            for bad in [paired, dict(both, vm_refused=n - 1), dict(both, vm_sha256="f" * 64),
+                        dict(both, native=peer), dict(both, native=dict(both["native"], vm_refused=n - 1)),
+                        dict(both, native=dict(both["native"], vm_sha256="f" * 64))]:
+                with self.subTest(case=case), self.assertRaisesRegex(ValueError, "proof"):
+                    verify(bad, "a" * 64)
+            with self.assertRaisesRegex(ValueError, "proof"):
+                verify(both)
 
     def test_fixed_denominator(self):
         rows = list(self.baseline.values())

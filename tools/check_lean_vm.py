@@ -139,6 +139,55 @@ def field_runs(vm, ocaml, base, work):
     return runs
 
 
+def finite_calls(case):
+    """Caller first, then every legal open input in verifier order.
+
+    Each row gives arguments, expected output cells, the unwrapped entry,
+    total instructions including RET, and populated memory size.
+    """
+    if case == "boolean_ops":
+        yield (), (0, 1, 1, 1, 1, 0), 7, 27, 52
+        for x in (0, 1):
+            for y in (0, 1):
+                yield (x, y), (x & y, x | y, x ^ y), 0, 11, 43
+    elif case == "bounded_nonzero":
+        yield (), (17,), 2, 5, 13
+        for x in range(1, 43):
+            yield (x,), (x,), 0, 5, 18
+    elif case == "legacy_constants":
+        yield (), (PRIME - 11, 0x89abcdef), 0, 3, 9
+    else:
+        raise ValueError(f"no finite VM template for {case}")
+
+
+def finite_runs(vm, ocaml, base, work, case):
+    """Run the unchanged signed artifact, appending only a caller for open inputs."""
+    casm = json.loads((base / case / "program.casm.json").read_bytes())
+    runs = []
+    for i, (args, expected, target, steps, populated) in enumerate(finite_calls(case)):
+        code = [int(w) % PRIME for w in casm["bytecode"]]
+        instructions = casm["instructions"].copy()
+        entry = target
+        if args:
+            entry = len(code)
+            for x in args:
+                instructions.append(dict(pc=len(code), size=2, hints=[]))
+                code.extend((5189976364521848832, x))
+            instructions.append(dict(pc=len(code), size=2, hints=[]))
+            code.extend((1226245742482522112, (target - len(code)) % PRIME))
+            instructions.append(dict(pc=len(code), size=1, hints=[]))
+            code.append(RET)
+        trace, memory = vm.run_image(code, entry, steps)
+        require(len(trace) == steps and len(memory) == populated + 1, f"{case}{args}: execution extent")
+        require(memory[-len(expected):] == expected, f"{case}{args}: unexpected source result")
+        if ocaml:
+            rows, cells = check_control_flow.ocaml_run(ocaml, work / f"{case}-{i}", code, entry,
+                                                        instructions, steps, populated)
+            require(trace == rows and memory == tuple(cells), f"{case}{args}: external VMs disagree")
+        runs.append({"registers": trace, "memory": memory})
+    return runs
+
+
 def check_field(vm, shared, closed):
     tools = check_closed.parse_tools(closed)
     ocaml = Path(shared[1]) if shared else None
@@ -148,10 +197,32 @@ def check_field(vm, shared, closed):
         with tempfile.TemporaryDirectory(prefix="hc-field-vm-") as directory:
             runs = field_runs(vm, ocaml, base, Path(directory))
             result = coverage.measure(tools.checker, oracle, version, base, Path(directory), "felt_arith",
-                                      field_runs=runs, native=(tools.hs, tools.rust))
+                                      vm_runs=runs, native=(tools.hs, tools.rust))
             require(result["status"] == "typed" and result["source_proof"]["vm_refused"] == 873,
                     f"{version}: missing verified field runs")
     print("Verified both field entries on 20 external runs and rejected 1,746 altered traces.")
+
+
+def check_finite(vm, shared, closed):
+    """Both metered translations must accept the very same external witness."""
+    tools = check_closed.parse_tools(closed)
+    ocaml = Path(shared[1]) if shared else None
+    expected = {"boolean_ops": (5, 474), "bounded_nonzero": (43, 1717), "legacy_constants": (1, 26)}
+    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
+                                  ("2.22.0", coverage.CURRENT, tools.current)):
+        coverage.pinned(version, base)
+        with tempfile.TemporaryDirectory(prefix="hc-finite-vm-") as directory:
+            work = Path(directory)
+            for case, (count, rejected) in expected.items():
+                runs = finite_runs(vm, ocaml, base, work, case)
+                require(len(runs) == count, f"{version}/{case}: missing external executions")
+                result = coverage.measure(tools.checker, oracle, version, base, work, case,
+                                          vm_runs=runs, native=(tools.hs, tools.rust))
+                proof = result["source_proof"]
+                require(result["status"] == "typed" and proof["vm_refused"] == rejected
+                        and proof["native"]["vm_refused"] == rejected,
+                        f"{version}/{case}: missing verified finite runs")
+    print("Verified all 98 finite executions across two releases and rejected 4,434 changes per producer.")
 
 
 def main():
@@ -174,10 +245,12 @@ def exercise(vm, shared, closed):
     require(count == vm.images == 32 and vm.steps == 656 and vm.cells == 1504,
             "missing cross-checked control-flow observations")
     check_closed.main([*closed, *shared], lean_vm=vm)
-    require((vm.images, vm.steps, vm.cells) == (113, 3167, 8823),
+    require((vm.images, vm.steps, vm.cells) == (116, 3246, 9086),
             f"review changed VM coverage: {vm.images} images, {vm.steps} steps, {vm.cells} cells")
     check_field(vm, shared, closed)
-    require((vm.images, vm.steps, vm.cells) == (133, 3447, 9669), "unexpected field VM coverage")
+    require((vm.images, vm.steps, vm.cells) == (136, 3526, 9932), "unexpected field VM coverage")
+    check_finite(vm, shared, closed)
+    require((vm.images, vm.steps, vm.cells) == (234, 4104, 11936), "unexpected finite VM coverage")
     print(f"cairo-vm-lean passed {vm.images} runs, {vm.steps} instructions including RET, "
           f"{vm.cells} relocated cells, 7 VM refusals.")
 

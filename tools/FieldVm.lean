@@ -1,4 +1,5 @@
 import FieldControls
+import VmTrace
 
 /-! # Connect untrusted external field traces to the verified metered artifact
 
@@ -10,25 +11,9 @@ namespace FieldVm
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.Source
-open CompiledField FieldControls FieldTranslation
+open CompiledField FieldControls FieldTranslation ProgramProof VmTrace
 
 private abbrev Check := Except String
-
-private def verify (p : Prop) [Decidable p] (error : String) : Check (PLift p) :=
-  if h : p then return ⟨h⟩ else throw error
-
-private def follows (mem : Memory) (done : Registers) : List Registers → Prop
-  | [] => True
-  | a :: rest => Step mem a (rest.headD done) ∧ follows mem done rest
-
-private def transitions (mem : Memory) (done : Registers) :
-    (rows : List Registers) → Check (PLift (follows mem done rows))
-  | [] => return ⟨True.intro⟩
-  | a :: rest => do
-    let some ⟨next, step⟩ := Automatic.hop mem a | throw "instruction"
-    let ⟨eq⟩ ← verify (next = rest.headD done) "transition"
-    let ⟨tail⟩ ← transitions mem done rest
-    return ⟨⟨eq ▸ step, tail⟩⟩
 
 private def extent : Case → Nat
   | .mix .. => 44
@@ -73,48 +58,12 @@ private def replay (b : Bound version bytes p c cert md) (w : Case)
   let mem := Automatic.memoryAt image
   let ⟨extra⟩ ← verify (wrapper mem w) "test caller"
   let ⟨trace⟩ ← transitions mem ⟨n,n,n⟩ rows
-  let f := b.proof.layout.function w
-  let some s := rows[entry w]? | throw "missing entry"
-  let some ⟨e, he⟩ := Automatic.entryOf p cert f | throw "function"
-  let ⟨pc⟩ ← verify (s.pc = 1 + e) "entry point"
-  let ⟨fp⟩ ← verify (s.ap = s.fp) "frame"
-  let ⟨args⟩ ← verify ((paramCells w.args.flatten.length).eval mem s = some w.args.flatten) "arguments"
-  let ⟨loaded⟩ ← verify (Automatic.loadTest mem 1 c.bytecode.toList) "program"
-  let ⟨bound⟩ ← verify (1 + c.bytecode.size < 2^64) "code size"
-  let A := annotOf p c cert md b.proof.r.envs
-  let some ⟨t, path⟩ := Automatic.replay A image s.fp image.size w.steps s | throw "replay"
-  let ⟨ends⟩ ← verify (rows[entry w]? = some s ∧ rows[exitRow w]? = some t) "return row"
-  have run : Automatic.Run p c cert md b.proof.r f w.args mem 1 s t :=
-    ⟨⟨e, he, pc⟩, Automatic.loaded loaded, bound, fun _ => rfl, fp, args, path.ret, path.frame,
-      false, w.steps, path.steps, fun m u r => (path.safe m u r).1,
-      fun m u i comp r => (path.safe m u r).2 i comp⟩
-  return ⟨shape.1, shape.2.1, shape.2.2.1, shape.2.2.2.1, shape.2.2.2.2, extra, trace,
-    s, t, answer w, ends.1, ends.2, run, meaning_eq w, (b.proof.all_runs w run).1⟩
-
-private def row (ns : List Nat) : Check Registers :=
-  match ns with
-  | [pc,ap,fp] => .ok ⟨pc,ap,fp⟩
-  | _ => .error "register arity"
-
--- Changing any observed register or memory cell must be visible to the verifier.
-private def audit (b : Bound version bytes p c cert md) (w : Case) (data : Lean.Json) : Check Nat := do
-  certFields data "external VM trace" ["registers","memory"]
-  let rows ← (← data.getObjValAs? (List (List Nat)) "registers").mapM row
-  let cells ← data.getObjValAs? (Array Nat) "memory"
-  let check := replay b w
-  let _ ← check cells rows
-  let mut refused := 0
-  for s in rows, i in [:rows.length] do
-    for bad in [{s with pc := s.pc + 1}, {s with ap := s.ap + 1}, {s with fp := s.fp + 1}] do
-      if (check cells (rows.set i bad)).isOk then throw s!"accepted changed register at {i}"
-      refused := refused + 1
-  for i in [:cells.size] do
-    if (check (cells.set! i (cells[i]! + 1)) rows).isOk then throw s!"accepted changed cell at {i}"
-    refused := refused + 1
-  for bad in [cells.pop, cells.set! (cells.size - 1) (cells.back! + PRIME)] do
-    if (check bad rows).isOk then throw "accepted truncated or noncanonical memory"
-    refused := refused + 1
-  return refused
+  let ⟨ran⟩ ← execute p c cert md b.proof.r (b.proof.layout.function w) w.args
+    image rows (entry w) (exitRow w) w.steps
+  return ⟨by
+    obtain ⟨s, t, start, stop, run⟩ := ran
+    exact ⟨shape.1, shape.2.1, shape.2.2.1, shape.2.2.2.1, shape.2.2.2.2, extra, trace,
+      s, t, answer w, start, stop, run, meaning_eq w, (b.proof.all_runs w run).1⟩⟩
 
 /-- All ten cases must agree with the pinned program under the external VM's own frames. -/
 def check (b : Bound version bytes p c cert md) (traces : Lean.Json) : Check Nat := do
@@ -122,7 +71,7 @@ def check (b : Bound version bytes p c cert md) (traces : Lean.Json) : Check Nat
   unless runs.size == 10 && runs.size == samples.length do throw "wrong external execution count"
   let mut refused := 0
   for w in samples, data in runs do
-    refused := refused + (← audit b w data)
+    refused := refused + (← audit (replay b w) (← VmTrace.parse data)).val
   unless refused == 873 do throw "external mutation count"
   return refused
 

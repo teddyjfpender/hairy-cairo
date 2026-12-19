@@ -1,5 +1,6 @@
 import HairyCairoChecker.Source.FiniteLayouts
 import ProgramRunner
+import FiniteVm
 
 /-! # Complete finite translations and named rejection controls -/
 
@@ -72,7 +73,7 @@ private def artifacts (b : Bound d v bytes p c cert md) (again : Recheck I) : IO
       count := count + 1
   return count
 
-private def controls (b : Bound d v bytes p c cert md) (obs : Lean.Json) (again : Recheck I) :
+private def controls (b : Bound d v bytes p c cert md) (obs : Lean.Json) (vm : Option Lean.Json) (again : Recheck I) :
     IO ProgramRunner.Counts := do
   let status ← IO.ofExcept (obs.getObjValAs? String "status")
   let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
@@ -99,17 +100,18 @@ private def controls (b : Bound d v bytes p c cert md) (obs : Lean.Json) (again 
     for k in [d.steps i - 1, d.steps i + 1] do
       require (!(run img k).isOk) s!"wrong step count {k}"
       rejected := rejected + 1
-  return ⟨checked, rejected, none⟩
+  let external ← vm.mapM fun data =>
+    IO.ofExcept (FiniteVm.check b.evidence source.calls source.complete data)
+  return ⟨checked, rejected, external⟩
 
 private def check (t : Template I) : ProgramRunner.Check := fun ref native vm => do
-  require vm.isNone "no external trace handler for this template"
   let bound ← IO.ofExcept
     (FiniteTranslation.bind t ref.version ref.bytes ref.program ref.code ref.cert ref.md)
-  let first ← controls bound ref.observation fun template raw code cert =>
+  let first ← controls bound ref.observation vm fun template raw code cert =>
     (FiniteTranslation.bind template ref.version raw ref.program code cert ref.md).map fun _ => ()
   let some n := native | return (first, none)
   let ⟨b, _, _⟩ ← IO.ofExcept (paired bound n.replay n.code n.cert n.md)
-  let second ← controls b ref.observation fun template raw code cert =>
+  let second ← controls b ref.observation vm fun template raw code cert =>
     (bindNative template ref.version raw code cert n.md n.replay).map fun _ => ()
   return (first, some second)
 
