@@ -346,6 +346,14 @@ method calls, direct comparisons, and comparisons of snapshots. Replacing
 one projection in the source must invalidate both original translations
 at `OBL-SRC-VALUE`, even though the ABI is unchanged.
 
+The full six-result fixture also goes through both pipelines. For 2.19.6
+the native execution returns `1 1 1 1 0 0`. Both lowerings of the faulty
+upstream Sierra return `0 1 0 1 1 0`. The source check rejects both
+with `OBL-SRC-VALUE`. Comparing the correct execution with the faulty
+execution still yields `OBL-SRC-COMPAT` under the narrow snapshot exception.
+The 2.22.0 profile requires static refusal and no published artifact.
+This is a closed, unmetered test.
+
 The [obligation inventory](../../conformance/probes/equality/obligations.json)
 records version, property, phase, expected rejection and theorem.
 

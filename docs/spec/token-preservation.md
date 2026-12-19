@@ -19,6 +19,12 @@ Nothing here can issue a class or production certificate.
   world including events. Successful prefixes still consume their gas.
   The recipient may equal the sender for a normal transfer. A pool debt payment
   requires distinct parties and the exact amount owed.
+* [Supply](../../spec/HairyCairoSpec/Host/Supply.lean) proves that the sum
+  over all holders stabilizes at the issued amount for any batch from the
+  funded state. The cutoff can grow as new holders enter. The theorem also
+  preserves any existing finite supply through wallet calls and payment
+  batches, including denial and rollback. Both directions of the u256 limb
+  conversion used by the replay are proved for canonical amounts.
 * [Settlement](../../spec/HairyCairoSpec/Host/Settlement.lean) proves that
   admitted wallet votes are distinct members reaching quorum and that signer
   replacement requires a self-call. Authenticated identities are inputs.

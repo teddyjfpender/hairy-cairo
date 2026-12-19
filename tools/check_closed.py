@@ -358,7 +358,36 @@ class Suite:
             altered.write_bytes(blob)
             self.run(self.check, "source-eval", LEGACY, altered, error="OBL-SRC-FRAGMENT")
 
+    def full_regression(self):
+        # The oracle turns the file stem into a Cairo module name. Preserve
+        # every source byte while using a valid identifier on both profiles.
+        original = ROOT / "conformance/regressions/cairo-10394.cairo"
+        src = self.where / "issue_10394.cairo"
+        shutil.copyfile(original, src)
+        require(digest(src) == digest(original), "changed #10394 input")
+        if self.version == CURRENT:
+            self.static(src)
+            out = self.where / "forbidden.sierra.json"
+            self.run(self.oracle, "compile", src, "--no-gas", "-o", out, error="E2127")
+            require(not out.exists(), "reference published a rejected program")
+            return
+        expected = [True, True, True, True, False, False]
+        spec = json.loads(self.run(self.check, "source-eval", self.version, src))
+        require(spec["expected"] == expected and spec["production"] is False, "wrong #10394 dispatch")
+        native = self.build(src, "native")
+        require(data(native / RECEIPT)["result"] == expected, "incorrect native #10394 return")
+        correct = self.run_vm(src, native, len(expected))
+        require(correct["values"] == observations(expected)["values"], "wrong native #10394 execution")
+        self.build(src, "upstream", error="OBL-SRC-VALUE")
+        result = self.wrong_translation(src, len(expected))
+        require(result["values"] == ["0", "1", "0", "1", "1", "0"], "changed #10394 regression")
+        # The legacy override for a single snapshot cannot authorize tuple
+        # or Option divergence, even with a mathematically correct candidate.
+        self.compare(src, "strict-compatible", correct, result, False, "OBL-SRC-COMPAT")
+        self.compare(src, "corrected", correct, result, False, "OBL-SRC-COMPAT", ALLOW)
+
     def exercise(self):
+        self.full_regression()
         self.declarations()
         self.typed_driver()
         self.case(CASES / "builtin.cairo", [True, False, True, False])
@@ -429,9 +458,9 @@ def main(argv=None, *, lean_vm=None):
                 and row["property"] and row["theorem"] and row["obligation"] and row["stage"], "incomplete case")
     with tempfile.TemporaryDirectory(prefix="hc-closed-") as tmp:
         # Each profile has 18 ordinary sources and two producers. Legacy
-        # also has three corrected images and two wrong lowerings per case.
+        # also has four corrected images and four pairs of wrong lowerings.
         for version, oracle, accepted, shared, runs in (
-                (LEGACY, args.legacy, 39, 3, 45), (CURRENT, args.current, 36, 0, 36)):
+                (LEGACY, args.legacy, 40, 4, 48), (CURRENT, args.current, 36, 0, 36)):
             before = LOG.copy()
             Suite(args, version, oracle, Path(tmp), lean_vm).exercise()
             counts = {"accepted": accepted, "shared": shared, "ocaml": runs if args.ocaml else 0,

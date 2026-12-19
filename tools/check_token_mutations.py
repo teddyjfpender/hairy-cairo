@@ -18,6 +18,11 @@ TRIALS = {
         ("batch_correct", "(cost, lower a)", "(cost + 1, lower a)"),
         ("settlement_paid", "book.debt - n.val", "book.debt + n.val"),
     ],
+    HOST / "Supply.lean": [
+        ("funded_prefix", "u = t ∧ x = owner", "u = t ∧ x ≠ owner"),
+        ("decode_limbs", "let n := lo + hi * 2^128", "let n := hi + lo * 2^128"),
+        ("canonical_limbs", "[n % 2^128, n / 2^128]", "[n / 2^128, n % 2^128]"),
+    ],
     HOST / "Settlement.lean": [
         ("Wallet.authorized", "decide votes.Nodup", "decide w.signers.Nodup"),
         ("Wallet.replace_sound", "caller == w.address", "caller != w.address"),
